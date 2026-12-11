@@ -65,7 +65,9 @@ Touch a checkpoint, die, come back there with stated things reset. Done when: a 
 replay dies twice and ends at the second checkpoint.
 
 ### KIT-4 Doors, switches, triggers and moving platforms
-- Status (KIT-4): open
+- Status (KIT-4): done 2026-12-10, PR 343, level usable, OWN-4 pending
+- Proof (KIT-4): `kits/mechanisms/tests/kit-mechanisms.test.json`: three plates pressed on ticks 28, 60, 90 open the door only on tick 90 (arrives 209); a button lifts a lift 3 m with a character on it (no `slipped`, grounded on it), a patrol platform; `-two`: only two plates, door never starts; `-look` image 640x360; hash pinned; `--test kits`; stability mode `kit-mechanisms`; 100 patrol platforms + 100 plates 2.3 ms p50 (`kit.json`). Cloud Linux, llvmpipe. Decision 0736.
+- Unchecked (KIT-4): a person on a lift with a pad (OWN-4); Windows hashes (CI); a platform turning (the kit moves, not turns).
 - Size: S. Wave: 2. Needs: AI-5, PHY-1 (riding platforms), CORE-7 (curves).
 Switches and pressure plates that send a message; doors, lifts and platforms that listen;
 "all of these" and "any of these" combiners. Done when: a three-switch door opens only
@@ -85,7 +87,9 @@ Spawn a prefab on a timer, in waves or on a message, with a cap; reuse entities 
 making new ones. Done when: 10,000 spawns over a long run grow neither memory nor ids.
 
 ### KIT-6 Cameras
-- Status (KIT-6): open
+- Status (KIT-6): done 2026-12-10, PR 324, level usable, OWN-4 pending
+- Proof (KIT-6): `kits/cameras/tests/kit-cameras-{follow,side,top,orbit,first,cuts}.test.json`: one reference image per mode, camera place to 2 mm, cuts on ticks 120 and 180, hash pinned; `--test kits`: `camera_paths_are_pinned` (every camera every 30 ticks to 1.5 mm), `cameras_do_not_judder_at_144_frames_over_60_ticks`, `a_hard_cut_is_drawn_at_once`; stability mode `kit-cameras`; 100 cameras 5.7 ms p50 (`kit.json`). Cloud Linux, 4 cores; images on llvmpipe. Decision 0731.
+- Unchecked (KIT-6): watched in a real window at high refresh, felt with a pad and mouse (OWN-4); Windows hashes (CI).
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-5, FRM-1 (smooth motion), CORE-7.
 Follow with dead zone and look-ahead, side-scroll with room limits, top-down, orbit with
 collision so walls do not hide the player, first person, shake and short cuts between
@@ -146,7 +150,9 @@ branching example reaches each ending by recorded input; a broken link in a file
 refused with the file and line.
 
 ### KIT-13 Objectives and quests
-- Status (KIT-13): open
+- Status (KIT-13): done 2026-12-10, PR 336, level usable, OWN-4 pending
+- Proof (KIT-13): `kits/quests/tests/kit-quests.test.json`: an ordered three-step quest (3 herbs) and an unordered two-step one, early progress ignored, `quest.done` on tick 111, hash pinned; `-mid` test: tracker text and 640x360 image; `--test kits` `a_quest_saved_in_the_middle_finishes_the_same_after_a_load` (save at tick 65, same state, same hash 80 ticks on); stability mode `kit-quests`; 100 logs + trackers 1.5 ms p50 (`kit.json`). Cloud Linux, llvmpipe. Decision 0735.
+- Unchecked (KIT-13): the tracker in a real window and with long titles (no wrapping); Windows hashes (CI).
 - Size: S. Wave: 2. Needs: AI-5, CORE-5 (game state across scenes).
 Objectives with steps, counters and order, shown in a small tracker, saved with the game.
 Done when: a three-step quest completes by replay and survives a save in the middle.
@@ -183,7 +189,10 @@ A clock in game state that drives sun, sky and light colour, with events at set 
 Done when: reference images at four hours; the clock survives a save.
 
 ### KIT-18 Grid games: boards, turns and selection
-- Status (KIT-18): open
+- Status (KIT-18): done 2026-12-10, PR 329, level usable, OWN-4 pending
+- Proof (KIT-18): `kits/grid/tests`: `kit-grid.test.json` plays a recorded 13-move Breakthrough match by keys to a win on tick 279 (hash pinned; the same match played by an independent Python copy of the rules ends on the same 16 empty cells); `--test kits` `grid_undo_returns_the_hash_of_each_earlier_position`: after each of the 13 moves, undoing back gives the hash of a run that stopped there (14 distinct hashes); pointer test picks and moves by the mouse; reference image of a picked piece; stability modes `kit-grid`, `kit-grid-crowd`; 100 idle boards 3.3 ms p50 (`kit.json`). Cloud Linux, 4 cores; image on llvmpipe.
+- Unchecked (KIT-18): played by hand with mouse and pad (OWN-4); Windows hashes (CI); only a game with other rules tests the `Rules` shape (extra turns are not expressible). Decision 0684.
+- Decisions: 0684.
 - Size: M. Wave: 2. Needs: AI-5, INP-2.
 A board of cells with pieces, turn order, legal-move highlighting, select and move by
 pointer or pad, undo. Done when: a small two-side game plays a recorded match to a pinned

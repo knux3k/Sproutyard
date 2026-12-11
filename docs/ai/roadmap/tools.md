@@ -58,7 +58,9 @@ limits and rotation; the next session records the first scheduled result.
 
 ## TLS-2 Debug shapes and labelled screenshots
 
-- Status (TLS-2): open
+- Status (TLS-2): done 2026-12-10, PR 332, level usable
+- Proof (TLS-2): `cargo test -p engine-cli --test debug_draw` (planted collider 3 m off its model found by the `colliders` layer, green wire in the picture and the label naming id 41; all layers on for 600 ticks keep the hash on two scenes; `script` layer and no-op without the observer; labels page; answer with labels under 2 KB; references `examples/reference/debug-nav.png` and `debug-colliders.png`), `cargo test -p engine-core --lib debug`; drift hash unchanged (cloud Linux, software Vulkan).
+- Unchecked (TLS-2): no hardware GPU look; `bounds` is the transform box, not the model's size; hull, mesh and terrain colliders show as magenta transform boxes; `contacts` come from the event log (touching pairs, not points); shapes are depth tested, so one inside a solid model is hidden; labels use screen UI text, so a scene with `ScreenUiScale` places them by its scale; `editor_view` takes `debug` and `labels` but shows no layer buttons (editor workstream); `engine.debug.rotation` and capsules are not in the script API. Decisions 0631, 0632.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: FRM-7 merged (same `observe_screenshot` input), AI-3 (the list of visible
   entities). Unlocks: PHY-6, NAV-2 drawing, AI-10.
@@ -279,7 +281,9 @@ tests or justified in one line each.
 
 ## TLS-11 Performance history
 
-- Status (TLS-11): open
+- Status (TLS-11): done 2026-12-10, PR 304, level usable, CI run pending
+- Proof (TLS-11): `cargo test -p engine-agent --lib perf_history` (6 pass: planted 20% step named with case and commit range, noise alone flags nothing, count of 2% flagged, drift named, classes apart, bound 200) and `cargo test -p engine-cli --test perf_suite` (3 pass); ten equal full runs, release, 4-core cloud Linux: noise floor in PERFORMANCE.md; on those real runs 30 equal points flagged 1 false step (a threaded case) and with 4 points 20% higher on `sim/spawner` only that case was named, range `good0029x..badd0000x`. Decision 0645.
+- Unchecked (TLS-11): the CI step and the push to `perf-history` on a runner (needs a merge to main); GitHub runners' noise floor; render cases not in the history (software GPU).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
 - Decisions: 0645.

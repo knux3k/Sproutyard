@@ -60,6 +60,8 @@ fn same_inputs_give_identical_images() {
         "game-shader.scene.json",
         "materials.scene.json",
         "edges.scene.json",
+        "ambient-occlusion.scene.json",
+        "depth-of-field.scene.json",
         "primitives.scene.json",
         "particles.scene.json",
         "particles-weather.scene.json",
@@ -108,6 +110,8 @@ fn matches_reference_images() {
         ("game-shader", "game-shader"),
         ("materials", "materials"),
         ("edges", "edges"),
+        // The room corner (REN-4); tests/ambient_occlusion.rs draws it the same way.
+        ("ambient-occlusion", "ao-room-corner"),
         ("primitives", "primitives"),
         ("particles", "particles"),
         ("surfaces", "surfaces"),
@@ -124,8 +128,10 @@ fn matches_reference_images() {
         }
         let reference = decode_png(&std::fs::read(&path).expect("reference image exists")).unwrap();
         assert_eq!((reference.width, reference.height), REF_SIZE);
-        // Alpha to coverage dithers per GPU (REN-2): compare that scene softened.
-        let d = if name == "edges" {
+        // Alpha to coverage dithers per GPU (REN-2), and alpha-tested leaves and checker
+        // textures put their edges on other pixels where the GPU picks another texture
+        // level (decision 0734): compare those scenes softened.
+        let d = if name == "edges" || name == "surfaces" {
             let w = REF_SIZE.0;
             diff(
                 &soften(&pixels, w),

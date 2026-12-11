@@ -288,6 +288,64 @@ fn script_budgets() {
     }
 }
 
+/// Decision 0366: a tick of 1,000 entities that each hold two declared components
+/// (`components.json`) and run a script that reads both and writes one back. Declared
+/// components cross as JSON text, so this costs more than the mover's typed path (26 ms
+/// in a debug build; the release figure is printed by the CI `perf` job).
+#[cfg(feature = "script")]
+const GAME_COMPONENTS_1K_MS: f64 = 25.0;
+
+#[cfg(feature = "script")]
+const GAME_COMPONENTS: &str = r#"{ "version": 1, "components": {
+  "Health": { "fields": { "hp": { "type": "integer", "default": 100 }, "max": { "type": "integer", "default": 100 } } },
+  "Pickup": { "fields": { "kind": { "type": "string", "default": "coin" }, "value": { "type": "number", "default": 1 }, "owner": { "type": "entity" } } }
+} }"#;
+
+#[cfg(feature = "script")]
+const GAME_SCRIPT: &str = r#"export function update(self: Entity): void {
+  const h = self.get("Health")!;
+  const p = self.get("Pickup")!;
+  self.set("Health", { hp: h.hp > 0 ? h.hp - Math.round(p.value) : h.max, max: h.max });
+}
+"#;
+
+#[test]
+#[cfg(feature = "script")]
+#[ignore = "timing: release builds only, see the file header"]
+fn game_component_budgets() {
+    let d = dir().join("game-components");
+    std::fs::create_dir_all(d.join("scenes")).unwrap();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{ "format": "marionette.project", "name": "budget", "version": 1 }"#,
+    )
+    .unwrap();
+    std::fs::write(d.join("components.json"), GAME_COMPONENTS).unwrap();
+    std::fs::write(d.join("scenes/game.ts"), GAME_SCRIPT).unwrap();
+    let entities: Vec<Value> = (1..=1000u64)
+        .map(|id| {
+            json!({ "id": id, "components": {
+                "Health": { "hp": id % 100 },
+                "Pickup": { "value": (id % 3) as f64 },
+                "Script": { "path": "game.ts" } } })
+        })
+        .collect();
+    let scene = json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": entities });
+    std::fs::write(d.join("scenes/game.scene.json"), scene.to_string()).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "scenes/game.scene.json", "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "1,000 scripts on two declared components",
+        r["avg_ms"].as_f64().unwrap(),
+        GAME_COMPONENTS_1K_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0470: a tick of 200 characters standing on 200 kinematic platforms
 /// (`CharacterOptions` with riding, steps and snapping on: one ground probe and one
 /// controller move each). Measured 1.31 ms on a 4-core cloud runner, 1.29 ms without options.
@@ -344,6 +402,13 @@ fn platform_rider_budgets() {
 /// that bakes the area's 65,536 cells with box casts (measured 15 to 36 ms).
 const NAV_FLAT_CROWD_MS: f64 = 3.0;
 const NAV_FLAT_BAKE_MS: f64 = 120.0;
+/// Package NAV-2 (decision 0488): baking the two-floor area of `examples/nav-floors.scene.json`
+/// (80 by 80 cells, two floors: a box cast per floor and overlap tests between them, then
+/// links and cost boxes placed). Measured on 4 cloud cores: 12 ms.
+const NAV_FLOORS_BAKE_MS: f64 = 40.0;
+/// The door scene's mean tick over 30 s (a climber, a ladder link, a door shut and reopened
+/// by a script). Measured on 4 cloud cores: 0.03 ms.
+const NAV_FLOORS_MS: f64 = 1.0;
 
 #[test]
 #[ignore = "timing: release builds only, see the file header"]
@@ -392,6 +457,32 @@ fn navigation_budgets() {
         "1,000 passing agents meeting in gaps",
         r["avg_ms"].as_f64().unwrap(),
         NAV_FLAT_CROWD_MS,
+    );
+    let floors = |name: &str| {
+        PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"))
+            .join(name)
+            .to_string_lossy()
+            .into_owned()
+    };
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": floors("nav-floors.scene.json"), "ticks": 1, "warmup": 0 }),
+    );
+    check(
+        "baking a two-floor 80 by 80 cell area",
+        r["max_ms"].as_f64().unwrap(),
+        NAV_FLOORS_BAKE_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": floors("nav-floors-door.scene.json"), "ticks": 1800, "warmup": 0 }),
+    );
+    check(
+        "a ladder link and a door link over 30 s",
+        r["avg_ms"].as_f64().unwrap(),
+        NAV_FLOORS_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -609,6 +700,157 @@ fn animation_ik_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-9 (decision 0467): hand poses and reacting layers. Hands: 20 copies of the
+/// example's two tracked hands, each holding its ball or handle with fingers closed round the
+/// collider (rays every tick), against the same scene without `HandPose`; the cost of 2 hands
+/// is a tenth of the difference. Characters: 100 idling knights with four reacting layers
+/// (lean, flinch, look, breathe) against the same knights without. Measured on 4 cloud cores:
+/// 2 hands 0.1 ms (0.05 ms a hand, nearly all of it the finger rays), 100 reacting knights
+/// 0.69 ms over plain animation (7 microseconds each).
+const HANDS_2_MS: f64 = 0.3;
+const REACT_100_EXTRA_MS: f64 = 2.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn animation_hand_pose_budgets() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("hand-poses");
+    std::fs::create_dir_all(d.join("assets")).unwrap();
+    for f in ["hand.glb", "knight.glb"] {
+        std::fs::copy(repo.join("examples/assets").join(f), d.join("assets").join(f)).unwrap();
+    }
+    let example: Value =
+        serde_json::from_str(&std::fs::read_to_string(repo.join("examples/hand-poses.scene.json")).unwrap())
+            .unwrap();
+    // Entities 3 to 10 are the two hands, their grips, models and held things; copy them 10
+    // times, 1 m apart along z, with ids moved by 100 per copy.
+    let mut tick_ms = Vec::new();
+    for posed in [false, true] {
+        let mut scene = example.clone();
+        let hands: Vec<Value> = scene["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| (3..=10).contains(&e["id"].as_u64().unwrap()))
+            .cloned()
+            .collect();
+        let mut entities: Vec<Value> = scene["entities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|e| e["id"].as_u64().unwrap() <= 2)
+            .cloned()
+            .collect();
+        for k in 0..10u64 {
+            let text = serde_json::to_string(&hands).unwrap();
+            let mut copy: Vec<Value> = serde_json::from_str(&text).unwrap();
+            for e in &mut copy {
+                let id = e["id"].as_u64().unwrap();
+                e["id"] = json!(id + 100 * k);
+                let c = &mut e["components"];
+                if let Some(t) = c.get_mut("Transform") {
+                    let z = t["translation"]["z"].as_f64().unwrap();
+                    t["translation"]["z"] = json!(z + k as f64);
+                }
+                for (comp, field) in [
+                    ("Hand", None),
+                    ("HandCommand", Some("grab")),
+                    ("HandPose", Some("hand")),
+                ] {
+                    if let (Some(v), Some(f)) = (c.get_mut(comp), field) {
+                        v[f] = json!(v[f].as_u64().unwrap() + 100 * k);
+                    }
+                }
+                if let Some(h) = c.get_mut("Hand") {
+                    let f = &mut h["source"]["Tracked"]["follow"];
+                    *f = json!(f.as_u64().unwrap() + 100 * k);
+                }
+                if !posed && let Some(o) = c.as_object_mut() {
+                    o.remove("HandPose");
+                }
+            }
+            entities.extend(copy);
+        }
+        scene["entities"] = json!(entities);
+        let name = if posed {
+            "posed.scene.json"
+        } else {
+            "plain.scene.json"
+        };
+        std::fs::write(d.join(name), serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+        let mut agent = Agent::new(&d, false);
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": name, "ticks": 600, "warmup": 60 }),
+        );
+        tick_ms.push(r["avg_ms"].as_f64().unwrap());
+        if posed {
+            // The fingers really stop on the collider in every copy.
+            let state = call(
+                &mut agent,
+                "observe_entity",
+                json!({ "scene": name, "seed": 1, "ticks": 10, "id": 910 }),
+            );
+            let curls = &state["components"]["HandPoseState"]["curl"];
+            assert!(
+                curls.as_array().unwrap()[1..]
+                    .iter()
+                    .all(|c| c.as_f64().unwrap() < 1.0),
+                "{state}"
+            );
+        }
+    }
+    let hands_2 = (tick_ms[1] - tick_ms[0]).max(0.0) / 10.0;
+
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let layer = |kind: &str, bones: &[&str], param: &str, amount: f32, limit: f32, time: f32, axis: Value| json!({ "kind": kind, "bones": bones, "param": param, "amount": amount, "limit": limit, "time": time, "axis": axis });
+    let mut agent = Agent::new(&d, false);
+    let mut react_ms = Vec::new();
+    for react in [false, true] {
+        let scene = if react {
+            "react.scene.json"
+        } else {
+            "still.scene.json"
+        };
+        let mut ops = vec![json!({ "op": "scene_create", "input": { "scene": scene } })];
+        for i in 0..100u32 {
+            let (x, z) = ((i % 10) as f32 * 3.0, (i / 10) as f32 * 3.0);
+            let mut c = json!({
+                "Transform": { "translation": v(x, 0.0, z), "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) },
+                "Model": { "asset": "assets/knight.glb" },
+                "Animator": { "layers": [ { "clip": "Idle", "time": (i as f32) * 0.01, "speed": 1, "looping": true, "weight": 1, "target_weight": 1, "fade": 0 } ] } });
+            if react {
+                c["AnimParams"] = json!({ "values": [
+                    { "name": "lean_x", "value": 2.0 }, { "name": "lean_z", "value": 1.0 },
+                    { "name": "hit", "value": 1.0 }, { "name": "hit_x", "value": x }, { "name": "hit_y", "value": 1.2 }, { "name": "hit_z", "value": z + 1.0 },
+                    { "name": "look", "value": 1.0 }, { "name": "look_x", "value": x + 1.0 }, { "name": "look_y", "value": 1.6 }, { "name": "look_z", "value": z + 2.0 } ] });
+                c["AnimReact"] = json!({ "layers": [
+                    layer("Lean", &["spine", "chest"], "lean", 2.0, 15.0, 0.0, v(0.0, 0.0, 0.0)),
+                    // A long flinch, so it decays through the whole timed run.
+                    layer("Flinch", &["spine", "chest"], "hit", 20.0, 0.0, 30.0, v(0.0, 0.0, 0.0)),
+                    layer("Look", &["head"], "look", 60.0, 0.0, 0.0, v(0.0, 0.0, 1.0)),
+                    layer("Breathe", &["chest"], "", 2.0, 0.0, 4.0, v(1.0, 0.0, 0.0)) ] });
+            }
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": c } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+        );
+        react_ms.push(r["avg_ms"].as_f64().unwrap());
+    }
+    check("2 hands holding, fingers on the collider", hands_2, HANDS_2_MS);
+    check(
+        "reacting layers over plain animation, 100 knights",
+        (react_ms[1] - react_ms[0]).max(0.0),
+        REACT_100_EXTRA_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package ANI-8 (decision 0466): 10,000 knights drawn from the crowd bake, both eyes of a
 /// headset. The CPU writes one 52-byte instance per copy and records one draw per part and
 /// level; the vertex stage reads the poses. Budget: the render CPU a frame spends over the
@@ -766,6 +1008,153 @@ fn many_sound_sources_budget() {
         rest[rest.len() / 2],
         AUDIO_RANK_5K_MS,
     );
+}
+
+/// Sound round the head (decision 0508, roadmap AUD-9): what 48 voices placed round the head
+/// add to the mixing thread over the same 48 panned, as a share of one core (seconds of mixing
+/// per second of sound). The package's bound is a tenth of a core.
+const HEAD_48_CORE_SHARE: f64 = 0.1;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn sound_round_the_head_budget() {
+    let mut entities = vec![json!({ "id": 1, "components": {
+        "AudioListener": { "volume": 1.0 }, "SoundHead": { "radius": 0.0875, "near_field": 1.0 } } })];
+    for i in 0..48u32 {
+        let a = i as f32 * 0.37;
+        entities.push(json!({ "id": i + 2, "components": {
+            "Position": { "x": 4.0 * a.cos(), "y": (i % 5) as f32 - 2.0, "z": 4.0 * a.sin() },
+            "AudioSource": { "sound": "builtin:music_pad", "volume": 0.02, "looping": true,
+                "trigger": "OnStart" } } }));
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": entities })
+        .to_string();
+    // Seconds spent mixing 4 s of sound (after a first second to start the voices).
+    let mix = |direction: engine_audio::SoundDirection| {
+        let modules = std::sync::Arc::new(vec![
+            Box::new(engine_audio::AudioModule) as Box<dyn engine_core::Module>
+        ]);
+        let mut sim = engine_core::Sim::with_modules(&scene, None, 1, modules, Default::default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut player = engine_audio::Player::offline(PathBuf::from("."), 48_000).unwrap();
+        player.set_direction(direction);
+        let mut out = Vec::new();
+        let mut spent = 0.0;
+        for t in 0..300 {
+            sim.step();
+            let problems = player.frame(&mut sim.world, 1.0 / 60.0);
+            assert!(problems.is_empty(), "{problems:?}");
+            out.clear();
+            let start = Instant::now();
+            player.render_frames(800, &mut out).unwrap();
+            if t >= 60 {
+                spent += start.elapsed().as_secs_f64();
+            }
+        }
+        assert_eq!(player.voice_stats().playing, 48);
+        spent / 4.0
+    };
+    let pan = mix(engine_audio::SoundDirection::Pan);
+    let head = mix(engine_audio::SoundDirection::Head);
+    println!("mixing 48 voices: panned {pan:.4}, round the head {head:.4} of a core");
+    let share = (head - pan).max(0.0);
+    let budget = HEAD_48_CORE_SHARE * scale();
+    println!("budget sound round the head, 48 voices: {share:.4} of a core (budget {budget})");
+    assert!(share <= budget, "{share:.4} of a core is over {budget}");
+}
+
+/// Space (decisions 0499 and 0500, roadmap AUD-4): a sound player frame with 64 occluded
+/// sources behind real colliders, in a hall (median, rays capped at 16 a frame), and what the
+/// hall's reverb adds to the mixing thread as a share of one core.
+const OCCLUDE_64_MS: f64 = 0.5;
+const SPACE_REVERB_CORE_SHARE: f64 = 0.05;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn sound_space_budget() {
+    let pose = |x: f32, y: f32, z: f32| {
+        json!({ "translation": { "x": x, "y": y, "z": z },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let scene = |zone: bool| {
+        let mut entities = vec![
+            json!({ "id": 1, "components": { "AudioListener": { "volume": 1.0 }, "Transform": pose(0.0, 0.0, 0.0) } }),
+            // A wall of 16 slabs across the line of hearing.
+            json!({ "id": 2, "components": { "Transform": pose(0.0, 0.0, -3.0), "Collider": {
+                "density": 1.0, "friction": 0.5, "restitution": 0.0, "sensor": false,
+                "shape": { "Cuboid": { "half_extents": { "x": 20.0, "y": 5.0, "z": 0.1 } } } } } }),
+        ];
+        for i in 0..16u32 {
+            entities.push(
+                json!({ "id": 10 + i, "components": { "Transform": pose(i as f32 * 3.0 - 24.0, 0.0, 4.0),
+                "Collider": { "density": 1.0, "friction": 0.5, "restitution": 0.0, "sensor": false,
+                    "shape": { "Cuboid": { "half_extents": { "x": 1.0, "y": 2.0, "z": 1.0 } } } } } }),
+            );
+        }
+        if zone {
+            entities.push(json!({ "id": 40, "components": { "Transform": pose(0.0, 0.0, 0.0),
+                "ReverbZone": { "size": { "x": 60.0, "y": 10.0, "z": 60.0 }, "fade": 2.0, "decay": 2.5, "wet": 0.5 } } }));
+        }
+        for i in 0..64u32 {
+            let x = (i % 16) as f32 * 2.0 - 15.0;
+            let z = if i < 32 {
+                -8.0 - (i / 16) as f32
+            } else {
+                8.0 + (i / 16) as f32
+            };
+            entities.push(json!({ "id": 100 + i, "components": { "Transform": pose(x, 0.5, z),
+                "AudioSource": { "sound": "builtin:music_pad", "volume": 0.02, "looping": true, "trigger": "OnStart" },
+                "SoundSpatial": { "min_distance": 1.0, "max_distance": 50.0, "rolloff": "Inverse",
+                    "rear_muffle": 0.3, "doppler": 0.0 },
+                "SoundOcclusion": { "db": 12.0, "lowpass_hz": 1000.0 } } }));
+        }
+        json!({ "format": "marionette.scene", "version": 1, "resources": {
+            "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": 0, "z": 0 } } },
+            "entities": entities })
+        .to_string()
+    };
+    // (median frame ms, seconds of mixing per second of sound after the first second).
+    let run = |zone: bool| {
+        let modules = std::sync::Arc::new(vec![
+            Box::new(engine_audio::AudioModule) as Box<dyn engine_core::Module>,
+            Box::new(engine_physics::PhysicsModule) as Box<dyn engine_core::Module>,
+        ]);
+        let mut sim = engine_core::Sim::with_modules(&scene(zone), None, 1, modules, Default::default())
+            .unwrap_or_else(|e| panic!("{e}"));
+        let mut player = engine_audio::Player::offline(PathBuf::from("."), 48_000).unwrap();
+        let mut out = Vec::new();
+        let (mut times, mut mixing) = (Vec::new(), 0.0);
+        for t in 0..300 {
+            sim.step();
+            let start = Instant::now();
+            let problems = player.frame(&mut sim.world, 1.0 / 60.0);
+            times.push(start.elapsed().as_secs_f64() * 1000.0);
+            assert!(problems.is_empty(), "{problems:?}");
+            out.clear();
+            let start = Instant::now();
+            player.render_frames(800, &mut out).unwrap();
+            if t >= 60 {
+                mixing += start.elapsed().as_secs_f64();
+            }
+        }
+        let v = player.voice_stats();
+        assert_eq!(v.playing, 48, "{v:?}");
+        assert!(v.occluded >= 32, "{v:?}");
+        times.sort_by(f64::total_cmp);
+        (times[times.len() / 2], mixing / 4.0)
+    };
+    let (dry_ms, dry_mix) = run(false);
+    let (hall_ms, hall_mix) = run(true);
+    println!("64 occluded sources: frame {dry_ms:.3} ms dry, {hall_ms:.3} ms in a hall");
+    check(
+        "a sound player frame with 64 occluded sources",
+        dry_ms.max(hall_ms),
+        OCCLUDE_64_MS,
+    );
+    let share = (hall_mix - dry_mix).max(0.0);
+    let budget = SPACE_REVERB_CORE_SHARE * scale();
+    println!("budget the hall's reverb: {share:.4} of a core (budget {budget})");
+    assert!(share <= budget, "{share:.4} of a core is over {budget}");
 }
 
 fn tilemap_scene(edit: bool) -> String {
@@ -1012,6 +1401,263 @@ fn terrain_budgets() {
         "render CPU of a 1 km terrain, two eyes, p50",
         cpu[cpu.len() / 2],
         TERRAIN_RENDER_CPU_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Package WLD-4 (decisions 0431, 0432): the meadow example with every grass copy drawn
+/// (`far_m` and `thin_m` 0): about 106,000 tufts, 159 shrubs and 256 stones on a 160 m terrain.
+/// Loading places every copy and adds the stones' colliders (measured 55 to 61 ms on
+/// four cloud cores).
+const SCATTER_LOAD_MS: f64 = 300.0;
+/// A tick with nothing changed: one comparison per scatter (measured 0.03 ms).
+const SCATTER_TICK_MS: f64 = 0.1;
+/// The example as written, thinning from 45 m to 110 m: about 58,000 tufts in the view cone
+/// drawn (measured 7.9 ms). Held to the 90 Hz frame, 11.1 ms.
+const SCATTER_THINNED_CPU_MS: f64 = 11.1;
+/// Extract alone: the scatter hook copying the drawn slices (measured 1.5 ms; the rest of the
+/// render CPU is the renderer culling each copy against both eyes).
+const SCATTER_EXTRACT_MS: f64 = 4.0;
+/// Render CPU (extract with the scatter hook, and record) of all 106,000 copies swaying in the
+/// wind, both eyes, p50: cells outside the camera's view cone are skipped first, leaving about
+/// 84,000 (measured 10.1 ms on four cloud cores with the software renderer, 12.8 ms before the
+/// cone; a desktop is unmeasured).
+const SCATTER_RENDER_CPU_MS: f64 = 20.0;
+
+fn meadow(all_drawn: bool) -> String {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/scatter-meadow.scene.json");
+    let mut scene: Value = serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap();
+    for e in scene["entities"].as_array_mut().unwrap() {
+        if !all_drawn {
+            break;
+        }
+        if let Some(s) = e["components"].get_mut("Scatter") {
+            s["far_m"] = json!(0.0);
+            s["thin_m"] = json!(0.0);
+        }
+    }
+    scene.to_string()
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn scatter_budgets() {
+    let d = dir().join("scatter");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("meadow.scene.json"), meadow(true)).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "meadow.scene.json", "ticks": 300, "warmup": 30 }),
+    );
+    check(
+        "loading a meadow of 106,000 scattered copies (placement, colliders)",
+        r["load_ms"].as_f64().unwrap(),
+        SCATTER_LOAD_MS,
+    );
+    check(
+        "a tick of a still meadow of 106,000 copies",
+        r["avg_ms"].as_f64().unwrap(),
+        SCATTER_TICK_MS,
+    );
+    let gpu = match engine_render::Gpu::headless() {
+        Ok(g) => g,
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping the scatter render budget: {e}");
+            let _ = std::fs::remove_dir_all(&d);
+            return;
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    };
+    let engine = engine_agent::engine::Engine::standard();
+    let mut sim = engine
+        .load_text(&meadow(true), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(2);
+    // A small target keeps GPU time out of the way: this budget is the CPU's part.
+    let mut off = engine_render::Offscreen::new(&gpu, 64, 64, 1, d.clone());
+    let (mut cpu, mut ext) = (Vec::new(), Vec::new());
+    let mut drawn = 0;
+    for i in 0..40 {
+        let t = Instant::now();
+        let frame = engine_render::extract::extract(&sim.world);
+        let extract_ms = t.elapsed().as_secs_f64() * 1000.0;
+        off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+        if i >= 5 {
+            cpu.push(extract_ms + off.last_timing.record_ms);
+            ext.push(extract_ms);
+        }
+        drawn = frame
+            .bulk
+            .iter()
+            .filter(|b| b.asset == "mesh:scatter/grass")
+            .map(|b| b.transforms.len())
+            .sum::<usize>();
+    }
+    cpu.sort_by(f64::total_cmp);
+    ext.sort_by(f64::total_cmp);
+    println!("unthinned meadow draws {drawn} tufts in the view cone");
+    check(
+        "extract of 106,000 scattered copies (the scatter hook's share), p50",
+        ext[ext.len() / 2],
+        SCATTER_EXTRACT_MS,
+    );
+    check(
+        "render CPU of 106,000 scattered copies swaying, two eyes, p50",
+        cpu[cpu.len() / 2],
+        SCATTER_RENDER_CPU_MS,
+    );
+    // The example as written: cells thin from 45 m and stop at 110 m.
+    let mut sim = engine
+        .load_text(&meadow(false), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(2);
+    let mut cpu = Vec::new();
+    for i in 0..40 {
+        let t = Instant::now();
+        let frame = engine_render::extract::extract(&sim.world);
+        let extract_ms = t.elapsed().as_secs_f64() * 1000.0;
+        off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+        if i >= 5 {
+            cpu.push(extract_ms + off.last_timing.record_ms);
+        }
+    }
+    cpu.sort_by(f64::total_cmp);
+    let frame = engine_render::extract::extract(&sim.world);
+    let thinned: usize = frame
+        .bulk
+        .iter()
+        .filter(|b| b.asset == "mesh:scatter/grass")
+        .map(|b| b.transforms.len())
+        .sum();
+    println!("thinned meadow draws {thinned} tufts");
+    check(
+        "render CPU of the meadow as written (thinning 45 to 110 m), two eyes, p50",
+        cpu[cpu.len() / 2],
+        SCATTER_THINNED_CPU_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Package WLD-2 (decisions 0426, 0427): a smooth path 2 km long through 201 points. Building
+/// its arc-length table, then 10,000 points along it (each a binary search and two Newton
+/// steps), then a 6 m road swept along it every metre. Measured 0.17, 1.05 and 0.6 ms on 4
+/// cloud cores.
+const PATH_2KM_BUILD_MS: f64 = 2.0;
+const PATH_2KM_10K_SAMPLES_MS: f64 = 3.0;
+const PATH_2KM_SWEEP_MS: f64 = 4.0;
+/// A tick of 1,000 entities moved along that path, facing along it.
+const PATH_RIDERS_1000_MS: f64 = 1.5;
+
+fn path_2km() -> Vec<Value> {
+    // 10 m apart along X, swinging 3 m either side: about 2.1 km.
+    (0..=200)
+        .map(|i| {
+            let z = if i % 2 == 0 {
+                0.0
+            } else if i % 4 == 1 {
+                3.0
+            } else {
+                -3.0
+            };
+            json!({ "x": f64::from(i) * 10.0, "y": 0.0, "z": z })
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn path_budgets() {
+    let path = engine_path::Path {
+        points: path_2km()
+            .iter()
+            .map(|p| {
+                engine_core::spatial::Vec3::new(
+                    p["x"].as_f64().unwrap() as f32,
+                    0.0,
+                    p["z"].as_f64().unwrap() as f32,
+                )
+            })
+            .collect(),
+        closed: false,
+        kind: engine_path::PathKind::Smooth,
+    };
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let (mut build, mut sample, mut sweep) = (Vec::new(), Vec::new(), Vec::new());
+    let recipe = engine_path::PathSweep {
+        mesh: "road".into(),
+        outline: vec![
+            engine_core::spatial::Vec2 { x: -3.0, y: 0.0 },
+            engine_core::spatial::Vec2 { x: 3.0, y: 0.0 },
+        ],
+        u: vec![],
+        closed: false,
+        smooth: false,
+        caps: false,
+        banks: vec![],
+        step: 1.0,
+        uv_length: 6.0,
+    };
+    for _ in 0..20 {
+        let t = Instant::now();
+        let curve = engine_path::build(&path).unwrap();
+        build.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!((2000.0..2200.0).contains(&curve.length()), "{}", curve.length());
+        let t = Instant::now();
+        let step = curve.length() / 10_000.0;
+        let mut sum = 0.0f32;
+        for i in 0..10_000 {
+            sum += curve.sample(f64::from(i) * step).position[2];
+        }
+        sample.push(t.elapsed().as_secs_f64() * 1000.0);
+        std::hint::black_box(sum);
+        let t = Instant::now();
+        let (mesh, stats) = engine_path::sweep_path(&path, &recipe).unwrap();
+        sweep.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!(stats.rings > 2000, "{stats:?}");
+        std::hint::black_box(mesh);
+    }
+    check("building a 2 km path", median(build), PATH_2KM_BUILD_MS);
+    check(
+        "10,000 points along a 2 km path",
+        median(sample),
+        PATH_2KM_10K_SAMPLES_MS,
+    );
+    check(
+        "sweeping a road along a 2 km path",
+        median(sweep),
+        PATH_2KM_SWEEP_MS,
+    );
+    let d = dir().join("path");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "riders.scene.json";
+    let mut ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene, "template": "empty" } }),
+        json!({ "op": "entity_create", "input": { "scene": scene, "id": 1, "components": {
+            "Path": { "points": path_2km(), "closed": false, "kind": "Smooth" } } } }),
+    ];
+    for i in 0..1000u32 {
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": { "translation": { "x": 0, "y": 0, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+                "scale": { "x": 1, "y": 1, "z": 1 } },
+            "OnPath": { "path": 1, "distance": f64::from(i) * 2.0, "speed": 20.0, "mode": "Loop", "face": true } } } }));
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "a tick of 1,000 entities moving along a 2 km path",
+        r["avg_ms"].as_f64().unwrap(),
+        PATH_RIDERS_1000_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -1400,6 +2046,61 @@ fn compound_body_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Decision 0473 (PHY-3): a tick of 50 cars driving circles on a floor, each a dynamic body
+/// on four ray-cast wheels driven through `VehicleInput` (200 wheel rays a tick). Measured
+/// 0.29 ms on a 4-core cloud container.
+const VEHICLES_50_MS: f64 = 1.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn vehicle_budgets() {
+    let d = dir().join("vehicles");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "scenes/vehicles.scene.json";
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let place = |p: [f32; 3]| {
+        json!({ "translation": v(p[0], p[1], p[2]),
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) })
+    };
+    let wheel = |x: f32, z: f32, front: bool| json!({ "position": v(x, -0.1, z), "radius": 0.35, "rest_length": 0.3, "steered": front, "driven": !front });
+    let mut ops = vec![
+        json!({ "op": "scene_create", "input": { "scene": scene } }),
+        json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+            "value": { "mode": "Dim3", "gravity": v(0.0, -9.81, 0.0) } } }),
+        json!({ "op": "entity_create", "input": { "scene": scene, "id": 1, "components": {
+            "Transform": place([0.0, -0.5, 0.0]),
+            "Collider": { "shape": { "Cuboid": { "half_extents": v(400.0, 0.5, 400.0) } }, "friction": 0.7,
+                          "restitution": 0, "density": 1, "sensor": false } } } }),
+    ];
+    for i in 0..50u32 {
+        let (x, z) = ((i % 10) as f32 * 40.0 - 180.0, (i / 10) as f32 * 40.0 - 80.0);
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "id": 100 + i, "components": {
+            "Transform": place([x, 0.7, z]),
+            "RigidBody": { "kind": "Dynamic", "linear_damping": 0.05, "angular_damping": 0.5,
+                           "gravity_scale": 1, "lock_rotations": false },
+            "Collider": { "shape": { "Cuboid": { "half_extents": v(0.9, 0.3, 2.0) } }, "friction": 0.7,
+                          "restitution": 0, "density": 250, "sensor": false },
+            "Vehicle": { "wheels": [wheel(-0.8, -1.3, true), wheel(0.8, -1.3, true), wheel(-0.8, 1.3, false), wheel(0.8, 1.3, false)],
+                "engine_force": 1500.0, "brake_force": 6000.0, "max_steer": 25.0,
+                "suspension_stiffness": 30.0, "suspension_damping": 4.0, "suspension_travel": 0.25,
+                "grip": 2.0, "side_grip": 1.0, "throttle": "", "brake": "", "steer": "" },
+            "VehicleInput": { "throttle": 0.5, "brake": 0.0, "steer": if i % 2 == 0 { 0.6 } else { -0.6 } } } } }));
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 60 }),
+    );
+    check(
+        "50 cars on ray-cast wheels driving circles",
+        r["avg_ms"].as_f64().unwrap(),
+        VEHICLES_50_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Decision 0352 (CORE-7): a tick with 10,000 tweens running (one `Position.x` each, an
 /// elastic easing that yoyos without end), the whole step including the lookup of each target by
 /// name and field path. Median of 200 ticks; measured 1.6 ms on a 4-core cloud machine.
@@ -1539,4 +2240,70 @@ fn frame_interpolation_budgets() {
         (blended - plain).max(0.0),
         INTERP_EXTRA_10K_MS,
     );
+}
+
+/// Package FRM-4 (decision 0415): 1,000 lines of 16 points and 1,000 trails of about 60 points
+/// turned into camera-facing ribbons by the quad draw hook (about 75,000 quads), and a tick that
+/// records the places of those 1,000 trails. Measured 1.04 and 0.04 ms on 4 cloud cores.
+const LINES_1000_DRAW_MS: f64 = 2.0;
+const TRAILS_1000_TICK_MS: f64 = 0.2;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn line_budgets() {
+    let d = dir().join("line");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = "lines.scene.json";
+    let white = json!({ "r": 1, "g": 1, "b": 1, "a": 1 });
+    let mut ops = vec![json!({ "op": "scene_create", "input": { "scene": scene, "template": "empty" } })];
+    for i in 0..1000u32 {
+        let points: Vec<Value> = (0..16u32)
+            .map(|k| {
+                let a = f64::from(k) * 0.4;
+                json!({ "x": a.cos() * (1.0 + f64::from(k) * 0.1), "y": f64::from(k) * 0.05, "z": a.sin() })
+            })
+            .collect();
+        ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+            "Transform": { "translation": { "x": f64::from(i % 50), "y": 0, "z": f64::from(i / 50) },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+            "Line": { "points": points, "width": 0.05, "color": white, "end_color": white, "closed": false },
+            "Trail": { "seconds": 1.0, "width": 0.05, "color": white, "end_color": white, "points": [] } } } }));
+    }
+    call(&mut agent, "batch_run", json!({ "ops": ops }));
+    // The tick that records 1,000 trails, once full.
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 300, "warmup": 120 }),
+    );
+    let tick = r["avg_ms"].as_f64().unwrap();
+    // The draw of the 1,000 lines and 1,000 trails: each trail is a line of up to 61 points.
+    let mut sim = engine_agent::engine::load_file(&d.join(scene), scene, 1).unwrap();
+    sim.run(90);
+    let ctx = engine_core::spatial::QuadContext {
+        alpha: 1.0,
+        eye: [25.0, 10.0, 30.0],
+    };
+    let mut times = Vec::new();
+    for _ in 0..20 {
+        let mut out = Vec::new();
+        let t = Instant::now();
+        engine_line::line_hook(&sim.world, &ctx, &mut out);
+        times.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert!(
+            out[0].vertices.len() >= 4 * 15 * 1000,
+            "{}",
+            out[0].vertices.len()
+        );
+        std::hint::black_box(out);
+    }
+    times.sort_by(f64::total_cmp);
+    check(
+        "drawing 1,000 lines and 1,000 trails",
+        times[times.len() / 2],
+        LINES_1000_DRAW_MS,
+    );
+    check("a tick that records 1,000 trails", tick, TRAILS_1000_TICK_MS);
+    let _ = std::fs::remove_dir_all(&d);
 }

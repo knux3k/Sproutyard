@@ -52,6 +52,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "gltf-level",
+      "description": "A level made from one glTF file (gltf_instantiate): mesh, convex, box and sensor colliders from node names, lights and a camera from the file, and a walker that climbs its ramp.",
+      "kind": "sim",
+      "scene": "examples/gltf-level.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "planet-3d",
       "description": "Round world: point gravity, planet character with jetpack, falling crates, navigation agents and physics walkers, random player input.",
       "kind": "sim",
@@ -116,6 +125,42 @@
       "tick_budget_ms": 4.0
     },
     {
+      "name": "nav-floors-door",
+      "description": "Two floors: a climber takes a ladder link to a doorway whose door link a script shuts and reopens.",
+      "kind": "sim",
+      "scene": "examples/nav-floors-door.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-floors",
+      "description": "Two floors: agents climb and come down a ladder link, pass a doorway, walk under the upper floor; one too big for the doorway stays Unreachable.",
+      "kind": "sim",
+      "scene": "examples/nav-floors.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-floors-query",
+      "description": "Scripts ask for routes over two floors every tick, past the per-tick cap of NavSettings.",
+      "kind": "sim",
+      "scene": "examples/nav-floors-query.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 8.0
+    },
+    {
+      "name": "nav-costs",
+      "description": "Cost boxes: routes bend round mud and along a road; one agent with a NavSize class.",
+      "kind": "sim",
+      "scene": "examples/nav-costs.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "nav-crowd-10k",
       "description": "Crowd as rows: 10,000 agents in four streams cross a 1 km area round pillars and walls to four goals, by flow fields, in three bands round an anchor.",
       "kind": "sim",
@@ -139,6 +184,15 @@
       "description": "Game logic in TypeScript scripts (hooks, engine API, seeded randomness).",
       "kind": "sim",
       "scene": "examples/scripted.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "game-data",
+      "description": "A game's declared components (Health, Pickup in components.json) read and written by scripts, and events heard by two listeners (decisions 0365 to 0367), going round for the long run.",
+      "kind": "sim",
+      "scene": "examples/game-data/scenes/pickups.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0
@@ -171,6 +225,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-cameras",
+      "description": "Cameras kit: follow, side-scroll, top-down, orbit and first-person cameras watch a runner going round a loop past a wall; random look input turns the orbit and first-person ones, and a director camera shakes and cuts.",
+      "kind": "sim",
+      "scene": "kits/cameras/scenes/kit-cameras.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-checkpoints",
       "description": "Checkpoints kit: a falling runner touches two checkpoints, falls out of the world and comes back at the last one, again and again.",
       "kind": "sim",
@@ -198,10 +262,46 @@
       "tick_budget_ms": 20.0
     },
     {
+      "name": "kit-grid",
+      "description": "Grid kit: a six by six Breakthrough board driven by random keys, pad and pointer presses (select, move, cancel, undo) with the cursor moving all the time.",
+      "kind": "sim",
+      "scene": "kits/grid/scenes/kit-grid.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-grid-crowd",
+      "description": "Grid kit at scale: 100 boards (7,200 drawing entities) all driven by the same random presses.",
+      "kind": "sim",
+      "scene": "kits/grid/scenes/kit-grid-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 20.0
+    },
+    {
       "name": "kit-health",
       "description": "Health kit: a box with health and a bar falls on a hazard, takes three hits and is removed.",
       "kind": "sim",
       "scene": "kits/health/scenes/kit-health.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-mechanisms",
+      "description": "Mechanisms kit: three plates and boxes dropped on them open a door, a button raises a lift with a character on it, a platform patrols.",
+      "kind": "sim",
+      "scene": "kits/mechanisms/scenes/kit-mechanisms.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-mechanisms-two",
+      "description": "Mechanisms kit with the third plate left empty: the door must stay shut under random input and falling boxes.",
+      "kind": "sim",
+      "scene": "kits/mechanisms/scenes/kit-mechanisms-two.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0
@@ -231,6 +331,15 @@
       "kind": "sim",
       "scene": "kits/platformer/scenes/kit-platformer.scene.json",
       "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-quests",
+      "description": "Quests kit: an ordered three-step quest and an unordered two-step one driven by reports, shown by the tracker text.",
+      "kind": "sim",
+      "scene": "kits/quests/scenes/kit-quests.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0
@@ -298,6 +407,34 @@
       "fast_ticks": 700,
       "long_ticks": 216000,
       "tick_budget_ms": 2.0
+    },
+    {
+      "name": "path-track",
+      "description": "The racing oval with its walls as two swept meshes along paths with handles (package WLD-2): TriMesh colliders built from the meshes, a drone moved along a smooth path by OnPath, a scripted rival lapping; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/path-track.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "vehicle-race",
+      "description": "The racing oval with two Vehicle cars on ray-cast wheels (package PHY-3): an AI rival driving laps through VehicleInput, the player's car on random throttle and steering input; saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/vehicle-race.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "lines",
+      "description": "Lines, a line between two entities and a trail behind a ball moving along a path (package FRM-4): the lines are camera-facing ribbons through the quad draw hook, the trail's points are simulation state saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/lines.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
     },
     {
       "name": "time-control",
@@ -371,6 +508,24 @@
       "kind": "render",
       "scene": "examples/world-cells/world.scene.json",
       "fast_ticks": 600,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "far-walk",
+      "description": "A walker 5,000 km out crossing 20 m cells back and forth (decision 0379): exact cell moves, one physics world per group of live cells; entities, bodies and memory stay flat.",
+      "kind": "sim",
+      "scene": "examples/far-walk.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "render-far-scale",
+      "description": "One world 5,000 km out drawn relative to the view's cell from a table (scale 1) and from 85 km away (ViewScale 10,000, decision 0447).",
+      "kind": "render",
+      "scene": "examples/far-scale.scene.json",
+      "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
     },
@@ -500,6 +655,39 @@
       "description": "Edge quality (REN-2, decisions 0383, 0384): crossed leaf cards and a fence drawn with alpha to coverage, chrome balls with the specular clamp, both eyes of an emulated headset in one pass (the FXAA pass is idle under multisampling).",
       "kind": "render",
       "scene": "examples/edges.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-ambient-occlusion",
+      "description": "Ambient occlusion on screen (REN-4, decisions 0386, 0387): a room corner with props under sky light, occlusion from a half-size depth pass, both eyes of an emulated headset (each its own pass while occlusion is on).",
+      "kind": "render",
+      "scene": "examples/ambient-occlusion.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-depth-of-field",
+      "description": "Depth of field (REN-6, decision 0390): a subject in focus between blurred posts and a blurred far wall, both eyes of an emulated headset (each its own pass while it is on).",
+      "kind": "render",
+      "scene": "examples/depth-of-field.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-decals",
+      "description": "Decals (REN-7, decisions 0391, 0392): bullet holes with bent normals, scorch, paint and road arrows on a wall and a floor, a blob shadow under a ball, a crate and the ball refusing decals, both eyes of an emulated headset in one pass.",
+      "kind": "render",
+      "scene": "examples/decals.scene.json",
       "views": 2,
       "size": "640x360",
       "fast_ticks": 120,
@@ -691,6 +879,24 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "puppet-stride",
+      "description": "Clip events and root motion: three puppets walk at speeds 1, 2 and -1 with the hips' travel moving them, footstep marks counted by their scripts through onAnimEvent.",
+      "kind": "sim",
+      "scene": "examples/puppet-stride.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "hand-poses",
+      "description": "Hand poses and reacting bodies: two tracked hands hold a ball and a handle with fingers closed round each collider (one ray per moving finger point and step), and a puppet leans, flinches, looks and breathes.",
+      "kind": "sim",
+      "scene": "examples/hand-poses.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-crowd",
       "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
       "kind": "render",
@@ -830,6 +1036,42 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "terrain-tiles",
+      "description": "A 512 m world of 64 m terrain tiles (package WLD-9) loaded by world cells around a rover that drives back and forth and digs and fills holes beside its track; tiles load, unload and keep their edits; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/terrain-tiles/world.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "terrain-tiles-render",
+      "description": "The tiled terrain rendered every tick while the rover drives: chunk meshes of the loaded tiles at four detail levels in rings round the view, skirts, the layer shader, shadows.",
+      "kind": "render",
+      "scene": "examples/terrain-tiles/world.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "scatter-meadow",
+      "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/scatter-meadow.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "scatter-meadow-render",
+      "description": "The meadow rendered every tick: grass copies per cell thinning with distance and swaying in the vertex stage with the wind's gusts, shrubs and stones as bulk copies, shadows.",
+      "kind": "render",
+      "scene": "examples/scatter-meadow.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "sprite-walk",
       "description": "Animated pixel-art walkers (package TWO-2): SpriteAnim clips from a sprite-sheet export, a script switching clips with playSprite, a clip that ends once, a SpriteFrame from an atlas file; headless, saved and restored mid-clip by the suite.",
       "kind": "sim",
@@ -909,6 +1151,24 @@
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 4.0
+    },
+    {
+      "name": "fluid-gases",
+      "description": "Gases on a fluid field (package PHY-12): chimney smoke carried by a gusty wind over a valley and out of its open edges, a heavy gas leaking upland that drains downhill toward a scrubber, beside a lake; headless, every volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-gases.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "fluid-wind",
+      "description": "Wind on water (package PHY-14): a gusty 18 m/s wind over a lake with an oil slick and fine tiles at the downwind jetty; the slick drifts and the water piles up downwind; headless, every volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/fluid-wind.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
     },
     {
       "name": "weather-front",

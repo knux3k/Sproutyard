@@ -108,6 +108,19 @@ pub(crate) const PARAM_VERTEX_COLORS: f32 = 2.0;
 /// its game shader, not light (decision 0402). Set only on game-shaded bulk copies, so the
 /// standard entry points never see it.
 pub(crate) const PARAM_COPY_VALUE: f32 = 4.0;
+/// Bit in `InstanceData::params[3]`: no decal lands on it (`RefuseDecals`, decision 0392).
+/// Bits 8 to 32 hold the debug view's level of detail.
+pub(crate) const PARAM_NO_DECALS: f32 = 64.0;
+
+/// The `params[3]` bit of a model drawn for `entity`: [`PARAM_NO_DECALS`] when it refuses
+/// decals and the frame has some.
+pub(crate) fn decal_bit(frame: &crate::extract::FrameData, entity: u64) -> f32 {
+    if !frame.decals.is_empty() && frame.refuse_decals.binary_search(&entity).is_ok() {
+        PARAM_NO_DECALS
+    } else {
+        0.0
+    }
+}
 
 /// Instance `emissive` and the `params[3]` bit of copy `i` of a bulk draw: its per-copy value
 /// when it has a game shader and values, otherwise no light (decision 0402).
@@ -168,6 +181,8 @@ pub(crate) struct GpuModel {
     pub bounds: Option<(glam::Vec3, glam::Vec3)>,
     /// Bytes of its textures on the GPU, all mip levels.
     pub texture_bytes: u64,
+    /// Bytes of its vertex and index buffers (reduced levels included).
+    pub buffer_bytes: u64,
     /// Every image of the model (handles; the textures are shared with `materials`), for
     /// entity textures that replace only some of a material's (decision 0401).
     pub views: Vec<wgpu::TextureView>,
@@ -398,7 +413,8 @@ pub(super) fn decode_model(asset: &str, base: &std::path::Path, want: Want) -> R
     };
     let mips = texture_mips(&model);
     // A sidecar `compression: none` keeps the model's textures as they are (decision 0551).
-    let keep = assets::import_settings::load_or_default(&base.join(asset)).compression
+    let keep = assets::import_settings::load_or_default(&base.join(assets::piece::file_of(asset)))
+        .compression
         == Some(assets::import_settings::Compression::None);
     let packed = want
         .compress
@@ -587,7 +603,7 @@ impl Renderer {
         } else {
             wgpu::BufferUsages::empty()
         };
-        let parts = model
+        let parts: Vec<GpuPart> = model
             .parts
             .iter()
             .enumerate()
@@ -657,6 +673,10 @@ impl Renderer {
             })
             .collect();
         let rest = model.rig.rest_pose().iter().map(Mat4::from_cols_array).collect();
+        let buffer_bytes = parts
+            .iter()
+            .map(|p| p.vertices.size() + p.indices.size() + p.lods.iter().map(|(b, _)| b.size()).sum::<u64>())
+            .sum();
         GpuModel {
             parts,
             materials,
@@ -665,9 +685,79 @@ impl Renderer {
             rest_morph: model.rig.morph_weights.clone(),
             bounds: model_bounds(model),
             texture_bytes,
+            buffer_bytes,
             views,
             serial: next_serial(),
         }
+    }
+
+    /// Bytes of every model in the cache: buffers and textures.
+    pub(super) fn model_bytes(&self) -> u64 {
+        self.models
+            .values()
+            .filter_map(|m| m.as_ref().ok())
+            .map(|m| m.texture_bytes + m.buffer_bytes)
+            .sum()
+    }
+
+    /// Most bytes the model cache keeps (decision 0553; default [`super::MODEL_CACHE_CAP`]).
+    /// Past it, the models no frame drew for the longest go first; a model the current frame
+    /// draws is never dropped, so one frame's models can exceed the cap.
+    pub fn set_model_cap(&mut self, bytes: u64) {
+        self.model_cap = bytes;
+    }
+
+    /// Notes which cached models `frame` draws.
+    pub(super) fn mark_used(&mut self, frame: &crate::extract::FrameData) {
+        let now = self.prepared_frames;
+        let crowds: Vec<String> = self.crowd_models(frame).map(str::to_string).collect();
+        let names = frame
+            .meshes
+            .iter()
+            .map(|d| &*d.asset)
+            .chain(frame.bulk.iter().map(|b| b.asset.as_str()))
+            .chain(crowds.iter().map(String::as_str));
+        for name in names {
+            match self.model_used.get_mut(name) {
+                Some(at) => *at = now,
+                None => {
+                    self.model_used.insert(name.to_string(), now);
+                }
+            }
+        }
+    }
+
+    /// Drops models not drawn this frame, least recently drawn first, until the cache is
+    /// under its cap. Cheap while under it: one sum over the cache.
+    pub(super) fn keep_under_cap(&mut self) {
+        let mut bytes = self.model_bytes();
+        if bytes <= self.model_cap {
+            return;
+        }
+        let now = self.prepared_frames;
+        let mut old: Vec<(u64, &String)> = self
+            .models
+            .keys()
+            // Game meshes are uploaded once per version and never loaded again from a file.
+            .filter(|k| engine_core::mesh::mesh_name(k).is_none())
+            .map(|k| (self.model_used.get(k).copied().unwrap_or(0), k))
+            .filter(|(at, _)| *at < now)
+            .collect();
+        old.sort_unstable();
+        // Owned names, since the map they borrow from is changed below.
+        let names: Vec<String> = old.into_iter().map(|(_, k)| k.clone()).collect();
+        for name in names {
+            if bytes <= self.model_cap {
+                break;
+            }
+            if let Some(Ok(m)) = self.models.remove(&name) {
+                bytes = bytes.saturating_sub(m.texture_bytes + m.buffer_bytes);
+            }
+            self.model_used.remove(&name);
+        }
+        // Names of models dropped elsewhere (trim, reloads) go too, so the map stays bounded.
+        let models = &self.models;
+        self.model_used.retain(|k, _| models.contains_key(k));
     }
 
     /// Model-space bounding box (min, max) of a model this renderer has loaded, for picking

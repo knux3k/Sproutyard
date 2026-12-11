@@ -186,7 +186,9 @@ its component and the tick; bundles are bounded in count and size.
 
 ## NET-9 Host migration and rejoining
 
-- Status (NET-9): open
+- Status (NET-9): done 2026-12-10, PR 347, level usable
+- Proof (NET-9): cloud Linux, debug, one process. `cargo test -p engine-net --test session`: `net_simulate` drops the host at tick 300 of 4 players (60 ms, 5% loss), slot 1 takes over, slots 2 and 3 end on its hash; the host and next in line both leave, slot 2 takes over; a rejoin within 30 s gets slot 1 back, after the grace a new slot. `--test migration`: a peer past the new host is resynced, one behind gets the old frames, held actions resent, 3,000 hostile messages.
+- Unchecked (NET-9): real networks and Steam (OWN-6); the Steam lobby hand-over (`set_owner` refuses there); `netplay` CLI has no migration flags.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NET-1.
 - Decisions: 0576, 0577.
@@ -201,7 +203,9 @@ hashes; a rejoin within the grace time restores the same slot.
 
 ## NET-10 Long replays and a report on demand
 
-- Status (NET-10): open
+- Status (NET-10): done 2026-12-09, PR 286, level usable
+- Proof (NET-10): cloud Linux, debug. `cargo test -p engine-agent --test replay_seek` (3): a 216,000-tick recording with a snapshot a minute seeks to tick 215,990 in 2.6 s (limit 10 s) to the pinned hash, from a snapshot or from tick 0 alike; damaged snapshots passed over; bounds thin the oldest first. `--test crash_replay` (9): a report taken at tick 180 replays to its hash, also from the Linux-made `fixtures/report-fuse`; no paths; reports bounded apart from crashes; `engine.reportProblem` and `report_capture`.
+- Unchecked (NET-10): the window writing a report from the menu (no window test here); Windows and macOS replays until main's next full run.
 - Tier: Sonnet. Size: M. Wave: 2. Escalate if a snapshot would have to skip a module.
 - Needs: NET-6 (the replay file), SHP-2.
 - Decisions: 0578.

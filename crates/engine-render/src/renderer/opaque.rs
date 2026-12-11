@@ -292,6 +292,7 @@ pub(super) fn prepare<'a>(
                 if debug_lod {
                     params[3] += lod_bits(level);
                 }
+                params[3] += super::models::decal_bit(frame, draw.entity);
                 out.insts.push(InstanceData {
                     model: mat(model_m),
                     base_color,

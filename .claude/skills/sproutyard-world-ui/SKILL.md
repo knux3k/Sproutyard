@@ -29,7 +29,8 @@ same layout, widgets and values, scaled to fit the node whole and centred (decis
 and the wheel arrive as the recorded `ui.screen.*` actions, so they replay (0525). Agents
 press it with `ui3d_point` `screen: {node, at: [x, y] panel meters, pressed}`.
 The engine repository has an example scene, `ui-panels`. Pad or keyboard menus with a
-focus ring, dialogs and tabs: page `focus.md`.
+focus ring, dialogs and tabs: page `focus.md`. Fades, bars over entities,
+slots, tooltips: page `motion.md`.
 
 ## A screen menu in the world: `UiCanvas`
 
@@ -58,7 +59,8 @@ Any source writes UiPointers each tick: a ray (`origin`, `direction`, `pressed`,
 or a touch (fingertip `origin`; pushing within 1 cm of the panel presses). The module hits
 the nearest interactive panel's front, changes widget values and fills UiEvents
 (Click, Toggle, Slide, Select, Scroll) for the tick. A slider keeps following a held
-pointer after it leaves the panel. Nothing depends on a headset: a mouse ray from the camera,
+pointer after it leaves the panel. Controller lasers: `UiRay` (`pointer` id, `press` and
+`scroll` actions) on an `XrTracked` aim entity points along its -Z (decision 0729). Nothing depends on a headset: a mouse ray from the camera,
 a script or an operation works the same.
 
 ## Check without a screen

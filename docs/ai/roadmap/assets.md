@@ -124,7 +124,9 @@ is an owner session and its result is recorded as counts only.
 
 ## AST-5 glTF files as scenes
 
-- Status (AST-5): open
+- Status (AST-5): done 2026-12-10, PR 345, level usable
+- Proof (AST-5): `cargo test -p engine-assets --lib piece`; `-p engine-agent --test gltf_scene` (copy synced after the file changed, owned light kept, keys kept); `-p engine-cli --test gltf_level` (walk-through `examples/gltf-level.test.json` passes twice, pinned hash; a piece draws alone); stability `gltf-level` long run 216,000 ticks, p99 0.17 ms. Linux cloud, software GPU.
+- Unchecked (AST-5): files exported by real modelling tools (light units); light directions do not follow a turned copy; why a bare child collider (kinematic) stopped a walking character, so level colliders get fixed bodies.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-4; PHY-4 for child colliders.
 - Decisions: 0548, 0549.
@@ -189,7 +191,9 @@ skill `sproutyard-find-assets` names the operations.
 
 ## AST-8 Loading without freezing
 
-- Status (AST-8): open
+- Status (AST-8): done 2026-12-10, PR 310, level usable, OWN-4 pending
+- Proof (AST-8): `cargo test -p engine-core --test scene_change` (held change: same hashes for 1 and 100 loading frames, missing file too); `-p engine-render --test scene_loading` with lavapipe (512 MiB of textures, longest frame 55 ms against a 250 ms limit in a debug build; ten changes: same bytes, assets and GPU objects each return, no RSS growth; byte cap). 4-core Linux cloud machine.
+- Unchecked (AST-8): a real window (OWN-4); a hardware GPU; the headset loop (loads in the step); scene parse and world build stay on the main thread; sprite, UI and environment images load in the frame that first draws them; one model uploads whole in one frame (0.88 s on Windows WARP, debug).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-5, FRM-2.
 - Decisions: 0552, 0553.

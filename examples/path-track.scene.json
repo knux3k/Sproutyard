@@ -1,0 +1,3344 @@
+{
+  "entities": [
+    {
+      "components": {
+        "AudioListener": {
+          "volume": 2.0
+        },
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.05,
+            "r": 0.06
+          },
+          "projection": {
+            "Perspective": {
+              "far": 300.0,
+              "fov_y_degrees": 60.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 13.5
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -13.0,
+            "y": 4.0,
+            "z": 13.5
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.75,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.5,
+            "y": -0.6,
+            "z": -0.4
+          },
+          "illuminance": 1.2
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "../games/dust-circuit/scenes/scripts/race.ts"
+        }
+      },
+      "id": 3,
+      "name": "race"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 700.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.7,
+            "g": 0.9,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": "LAP 0/3  POS 1/2  TIME 0.0  0 KM/H"
+        }
+      },
+      "id": 4,
+      "name": "hud"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": -80.0
+          },
+          "size": {
+            "x": 600.0,
+            "y": 28.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "size": 28.0,
+          "text": ""
+        }
+      },
+      "id": 5,
+      "name": "banner"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.035,
+            "g": 0.06,
+            "r": 0.09
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 140.0,
+            "y": 1.0,
+            "z": 90.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 2.0,
+            "z": 10.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 12.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "cp0"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 10.0,
+            "y": 2.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "cp1"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 2.0,
+            "z": 10.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": -12.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "cp2"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 10.0,
+            "y": 2.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -32.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "cp3"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 20.0,
+          "jump": "none",
+          "jump_speed": 0.0,
+          "mass": 800.0,
+          "move_forward": "none",
+          "move_x": "none",
+          "speed": 0.0
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "CharacterState": {
+          "grounded": false,
+          "vertical_velocity": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "RoundCuboid": {
+              "border": 0.1,
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/car.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": -0.3,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.4607,
+            "y": 1.0,
+            "z": 1.1268
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "../games/dust-circuit/scenes/scripts/car.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": -0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.6,
+            "y": 0.6,
+            "z": 2.6
+          },
+          "translation": {
+            "x": -4.0,
+            "y": 0.32,
+            "z": 13.5
+          }
+        }
+      },
+      "id": 30,
+      "name": "player"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 20.0,
+          "jump": "none",
+          "jump_speed": 0.0,
+          "mass": 800.0,
+          "move_forward": "none",
+          "move_x": "none",
+          "speed": 0.0
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "CharacterState": {
+          "grounded": false,
+          "vertical_velocity": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "RoundCuboid": {
+              "border": 0.1,
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/rival_car.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": -0.3,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.0,
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2214,
+            "y": 1.0,
+            "z": 1.5294
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "../games/dust-circuit/scenes/scripts/rival.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": -0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.6,
+            "y": 0.6,
+            "z": 2.6
+          },
+          "translation": {
+            "x": -8.0,
+            "y": 0.32,
+            "z": 10.5
+          }
+        }
+      },
+      "id": 31,
+      "name": "rival"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.03,
+            "g": 0.08,
+            "r": 0.16
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 40.0,
+            "y": 0.01,
+            "z": 14.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.005,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 101,
+      "name": "infield"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.5,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "TriMesh": {
+              "model": "mesh:outer-wall"
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.55,
+            "g": 0.58,
+            "r": 0.6
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "mesh:outer-wall"
+        },
+        "Path": {
+          "closed": true,
+          "kind": "Handles",
+          "points": [
+            {
+              "x": -20.0,
+              "y": 0.0,
+              "z": 17.5
+            },
+            {
+              "x": -6.6666665,
+              "y": 0.0,
+              "z": 17.5
+            },
+            {
+              "x": 6.6666665,
+              "y": 0.0,
+              "z": 17.5
+            },
+            {
+              "x": 20.0,
+              "y": 0.0,
+              "z": 17.5
+            },
+            {
+              "x": 29.664982,
+              "y": 0.0,
+              "z": 17.5
+            },
+            {
+              "x": 37.5,
+              "y": 0.0,
+              "z": 9.664982
+            },
+            {
+              "x": 37.5,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 37.5,
+              "y": 0.0,
+              "z": -9.664982
+            },
+            {
+              "x": 29.664982,
+              "y": 0.0,
+              "z": -17.5
+            },
+            {
+              "x": 20.0,
+              "y": 0.0,
+              "z": -17.5
+            },
+            {
+              "x": 6.6666665,
+              "y": 0.0,
+              "z": -17.5
+            },
+            {
+              "x": -6.6666665,
+              "y": 0.0,
+              "z": -17.5
+            },
+            {
+              "x": -20.0,
+              "y": 0.0,
+              "z": -17.5
+            },
+            {
+              "x": -29.664982,
+              "y": 0.0,
+              "z": -17.5
+            },
+            {
+              "x": -37.5,
+              "y": 0.0,
+              "z": -9.664982
+            },
+            {
+              "x": -37.5,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": -37.5,
+              "y": 0.0,
+              "z": 9.664982
+            },
+            {
+              "x": -29.664982,
+              "y": 0.0,
+              "z": 17.5
+            }
+          ]
+        },
+        "PathSweep": {
+          "banks": [],
+          "caps": false,
+          "closed": false,
+          "mesh": "outer-wall",
+          "outline": [
+            {
+              "x": -0.5,
+              "y": 0.0
+            },
+            {
+              "x": -0.5,
+              "y": 1.2
+            },
+            {
+              "x": 0.5,
+              "y": 1.2
+            },
+            {
+              "x": 0.5,
+              "y": 0.0
+            }
+          ],
+          "smooth": false,
+          "step": 1.0,
+          "u": [],
+          "uv_length": 1.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 102,
+      "name": "outer-wall"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.5,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "TriMesh": {
+              "model": "mesh:inner-wall"
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.02,
+            "g": 0.04,
+            "r": 0.5
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "mesh:inner-wall"
+        },
+        "Path": {
+          "closed": true,
+          "kind": "Handles",
+          "points": [
+            {
+              "x": -20.0,
+              "y": 0.0,
+              "z": 6.75
+            },
+            {
+              "x": -6.6666665,
+              "y": 0.0,
+              "z": 6.75
+            },
+            {
+              "x": 6.6666665,
+              "y": 0.0,
+              "z": 6.75
+            },
+            {
+              "x": 20.0,
+              "y": 0.0,
+              "z": 6.75
+            },
+            {
+              "x": 23.727922,
+              "y": 0.0,
+              "z": 6.75
+            },
+            {
+              "x": 26.75,
+              "y": 0.0,
+              "z": 3.7279217
+            },
+            {
+              "x": 26.75,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": 26.75,
+              "y": 0.0,
+              "z": -3.7279217
+            },
+            {
+              "x": 23.727922,
+              "y": 0.0,
+              "z": -6.75
+            },
+            {
+              "x": 20.0,
+              "y": 0.0,
+              "z": -6.75
+            },
+            {
+              "x": 6.6666665,
+              "y": 0.0,
+              "z": -6.75
+            },
+            {
+              "x": -6.6666665,
+              "y": 0.0,
+              "z": -6.75
+            },
+            {
+              "x": -20.0,
+              "y": 0.0,
+              "z": -6.75
+            },
+            {
+              "x": -23.727922,
+              "y": 0.0,
+              "z": -6.75
+            },
+            {
+              "x": -26.75,
+              "y": 0.0,
+              "z": -3.7279217
+            },
+            {
+              "x": -26.75,
+              "y": 0.0,
+              "z": 0.0
+            },
+            {
+              "x": -26.75,
+              "y": 0.0,
+              "z": 3.7279217
+            },
+            {
+              "x": -23.727922,
+              "y": 0.0,
+              "z": 6.75
+            }
+          ]
+        },
+        "PathSweep": {
+          "banks": [],
+          "caps": false,
+          "closed": false,
+          "mesh": "inner-wall",
+          "outline": [
+            {
+              "x": -0.25,
+              "y": 0.0
+            },
+            {
+              "x": -0.25,
+              "y": 0.8
+            },
+            {
+              "x": 0.25,
+              "y": 0.8
+            },
+            {
+              "x": 0.25,
+              "y": 0.0
+            }
+          ],
+          "smooth": false,
+          "step": 1.0,
+          "u": [],
+          "uv_length": 1.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 103,
+      "name": "inner-wall"
+    },
+    {
+      "components": {
+        "Path": {
+          "closed": true,
+          "kind": "Smooth",
+          "points": [
+            {
+              "x": -20.0,
+              "y": 6.0,
+              "z": 12.0
+            },
+            {
+              "x": 0.0,
+              "y": 6.0,
+              "z": 13.0
+            },
+            {
+              "x": 20.0,
+              "y": 6.0,
+              "z": 12.0
+            },
+            {
+              "x": 31.0,
+              "y": 6.0,
+              "z": 0.0
+            },
+            {
+              "x": 20.0,
+              "y": 6.0,
+              "z": -12.0
+            },
+            {
+              "x": 0.0,
+              "y": 6.0,
+              "z": -13.0
+            },
+            {
+              "x": -20.0,
+              "y": 6.0,
+              "z": -12.0
+            },
+            {
+              "x": -31.0,
+              "y": 6.0,
+              "z": 0.0
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 104,
+      "name": "drone-route"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.7,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "OnPath": {
+          "distance": 0.0,
+          "face": true,
+          "mode": "Loop",
+          "path": 104,
+          "speed": 9.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 0.3,
+            "z": 2.0
+          },
+          "translation": {
+            "x": -20.0,
+            "y": 6.0,
+            "z": 12.0
+          }
+        }
+      },
+      "id": 105,
+      "name": "drone"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.8,
+            "r": 0.8
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.02,
+            "z": 10.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.01,
+            "z": 12.0
+          }
+        }
+      },
+      "id": 154,
+      "name": "start-line"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12.0,
+            "y": 3.0,
+            "z": 4.0
+          },
+          "translation": {
+            "x": -24.0,
+            "y": 1.5,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 155,
+      "name": "stand"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12.0,
+            "y": 3.0,
+            "z": 4.0
+          },
+          "translation": {
+            "x": -8.0,
+            "y": 1.5,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 156,
+      "name": "stand"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12.0,
+            "y": 3.0,
+            "z": 4.0
+          },
+          "translation": {
+            "x": 8.0,
+            "y": 1.5,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 157,
+      "name": "stand"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12.0,
+            "y": 3.0,
+            "z": 4.0
+          },
+          "translation": {
+            "x": 24.0,
+            "y": 1.5,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 158,
+      "name": "stand"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/marker_tower.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": -4.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6818,
+            "y": 1.0,
+            "z": 0.6818
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 8.0,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 44.0,
+            "y": 4.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 159,
+      "name": "tower"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/marker_tower.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": -4.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6818,
+            "y": 1.0,
+            "z": 0.6818
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 8.0,
+            "z": 1.2
+          },
+          "translation": {
+            "x": -44.0,
+            "y": 4.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 160,
+      "name": "tower"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/marker_tower.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": -4.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6818,
+            "y": 1.0,
+            "z": 0.6818
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 8.0,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 4.0,
+            "z": -24.0
+          }
+        }
+      },
+      "id": 161,
+      "name": "tower"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/marker_tower.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": -4.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6818,
+            "y": 1.0,
+            "z": 0.6818
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 8.0,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 30.0,
+            "y": 4.0,
+            "z": -22.0
+          }
+        }
+      },
+      "id": 162,
+      "name": "tower"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.2,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/marker_tower.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": -4.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6818,
+            "y": 1.0,
+            "z": 0.6818
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 8.0,
+            "z": 1.2
+          },
+          "translation": {
+            "x": -30.0,
+            "y": 4.0,
+            "z": -22.0
+          }
+        }
+      },
+      "id": 163,
+      "name": "tower"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -27.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1210,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -21.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1211,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -11.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1212,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -5.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1213,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 5.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1214,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1215,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 21.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1216,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/grandstand.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 0.707107,
+            "x": 0.0,
+            "y": 0.707107,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2618,
+            "y": 0.8571,
+            "z": 1.25
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 27.0,
+            "y": 0.0,
+            "z": 22.0
+          }
+        }
+      },
+      "id": 1217,
+      "name": "stand-seats"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 20.5323,
+            "y": 0.0,
+            "z": -6.7764
+          }
+        }
+      },
+      "id": 1244,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 22.1015,
+            "y": 0.0,
+            "z": -6.4642
+          }
+        }
+      },
+      "id": 1245,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 23.0849,
+            "y": 0.0,
+            "z": -6.0569
+          }
+        }
+      },
+      "id": 1246,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.4153,
+            "y": 0.0,
+            "z": -5.1679
+          }
+        }
+      },
+      "id": 1247,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.1679,
+            "y": 0.0,
+            "z": -4.4153
+          }
+        }
+      },
+      "id": 1248,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 26.0569,
+            "y": 0.0,
+            "z": -3.0849
+          }
+        }
+      },
+      "id": 1249,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 26.4642,
+            "y": 0.0,
+            "z": -2.1015
+          }
+        }
+      },
+      "id": 1250,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 26.7764,
+            "y": 0.0,
+            "z": -0.5323
+          }
+        }
+      },
+      "id": 1251,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 26.7764,
+            "y": 0.0,
+            "z": 0.5323
+          }
+        }
+      },
+      "id": 1252,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 26.4642,
+            "y": 0.0,
+            "z": 2.1015
+          }
+        }
+      },
+      "id": 1253,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 26.0569,
+            "y": 0.0,
+            "z": 3.0849
+          }
+        }
+      },
+      "id": 1254,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.1679,
+            "y": 0.0,
+            "z": 4.4153
+          }
+        }
+      },
+      "id": 1255,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 24.4153,
+            "y": 0.0,
+            "z": 5.1679
+          }
+        }
+      },
+      "id": 1256,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 23.0849,
+            "y": 0.0,
+            "z": 6.0569
+          }
+        }
+      },
+      "id": 1257,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 22.1015,
+            "y": 0.0,
+            "z": 6.4642
+          }
+        }
+      },
+      "id": 1258,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 20.5323,
+            "y": 0.0,
+            "z": 6.7764
+          }
+        }
+      },
+      "id": 1259,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -20.5323,
+            "y": 0.0,
+            "z": 6.7764
+          }
+        }
+      },
+      "id": 1292,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.1015,
+            "y": 0.0,
+            "z": 6.4642
+          }
+        }
+      },
+      "id": 1293,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -23.0849,
+            "y": 0.0,
+            "z": 6.0569
+          }
+        }
+      },
+      "id": 1294,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -24.4153,
+            "y": 0.0,
+            "z": 5.1679
+          }
+        }
+      },
+      "id": 1295,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -25.1679,
+            "y": 0.0,
+            "z": 4.4153
+          }
+        }
+      },
+      "id": 1296,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -26.0569,
+            "y": 0.0,
+            "z": 3.0849
+          }
+        }
+      },
+      "id": 1297,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -26.4642,
+            "y": 0.0,
+            "z": 2.1015
+          }
+        }
+      },
+      "id": 1298,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -26.7764,
+            "y": 0.0,
+            "z": 0.5323
+          }
+        }
+      },
+      "id": 1299,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -26.7764,
+            "y": 0.0,
+            "z": -0.5323
+          }
+        }
+      },
+      "id": 1300,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -26.4642,
+            "y": 0.0,
+            "z": -2.1015
+          }
+        }
+      },
+      "id": 1301,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -26.0569,
+            "y": 0.0,
+            "z": -3.0849
+          }
+        }
+      },
+      "id": 1302,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -25.1679,
+            "y": 0.0,
+            "z": -4.4153
+          }
+        }
+      },
+      "id": 1303,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -24.4153,
+            "y": 0.0,
+            "z": -5.1679
+          }
+        }
+      },
+      "id": 1304,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -23.0849,
+            "y": 0.0,
+            "z": -6.0569
+          }
+        }
+      },
+      "id": 1305,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.1015,
+            "y": 0.0,
+            "z": -6.4642
+          }
+        }
+      },
+      "id": 1306,
+      "name": "tyres"
+    },
+    {
+      "components": {
+        "Model": {
+          "asset": "../games/dust-circuit/assets/generated/tyre_stack.glb"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -20.5323,
+            "y": 0.0,
+            "z": -6.7764
+          }
+        }
+      },
+      "id": 1307,
+      "name": "tyres"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.4,
+        "g": 0.45,
+        "r": 0.55
+      },
+      "intensity": 0.4
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "InputConfig": {
+      "action_map": "../games/dust-circuit/scenes/main.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

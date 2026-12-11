@@ -208,6 +208,11 @@ Options:
       --overlay
           Windowed mode: start with the development overlay shown (frame graph, tick time, draw calls, heap; F3 toggles it; decision 0634)
 
+      --pad-players <PAD_PLAYERS>
+          Windowed mode: local players on gamepads (decision 0515), 0 to 4. With 2 or more each pad joins a slot by its first button press and drives the actions `p<slot>.<action>`; 0 (default) feeds every pad into the plain actions
+          
+          [default: 0]
+
   -h, --help
           Print help
 
@@ -513,6 +518,15 @@ Options:
 
       --frame-list
           List every frame (interval, render CPU time, display periods) in the JSON report
+
+      --create
+          Make things from prompts in the headset (decision 0730): a panel of prompts picked with the controller lasers; the coding agent (as in `sproutyard studio`, set SPROUTYARD_STUDIO_AI to use another) edits the scene and the world follows live
+
+      --prompts <PROMPTS>
+          With --create: a JSON file holding a list of up to 8 prompts
+
+      --create-pick <CREATE_PICK>
+          With --create: pick prompt N (from 0) by itself at tick 30, for scripted checks
 
   -h, --help
           Print help

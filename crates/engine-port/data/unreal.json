@@ -100,6 +100,13 @@
       "sproutyard": "AnimGraph, AnimParams",
       "status": "rewrite",
       "note": "The state machine becomes an `*.animgraph.json` named by `AnimGraph`; the event graph's variable updates become script `setParam` and `trigger` calls."
+    },
+    {
+      "name": "UAnimNotify",
+      "role": "other",
+      "sproutyard": "onAnimEvent",
+      "status": "rewrite",
+      "note": "Notifies become marks in `<model>.animevents.json` beside the model; the entity's script exports `onAnimEvent(self, event)`. Root motion from montages: the `RootMotion` component."
     }
   ],
   "hooks": [
@@ -648,21 +655,18 @@
     },
     {
       "pattern": "DrawDebugLine",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.line(a, b)",
+      "status": "script"
     },
     {
       "pattern": "DrawDebugSphere",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.sphere(center, radius)",
+      "status": "script"
     },
     {
       "pattern": "DrawDebugBox",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.box(center, half)",
+      "status": "script"
     },
     {
       "pattern": "UKismetSystemLibrary.PrintString",

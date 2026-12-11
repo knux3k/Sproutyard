@@ -120,6 +120,12 @@ jobs:
     if: github.event_name != 'pull_request'
     name: performance budgets (release)
     runs-on: ubuntu-latest
+    # The history branch `perf-history` is written by the last step (decision 0645).
+    permissions:
+      contents: write
+    concurrency:
+      group: perf-history
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -136,6 +142,12 @@ jobs:
           WGPU_BACKEND: vulkan
       - name: Starter games won by playtests (decision 0640; about 3 minutes)
         run: cargo test --release --locked -p engine-cli --test playtest -- --ignored --test-threads=1 --nocapture
+      - name: Performance history (decision 0645; about 3 minutes)
+        run: |
+          cargo build --release --locked -p engine-cli
+          scripts/perf-history.sh
+        env:
+          PERF_HISTORY_PUSH: ${{ github.event_name == 'push' && '1' || '' }}
       - name: Factory benchmark numbers (for the log)
         run: |
           cargo run --release --locked -q -p sproutyard-example-factory --bin factory-bench -- op perf_factory_scene '{"out":"target/factory4.scene.json","scale":4}'

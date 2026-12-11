@@ -116,6 +116,11 @@ interface RayHit {
   point: Vec3;
   normal: Vec3;
 }
+/** Options of `engine.debug.*`. */
+interface DebugOptions {
+  color?: [number, number, number, number?];
+  frames?: number;
+}
 /** A ray from `engine.screenRay`; `direction` has length 1. */
 interface ScreenRay {
   origin: Vec3;
@@ -224,10 +229,29 @@ interface Message {
   kind: string;
   detail: any;
 }
+/** An event of the engine's log, as `onEvent` hears it (decision 0367). */
+interface EngineEvent {
+  kind: string;
+  tick: number;
+  /** The entity that emitted it (a script's own id for `engine.emit`), if any. */
+  entity: number | null;
+  other: number | null;
+  detail: any;
+}
+/** A clip event: playback passed mark `name` at `time` s of `clip` on the previous tick.
+ *  Marks live in the model's `*.animevents.json`. `entity` is the animated entity. */
+interface AnimEvent {
+  entity: number;
+  name: string;
+  clip: string;
+  time: number;
+  /** The clip's weight in the pose (0..1): skip faint ones during cross-fades. */
+  weight: number;
+}
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
- *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
- *  sent), due timers, `update`. Entities run in id order.
+ *  `onTriggerEnter`, `onTriggerExit`, `onAnimEvent`, `onMessage` (once per waiting message, in the order
+ *  sent), `onEvent` (once per event heard), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
 interface ScriptHooks {
@@ -242,8 +266,14 @@ interface ScriptHooks {
   /** Like `onCollisionEnter`, for contacts where either collider is a sensor (`Collider.sensor`). */
   onTriggerEnter?(self: Entity, other: Entity): void;
   onTriggerExit?(self: Entity, other: Entity): void;
+  /** A clip of this entity's model, or of a child model without a script, passed a mark
+   *  on the previous tick (once per mark per pass, in the order passed). */
+  onAnimEvent?(self: Entity, event: AnimEvent): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
+  /** An event of a kind this entity listens to (`engine.listen`), one tick after it was
+   *  recorded; listeners hear it in id order. */
+  onEvent?(self: Entity, event: EngineEvent): void;
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
@@ -307,8 +337,24 @@ declare const engine: {
    *  pointer's 0 to 1 units. Without a camera: the first window camera (name it with split
    *  screen). Null without a camera. */
   worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null;
-  /** Records an event (`observe_events`, test assertions) for the current entity. */
+  /** Debug shapes for screenshots (`observe_screenshot` with `debug: ["script"]`). Write-only:
+   *  they cannot change the world, and a packaged game ignores them. `color` is `[r, g, b, a]`
+   *  (0 to 1, default white); `frames` is how many ticks it stays (default 1, at most 36,000). */
+  readonly debug: {
+    line(a: Vec3, b: Vec3, options?: DebugOptions): void;
+    box(center: Vec3, half: Vec3, options?: DebugOptions): void;
+    sphere(center: Vec3, radius: number, options?: DebugOptions): void;
+    text(at: Vec3, text: string, options?: DebugOptions): void;
+  };
+  /** Records an event (`observe_events`, test assertions) for the current entity.
+   *  Entities that listen to `kind` hear it next tick (`onEvent`). */
   emit(kind: string, detail?: unknown): void;
+  /** This entity hears events of `kind` from now on (`onEvent`), a script's or the
+   *  engine's (`collision_started`, `sound`...). Kept on the entity (`EventListen`); call it
+   *  in `start`. */
+  listen(kind: string): void;
+  /** Stops hearing `kind`. */
+  unlisten(kind: string): void;
   /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
   save(slot?: string, label?: string): void;
   /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest
@@ -368,11 +414,19 @@ declare const engine: {
   /** World cells (`WorldCells`, `StreamAnchor`): `state(x, z)` is "unloaded", "arriving"
    *  or "live" for cell column `x`, row `z`; `at(point)` is the cell holding a point (null
    *  without `WorldCells`); `band(point)` is its detail band from the nearest anchor (0 is
-   *  full detail; null without anchors). Answers are as of the end of the last tick. */
+   *  full detail; null without anchors). Answers are as of the end of the last tick.
+   *  Cell positions (`CellPosition`, decision 0379), for worlds where an entity has one:
+   *  `size()` is the cell side in metres (null when off); `relative(from, to)` the exact
+   *  vector between two entities however far out (null when one is missing); `split` turns
+   *  metres from the origin into a cell and an offset, `join` back (null when off). */
   readonly cells: {
     state(x: number, z: number): "unloaded" | "arriving" | "live";
     at(point: Vec3): { x: number; z: number } | null;
     band(point: Vec3): number | null;
+    size(): number | null;
+    relative(from: Entity | number, to: Entity | number): Vec3 | null;
+    split(point: Vec3): { cell: { x: number; y: number; z: number }; offset: Vec3 } | null;
+    join(cell: { x: number; y: number; z: number }, offset: Vec3): Vec3 | null;
   };
   /** Adds the entities of another scene file after this tick (Unity
    *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
@@ -418,6 +472,10 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** The world point `distance` along a `Path` entity from its start (wrapped round a
+   *  closed path, held to the ends of an open one), the way it runs there (unit length) and
+   *  its whole length; null without a path or one that cannot be built. */
+  pathAt(path: Entity | number, distance: number): (Vec3 & { tangent: Vec3; length: number }) | null;
   /** Ground height in metres at world `x`, `z` (a `Terrain`), or NaN off the ground or
    *  without one. */
   groundHeight(x: number, z: number): number;
@@ -455,6 +513,16 @@ declare const engine: {
   crowdTake(crowd: Entity | number, row: number): Entity;
   /** Puts the row an entity stands for back where the entity is; returns the row. */
   crowdPut(entity: Entity | number): number;
+  /** A route over a `NavArea` or `NavSurface` (decision 0488) between two world points:
+   *  corners on the ground (each link's two ends among them), length in metres, and whether
+   *  it reaches `to` (else it ends as close as it gets). `clearance`: metres more kept from
+   *  walls, as a `NavSize`. Null when this tick's queries (`NavSettings.searches_per_tick`)
+   *  are used up or the area is not baked yet: ask again next tick. Throws
+   *  `script.bad_value` when the entity has neither. */
+  navPath(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): { corners: Vec3[]; length: number; complete: boolean } | null;
+  /** Whether a route reaches `to`, by the same search and cap as `navPath` (null: ask again
+   *  next tick). */
+  navReachable(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): boolean | null;
   /** The weather cell under world `x`, `z` (a `Weather`), or null outside it: wind m/s
    *  along X and Z, cloud and humidity 0-1, rain (or snow) mm/h of water, warmth C. The
    *  last finished pass: every reader in a tick sees the same. */
@@ -519,6 +587,12 @@ declare const engine: {
   everySliced(seconds: number, count: number, fn: SliceCallback): void;
   /** Ends this entity's slow system calling `fn`. Returns 1 when there was one, else 0. */
   cancelSliced(fn: SliceCallback): number;
+  /** Asks the shipped game to save a problem report (decision 0578): the folder a crash
+   *  leaves (last snapshot, inputs since, versions, settings) plus the state hash now, under
+   *  the player's `crashes` folder as `report-*`; `crash_replay` replays it to that hash.
+   *  Raises `ReportRequest.serial`; `note` (cut at 200 characters) goes in the report.
+   *  Headless runs and editors write nothing. */
+  reportProblem(note?: string): void;
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next

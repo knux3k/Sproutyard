@@ -1,0 +1,17 @@
+{
+  "scene": "examples/path-track.scene.json",
+  "seed": 1,
+  "ticks": 1700,
+  "input": "games/dust-circuit/tests/play.inputs.json",
+  "assertions": [
+    { "event": { "kind": "go", "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "lap", "at_least": 5 } },
+    { "event": { "kind": "won" } },
+    { "event": { "kind": "lost", "at_most": 0 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "path_error", "at_most": 0 } },
+    { "field": { "entity": 3, "path": "ScriptState.data.result", "op": "eq", "value": "won" } },
+    { "field": { "entity": 30, "path": "ScriptState.data.laps", "op": "eq", "value": 3 } },
+    { "state_hash": "5cc9736a0179014456e2c50f51f7106e77a7894bf1fb20941d086cc668223ed4" }
+  ]
+}

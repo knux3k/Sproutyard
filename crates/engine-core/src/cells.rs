@@ -47,6 +47,8 @@ pub type CellStateFn = fn(&World, i32, i32) -> CellState;
 pub type CellOfFn = fn(&World, [f32; 3]) -> Option<(i32, i32)>;
 /// [`CellAccess::band`]: world, point. `None` when the world has no cells or no anchor.
 pub type BandFn = fn(&World, [f32; 3]) -> Option<u32>;
+/// [`CellAccess::loaded`]: world, list to fill. Returns the cell side in metres.
+pub type LoadedFn = fn(&World, &mut Vec<(i32, i32)>) -> f32;
 
 /// Questions about the loaded world, offered by the world cells module to code that must not
 /// depend on it. Answers read the state as of the end of the last tick, so every reader in a
@@ -58,6 +60,10 @@ pub struct CellAccess {
     /// Band 0 is full detail; band `n` is beyond the `n`th distance from the nearest anchor;
     /// one past the last distance is "beyond every band".
     pub band: BandFn,
+    /// Appends every cell that is live or arriving, sorted by (x, z), and returns the cell
+    /// side in metres: what a module that loads its own data by cells (terrain tiles, WLD-9)
+    /// keeps in memory. The caller's list is not cleared.
+    pub loaded: LoadedFn,
 }
 
 /// [`CellStreamer`]: world, registry, modules, the running scene's folder.

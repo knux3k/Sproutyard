@@ -45,6 +45,12 @@ pub enum UiEventKind {
     Slide,
     Select,
     Scroll,
+    /// A slot was picked up by a drag that ended on another slot (decision 0536): the event of
+    /// the slot it left, `value` its index. The `Drop` event follows it in the same tick.
+    Drag,
+    /// The dragged slot's contents landed in this slot, `value` its index (the two swapped
+    /// when this one held something).
+    Drop,
     /// Focus moved onto the item (decision 0526); `value` is its index.
     Focus,
 }
@@ -72,6 +78,24 @@ pub(crate) struct Grab {
     pub item: usize,
 }
 
+/// A slot held by a pointer (decision 0536): where it came from and what it holds.
+#[derive(Clone)]
+pub(crate) struct Drag {
+    pub panel: u64,
+    pub item: usize,
+    pub slot: usize,
+    /// What the slot holds (empty: a click only).
+    pub name: String,
+}
+
+/// A pointer resting on an item: which one and for how many ticks (decision 0537).
+pub(crate) struct Rest {
+    pub panel: u64,
+    pub item: usize,
+    pub slot: i32,
+    pub ticks: u32,
+}
+
 struct Cached {
     panel: UiPanel,
     content: UiContent,
@@ -87,7 +111,15 @@ pub struct UiRuntime {
     pub(crate) down: BTreeMap<u32, bool>,
     /// Canvas button clicks of this tick, pressed at the start of the next one.
     pub(crate) taps: Vec<String>,
+    /// Pointer ids `UiRay` entities wrote last tick, taken out again when the entity goes.
+    pub(crate) rays: Vec<u32>,
     cache: Mutex<BTreeMap<u64, Cached>>,
+    /// Slots being dragged, by pointer id.
+    pub(crate) drags: BTreeMap<u32, Drag>,
+    /// How long each pointer has rested on an item, by pointer id.
+    pub(crate) rests: BTreeMap<u32, Rest>,
+    /// What each panel draws over its items this tick (tooltip, drag ghost).
+    pub(crate) overlays: BTreeMap<u64, layout::Overlay>,
 }
 
 impl UiRuntime {
@@ -98,7 +130,11 @@ impl UiRuntime {
             grabs: BTreeMap::new(),
             down: BTreeMap::new(),
             taps: Vec::new(),
+            rays: Vec::new(),
             cache: Mutex::new(BTreeMap::new()),
+            drags: BTreeMap::new(),
+            rests: BTreeMap::new(),
+            overlays: BTreeMap::new(),
         }
     }
 
@@ -139,14 +175,20 @@ impl UiRuntime {
 
     /// Mesh of a panel, rebuilt only when its components or pointer state changed.
     pub fn quads(&self, id: u64, panel: &UiPanel, content: &UiContent) -> Arc<Vec<Quad>> {
-        let state = self.states.get(&id).copied().unwrap_or_default();
+        let mut state = self.states.get(&id).copied().unwrap_or_default();
+        let overlay = self.overlays.get(&id);
+        state.overlay = overlay.map_or(0, layout::Overlay::key);
         self.entry(id, panel, content, |c, font| {
             if let Some((s, q)) = &c.mesh
                 && *s == state
             {
                 return Arc::clone(q);
             }
-            let q = Arc::new(layout::mesh(panel, content, &c.layout, font, state));
+            let mut mesh = layout::mesh(panel, content, &c.layout, font, state);
+            if let Some(o) = overlay {
+                mesh.extend(layout::overlay_quads(panel, font, o));
+            }
+            let q = Arc::new(mesh);
             c.mesh = Some((state, Arc::clone(&q)));
             q
         })
@@ -158,6 +200,9 @@ impl UiRuntime {
         cache.retain(|id, _| live.contains(id));
         self.states.retain(|id, _| live.contains(id));
         self.grabs.retain(|_, g| live.contains(&g.panel));
+        self.drags.retain(|_, d| live.contains(&d.panel));
+        self.rests.retain(|_, r| live.contains(&r.panel));
+        self.overlays.retain(|id, _| live.contains(id));
     }
 
     /// Panels with a cached layout (for tests and the leak check).

@@ -241,6 +241,8 @@ fn button_top(
         let k = engine_core::ui::screen_factor(scale.as_ref(), player.as_ref(), w, h);
         ((x - ox) / k, (y - oy) / k, w / k, h / k)
     };
+    // A node in a transition is hit where it is drawn (decision 0531).
+    let motions = engine_core::ui_motion::motions(world);
     // Off buttons take no clicks (decision 0342).
     let mut q = world.query_filtered::<(
         &SceneId,
@@ -255,9 +257,10 @@ fn button_top(
     )>();
     q.iter(world)
         .filter(|(_, n, ..)| engine_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
-        .filter(|(_, n, _, clip, rotate, view)| {
+        .filter(|(id, n, _, clip, rotate, view)| {
             let (x, y, w, h) = space(*view);
-            hit_turned(n, *clip, *rotate, x, y, w, h)
+            let n = engine_core::ui_motion::motion_of(&motions, id.0).node(n);
+            hit_turned(&n, *clip, *rotate, x, y, w, h)
         })
         .max_by_key(|(id, n, ..)| (n.layer, id.0))
         .map(|(id, n, b, ..)| (b.action.clone(), n.layer, id.0))
@@ -330,6 +333,8 @@ struct App<'h> {
     overlay_profile: bool,
     /// Draw calls of the last frame drawn with one camera.
     draw_calls: u32,
+    /// The next scene loading off the frame (decision 0552).
+    loading: crate::loading::SceneLoading,
 }
 
 /// Frames at the start of a run left out of the frame numbers (pipeline compiles, first
@@ -338,9 +343,15 @@ pub const WARMUP_FRAMES: u64 = 30;
 
 /// Opens a window and runs the simulation until the window closes (or `max_ticks`,
 /// `max_seconds`). Returns the simulation and the frame numbers.
-pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) -> Result<WindowRun, Errors> {
+pub fn run_windowed(
+    mut sim: Sim,
+    opts: WindowOptions,
+    hooks: &mut dyn WindowHooks,
+) -> Result<WindowRun, Errors> {
     let surface_err = |msg: String| Errors::from(Diagnostic::error(renderer::codes::SURFACE, msg));
     let event_loop = EventLoop::new().map_err(|e| surface_err(format!("cannot create event loop: {e}")))?;
+    // Scene changes load while frames go on (decision 0552).
+    sim.hold_scene_changes(true);
     let mut app = App {
         sim,
         hooks,
@@ -373,6 +384,7 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
         overlay: false,
         overlay_profile: false,
         draw_calls: 0,
+        loading: crate::loading::SceneLoading::new(),
     };
     if app.opts.dev_overlay && app.opts.overlay_shown {
         app.toggle_overlay();
@@ -380,6 +392,9 @@ pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) 
     event_loop
         .run_app(&mut app)
         .map_err(|e| surface_err(format!("event loop failed: {e}")))?;
+    // A change still loading when the window closed ends here, as it would have headless.
+    app.sim.finish_scene_change(None);
+    app.sim.hold_scene_changes(false);
     match app.error {
         Some(e) => Err(e),
         None => Ok(WindowRun {
@@ -562,6 +577,10 @@ impl App<'_> {
         let mut ran = 0;
         let mut moved = false;
         while self.pace.due(&self.sim.world) {
+            // A tick asked for a scene change: no tick runs until it is loaded.
+            if self.sim.held_scene_change().is_some() {
+                break;
+            }
             if self.opts.max_ticks.is_some_and(|m| self.sim.tick() >= m) {
                 return None;
             }
@@ -630,9 +649,22 @@ impl App<'_> {
             self.pending_input.get_or_insert(start);
         }
         self.feed_pointer();
-        let Some(ran) = self.advance(start) else {
-            return event_loop.exit();
+        let ran = if self.loading.busy() {
+            0
+        } else {
+            let Some(ran) = self.advance(start) else {
+                return event_loop.exit();
+            };
+            ran
         };
+        // The next scene loads off the frame; no tick runs until it is there (decision 0552).
+        let models_loading = self.running.as_ref().map_or(0, |r| r.renderer.models_loading());
+        let loaded = self.loading.update(&mut self.sim, models_loading) == crate::loading::LoadStep::Done;
+        if loaded {
+            // Loading time is not owed to the simulation.
+            self.pace.reset();
+            self.last = None;
+        }
         self.stats.ticks(ran);
         let input_at = if ran > 0 { self.pending_input.take() } else { None };
         self.hooks.after_ticks(&mut self.sim);
@@ -652,6 +684,15 @@ impl App<'_> {
                 .extend(crate::dev_overlay::draws(self.sim.profile(), numbers));
         }
         let Some(r) = self.running.as_mut() else { return };
+        if loaded {
+            // What the old scene drew and the new one does not goes (decision 0553).
+            r.renderer.trim(&frame);
+        }
+        if self.loading.busy() {
+            frame
+                .ui
+                .extend(self.loading.draws(r.config.width as f32, r.config.height as f32));
+        }
         let cam = match pick_camera(&frame, self.opts.camera) {
             Ok(c) => c,
             Err(e) => return self.fail(event_loop, e),
@@ -672,6 +713,7 @@ impl App<'_> {
         if !errors.is_empty() {
             return self.fail(event_loop, Errors(errors));
         }
+        self.loading.prepared();
         let texture = match r.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated => {

@@ -16,6 +16,17 @@ Rust type: `engine_physics::components::AngularVelocity`.
 | `y` | number | yes |  |
 | `z` | number | yes |  |
 
+### `AnimEvents`
+
+Events the entity's clips fired on tick `tick`, in the order playback passed them. Written by the engine on models with an events file; scripts get each one in `onAnimEvent` on the next tick.
+
+Rust type: `engine_anim::events::AnimEvents`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `events` | array of object {clip, name, time, weight} | yes |  |
+| `tick` | integer | yes |  |
+
 ### `AnimGraph`
 
 Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`.
@@ -66,6 +77,26 @@ Rust type: `engine_anim::graph::AnimParams`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `values` | array of object {name, value} | yes |  |
+
+### `AnimReact`
+
+Additive reacting layers on an animated character (decision 0467). A model without it animates as before.
+
+Rust type: `engine_anim::react::AnimReact`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `layers` | array of object {amount, axis, bones, kind, limit, param, time} | yes |  |
+
+### `AnimReactState`
+
+Flinches in progress: written by the engine.
+
+Rust type: `engine_anim::react::AnimReactState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `flinches` | array of object {away, layer, strength, tick} | yes |  |
 
 ### `Animator`
 
@@ -164,6 +195,18 @@ Rust type: `engine_cells::CellArriving`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `switched_off` | boolean | yes | True when the module put `Inactive` on it (and takes it off at go-live); false when the entity was authored inactive and stays so. |
+
+### `CellPosition`
+
+Whole cells of the world cells module (`WorldCells.cell_m` on each axis) an entity is placed in. Its `Transform` (or `Position`) holds the offset from the cell's low corner. Without it an entity is in cell zero. The engine moves an entity to the next cell when its offset leaves the band from half a cell below the cell to half a cell above it, by an exact whole-cell subtraction; children take their parent's cell. Needs `WorldCells`.
+
+Rust type: `engine_core::frame::CellPosition`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `x` | integer | yes |  |
+| `y` | integer | yes |  |
+| `z` | integer | yes |  |
 
 ### `CharacterController`
 
@@ -357,6 +400,32 @@ Rust type: `engine_nav::crowd::CrowdSpawn`.
 | `spread` | number | yes |  |
 | `tag` | integer | yes |  |
 
+### `Decal`
+
+A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then.
+
+Rust type: `engine_core::decal::Decal`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `depth` | number | yes |  |
+| `fade_seconds` | number | yes |  |
+| `image` | string | yes |  |
+| `opacity` | number | yes |  |
+| `size` | object {x, y} | yes |  |
+| `start_tick` | integer | yes |  |
+
+### `DecalSurface`
+
+Beside a [`Decal`]: the mark also bends the surface normal with `normal_image` (a tangent-space normal map, empty for none) and replaces the roughness with `roughness` (0 to 1; negative keeps the surface's), both by the decal's alpha (decision 0391).
+
+Rust type: `engine_core::decal::DecalSurface`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `normal_image` | string | yes |  |
+| `roughness` | number | yes |  |
+
 ### `DestroyAt`
 
 Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime.
@@ -390,6 +459,16 @@ Rust type: `engine_core::spatial::Emissive`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `EventListen`
+
+Kinds one entity listens to, sorted with no repeats (made so on every value read).
+
+Rust type: `engine_script::listen::EventListen`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kinds` | array of string | yes |  |
+
 ### `ExternalForce`
 
 A force and torque applied to a dynamic body every tick while the component is there (Unity's `AddForce` in `FixedUpdate`, `ForceMode.Force`). World space, newtons and newton-metres (2D uses x and y for the force and z for the torque).
@@ -411,6 +490,17 @@ Rust type: `engine_physics::components::ExternalImpulse`.
 | --- | --- | --- | --- |
 | `angular` | object {x, y, z} | yes |  |
 | `linear` | object {x, y, z} | yes |  |
+
+### `FluidAir`
+
+Gases carried by a field: on the field's entity, beside its `FluidField`.
+
+Rust type: `engine_fluid::air::FluidAir`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `chunks` | array of string | yes | Saved state: one string per chunk of 32 x 32 cells that holds any gas, `"<chunk>:<base64>"` (per cell of the chunk the amount of each gas, LEB128). |
+| `gases` | array of string | yes | Gas types it carries, by name, up to four (empty: every gas of the types file). |
 
 ### `FluidBlock`
 
@@ -628,6 +718,50 @@ Rust type: `engine_hands::HandCommand`.
 | `grab` | integer | yes | Scene id of what to take, 0 for nothing. |
 | `release` | boolean | yes |  |
 
+### `HandGrip`
+
+On a thing a hand can hold: the grip pose (one of the holding [`HandPose`]'s `grips`) the fingers close to round it, for example a ball grip or a handle grip.
+
+Rust type: `engine_anim::hand_pose::HandGrip`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pose` | string | yes |  |
+
+### `HandPose`
+
+Fingers of a hand model shaped from named poses by its hand's state (decision 0467). Each pose is a clip of the model, read at its start; an empty name is the rest pose. Put it beside an `Animator` (an empty one shows the rest pose).
+
+Rust type: `engine_anim::hand_pose::HandPose`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `fade` | number | yes | Seconds a full change from one shape to another takes; 0 means [`DEFAULT_FADE`]. |
+| `fingers` | array of object {bones, name} | yes |  |
+| `fist` | string | yes |  |
+| `grips` | array of string | yes | Grip poses that a held thing may name with [`HandGrip`]. |
+| `hand` | integer \| null | yes | The hands module's `Hand` that drives it (`null`: parameters `grip` and `trigger` of this entity's `AnimParams`). |
+| `open` | string | yes |  |
+| `pad` | number | yes | Metres from a finger bone to its skin: a closing finger stops this far from what it holds. 0 means [`DEFAULT_PAD`]. |
+| `pinch` | string | yes |  |
+| `point` | string | yes |  |
+
+### `HandPoseState`
+
+Where a [`HandPose`] is: written by the engine every tick.
+
+Rust type: `engine_anim::hand_pose::HandPoseState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `curl` | array of number | yes | Per finger, how far its bones closed toward the shape before they met what the hand holds, on average (1: all the way). |
+| `fist` | number | yes |  |
+| `grip` | number | yes |  |
+| `open` | number | yes | Weights now of the open, fist, point and pinch poses and of the grip shape. |
+| `pinch` | number | yes |  |
+| `point` | number | yes |  |
+| `shape` | string | yes | The clip of the grip shape: what the held or nearby thing names, else `fist`. |
+
 ### `HandState`
 
 A hand's pose, motion and hold. Written by the hands module every tick.
@@ -771,6 +905,34 @@ Rust type: `engine_physics::components::Joint`.
 | `other` | integer | yes | Scene id of the other entity; 0 joins to the world at `other_anchor` (world space). |
 | `other_anchor` | object {x, y, z} | yes | Where it sits in the other body's space (world space when `other` is 0). |
 
+### `Line`
+
+A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing.
+
+Rust type: `engine_line::Line`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `closed` | boolean | yes | The last point joins the first. |
+| `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `end_color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `points` | array of object {x, y, z} | yes |  |
+| `width` | number | yes |  |
+
+### `LineBetween`
+
+A straight ribbon from the entity `a` to the entity `b`, drawn from where they are now (a laser between two turrets, a rope between two bodies, a tether). Nothing is drawn while either entity is missing or off.
+
+Rust type: `engine_line::LineBetween`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `b` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `color` | object {a, b, g, r} | yes | At `a`. |
+| `end_color` | object {a, b, g, r} | yes | At `b`. |
+| `width` | number | yes |  |
+
 ### `LookAt`
 
 Points the entity's -Z axis at `target` (world space), keeping `up` as close to its +Y as possible. Overrides `Transform.rotation`. Useful for cameras.
@@ -911,6 +1073,56 @@ Rust type: `engine_nav::NavArea`.
 | `size` | object {x, y, z} | yes | Metres, centred on the entity. 3D: width (x), height of the box searched for ground (y, half above and half below the entity), depth (z). 2D: width (x) and height (y). |
 | `step_height` | number | yes | Highest ground step between neighbouring cells that agents walk up or down. Cells next to a higher step (walls, ledges) are blocked. 3D only. |
 
+### `NavCost`
+
+Makes the cells inside a box dearer or cheaper to walk (decision 0487): mud, sand, a road. The box is centred on the entity's `Transform` translation and aligned with the area (on a round surface: a ball of radius `size.x / 2`). Where boxes overlap, the one with the larger entity id wins. Blocked cells stay blocked.
+
+Rust type: `engine_nav::NavCost`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cost` | number | yes | Times the normal cost of walking a metre, 0.1 to 50 (2: twice as dear; 0.5: a road). |
+| `size` | object {x, y, z} | yes | Metres: width (x), height (y) and depth (z) in 3D; in 2D width (x) and height (y). |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
+
+### `NavCrossing`
+
+Written while an agent crosses a [`NavLink`] (decision 0487), removed after: a game plays its climb or jump from it.
+
+Rust type: `engine_nav::NavCrossing`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | "Jump" \| "Drop" \| "Ladder" \| "Door" | yes | What a [`NavLink`] is (decision 0487). |
+| `link` | integer | yes | The entity with the `NavLink`. |
+
+### `NavFloors`
+
+Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D.
+
+Rust type: `engine_nav::NavFloors`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer | yes | Floors per cell at most, 1 to 8. |
+| `headroom` | number | yes | Least free height over a floor, in metres: a floor with less room above it (under a table, in a crawl space) is not walkable. At least two steps. |
+
+### `NavLink`
+
+A way between two points of one surface or area that the ground does not give (decision 0487): routes may take it, and agents cross it in a straight line at their own speed. Points are in world space on the ground; each end joins the open cell nearest to it.
+
+Rust type: `engine_nav::NavLink`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `both_ways` | boolean | yes | Also from `to` to `from`. |
+| `cost` | number | yes | Metres added to the straight length when routes weigh it (a slow ladder: more). |
+| `from` | object {x, y, z} | yes |  |
+| `kind` | "Jump" \| "Drop" \| "Ladder" \| "Door" | yes | What a [`NavLink`] is (decision 0487). |
+| `open` | boolean | yes | False closes it: routes stop using it, and agents whose route took it plan again (a closed door blocks its doorway). |
+| `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
+| `to` | object {x, y, z} | yes |  |
+
 ### `NavObstacle`
 
 Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists.
@@ -933,6 +1145,16 @@ Rust type: `engine_nav::NavPassing`.
 | `corner_sight` | number | yes | Metres from a route corner within which the agent takes it as passed once the corner after it is in sight for its whole body (0: only within its radius, as without passing). |
 | `jam_cost` | number | yes | Metres added to a route for each cell of a jam it crosses, when the agent has made no headway for a while and plans again (0: plans through jams as without passing). |
 
+### `NavSize`
+
+A size class for an agent (decision 0487), beside its [`NavAgent`]: it keeps `clearance` metres more from blocked cells than the area's clearance, so a large agent does not plan through a gap only a small one fits. Agents of one clearance share searches.
+
+Rust type: `engine_nav::NavSize`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `clearance` | number | yes |  |
+
 ### `NavSurface`
 
 A walkable round world. Put it on the world's entity; its `Transform` translation is the centre and its rotation turns the grid with the world.
@@ -947,6 +1169,20 @@ Rust type: `engine_nav::NavSurface`.
 | `radius` | number | yes | Ground radius in metres where there is no terrain to probe. |
 | `resolution` | integer | yes | Cells per cube-face edge (6 × resolution² cells; 128 gives cells of about radius / 80 metres). 4 to 1024. |
 | `sea_level` | number | yes | Ground below this distance from the centre is water and not walkable (0 = none). |
+
+### `OnPath`
+
+Moves this entity along a path each tick (Logic stage, before physics): its `Transform.translation` (and `Position`, if it has one) is set to the point `distance` from the path's start, and `distance` grows by `speed` per second. A kinematic body moved this way carries what stands on it.
+
+Rust type: `engine_path::OnPath`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `distance` | number | yes | Path units from the start. |
+| `face` | boolean | yes | Turn to face along the path (local -Z forward, up as the path's +Y). |
+| `mode` | "Once" \| "Loop" \| "BackAndForth" | yes | How an [`OnPath`] entity behaves at the ends of an open path. |
+| `path` | integer | yes | The entity with the `Path`. |
+| `speed` | number | yes | Path units per second; negative runs backwards. |
 
 ### `OneWay`
 
@@ -1104,6 +1340,36 @@ Rust type: `engine_core::particles::ParticleTrail`.
 | `seconds` | number | yes |  |
 | `segments` | integer | yes |  |
 
+### `Path`
+
+A curve on this entity: roads, walls, rails, rivers, patrol routes, camera paths. Points are in the entity's own space (its `Transform`, not its parents'); distances along it are in the same units, so keep its scale 1 for metres.
+
+Rust type: `engine_path::Path`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `closed` | boolean | yes | The end joins the start. |
+| `kind` | "Straight" \| "Smooth" \| "Handles" | yes | How a [`Path`] runs between its points. |
+| `points` | array of object {x, y, z} | yes |  |
+
+### `PathSweep`
+
+A recipe beside a [`Path`]: a 2D outline swept along the path into the game mesh `mesh` (draw it with `Model { asset: "mesh:<mesh>" }`, collide with a `TriMesh` collider of the same name). Built in the path's own space; rebuilt when the path or this changes.
+
+Rust type: `engine_path::PathSweep`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `banks` | array of number | yes | Roll in degrees at each path point (each anchor of a path with handles), positive turning the right side down; interpolated by distance. Empty: no roll. |
+| `caps` | boolean | yes | Close the two ends of an open path with flat caps (closed outlines only). |
+| `closed` | boolean | yes | The outline's last point joins its first (a tube, a wall with a top). |
+| `mesh` | string | yes | Name of the game mesh made. |
+| `outline` | array of object {x, y} | yes | The cross-section in path units, as seen looking along the path: `x` to the right, `y` up. Each edge faces to its left walking from one point to the next: list a road left to right, and a closed outline clockwise to face out. 2 to 256 points. |
+| `smooth` | boolean | yes | Shared normals across outline points (round tubes); otherwise each edge is flat. |
+| `step` | number | yes | Path units between cross-sections on curves (0: 1). |
+| `u` | array of number | yes | Texture u of each outline point (and of the first point again at the end of a closed outline). Empty: length along the outline over `uv_length`. |
+| `uv_length` | number | yes | Path units per texture repeat, along the path (v) and the outline (0: 1). |
+
 ### `PlanetCharacter`
 
 Walk on round worlds. Needs a `CharacterController` (its speed, jump speed, mass and actions are used; its `gravity` is used only where no `GravityWell` pulls).
@@ -1188,6 +1454,15 @@ Rust type: `engine_core::spatial::ReflectionProbe`.
 | `extent` | object {x, y, z} | yes | Half size of the box in meters along x, y and z, centered on the entity. Reflections are corrected for the box's walls, so match it to the room. |
 | `resolution` | integer | yes | Size of each of the six captured faces in texels (32 to 512; 128 is a good default). |
 
+### `RefuseDecals`
+
+No decal lands on this entity's models (decision 0392).
+
+Rust type: `engine_core::decal::RefuseDecals`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `RenderLayers`
 
 Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without one sees all). A camera draws a model when the masks share a bit. Shadows, sprites, particles and UI are seen by every camera.
@@ -1197,6 +1472,19 @@ Rust type: `engine_core::spatial::RenderLayers`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `mask` | integer | yes |  |
+
+### `ReverbZone`
+
+A box (centred on the entity, turned with it) where sound rings like a room. Where zones overlap or fade out, the listener hears their blend. Spatial sources (with `SoundSpatial`) started while a zone exists send to the reverb; others stay dry.
+
+Rust type: `engine_audio::space::ReverbZone`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `decay` | number | yes | Seconds for the tail to fall by 60 dB (0.1 to 10; a bathroom about 1, a hall 2 to 3, a cathedral 6). |
+| `fade` | number | yes | Metres outside the box over which the zone fades out (0: a hard edge). |
+| `size` | object {x, y, z} | yes | Full size of the box in metres along the entity's own axes. |
+| `wet` | number | yes | 0..1: how much of a source is sent to the reverb. |
 
 ### `RigidBody`
 
@@ -1211,6 +1499,45 @@ Rust type: `engine_physics::components::RigidBody`.
 | `kind` | "Dynamic" \| "Fixed" \| "Kinematic" | yes |  |
 | `linear_damping` | number | yes |  |
 | `lock_rotations` | boolean | yes | Keep the body upright (no rotation from contacts). |
+
+### `RootMotion`
+
+The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before.
+
+Rust type: `engine_anim::root_motion::RootMotion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
+| `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
+
+### `Scatter`
+
+Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used.
+
+Rust type: `engine_scatter::Scatter`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_m` | number | yes | Side of a drawing cell in metres (rounded to whole grid steps), 1 to 256. |
+| `density` | number | yes | Copies per square metre before limits (capped at `1 / spacing^2`). |
+| `far_m` | number | yes | Cells farther than this from the camera are not drawn; 0 draws all. |
+| `items` | array of object {asset, collider_radius, color, height_m, sway, weight} | yes | Up to 16 items. |
+| `mask_cut` | number | yes | Copies stand where the mask (-1 to 1) is above this; 0 covers about half the area. |
+| `mask_m` | number | yes | Size of the noise mask's patches in metres; 0 is no mask. |
+| `max_height` | number | yes |  |
+| `max_slope_degrees` | number | yes | Steepest ground a copy stands on, degrees (90: any). |
+| `min_height` | number | yes | World heights a copy may stand at, metres. |
+| `reach` | number | yes | For `Colliders`: how far above and below the entity the ray looks, metres. |
+| `scale_max` | number | yes |  |
+| `scale_min` | number | yes | Random size, uniform between these. |
+| `seed` | integer | yes |  |
+| `size_x` | number | yes |  |
+| `size_z` | number | yes |  |
+| `spacing` | number | yes | Least distance between two copies in metres. |
+| `surface` | "Ground" \| "Colliders" | yes | What the copies stand on. |
+| `thin_m` | number | yes | From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. |
+| `turn_degrees` | number | yes | Random turn about +Y, 0 to 360 degrees. |
 
 ### `Script`
 
@@ -1318,6 +1645,28 @@ Rust type: `engine_audio::voices::SoundField`.
 | `radius` | number | yes | Metres round the entity. |
 | `sound` | string | yes | A file, `builtin:` or `bank:` sound, played as a loop. |
 | `volume` | number | yes | Gain at `full` and above. |
+
+### `SoundHead`
+
+On the `AudioListener`'s entity: the scene wants sound placed round a head of this size when the player's settings allow it (decision 0508). Without it, sound is panned.
+
+Rust type: `engine_audio::head::SoundHead`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `near_field` | number | yes | 0..1: how much louder a source inside 1 m is at the near ear (1 = up to twice, at the side of the head). |
+| `radius` | number | yes | Head radius in metres (0.0875 is an adult's average; 0.05 to 0.15 are used). A larger head hears a longer delay between the ears and its shadow starts at lower pitches. |
+
+### `SoundOcclusion`
+
+On a spatial source: a wall between it and the listener lowers it by `db` and closes a low-pass to `lowpass_hz`. Every collider blocks except sensors, the listener's own body (its entity and those it is a child of) and what a module calls a moving agent or body (`HitKinds`). Needs `SoundSpatial` for the low-pass (without it only the level drops).
+
+Rust type: `engine_audio::space::SoundOcclusion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `db` | number | yes | Decibels lower when blocked (positive; 12 is a thin wall, 24 a thick one). |
+| `lowpass_hz` | number | yes | Low-pass cutoff when blocked, in hertz. |
 
 ### `SoundPitch`
 
@@ -1519,6 +1868,26 @@ Rust type: `engine_terrain::Terrain`.
 | `splat` | string | yes | RGBA PNG of layer weights (red layer 0 ... alpha layer 3), resampled like `heights`. Empty: layer 0 everywhere. |
 | `step_mm` | integer | yes | One height step in millimetres (1 to 1000): 65535 steps is the tallest ground. |
 
+### `TerrainTiles`
+
+Ground in tiles on one entity. Tile (0, 0) has its corner at the entity's position; tile columns run along +X and rows along +Z. Only the position of the `Transform` is used, as for [`crate::Terrain`].
+
+Rust type: `engine_terrain::tiles::TerrainTiles`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer | yes | Cell side in millimetres (10 to 100000). `tile_cells * cell_mm` is a multiple of 8000 (8 m). |
+| `edited` | array of object {blocks, x, z} | yes | Edits of every edited tile, in (x, z) order. Written by the module; leave it empty and edit with `terrain_edit`. |
+| `folder` | string | yes | Folder of tile files `<x>_<z>.tile`, relative to the scene (or absolute). A tile without a file is made from `noise` (flat at 0 with no noise). Empty: no files. |
+| `follow_cells` | boolean | yes | True: tiles load with the world cells of WLD-11 (needs the `WorldCells` resource). False: every tile is loaded (at most 64). |
+| `layers` | array of object {color, numbers, roughness, texture, tiling_m} | yes | Up to four layers, as for [`crate::Terrain`]. |
+| `loaded` | array of object {x, z} | yes | The tiles loaded now, in (x, z) order. Written by the module. |
+| `noise` | object {amplitude_m, kind, octaves, seed, wavelength_m} | yes | Noise for tiles without a file, at world positions, so tiles meet. |
+| `step_mm` | integer | yes | One height step in millimetres (1 to 1000). |
+| `tile_cells` | integer | yes | Cells along one tile side: a multiple of 64 (one chunk), at most 1024. |
+| `tiles_x` | integer | yes | Tiles along X and Z: the size of the world. |
+| `tiles_z` | integer | yes |  |
+
 ### `TileMap`
 
 A grid level on one entity. Cell (column 0, row 0) is the top-left corner at the entity's position; columns go along local +X and rows along local -Y, each cell `cell_size` world units. The map lies in the entity's XY plane like a `Sprite` (turn the entity -90 degrees about X for a floor in a 3D world).
@@ -1544,6 +1913,20 @@ Rust type: `engine_core::spatial::Tint`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `color` | object {a, b, g, r} | yes | Linear RGBA factor. |
+
+### `Trail`
+
+The recent path of this entity, drawn as a ribbon that fades from `color` at the entity to `end_color` at its oldest point. Each tick the entity's place is appended to `points` (world space, oldest first) and points older than `seconds` are dropped, so the list holds at most `seconds` times the tick rate plus one points (and never more than [`MAX_TRAIL_POINTS`]). Write `points` as `[]` in a scene; clearing it restarts the trail.
+
+Rust type: `engine_line::Trail`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `end_color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `points` | array of object {x, y, z} | yes | Written by the module. |
+| `seconds` | number | yes | How long a point stays, 0 to [`MAX_TRAIL_SECONDS`]. |
+| `width` | number | yes |  |
 
 ### `Transform`
 
@@ -1623,7 +2006,18 @@ Rust type: `engine_ui3d::components::UiContent`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. |
+
+### `UiFaceAxis`
+
+Turns a `Yaw` or `Camera` panel about another up axis than the world's (decision 0538): a panel on a round world faces the viewer upright by its local up. `axis` is the up direction in world axes, or, when `from` names an entity, in that entity's own axes (a character whose up follows its place on the planet). Without it the world's +Y is up.
+
+Rust type: `engine_ui3d::components::UiFaceAxis`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `axis` | object {x, y, z} | yes |  |
+| `from` | integer | yes | Scene id of the entity `axis` is relative to; 0 for the world. |
 
 ### `UiFocusLinks`
 
@@ -1645,6 +2039,18 @@ Rust type: `engine_ui3d::components::UiFocusTrap`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cancel_action` | string | yes | Action pressed for one tick when a player presses cancel inside the dialog (a script closes it); empty for none. |
+
+### `UiFollow`
+
+Keeps a screen node (or widget panel) over a world entity (decision 0531): its centre is the target's point on the screen, then moved by `offset` layout pixels. Worked out when the frame is drawn, from the interpolated place of the target and the view's camera. Not drawn while the target is behind the camera, missing or off. Clicks use the node's own anchor and offset, so put it on a mark, not a button.
+
+Rust type: `engine_core::ui_motion::UiFollow`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `offset` | object {x, y} | yes | Layout pixels from the projected point (+x right, +y down): a health bar sits above a head with a negative y. |
+| `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `world_offset` | object {x, y, z} | yes | Metres from the target's origin, in world axes, before projecting (a point above the head). |
 
 ### `UiImage`
 
@@ -1702,6 +2108,18 @@ Rust type: `engine_ui3d::components::UiPanel`.
 | `text_size` | number | yes | Text height (the "em") in meters for labels that give no size. 0.04 is readable at arm's length (0.6 m), about 3.8 degrees. |
 | `widget` | object {a, b, g, r} | yes | Fill of widgets (buttons, slider tracks, list rows) and their highlight colors. |
 
+### `UiRay`
+
+Makes this entity a pointing ray for panels and canvases (decision 0729): from its place along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none). Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the panels read them; other pointer ids there (a test, an operation) are left alone.
+
+Rust type: `engine_ui3d::components::UiRay`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pointer` | integer | yes |  |
+| `press` | string | yes |  |
+| `scroll` | string | yes |  |
+
 ### `UiRect`
 
 A filled rectangle.
@@ -1750,6 +2168,36 @@ Rust type: `engine_core::ui::UiTextStyle`.
 | `shadow` | object {color, offset} | yes | A copy of the text drawn `offset` pixels away (+x right, +y down) in `color`, under it. A zero offset draws none. |
 | `wrap` | boolean | yes |  |
 
+### `UiTooltips`
+
+Tooltips of a panel's items and slots (decision 0537): the text shows next to an item once a pointer has rested on it for `delay` ticks, and goes when the pointer moves to another item or presses. Drawn by the panel, over everything of it.
+
+Rust type: `engine_ui3d::components::UiTooltips`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `delay` | integer | yes | Ticks the pointer rests on an item before its tip shows. |
+| `tips` | array of object {item, slot, text} | yes |  |
+
+### `UiTransition`
+
+A show and hide transition for a screen node or widget panel (decision 0531). Set `shown` (a script, an operation, a button's handler); the system notices the change within the tick, remembers where the animation was and turns round from there, so a transition cut short does not jump. While fully hidden and `inactive_when_hidden` is set, the entity carries `Inactive`, so nothing draws it, clicks it or focuses it; it is taken off again the tick `shown` goes true. Per progress `p` (0 hidden, 1 shown): `fade` multiplies the alpha by `p`; the node is moved by `slide * (1 - p)` screen pixels; its size is `lerp(scale, 1, p)` times larger, around its centre (`scale` 1 does nothing).
+
+Rust type: `engine_core::ui_motion::UiTransition`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `easing` | "Linear" \| "QuadIn" \| "QuadOut" \| "QuadInOut" \| "CubicIn" \| "CubicOut" \| "CubicInOut" \| "BackIn" \| "BackOut" \| "BackInOut" \| "BounceIn" \| "BounceOut" \| "BounceInOut" \| "ElasticIn" \| "ElasticOut" \| "ElasticInOut" | yes | The named easing functions (easings.net). `In` starts slow, `Out` ends slow, `InOut` does both. Written in scenes and scripts by variant name, e.g. `"QuadInOut"`. |
+| `fade` | boolean | yes | Fade alpha with the progress. |
+| `from` | number | yes |  |
+| `heading` | boolean | yes | State, written by the system: the direction the animation runs in now. Author it equal to `shown` to start there; differing starts the animation at tick 0. |
+| `inactive_when_hidden` | boolean | yes | Put `Inactive` on the entity while it is fully hidden. |
+| `scale` | number | yes | Size factor while hidden; 1 for none. |
+| `shown` | boolean | yes | Where it is going. |
+| `since` | integer | yes | State: the tick of the last turn, and the progress it turned from. |
+| `slide` | object {x, y} | yes | Offset in layout pixels while hidden (+x right, +y down); 0, 0 for none. |
+| `ticks` | integer | yes | Length of a full show or hide in ticks; 0 switches at once. |
+
 ### `UiView`
 
 Draws the node only in the window view of the camera with scene id `camera` (decision 0413), laid out in that view's rectangle: one HUD per player in split screen. Without it a node is drawn over the whole window. While the window shows one camera (no `CameraView`), it is drawn as if it had none.
@@ -1759,6 +2207,62 @@ Rust type: `engine_core::ui::UiView`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `camera` | integer | yes |  |
+
+### `Vehicle`
+
+A wheeled vehicle (decision 0473; Unity's `WheelCollider`s on a `Rigidbody`). On an entity with a dynamic `RigidBody` and a `Collider` (the body; keep it clear of the ground, the wheels hold it up). The body's forward is -Z and up is +Y, as a character's. Wheels are rays: they meet what the body's `CollisionLayers` touch, but no sensor and no part of the body itself. Driven by the actions `throttle` (-1 to 1; below 0.5 m/s forward a negative throttle reverses, above it brakes), `brake` (0 to 1) and `steer` (-1 left to 1 right), or by a [`VehicleInput`] when the entity has one. Air drag and rolling resistance are the body's `linear_damping`. 3D only: a 2D scene ignores it.
+
+Rust type: `engine_physics::vehicle::Vehicle`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `brake` | string | yes |  |
+| `brake_force` | number | yes | Braking force of each wheel at full brake, in newtons. |
+| `engine_force` | number | yes | Push of each driven wheel at full throttle, in newtons. |
+| `grip` | number | yes | Grip along and across the ground: how hard a wheel can push before it slips, as a multiple of the load on it (about 1 for a road car; 10 grips like glue). |
+| `max_steer` | number | yes | Steering angle of steered wheels at full lock, in degrees. |
+| `side_grip` | number | yes | Share of the sideways slide each wheel stops per tick (0 to 1; 1 does not slide). |
+| `steer` | string | yes |  |
+| `suspension_damping` | number | yes | Damper of each wheel per kilogram of the body (newton-seconds per metre per kg). About a tenth of the stiffness settles a car without bouncing. |
+| `suspension_stiffness` | number | yes | Spring of each wheel per kilogram of the body (newtons per metre per kg). With four wheels a body sinks `9.81 / (4 * stiffness)` metres at rest: 30 sinks 8 cm. |
+| `suspension_travel` | number | yes | How far each suspension moves above and below `rest_length`, in metres. |
+| `throttle` | string | yes |  |
+| `wheels` | array of object {driven, position, radius, rest_length, steered} | yes | 1 to 16 wheels. |
+
+### `VehicleInput`
+
+Drives a [`Vehicle`] from a script instead of its actions (AI drivers, a countdown that holds the brakes): while present its values replace the actions'. Values are like action values: `throttle` -1 to 1, `brake` 0 to 1, `steer` -1 (left) to 1 (right).
+
+Rust type: `engine_physics::vehicle::VehicleInput`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `brake` | number | yes |  |
+| `steer` | number | yes |  |
+| `throttle` | number | yes |  |
+
+### `VehicleState`
+
+What a [`Vehicle`] did in the last step (decision 0473). Written by physics.
+
+Rust type: `engine_physics::vehicle::VehicleState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `on_ground` | integer | yes | Wheels touching the ground. |
+| `speed` | number | yes | Speed along the body's forward (-Z) in m/s; negative when reversing. |
+| `steer` | number | yes | Steering angle of the steered wheels in radians, positive to the left. |
+| `wheels` | array of object {contact, spin, suspension} | yes | One per wheel, in the order of `Vehicle.wheels`. |
+
+### `VehicleWheelPose`
+
+Places a drawn wheel (decision 0474): on a child entity whose `ChildOf.parent` is a [`Vehicle`], physics sets `ChildOf.translation` and `ChildOf.rotation` every tick to where wheel number `wheel` (from 0) is, steered and spun. The model's axle is its X axis.
+
+Rust type: `engine_physics::vehicle::VehicleWheelPose`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `wheel` | integer | yes |  |
 
 ### `Velocity`
 
@@ -1771,6 +2275,16 @@ Rust type: `engine_core::builtin::Velocity`.
 | `x` | number | yes |  |
 | `y` | number | yes |  |
 | `z` | number | yes |  |
+
+### `ViewScale`
+
+The viewer's size against the world (decision 0447), on a camera, a headset rig or an entity under one: at `scale` 10 a hand spans ten times as much of the world. Pointer rays, grab reach, sound distances, eye distance and the camera's near and far planes are multiplied by it. A missing component, or a value that is not above 0, is 1.
+
+Rust type: `engine_core::frame::ViewScale`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `scale` | number | yes |  |
 
 ### `WeatherWatch`
 
@@ -1942,6 +2456,18 @@ Rust type: `engine_core::spatial::AmbientLight`.
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
 | `intensity` | number | yes |  |
 
+### `AmbientOcclusion`
+
+Darkens ambient, sky and environment light where nearby surfaces hide the sky: corners, creases, the ground under props (decision 0386). Worked out from the depth of what the camera sees, at half resolution, and blurred without crossing edges. Neutral: `intensity` 0 (draws the same pixels as leaving it out, and costs nothing).
+
+Rust type: `engine_core::occlusion::AmbientOcclusion`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `intensity` | number | yes | How dark full occlusion gets: 0 (none) to 4; 1 is the usual strength. |
+| `quality` | "Low" \| "Medium" \| "High" | yes | How many depth samples each pixel of [`AmbientOcclusion`] takes, and how wide the blur that smooths them is. The cost of each level is in docs/ai/RENDER-COST.md. |
+| `radius` | number | yes | How far a surface may be to darken a point, in meters (0.5 suits rooms and people; 2 suits buildings). 0.05 to 10. |
+
 ### `AntiAliasing`
 
 Smoother edges (REN-2, decisions 0383 and 0384). Each part works only where it can help: `post` on frames drawn without multisampling, `cutouts` on frames drawn with it, so one setting serves every quality preset. Neutral: `post` and `cutouts` false, `specular` 0.
@@ -2034,6 +2560,18 @@ Rust type: `engine_nav::crowd::CrowdSettings`.
 | --- | --- | --- | --- |
 | `events_per_tick` | integer | yes | Events each crowd logs per tick at most (the rest are only counted). |
 | `field_cells_per_tick` | integer | yes | Cells each flow field build expands per tick at most. |
+
+### `DepthOfField`
+
+Blurs what is nearer or farther than `focus_distance`, the near and far blur kept apart so a sharp subject never leaks into the blurred background behind it (decision 0390). Sprites, panels and screen UI stay sharp. Neutral: `aperture` 0 or `max_blur` 0 (the same pixels as leaving it out, at no cost).
+
+Rust type: `engine_core::depth_of_field::DepthOfField`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `aperture` | number | yes | Blur radius, in pixels of a 1080-row image, of something very far away: 0 (none) to 64. A point at distance `d` blurs by `aperture * \|1 - focus_distance / d\|`, so near things blur faster than far ones. 4 is gentle, 12 strong. |
+| `focus_distance` | number | yes | Distance from the camera, along its view, that is sharp, in meters. 0.05 to 10000. |
+| `max_blur` | number | yes | Largest blur radius, in pixels of a 1080-row image: 0 to 64 (above about 24 the blur turns grainy). Caps the near blur, which would otherwise grow without end. |
 
 ### `Environment`
 
@@ -2154,6 +2692,19 @@ Rust type: `engine_core::spatial::LevelOfDetail`.
 | `low_below` | number | yes | Below this size, the second reduced level (a quarter). |
 | `medium_below` | number | yes | Below this size, the first reduced level (half the triangles). |
 
+### `LoadingCard`
+
+What a window shows while it loads the next scene (decision 0552): a background color, an optional picture over the whole screen, a progress bar and one tip. Read from the scene that asks for the change; presentation only, like [`RenderReady`]. Without it the window shows a dark screen with a white bar.
+
+Rust type: `engine_core::ready::LoadingCard`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `background` | object {a, b, g, r} | yes | Screen color behind the picture. |
+| `bar` | object {a, b, g, r} | yes | Color of the progress bar. |
+| `image` | string | yes | Picture over the whole screen, by the name a `UiImage` uses; "" for none. |
+| `tips` | array of string | yes | One is shown under the bar per loading, in turn (the tick picks it); may be empty. |
+
 ### `NavSettings`
 
 Navigation tunables (optional resource; these defaults apply without it).
@@ -2164,8 +2715,8 @@ Rust type: `engine_nav::NavSettings`.
 | --- | --- | --- | --- |
 | `horizon` | number | yes | Seconds ahead that avoidance looks. |
 | `neighbour_distance` | number | yes | Agents closer than this (metres) are considered for avoidance. |
-| `search_budget` | integer | yes | Cells one search may expand before it settles for the closest place. |
-| `searches_per_tick` | integer | yes | Route searches started per tick at most (agents beyond wait in order). |
+| `search_budget` | integer | yes | Cells one search may expand before it settles for the closest place (also each script query). |
+| `searches_per_tick` | integer | yes | Route searches started per tick at most (agents beyond wait in order). Scripts' `engine.navPath` and `engine.navReachable` calls have the same number per tick of their own (beyond: `null`). |
 
 ### `NetPlayers`
 
@@ -2266,6 +2817,31 @@ Rust type: `engine_core::spatial::RenderScale`.
 | --- | --- | --- | --- |
 | `scale` | number | yes |  |
 | `sharpness` | number | yes |  |
+
+### `ReportRequest`
+
+A game asks the shipped game's host for a problem report (decision 0578): each new value of `serial` is one request. The host notices the number rise after a frame's ticks and writes a report folder (the crash folder's shape, kind `report`); it never writes this resource, so a replay of the run makes the same requests. Headless runs ignore it.
+
+Rust type: `engine_core::ui::ReportRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `note` | string | yes | What the player or the game said about the problem (cut at 200 characters). |
+| `serial` | integer | yes | Raised by one for every request (`engine.reportProblem`). |
+
+### `RumbleRequest`
+
+A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes.
+
+Rust type: `engine_input::RumbleRequest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `high` | number | yes | Strength of the light, high-frequency motor, 0 to 1. |
+| `low` | number | yes | Strength of the heavy, low-frequency motor, 0 to 1. |
+| `player` | integer | yes | The local player's slot; with players off, any value shakes every pad. |
+| `seconds` | number | yes | How long it lasts, in seconds (at most [`RumbleRequest::MAX_SECONDS`]). |
+| `serial` | integer | yes | Raised by one for every request. |
 
 ### `SaveFormat`
 
@@ -2554,6 +3130,18 @@ Rust type: `engine_ui3d::components::UiNavigation`.
 | `repeat_delay` | number | yes | A held direction repeats after this many seconds... |
 | `repeat_interval` | number | yes | ...then every this many seconds. |
 | `slider_steps` | integer | yes | Left and right move a focused slider by (max - min) / `slider_steps`. |
+
+### `UiScrollStick`
+
+Scrolling a list with a stick or any axis action (decision 0537), beside the pointer's wheel: the list player 0's focus is on, else the list a pointer is over, moves `rows_per_second` rows a second at full deflection. The action is recorded input like every action.
+
+Rust type: `engine_ui3d::components::UiScrollStick`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | The axis action, -1 to 1 (positive scrolls down). |
+| `deadzone` | number | yes | Deflection below this does nothing; above it the rate grows from zero. |
+| `rows_per_second` | number | yes |  |
 
 ### `Vignette`
 

@@ -39,12 +39,14 @@ pub(super) struct PostPlan {
     /// The FXAA pass runs on each view's world (REN-2): `AntiAliasing.post` on a renderer
     /// that does not multisample.
     pub fxaa: bool,
+    /// Depth of field runs on each view's scene light (REN-6).
+    pub dof: bool,
 }
 
 impl PostPlan {
     /// The world goes to the floating-point target first (bloom or effects).
     pub fn hdr(&self) -> bool {
-        self.bloom.is_some() || self.effects
+        self.bloom.is_some() || self.effects || self.dof
     }
 
     /// A clear or fog color as the HDR target must hold it to come out unchanged.
@@ -89,6 +91,7 @@ pub(super) fn prepare(
         shader: effects && r.effects.as_ref().is_some_and(|f| f.shader_ready(&frame.effects)),
         adapts: Vec::new(),
         fxaa: !capture && frame.anti_aliasing.post && r.sample_count == 1,
+        dof: !capture && frame.depth_of_field.is_some(),
     };
     let world_size = |t: &Target| match plan.scaled {
         Some(s) => s.internal((t.width, t.height)),
@@ -165,6 +168,8 @@ pub(super) fn prepare(
         // Frees the HDR targets of earlier frames with bloom.
         r.post.prepare(&r.shared.device, &[]);
     }
+    let dof_sizes = if plan.dof { world_sizes() } else { Vec::new() };
+    super::depth_of_field::prepare(r, frame, &plan, &dof_sizes);
     plan
 }
 
@@ -204,6 +209,7 @@ pub(super) fn draw_view(
     let post = &plan.post;
     let world_offset = (2 * i as u64 * VIEW_STRIDE) as u32;
     let ui_offset = world_offset + VIEW_STRIDE as u32;
+    super::draw_view_inputs(r, plan, encoder, (world_offset, plan.layers(i)), stats);
     // The world is drawn into `target`: the output, or its internal image.
     let internal = post
         .scaled
@@ -238,11 +244,23 @@ pub(super) fn draw_view(
             (target.width, target.height),
         );
         let shader = t.extra.shader.as_ref().filter(|_| post.shader);
-        let (color, resolve) = match shader {
-            Some(s) => (s.msaa.as_ref().unwrap_or(&s.pre), s.msaa.as_ref().map(|_| &s.pre)),
-            None => (t.msaa.as_ref().unwrap_or(&t.hdr), t.msaa.as_ref().map(|_| &t.hdr)),
+        // With depth of field (REN-6) the world goes to its scene image and readable depth;
+        // a post shader keeps its own images and writes that scene image instead.
+        let size = (target.width, target.height);
+        let dof = r.dof.targets(size).filter(|_| post.dof);
+        let (color, resolve, depth) = match (shader, dof) {
+            (Some(s), _) => (
+                s.msaa.as_ref().unwrap_or(&s.pre),
+                s.msaa.as_ref().map(|_| &s.pre),
+                &s.depth,
+            ),
+            (None, Some(d)) => d.world(),
+            (None, None) => (
+                t.msaa.as_ref().unwrap_or(&t.hdr),
+                t.msaa.as_ref().map(|_| &t.hdr),
+                target.depth,
+            ),
         };
-        let depth = shader.map_or(target.depth, |s| &s.depth);
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("hdr"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -273,7 +291,12 @@ pub(super) fn draw_view(
         super::draw_world(r, plan, &mut pass, &world(variants::HDR), stats);
         drop(pass);
         if let (Some(fx), true) = (fx, shader.is_some()) {
-            stats.draw_calls += fx.draw_shader(&t.extra, &t.hdr, encoder);
+            let out = dof.map_or(&t.hdr, |d| d.scene());
+            stats.draw_calls += fx.draw_shader(&t.extra, out, encoder);
+        }
+        if dof.is_some() {
+            let io = (shader.map(|s| &s.depth), &t.hdr);
+            super::draw_scene_light(r, encoder, (world_offset, size), io, stats);
         }
         if post.bloom.is_some() {
             stats.draw_calls += r.post.glow(t, encoder);

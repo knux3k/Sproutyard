@@ -57,7 +57,29 @@ pub struct FluidType {
     /// Other type name to the event name reported where the two share a cell.
     #[serde(default)]
     pub meet: BTreeMap<String, String>,
+    /// `"liquid"` (the default) or `"gas"`: an airborne quantity carried by the wind in the
+    /// field's `FluidAir` (PHY-12, decision 0484), never in its liquid layers.
+    #[serde(default)]
+    pub phase: Phase,
+    /// Gases: square metres a second it spreads by (0 to 100).
+    #[serde(default)]
+    pub diffusion: f32,
+    /// Gases: metres a second it drifts down slopes toward low ground (a heavy gas; 0 to 10).
+    #[serde(default)]
+    pub settle: f32,
 }
+
+/// Whether a type is a liquid (in the field's layers) or a gas (in its `FluidAir`).
+#[derive(Deserialize, Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Phase {
+    #[default]
+    Liquid,
+    Gas,
+}
+
+/// Gases a field's air holds at most.
+pub const MAX_GASES: usize = 4;
 
 fn default_color() -> [f32; 4] {
     [0.15, 0.35, 0.6, 0.8]
@@ -74,6 +96,8 @@ struct File {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Types {
     pub list: Vec<FluidType>,
+    /// The gases, in file order (a gas's id is its index here); never in `list`.
+    pub gases: Vec<FluidType>,
 }
 
 impl Types {
@@ -88,7 +112,11 @@ impl Types {
                 color: default_color(),
                 dissolves_in: Vec::new(),
                 meet: BTreeMap::new(),
+                phase: Phase::Liquid,
+                diffusion: 0.0,
+                settle: 0.0,
             }],
+            gases: Vec::new(),
         }
     }
 
@@ -128,7 +156,32 @@ impl Types {
                 return Err(format!("type `{}`: rest_depth must be 0 to 100 metres", t.name));
             }
         }
-        let t = Types { list: file.types };
+        for t in file.types.iter().filter(|t| t.phase == Phase::Gas) {
+            if !t.dissolves_in.is_empty() || !t.meet.is_empty() {
+                return Err(format!(
+                    "gas `{}`: `dissolves_in` and `meet` are for liquids",
+                    t.name
+                ));
+            }
+            if !(t.diffusion.is_finite() && (0.0..=100.0).contains(&t.diffusion)) {
+                return Err(format!("gas `{}`: diffusion must be 0 to 100 m2/s", t.name));
+            }
+            if !(t.settle.is_finite() && (0.0..=10.0).contains(&t.settle)) {
+                return Err(format!("gas `{}`: settle must be 0 to 10 m/s", t.name));
+            }
+        }
+        let (gases, list): (Vec<FluidType>, Vec<FluidType>) =
+            file.types.into_iter().partition(|t| t.phase == Phase::Gas);
+        if gases.len() > MAX_GASES {
+            return Err(format!(
+                "it defines {} gases; at most {MAX_GASES} are allowed",
+                gases.len()
+            ));
+        }
+        if list.is_empty() {
+            return Err("it defines no liquid; a field needs at least one".into());
+        }
+        let t = Types { list, gases };
         t.check_mixing()?;
         Ok(t)
     }
@@ -213,6 +266,11 @@ impl Types {
         self.list.iter().position(|t| t.name == name).map(|i| i as u8)
     }
 
+    /// A gas's id (its index in `gases`).
+    pub fn gas(&self, name: &str) -> Option<usize> {
+        self.gases.iter().position(|t| t.name == name)
+    }
+
     pub fn name(&self, id: u8) -> &str {
         self.list.get(id as usize).map_or("?", |t| t.name.as_str())
     }
@@ -243,6 +301,10 @@ impl Types {
                 rest_um: libm::round(f64::from(t.rest_depth) * 1e6) as i64,
                 solutes: [EMPTY; MAX_SOLUTES],
                 carriers,
+                wind_k: libm::round(
+                    f64::from(1.0 - t.viscosity) * 65536.0 * 1000.0 / f64::from(t.density.max(1.0)),
+                )
+                .min(f64::from(1u32 << 26)) as i64,
             };
         }
         // Each carrier's dissolving types, in file order: their places in its layer.
@@ -274,6 +336,9 @@ pub struct Consts {
     pub solutes: [u8; MAX_SOLUTES],
     /// Carriers this type dissolves in, first choice first (`EMPTY`: none).
     pub carriers: [u8; MAX_CARRIERS],
+    /// Share of the wind's push this type's surface takes, out of 65536: `1 - viscosity`,
+    /// times water's density over its own (a light oil leans further), under 2^26.
+    pub wind_k: i64,
 }
 
 impl Default for Consts {
@@ -285,6 +350,7 @@ impl Default for Consts {
             rest_um: 0,
             solutes: [EMPTY; MAX_SOLUTES],
             carriers: [EMPTY; MAX_CARRIERS],
+            wind_k: 0,
         }
     }
 }
@@ -320,6 +386,32 @@ mod tests {
         assert_eq!(c[2].rest_um, 200_000);
         assert!(c[2].keep_q16 < c[1].keep_q16);
         assert_eq!(t.id("water"), Some(1));
+    }
+
+    #[test]
+    fn gases_are_kept_apart_from_the_liquids() {
+        let t = Types::parse(
+            r#"{"format":1,"types":[{"name":"water","density":1000},
+            {"name":"smoke","density":1.2,"phase":"gas","diffusion":0.1},
+            {"name":"chlorine","density":3.2,"phase":"gas","settle":0.5}]}"#,
+        )
+        .unwrap();
+        assert_eq!(t.list.len(), 1);
+        assert_eq!(
+            (t.gas("smoke"), t.gas("chlorine"), t.gas("water")),
+            (Some(0), Some(1), None)
+        );
+        assert_eq!(t.id("smoke"), None);
+        for bad in [
+            r#"{"name":"g","density":1,"phase":"gas","settle":11}"#,
+            r#"{"name":"g","density":1,"phase":"gas","diffusion":-1}"#,
+            r#"{"name":"g","density":1,"phase":"gas","meet":{"water":"x"}}"#,
+            r#"{"name":"g","density":1,"phase":"plasma"}"#,
+        ] {
+            let text = format!(r#"{{"format":1,"types":[{{"name":"water","density":1000}},{bad}]}}"#);
+            assert!(Types::parse(&text).is_err(), "{bad}");
+        }
+        assert!(Types::parse(r#"{"format":1,"types":[{"name":"g","density":1,"phase":"gas"}]}"#).is_err());
     }
 
     #[test]

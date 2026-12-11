@@ -26,13 +26,16 @@ default = [
     "hands",
     "import",
     "jobs-ts",
+    "line",
     "nav",
     "netplay",
     "package",
+    "path",
     "physics",
     "pool",
     "port",
     "save",
+    "scatter",
     "script",
     "starter",
     "studio",
@@ -70,11 +73,17 @@ editor = ["engine-agent/editor", "dep:engine-editor"]
 # Sproutyard Studio (`sproutyard studio`), the chat-first window (decision 0131). Games never
 # link it: game binaries depend on the CLI with default features off.
 studio = ["editor", "dep:engine-studio"]
+# Lines and trails (decision 0415).
+line = ["engine-agent/line"]
 nav = ["engine-agent/nav"]
+# Paths and swept meshes (decision 0426).
+path = ["engine-agent/path"]
 # Tile maps (decision 0440).
 tilemap = ["engine-agent/tilemap"]
 # Terrain (decision 0428): on in the CLI and Studio; a game opts in.
 terrain = ["engine-agent/terrain"]
+# Scatter, grass and wind sway (decisions 0431, 0432): on in the CLI and Studio; a game opts in.
+scatter = ["engine-agent/scatter"]
 # Fluid fields (decision 0719): on in the CLI and Studio; a game opts in.
 fluid = ["engine-agent/fluid"]
 # World cells: a large world loaded by anchor positions (decision 0377).
@@ -115,6 +124,8 @@ engine-audio = { path = "../engine-audio" }
 engine-cells = { path = "../engine-cells" }
 engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
+engine-line = { path = "../engine-line" }
+engine-path = { path = "../engine-path" }
 engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }
 

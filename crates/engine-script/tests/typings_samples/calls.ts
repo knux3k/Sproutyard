@@ -7,6 +7,10 @@ export function update(self: Entity): void {
   const down: boolean = engine.pressed("fire") || engine.justPressed("jump");
   engine.emit("sample", { t, a, down, time });
   engine.log("sample", t);
+  engine.debug.line({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 }, { color: [1, 0, 0, 1], frames: 2 });
+  engine.debug.box({ x: 0, y: 0, z: 0 }, { x: 1, y: 1, z: 1 });
+  engine.debug.sphere({ x: 0, y: 0, z: 0 }, 1);
+  engine.debug.text({ x: 0, y: 1, z: 0 }, "label");
   engine.save("slot-1", "Gate");
   engine.save();
   engine.load("slot-1");
@@ -58,6 +62,8 @@ export function update(self: Entity): void {
   if (map) {
     const cell: string = engine.tile(map, 1, 2, 0);
     engine.setTile(map, 1, 2, cell, 0);
+    const on = engine.pathAt(map, 12.5);
+    if (on) engine.log(on.x + on.tangent.z + on.length);
     const ground: number = engine.groundHeight(3, 4);
     const changed: number = engine.groundEdit({ mode: "raise", x: 3, z: 4, radius: 2, amount: ground > 0 ? 10 : 5, layer: 0 });
     engine.log(changed);
@@ -79,13 +85,19 @@ export function update(self: Entity): void {
   const cancelled: number = engine.cancel(timer) + engine.cancel("done") + engine.cancel();
   const waiting: number = engine.pending(every) + engine.pending("done") + engine.pending();
   engine.everySliced(2, 10000, "grow");
+  engine.reportProblem("stuck door");
   const slow: number = engine.cancelSliced("grow");
   const row: number = engine.crowdAdd(5, { x: 1, y: 0, z: 2 }, 0, 1, 2);
   const crowdRow: CrowdRow | null = engine.crowdRow(5, row);
   const sent: number = engine.crowdGoal(5, 1, { goal: 0, kind: 1, near: [0, 0, 0, 10] }) + engine.crowdCount(5);
   const taken: Entity = engine.crowdTake(5, row);
   engine.log(crowdRow, sent, engine.crowdPut(taken), engine.crowdRemove(5, row));
+  const route: { corners: Vec3[]; length: number; complete: boolean } | null = engine.navPath(10, { x: 6, y: 0, z: 4 }, { x: -8, y: 3, z: 0 }, 0.5);
+  const reaches: boolean | null = engine.navReachable(10, { x: 6, y: 0, z: 4 }, { x: -8, y: 3, z: 0 });
+  engine.log(route?.length ?? 0, reaches);
   engine.send(self, "ping", { n: 1 });
+  engine.listen("pickup_taken");
+  engine.unlisten("pickup_taken");
   const jobs: number[] = engine.jobs.run("jobs/swarm.job.ts", "step", [1, "x", true, engine.jobs.read("pos")], { chunk: 64 });
   const total: number = engine.jobs.sum("jobs/swarm.job.ts", "energy", [engine.jobs.whole("pos"), engine.jobs.write("vel", self), engine.jobs.chunkStart]);
   const arr = engine.jobs.get("pos", self);
@@ -134,6 +146,8 @@ export const hooks: ScriptHooks = {
   onCollisionExit(self, other) { engine.log(self.id, other.id); },
   onTriggerEnter(self, other) { engine.log(self.id, other.id); },
   onTriggerExit(self, other) { engine.log(self.id, other.id); },
+  onAnimEvent(self, event) { engine.log(self.id, event.entity, event.name, event.clip, event.time, event.weight); },
+  onEvent(self, event: EngineEvent) { engine.log(self.id, event.kind, event.tick, event.entity, event.other, event.detail); },
   onMessage(self, message) { engine.log(self.id, message.from, message.kind, message.detail); },
   onDestroy(self) { engine.log(self.id); },
   onEnable(self) { engine.log(self.id); },

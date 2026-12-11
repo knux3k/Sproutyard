@@ -4,6 +4,8 @@
     "crates/engine-core/src",
     "crates/engine-physics/src",
     "crates/engine-nav/src",
+    "crates/engine-line/src",
+    "crates/engine-path/src",
     "crates/engine-anim/src",
     "crates/engine-script/src",
     "crates/engine-jobs/src",

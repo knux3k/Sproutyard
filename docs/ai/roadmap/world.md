@@ -55,11 +55,18 @@ proof games validate without new errors; reference docs regenerated.
 
 ## WLD-2 Paths and swept meshes
 
-- Status (WLD-2): open
+- Status (WLD-2): done 2026-12-10, PR 302, level usable
+- Proof (WLD-2): `cargo test -p engine-path` (arc-length table within 0.1 mm of a million-step
+  walk); `engine-cli --test path`; `path-track` drive hash 5cc9736a, idle hash 3d7987ea and
+  image `path-track.png` (lavapipe); stability `path-track`. Release, 4-core container: a
+  2.1 km path builds in 0.17 ms, 10,000 samples 1.05 ms, a road swept along it 0.6 ms
+  (`engine_budgets path_budgets`).
+- Unchecked (WLD-2): frame time on a hardware GPU (OWN-1); the long soak; the 1,000-rider tick
+  budget in release (CI's perf job runs it).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. Unlocks: PHY-1 examples (platforms on rails), ANI-7, WLD-5 (rivers).
 - Decisions: 0426, 0427.
-- Touches: a new crate `sproutyard-path` (module), agent operations.
+- Touches: a new crate `engine-path` (module), agent operations.
 
 **Why.** Roads, walls, rails, rivers and patrol routes are curves. Today a curve is many
 straight boxes (48 wall segments in one proof game, gap G15).
@@ -139,7 +146,14 @@ detail normal shared by all layers. Default until decided: no layer normals.
 
 ## WLD-4 Scatter: many props, grass, wind
 
-- Status (WLD-4): open
+- Status (WLD-4): done 2026-12-10, PR 346, level usable, OWN-1 pending
+- Proof (WLD-4): crate tests `engine-scatter` (pinned placement bytes, spacing, limits,
+  sculpt rebuilds only cells under it, colliders through a restore, view cone); `engine-cli
+  --test scatter` (`scatter-meadow` hash b2bfa981 and image, preview file = session, no wind
+  = still image); stability `scatter-meadow`. Release, 4-core cloud, lavapipe
+  (`scatter_budgets`): 106,000 copies load 61 ms, still tick 0.03 ms, render CPU two eyes
+  10.1 ms unthinned, 7.9 ms as written (budget 11.1).
+- Unchecked (WLD-4): GPU frame time and 90 Hz on hardware (OWN-1).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-8; WLD-3 for terrain surfaces. Unlocks: outdoor looks.
 - Decisions: 0431, 0432.
@@ -204,7 +218,13 @@ field draws exactly as before; headset cost unchecked until OWN-1.
 
 ## PHY-14 Wind on water
 
-- Status (PHY-14): open
+- Status (PHY-14): done 2026-12-10, PR 319, level usable
+- Proof (PHY-14): decision 0372 (as built); `cargo test -p engine-fluid --test wind` (closed
+  basin setup 7.25 mm against the textbook 7.65 mm, with fine tiles 6.96 against 7.40;
+  volume exact with oil over water in a gusty gale; still air gives the same bytes; same
+  hash on 1 and 4 threads and after save and load); example and stability `fluid-wind`;
+  256 x 256 windy lake 5.8-7.2 ms a step, the moving-field cost (`--release -- --ignored`).
+- Unchecked (PHY-14): no ripple strength for the shader and no spray (drawing only).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5, PHY-7 (`Wind` in core); PHY-12 first in the fluid thread's order. Lives on this
   page because the physics page is full.
@@ -295,7 +315,9 @@ dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no ha
 
 ## WLD-9 Terrain in tiles: streamed, dug and painted while the game runs
 
-- Status (WLD-9): open
+- Status (WLD-9): done 2026-12-10, PR 350, level usable, OWN-1 pending
+- Proof (WLD-9): `engine-terrain` tests `tiles` (border strokes, restore, parts, refusal, unload bytes), release `tiles_large` (64 km, 62,500 tiles: peak 486 MiB, 64x64 edit 0.33 ms, idle tick 0.02 ms, draw hook 0.62 ms for 416 chunks); cli `terrain_tiles` (1 and 4 threads, ops, `terrain-tiles.png`); stability `terrain-tiles`; Linux cloud container, lavapipe.
+- Unchecked (WLD-9): 16 km view (WLD-13); a tile load tick up to 34 ms; meshes built in the tick; Windows.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: WLD-3 (one terrain, its edit path and the ground seam), WLD-11 (which tiles are
   loaded). Unlocks: NAV-6 on tiles, WLD-13's ground rings, SHP-10's parts.
@@ -306,7 +328,7 @@ dropped on a ramp rests on it without sinking in; answers stay under 2 KB; no ha
 write the whole image at each save.
 
 **Build.**
-1. Component `TerrainTiles { folder, tile_cells, cell_mm, height_step_mm, layers }`: a
+1. Component `TerrainTiles { folder, tile_cells, cell_mm, step_mm, layers }`: a
    folder of tile files (16-bit heights, layer weights) in a format of its own with a
    version, named by tile column and row. A tile's side is a whole multiple of 8 m, so
    coarse grids of other modules line up with it.
@@ -382,7 +404,9 @@ renderer; stability mode; a skill page.
 
 ## WLD-12 Far from the origin: positions that stay exact, and views at any scale
 
-- Status (WLD-12): open
+- Status (WLD-12): done 2026-12-10, PR 317, level usable
+- Proof (WLD-12): cli `far_origin` (drop 5,000 km out bit-equal with the origin; walker across four 20 m cell borders bit-equal with the same cells near the origin, within 0.1 mm of a walk without cells, drawn gap to its camera under 1e-6 m; `far-walk.png`, `far-scale-hand.png`, `far-scale-orbit.png` at scale 10,000); rehome 10,000 entities 0.066 ms release; stability `far-walk` long (heap +3.6 MiB = the bounded event log of 874 crossings), `render-far-scale`; drift hash kept; Linux cloud container, lavapipe.
+- Unchecked (WLD-12): two-range depth composite; a headset at ViewScale other than 1; crowds, sprite hooks and height fog are not shifted to the view cell; a body carried across groups; Windows.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing what `Transform` holds.
 - Needs: WLD-11. Unlocks: worlds past about 8 km, one world seen from hand height and
   from orbit.
@@ -404,7 +428,8 @@ steps of about 1 mm; at 1,000 km, of 6 cm; a planet's surface cannot be stood on
    relative vector. Bodies outside every anchor's physics radius are asleep and keep their
    state.
 3. Drawing is relative to the view's cell, so there is no shimmer far out; depth holds
-   from 5 cm to 1,000 km in one view (say how: reversed depth, or two ranges).
+   from 5 cm to 1,000 km in one view (as built: two ranges, a far camera and a near camera
+   over it, decision 0379; `ViewScale` scales both planes).
 4. `ViewScale` on a camera or headset rig: the viewer's size against the world, so a hand
    can span a field or a continent. Pointer rays, grab reach (INP-6), sound distance and
    eye distance follow it.

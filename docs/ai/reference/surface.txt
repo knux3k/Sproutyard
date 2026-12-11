@@ -133,6 +133,7 @@ cli run --input?: value
 cli run --keep-escape?: switch
 cli run --mute?: switch
 cli run --overlay?: switch
+cli run --pad-players?: value
 cli run --present?: value
 cli run --record?: value
 cli run --run-in-background?: switch
@@ -198,12 +199,15 @@ cli studio: command
 cli validate <scene>: value
 cli validate: command
 cli xr --camera?: value
+cli xr --create-pick?: value
+cli xr --create?: switch
 cli xr --frame-list?: switch
 cli xr --frames?: value
 cli xr --input?: value
 cli xr --msaa?: value
 cli xr --mute?: switch
 cli xr --probe?: switch
+cli xr --prompts?: value
 cli xr --record?: value
 cli xr --scale?: value
 cli xr --seed?: value
@@ -214,6 +218,9 @@ component AngularVelocity.x: number
 component AngularVelocity.y: number
 component AngularVelocity.z: number
 component AngularVelocity: fields
+component AnimEvents.events: array of object {clip, name, time, weight}
+component AnimEvents.tick: integer
+component AnimEvents: fields
 component AnimGraph.file: string
 component AnimGraph: fields
 component AnimGraphState.layers: array of object {fade, from, name, state, time}
@@ -225,6 +232,10 @@ component AnimOverlays.overlays: array of object {additive, fade, layers, mask, 
 component AnimOverlays: fields
 component AnimParams.values: array of object {name, value}
 component AnimParams: fields
+component AnimReact.layers: array of object {amount, axis, bones, kind, limit, param, time}
+component AnimReact: fields
+component AnimReactState.flinches: array of object {away, layer, strength, tick}
+component AnimReactState: fields
 component Animator.layers: array of object {clip, fade, looping, speed, target_weight, time, weight}
 component Animator: fields
 component AudioListener.volume: number
@@ -251,6 +262,10 @@ component CastShadows.softness: number
 component CastShadows: fields
 component CellArriving.switched_off: boolean
 component CellArriving: fields
+component CellPosition.x: integer
+component CellPosition.y: integer
+component CellPosition.z: integer
+component CellPosition: fields
 component CharacterController.gravity: number
 component CharacterController.jump: string
 component CharacterController.jump_speed: number
@@ -323,6 +338,16 @@ component CrowdSpawn.per_tick: integer
 component CrowdSpawn.spread: number
 component CrowdSpawn.tag: integer
 component CrowdSpawn: fields
+component Decal.depth: number
+component Decal.fade_seconds: number
+component Decal.image: string
+component Decal.opacity: number
+component Decal.size: object {x, y}
+component Decal.start_tick: integer
+component Decal: fields
+component DecalSurface.normal_image: string
+component DecalSurface.roughness: number
+component DecalSurface: fields
 component DestroyAt.tick: integer
 component DestroyAt: fields
 component DirectionalLight.color: object {a, b, g, r}
@@ -332,12 +357,17 @@ component DirectionalLight: fields
 component Emissive.color: object {a, b, g, r}
 component Emissive.intensity: number
 component Emissive: fields
+component EventListen.kinds: array of string
+component EventListen: fields
 component ExternalForce.force: object {x, y, z}
 component ExternalForce.torque: object {x, y, z}
 component ExternalForce: fields
 component ExternalImpulse.angular: object {x, y, z}
 component ExternalImpulse.linear: object {x, y, z}
 component ExternalImpulse: fields
+component FluidAir.chunks: array of string
+component FluidAir.gases: array of string
+component FluidAir: fields
 component FluidBlock.size: object {x, y, z}
 component FluidBlock: fields
 component FluidField.cell_mm: integer
@@ -410,6 +440,26 @@ component Hand: fields
 component HandCommand.grab: integer
 component HandCommand.release: boolean
 component HandCommand: fields
+component HandGrip.pose: string
+component HandGrip: fields
+component HandPose.fade: number
+component HandPose.fingers: array of object {bones, name}
+component HandPose.fist: string
+component HandPose.grips: array of string
+component HandPose.hand: integer | null
+component HandPose.open: string
+component HandPose.pad: number
+component HandPose.pinch: string
+component HandPose.point: string
+component HandPose: fields
+component HandPoseState.curl: array of number
+component HandPoseState.fist: number
+component HandPoseState.grip: number
+component HandPoseState.open: number
+component HandPoseState.pinch: number
+component HandPoseState.point: number
+component HandPoseState.shape: string
+component HandPoseState: fields
 component HandState.angular_velocity: object {x, y, z}
 component HandState.cursor_x: number
 component HandState.cursor_y: number
@@ -465,6 +515,18 @@ component Joint.kind: "Fixed" | "Ball" | {Hinge: object {axis, max, min, motor_f
 component Joint.other: integer
 component Joint.other_anchor: object {x, y, z}
 component Joint: fields
+component Line.closed: boolean
+component Line.color: object {a, b, g, r}
+component Line.end_color: object {a, b, g, r}
+component Line.points: array of object {x, y, z}
+component Line.width: number
+component Line: fields
+component LineBetween.a: integer
+component LineBetween.b: integer
+component LineBetween.color: object {a, b, g, r}
+component LineBetween.end_color: object {a, b, g, r}
+component LineBetween.width: number
+component LineBetween: fields
 component LookAt.target: object {x, y, z}
 component LookAt.up: object {x, y, z}
 component LookAt: fields
@@ -517,12 +579,32 @@ component NavArea.max_grade: number
 component NavArea.size: object {x, y, z}
 component NavArea.step_height: number
 component NavArea: fields
+component NavCost.cost: number
+component NavCost.size: object {x, y, z}
+component NavCost.surface: integer
+component NavCost: fields
+component NavCrossing.kind: "Jump" | "Drop" | "Ladder" | "Door"
+component NavCrossing.link: integer
+component NavCrossing: fields
+component NavFloors.count: integer
+component NavFloors.headroom: number
+component NavFloors: fields
+component NavLink.both_ways: boolean
+component NavLink.cost: number
+component NavLink.from: object {x, y, z}
+component NavLink.kind: "Jump" | "Drop" | "Ladder" | "Door"
+component NavLink.open: boolean
+component NavLink.surface: integer
+component NavLink.to: object {x, y, z}
+component NavLink: fields
 component NavObstacle.radius: number
 component NavObstacle.surface: integer
 component NavObstacle: fields
 component NavPassing.corner_sight: number
 component NavPassing.jam_cost: number
 component NavPassing: fields
+component NavSize.clearance: number
+component NavSize: fields
 component NavSurface.clearance: number
 component NavSurface.max_grade: number
 component NavSurface.probe: number
@@ -530,6 +612,12 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component OnPath.distance: number
+component OnPath.face: boolean
+component OnPath.mode: "Once" | "Loop" | "BackAndForth"
+component OnPath.path: integer
+component OnPath.speed: number
+component OnPath: fields
 component OneWay.direction: object {x, y, z}
 component OneWay: fields
 component OneWayDrop.action: string
@@ -582,6 +670,20 @@ component ParticleTrail.end_width: number
 component ParticleTrail.seconds: number
 component ParticleTrail.segments: integer
 component ParticleTrail: fields
+component Path.closed: boolean
+component Path.kind: "Straight" | "Smooth" | "Handles"
+component Path.points: array of object {x, y, z}
+component Path: fields
+component PathSweep.banks: array of number
+component PathSweep.caps: boolean
+component PathSweep.closed: boolean
+component PathSweep.mesh: string
+component PathSweep.outline: array of object {x, y}
+component PathSweep.smooth: boolean
+component PathSweep.step: number
+component PathSweep.u: array of number
+component PathSweep.uv_length: number
+component PathSweep: fields
 component PlanetCharacter.align_speed: number
 component PlanetCharacter.climb_speed: number
 component PlanetCharacter.face_movement: boolean
@@ -610,14 +712,43 @@ component RandomImpulse: fields
 component ReflectionProbe.extent: object {x, y, z}
 component ReflectionProbe.resolution: integer
 component ReflectionProbe: fields
+component RefuseDecals: fields
 component RenderLayers.mask: integer
 component RenderLayers: fields
+component ReverbZone.decay: number
+component ReverbZone.fade: number
+component ReverbZone.size: object {x, y, z}
+component ReverbZone.wet: number
+component ReverbZone: fields
 component RigidBody.angular_damping: number
 component RigidBody.gravity_scale: number
 component RigidBody.kind: "Dynamic" | "Fixed" | "Kinematic"
 component RigidBody.linear_damping: number
 component RigidBody.lock_rotations: boolean
 component RigidBody: fields
+component RootMotion.bone: string
+component RootMotion.mode: "Transform" | "MoveIntent"
+component RootMotion: fields
+component Scatter.cell_m: number
+component Scatter.density: number
+component Scatter.far_m: number
+component Scatter.items: array of object {asset, collider_radius, color, height_m, sway, weight}
+component Scatter.mask_cut: number
+component Scatter.mask_m: number
+component Scatter.max_height: number
+component Scatter.max_slope_degrees: number
+component Scatter.min_height: number
+component Scatter.reach: number
+component Scatter.scale_max: number
+component Scatter.scale_min: number
+component Scatter.seed: integer
+component Scatter.size_x: number
+component Scatter.size_z: number
+component Scatter.spacing: number
+component Scatter.surface: "Ground" | "Colliders"
+component Scatter.thin_m: number
+component Scatter.turn_degrees: number
+component Scatter: fields
 component Script.path: string
 component Script: fields
 component ScriptInbox.data: string
@@ -645,6 +776,12 @@ component SoundField.radius: number
 component SoundField.sound: string
 component SoundField.volume: number
 component SoundField: fields
+component SoundHead.near_field: number
+component SoundHead.radius: number
+component SoundHead: fields
+component SoundOcclusion.db: number
+component SoundOcclusion.lowpass_hz: number
+component SoundOcclusion: fields
 component SoundPitch.rate: number
 component SoundPitch: fields
 component SoundSpatial.doppler: number
@@ -717,6 +854,18 @@ component Terrain.rows: integer
 component Terrain.splat: string
 component Terrain.step_mm: integer
 component Terrain: fields
+component TerrainTiles.cell_mm: integer
+component TerrainTiles.edited: array of object {blocks, x, z}
+component TerrainTiles.folder: string
+component TerrainTiles.follow_cells: boolean
+component TerrainTiles.layers: array of object {color, numbers, roughness, texture, tiling_m}
+component TerrainTiles.loaded: array of object {x, z}
+component TerrainTiles.noise: object {amplitude_m, kind, octaves, seed, wavelength_m}
+component TerrainTiles.step_mm: integer
+component TerrainTiles.tile_cells: integer
+component TerrainTiles.tiles_x: integer
+component TerrainTiles.tiles_z: integer
+component TerrainTiles: fields
 component TileMap.cell_size: object {x, y}
 component TileMap.color: object {a, b, g, r}
 component TileMap.depth: number
@@ -727,6 +876,12 @@ component TileMap.tileset: string
 component TileMap: fields
 component Tint.color: object {a, b, g, r}
 component Tint: fields
+component Trail.color: object {a, b, g, r}
+component Trail.end_color: object {a, b, g, r}
+component Trail.points: array of object {x, y, z}
+component Trail.seconds: number
+component Trail.width: number
+component Trail: fields
 component Transform.rotation: object {w, x, y, z}
 component Transform.scale: object {x, y, z}
 component Transform.translation: object {x, y, z}
@@ -751,11 +906,18 @@ component UiClip.size: object {x, y}
 component UiClip: fields
 component UiContent.items: array of object {height, id, span, widget}
 component UiContent: fields
+component UiFaceAxis.axis: object {x, y, z}
+component UiFaceAxis.from: integer
+component UiFaceAxis: fields
 component UiFocusLinks.first: string
 component UiFocusLinks.links: array of object {down, item, left, right, up}
 component UiFocusLinks: fields
 component UiFocusTrap.cancel_action: string
 component UiFocusTrap: fields
+component UiFollow.offset: object {x, y}
+component UiFollow.target: integer
+component UiFollow.world_offset: object {x, y, z}
+component UiFollow: fields
 component UiImage.color: object {a, b, g, r}
 component UiImage.image: string
 component UiImage: fields
@@ -780,6 +942,10 @@ component UiPanel.text_color: object {a, b, g, r}
 component UiPanel.text_size: number
 component UiPanel.widget: object {a, b, g, r}
 component UiPanel: fields
+component UiRay.pointer: integer
+component UiRay.press: string
+component UiRay.scroll: string
+component UiRay: fields
 component UiRect.color: object {a, b, g, r}
 component UiRect: fields
 component UiRotate.degrees: number
@@ -796,12 +962,52 @@ component UiTextStyle.outline: object {color, width}
 component UiTextStyle.shadow: object {color, offset}
 component UiTextStyle.wrap: boolean
 component UiTextStyle: fields
+component UiTooltips.delay: integer
+component UiTooltips.tips: array of object {item, slot, text}
+component UiTooltips: fields
+component UiTransition.easing: "Linear" | "QuadIn" | "QuadOut" | "QuadInOut" | "CubicIn" | "CubicOut" | "CubicInOut" | "BackIn" | "BackOut" | "BackInOut" | "BounceIn" | "BounceOut" | "BounceInOut" | "ElasticIn" | "ElasticOut" | "ElasticInOut"
+component UiTransition.fade: boolean
+component UiTransition.from: number
+component UiTransition.heading: boolean
+component UiTransition.inactive_when_hidden: boolean
+component UiTransition.scale: number
+component UiTransition.shown: boolean
+component UiTransition.since: integer
+component UiTransition.slide: object {x, y}
+component UiTransition.ticks: integer
+component UiTransition: fields
 component UiView.camera: integer
 component UiView: fields
+component Vehicle.brake: string
+component Vehicle.brake_force: number
+component Vehicle.engine_force: number
+component Vehicle.grip: number
+component Vehicle.max_steer: number
+component Vehicle.side_grip: number
+component Vehicle.steer: string
+component Vehicle.suspension_damping: number
+component Vehicle.suspension_stiffness: number
+component Vehicle.suspension_travel: number
+component Vehicle.throttle: string
+component Vehicle.wheels: array of object {driven, position, radius, rest_length, steered}
+component Vehicle: fields
+component VehicleInput.brake: number
+component VehicleInput.steer: number
+component VehicleInput.throttle: number
+component VehicleInput: fields
+component VehicleState.on_ground: integer
+component VehicleState.speed: number
+component VehicleState.steer: number
+component VehicleState.wheels: array of object {contact, spin, suspension}
+component VehicleState: fields
+component VehicleWheelPose.wheel: integer
+component VehicleWheelPose: fields
 component Velocity.x: number
 component Velocity.y: number
 component Velocity.z: number
 component Velocity: fields
+component ViewScale.scale: number
+component ViewScale: fields
 component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
@@ -870,13 +1076,18 @@ error agent.read_only
 error agent.target
 error agent.unknown_operation
 error anim.asset
+error anim.events
+error anim.events_file
 error anim.graph
 error anim.graph_clip
 error anim.graph_file
 error anim.graph_never_fires
 error anim.graph_unreachable
+error anim.hand_pose
 error anim.ik_chain
 error anim.no_model
+error anim.react
+error anim.root_bone
 error anim.unknown_clip
 error anim.unknown_param
 error asset.bad_import
@@ -891,6 +1102,7 @@ error camera.none
 error camera.sees_nothing
 error cells.anchor
 error cells.cell_file
+error cells.position_without_cells
 error cells.settings
 error cli.bad_eyes
 error cli.bad_frames
@@ -901,6 +1113,12 @@ error cli.no_saves
 error cli.no_scene
 error cli.quick_load
 error cli.write_failed
+error components.default
+error components.name
+error components.parse
+error components.shadows
+error components.shape
+error components.type
 error docs.stale
 error docs.surface_break
 error file.missing
@@ -966,6 +1184,7 @@ error library.not_a_library
 error library.not_configured
 error library.relative_path
 error light.none
+error line.line
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
@@ -977,6 +1196,7 @@ error net.lobby
 error net.protocol
 error net.too_large
 error net.unknown_peer
+error observe.debug_layer
 error observe.shape
 error package.build
 error package.game
@@ -986,6 +1206,8 @@ error package.no_license_record
 error package.smoke
 error package.toolchain
 error package.unknown_target
+error path.path
+error path.sweep
 error perf.machine_busy
 error physics.ball_scale
 error physics.body_no_collider
@@ -1064,6 +1286,7 @@ error save.migration
 error save.newer
 error save.not_found
 error save.other_game
+error scatter.scatter
 error scene.dangling_ref
 error scene.duplicate_id
 error scene.far_coordinates
@@ -1091,6 +1314,7 @@ error script.load
 error script.module_state
 error script.no_update
 error script.read
+error script.snapshot
 error script.syntax
 error script.type
 error script.unknown_component
@@ -1114,7 +1338,10 @@ error steam.library
 error synth.bad_score
 error terrain.edits
 error terrain.image
+error terrain.part
 error terrain.terrain
+error terrain.tile
+error terrain.tile_unloaded
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
@@ -1127,6 +1354,7 @@ error weather.recipe
 error weather.settings
 error weather.state
 error weather.watch
+error xr.create
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
@@ -1343,6 +1571,7 @@ op audio_mix out.listener: boolean
 op audio_mix out.more: integer
 op audio_mix out.music: array of HeardLayer
 op audio_mix out.sources: array of HeardSource
+op audio_mix out.space: any
 op audio_mix out.tick: integer
 op audio_mix out.voices: MixVoices
 op audio_mix: read-only
@@ -1371,6 +1600,7 @@ op audio_render out.from_tick: integer
 op audio_render out.hash: string
 op audio_render out.problems: array of string
 op audio_render out.report: any
+op audio_render out.space: any
 op audio_render out.ticks: integer
 op audio_render out.voices: any
 op audio_render out.wav: string | null
@@ -1500,11 +1730,15 @@ op desync_compare out.slots: array of any
 op desync_compare out.tick: integer
 op desync_compare out.total: integer
 op desync_compare: read-only
+op editor_view in.debug?: array of string
 op editor_view in.eye?: array | null
 op editor_view in.frame?: boolean
 op editor_view in.grid?: boolean | null
 op editor_view in.image?: boolean | null
 op editor_view in.input?: string | null
+op editor_view in.labels?: boolean
+op editor_view in.labels_cursor?: integer
+op editor_view in.labels_limit?: integer | null
 op editor_view in.look_at?: array | null
 op editor_view in.msaa?: integer | null
 op editor_view in.out?: string | null
@@ -1519,6 +1753,7 @@ op editor_view in.ticks?: integer
 op editor_view out.camera: array of array of number
 op editor_view out.entities: integer
 op editor_view out.height: integer
+op editor_view out.labels: LabelPage | null
 op editor_view out.path: string | null
 op editor_view out.picks: array of Pick
 op editor_view out.selected: Selected | null
@@ -1752,6 +1987,23 @@ op ghost_save out.bytes: integer
 op ghost_save out.file: string
 op ghost_save out.frames: integer
 op ghost_save: mutating
+op gltf_instantiate in.at?: any
+op gltf_instantiate in.entities?: boolean
+op gltf_instantiate in.file: string
+op gltf_instantiate in.light_scale?: number | null
+op gltf_instantiate in.name?: string | null
+op gltf_instantiate in.prefab?: string | null
+op gltf_instantiate in.scene: string
+op gltf_instantiate out.action: string
+op gltf_instantiate out.count: integer
+op gltf_instantiate out.diff: Diff | null
+op gltf_instantiate out.made: Counts
+op gltf_instantiate out.notes: array of string
+op gltf_instantiate out.prefab: string | null
+op gltf_instantiate out.root: integer | null
+op gltf_instantiate out.scene: string
+op gltf_instantiate out.synced: array | null
+op gltf_instantiate: mutating
 op hand_grab in.entity: integer
 op hand_grab in.hand: integer
 op hand_grab in.session: string
@@ -1944,6 +2196,28 @@ op license_check_text in.text: string
 op license_check_text out.limits_to_one_engine: boolean
 op license_check_text out.matches: array of EngineLimit
 op license_check_text: read-only
+op mesh_sweep in.banks?: array of number
+op mesh_sweep in.caps?: boolean
+op mesh_sweep in.closed?: boolean
+op mesh_sweep in.collider?: boolean
+op mesh_sweep in.entity: integer
+op mesh_sweep in.glb?: string | null
+op mesh_sweep in.mesh?: string | null
+op mesh_sweep in.outline: array of array of number
+op mesh_sweep in.scene?: string | null
+op mesh_sweep in.session?: string | null
+op mesh_sweep in.smooth?: boolean
+op mesh_sweep in.step?: number | null
+op mesh_sweep in.u?: array of number
+op mesh_sweep in.uv_length?: number | null
+op mesh_sweep out.asset: string
+op mesh_sweep out.bounds: array of array of number
+op mesh_sweep out.length: number
+op mesh_sweep out.rings: integer
+op mesh_sweep out.target: string
+op mesh_sweep out.triangles: integer
+op mesh_sweep out.vertices: integer
+op mesh_sweep: mutating
 op nav_agents in.input?: string | null
 op nav_agents in.limit?: integer | null
 op nav_agents in.scene?: string | null
@@ -1955,6 +2229,7 @@ op nav_agents out.counts: object
 op nav_agents out.more: integer
 op nav_agents out.tick: integer
 op nav_agents: read-only
+op nav_path in.clearance?: number | null
 op nav_path in.from: array of number
 op nav_path in.input?: string | null
 op nav_path in.scene?: string | null
@@ -1973,10 +2248,13 @@ op net_simulate in.desync_reports?: boolean | null
 op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
 op net_simulate in.hash_interval?: integer | null
+op net_simulate in.host_drop_at?: integer | null
 op net_simulate in.input_change?: number | null
 op net_simulate in.late_join_at?: integer | null
 op net_simulate in.link?: LinkConditions | null
 op net_simulate in.players?: integer | null
+op net_simulate in.rejoin_at?: integer | null
+op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
 op net_simulate in.ticks?: integer | null
@@ -1992,7 +2270,9 @@ op net_simulate out.final_tick: integer
 op net_simulate out.hash_checks: integer
 op net_simulate out.host_bytes_per_tick: number
 op net_simulate out.host_hash: string
+op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
+op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.seconds: number
 op net_simulate: read-only
 op observe_describe in.camera?: integer | null
@@ -2143,6 +2423,7 @@ op observe_query out.next_offset: integer | null
 op observe_query out.tick: integer
 op observe_query out.total: integer
 op observe_query: read-only
+op observe_raycast in.cell?: array | null
 op observe_raycast in.direction: array of number
 op observe_raycast in.input?: string | null
 op observe_raycast in.max_distance?: number | null
@@ -2155,7 +2436,11 @@ op observe_raycast out.hit: RaycastHit | null
 op observe_raycast out.tick: integer
 op observe_raycast: read-only
 op observe_screenshot in.camera?: integer | null
+op observe_screenshot in.debug?: array of string
 op observe_screenshot in.input?: string | null
+op observe_screenshot in.labels?: boolean
+op observe_screenshot in.labels_cursor?: integer
+op observe_screenshot in.labels_limit?: integer | null
 op observe_screenshot in.msaa?: integer | null
 op observe_screenshot in.out?: string | null
 op observe_screenshot in.scene?: string | null
@@ -2165,8 +2450,10 @@ op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
 op observe_screenshot in.ui_scale?: number | null
 op observe_screenshot in.view?: ScreenshotView
+op observe_screenshot out.debug: DebugInfo | null
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
+op observe_screenshot out.labels: LabelPage | null
 op observe_screenshot out.path: string
 op observe_screenshot out.render_ms: number
 op observe_screenshot out.sha256: string
@@ -2192,6 +2479,7 @@ op observe_stats in.limit?: integer | null
 op observe_stats in.offset?: integer
 op observe_stats in.scripts?: boolean
 op observe_stats in.session: string
+op observe_stats out.asset_bytes: integer | null
 op observe_stats out.entities: integer
 op observe_stats out.events_held: integer
 op observe_stats out.late_pipelines: integer | null
@@ -2277,6 +2565,17 @@ op package_targets out.host: string
 op package_targets out.targets: array of TargetRow
 op package_targets out.unlicensed: array of string
 op package_targets: read-only
+op path_sample in.count?: integer
+op path_sample in.distances?: array of number
+op path_sample in.entity: integer
+op path_sample in.scene?: string | null
+op path_sample in.session?: string | null
+op path_sample out.closed: boolean
+op path_sample out.kind: string
+op path_sample out.length: number
+op path_sample out.points: array of SamplePoint
+op path_sample out.segments: integer
+op path_sample: read-only
 op perf_compare in.base: Reports [experimental]
 op perf_compare in.new: Reports [experimental]
 op perf_compare in.threshold_pct?: number | null [experimental]
@@ -2290,6 +2589,21 @@ op perf_compare out.unmatched: array of string [experimental]
 op perf_compare out.warnings: array of string [experimental]
 op perf_compare out.within_threshold: integer [experimental]
 op perf_compare: read-only [experimental]
+op perf_history in.class?: string | null
+op perf_history in.commit?: string | null
+op perf_history in.count_pct?: number | null
+op perf_history in.history: string
+op perf_history in.report?: string | null
+op perf_history in.time_pct?: number | null
+op perf_history in.window?: integer | null
+op perf_history out.class: string
+op perf_history out.drift: array of any
+op perf_history out.more: integer
+op perf_history out.moved: array of any
+op perf_history out.noise_pct: array of number
+op perf_history out.note: string
+op perf_history out.points: array of any
+op perf_history: mutating
 op perf_realistic_scene in.out: string [experimental]
 op perf_realistic_scene in.scale?: number [experimental]
 op perf_realistic_scene in.texture_size?: integer [experimental]
@@ -2603,6 +2917,7 @@ op project_schema in.offset?: integer
 op project_schema in.types?: array of string
 op project_schema out.components: array of string
 op project_schema out.defs: object
+op project_schema out.game: array of string
 op project_schema out.groups: object
 op project_schema out.next_offset: integer | null
 op project_schema out.resources: array of string
@@ -2672,12 +2987,35 @@ op replay_record in.input?: string | null
 op replay_record in.path: string
 op replay_record in.scene: string
 op replay_record in.seed?: integer
+op replay_record in.snapshot_bytes?: integer | null
+op replay_record in.snapshot_every?: integer | null
+op replay_record in.snapshot_max?: integer | null
 op replay_record in.ticks: integer
 op replay_record out.events: integer
 op replay_record out.path: string
+op replay_record out.snapshots: integer | null
 op replay_record out.state_hash: string
 op replay_record out.ticks: integer
 op replay_record: mutating
+op replay_seek in.keep?: boolean
+op replay_seek in.path: string
+op replay_seek in.tick: integer
+op replay_seek out.from_tick: integer
+op replay_seek out.ms: number
+op replay_seek out.notes: array of string
+op replay_seek out.session: string | null
+op replay_seek out.snapshots: integer
+op replay_seek out.state_hash: string
+op replay_seek out.stepped: integer
+op replay_seek out.tick: integer
+op replay_seek: mutating
+op report_capture in.dir?: string | null
+op report_capture in.note?: string
+op report_capture in.session: string
+op report_capture out.folder: string
+op report_capture out.state_hash: string
+op report_capture out.tick: integer
+op report_capture: mutating
 op resource_remove in.resource: string
 op resource_remove in.scene?: string | null
 op resource_remove in.session?: string | null
@@ -2737,6 +3075,15 @@ op save_write out.tick: integer
 op save_write out.version: integer
 op save_write out.write_ms: number
 op save_write: mutating
+op scatter_preview in.entity?: integer | null
+op scatter_preview in.input?: string | null
+op scatter_preview in.scene?: string | null
+op scatter_preview in.seed?: integer
+op scatter_preview in.session?: string | null
+op scatter_preview in.ticks?: integer
+op scatter_preview out.more: boolean
+op scatter_preview out.scatters: array of Preview
+op scatter_preview: read-only
 op scene_create in.scene: string
 op scene_create in.template?: string | null
 op scene_create out.entities: integer
@@ -3071,6 +3418,41 @@ op terrain_sample out.low_m: number
 op terrain_sample out.rows: integer
 op terrain_sample out.samples: array of Sample
 op terrain_sample: read-only
+op terrain_tiles_create in.cell_mm?: integer | null
+op terrain_tiles_create in.folder?: string
+op terrain_tiles_create in.follow_cells?: boolean | null
+op terrain_tiles_create in.heights?: string
+op terrain_tiles_create in.layers?: array of any
+op terrain_tiles_create in.name?: string | null
+op terrain_tiles_create in.noise?: any
+op terrain_tiles_create in.position?: array of number
+op terrain_tiles_create in.scene?: string | null
+op terrain_tiles_create in.session?: string | null
+op terrain_tiles_create in.step_mm?: integer | null
+op terrain_tiles_create in.tile_cells?: integer | null
+op terrain_tiles_create in.tiles: array of integer
+op terrain_tiles_create out.entity: integer
+op terrain_tiles_create out.files: integer
+op terrain_tiles_create out.size_m: array of number
+op terrain_tiles_create out.target: string
+op terrain_tiles_create: mutating
+op terrain_tiles_info in.entity: integer
+op terrain_tiles_info in.input?: string | null
+op terrain_tiles_info in.scene?: string | null
+op terrain_tiles_info in.seed?: integer
+op terrain_tiles_info in.session?: string | null
+op terrain_tiles_info in.ticks?: integer
+op terrain_tiles_info out.bodies: integer
+op terrain_tiles_info out.edited_tiles: integer
+op terrain_tiles_info out.high_m: number
+op terrain_tiles_info out.loaded: integer
+op terrain_tiles_info out.low_m: number
+op terrain_tiles_info out.tile_m: number
+op terrain_tiles_info out.tiles: array of TileRow
+op terrain_tiles_info out.tiles_x: integer
+op terrain_tiles_info out.tiles_z: integer
+op terrain_tiles_info out.waiting_meshes: integer
+op terrain_tiles_info: read-only
 op test_run in.path?: string | null
 op test_run in.scenario?: Scenario | null
 op test_run out.failed: integer
@@ -3242,6 +3624,10 @@ resource ActionState: fields
 resource AmbientLight.color: object {a, b, g, r}
 resource AmbientLight.intensity: number
 resource AmbientLight: fields
+resource AmbientOcclusion.intensity: number
+resource AmbientOcclusion.quality: "Low" | "Medium" | "High"
+resource AmbientOcclusion.radius: number
+resource AmbientOcclusion: fields
 resource AntiAliasing.cutouts: boolean
 resource AntiAliasing.post: boolean
 resource AntiAliasing.specular: number
@@ -3271,6 +3657,10 @@ resource ColorGrading: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
+resource DepthOfField.aperture: number
+resource DepthOfField.focus_distance: number
+resource DepthOfField.max_blur: number
+resource DepthOfField: fields
 resource Environment.background: boolean
 resource Environment.image: string
 resource Environment.intensity: number
@@ -3302,6 +3692,11 @@ resource LevelOfDetail.hide_below: number
 resource LevelOfDetail.low_below: number
 resource LevelOfDetail.medium_below: number
 resource LevelOfDetail: fields
+resource LoadingCard.background: object {a, b, g, r}
+resource LoadingCard.bar: object {a, b, g, r}
+resource LoadingCard.image: string
+resource LoadingCard.tips: array of string
+resource LoadingCard: fields
 resource NavSettings.horizon: number
 resource NavSettings.neighbour_distance: number
 resource NavSettings.search_budget: integer
@@ -3335,6 +3730,15 @@ resource RenderReady: fields
 resource RenderScale.scale: number
 resource RenderScale.sharpness: number
 resource RenderScale: fields
+resource ReportRequest.note: string
+resource ReportRequest.serial: integer
+resource ReportRequest: fields
+resource RumbleRequest.high: number
+resource RumbleRequest.low: number
+resource RumbleRequest.player: integer
+resource RumbleRequest.seconds: number
+resource RumbleRequest.serial: integer
+resource RumbleRequest: fields
 resource SaveFormat.autosave_every: integer
 resource SaveFormat.autosave_slots: integer
 resource SaveFormat.game: string
@@ -3415,6 +3819,10 @@ resource UiNavigation.repeat_delay: number
 resource UiNavigation.repeat_interval: number
 resource UiNavigation.slider_steps: integer
 resource UiNavigation: fields
+resource UiScrollStick.action: string
+resource UiScrollStick.deadzone: number
+resource UiScrollStick.rows_per_second: number
+resource UiScrollStick: fields
 resource Vignette.intensity: number
 resource Vignette.smoothness: number
 resource Vignette: fields
@@ -3451,6 +3859,11 @@ resource WorldCells.folder: string
 resource WorldCells.lead: integer
 resource WorldCells.per_tick: integer
 resource WorldCells: fields
+script AnimEvent.clip: clip: string
+script AnimEvent.entity: entity: number
+script AnimEvent.name: name: string
+script AnimEvent.time: time: number
+script AnimEvent.weight: weight: number
 script CrowdFilter: interface CrowdFilter { goal?: number; kind?: number; tag?: number; near?: [number, number, number, number] }
 script CrowdRow.band: band: number
 script CrowdRow.data: data: [number, number]
@@ -3460,8 +3873,15 @@ script CrowdRow.position: position: Vec3
 script CrowdRow.status: status: "waiting" | "moving" | "arrived" | "blocked" | "out"
 script CrowdRow.tag: tag: number
 script CrowdRow.velocity: velocity: Vec3
+script DebugOptions.color: color?: [number, number, number, number?]
+script DebugOptions.frames: frames?: number
 script DeepPartial: type DeepPartial<T> = T extends object ? { [P in keyof T]?: DeepPartial<T[P]> } : T
 script Easing: type Easing =
+script EngineEvent.detail: detail: any
+script EngineEvent.entity: entity: number | null
+script EngineEvent.kind: kind: string
+script EngineEvent.other: other: number | null
+script EngineEvent.tick: tick: number
 script Entity.active: readonly active: boolean
 script Entity.animState: animState(layer?: string): string | null
 script Entity.blendClip: blendClip(clip: string, weight: number, options?: { fade?: number; speed?: number; looping?: boolean }): void
@@ -3516,11 +3936,13 @@ script ScreenPoint.x: x: number
 script ScreenPoint.y: y: number
 script ScreenRay.direction: direction: Vec3
 script ScreenRay.origin: origin: Vec3
+script ScriptHooks.onAnimEvent: onAnimEvent?(self: Entity, event: AnimEvent): void
 script ScriptHooks.onCollisionEnter: onCollisionEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onCollisionExit: onCollisionExit?(self: Entity, other: Entity): void
 script ScriptHooks.onDestroy: onDestroy?(self: Entity): void
 script ScriptHooks.onDisable: onDisable?(self: Entity): void
 script ScriptHooks.onEnable: onEnable?(self: Entity): void
+script ScriptHooks.onEvent: onEvent?(self: Entity, event: EngineEvent): void
 script ScriptHooks.onMessage: onMessage?(self: Entity, message: Message): void
 script ScriptHooks.onTriggerEnter: onTriggerEnter?(self: Entity, other: Entity): void
 script ScriptHooks.onTriggerExit: onTriggerExit?(self: Entity, other: Entity): void
@@ -3547,6 +3969,7 @@ script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): num
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
+script engine.debug: readonly debug: {
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
 script engine.dt: readonly dt: number
 script engine.ease: ease(name: Easing, t: number): number
@@ -3566,11 +3989,15 @@ script engine.groundEdit: groundEdit(edit: { mode: "raise" | "lower" | "smooth" 
 script engine.groundHeight: groundHeight(x: number, z: number): number
 script engine.jobs: readonly jobs: Jobs
 script engine.justPressed: justPressed(name: string): boolean
+script engine.listen: listen(kind: string): void
 script engine.load: load(slot?: string): void
 script engine.log: log(...parts: unknown[]): void
+script engine.navPath: navPath(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): { corners: Vec3[]; length: number; complete: boolean } | null
+script engine.navReachable: navReachable(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): boolean | null
 script engine.noise2: noise2(x: number, y: number, seed?: number, kind?: number): number
 script engine.noise3: noise3(x: number, y: number, z: number, seed?: number, kind?: number): number
 script engine.overlap: overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[]
+script engine.pathAt: pathAt(path: Entity | number, distance: number): (Vec3 & { tangent: Vec3; length: number }) | null
 script engine.pending: pending(which?: number | TimerCallback): number
 script engine.playSound: playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void
 script engine.pointer: readonly pointer: { readonly x: number; readonly y: number; readonly inside: boolean; readonly hover: Entity | null }
@@ -3580,6 +4007,7 @@ script engine.rand: rand(): number
 script engine.raycast: raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null
 script engine.raycastAll: raycastAll(origin: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit[]
 script engine.removeScene: removeScene(tag: string): void
+script engine.reportProblem: reportProblem(note?: string): void
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
 script engine.save: save(slot?: string, label?: string): void
 script engine.saveSlot: saveSlot(slot: string): number
@@ -3597,6 +4025,7 @@ script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string
 script engine.time: readonly time: {
 script engine.tween: tween(entity: Entity | number, path: string, to: number, seconds: number, options?: { from?: number; ease?: Easing; delay?: number; repeat?: number; yoyo?: boolean }): void
+script engine.unlisten: unlisten(kind: string): void
 script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
 script engine.weatherSample: weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null
 script engine.weatherSet: weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number

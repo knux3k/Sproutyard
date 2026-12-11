@@ -42,12 +42,16 @@ impl Module for Ui3dModule {
         r.register_component::<UiPanel>();
         r.register_component::<UiContent>();
         r.register_component::<UiAnchor>();
+        r.register_component::<UiRay>();
         r.register_component::<UiCanvas>();
         r.register_resource::<UiFontConfig>();
         r.register_resource::<UiNavigation>();
         r.register_resource::<UiFocus>();
         r.register_component::<UiFocusTrap>();
         r.register_component::<UiFocusLinks>();
+        r.register_component::<UiTooltips>();
+        r.register_component::<UiFaceAxis>();
+        r.register_resource::<UiScrollStick>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -60,7 +64,7 @@ impl Module for Ui3dModule {
         // `Stage::Logic` is stopped (decision 0535). Chained so the order of the two
         // `ActionState` writers is fixed.
         schedule.add_systems(
-            (canvas_taps, ui_step)
+            (ui_rays, canvas_taps, ui_step)
                 .chain()
                 .in_set(Stage::Input)
                 .after(engine_input::InputApplied),
@@ -166,24 +170,50 @@ fn to_quat(q: Quat) -> engine_core::spatial::Quat {
     }
 }
 
-/// Rotation whose +Z points along `toward`, keeping +Y up as far as possible. Only
-/// additions, multiplications and square roots, so results match on every platform.
-fn facing(toward: Vec3, yaw_only: bool) -> Option<Quat> {
+/// Rotation whose +Z points along `toward`, keeping `up` up as far as possible (turning about
+/// `up` only when `yaw_only`). Only additions, multiplications and square roots, so results
+/// match on every platform; with `up` = +Y the numbers are those of a world-up panel.
+fn facing(toward: Vec3, up: Vec3, yaw_only: bool) -> Option<Quat> {
     let mut z = toward;
     if yaw_only {
-        z.y = 0.0;
+        z -= up * z.dot(up);
     }
     if z.length_squared() < 1e-10 {
         return None;
     }
     let z = z.normalize();
-    let mut x = Vec3::Y.cross(z);
+    let mut x = up.cross(z);
     if x.length_squared() < 1e-10 {
-        x = Vec3::X;
+        // Looking along `up`: any side direction will do.
+        let side = if up.x.abs() < 0.9 { Vec3::X } else { Vec3::Z };
+        x = side - up * side.dot(up);
     }
     let x = x.normalize();
     let y = z.cross(x);
     Some(Quat::from_mat3(&Mat3::from_cols(x, y, z)))
+}
+
+/// The up axis of panel `e` (decision 0538): `UiFaceAxis`, in the axes of the entity it names,
+/// else the world's +Y.
+fn up_of(world: &mut World, e: Entity) -> Vec3 {
+    let Some(a) = world.get::<UiFaceAxis>(e).copied() else {
+        return Vec3::Y;
+    };
+    let axis = Vec3::new(a.axis.x, a.axis.y, a.axis.z);
+    let axis = if axis.length_squared() < 1e-10 {
+        Vec3::Y
+    } else {
+        axis.normalize()
+    };
+    if a.from == 0 {
+        return axis;
+    }
+    let mut q = world.query::<(&SceneId, Option<&Transform>, Option<&Position>)>();
+    let from = q
+        .iter(world)
+        .find(|(id, ..)| id.0 == a.from)
+        .map(|(_, t, p)| pose(t, p).1);
+    from.map_or(axis, |rot| rot * axis)
 }
 
 fn viewer(world: &mut World) -> Option<Vec3> {
@@ -258,7 +288,8 @@ fn anchors_and_facing(world: &mut World, dt: f32) {
     let Some(eye) = viewer(world) else { return };
     for (e, face) in turning {
         let (pos, _) = pose(world.get::<Transform>(e), world.get::<Position>(e));
-        if let Some(rot) = facing(eye - pos, face == UiFace::Yaw) {
+        let up = up_of(world, e);
+        if let Some(rot) = facing(eye - pos, up, face == UiFace::Yaw) {
             if let Some(mut t) = world.get_mut::<Transform>(e) {
                 t.rotation = to_quat(rot);
             } else {
@@ -448,6 +479,10 @@ pub(crate) struct TickOut {
     pub(crate) states: BTreeMap<u64, layout::PanelState>,
     pub(crate) events: Vec<UiEvent>,
     pub(crate) clicks: Vec<String>,
+    /// Tooltips and drag ghosts to draw, by panel.
+    pub(crate) overlays: BTreeMap<u64, layout::Overlay>,
+    /// Pointers that rest on an item this tick.
+    pub(crate) rested: Vec<u32>,
 }
 
 /// Anchors and facing, in `Stage::Logic` after scripts moved what panels follow.
@@ -457,6 +492,52 @@ fn ui_place(world: &mut World) {
     }
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |f| f.dt);
     anchors_and_facing(world, dt);
+}
+
+/// `UiRay` entities into `UiPointers` (decision 0729): each ray replaces the pointer with its
+/// id; ids a ray wrote last tick and no ray writes now are taken out. Scenes without rays
+/// return before any query (no allocation).
+fn ui_rays(world: &mut World) {
+    let had = world
+        .get_resource::<UiRuntime>()
+        .is_some_and(|rt| !rt.rays.is_empty());
+    let present = world
+        .components()
+        .component_id::<UiRay>()
+        .is_some_and(|id| world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)));
+    if !had && !present {
+        return;
+    }
+    let mut rays: Vec<UiPointer> = Vec::new();
+    if present {
+        let mut q = world.query_filtered::<(&UiRay, Option<&Transform>, Option<&Position>), Without<Off>>();
+        let actions = world.get_resource::<ActionState>();
+        let value = |name: &str| match actions {
+            Some(a) if !name.is_empty() => a.value(name),
+            _ => 0.0,
+        };
+        for (ray, t, p) in q.iter(world) {
+            let (origin, rot) = pose(t, p);
+            rays.push(UiPointer {
+                id: ray.pointer,
+                kind: PointerKind::Ray,
+                origin: origin.to_array(),
+                direction: (rot * Vec3::NEG_Z).to_array(),
+                pressed: value(&ray.press) > engine_core::actions::PRESSED,
+                scroll: value(&ray.scroll),
+            });
+        }
+    }
+    let ids: Vec<u32> = rays.iter().map(|r| r.id).collect();
+    let stale = world
+        .get_resource_mut::<UiRuntime>()
+        .map(|mut rt| std::mem::replace(&mut rt.rays, ids))
+        .unwrap_or_default();
+    let mut pointers = world.get_resource_or_insert_with(UiPointers::default);
+    pointers
+        .0
+        .retain(|p| !stale.contains(&p.id) && !rays.iter().any(|r| r.id == p.id));
+    pointers.0.extend(rays);
 }
 
 /// Pointers, clicks and focus, in `Stage::Input` after `InputApplied` (decision 0535). Panels
@@ -645,14 +726,28 @@ fn ui_step(world: &mut World) {
         }
     }
 
+    // Held slots land (decision 0536).
+    if !rt.drags.is_empty() {
+        drag_pass(
+            world,
+            &mut rt,
+            &mut out,
+            (&infos, &screen),
+            (&pointers, screen_pointer),
+        );
+    }
+
     // Focus and navigation (decision 0526), after the pointers so hover can move focus.
     if world.contains_resource::<UiNavigation>() {
         let all: Vec<&PanelInfo> = infos.iter().chain(screen.iter().map(|(i, _)| i)).collect();
         crate::focus::step(world, &rt, &mut out, &all, dt);
     }
 
+    scroll_stick(world, &mut out, dt);
     rt.down
         .retain(|id, _| *id == crate::screen::SCREEN_POINTER || pointers.iter().any(|p| p.id == *id));
+    rt.rests.retain(|id, _| out.rested.contains(id));
+    rt.overlays = std::mem::take(&mut out.overlays);
     rt.states = out.states;
     let mut events = out.events;
     events.truncate(MAX_EVENTS);
@@ -700,6 +795,14 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
         let row = ((h.y - lay.rects[i].y) / layout::row_height(s0)).max(0.0) as usize;
         st.hover_row = Some(scroll.max(0.0) as usize + row.min((*visible).max(1) as usize - 1));
     }
+    // The slot of a slot grid under the pointer (decision 0536).
+    let mut hover_slot: Option<usize> = None;
+    if let Some(i) = under
+        && let UiWidget::Slots { slots, columns, .. } = &content.items[i].widget
+    {
+        hover_slot = layout::slot_at(lay.rects[i], s0, *columns, slots.len(), h.x, h.y);
+        st.hover_slot = hover_slot.map(|n| (i, n));
+    }
     let mut changed: Option<UiContent> = None;
     let set = |changed: &mut Option<UiContent>| -> usize {
         if changed.is_none() {
@@ -714,6 +817,18 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
         && let Some(item) = under
     {
         rt.grabs.insert(p.id, Grab { panel: info.id, item });
+        // A press on a slot picks it up; where it ends decides what happens (decision 0536).
+        if let (UiWidget::Slots { slots, .. }, Some(n)) = (&content.items[item].widget, hover_slot) {
+            rt.drags.insert(
+                p.id,
+                Drag {
+                    panel: info.id,
+                    item,
+                    slot: n,
+                    name: slots[n].clone(),
+                },
+            );
+        }
     }
     let grab = rt.grabs.get(&p.id).map(|g| g.item);
     if let Some(i) = grab {
@@ -820,11 +935,302 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
             });
         }
     }
+    // A tooltip once the pointer has rested on an item long enough (decision 0537).
+    if let (Some(i), Some(t)) = (under, world.get::<UiTooltips>(info.entity))
+        && !down
+    {
+        let slot = hover_slot.map_or(-1, |n| n as i32);
+        let ticks = match rt.rests.get_mut(&p.id) {
+            Some(r) if r.panel == info.id && r.item == i && r.slot == slot => {
+                r.ticks = r.ticks.saturating_add(1);
+                r.ticks
+            }
+            _ => {
+                rt.rests.insert(
+                    p.id,
+                    Rest {
+                        panel: info.id,
+                        item: i,
+                        slot,
+                        ticks: 1,
+                    },
+                );
+                1
+            }
+        };
+        out.rested.push(p.id);
+        let id = &content.items[i].id;
+        let tip = t
+            .tips
+            .iter()
+            .find(|x| x.item == *id && x.slot == slot)
+            .or_else(|| t.tips.iter().find(|x| x.item == *id && x.slot < 0));
+        if ticks >= t.delay.max(1)
+            && let Some(tip) = tip
+        {
+            let anchor = match (&content.items[i].widget, hover_slot) {
+                (UiWidget::Slots { columns, .. }, Some(n)) => {
+                    layout::slot_rect(lay.rects[i], s0, *columns, n)
+                }
+                _ => lay.rects[i],
+            };
+            out.overlays.insert(
+                info.id,
+                layout::Overlay {
+                    ghost: false,
+                    text: tip.text.clone(),
+                    x: anchor.x,
+                    y: anchor.y + anchor.h + 0.2 * s0,
+                },
+            );
+        }
+    }
     rt.down.insert(p.id, down);
     if let Some(c) = changed
         && let Some(mut slot) = world.get_mut::<UiContent>(info.entity)
     {
         *slot = c;
+    }
+}
+
+/// What a pointer that holds a slot is over: panel, item, slot and the point in panel meters,
+/// among every panel (the grab of `interact` keeps a drag's pointer on the panel it started on,
+/// but a drop may land on another one).
+fn drag_target<'a>(
+    world: &World,
+    rt: &UiRuntime,
+    id: u32,
+    (infos, screen): (&'a [PanelInfo], &'a [(PanelInfo, UiNode)]),
+    (pointers, screen_pointer): (&[UiPointer], Option<crate::screen::ScreenPointer>),
+) -> Option<(&'a PanelInfo, f32, f32)> {
+    let _ = (world, rt);
+    if id == crate::screen::SCREEN_POINTER {
+        let sp = screen_pointer?;
+        let (info, node) = screen
+            .iter()
+            .find(|(i, _)| i.id == sp.node && i.panel.interactive)?;
+        let (x, y) = crate::screen::panel_point(info.panel.size, node.size, sp.x, sp.y);
+        return Some((info, x, y));
+    }
+    let p = pointers.iter().find(|p| p.id == id)?;
+    infos
+        .iter()
+        .filter(|i| i.panel.interactive)
+        .filter_map(|i| hit(i, p).map(|h| (i, h)))
+        .filter(|(_, h)| h.inside)
+        .min_by(|a, b| a.1.dist.total_cmp(&b.1.dist))
+        .map(|(i, h)| (i, h.x, h.y))
+}
+
+/// Held slots (decision 0536): while the pointer is down the dragged slot is drawn lifted, the
+/// slot under the pointer lit and the name carried at the pointer; on release over a slot the
+/// contents move there (a swap when it holds something), over the slot it came from it is a
+/// click, anywhere else the drag is dropped.
+fn drag_pass(
+    world: &mut World,
+    rt: &mut UiRuntime,
+    out: &mut TickOut,
+    panels: (&[PanelInfo], &[(PanelInfo, UiNode)]),
+    pointers: (&[UiPointer], Option<crate::screen::ScreenPointer>),
+) {
+    let ids: Vec<u32> = rt.drags.keys().copied().collect();
+    for id in ids {
+        let Some(drag) = rt.drags.get(&id).cloned() else {
+            continue;
+        };
+        let down = rt.down.get(&id).copied().unwrap_or(false);
+        let alive = id == crate::screen::SCREEN_POINTER || pointers.0.iter().any(|p| p.id == id);
+        if !alive {
+            rt.drags.remove(&id);
+            continue;
+        }
+        let over = drag_target(world, rt, id, panels, pointers);
+        let landed = over.and_then(|(info, x, y)| {
+            let content = world.get::<UiContent>(info.entity)?;
+            let lay = rt.layout(info.id, &info.panel, content);
+            let it = item_at(info, content, &lay, x, y)?;
+            let UiWidget::Slots { slots, columns, .. } = &content.items[it].widget else {
+                return None;
+            };
+            let n = layout::slot_at(lay.rects[it], info.panel.text_size, *columns, slots.len(), x, y)?;
+            Some((info.id, it, n))
+        });
+        if down {
+            if !drag.name.is_empty() {
+                out.states.entry(drag.panel).or_default().drag = Some((drag.item, drag.slot));
+                if let Some((info, x, y)) = over {
+                    out.overlays.insert(
+                        info.id,
+                        layout::Overlay {
+                            ghost: true,
+                            text: drag.name.clone(),
+                            x,
+                            y,
+                        },
+                    );
+                }
+            }
+            if let Some((panel, it, n)) = landed {
+                out.states.entry(panel).or_default().hover_slot = Some((it, n));
+            }
+            continue;
+        }
+        rt.drags.remove(&id);
+        let from = (drag.panel, drag.item, drag.slot);
+        match landed {
+            Some(to) if to == from => select_slot(world, rt, out, &drag, id),
+            Some(to) if !drag.name.is_empty() => move_slot(world, panels, out, from, to, id),
+            _ => {}
+        }
+    }
+}
+
+/// The entity of panel `id`.
+fn panel_entity(panels: (&[PanelInfo], &[(PanelInfo, UiNode)]), id: u64) -> Option<Entity> {
+    panels
+        .0
+        .iter()
+        .chain(panels.1.iter().map(|(i, _)| i))
+        .find(|i| i.id == id)
+        .map(|i| i.entity)
+}
+
+/// A click on a slot selects it.
+fn select_slot(world: &mut World, _rt: &UiRuntime, out: &mut TickOut, drag: &Drag, pointer: u32) {
+    // The entity is found from the panel's scene id.
+    let mut q = world.query::<(Entity, &SceneId, &UiContent)>();
+    let Some(e) = q.iter(world).find(|(_, s, _)| s.0 == drag.panel).map(|(e, ..)| e) else {
+        return;
+    };
+    let Some(mut content) = world.get_mut::<UiContent>(e) else {
+        return;
+    };
+    let Some(item) = content.items.get_mut(drag.item) else {
+        return;
+    };
+    let id = item.id.clone();
+    if let UiWidget::Slots { selected, .. } = &mut item.widget {
+        *selected = drag.slot as i32;
+        out.events.push(UiEvent {
+            panel: drag.panel,
+            item: id,
+            kind: UiEventKind::Select,
+            value: drag.slot as f32,
+            pointer,
+        });
+    }
+}
+
+/// Moves the contents of slot `from` to slot `to`, swapping when `to` holds something.
+fn move_slot(
+    world: &mut World,
+    panels: (&[PanelInfo], &[(PanelInfo, UiNode)]),
+    out: &mut TickOut,
+    from: (u64, usize, usize),
+    to: (u64, usize, usize),
+    pointer: u32,
+) {
+    let (Some(ea), Some(eb)) = (panel_entity(panels, from.0), panel_entity(panels, to.0)) else {
+        return;
+    };
+    let name_at = |world: &World, e: Entity, (_, it, n): (u64, usize, usize)| -> Option<String> {
+        match &world.get::<UiContent>(e)?.items.get(it)?.widget {
+            UiWidget::Slots { slots, .. } => slots.get(n).cloned(),
+            _ => None,
+        }
+    };
+    let (Some(a), Some(b)) = (name_at(world, ea, from), name_at(world, eb, to)) else {
+        return;
+    };
+    let mut put = |e: Entity, (_, it, n): (u64, usize, usize), name: String| -> Option<String> {
+        let mut content = world.get_mut::<UiContent>(e)?;
+        let item = content.items.get_mut(it)?;
+        let id = item.id.clone();
+        if let UiWidget::Slots { slots, .. } = &mut item.widget {
+            slots[n] = name;
+            Some(id)
+        } else {
+            None
+        }
+    };
+    let (Some(from_id), Some(to_id)) = (put(ea, from, b), put(eb, to, a)) else {
+        return;
+    };
+    out.events.push(UiEvent {
+        panel: from.0,
+        item: from_id,
+        kind: UiEventKind::Drag,
+        value: from.2 as f32,
+        pointer,
+    });
+    out.events.push(UiEvent {
+        panel: to.0,
+        item: to_id,
+        kind: UiEventKind::Drop,
+        value: to.2 as f32,
+        pointer,
+    });
+}
+
+/// Pointer id of the scroll stick in `UiEvent::pointer` (decision 0537).
+pub const STICK_POINTER: u32 = u32::MAX - 1;
+
+/// Scrolls a list by `UiScrollStick`'s axis action (decision 0537): the list of player 0's
+/// focus, else the first list a pointer is over.
+fn scroll_stick(world: &mut World, out: &mut TickOut, dt: f32) {
+    let Some(cfg) = world.get_resource::<UiScrollStick>().cloned() else {
+        return;
+    };
+    let v = world
+        .get_resource::<ActionState>()
+        .map_or(0.0, |a| a.value(&cfg.action));
+    let dz = cfg.deadzone.clamp(0.0, 0.99);
+    if !v.is_finite() || v.abs() <= dz {
+        return;
+    }
+    let amount = v.signum() * (v.abs() - dz) / (1.0 - dz) * cfg.rows_per_second * dt;
+    let focus = world
+        .get_resource::<UiFocus>()
+        .and_then(|f| f.players.first())
+        .filter(|s| s.panel != 0 && s.item >= 0)
+        .map(|s| (s.panel, s.item as usize));
+    let mut q = world.query::<(Entity, &SceneId, &mut UiContent)>();
+    let mut hovered: Option<(u64, usize)> = None;
+    for (&panel, st) in &out.states {
+        if let Some(i) = st.hover {
+            hovered = Some((panel, i));
+            break;
+        }
+    }
+    for (panel, item) in focus.into_iter().chain(hovered) {
+        let Some((_, _, mut content)) = q.iter_mut(world).find(|(_, s, _)| s.0 == panel) else {
+            continue;
+        };
+        let Some(it) = content.items.get_mut(item) else {
+            continue;
+        };
+        let id = it.id.clone();
+        if let UiWidget::List {
+            rows,
+            visible,
+            scroll,
+            ..
+        } = &mut it.widget
+        {
+            let max = rows.len().saturating_sub((*visible).max(1) as usize) as f32;
+            let next = (*scroll + amount).clamp(0.0, max);
+            if next != *scroll {
+                *scroll = next;
+                out.events.push(UiEvent {
+                    panel,
+                    item: id,
+                    kind: UiEventKind::Scroll,
+                    value: next,
+                    pointer: STICK_POINTER,
+                });
+            }
+            return;
+        }
     }
 }
 

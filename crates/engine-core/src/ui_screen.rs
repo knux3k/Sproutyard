@@ -87,6 +87,21 @@ impl ScreenDrawHooks {
         for hook in &hooks.0 {
             hook(world, quads, &mut out);
         }
+        // Transitions (decision 0531) move, scale and fade a drawing where clicks and the
+        // renderer both read it.
+        let motions = crate::ui_motion::motions(world);
+        if !motions.is_empty() {
+            for d in &mut out {
+                let m = crate::ui_motion::motion_of(&motions, d.entity);
+                if m != crate::ui_motion::UiMotion::NONE {
+                    d.node = m.node(&d.node);
+                    for q in &mut d.quads {
+                        q.color = m.color(q.color);
+                    }
+                }
+            }
+            out.retain(|d| !crate::ui_motion::motion_of(&motions, d.entity).gone());
+        }
         let cutoff = world.get_resource::<ScreenUiCutoff>();
         out.retain(|d| ScreenUiCutoff::shows(cutoff, d.node.layer));
         out.sort_by_key(|d| (d.node.layer, d.entity));

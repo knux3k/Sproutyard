@@ -13,8 +13,8 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "nav_path",
-            "Route over a NavSurface or NavArea between two world points: ground corners, \
-             length, and whether it reaches `to`.",
+            "Route over a NavSurface or NavArea between two world points: ground corners \
+             (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize.",
             false,
             path,
         ),
@@ -36,6 +36,8 @@ pub struct PathInput {
     pub surface: u64,
     pub from: [f32; 3],
     pub to: [f32; 3],
+    /// Metres kept from walls beyond the area's clearance, as a `NavSize` agent (default 0).
+    pub clearance: Option<f32>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -47,9 +49,13 @@ pub struct PathOutput {
 
 fn path(agent: &mut Agent, input: PathInput) -> Result<PathOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
-        let Some((corners, complete)) =
-            engine_nav::find_path(&sim.world, input.surface, input.from, input.to)
-        else {
+        let Some((corners, complete)) = engine_nav::find_path_for(
+            &mut sim.world,
+            input.surface,
+            input.from,
+            input.to,
+            input.clearance.unwrap_or(0.0),
+        ) else {
             return Err(Diagnostic::error(
                 codes::BAD_INPUT,
                 format!(

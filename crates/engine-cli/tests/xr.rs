@@ -455,6 +455,45 @@ fn example_runs_on_an_openxr_runtime() {
     );
 }
 
+/// Decision 0730: `--create` on a real runtime. A stand-in agent (this program's own
+/// `entity_create`, through the same agent hook Sproutyard Studio uses) adds a crate when the
+/// first prompt is picked; the running world takes it in place and the report says so.
+#[test]
+fn create_mode_follows_the_agent_on_an_openxr_runtime() {
+    if std::env::var("SPROUTYARD_XR_RUNTIME").as_deref() != Ok("1") {
+        eprintln!("skipped: set SPROUTYARD_XR_RUNTIME=1 with an OpenXR runtime running");
+        return;
+    }
+    let dir = engine_host::temp_dir("xr-create").expect("temp folder");
+    for f in ["xr.scene.json", "xr.actions.json"] {
+        std::fs::copy(Path::new("../../examples").join(f), dir.path().join(f)).expect("copy");
+    }
+    let exe = env!("CARGO_BIN_EXE_sproutyard");
+    let made = r#"{"scene":"xr.scene.json","name":"made","components":{"Model":{"asset":"primitive:cube"}}}"#;
+    let out = std::process::Command::new(exe)
+        .current_dir(dir.path())
+        .env("SPROUTYARD_STUDIO_AI", format!("{exe} op entity_create {made}"))
+        .args(["--json", "xr", "xr.scene.json", "--frames", "300", "--mute"])
+        .args(["--create", "--create-pick", "0"])
+        .output()
+        .expect("sproutyard runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_str(text.trim()).expect("one JSON object");
+    let c = &v["create"];
+    assert_eq!(c["turns"], 1, "{c}");
+    assert!(c["followed_in_place"].as_u64().unwrap() >= 1, "{c}");
+    assert_eq!(c["reloads"], 0, "{c}");
+    assert!(c["status"].as_str().unwrap().starts_with("Done"), "{c}");
+    assert_eq!(c["problems"], serde_json::json!([]), "{c}");
+    let scene = std::fs::read_to_string(dir.path().join("xr.scene.json")).expect("scene");
+    assert!(scene.contains("\"made\""), "the agent's edit is in the file");
+}
+
 /// Fast forward to 64 in a headset (decision 0357): ticks stop at the headset's 4 ms share of
 /// a frame, so the loop keeps the display's rate. Compared with the same example at speed 1
 /// on the same runtime.
@@ -464,14 +503,13 @@ fn fast_forward_keeps_the_headset_rate() {
         eprintln!("skipped: set SPROUTYARD_XR_RUNTIME=1 with an OpenXR runtime running");
         return;
     }
-    let dir = std::env::temp_dir().join(format!("sproutyard-xr-fast-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
+    let dir = engine_host::temp_dir("xr-fast").expect("temp folder");
     let mut scene: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(SCENE).unwrap()).unwrap();
     scene["resources"]["TimeControl"] =
         serde_json::json!({ "paused": false, "scale": 64.0, "paused_ticks": 0 });
     scene["resources"]["TimeLimits"] = serde_json::json!({ "max_scale": 64.0 });
-    let fast = dir.join("xr-fast.scene.json");
+    let fast = dir.path().join("xr-fast.scene.json");
     std::fs::write(&fast, scene.to_string()).unwrap();
     let run = |path: &Path| -> serde_json::Value {
         let out = std::process::Command::new(env!("CARGO_BIN_EXE_sproutyard"))
@@ -499,5 +537,4 @@ fn fast_forward_keeps_the_headset_rate() {
         n(&ff, "display_periods_missed") <= n(&base, "display_periods_missed") + n(&ff, "frames") / 10,
         "fast {ff}\nnormal {base}"
     );
-    let _ = std::fs::remove_dir_all(&dir);
 }

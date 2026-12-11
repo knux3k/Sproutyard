@@ -1,0 +1,4 @@
+# Listing bytes of the `mesh_*` tools per preset (decision 0725). A `#` line per raise says why.
+# New with `mesh_sweep` (WLD-2, decision 0427).
+all 2500
+all_lean 2000

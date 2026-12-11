@@ -8,6 +8,14 @@
 //!   on the origin, local +Y up, centres in metres, height = local Y of the ground. A step
 //!   between neighbours higher than `step` is not walkable.
 //!
+//! A flat grid may hold more than one floor per column (decision 0488): `layers` copies of the
+//! rectangle, cell `l·w·h + j·w + i`, each column's walkable heights top first and the rest
+//! [`ABSENT`]. Neighbours are then linked by height (the floor within one step), not by slot.
+//! Links (decision 0487) are extra one-way edges beside the eight neighbour slots, kept in a
+//! sorted list that is empty unless the game placed some; so are per-cell cost percentages and
+//! the distance to the nearest blocked cell that size classes read. Empty, a grid searches
+//! exactly as before.
+//!
 //! Cells are spaced by a warped cube projection (tangent warp from a rational
 //! approximation: cell edges differ by at most 1.8× instead of about 3× for a plain cube map),
 //! computed with `+ - * /` and `sqrt` only, so every platform builds the same grid.
@@ -18,6 +26,12 @@ use engine_core::vmath::*;
 pub const NONE: u32 = u32::MAX;
 /// Cells per tile side; tiles are the unit of change tracking.
 pub const TILE: u32 = 16;
+
+/// Height of a floor slot with no floor (layered flat grids).
+pub const ABSENT: f32 = -1.0e30;
+
+/// A link edge: from cell, to cell, cost in millimetres at weight 1.
+pub type Edge = (u32, u32, u64);
 
 /// The eight neighbour offsets (di, dj), in slot order.
 pub const OFFSETS: [(i32, i32); 8] = [
@@ -65,6 +79,8 @@ pub enum Shape {
         /// Edge lengths in millimetres (side, diagonal), the same values as `len_mm`.
         side_mm: u32,
         diag_mm: u32,
+        /// Floors per column (decision 0488); 1 is a plain heightfield.
+        layers: u32,
     },
 }
 
@@ -91,10 +107,26 @@ pub struct Grid {
     /// Smallest cell edge as an angle (radians; sphere) or in metres (flat), for
     /// line-of-sight steps.
     pub min_step: f32,
+    /// Link edges (decision 0487) sorted by (from, to), and the same sorted by (to, from) for
+    /// searches that start at the goal. Empty: no links.
+    pub links: Vec<Edge>,
+    pub links_in: Vec<Edge>,
+    /// Step cost in percent per cell (100 = normal; `NavCost`, decision 0487), and its least
+    /// value (the estimate scales by it). Empty: every cell 100.
+    pub cost_pct: Vec<u16>,
+    pub min_pct: u16,
+    /// Millimetres from each cell's centre to the nearest blocked cell's centre, known up to
+    /// `wall_cap` (beyond: `u32::MAX`), for agents that keep more clearance (`NavSize`).
+    /// Empty until such an agent or query asks.
+    pub wall_mm: Vec<u32>,
+    pub wall_cap: u32,
 }
 
 /// Local up on a flat grid.
 const UP: [f32; 3] = [0.0, 1.0, 0.0];
+
+/// How far above a floor plus one step a point may be and still stand on it (metres).
+const FLOOR_SLACK: f32 = 0.05;
 
 impl Grid {
     /// Builds the geometry of a grid (all cells walkable at `radius`).
@@ -118,6 +150,12 @@ impl Grid {
             height: vec![radius; cells],
             blocks: vec![0; cells],
             min_step: 0.0,
+            links: Vec::new(),
+            links_in: Vec::new(),
+            cost_pct: Vec::new(),
+            min_pct: 100,
+            wall_mm: Vec::new(),
+            wall_cap: 0,
         };
         let mid = |b: &[f32], k: u32| (b[k as usize] + b[k as usize + 1]) * 0.5;
         for &[nrm, a, b] in &FACES {
@@ -133,7 +171,7 @@ impl Grid {
                 }
             }
         }
-        g.link();
+        g.link_sphere();
         let mut min = f32::MAX;
         for c in 0..cells {
             for k in [1usize, 3, 4, 6] {
@@ -185,6 +223,7 @@ impl Grid {
                 step: step.max(0.0),
                 side_mm,
                 diag_mm,
+                layers: 1,
             },
             centre,
             nbr,
@@ -193,7 +232,237 @@ impl Grid {
             height: vec![0.0; cells],
             blocks: vec![0; cells],
             min_step: cell,
+            links: Vec::new(),
+            links_in: Vec::new(),
+            cost_pct: Vec::new(),
+            min_pct: 100,
+            wall_mm: Vec::new(),
+            wall_cap: 0,
         }
+    }
+
+    /// A flat grid with up to `layers` floors per column (decision 0488). Until it is probed
+    /// every column has one floor at height 0 (layer 0); the other layers are absent.
+    pub fn flat_floors(w: u32, h: u32, cell: f32, step: f32, layers: u32) -> Self {
+        let mut g = Self::flat(w, h, cell, step);
+        let layers = layers.clamp(1, 8);
+        if layers == 1 {
+            return g;
+        }
+        let one = g.cells();
+        if let Shape::Flat { layers: l, .. } = &mut g.shape {
+            *l = layers;
+        }
+        for _ in 1..layers {
+            g.centre.extend_from_within(..one);
+            g.nbr.extend(std::iter::repeat_n([NONE; 8], one));
+            g.len_mm.extend(std::iter::repeat_n([0; 8], one));
+            g.base.extend(std::iter::repeat_n(0, one));
+            g.height.extend(std::iter::repeat_n(ABSENT, one));
+            g.blocks.extend(std::iter::repeat_n(0, one));
+        }
+        g.relink_floors(None);
+        g
+    }
+
+    /// Floors per column (1 on a sphere or a plain flat grid).
+    #[inline]
+    pub fn layers(&self) -> u32 {
+        match self.shape {
+            Shape::Flat { layers, .. } => layers,
+            Shape::Sphere { .. } => 1,
+        }
+    }
+
+    /// Whether a cell holds a floor (always, but in a layered grid's empty slots).
+    #[inline]
+    pub fn present(&self, c: u32) -> bool {
+        self.height[c as usize] > ABSENT * 0.5
+    }
+
+    /// A flat grid's column of a cell (the cell itself on one floor or a sphere).
+    #[inline]
+    pub fn column(&self, c: u32) -> u32 {
+        match self.shape {
+            Shape::Flat { w, h, .. } => c % (w * h),
+            Shape::Sphere { .. } => c,
+        }
+    }
+
+    /// The floor of column `col` that a point at local height `y` stands on: the highest
+    /// floor no more than a step above it, else the lowest floor.
+    fn floor_at(&self, col: u32, y: f32) -> u32 {
+        let Shape::Flat {
+            w, h, step, layers, ..
+        } = self.shape
+        else {
+            return col;
+        };
+        if layers <= 1 {
+            return col;
+        }
+        let mut best: Option<(f32, u32)> = None;
+        let mut low: Option<(f32, u32)> = None;
+        for l in 0..layers {
+            let c = l * w * h + col;
+            if !self.present(c) {
+                continue;
+            }
+            let hc = self.height[c as usize];
+            if hc <= y + step + FLOOR_SLACK && best.is_none_or(|b| hc > b.0) {
+                best = Some((hc, c));
+            }
+            if low.is_none_or(|b| hc < b.0) {
+                low = Some((hc, c));
+            }
+        }
+        best.or(low).map_or(col, |b| b.1)
+    }
+
+    /// Links each floor cell of a layered grid (in a column rectangle, `None`: all) to the floor
+    /// of each neighbouring column within one step of it, and sets its centre's height. A
+    /// no-op on one floor.
+    pub fn relink_floors(&mut self, rect: Option<[u32; 4]>) {
+        let Shape::Flat {
+            w,
+            h,
+            step,
+            layers,
+            side_mm,
+            diag_mm,
+            ..
+        } = self.shape
+        else {
+            return;
+        };
+        if layers <= 1 {
+            return;
+        }
+        let wh = w * h;
+        let [i0, j0, i1, j1] = rect.unwrap_or([0, 0, w - 1, h - 1]);
+        for l in 0..layers {
+            for j in j0..=j1.min(h - 1) {
+                for i in i0..=i1.min(w - 1) {
+                    let c = l * wh + j * w + i;
+                    let mut out = [NONE; 8];
+                    let mut lens = [0; 8];
+                    let here = self.present(c);
+                    let hc = self.height[c as usize];
+                    self.centre[c as usize][1] = if here { hc } else { 0.0 };
+                    if here {
+                        for (k, (di, dj)) in OFFSETS.iter().enumerate() {
+                            let (ni, nj) = (i as i64 + *di as i64, j as i64 + *dj as i64);
+                            if ni < 0 || nj < 0 || ni >= w as i64 || nj >= h as i64 {
+                                continue;
+                            }
+                            let col = nj as u32 * w + ni as u32;
+                            let mut best: Option<(f32, u32)> = None;
+                            for m in 0..layers {
+                                let o = m * wh + col;
+                                if !self.present(o) {
+                                    continue;
+                                }
+                                let d = (self.height[o as usize] - hc).abs();
+                                if d <= step && best.is_none_or(|b| d < b.0) {
+                                    best = Some((d, o));
+                                }
+                            }
+                            if let Some((_, o)) = best {
+                                out[k] = o;
+                                lens[k] = if *di != 0 && *dj != 0 { diag_mm } else { side_mm };
+                            }
+                        }
+                    }
+                    self.nbr[c as usize] = out;
+                    self.len_mm[c as usize] = lens;
+                }
+            }
+        }
+    }
+
+    /// Sets the link edges (decision 0487); the cheapest edge between two cells wins.
+    pub fn set_links(&mut self, mut edges: Vec<Edge>) {
+        edges.sort_unstable();
+        edges.dedup_by_key(|e| (e.0, e.1));
+        let mut back = edges.clone(); // the same edges in the second order the searches need
+        back.sort_unstable_by_key(|e| (e.1, e.0));
+        self.links = edges;
+        self.links_in = back;
+    }
+
+    /// Link edges leaving `c`.
+    #[inline]
+    pub fn links_from(&self, c: u32) -> &[Edge] {
+        let a = self.links.partition_point(|e| e.0 < c);
+        let b = self.links.partition_point(|e| e.0 <= c);
+        &self.links[a..b]
+    }
+
+    /// Link edges arriving at `c`.
+    #[inline]
+    pub fn links_to(&self, c: u32) -> &[Edge] {
+        let a = self.links_in.partition_point(|e| e.1 < c);
+        let b = self.links_in.partition_point(|e| e.1 <= c);
+        &self.links_in[a..b]
+    }
+
+    /// The cost of the link edge `a` -> `b`, if there is one.
+    #[inline]
+    pub fn link(&self, a: u32, b: u32) -> Option<u64> {
+        if self.links.is_empty() {
+            return None;
+        }
+        self.links_from(a).iter().find(|e| e.1 == b).map(|e| e.2)
+    }
+
+    /// Sets the per-cell cost percentages (empty: all 100).
+    pub fn set_cost_pct(&mut self, pct: Vec<u16>) {
+        self.min_pct = pct.iter().copied().min().unwrap_or(100).max(1);
+        self.cost_pct = pct;
+    }
+
+    /// Measures each cell's distance to the nearest blocked cell, up to `cap` millimetres
+    /// along the grid's edges (a Dijkstra from the blocked cells next to open ones, so the
+    /// cost is in the cells near walls).
+    pub fn update_wall_mm(&mut self, cap: u32) {
+        let n = self.cells();
+        let mut d = vec![u32::MAX; n];
+        let mut heap = std::collections::BinaryHeap::new();
+        for c in 0..n as u32 {
+            if self.weight(c) == 0
+                && self.nbr[c as usize]
+                    .iter()
+                    .any(|&o| o != NONE && self.weight(o) > 0)
+            {
+                d[c as usize] = 0;
+                heap.push(std::cmp::Reverse((0u32, c)));
+            }
+        }
+        while let Some(std::cmp::Reverse((dc, c))) = heap.pop() {
+            if dc > d[c as usize] {
+                continue;
+            }
+            for k in 0..8 {
+                let o = self.nbr[c as usize][k];
+                if o == NONE || self.weight(o) == 0 {
+                    continue;
+                }
+                let nd = dc.saturating_add(self.len_mm[c as usize][k]);
+                if nd <= cap && nd < d[o as usize] {
+                    d[o as usize] = nd;
+                    heap.push(std::cmp::Reverse((nd, o)));
+                }
+            }
+        }
+        self.wall_mm = d;
+        self.wall_cap = cap;
+    }
+
+    /// Whether an agent that keeps `clear` millimetres more from blocked cells may stand in
+    /// `c` (0: whether `c` is open).
+    #[inline]
+    pub fn open_for(&self, c: u32, clear: u32) -> bool {
+        self.weight(c) > 0 && (clear == 0 || self.wall_mm.get(c as usize).is_none_or(|&m| m > clear))
     }
 
     /// Whether this is a flat grid.
@@ -205,22 +474,22 @@ impl Grid {
         self.centre.len()
     }
 
-    /// Cell index of face `f`, column `i`, row `j` (a flat grid has one face, 0).
+    /// Cell index of face `f`, column `i`, row `j` (on a flat grid `f` is the floor layer).
     pub fn index(&self, f: u32, i: u32, j: u32) -> u32 {
         match self.shape {
             Shape::Sphere { .. } => f * self.n * self.n + j * self.n + i,
-            Shape::Flat { w, .. } => j * w + i,
+            Shape::Flat { w, h, .. } => f * w * h + j * w + i,
         }
     }
 
-    /// (face, i, j) of a cell.
+    /// (face, i, j) of a cell (on a flat grid the face is the floor layer).
     pub fn coords(&self, c: u32) -> (u32, u32, u32) {
         match self.shape {
             Shape::Sphere { .. } => {
                 let nn = self.n * self.n;
                 (c / nn, c % self.n, (c % nn) / self.n)
             }
-            Shape::Flat { w, .. } => (0, c % w, c / w),
+            Shape::Flat { w, h, .. } => (c / (w * h), c % w, (c % (w * h)) / w),
         }
     }
 
@@ -254,11 +523,12 @@ impl Grid {
     }
 
     /// The cell a local point lies in: on a sphere the cell a (not necessarily unit)
-    /// direction points into; on a flat grid the cell under the point (clamped to the edge).
+    /// direction points into; on a flat grid the cell under the point (clamped to the edge),
+    /// on the floor the point's height stands on when there are several.
     pub fn cell_of(&self, d: [f32; 3]) -> u32 {
         if self.is_flat() {
             let (i, j) = self.flat_ij(d);
-            return self.index(0, i, j);
+            return self.floor_at(self.index(0, i, j), d[1]);
         }
         let (ax, ay, az) = (d[0].abs(), d[1].abs(), d[2].abs());
         let f = if ax >= ay && ax >= az {
@@ -291,7 +561,7 @@ impl Grid {
 
     /// Fills `nbr` and `len_mm`, crossing face seams by reflecting the inner neighbour,
     /// and makes the graph symmetric.
-    fn link(&mut self) {
+    fn link_sphere(&mut self) {
         let n = self.n as i32;
         let cells = self.cells();
         for c in 0..cells as u32 {
@@ -354,15 +624,21 @@ impl Grid {
     /// a diagonal does not cut a blocked corner.
     #[inline]
     pub fn can_step(&self, c: u32, k: usize) -> bool {
+        self.can_step_for(c, k, 0)
+    }
+
+    /// [`Grid::can_step`] for an agent that keeps `clear` millimetres more from blocked cells.
+    #[inline]
+    pub fn can_step_for(&self, c: u32, k: usize, clear: u32) -> bool {
         let o = self.nbr[c as usize][k];
-        if o == NONE || self.weight(o) == 0 {
+        if o == NONE || !self.open_for(o, clear) {
             return false;
         }
         let (di, dj) = OFFSETS[k];
         if di != 0 && dj != 0 {
             let a = self.nbr[c as usize][if di < 0 { 3 } else { 4 }];
             let b = self.nbr[c as usize][if dj < 0 { 1 } else { 6 }];
-            if (a != NONE && self.weight(a) == 0) || (b != NONE && self.weight(b) == 0) {
+            if (a != NONE && !self.open_for(a, clear)) || (b != NONE && !self.open_for(b, clear)) {
                 return false;
             }
             if let Shape::Flat { step, .. } = self.shape
@@ -385,23 +661,54 @@ impl Grid {
         o != NONE && (self.height[o as usize] - self.height[c as usize]).abs() > step
     }
 
-    /// Cost of the step `c` -> slot `k` (length times mean weight).
+    /// Cost of the step `c` -> slot `k` (length times mean weight, and times the mean cost
+    /// percentage where `NavCost` painted cells).
     #[inline]
     pub fn step_cost(&self, c: u32, k: usize) -> u64 {
         let o = self.nbr[c as usize][k];
-        let w = self.weight(c).max(1) as u64 + self.weight(o) as u64;
-        (self.len_mm[c as usize][k] as u64 * w).div_ceil(2)
+        if self.cost_pct.is_empty() {
+            let w = self.weight(c).max(1) as u64 + self.weight(o) as u64;
+            return (self.len_mm[c as usize][k] as u64 * w).div_ceil(2);
+        }
+        let (pc, po) = (self.cost_pct[c as usize] as u64, self.cost_pct[o as usize] as u64);
+        let w = self.weight(c).max(1) as u64 * pc + self.weight(o) as u64 * po;
+        (self.len_mm[c as usize][k] as u64 * w).div_ceil(200)
     }
 
     /// Lower bound on the cost between two cells: chord length at weight 1 (sphere), or the
     /// octile distance in the same rounded millimetres as the edges (flat; exact on an open
     /// 8-way grid).
+    /// Scaled by the least cost percentage where `NavCost` painted cells cheaper.
     #[inline]
     pub fn estimate(&self, a: u32, b: u32) -> u64 {
+        let est = self.estimate_plain(a, b);
+        if self.cost_pct.is_empty() {
+            est
+        } else {
+            est * self.min_pct as u64 / 100
+        }
+    }
+
+    /// How near cell `a` is to `b` when a search settles for the closest place: the estimate,
+    /// plus the height between them on a layered grid (so the floor under a goal upstairs is
+    /// not as near as the goal's own floor).
+    #[inline]
+    pub fn nearness(&self, a: u32, b: u32) -> u64 {
+        let est = self.estimate(a, b);
+        if self.layers() <= 1 {
+            return est;
+        }
+        let dy = (self.height[a as usize] - self.height[b as usize]).abs();
+        est + (dy * 1000.0) as u64
+    }
+
+    #[inline]
+    fn estimate_plain(&self, a: u32, b: u32) -> u64 {
         if let Shape::Flat {
             w, side_mm, diag_mm, ..
         } = self.shape
         {
+            let (a, b) = (self.column(a), self.column(b));
             let di = ((a % w) as i64 - (b % w) as i64).unsigned_abs();
             let dj = ((a / w) as i64 - (b / w) as i64).unsigned_abs();
             let (lo, hi) = (di.min(dj), di.max(dj));
@@ -428,7 +735,7 @@ impl Grid {
 
     pub fn tiles(&self) -> usize {
         let (pw, ph) = self.tiles_across();
-        let faces = if self.is_flat() { 1 } else { 6 };
+        let faces = if self.is_flat() { self.layers() as usize } else { 6 };
         faces * (pw * ph) as usize
     }
 
@@ -448,7 +755,8 @@ impl Grid {
                 None => return self.radius,
             },
         };
-        let c = self.cell_of(u);
+        // A flat grid's point keeps its height to pick its floor (one floor: ignored).
+        let c = self.cell_of(if step.is_some() { d } else { u });
         let mut sum = 0.0;
         let mut wsum = 0.0;
         let mut take = |x: u32| {
@@ -457,7 +765,10 @@ impl Grid {
             {
                 return;
             }
-            let e = sub(u, self.centre[x as usize]);
+            let mut e = sub(u, self.centre[x as usize]);
+            if step.is_some() {
+                e[1] = 0.0; // a floor's centre carries its height
+            }
             let w = 1.0 / (dot(e, e) + 1e-9);
             sum += self.height[x as usize] * w;
             wsum += w;
@@ -475,11 +786,57 @@ impl Grid {
     /// Whether the great-circle (sphere) or straight (flat) line between two cells crosses
     /// only open cells, and on a flat grid no step higher than the grid's step.
     pub fn line_open(&self, a: u32, b: u32) -> bool {
-        self.line_open_dirs(self.centre[a as usize], self.centre[b as usize])
+        self.line_open_for(a, b, 0)
+    }
+
+    /// [`Grid::line_open`] for an agent that keeps `clear` millimetres more from blocked cells.
+    pub fn line_open_for(&self, a: u32, b: u32, clear: u32) -> bool {
+        if self.layers() > 1 {
+            return self.trace(self.centre[a as usize], self.centre[b as usize], clear) == Some(b);
+        }
+        self.line_open_dirs_for(self.centre[a as usize], self.centre[b as usize], clear)
     }
 
     /// Like [`Grid::line_open`] between two unit directions (sphere) or local points (flat).
     pub fn line_open_dirs(&self, pa: [f32; 3], pb: [f32; 3]) -> bool {
+        self.line_open_dirs_for(pa, pb, 0)
+    }
+
+    /// Walks a layered grid's floors from local point `pa` toward `pb` across the plane,
+    /// column by column through linked neighbours: the cell it ends in, or `None` when the
+    /// way leaves the floor or meets a closed cell.
+    fn trace(&self, pa: [f32; 3], pb: [f32; 3], clear: u32) -> Option<u32> {
+        let (qa, qb) = ([pa[0], 0.0, pa[2]], [pb[0], 0.0, pb[2]]);
+        let gap = sub(qb, qa);
+        let steps = (len(gap) / (self.min_step * 0.5)) as u32 + 1;
+        let mut at = self.cell_of(pa);
+        if !self.open_for(at, clear) {
+            return None;
+        }
+        for s in 1..=steps {
+            let (i, j) = self.flat_ij(add(qa, scale(gap, s as f32 / steps as f32)));
+            let col = self.index(0, i, j);
+            if self.column(at) == col {
+                continue;
+            }
+            at = self.nbr[at as usize]
+                .iter()
+                .copied()
+                .find(|&o| o != NONE && self.column(o) == col)?;
+            if !self.open_for(at, clear) {
+                return None;
+            }
+        }
+        Some(at)
+    }
+
+    /// [`Grid::line_open_dirs`] for an agent that keeps `clear` millimetres more from blocked
+    /// cells. On a layered grid the line must stay on one connected floor and end on the floor
+    /// `pb` stands on.
+    pub fn line_open_dirs_for(&self, pa: [f32; 3], pb: [f32; 3], clear: u32) -> bool {
+        if self.layers() > 1 {
+            return self.trace(pa, pb, clear) == Some(self.cell_of(pb));
+        }
         if let Shape::Flat { step, .. } = self.shape {
             let (pa, pb) = ([pa[0], 0.0, pa[2]], [pb[0], 0.0, pb[2]]);
             let gap = sub(pb, pa);
@@ -487,7 +844,7 @@ impl Grid {
             let mut prev = self.cell_of(pa);
             for s in 0..=steps {
                 let c = self.cell_of(add(pa, scale(gap, s as f32 / steps as f32)));
-                if self.weight(c) == 0 || self.too_high(prev, c, step) {
+                if !self.open_for(c, clear) || self.too_high(prev, c, step) {
                     return false;
                 }
                 prev = c;
@@ -498,11 +855,35 @@ impl Grid {
         let steps = (len(gap) / (self.min_step * 0.5)) as u32 + 1;
         for s in 0..=steps {
             let p = add(pa, scale(gap, s as f32 / steps as f32));
-            if self.weight(self.cell_of(p)) == 0 {
+            if !self.open_for(self.cell_of(p), clear) {
                 return false;
             }
         }
         true
+    }
+
+    /// What walking the straight line between two cells costs, in the units of
+    /// [`Grid::step_cost`] (millimetres times weight and cost percentage), sampled every half
+    /// cell. Smoothing compares it with the route it would replace where `NavCost` painted
+    /// cells (decision 0487), so a route bent round mud is not pulled straight through it.
+    pub fn line_cost(&self, a: u32, b: u32) -> u64 {
+        let (pa, pb) = (self.centre[a as usize], self.centre[b as usize]);
+        let gap = sub(pb, pa);
+        let across = if self.is_flat() {
+            [gap[0], 0.0, gap[2]]
+        } else {
+            gap
+        };
+        let steps = (len(across) / (self.min_step * 0.5)) as u32 + 1;
+        let seg_mm = (len(across) * self.radius * 1000.0 / steps as f32) as u64;
+        let mut total = 0u64;
+        for s in 0..steps {
+            // A flat point keeps its height to stay on its floor.
+            let c = self.cell_of(add(pa, scale(gap, (s as f32 + 0.5) / steps as f32)));
+            let pct = self.cost_pct.get(c as usize).copied().unwrap_or(100) as u64;
+            total += seg_mm * self.weight(c).max(1) as u64 * pct / 100;
+        }
+        total
     }
 
     /// Cells whose centres lie within `metres` (chord at the base radius) of direction `d`
@@ -519,7 +900,9 @@ impl Grid {
         };
         let r = metres / self.radius;
         let r2 = r * r;
-        let start = self.cell_of(u);
+        let flat = self.is_flat();
+        // A flat grid's point keeps its height to pick its floor (one floor: ignored).
+        let start = self.cell_of(if flat { d } else { u });
         let mut out = vec![start];
         let mut seen = std::collections::BTreeSet::from([start]);
         let mut at = 0;
@@ -530,7 +913,10 @@ impl Grid {
                 if o == NONE || seen.contains(&o) {
                     continue;
                 }
-                let e = sub(self.centre[o as usize], u);
+                let mut e = sub(self.centre[o as usize], u);
+                if flat {
+                    e[1] = 0.0; // a floor's centre carries its height
+                }
                 if dot(e, e) <= r2 {
                     seen.insert(o);
                     out.push(o);

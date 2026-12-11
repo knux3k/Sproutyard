@@ -1,3 +1,4 @@
 # Listing bytes of the `nav_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 3500
+# NAV-2: nav_path takes `clearance` (a NavSize class) and names link ends (decision 0487).
+all 4000
 all_lean 2500

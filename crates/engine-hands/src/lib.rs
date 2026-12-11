@@ -347,8 +347,25 @@ impl Module for HandsModule {
 
     fn init(&self, world: &mut World) -> engine_core::Result<()> {
         world.insert_resource(HandFeedback::default());
+        world.insert_resource(engine_core::module::HandReader(read_hand));
         Ok(())
     }
+}
+
+/// The [`engine_core::module::HandReader`] of this module: a hand's grip, trigger, hold and
+/// the grabbable thing it points at, from the last hands step.
+fn read_hand(world: &World, e: Entity) -> Option<engine_core::module::HandReading> {
+    let state = world.get::<HandState>(e)?;
+    let near = world
+        .get::<HandTarget>(e)
+        .filter(|t| t.grabbable)
+        .map_or(0, |t| t.entity);
+    Some(engine_core::module::HandReading {
+        grip: state.grip,
+        trigger: state.trigger,
+        holding: state.holding,
+        near,
+    })
 }
 
 #[cfg(test)]

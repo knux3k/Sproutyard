@@ -37,6 +37,7 @@ pub mod explain;
 pub mod fluid;
 #[cfg(feature = "generate")]
 pub mod generate;
+pub mod gltf_scene;
 pub mod handoff;
 #[cfg(feature = "hands")]
 pub mod hands;
@@ -59,7 +60,10 @@ pub mod observe_frame;
 pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
+#[cfg(feature = "path")]
+pub mod path;
 pub mod perf;
+pub mod perf_history;
 pub mod perf_realistic;
 pub mod perf_suite;
 pub mod playtest;
@@ -76,8 +80,12 @@ pub mod project_ci;
 pub mod providers;
 pub mod replay;
 #[cfg(feature = "save")]
+pub mod replay_seek;
+#[cfg(feature = "save")]
 pub mod save;
 mod save_host;
+#[cfg(feature = "scatter")]
+pub mod scatter;
 pub mod scenario;
 #[cfg(feature = "script")]
 pub mod script;
@@ -249,10 +257,14 @@ pub const FEATURES: &[&str] = &[
     "ui3d",
     #[cfg(feature = "nav")]
     "nav",
+    #[cfg(feature = "path")]
+    "path",
     #[cfg(feature = "tilemap")]
     "tilemap",
     #[cfg(feature = "terrain")]
     "terrain",
+    #[cfg(feature = "scatter")]
+    "scatter",
     #[cfg(feature = "fluid")]
     "fluid",
     #[cfg(feature = "cells")]
@@ -277,6 +289,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         budget::ops(),
         session::ops(),
         replay::ops(),
+        #[cfg(feature = "save")]
+        replay_seek::ops(),
         observe::ops(),
         ui_layout::ops(),
         assets_reload::ops(),
@@ -292,6 +306,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "import")]
         library::ops(),
         perf::ops(),
+        perf_history::ops(),
         perf_realistic::ops(),
         perf_suite::ops(),
         #[cfg(feature = "jobs-ts")]
@@ -311,10 +326,14 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "hands")]
         hands::ops(),
         sprite::ops(),
+        #[cfg(feature = "path")]
+        path::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
+        #[cfg(feature = "scatter")]
+        scatter::ops(),
         #[cfg(feature = "physics")]
         blast::ops(),
         #[cfg(feature = "fluid")]
@@ -344,6 +363,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "save")]
         crash::ops(),
         prefab::ops(),
+        gltf_scene::ops(),
         #[cfg(feature = "script")]
         kits::ops(),
         #[cfg(feature = "package")]
@@ -379,6 +399,23 @@ pub struct Agent {
     forwarded: Option<String>,
     /// Progress and cancel for the call that is running, set by the host (decision 0668).
     run: Option<progress::RunControl>,
+}
+
+/// The registry a file is checked with ([`Agent::registry_for`]): the engine's own, or a
+/// copy that also knows the game's declared components.
+pub enum GameRegistry<'a> {
+    Engine(&'a Registry),
+    Game(Box<Registry>),
+}
+
+impl std::ops::Deref for GameRegistry<'_> {
+    type Target = Registry;
+    fn deref(&self) -> &Registry {
+        match self {
+            GameRegistry::Engine(r) => r,
+            GameRegistry::Game(r) => r,
+        }
+    }
 }
 
 impl Agent {
@@ -426,6 +463,22 @@ impl Agent {
 
     pub fn registry(&self) -> &Registry {
         self.engine.registry()
+    }
+
+    /// The types a file in `dir` (relative to the project root, or absolute) may use: the
+    /// engine's, plus the declared components of the game it belongs to (decision 0366). A
+    /// game without `components.json` gets the engine's registry itself, with no copy.
+    pub fn registry_for(&self, dir: &Path) -> Result<GameRegistry<'_>, Errors> {
+        let dir = self.root.join(dir);
+        if engine_core::game_data::GameTypes::file_for(&dir).is_none() {
+            return Ok(GameRegistry::Engine(self.registry()));
+        }
+        // Built again per call: declarations are read fresh, and only validation and
+        // listing calls of games that declare components pay for it.
+        let mut r = engine_core::module::registry_with(&self.engine.modules());
+        let game = engine_core::game_data::GameTypes::for_dir(&dir, |n| r.get(n).is_some())?;
+        r.set_game(game);
+        Ok(GameRegistry::Game(Box::new(r)))
     }
 
     /// Loads a scene (path relative to the project root) with this agent's engine.

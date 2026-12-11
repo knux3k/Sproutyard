@@ -60,7 +60,11 @@ pub const ALL: &[Skill] = &[
     skill!("engine-finish-change"),
     skill!("engine-rename-brand"),
     skill!("sproutyard-add-rust-code", None, ["meshes-shaders.md"]),
-    skill!("sproutyard-animate-model", None, ["crowd.md", "ik.md"]),
+    skill!(
+        "sproutyard-animate-model",
+        None,
+        ["crowd.md", "events.md", "hands-react.md", "ik.md"]
+    ),
     skill!(
         "sproutyard-build-scene",
         None,
@@ -73,11 +77,16 @@ pub const ALL: &[Skill] = &[
             "settings.md",
             "tilemaps.md",
             "terrain.md",
+            "terrain-tiles.md",
+            "scatter.md",
+            "paths.md",
+            "lines.md",
             "fluids.md",
             "weather.md",
             "world-cells.md",
             "cameras.md",
-            "physics-shapes.md"
+            "physics-shapes.md",
+            "vehicles.md"
         ]
     ),
     skill!("sproutyard-find-assets", Some("pool")),
@@ -88,32 +97,33 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-light-scene",
         None,
-        ["particles.md", "post-effects.md", "sky.md"]
+        ["decals.md", "particles.md", "post-effects.md", "sky.md"]
     ),
     skill!("sproutyard-make-game", Some("starter"), ["kits.md"]),
-    skill!("sproutyard-make-vr", None, ["hands.md"]),
+    skill!("sproutyard-make-vr", None, ["hands.md", "head-sound.md"]),
     skill!(
         "sproutyard-multiplayer",
         Some("netplay"),
-        ["desync.md", "platform.md"]
+        ["desync.md", "migration.md", "platform.md"]
     ),
     skill!("sproutyard-package-game", Some("package")),
     skill!("sproutyard-port-unity-unreal", Some("port")),
-    skill!("sproutyard-round-worlds", Some("nav"), ["crowds.md"]),
+    skill!("sproutyard-round-worlds", Some("nav"), ["crowds.md", "links.md"]),
     skill!("sproutyard-save-games", Some("save")),
     skill!(
         "sproutyard-synth-audio",
         None,
-        ["many-sounds.md", "sound-effects.md"]
+        ["many-sounds.md", "sound-effects.md", "space.md"]
     ),
     skill!("sproutyard-test-game", None, ["playtests.md"]),
     skill!("sproutyard-tune-render-cost", None, ["edges.md"]),
-    skill!("sproutyard-world-ui", Some("ui3d"), ["focus.md"]),
+    skill!("sproutyard-world-ui", Some("ui3d"), ["focus.md", "motion.md"]),
     skill!("sproutyard-write-job", Some("jobs-ts")),
     skill!(
         "sproutyard-write-script",
         Some("script"),
         [
+            "game-data.md",
             "noise.md",
             "shared-code.md",
             "slow-systems.md",

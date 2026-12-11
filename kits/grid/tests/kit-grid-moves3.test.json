@@ -1,0 +1,30 @@
+{
+  "scene": "scenes/kit-grid.scene.json",
+  "seed": 1,
+  "ticks": 340,
+  "input": "tests/kit-grid-moves3.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "grid.move",
+        "at_least": 3,
+        "at_most": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "grid.undo",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "6b620412efa9b32cd092819c2878be3e77f452b6e2b807b7b5ec25e77b1107cb"
+    }
+  ]
+}

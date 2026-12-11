@@ -28,6 +28,7 @@ pub(crate) mod multiview;
 pub(crate) mod variants;
 // Caches and what every pass shares.
 mod debug_pass;
+mod decals;
 mod game_image;
 mod game_mesh;
 mod images;
@@ -39,6 +40,8 @@ mod pipelines;
 mod reload;
 mod shared;
 // Passes, in the order the pass list runs them.
+mod ambient_occlusion;
+mod depth_of_field;
 mod opaque;
 mod panels;
 mod particles_pass;
@@ -62,7 +65,7 @@ pub(crate) use lights::lights_layout_entries;
 pub(crate) use meshes::DrawCall;
 pub(crate) use models::{
     GpuModel, GpuPart, INSTANCE_ATTRS, InstanceData, MESH_ATTRS, MESH_VERTEX_STRIDE, MeshVertex, color8,
-    copy_value, instance_material, part_look,
+    copy_value, decal_bit, instance_material, part_look,
 };
 pub(crate) use pipelines::{LitPipelines, depth_fragment, depth_pipeline, depth_targets, lit_pipelines};
 pub(crate) use shadows::shadow_depth_state;
@@ -82,6 +85,10 @@ pub const MAX_CASCADES: usize = 4;
 /// Default time a frame spends uploading models decoded in the background (decision 0412):
 /// a fifth of a 90 Hz frame. A model larger than this still uploads, one per frame.
 pub const UPLOAD_BUDGET: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Default most bytes the model cache keeps on the GPU (decision 0553): past it, models no
+/// frame drew for the longest are dropped (never one the current frame draws).
+pub const MODEL_CACHE_CAP: u64 = 2 << 30;
 /// Most views one [`Renderer::render_views`] call can draw (two for stereo; more for
 /// split screen or mirrors).
 pub const MAX_VIEWS: usize = 8;
@@ -123,6 +130,10 @@ pub struct RenderStats {
     pub local_lights: u32,
     /// Lights or light list entries left out because a soft cap was reached (decision 0380).
     pub light_overflow: u32,
+    /// Decals in at least one view's decal lists (REN-7, decision 0391).
+    pub decals: u32,
+    /// Decals or decal list entries left out by a cap (decision 0391).
+    pub decal_overflow: u32,
     /// Steps of a `Sky` environment re-filter run while preparing this frame, at most 3
     /// (decision 0394).
     pub sky_steps: u32,
@@ -159,6 +170,8 @@ pub struct Renderer {
     rt: Option<crate::raytrace::RayTracer>,
     /// Clustered light lists (decision 0380), rebuilt each frame in place.
     light_lists: light_lists::LightLists,
+    /// Decal lists (REN-7, decision 0391), rebuilt each frame in place.
+    decal_lists: decals::DecalLists,
     /// Reflection probe pictures (decision 0092); a 1x1 stand-in while no scene has probes.
     probes: crate::probes::Probes,
     /// Drawing a probe's faces: linear light into the HDR target, no bloom, sprites or UI.
@@ -168,6 +181,10 @@ pub struct Renderer {
     effects: Option<crate::effects::EffectsGpu>,
     /// Post anti-aliasing of 1x frames (REN-2); made on the first frame that asks.
     fxaa: Option<crate::fxaa::Fxaa>,
+    /// Ambient occlusion on screen (REN-4): its images and pipelines, made on first use.
+    occlusion: ambient_occlusion::Occlusion,
+    /// Depth of field (REN-6): its pipelines and images, made on first use.
+    dof: depth_of_field::DepthOfField,
     /// Render scale and foveation (decisions 0081, 0082).
     scale: crate::scale::Scale,
     /// Static mesh instances and the arrays reused to prepare them.
@@ -192,6 +209,11 @@ pub struct Renderer {
     upload_budget: std::time::Duration,
     /// At least one frame was prepared (the first frame always loads everything at once).
     prepared_once: bool,
+    /// Frames prepared so far, and the last one that drew each cached model (decision 0553).
+    prepared_frames: u64,
+    model_used: BTreeMap<String, u64>,
+    /// Most bytes the model cache keeps ([`MODEL_CACHE_CAP`] by default).
+    model_cap: u64,
     /// Textures for `Material` overrides (all defaults).
     plain_material: wgpu::BindGroup,
     sprite_textures: BTreeMap<String, Result<images::GpuTexture, String>>,
@@ -281,6 +303,8 @@ struct FramePlan<'a> {
     lights_group: &'a wgpu::BindGroup,
     /// Depth prepass pipelines (static, skinned) per target, in ray-traced frames.
     prepass: Option<&'a [[wgpu::RenderPipeline; 2]; 2]>,
+    /// Each view's ambient occlusion is drawn before its world (REN-4).
+    occlusion: bool,
     /// The environment is drawn as the background.
     env: bool,
     post: post_chain::PostPlan,
@@ -337,7 +361,8 @@ impl Renderer {
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/pbr.wgsl").into()),
         });
         let shadows = shadows::Shadows::new(&shared, &pbr_shader);
-        let lighting = lights::Lighting::new(&shared, &shadows, &probes.view);
+        let occlusion = ambient_occlusion::Occlusion::new(&shared);
+        let lighting = lights::Lighting::new(&shared, &shadows, &probes.view, occlusion.stand_in.clone());
         let layouts = [
             &shared.view_layout,
             &shared.lights_layout,
@@ -440,10 +465,13 @@ impl Renderer {
             probes,
             capturing: false,
             light_lists: light_lists::LightLists::default(),
+            decal_lists: decals::DecalLists::default(),
             lit,
             post,
             effects: None,
             fxaa: None,
+            occlusion,
+            dof: depth_of_field::DepthOfField::new(),
             scale,
             instances: Default::default(),
             material_sampler,
@@ -458,6 +486,9 @@ impl Renderer {
             streaming: false,
             upload_budget: UPLOAD_BUDGET,
             prepared_once: false,
+            prepared_frames: 0,
+            model_used: BTreeMap::new(),
+            model_cap: MODEL_CACHE_CAP,
             plain_material,
             sprite_textures: BTreeMap::new(),
             surfaces: surfaces::Surfaces::default(),
@@ -565,6 +596,18 @@ impl Renderer {
         self.sprite_textures.retain(|k, _| images.contains(k.as_str()));
         self.surfaces.clear();
         before - self.cached_assets()
+    }
+
+    /// Bytes of models (vertex, index and texture data, all mip levels) and sprite and UI
+    /// textures in the GPU cache (decision 0553): what `observe_stats` reports as asset memory.
+    pub fn asset_bytes(&self) -> u64 {
+        let images: u64 = self
+            .sprite_textures
+            .values()
+            .filter_map(|t| t.as_ref().ok())
+            .map(|t| u64::from(t.width) * u64::from(t.height) * 4)
+            .sum();
+        self.model_bytes() + images
     }
 
     /// Models and textures held in the GPU cache (including failed loads).
@@ -700,6 +743,17 @@ impl Renderer {
             errors.push(Diagnostic::error(codes::DEVICE, msg).component("ReflectionProbe"));
         }
         errors.extend(post_chain::sync_effects(self, frame));
+        let (grew, decal_errors) = self
+            .lighting
+            .decal_images
+            .sync(&self.shared, frame, &self.base_dir);
+        if grew {
+            self.rebuild_lights_group();
+        }
+        errors.extend(decal_errors);
+        self.prepared_frames += 1;
+        self.mark_used(frame);
+        self.keep_under_cap();
         self.warm_pipelines(frame);
         self.prepared_once = true;
         errors
@@ -820,12 +874,25 @@ impl Renderer {
         let rt_shadows = rt_cfg.is_some_and(|r| r.shadows);
         let (shadow_plan, mut replaced) =
             shadows::prepare(&mut self.shadows, &self.shared, frame, views, rt_shadows, &mut lu);
+        let images = &self.lighting.decal_images;
+        self.decal_lists.collect(&frame.decals, |name| images.layer(name));
         replaced |= light_lists::prepare(
             (&mut self.light_lists, &mut self.lighting.lists),
             &self.shared,
-            frame,
+            (frame, &self.decal_lists.spheres),
             views,
             (&self.shadows.local_info, &self.shadows.local_fade),
+            &mut lu,
+            &mut stats,
+        );
+        replaced |= decals::prepare(
+            (
+                &mut self.decal_lists,
+                &self.light_lists,
+                &mut self.lighting.decals,
+            ),
+            &self.shared,
+            views,
             &mut lu,
             &mut stats,
         );
@@ -843,6 +910,7 @@ impl Renderer {
         let env = lights::finish(self, frame, rt_cfg, &mut lu) && frame.sky_dome.is_none();
         stats.sky_steps = self.lighting.steps;
         let post = post_chain::prepare(self, frame, (views, ui_views, window), &mut lu);
+        let occlusion = ambient_occlusion::prepare(self, frame, (views, ui_views, window), &post, &mut lu);
         lights::write(&self.shared, &lu);
         // From here the draw calls borrow the model cache: the steps get the fields they use.
         let models = (
@@ -921,6 +989,7 @@ impl Renderer {
             skinned_lit,
             lights_group,
             prepass,
+            occlusion,
             env,
             post,
             sprites,
@@ -973,6 +1042,31 @@ impl Renderer {
         self.end_first_frame();
         stats
     }
+}
+
+/// The pass list, view inputs: images a view's world reads, recorded before its world pass
+/// (world slot `offset`, render layers `layers`).
+fn draw_view_inputs(
+    r: &Renderer,
+    plan: &FramePlan,
+    encoder: &mut wgpu::CommandEncoder,
+    (offset, layers): (u32, u32),
+    stats: &mut RenderStats,
+) {
+    ambient_occlusion::draw(r, plan, encoder, (offset, layers), stats);
+}
+
+/// The pass list, scene light part: what turns a view's world light into the HDR image that
+/// bloom, auto exposure and the effects read, recorded after the world pass (world slot and
+/// image size `at`; the depth a post shader drew with, if one ran, and the HDR image `io`).
+fn draw_scene_light(
+    r: &Renderer,
+    encoder: &mut wgpu::CommandEncoder,
+    at: (u32, (u32, u32)),
+    io: (Option<&wgpu::TextureView>, &wgpu::TextureView),
+    stats: &mut RenderStats,
+) {
+    depth_of_field::draw(r, encoder, at, io, stats);
 }
 
 /// The pass list, view part: what a view's world target gets, in order (the HDR target with

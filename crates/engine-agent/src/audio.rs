@@ -7,8 +7,9 @@ use crate::edit::{EditOutput, EditTarget, apply};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op, write_atomic};
 use engine_audio::{
-    AudioMix, AudioSource, BusLevel, MAX_VOICES, MixReport, Music, SoundCounts, SoundField, SoundSpatial,
-    analyze_mix, field_count, field_heard, hear, listener_ear,
+    AudioMix, AudioSource, BusLevel, MAX_VOICES, MixReport, Music, SoundCounts, SoundField, SoundOcclusion,
+    SoundSpatial, Space, analyze_mix, field_count, field_heard, hear, listener_ear, occlude, space_at,
+    wall_between,
 };
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors};
@@ -27,8 +28,9 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "audio_mix",
             "What the listener hears now (session) or after `ticks` (scene), as numbers: per \
-             AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is \
-             behind; per Music layer its level and gain; per AudioMix bus its gain through \
+             AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is \
+             behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; \
+             per Music layer its level and gain; per AudioMix bus its gain through \
              parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many \
              would sound (real), keep time silently, and the SoundField counts.",
             false,
@@ -39,7 +41,7 @@ pub(crate) fn ops() -> Vec<Op> {
             "Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound \
              player into memory; report peak and RMS per channel, band RMS, clipping, clicks, \
              onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, \
-             dropped) and a hash; optionally a WAV.",
+             dropped, occluded, rays), the reverb space and a hash; optionally a WAV.",
             false,
             render,
         ),
@@ -124,6 +126,10 @@ pub struct HeardSource {
     /// true.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub silent: bool,
+    /// With `SoundOcclusion`: a wall stands between it and the listener now (decision 0500);
+    /// gain and low-pass include it. Absent without physics or past the ray cap.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub occluded: Option<bool>,
 }
 
 /// What the player would do with every source and field listed (decisions 0506, 0507).
@@ -161,6 +167,10 @@ pub struct MixOutput {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub buses: Vec<MixBus>,
     pub voices: MixVoices,
+    /// The ReverbZone blend at the listener: decay seconds, send level, zones (decision 0499).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<serde_json::Value>")]
+    pub space: Option<Space>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -193,16 +203,39 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
             &SceneId,
             &AudioSource,
             Option<&SoundSpatial>,
+            Option<&SoundOcclusion>,
         )>();
-        let found: Vec<(bevy_ecs::entity::Entity, u64, AudioSource, Option<SoundSpatial>)> = q
+        #[allow(clippy::type_complexity)]
+        let found: Vec<(
+            bevy_ecs::entity::Entity,
+            u64,
+            AudioSource,
+            Option<SoundSpatial>,
+            Option<SoundOcclusion>,
+        )> = q
             .iter(world)
-            .map(|(e, id, s, sp)| (e, id.0, s.clone(), sp.copied()))
+            .map(|(e, id, s, sp, o)| (e, id.0, s.clone(), sp.copied(), o.copied()))
             .collect();
+        // Rays for occluded sources, in scene id order, at most four frames' worth.
+        let mut rays_left = engine_audio::MAX_OCCLUSION_RAYS * 4;
+        let own = engine_audio::listener_body(world);
+        let mut found = found;
+        found.sort_by_key(|f| f.1);
         let mut sources: Vec<HeardSource> = found
             .into_iter()
-            .map(|(e, id, s, sp)| {
+            .map(|(e, id, s, sp, o)| {
                 let pos = place_of(world, e);
-                let h = hear(ear.as_ref(), pos, [0.0; 3], s.volume, sp.as_ref());
+                let mut h = hear(ear.as_ref(), pos, [0.0; 3], s.volume, sp.as_ref());
+                let mut occluded = None;
+                if let (Some(o), Some(ear)) = (o, ear.as_ref())
+                    && rays_left > 0
+                {
+                    rays_left -= 1;
+                    occluded = wall_between(world, e, id, pos, ear, &own);
+                    if occluded == Some(true) {
+                        h = occlude(h, &o, 1.0);
+                    }
+                }
                 let behind = ear.is_some_and(|ear| {
                     let probe = SoundSpatial {
                         rear_muffle: 1.0,
@@ -220,6 +253,7 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
                     spatial: sp.is_some(),
                     field: None,
                     silent: false,
+                    occluded,
                 }
             })
             .collect();
@@ -251,6 +285,7 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
                 spatial: sp.is_some(),
                 field: Some(count),
                 silent: false,
+                occluded: None,
             });
         }
         sources.sort_by(|a, b| b.gain.total_cmp(&a.gain).then(a.id.cmp(&b.id)));
@@ -300,6 +335,7 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
                 })
                 .collect()
         });
+        let space = space_at(world, ear.as_ref());
         Ok(MixOutput {
             tick: sim.tick(),
             listener: ear.is_some(),
@@ -308,6 +344,7 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
             music,
             buses,
             voices,
+            space,
         })
     })
 }
@@ -336,7 +373,8 @@ pub struct RenderInput {
     pub wav: Option<String>,
     /// Most onsets to list (default 16, at most 64).
     pub onsets: Option<usize>,
-    /// A player's settings file: its `volume.<bus>` values apply, as in a window.
+    /// A player's settings file: its `volume.<bus>` values and `audio.direction` apply, as in
+    /// a window.
     pub settings: Option<String>,
 }
 
@@ -363,6 +401,10 @@ pub struct RenderOutput {
     /// and which sounds met a limit (decision 0498).
     #[schemars(with = "serde_json::Value")]
     pub voices: engine_audio::VoiceStats,
+    /// The ReverbZone blend at the listener at the end (decision 0499).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(with = "Option<serde_json::Value>")]
+    pub space: Option<Space>,
 }
 
 fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors> {
@@ -374,11 +416,13 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
     }
     let ticks = input.target.ticks;
     let limit = input.onsets.unwrap_or(16).min(64);
-    let volumes = match &input.settings {
+    let (volumes, direction) = match &input.settings {
         Some(f) => {
-            engine_settings::HostSettings::for_project(Some(agent.resolve(f)?), agent.root()).volumes()
+            let s = engine_settings::HostSettings::for_project(Some(agent.resolve(f)?), agent.root());
+            let direction = engine_audio::SoundDirection::from_name(s.sound_direction()).unwrap_or_default();
+            (s.volumes(), direction)
         }
-        None => Vec::new(),
+        None => (Vec::new(), engine_audio::SoundDirection::Auto),
     };
     let is_session = input.target.session.is_some();
     // The world is loaded at tick 0 (scene) or as it is (session); the render steps it.
@@ -396,7 +440,7 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
                 sim.world.resource::<engine_core::EventLog>().clone(),
             )
         });
-        let mix = engine_audio::render_with(sim, ticks, rate, &volumes);
+        let mix = engine_audio::render_with(sim, ticks, rate, &volumes, direction);
         if let Some((snap, log)) = saved {
             sim.restore(&snap)?;
             sim.world.insert_resource(log);
@@ -420,5 +464,6 @@ fn render(agent: &mut Agent, input: RenderInput) -> Result<RenderOutput, Errors>
         problems: mix.problems,
         buses: mix.buses,
         voices: mix.voices,
+        space: mix.space,
     })
 }

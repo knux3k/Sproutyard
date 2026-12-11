@@ -1,0 +1,17 @@
+{
+  "scene": "examples/nav-floors.scene.json",
+  "seed": 1,
+  "ticks": 1500,
+  "assertions": [
+    { "field": { "entity": 100, "path": "NavAgentState.status", "op": "eq", "value": "Arrived" } },
+    { "field": { "entity": 101, "path": "NavAgentState.status", "op": "eq", "value": "Arrived" } },
+    { "field": { "entity": 102, "path": "NavAgentState.status", "op": "eq", "value": "Arrived" } },
+    { "field": { "entity": 103, "path": "NavAgentState.status", "op": "eq", "value": "Arrived" } },
+    { "field": { "entity": 104, "path": "NavAgentState.status", "op": "eq", "value": "Unreachable" } },
+    { "field": { "entity": 100, "path": "Transform.translation.y", "op": "gt", "value": 3.2 } },
+    { "field": { "entity": 101, "path": "Transform.translation.y", "op": "gt", "value": 3.2 } },
+    { "field": { "entity": 103, "path": "Transform.translation.y", "op": "lt", "value": 0.3 } },
+    { "count": { "with": ["NavCrossing"], "equals": 0 } },
+    { "state_hash": "65ecc044d8e52bf1197ac9f67cf9cdd5f1ad40c808f8b56d72cc619928a3dae0" }
+  ]
+}

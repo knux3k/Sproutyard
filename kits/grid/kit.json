@@ -1,0 +1,14 @@
+{
+  "format": "marionette.kit",
+  "name": "grid",
+  "version": 1,
+  "purpose": "Grid games: a board of cells with pieces, turn order, legal-move highlighting, select and move by pointer, keys or pad, undo. Breakthrough rules included.",
+  "parameters": {"grid": {"w": 6, "h": 6, "cell": 1, "history_max": 128, "undo_steps": 1, "pointer": true}},
+  "set_parameters": "ScriptInit {\"data\":\"{\\\"grid\\\":{\\\"w\\\":8,\\\"h\\\":8}}\"}",
+  "files": {"board.ts": "whole script for the board entity (Breakthrough)", "grid.ts": "import init, step, play, undo, click for your own rules (`Rules`: sides, setup, moves, apply, result)", "breakthrough.ts": "the example rules to copy", "grid.actions.json": "grid_left/right/up/down, select, cancel, undo"},
+  "messages": {"in": ["move {from, to}", "select {cell}", "undo {n}", "reset"], "out": []},
+  "events": ["grid.select {cell, targets}", "grid.move {from, to, side, took}", "grid.turn {side}", "grid.end {winner}", "grid.undo {moves}"],
+  "needs": {"components": ["Script", "ScriptInit", "Transform"], "actions": ["grid_left", "grid_right", "grid_up", "grid_down", "select", "cancel", "undo"], "kits": []},
+  "example": "entity_create `board` at the board's centre with Script kits/grid/board.ts; a camera above (rows run along +Z, row 0 at -Z); scene InputConfig the actions file; cell = row * w + column",
+  "cost": "100 boards idle (7,200 drawing entities, 100 scripts): 3.3 ms p50 a tick, 6.8 ms p99 (release, 4-core cloud CPU); a move or an undo recolours at most a few cells"
+}

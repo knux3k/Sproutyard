@@ -158,6 +158,12 @@
       "note": "Fires for contacts where either collider is a sensor (Collider.sensor: true)."
     },
     {
+      "name": "OnAnimatorMove",
+      "sproutyard": "RootMotion",
+      "status": "rewrite",
+      "note": "A `RootMotion` component (bone, mode) moves the entity by the root bone's travel each tick, through its Transform or a MoveIntent; no hook runs."
+    },
+    {
       "name": "OnTriggerEnter2D",
       "sproutyard": "onTriggerEnter",
       "status": "script",
@@ -446,16 +452,34 @@
       "note": "surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState."
     },
     {
+      "name": "NavMeshLink",
+      "sproutyard": "NavLink",
+      "status": "ready",
+      "note": "startPoint/endPoint -> from/to in world space, bidirectional -> both_ways, costModifier -> cost (metres added), activated -> open; kind Jump, Drop or Ladder; agents cross in a straight line and carry NavCrossing meanwhile."
+    },
+    {
+      "name": "OffMeshLink",
+      "sproutyard": "NavLink",
+      "status": "ready",
+      "note": "As NavMeshLink: startTransform/endTransform positions -> from/to, activated -> open."
+    },
+    {
+      "name": "NavMeshModifierVolume",
+      "sproutyard": "NavCost",
+      "status": "ready",
+      "note": "size -> size (box centred on the Transform), area cost -> cost (times normal, 0.1 to 50); a not-walkable area is a NavObstacle or a collider instead."
+    },
+    {
       "name": "LineRenderer",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Lines and trails: FRM-4. Until then draw thin stretched boxes."
+      "sproutyard": "Line",
+      "status": "rewrite",
+      "note": "`points` in the entity's space, `width` in meters, `color` to `end_color` by distance, `closed` for loop. Camera-facing ribbon, no texture or corner rounding; `LineBetween` follows two entities."
     },
     {
       "name": "TrailRenderer",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Lines and trails: FRM-4."
+      "sproutyard": "Trail",
+      "status": "rewrite",
+      "note": "`time` -> `seconds`; `startWidth` -> `width` (one width, no taper); `startColor`/`endColor` -> `color`/`end_color` (newest to oldest). The points are kept in the component and saved with the scene."
     },
     {
       "name": "Terrain",
@@ -868,15 +892,13 @@
     },
     {
       "pattern": "Debug.DrawLine",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.line(a, b)",
+      "status": "script"
     },
     {
       "pattern": "Debug.DrawRay",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Debug shapes in a running game: TLS-2."
+      "sproutyard": "engine.debug.line(origin, origin + direction)",
+      "status": "script"
     },
     {
       "pattern": "print",
@@ -1441,9 +1463,9 @@
     },
     {
       "pattern": "Addressables",
-      "sproutyard": "",
-      "status": "gap",
-      "note": "Loading without freezing: AST-8. Assets are named by path in scene data."
+      "sproutyard": "SceneChange resource, LoadingCard resource",
+      "status": "rewrite",
+      "note": "Assets are named by path in scene data. Set `SceneChange` to load the next scene; a window loads it off the frame, shows the scene's `LoadingCard` and drops models the new scene does not draw."
     },
     {
       "pattern": "Application.Quit",
@@ -1504,6 +1526,18 @@
       "note": "`entity.setParam(name, true)` on an entity with an `AnimGraph`."
     },
     {
+      "pattern": "AnimationEvent",
+      "sproutyard": "onAnimEvent",
+      "status": "rewrite",
+      "note": "Marks go in `<model>.animevents.json` beside the model (clip, name, time); the script exports `onAnimEvent(self, event)` and switches on `event.name` instead of one method per event."
+    },
+    {
+      "pattern": "Animator.applyRootMotion",
+      "sproutyard": "RootMotion",
+      "status": "rewrite",
+      "note": "Add or remove the `RootMotion` component instead of setting a flag."
+    },
+    {
       "pattern": "Animator.SetIKPosition",
       "sproutyard": "AnimIk (a two-bone chain)",
       "status": "rewrite",
@@ -1526,6 +1560,12 @@
       "sproutyard": "const a = self.get(\"NavAgent\"); a.goal = {...}; self.set(\"NavAgent\", a)",
       "status": "script",
       "note": "A new goal plans a new route; NavAgentState.status says Arrived or Unreachable."
+    },
+    {
+      "pattern": "NavMesh.CalculatePath",
+      "sproutyard": "engine.navPath(area, from, to)",
+      "status": "script",
+      "note": "Returns { corners, length, complete } or null when this tick's queries (NavSettings.searches_per_tick) are used up; engine.navReachable gives only whether it reaches."
     },
     {
       "pattern": "Vector3",

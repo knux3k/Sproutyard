@@ -15,13 +15,21 @@
 
 pub mod blend;
 pub mod crowd;
+pub mod events;
 pub mod graph;
+pub mod hand_pose;
 pub mod ik;
+pub mod react;
+pub mod root_motion;
 pub mod sample;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
+pub use events::{AnimEvent, AnimEvents, ClipMarks};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
+pub use hand_pose::{HandFinger, HandGrip, HandPose, HandPoseState};
 pub use ik::{AnimIk, IkChain, IkKind};
+pub use react::{AnimReact, AnimReactState, ReactFlinch, ReactKind, ReactLayer};
+pub use root_motion::{RootMotion, RootMotionMode};
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -45,6 +53,13 @@ pub mod codes {
     /// An `AnimIk` chain names a bone the model lacks, has the wrong number of bones for
     /// its kind, bones that are not parent and child, or a value out of range.
     pub const IK_CHAIN: &str = "anim.ik_chain";
+    /// `RootMotion` names a bone the model lacks.
+    pub const ROOT_BONE: &str = "anim.root_bone";
+    /// A `HandPose` names a clip the model lacks, a finger whose bones are missing or not
+    /// parent and child, or a value out of range.
+    pub const HAND_POSE: &str = "anim.hand_pose";
+    /// An `AnimReact` layer names a bone the model lacks, lacks its parameter, time or axis.
+    pub const REACT: &str = "anim.react";
 }
 
 /// One clip playing on an `Animator`.
@@ -211,6 +226,13 @@ impl Module for AnimModule {
         r.register_component::<AnimParams>();
         r.register_component::<AnimGraphState>();
         r.register_component::<AnimIk>();
+        r.register_component::<HandPose>();
+        r.register_component::<HandPoseState>();
+        r.register_component::<HandGrip>();
+        r.register_component::<AnimReact>();
+        r.register_component::<AnimReactState>();
+        r.register_component::<RootMotion>();
+        r.register_component::<AnimEvents>();
         r.register_component::<engine_core::spatial::CrowdDraw>();
     }
 
@@ -251,11 +273,14 @@ impl Module for AnimModule {
         for (id, entity) in animated(world) {
             check(world, id, entity, &mut rigs, &dir, &mut errors);
         }
+        let mut marks = BTreeMap::new();
+        load_marks(&rigs, &mut marks, &dir, None, &mut errors);
         if !errors.is_empty() {
             return Err(Errors(errors));
         }
         world.insert_resource(Rigs(rigs));
         world.insert_resource(Graphs(graphs));
+        world.insert_resource(ClipMarks(marks));
         // Pose straight away, so a loaded or restored scene renders posed before its first tick.
         write_poses(world, None);
         Ok(())
@@ -296,6 +321,13 @@ impl Module for AnimModule {
         let mut graphs = world.remove_resource::<Graphs>().map(|g| g.0).unwrap_or_default();
         graph::load_for(world, Some(ids), &mut graphs, &rigs, &dir, &mut errors);
         world.insert_resource(Graphs(graphs));
+        // Events files of models read just now (decision 0454).
+        let mut marks = world
+            .remove_resource::<ClipMarks>()
+            .map(|m| m.0)
+            .unwrap_or_default();
+        load_marks(&rigs, &mut marks, &dir, None, &mut errors);
+        world.insert_resource(ClipMarks(marks));
         world.insert_resource(Rigs(rigs));
         if !errors.is_empty() {
             return Err(Errors(errors));
@@ -330,6 +362,14 @@ impl Module for AnimModule {
                 ),
             }
         }
+        // Events files that changed, or whose model changed, are read again; one that fails
+        // keeps its old marks.
+        let mut marks = world
+            .remove_resource::<ClipMarks>()
+            .map(|m| m.0)
+            .unwrap_or_default();
+        load_marks(&rigs.0, &mut marks, &dir, Some(changed), &mut errors);
+        world.insert_resource(ClipMarks(marks));
         world.insert_resource(rigs);
         // Changed graph files are read again; one that fails keeps its old graph.
         if let Some(mut graphs) = world.remove_resource::<Graphs>() {
@@ -362,7 +402,37 @@ pub fn clip_names_fix(rig: &Rig) -> String {
     }
 }
 
-/// Entities with an `Animator`, sorted by scene id.
+/// Reads the events file beside each model of `rigs` (decision 0454). With `changed`, only
+/// files that changed (or whose model did) are read again, and one that fails keeps its old
+/// marks; without, models not yet in `marks` are looked at.
+fn load_marks(
+    rigs: &BTreeMap<String, Arc<Rig>>,
+    marks: &mut BTreeMap<String, Arc<events::Marks>>,
+    dir: &std::path::Path,
+    changed: Option<&engine_core::reload::AssetChanges>,
+    errors: &mut Vec<Diagnostic>,
+) {
+    for (asset, rig) in rigs {
+        let again = match changed {
+            Some(c) => c.touches(&events::sidecar(asset)) || c.reloads_model(asset),
+            None => !marks.contains_key(asset),
+        };
+        if !again {
+            continue;
+        }
+        match events::load_for_model(asset, dir, rig) {
+            Ok(Some(m)) => {
+                marks.insert(asset.clone(), Arc::new(m));
+            }
+            // A file that was removed takes its marks with it.
+            Ok(None) => {
+                marks.remove(asset);
+            }
+            Err(e) => errors.extend(e),
+        }
+    }
+}
+
 /// The checks load makes on an animated entity: it has a glTF `Model` whose rig loads (read
 /// now when `rigs` lacks it), and every clip its layers name is in that rig.
 fn check(
@@ -439,6 +509,41 @@ fn check(
             );
         }
     }
+    if let Some(hp) = world.get::<HandPose>(entity)
+        && let Some((msg, field)) = hand_pose::problem(rig, hp)
+    {
+        errors.push(
+            Diagnostic::error(codes::HAND_POSE, format!("`{asset}`: {msg}"))
+                .entity(id)
+                .component("HandPose")
+                .field(field)
+                .fix("anim_clips lists the model's clips and bones; a finger lists its bones knuckle first, tip last"),
+        );
+    }
+    if let Some(react) = world.get::<AnimReact>(entity) {
+        for (k, layer) in react.layers.iter().enumerate() {
+            if let Some((msg, field)) = react::layer_problem(rig, layer) {
+                errors.push(
+                    Diagnostic::error(codes::REACT, format!("`{asset}`: layer {k}: {msg}"))
+                        .entity(id)
+                        .component("AnimReact")
+                        .field(format!("layers/{k}/{field}"))
+                        .fix("anim_clips lists the model's bones; Flinch and Breathe need time above 0, Look and Breathe an axis"),
+                );
+            }
+        }
+    }
+    if let Some(rm) = world.get::<RootMotion>(entity)
+        && rig.node(&rm.bone).is_none()
+    {
+        errors.push(
+            Diagnostic::error(codes::ROOT_BONE, format!("`{asset}` has no bone `{}`", rm.bone))
+                .entity(id)
+                .component("RootMotion")
+                .field("bone")
+                .fix("anim_clips lists the model's bones; root motion usually takes the hips"),
+        );
+    }
     for (component, field, layer) in layers {
         if let Some(missing) = blend::missing_clip(rig, spaces, &layer.clip) {
             errors.push(
@@ -452,6 +557,7 @@ fn check(
     }
 }
 
+/// Entities with an `Animator`, sorted by scene id.
 fn animated(world: &mut World) -> Vec<(u64, Entity)> {
     let mut q = world.query_filtered::<(Entity, &SceneId), With<Animator>>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
@@ -513,21 +619,37 @@ fn step_weight(weight: &mut f32, target: f32, fade: f32, dt: f32) {
 }
 
 /// Advances `layers` (clips or blend spaces) by `dt`; finished clip names go to `finished`.
+/// `moved` gets how each remaining layer's time moved, in layer order (for clip events and
+/// root motion).
 fn advance_layers(
     rig: &Rig,
     spaces: Option<&BlendSpaces>,
     layers: &mut Vec<AnimLayer>,
     dt: f32,
     finished: &mut Vec<String>,
+    moved: &mut Vec<events::Moved>,
 ) {
+    moved.clear();
     for layer in layers.iter_mut() {
         let (duration, rate) =
             blend::resolve(rig, spaces, &layer.clip).map_or((0.0, 1.0), |s| blend::timing(&s));
+        let before = layer.time;
         if advance_time(layer, duration, dt * rate) {
             finished.push(layer.clip.clone());
         }
+        moved.push(events::Moved {
+            before,
+            delta: if duration > 0.0 {
+                dt * rate * layer.speed
+            } else {
+                0.0
+            },
+        });
         step_weight(&mut layer.weight, layer.target_weight, layer.fade, dt);
     }
+    // Drop faded-out layers and their entries together.
+    let mut keep = layers.iter().map(|l| l.weight > 0.0 || l.target_weight > 0.0);
+    moved.retain(|_| keep.next().unwrap_or(false));
     layers.retain(|l| l.weight > 0.0 || l.target_weight > 0.0);
 }
 
@@ -544,7 +666,11 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
     };
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut finished: Vec<(u64, String)> = Vec::new();
+    let mut fired_log: Vec<(u64, serde_json::Value)> = Vec::new();
     let mut targets = ik::Targets::default();
+    // Scratch reused across entities: how each layer moved this step.
+    let mut moved: Vec<events::Moved> = Vec::new();
+    let mut overlay_moved: Vec<Vec<events::Moved>> = Vec::new();
     let live = engine_core::time::LiveOnly::of(world);
     for (id, entity) in animated(world) {
         // An off entity's clips hold where they are (decision 0342); load still poses it.
@@ -555,10 +681,10 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
         if dt.is_some() && live.skips(world, entity) {
             continue;
         }
-        let Some(rig) = world
+        let Some((asset, rig)) = world
             .get::<Model>(entity)
-            .and_then(|m| rigs.get(&m.asset))
-            .cloned()
+            .and_then(|m| rigs.get_key_value(&m.asset))
+            .map(|(k, r)| (k.as_str(), Arc::clone(r)))
         else {
             continue;
         };
@@ -567,16 +693,27 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
         };
         let mut spaces = world.get::<BlendSpaces>(entity).cloned();
         let mut overlays = world.get::<AnimOverlays>(entity).cloned();
+        moved.clear();
+        overlay_moved.clear();
         if let Some(dt) = dt {
             if let Some(s) = spaces.as_mut() {
                 s.advance(dt);
             }
             let mut done = Vec::new();
-            advance_layers(&rig, spaces.as_ref(), &mut animator.layers, dt, &mut done);
+            advance_layers(
+                &rig,
+                spaces.as_ref(),
+                &mut animator.layers,
+                dt,
+                &mut done,
+                &mut moved,
+            );
             if let Some(o) = overlays.as_mut() {
                 for ov in &mut o.overlays {
                     step_weight(&mut ov.weight, ov.target_weight, ov.fade, dt);
-                    advance_layers(&rig, spaces.as_ref(), &mut ov.layers, dt, &mut done);
+                    let mut m = Vec::new();
+                    advance_layers(&rig, spaces.as_ref(), &mut ov.layers, dt, &mut done, &mut m);
+                    overlay_moved.push(m);
                 }
             }
             finished.extend(done.into_iter().map(|c| (id, c)));
@@ -594,8 +731,77 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
                 world.entity_mut(entity).insert(o.clone());
             }
         }
+        // What this step covered of each base clip (clip events and root motion read it).
+        let mut steps: Vec<events::ClipStep> = Vec::new();
+        for (layer, m) in animator.layers.iter().zip(&moved) {
+            events::clip_steps(&rig, spaces.as_ref(), layer, *m, &mut steps);
+        }
         let base = blend::expand(&rig, spaces.as_ref(), &animator.layers, false);
         let mut local = sample::blend(&rig, &base);
+        // Root motion on the base pose, before overlays and IK (decision 0455).
+        let root = world.get::<RootMotion>(entity).and_then(|rm| {
+            let node = rig.node(&rm.bone)?;
+            let total: f32 = base.iter().map(|b| b.2.max(0.0)).sum();
+            Some((rm.mode, root_motion::take(&rig, node, &steps, total, &mut local)))
+        });
+        // Clip events of base and overlay layers, in layer order (decision 0454).
+        // A reference count of this model's marks, so the world stays free to change.
+        let model_marks = world
+            .get_resource::<ClipMarks>()
+            .and_then(|m| m.0.get(asset))
+            .map(Arc::clone);
+        if let Some(model_marks) = model_marks {
+            if let Some(o) = &overlays {
+                for (ov, m) in o.overlays.iter().zip(&overlay_moved) {
+                    if ov.weight <= 0.0 {
+                        continue;
+                    }
+                    for (layer, mv) in ov.layers.iter().zip(m) {
+                        let mut s = Vec::new();
+                        events::clip_steps(&rig, spaces.as_ref(), layer, *mv, &mut s);
+                        // Overlay strength scales the clip's weight in the pose.
+                        steps.extend(s.into_iter().map(|mut c| {
+                            c.weight *= ov.weight;
+                            c
+                        }));
+                    }
+                }
+            }
+            let mut fired: Vec<AnimEvent> = Vec::new();
+            let mut hit = Vec::new();
+            for step in &steps {
+                let Some(list) = model_marks.clips.get(&step.clip.name) else {
+                    continue;
+                };
+                hit.clear();
+                events::passed(list, step, &mut hit);
+                for mark in &hit {
+                    if fired.len() >= events::MAX_PER_TICK {
+                        break;
+                    }
+                    fired.push(AnimEvent {
+                        name: mark.name.clone(),
+                        clip: step.clip.name.clone(),
+                        time: mark.time,
+                        weight: step.weight,
+                    });
+                }
+            }
+            let had = world
+                .get::<AnimEvents>(entity)
+                .is_some_and(|e| !e.events.is_empty());
+            if dt.is_some() && (had || !fired.is_empty()) {
+                fired_log.extend(fired.iter().map(|e| {
+                    (
+                        id,
+                        json!({ "name": e.name, "clip": e.clip, "time": e.time, "weight": e.weight }),
+                    )
+                }));
+                world
+                    .entity_mut(entity)
+                    .insert(AnimEvents { tick, events: fired });
+            }
+        }
         if let Some(o) = &overlays {
             for ov in &o.overlays {
                 if ov.weight <= 0.0 {
@@ -615,25 +821,79 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
                 );
             }
         }
-        // Inverse kinematics last, on the blended pose (decision 0456).
-        let nodes = match world.get::<AnimIk>(entity) {
+        // Reacting layers on the blended pose, before IK so a reach still lands (decision 0467).
+        if let Some(react) = world.get::<AnimReact>(entity).cloned() {
+            react_step(world, entity, &rig, &react, &mut local, tick, dt);
+        }
+        // Inverse kinematics on the blended pose (decision 0456).
+        let mut nodes = match world.get::<AnimIk>(entity) {
             Some(chains) if !chains.chains.is_empty() => {
                 ik::solve(world, entity, &rig, chains, &mut local, &mut targets)
             }
-            _ => local.model_space(&rig),
+            _ => Vec::new(),
         };
+        // Fingers last, on the arm IK placed, so they close round what the hand holds.
+        if let Some(hp) = world.get::<HandPose>(entity) {
+            let state = hand_pose::apply(world, entity, &rig, hp, &mut local, &mut targets, dt);
+            if world.get::<HandPoseState>(entity) != Some(&state) {
+                world.entity_mut(entity).insert(state);
+            }
+            nodes.clear();
+        }
+        if nodes.is_empty() {
+            nodes = local.model_space(&rig);
+        }
         let pose = Pose {
             nodes,
             morph_weights: local.morph_weights,
         };
         world.entity_mut(entity).insert(pose);
+        if let (Some(dt), Some((mode, travel))) = (dt, root) {
+            root_motion::apply(world, entity, mode, travel, dt);
+        }
     }
-    if !finished.is_empty()
-        && let Some(mut log) = world.get_resource_mut::<EventLog>()
-    {
+    if let Some(mut log) = world.get_resource_mut::<EventLog>() {
         for (id, clip) in finished {
             log.push(tick, "anim_finished", Some(id), None, json!({ "clip": clip }));
         }
+        for (id, detail) in fired_log {
+            log.push(tick, "anim_event", Some(id), None, detail);
+        }
+    }
+}
+
+/// One tick of an entity's reacting layers: flinches whose parameter is set start (and the
+/// parameter goes back to 0), the layers bend `local`, ended flinches are dropped. Without
+/// `dt` (posing at load) nothing starts or ends.
+fn react_step(
+    world: &mut World,
+    entity: Entity,
+    rig: &Rig,
+    react: &AnimReact,
+    local: &mut sample::LocalPose,
+    tick: u64,
+    dt: Option<f32>,
+) {
+    let step = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
+    if dt.is_some() {
+        let (started, reset) = react::start_flinches(world, entity, rig, react, local, tick);
+        if let Some(s) = started {
+            world.entity_mut(entity).insert(s);
+        }
+        if !reset.is_empty()
+            && let Some(mut p) = world.get_mut::<AnimParams>(entity)
+        {
+            for v in p.values.iter_mut().filter(|v| reset.contains(&v.name)) {
+                v.value = 0.0;
+            }
+        }
+    }
+    react::apply(world, entity, rig, react, local, tick, step);
+    if dt.is_some()
+        && let Some(s) = world.get::<AnimReactState>(entity)
+        && let Some(next) = react::ended(react, s, tick, step)
+    {
+        world.entity_mut(entity).insert(next);
     }
 }
 

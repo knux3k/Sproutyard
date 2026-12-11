@@ -20,6 +20,20 @@ pub mod d3 {
 
         pub const DIM: u32 = 3;
 
+        /// Runs the scene's vehicles before the step (decision 0473).
+        pub fn drive_vehicles(
+            pw: &mut PhysicsWorld,
+            entities: &std::collections::BTreeMap<u64, super::Handles>,
+            world: &mut bevy_ecs::world::World,
+            ids: &std::collections::BTreeMap<u64, bevy_ecs::entity::Entity>,
+            actions: &engine_core::actions::ActionState,
+            dt: f32,
+            gravity: [f32; 3],
+        ) {
+            let body_of = |id: u64| entities.get(&id).filter(|h| h.kind == 0).map(|h| h.body);
+            crate::vehicle::drive(pw, &body_of, world, ids, actions, dt, gravity);
+        }
+
         pub fn vector(v: [f32; 3]) -> Vector {
             Vector::new(v[0], v[1], v[2])
         }
@@ -406,6 +420,18 @@ pub mod d2 {
         pub use rapier2d::parry::query::ShapeCastOptions;
 
         pub const DIM: u32 = 2;
+
+        /// Vehicles are 3D only (decision 0473): a 2D scene ignores them.
+        pub fn drive_vehicles(
+            _pw: &mut PhysicsWorld,
+            _entities: &std::collections::BTreeMap<u64, super::Handles>,
+            _world: &mut bevy_ecs::world::World,
+            _ids: &std::collections::BTreeMap<u64, bevy_ecs::entity::Entity>,
+            _actions: &engine_core::actions::ActionState,
+            _dt: f32,
+            _gravity: [f32; 3],
+        ) {
+        }
 
         pub fn vector(v: [f32; 3]) -> Vector {
             Vector::new(v[0], v[1])

@@ -29,6 +29,11 @@ interface RayHit {
   point: Vec3;
   normal: Vec3;
 }
+/** Options of `engine.debug.*`. */
+interface DebugOptions {
+  color?: [number, number, number, number?];
+  frames?: number;
+}
 /** A ray from `engine.screenRay`; `direction` has length 1. */
 interface ScreenRay {
   origin: Vec3;
@@ -137,10 +142,29 @@ interface Message {
   kind: string;
   detail: any;
 }
+/** An event of the engine's log, as `onEvent` hears it (decision 0367). */
+interface EngineEvent {
+  kind: string;
+  tick: number;
+  /** The entity that emitted it (a script's own id for `engine.emit`), if any. */
+  entity: number | null;
+  other: number | null;
+  detail: any;
+}
+/** A clip event: playback passed mark `name` at `time` s of `clip` on the previous tick.
+ *  Marks live in the model's `*.animevents.json`. `entity` is the animated entity. */
+interface AnimEvent {
+  entity: number;
+  name: string;
+  clip: string;
+  time: number;
+  /** The clip's weight in the pose (0..1): skip faint ones during cross-fades. */
+  weight: number;
+}
 /** What a script module exports. Only `update` is required. Hooks for one entity run in
  *  this order each tick: `start` (first tick only), `onCollisionEnter`, `onCollisionExit`,
- *  `onTriggerEnter`, `onTriggerExit`, `onMessage` (once per waiting message, in the order
- *  sent), due timers, `update`. Entities run in id order.
+ *  `onTriggerEnter`, `onTriggerExit`, `onAnimEvent`, `onMessage` (once per waiting message, in the order
+ *  sent), `onEvent` (once per event heard), due timers, `update`. Entities run in id order.
  *  After every entity's turn, entities marked by `engine.destroy` and their children get
  *  `onDestroy` (id order) and are removed. */
 interface ScriptHooks {
@@ -155,8 +179,14 @@ interface ScriptHooks {
   /** Like `onCollisionEnter`, for contacts where either collider is a sensor (`Collider.sensor`). */
   onTriggerEnter?(self: Entity, other: Entity): void;
   onTriggerExit?(self: Entity, other: Entity): void;
+  /** A clip of this entity's model, or of a child model without a script, passed a mark
+   *  on the previous tick (once per mark per pass, in the order passed). */
+  onAnimEvent?(self: Entity, event: AnimEvent): void;
   /** A message sent with `engine.send` to this entity. */
   onMessage?(self: Entity, message: Message): void;
+  /** An event of a kind this entity listens to (`engine.listen`), one tick after it was
+   *  recorded; listeners hear it in id order. */
+  onEvent?(self: Entity, event: EngineEvent): void;
   /** Just before the entity is removed by `engine.destroy` (Unity `OnDestroy`, Unreal
    *  `EndPlay`). It may change, spawn or destroy other entities. */
   onDestroy?(self: Entity): void;
@@ -220,8 +250,24 @@ declare const engine: {
    *  pointer's 0 to 1 units. Without a camera: the first window camera (name it with split
    *  screen). Null without a camera. */
   worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null;
-  /** Records an event (`observe_events`, test assertions) for the current entity. */
+  /** Debug shapes for screenshots (`observe_screenshot` with `debug: ["script"]`). Write-only:
+   *  they cannot change the world, and a packaged game ignores them. `color` is `[r, g, b, a]`
+   *  (0 to 1, default white); `frames` is how many ticks it stays (default 1, at most 36,000). */
+  readonly debug: {
+    line(a: Vec3, b: Vec3, options?: DebugOptions): void;
+    box(center: Vec3, half: Vec3, options?: DebugOptions): void;
+    sphere(center: Vec3, radius: number, options?: DebugOptions): void;
+    text(at: Vec3, text: string, options?: DebugOptions): void;
+  };
+  /** Records an event (`observe_events`, test assertions) for the current entity.
+   *  Entities that listen to `kind` hear it next tick (`onEvent`). */
   emit(kind: string, detail?: unknown): void;
+  /** This entity hears events of `kind` from now on (`onEvent`), a script's or the
+   *  engine's (`collision_started`, `sound`...). Kept on the entity (`EventListen`); call it
+   *  in `start`. */
+  listen(kind: string): void;
+  /** Stops hearing `kind`. */
+  unlisten(kind: string): void;
   /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
   save(slot?: string, label?: string): void;
   /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest
@@ -281,11 +327,19 @@ declare const engine: {
   /** World cells (`WorldCells`, `StreamAnchor`): `state(x, z)` is "unloaded", "arriving"
    *  or "live" for cell column `x`, row `z`; `at(point)` is the cell holding a point (null
    *  without `WorldCells`); `band(point)` is its detail band from the nearest anchor (0 is
-   *  full detail; null without anchors). Answers are as of the end of the last tick. */
+   *  full detail; null without anchors). Answers are as of the end of the last tick.
+   *  Cell positions (`CellPosition`, decision 0379), for worlds where an entity has one:
+   *  `size()` is the cell side in metres (null when off); `relative(from, to)` the exact
+   *  vector between two entities however far out (null when one is missing); `split` turns
+   *  metres from the origin into a cell and an offset, `join` back (null when off). */
   readonly cells: {
     state(x: number, z: number): "unloaded" | "arriving" | "live";
     at(point: Vec3): { x: number; z: number } | null;
     band(point: Vec3): number | null;
+    size(): number | null;
+    relative(from: Entity | number, to: Entity | number): Vec3 | null;
+    split(point: Vec3): { cell: { x: number; y: number; z: number }; offset: Vec3 } | null;
+    join(cell: { x: number; y: number; z: number }, offset: Vec3): Vec3 | null;
   };
   /** Adds the entities of another scene file after this tick (Unity
    *  `LoadScene(name, Additive)`): new ids, references moved, each marked `FromScene` with
@@ -331,6 +385,10 @@ declare const engine: {
    *  colliders follow before this tick's physics step; only the cell's chunk is rebuilt.
    *  Throws `script.bad_value` outside the map. */
   setTile(map: Entity | number, x: number, y: number, symbol: string, layer?: number): void;
+  /** The world point `distance` along a `Path` entity from its start (wrapped round a
+   *  closed path, held to the ends of an open one), the way it runs there (unit length) and
+   *  its whole length; null without a path or one that cannot be built. */
+  pathAt(path: Entity | number, distance: number): (Vec3 & { tangent: Vec3; length: number }) | null;
   /** Ground height in metres at world `x`, `z` (a `Terrain`), or NaN off the ground or
    *  without one. */
   groundHeight(x: number, z: number): number;
@@ -368,6 +426,16 @@ declare const engine: {
   crowdTake(crowd: Entity | number, row: number): Entity;
   /** Puts the row an entity stands for back where the entity is; returns the row. */
   crowdPut(entity: Entity | number): number;
+  /** A route over a `NavArea` or `NavSurface` (decision 0488) between two world points:
+   *  corners on the ground (each link's two ends among them), length in metres, and whether
+   *  it reaches `to` (else it ends as close as it gets). `clearance`: metres more kept from
+   *  walls, as a `NavSize`. Null when this tick's queries (`NavSettings.searches_per_tick`)
+   *  are used up or the area is not baked yet: ask again next tick. Throws
+   *  `script.bad_value` when the entity has neither. */
+  navPath(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): { corners: Vec3[]; length: number; complete: boolean } | null;
+  /** Whether a route reaches `to`, by the same search and cap as `navPath` (null: ask again
+   *  next tick). */
+  navReachable(surface: Entity | number, from: Vec3, to: Vec3, clearance?: number): boolean | null;
   /** The weather cell under world `x`, `z` (a `Weather`), or null outside it: wind m/s
    *  along X and Z, cloud and humidity 0-1, rain (or snow) mm/h of water, warmth C. The
    *  last finished pass: every reader in a tick sees the same. */
@@ -432,6 +500,12 @@ declare const engine: {
   everySliced(seconds: number, count: number, fn: SliceCallback): void;
   /** Ends this entity's slow system calling `fn`. Returns 1 when there was one, else 0. */
   cancelSliced(fn: SliceCallback): number;
+  /** Asks the shipped game to save a problem report (decision 0578): the folder a crash
+   *  leaves (last snapshot, inputs since, versions, settings) plus the state hash now, under
+   *  the player's `crashes` folder as `report-*`; `crash_replay` replays it to that hash.
+   *  Raises `ReportRequest.serial`; `note` (cut at 200 characters) goes in the report.
+   *  Headless runs and editors write nothing. */
+  reportProblem(note?: string): void;
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
@@ -492,11 +566,35 @@ type AmbientLight = {
   intensity: number;
 };
 
+/** Darkens ambient, sky and environment light where nearby surfaces hide the sky: corners, creases, the ground under props (decision 0386). Worked out from the depth of what the camera sees, at half resolution, and blurred without crossing edges. Neutral: `intensity` 0 (draws the same pixels as leaving it out, and costs nothing). */
+type AmbientOcclusion = {
+  /** How dark full occlusion gets: 0 (none) to 4; 1 is the usual strength. */
+  intensity: number;
+  /** How many depth samples each pixel of [`AmbientOcclusion`] takes, and how wide the blur that smooths them is. The cost of each level is in docs/ai/RENDER-COST.md. */
+  quality: "Low" | "Medium" | "High";
+  /** How far a surface may be to darken a point, in meters (0.5 suits rooms and people; 2 suits buildings). 0.05 to 10. */
+  radius: number;
+};
+
 /** Rotation speed in radians per second around each axis (2D uses z). Written by physics. */
 type AngularVelocity = {
   x: number;
   y: number;
   z: number;
+};
+
+/** Events the entity's clips fired on tick `tick`, in the order playback passed them. Written by the engine on models with an events file; scripts get each one in `onAnimEvent` on the next tick. */
+type AnimEvents = {
+  events: Array<{
+    clip: string;
+    /** The mark's name. */
+    name: string;
+    /** The mark's time in the clip, seconds. */
+    time: number;
+    /** Weight the clip had in the pose (layer weight times blend point weight). */
+    weight: number;
+  }>;
+  tick: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -602,6 +700,47 @@ type AnimParams = {
     name: string;
     /** Numbers as they are; a bool or a trigger is 1 (true, set) or 0. */
     value: number;
+  }>;
+};
+
+/** Additive reacting layers on an animated character (decision 0467). A model without it animates as before. */
+type AnimReact = {
+  layers: Array<{
+    /** Degrees: per m/s² (`Lean`), at strength 1 (`Flinch`), the most turn (`Look`), per breath (`Breathe`). */
+    amount: number;
+    /** `Look`: the last bone's forward in its own axes. `Breathe`: the axis each bone turns about, in its own axes. */
+    axis: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Bones that share the turn, root first (spine and chest; neck and head). */
+    bones: Array<string>;
+    /** What a [`ReactLayer`] does. */
+    kind: "Lean" | "Flinch" | "Look" | "Breathe";
+    /** `Lean`: the most degrees. */
+    limit: number;
+    /** Base name of the parameters it reads (`lean` reads `lean_x` and `lean_z`). */
+    param: string;
+    /** Seconds: a flinch's decay (`Flinch`), one breath (`Breathe`). */
+    time: number;
+  }>;
+};
+
+/** Flinches in progress: written by the engine. */
+type AnimReactState = {
+  flinches: Array<{
+    /** Direction away from the point, in the model's axes, horizontal, length 1. */
+    away: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Index of its layer in the `AnimReact`. */
+    layer: number;
+    strength: number;
+    /** Tick it started. */
+    tick: number;
   }>;
 };
 
@@ -803,6 +942,13 @@ type CastShadows = {
 type CellArriving = {
   /** True when the module put `Inactive` on it (and takes it off at go-live); false when the entity was authored inactive and stays so. */
   switched_off: boolean;
+};
+
+/** Whole cells of the world cells module (`WorldCells.cell_m` on each axis) an entity is placed in. Its `Transform` (or `Position`) holds the offset from the cell's low corner. Without it an entity is in cell zero. The engine moves an entity to the next cell when its offset leaves the band from half a cell below the cell to half a cell above it, by an exact whole-cell subtraction; children take their parent's cell. Needs `WorldCells`. */
+type CellPosition = {
+  x: number;
+  y: number;
+  z: number;
 };
 
 /** Walks a kinematic body with input actions: slides along walls, climbs small slopes, stands on ground, jumps, and pushes dynamic bodies. 3D moves in X/Z relative to the entity's facing (`Transform.rotation`; a script turns the character by setting it), 2D in X. */
@@ -1111,6 +1257,35 @@ type CrowdSpawn = {
   tag: number;
 };
 
+/** A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then. */
+type Decal = {
+  depth: number;
+  fade_seconds: number;
+  image: string;
+  opacity: number;
+  size: {
+    x: number;
+    y: number;
+  };
+  start_tick: number;
+};
+
+/** Beside a [`Decal`]: the mark also bends the surface normal with `normal_image` (a tangent-space normal map, empty for none) and replaces the roughness with `roughness` (0 to 1; negative keeps the surface's), both by the decal's alpha (decision 0391). */
+type DecalSurface = {
+  normal_image: string;
+  roughness: number;
+};
+
+/** Blurs what is nearer or farther than `focus_distance`, the near and far blur kept apart so a sharp subject never leaks into the blurred background behind it (decision 0390). Sprites, panels and screen UI stay sharp. Neutral: `aperture` 0 or `max_blur` 0 (the same pixels as leaving it out, at no cost). */
+type DepthOfField = {
+  /** Blur radius, in pixels of a 1080-row image, of something very far away: 0 (none) to 64. A point at distance `d` blurs by `aperture * |1 - focus_distance / d|`, so near things blur faster than far ones. 4 is gentle, 12 strong. */
+  aperture: number;
+  /** Distance from the camera, along its view, that is sharp, in meters. 0.05 to 10000. */
+  focus_distance: number;
+  /** Largest blur radius, in pixels of a 1080-row image: 0 to 64 (above about 24 the blur turns grainy). Caps the near blur, which would otherwise grow without end. */
+  max_blur: number;
+};
+
 /** Marks an entity for removal: at the end of the script stage of tick `tick` (or the first later one), the entity's script gets `onDestroy`, then the entity is removed. `engine.destroy` adds it; scene files may use it for a fixed lifetime. */
 type DestroyAt = {
   tick: number;
@@ -1155,6 +1330,11 @@ type Environment = {
   intensity: number;
 };
 
+/** Kinds one entity listens to, sorted with no repeats (made so on every value read). */
+type EventListen = {
+  kinds: Array<string>;
+};
+
 /** A force and torque applied to a dynamic body every tick while the component is there (Unity's `AddForce` in `FixedUpdate`, `ForceMode.Force`). World space, newtons and newton-metres (2D uses x and y for the force and z for the torque). */
 type ExternalForce = {
   force: {
@@ -1194,6 +1374,14 @@ type FilmGrain = {
 /** Length of one simulation tick in seconds. */
 type FixedStep = {
   dt: number;
+};
+
+/** Gases carried by a field: on the field's entity, beside its `FluidField`. */
+type FluidAir = {
+  /** Saved state: one string per chunk of 32 x 32 cells that holds any gas, `"<chunk>:<base64>"` (per cell of the chunk the amount of each gas, LEB128). */
+  chunks: Array<string>;
+  /** Gas types it carries, by name, up to four (empty: every gas of the types file). */
+  gases: Array<string>;
 };
 
 /** A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change. */
@@ -1474,6 +1662,45 @@ type HandCommand = {
   release: boolean;
 };
 
+/** On a thing a hand can hold: the grip pose (one of the holding [`HandPose`]'s `grips`) the fingers close to round it, for example a ball grip or a handle grip. */
+type HandGrip = {
+  pose: string;
+};
+
+/** Fingers of a hand model shaped from named poses by its hand's state (decision 0467). Each pose is a clip of the model, read at its start; an empty name is the rest pose. Put it beside an `Animator` (an empty one shows the rest pose). */
+type HandPose = {
+  /** Seconds a full change from one shape to another takes; 0 means [`DEFAULT_FADE`]. */
+  fade: number;
+  fingers: Array<{
+    bones: Array<string>;
+    name: string;
+  }>;
+  fist: string;
+  /** Grip poses that a held thing may name with [`HandGrip`]. */
+  grips: Array<string>;
+  /** The hands module's `Hand` that drives it (`null`: parameters `grip` and `trigger` of this entity's `AnimParams`). */
+  hand: number | null;
+  open: string;
+  /** Metres from a finger bone to its skin: a closing finger stops this far from what it holds. 0 means [`DEFAULT_PAD`]. */
+  pad: number;
+  pinch: string;
+  point: string;
+};
+
+/** Where a [`HandPose`] is: written by the engine every tick. */
+type HandPoseState = {
+  /** Per finger, how far its bones closed toward the shape before they met what the hand holds, on average (1: all the way). */
+  curl: Array<number>;
+  fist: number;
+  grip: number;
+  /** Weights now of the open, fist, point and pinch poses and of the grip shape. */
+  open: number;
+  pinch: number;
+  point: number;
+  /** The clip of the grip shape: what the held or nearby thing names, else `fist`. */
+  shape: string;
+};
+
 /** A hand's pose, motion and hold. Written by the hands module every tick. */
 type HandState = {
   /** Rotation speed over the last tick (radians per second, world axes). */
@@ -1731,6 +1958,77 @@ type LevelOfDetail = {
   medium_below: number;
 };
 
+/** A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing. */
+type Line = {
+  /** The last point joins the first. */
+  closed: boolean;
+  /** Linear RGBA color, each channel 0..1. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  end_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  points: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+  width: number;
+};
+
+/** A straight ribbon from the entity `a` to the entity `b`, drawn from where they are now (a laser between two turrets, a rope between two bodies, a tether). Nothing is drawn while either entity is missing or off. */
+type LineBetween = {
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  a: number;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  b: number;
+  /** At `a`. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** At `b`. */
+  end_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  width: number;
+};
+
+/** What a window shows while it loads the next scene (decision 0552): a background color, an optional picture over the whole screen, a progress bar and one tip. Read from the scene that asks for the change; presentation only, like [`RenderReady`]. Without it the window shows a dark screen with a white bar. */
+type LoadingCard = {
+  /** Screen color behind the picture. */
+  background: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Color of the progress bar. */
+  bar: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Picture over the whole screen, by the name a `UiImage` uses; "" for none. */
+  image: string;
+  /** One is shown under the bar per loading, in turn (the tick picks it); may be empty. */
+  tips: Array<string>;
+};
+
 /** Points the entity's -Z axis at `target` (world space), keeping `up` as close to its +Y as possible. Overrides `Transform.rotation`. Useful for cameras. */
 type LookAt = {
   target: {
@@ -1900,6 +2198,60 @@ type NavArea = {
   step_height: number;
 };
 
+/** Makes the cells inside a box dearer or cheaper to walk (decision 0487): mud, sand, a road. The box is centred on the entity's `Transform` translation and aligned with the area (on a round surface: a ball of radius `size.x / 2`). Where boxes overlap, the one with the larger entity id wins. Blocked cells stay blocked. */
+type NavCost = {
+  /** Times the normal cost of walking a metre, 0.1 to 50 (2: twice as dear; 0.5: a road). */
+  cost: number;
+  /** Metres: width (x), height (y) and depth (z) in 3D; in 2D width (x) and height (y). */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** The entity with the `NavSurface` or `NavArea`. */
+  surface: number;
+};
+
+/** Written while an agent crosses a [`NavLink`] (decision 0487), removed after: a game plays its climb or jump from it. */
+type NavCrossing = {
+  /** What a [`NavLink`] is (decision 0487). */
+  kind: "Jump" | "Drop" | "Ladder" | "Door";
+  /** The entity with the `NavLink`. */
+  link: number;
+};
+
+/** Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D. */
+type NavFloors = {
+  /** Floors per cell at most, 1 to 8. */
+  count: number;
+  /** Least free height over a floor, in metres: a floor with less room above it (under a table, in a crawl space) is not walkable. At least two steps. */
+  headroom: number;
+};
+
+/** A way between two points of one surface or area that the ground does not give (decision 0487): routes may take it, and agents cross it in a straight line at their own speed. Points are in world space on the ground; each end joins the open cell nearest to it. */
+type NavLink = {
+  /** Also from `to` to `from`. */
+  both_ways: boolean;
+  /** Metres added to the straight length when routes weigh it (a slow ladder: more). */
+  cost: number;
+  from: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** What a [`NavLink`] is (decision 0487). */
+  kind: "Jump" | "Drop" | "Ladder" | "Door";
+  /** False closes it: routes stop using it, and agents whose route took it plan again (a closed door blocks its doorway). */
+  open: boolean;
+  /** The entity with the `NavSurface` or `NavArea`. */
+  surface: number;
+  to: {
+    x: number;
+    y: number;
+    z: number;
+  };
+};
+
 /** Blocks the surface cells within `radius` (plus the surface's clearance) of this entity's `Transform` translation, while the entity exists. */
 type NavObstacle = {
   radius: number;
@@ -1921,10 +2273,15 @@ type NavSettings = {
   horizon: number;
   /** Agents closer than this (metres) are considered for avoidance. */
   neighbour_distance: number;
-  /** Cells one search may expand before it settles for the closest place. */
+  /** Cells one search may expand before it settles for the closest place (also each script query). */
   search_budget: number;
-  /** Route searches started per tick at most (agents beyond wait in order). */
+  /** Route searches started per tick at most (agents beyond wait in order). Scripts' `engine.navPath` and `engine.navReachable` calls have the same number per tick of their own (beyond: `null`). */
   searches_per_tick: number;
+};
+
+/** A size class for an agent (decision 0487), beside its [`NavAgent`]: it keeps `clearance` metres more from blocked cells than the area's clearance, so a large agent does not plan through a gap only a small one fits. Agents of one clearance share searches. */
+type NavSize = {
+  clearance: number;
 };
 
 /** A walkable round world. Put it on the world's entity; its `Transform` translation is the centre and its rotation turns the grid with the world. */
@@ -1947,6 +2304,20 @@ type NavSurface = {
 type NetPlayers = {
   /** Occupied slots, ascending. */
   slots: Array<number>;
+};
+
+/** Moves this entity along a path each tick (Logic stage, before physics): its `Transform.translation` (and `Position`, if it has one) is set to the point `distance` from the path's start, and `distance` grows by `speed` per second. A kinematic body moved this way carries what stands on it. */
+type OnPath = {
+  /** Path units from the start. */
+  distance: number;
+  /** Turn to face along the path (local -Z forward, up as the path's +Y). */
+  face: boolean;
+  /** How an [`OnPath`] entity behaves at the ends of an open path. */
+  mode: "Once" | "Loop" | "BackAndForth";
+  /** The entity with the `Path`. */
+  path: number;
+  /** Path units per second; negative runs backwards. */
+  speed: number;
 };
 
 /** Makes the entity's collider one-way (decision 0472; Unity's `PlatformEffector2D`, a jump-through platform): characters and dynamic bodies pass through it from behind and land on it from the front. `direction` points out of the front, in the entity's own space (it turns with the entity; 2D uses x and y), usually up: x 0, y 1, z 0. A character meets the platform only while all of it is in front of the platform's front face; a dynamic body only through contacts whose normal is within 60 degrees of `direction`. Read when the body is built, like `CollisionLayers`. Queries and rays still hit it. */
@@ -2103,6 +2474,44 @@ type ParticleTrail = {
   segments: number;
 };
 
+/** A curve on this entity: roads, walls, rails, rivers, patrol routes, camera paths. Points are in the entity's own space (its `Transform`, not its parents'); distances along it are in the same units, so keep its scale 1 for metres. */
+type Path = {
+  /** The end joins the start. */
+  closed: boolean;
+  /** How a [`Path`] runs between its points. */
+  kind: "Straight" | "Smooth" | "Handles";
+  points: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+};
+
+/** A recipe beside a [`Path`]: a 2D outline swept along the path into the game mesh `mesh` (draw it with `Model { asset: "mesh:<mesh>" }`, collide with a `TriMesh` collider of the same name). Built in the path's own space; rebuilt when the path or this changes. */
+type PathSweep = {
+  /** Roll in degrees at each path point (each anchor of a path with handles), positive turning the right side down; interpolated by distance. Empty: no roll. */
+  banks: Array<number>;
+  /** Close the two ends of an open path with flat caps (closed outlines only). */
+  caps: boolean;
+  /** The outline's last point joins its first (a tube, a wall with a top). */
+  closed: boolean;
+  /** Name of the game mesh made. */
+  mesh: string;
+  /** The cross-section in path units, as seen looking along the path: `x` to the right, `y` up. Each edge faces to its left walking from one point to the next: list a road left to right, and a closed outline clockwise to face out. 2 to 256 points. */
+  outline: Array<{
+    x: number;
+    y: number;
+  }>;
+  /** Shared normals across outline points (round tubes); otherwise each edge is flat. */
+  smooth: boolean;
+  /** Path units between cross-sections on curves (0: 1). */
+  step: number;
+  /** Texture u of each outline point (and of the first point again at the end of a closed outline). Empty: length along the outline over `uv_length`. */
+  u: Array<number>;
+  /** Path units per texture repeat, along the path (v) and the outline (0: 1). */
+  uv_length: number;
+};
+
 /** Turns physics on for the scene and picks 3D or 2D. */
 type PhysicsSettings = {
   /** Acceleration in m/s² (2D uses x and y). */
@@ -2235,6 +2644,9 @@ type ReflectionProbe = {
   resolution: number;
 };
 
+/** No decal lands on this entity's models (decision 0392). */
+type RefuseDecals = Record<string, never>;
+
 /** Which cameras see a model (decision 0414). On a model: the layers it is in, as bits (a model without one is in layer 0, mask 1). On a camera: the layers it sees (a camera without one sees all). A camera draws a model when the masks share a bit. Shadows, sprites, particles and UI are seen by every camera. */
 type RenderLayers = {
   mask: number;
@@ -2254,6 +2666,30 @@ type RenderScale = {
   sharpness: number;
 };
 
+/** A game asks the shipped game's host for a problem report (decision 0578): each new value of `serial` is one request. The host notices the number rise after a frame's ticks and writes a report folder (the crash folder's shape, kind `report`); it never writes this resource, so a replay of the run makes the same requests. Headless runs ignore it. */
+type ReportRequest = {
+  /** What the player or the game said about the problem (cut at 200 characters). */
+  note: string;
+  /** Raised by one for every request (`engine.reportProblem`). */
+  serial: number;
+};
+
+/** A box (centred on the entity, turned with it) where sound rings like a room. Where zones overlap or fade out, the listener hears their blend. Spatial sources (with `SoundSpatial`) started while a zone exists send to the reverb; others stay dry. */
+type ReverbZone = {
+  /** Seconds for the tail to fall by 60 dB (0.1 to 10; a bathroom about 1, a hall 2 to 3, a cathedral 6). */
+  decay: number;
+  /** Metres outside the box over which the zone fades out (0: a hard edge). */
+  fade: number;
+  /** Full size of the box in metres along the entity's own axes. */
+  size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** 0..1: how much of a source is sent to the reverb. */
+  wet: number;
+};
+
 /** A body simulated by physics. Needs a `Collider` and a `Transform`. */
 type RigidBody = {
   angular_damping: number;
@@ -2262,6 +2698,28 @@ type RigidBody = {
   linear_damping: number;
   /** Keep the body upright (no rotation from contacts). */
   lock_rotations: boolean;
+};
+
+/** The root bone's horizontal travel in this entity's clips moves the entity; the mesh stays in place over it. A model without it animates as before. */
+type RootMotion = {
+  /** The bone whose travel moves the entity (usually the hips or a root bone). */
+  bone: string;
+  /** How [`RootMotion`] moves the entity. */
+  mode: "Transform" | "MoveIntent";
+};
+
+/** A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes. */
+type RumbleRequest = {
+  /** Strength of the light, high-frequency motor, 0 to 1. */
+  high: number;
+  /** Strength of the heavy, low-frequency motor, 0 to 1. */
+  low: number;
+  /** The local player's slot; with players off, any value shakes every pad. */
+  player: number;
+  /** How long it lasts, in seconds (at most [`RumbleRequest::MAX_SECONDS`]). */
+  seconds: number;
+  /** Raised by one for every request. */
+  serial: number;
 };
 
 /** How a game's saves are named and versioned. Put it in the game's scene; a world without it saves as game `""`, version 1, with autosave off. */
@@ -2276,6 +2734,61 @@ type SaveFormat = {
   migrations: string;
   /** Save version, starting at 1. Raise it when saved data changes shape and add a migration step from the old version. */
   version: number;
+};
+
+/** Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used. */
+type Scatter = {
+  /** Side of a drawing cell in metres (rounded to whole grid steps), 1 to 256. */
+  cell_m: number;
+  /** Copies per square metre before limits (capped at `1 / spacing^2`). */
+  density: number;
+  /** Cells farther than this from the camera are not drawn; 0 draws all. */
+  far_m: number;
+  /** Up to 16 items. */
+  items: Array<{
+    /** Model asset (`primitive:...`, a glTF path relative to the scene, `mesh:<name>`), or `mesh:scatter/grass` for the built-in grass tuft (0.5 m tall). */
+    asset: string;
+    /** Above 0: each copy gets a fixed cylinder of this radius (times its scale). */
+    collider_radius: number;
+    /** Linear colour for every copy (roughness 0.85, not metallic), replacing the model's own material. White keeps the model's own look, textures included. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Height of the model at scale 1 in metres: how tall a collider is and where sway is strongest. */
+    height_m: number;
+    /** 0: still. Above 0 (up to 1): the share of its height the tip bends in a 10 m/s wind. */
+    sway: number;
+    /** Share of the copies, relative to the other items' weights (0 or more). */
+    weight: number;
+  }>;
+  /** Copies stand where the mask (-1 to 1) is above this; 0 covers about half the area. */
+  mask_cut: number;
+  /** Size of the noise mask's patches in metres; 0 is no mask. */
+  mask_m: number;
+  max_height: number;
+  /** Steepest ground a copy stands on, degrees (90: any). */
+  max_slope_degrees: number;
+  /** World heights a copy may stand at, metres. */
+  min_height: number;
+  /** For `Colliders`: how far above and below the entity the ray looks, metres. */
+  reach: number;
+  scale_max: number;
+  /** Random size, uniform between these. */
+  scale_min: number;
+  seed: number;
+  size_x: number;
+  size_z: number;
+  /** Least distance between two copies in metres. */
+  spacing: number;
+  /** What the copies stand on. */
+  surface: "Ground" | "Colliders";
+  /** From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. */
+  thin_m: number;
+  /** Random turn about +Y, 0 to 360 degrees. */
+  turn_degrees: number;
 };
 
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
@@ -2523,6 +3036,22 @@ type SoundField = {
   volume: number;
 };
 
+/** On the `AudioListener`'s entity: the scene wants sound placed round a head of this size when the player's settings allow it (decision 0508). Without it, sound is panned. */
+type SoundHead = {
+  /** 0..1: how much louder a source inside 1 m is at the near ear (1 = up to twice, at the side of the head). */
+  near_field: number;
+  /** Head radius in metres (0.0875 is an adult's average; 0.05 to 0.15 are used). A larger head hears a longer delay between the ears and its shadow starts at lower pitches. */
+  radius: number;
+};
+
+/** On a spatial source: a wall between it and the listener lowers it by `db` and closes a low-pass to `lowpass_hz`. Every collider blocks except sensors, the listener's own body (its entity and those it is a child of) and what a module calls a moving agent or body (`HitKinds`). Needs `SoundSpatial` for the low-pass (without it only the level drops). */
+type SoundOcclusion = {
+  /** Decibels lower when blocked (positive; 12 is a thin wall, 24 a thick one). */
+  db: number;
+  /** Low-pass cutoff when blocked, in hertz. */
+  lowpass_hz: number;
+};
+
 /** Playback rate of the `AudioSource` on the same entity (1 = as recorded, 2 = an octave up), multiplied with any Doppler shift. Changed every tick, a looping sound follows it. */
 type SoundPitch = {
   rate: number;
@@ -2728,6 +3257,63 @@ type Terrain = {
   step_mm: number;
 };
 
+/** Ground in tiles on one entity. Tile (0, 0) has its corner at the entity's position; tile columns run along +X and rows along +Z. Only the position of the `Transform` is used, as for [`crate::Terrain`]. */
+type TerrainTiles = {
+  /** Cell side in millimetres (10 to 100000). `tile_cells * cell_mm` is a multiple of 8000 (8 m). */
+  cell_mm: number;
+  /** Edits of every edited tile, in (x, z) order. Written by the module; leave it empty and edit with `terrain_edit`. */
+  edited: Array<{
+    blocks: Array<string>;
+    x: number;
+    z: number;
+  }>;
+  /** Folder of tile files `<x>_<z>.tile`, relative to the scene (or absolute). A tile without a file is made from `noise` (flat at 0 with no noise). Empty: no files. */
+  folder: string;
+  /** True: tiles load with the world cells of WLD-11 (needs the `WorldCells` resource). False: every tile is loaded (at most 64). */
+  follow_cells: boolean;
+  /** Up to four layers, as for [`crate::Terrain`]. */
+  layers: Array<{
+    /** Linear colour the texture is multiplied by. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** Numbers the game gives this layer (soaking, friction, worth): stored and handed back through the ground seam, never read by the engine. */
+    numbers: Array<number>;
+    roughness: number;
+    /** PNG relative to the scene, or a `builtin:` image; empty is white. */
+    texture: string;
+    /** Metres one repeat of the texture covers. */
+    tiling_m: number;
+  }>;
+  /** The tiles loaded now, in (x, z) order. Written by the module. */
+  loaded: Array<{
+    x: number;
+    z: number;
+  }>;
+  /** Noise for tiles without a file, at world positions, so tiles meet. */
+  noise: {
+    /** Height from the lowest to the highest point the noise adds, in metres. */
+    amplitude_m: number;
+    /** 0 value, 1 gradient, 2 simplex. */
+    kind: number;
+    /** Octaves, 1 to 16 (0 counts as 1). */
+    octaves: number;
+    seed: number;
+    /** Size of the largest hills in metres. */
+    wavelength_m: number;
+  };
+  /** One height step in millimetres (1 to 1000). */
+  step_mm: number;
+  /** Cells along one tile side: a multiple of 64 (one chunk), at most 1024. */
+  tile_cells: number;
+  /** Tiles along X and Z: the size of the world. */
+  tiles_x: number;
+  tiles_z: number;
+};
+
 /** Stores model textures block-compressed on the GPU (BC7, decision 0283): a quarter of the memory and bandwidth of plain RGBA8, at a small loss of detail (mean error about one level in 255 on photos and normal maps). Each texture is encoded once on first load and kept in a bounded per-user disk cache. GPUs without BC formats, and textures whose size is not a multiple of 4, stay uncompressed. Sprites, UI and fonts are never compressed. */
 type TextureCompression = {
   /** Also compress normal maps (false keeps them exact, for smooth mirror-like surfaces). */
@@ -2813,6 +3399,33 @@ type Tint = {
 /** Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0. */
 type ToneMapping = {
   exposure: number;
+};
+
+/** The recent path of this entity, drawn as a ribbon that fades from `color` at the entity to `end_color` at its oldest point. Each tick the entity's place is appended to `points` (world space, oldest first) and points older than `seconds` are dropped, so the list holds at most `seconds` times the tick rate plus one points (and never more than [`MAX_TRAIL_POINTS`]). Write `points` as `[]` in a scene; clearing it restarts the trail. */
+type Trail = {
+  /** Linear RGBA color, each channel 0..1. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  end_color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Written by the module. */
+  points: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+  /** How long a point stays, 0 to [`MAX_TRAIL_SECONDS`]. */
+  seconds: number;
+  width: number;
 };
 
 /** Placement of an entity: translation, rotation, scale. If the entity also has a `Position` (moved by the simulation), `Position` is used as the translation. */
@@ -2912,7 +3525,7 @@ type UiClip = {
 
 /** The items of a panel, in flow order. */
 type UiContent = {
-  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Spacer`. */
+  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. */
   items: Array<{
     /** Height in meters; 0 picks one from the content. */
     height: number;
@@ -2956,8 +3569,25 @@ type UiContent = {
         selected: number;
         visible: number;
       };
+    } | {
+      Slots: {
+        columns: number;
+        selected: number;
+        slots: Array<string>;
+      };
     } | "Spacer";
   }>;
+};
+
+/** Turns a `Yaw` or `Camera` panel about another up axis than the world's (decision 0538): a panel on a round world faces the viewer upright by its local up. `axis` is the up direction in world axes, or, when `from` names an entity, in that entity's own axes (a character whose up follows its place on the planet). Without it the world's +Y is up. */
+type UiFaceAxis = {
+  axis: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Scene id of the entity `axis` is relative to; 0 for the world. */
+  from: number;
 };
 
 /** Focus of every player slot of `UiNavigation`, filled by the widget module. A scene may set it to start focus on a given item. */
@@ -3001,6 +3631,23 @@ type UiFocusLinks = {
 type UiFocusTrap = {
   /** Action pressed for one tick when a player presses cancel inside the dialog (a script closes it); empty for none. */
   cancel_action: string;
+};
+
+/** Keeps a screen node (or widget panel) over a world entity (decision 0531): its centre is the target's point on the screen, then moved by `offset` layout pixels. Worked out when the frame is drawn, from the interpolated place of the target and the view's camera. Not drawn while the target is behind the camera, missing or off. Clicks use the node's own anchor and offset, so put it on a mark, not a button. */
+type UiFollow = {
+  /** Layout pixels from the projected point (+x right, +y down): a health bar sits above a head with a negative y. */
+  offset: {
+    x: number;
+    y: number;
+  };
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  target: number;
+  /** Metres from the target's origin, in world axes, before projecting (a point above the head). */
+  world_offset: {
+    x: number;
+    y: number;
+    z: number;
+  };
 };
 
 /** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene. */
@@ -3131,6 +3778,13 @@ type UiPanel = {
   };
 };
 
+/** Makes this entity a pointing ray for panels and canvases (decision 0729): from its place along its local -Z axis (the way an OpenXR aim pose and a camera look), pressed while the input action `press` is held, scrolled by the action `scroll` (rows per tick; empty: none). Put it on a tracked aim entity (`XrTracked` with `LeftAim` or `RightAim`) for controller lasers. The module writes it into `UiPointers` under id `pointer` each tick, before the panels read them; other pointer ids there (a test, an operation) are left alone. */
+type UiRay = {
+  pointer: number;
+  press: string;
+  scroll: string;
+};
+
 /** A filled rectangle. */
 type UiRect = {
   /** Linear RGBA color, each channel 0..1. */
@@ -3149,6 +3803,15 @@ type UiRotate = {
     x: number;
     y: number;
   };
+};
+
+/** Scrolling a list with a stick or any axis action (decision 0537), beside the pointer's wheel: the list player 0's focus is on, else the list a pointer is over, moves `rows_per_second` rows a second at full deflection. The action is recorded input like every action. */
+type UiScrollStick = {
+  /** The axis action, -1 to 1 (positive scrolls down). */
+  action: string;
+  /** Deflection below this does nothing; above it the rate grows from zero. */
+  deadzone: number;
+  rows_per_second: number;
 };
 
 /** Text in the built-in bitmap font, `size` pixels per character row (multiples of 8 are crisp), starting at the node's top-left corner. Letters are shown in upper case. */
@@ -3198,9 +3861,119 @@ type UiTextStyle = {
   wrap: boolean;
 };
 
+/** Tooltips of a panel's items and slots (decision 0537): the text shows next to an item once a pointer has rested on it for `delay` ticks, and goes when the pointer moves to another item or presses. Drawn by the panel, over everything of it. */
+type UiTooltips = {
+  /** Ticks the pointer rests on an item before its tip shows. */
+  delay: number;
+  tips: Array<{
+    /** The item's `id`. */
+    item: string;
+    /** For a `Slots` item, the slot the tip belongs to; -1 for the whole item (a slot with no tip of its own shows the item's). */
+    slot: number;
+    text: string;
+  }>;
+};
+
+/** A show and hide transition for a screen node or widget panel (decision 0531). Set `shown` (a script, an operation, a button's handler); the system notices the change within the tick, remembers where the animation was and turns round from there, so a transition cut short does not jump. While fully hidden and `inactive_when_hidden` is set, the entity carries `Inactive`, so nothing draws it, clicks it or focuses it; it is taken off again the tick `shown` goes true. Per progress `p` (0 hidden, 1 shown): `fade` multiplies the alpha by `p`; the node is moved by `slide * (1 - p)` screen pixels; its size is `lerp(scale, 1, p)` times larger, around its centre (`scale` 1 does nothing). */
+type UiTransition = {
+  /** The named easing functions (easings.net). `In` starts slow, `Out` ends slow, `InOut` does both. Written in scenes and scripts by variant name, e.g. `"QuadInOut"`. */
+  easing: "Linear" | "QuadIn" | "QuadOut" | "QuadInOut" | "CubicIn" | "CubicOut" | "CubicInOut" | "BackIn" | "BackOut" | "BackInOut" | "BounceIn" | "BounceOut" | "BounceInOut" | "ElasticIn" | "ElasticOut" | "ElasticInOut";
+  /** Fade alpha with the progress. */
+  fade: boolean;
+  from: number;
+  /** State, written by the system: the direction the animation runs in now. Author it equal to `shown` to start there; differing starts the animation at tick 0. */
+  heading: boolean;
+  /** Put `Inactive` on the entity while it is fully hidden. */
+  inactive_when_hidden: boolean;
+  /** Size factor while hidden; 1 for none. */
+  scale: number;
+  /** Where it is going. */
+  shown: boolean;
+  /** State: the tick of the last turn, and the progress it turned from. */
+  since: number;
+  /** Offset in layout pixels while hidden (+x right, +y down); 0, 0 for none. */
+  slide: {
+    x: number;
+    y: number;
+  };
+  /** Length of a full show or hide in ticks; 0 switches at once. */
+  ticks: number;
+};
+
 /** Draws the node only in the window view of the camera with scene id `camera` (decision 0413), laid out in that view's rectangle: one HUD per player in split screen. Without it a node is drawn over the whole window. While the window shows one camera (no `CameraView`), it is drawn as if it had none. */
 type UiView = {
   camera: number;
+};
+
+/** A wheeled vehicle (decision 0473; Unity's `WheelCollider`s on a `Rigidbody`). On an entity with a dynamic `RigidBody` and a `Collider` (the body; keep it clear of the ground, the wheels hold it up). The body's forward is -Z and up is +Y, as a character's. Wheels are rays: they meet what the body's `CollisionLayers` touch, but no sensor and no part of the body itself. Driven by the actions `throttle` (-1 to 1; below 0.5 m/s forward a negative throttle reverses, above it brakes), `brake` (0 to 1) and `steer` (-1 left to 1 right), or by a [`VehicleInput`] when the entity has one. Air drag and rolling resistance are the body's `linear_damping`. 3D only: a 2D scene ignores it. */
+type Vehicle = {
+  brake: string;
+  /** Braking force of each wheel at full brake, in newtons. */
+  brake_force: number;
+  /** Push of each driven wheel at full throttle, in newtons. */
+  engine_force: number;
+  /** Grip along and across the ground: how hard a wheel can push before it slips, as a multiple of the load on it (about 1 for a road car; 10 grips like glue). */
+  grip: number;
+  /** Steering angle of steered wheels at full lock, in degrees. */
+  max_steer: number;
+  /** Share of the sideways slide each wheel stops per tick (0 to 1; 1 does not slide). */
+  side_grip: number;
+  steer: string;
+  /** Damper of each wheel per kilogram of the body (newton-seconds per metre per kg). About a tenth of the stiffness settles a car without bouncing. */
+  suspension_damping: number;
+  /** Spring of each wheel per kilogram of the body (newtons per metre per kg). With four wheels a body sinks `9.81 / (4 * stiffness)` metres at rest: 30 sinks 8 cm. */
+  suspension_stiffness: number;
+  /** How far each suspension moves above and below `rest_length`, in metres. */
+  suspension_travel: number;
+  throttle: string;
+  /** 1 to 16 wheels. */
+  wheels: Array<{
+    /** Pushed by the engine. */
+    driven: boolean;
+    /** Where the suspension is fixed on the body, in the body's own space (metres, not scaled). The wheel hangs below it: its centre is `rest_length` lower at rest. */
+    position: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Wheel radius in metres. */
+    radius: number;
+    /** Suspension length at rest, in metres. */
+    rest_length: number;
+    /** Turned by the steering. */
+    steered: boolean;
+  }>;
+};
+
+/** Drives a [`Vehicle`] from a script instead of its actions (AI drivers, a countdown that holds the brakes): while present its values replace the actions'. Values are like action values: `throttle` -1 to 1, `brake` 0 to 1, `steer` -1 (left) to 1 (right). */
+type VehicleInput = {
+  brake: number;
+  steer: number;
+  throttle: number;
+};
+
+/** What a [`Vehicle`] did in the last step (decision 0473). Written by physics. */
+type VehicleState = {
+  /** Wheels touching the ground. */
+  on_ground: number;
+  /** Speed along the body's forward (-Z) in m/s; negative when reversing. */
+  speed: number;
+  /** Steering angle of the steered wheels in radians, positive to the left. */
+  steer: number;
+  /** One per wheel, in the order of `Vehicle.wheels`. */
+  wheels: Array<{
+    /** The wheel touches the ground. */
+    contact: boolean;
+    /** How far the wheel has turned about its axle, in radians (0 to 2π), for drawing. */
+    spin: number;
+    /** Suspension length in metres (the wheel's centre is this far below its `position`). */
+    suspension: number;
+  }>;
+};
+
+/** Places a drawn wheel (decision 0474): on a child entity whose `ChildOf.parent` is a [`Vehicle`], physics sets `ChildOf.translation` and `ChildOf.rotation` every tick to where wheel number `wheel` (from 0) is, steered and spun. The model's axle is its X axis. */
+type VehicleWheelPose = {
+  wheel: number;
 };
 
 /** Linear velocity in meters per second. */
@@ -3208,6 +3981,11 @@ type Velocity = {
   x: number;
   y: number;
   z: number;
+};
+
+/** The viewer's size against the world (decision 0447), on a camera, a headset rig or an entity under one: at `scale` 10 a hand spans ten times as much of the world. Pointer rays, grab reach, sound distances, eye distance and the camera's near and far planes are multiplied by it. A missing component, or a value that is not above 0, is 1. */
+type ViewScale = {
+  scale: number;
 };
 
 /** Darkens the picture toward its corners. Neutral: `intensity` 0. */
@@ -3508,11 +4286,14 @@ type XrTracked = {
 /** Every component, by the name used in scene files. */
 interface Components {
   AngularVelocity: AngularVelocity;
+  AnimEvents: AnimEvents;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
   AnimOverlays: AnimOverlays;
   AnimParams: AnimParams;
+  AnimReact: AnimReact;
+  AnimReactState: AnimReactState;
   Animator: Animator;
   AudioListener: AudioListener;
   AudioSource: AudioSource;
@@ -3522,6 +4303,7 @@ interface Components {
   CameraView: CameraView;
   CastShadows: CastShadows;
   CellArriving: CellArriving;
+  CellPosition: CellPosition;
   CharacterController: CharacterController;
   CharacterGround: CharacterGround;
   CharacterInput: CharacterInput;
@@ -3537,11 +4319,15 @@ interface Components {
   CrowdDraw: CrowdDraw;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
+  Decal: Decal;
+  DecalSurface: DecalSurface;
   DestroyAt: DestroyAt;
   DirectionalLight: DirectionalLight;
   Emissive: Emissive;
+  EventListen: EventListen;
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
+  FluidAir: FluidAir;
   FluidBlock: FluidBlock;
   FluidField: FluidField;
   FluidFine: FluidFine;
@@ -3560,6 +4346,9 @@ interface Components {
   GravityZone: GravityZone;
   Hand: Hand;
   HandCommand: HandCommand;
+  HandGrip: HandGrip;
+  HandPose: HandPose;
+  HandPoseState: HandPoseState;
   HandState: HandState;
   HandTarget: HandTarget;
   Held: Held;
@@ -3571,6 +4360,8 @@ interface Components {
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;
   Joint: Joint;
+  Line: Line;
+  LineBetween: LineBetween;
   LookAt: LookAt;
   Material: Material;
   MaterialTextures: MaterialTextures;
@@ -3582,9 +4373,15 @@ interface Components {
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
   NavArea: NavArea;
+  NavCost: NavCost;
+  NavCrossing: NavCrossing;
+  NavFloors: NavFloors;
+  NavLink: NavLink;
   NavObstacle: NavObstacle;
   NavPassing: NavPassing;
+  NavSize: NavSize;
   NavSurface: NavSurface;
+  OnPath: OnPath;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
   ParticleBursts: ParticleBursts;
@@ -3598,6 +4395,8 @@ interface Components {
   ParticleSizeRange: ParticleSizeRange;
   ParticleStretch: ParticleStretch;
   ParticleTrail: ParticleTrail;
+  Path: Path;
+  PathSweep: PathSweep;
   PlanetCharacter: PlanetCharacter;
   PlanetState: PlanetState;
   PointLight: PointLight;
@@ -3605,8 +4404,12 @@ interface Components {
   PrefabLink: PrefabLink;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
+  RefuseDecals: RefuseDecals;
   RenderLayers: RenderLayers;
+  ReverbZone: ReverbZone;
   RigidBody: RigidBody;
+  RootMotion: RootMotion;
+  Scatter: Scatter;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;
@@ -3617,6 +4420,8 @@ interface Components {
   SoundBus: SoundBus;
   SoundCues: SoundCues;
   SoundField: SoundField;
+  SoundHead: SoundHead;
+  SoundOcclusion: SoundOcclusion;
   SoundPitch: SoundPitch;
   SoundSpatial: SoundSpatial;
   SoundVariants: SoundVariants;
@@ -3633,8 +4438,10 @@ interface Components {
   StreamAnchor: StreamAnchor;
   Tags: Tags;
   Terrain: Terrain;
+  TerrainTiles: TerrainTiles;
   TileMap: TileMap;
   Tint: Tint;
+  Trail: Trail;
   Transform: Transform;
   Tweens: Tweens;
   UiAnchor: UiAnchor;
@@ -3642,18 +4449,28 @@ interface Components {
   UiCanvas: UiCanvas;
   UiClip: UiClip;
   UiContent: UiContent;
+  UiFaceAxis: UiFaceAxis;
   UiFocusLinks: UiFocusLinks;
   UiFocusTrap: UiFocusTrap;
+  UiFollow: UiFollow;
   UiImage: UiImage;
   UiNode: UiNode;
   UiOnCanvas: UiOnCanvas;
   UiPanel: UiPanel;
+  UiRay: UiRay;
   UiRect: UiRect;
   UiRotate: UiRotate;
   UiText: UiText;
   UiTextStyle: UiTextStyle;
+  UiTooltips: UiTooltips;
+  UiTransition: UiTransition;
   UiView: UiView;
+  Vehicle: Vehicle;
+  VehicleInput: VehicleInput;
+  VehicleState: VehicleState;
+  VehicleWheelPose: VehicleWheelPose;
   Velocity: Velocity;
+  ViewScale: ViewScale;
   WeatherWatch: WeatherWatch;
   WhilePaused: WhilePaused;
   WindZone: WindZone;
@@ -3672,6 +4489,7 @@ interface Components {
 interface Resources {
   ActionState: ActionState;
   AmbientLight: AmbientLight;
+  AmbientOcclusion: AmbientOcclusion;
   AntiAliasing: AntiAliasing;
   AudioMix: AudioMix;
   AutoExposure: AutoExposure;
@@ -3680,6 +4498,7 @@ interface Resources {
   ChromaticAberration: ChromaticAberration;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
+  DepthOfField: DepthOfField;
   Environment: Environment;
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;
@@ -3691,6 +4510,7 @@ interface Resources {
   GameState: GameState;
   InputConfig: InputConfig;
   LevelOfDetail: LevelOfDetail;
+  LoadingCard: LoadingCard;
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
   PhysicsSettings: PhysicsSettings;
@@ -3701,6 +4521,8 @@ interface Resources {
   RebindRequest: RebindRequest;
   RenderReady: RenderReady;
   RenderScale: RenderScale;
+  ReportRequest: ReportRequest;
+  RumbleRequest: RumbleRequest;
   SaveFormat: SaveFormat;
   SceneAdd: SceneAdd;
   SceneChange: SceneChange;
@@ -3727,6 +4549,7 @@ interface Resources {
   UiFontDefault: UiFontDefault;
   UiFontsReady: UiFontsReady;
   UiNavigation: UiNavigation;
+  UiScrollStick: UiScrollStick;
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;

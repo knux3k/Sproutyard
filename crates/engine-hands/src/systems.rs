@@ -74,6 +74,21 @@ fn read_input(a: Option<&ActionState>, source: &HandSource) -> Input {
     }
 }
 
+/// The entity a hand points from: its camera (the lowest-id camera for 0) or the tracked
+/// entity it follows.
+fn source_entity(world: &mut World, source: &HandSource) -> Option<Entity> {
+    match source {
+        HandSource::Tracked { follow, .. } => entity_of(world, follow.0),
+        HandSource::Pointer { camera, .. } | HandSource::Pad { camera, .. } => {
+            if *camera != 0 {
+                return entity_of(world, *camera);
+            }
+            let mut q = world.query::<(Entity, &SceneId, &engine_core::spatial::Camera)>();
+            q.iter(world).min_by_key(|(_, s, _)| s.0).map(|(e, ..)| e)
+        }
+    }
+}
+
 fn entity_of(world: &mut World, id: u64) -> Option<Entity> {
     if id == 0 {
         return None;
@@ -180,7 +195,17 @@ fn step_hand(
     let Some(hand) = world.get::<Hand>(he).cloned() else {
         return;
     };
-    let reach = hand.reach();
+    // The viewer's size and cell (decisions 0447 and 0379): reach and the pointing ray grow
+    // with the `ViewScale` of the camera or tracked entity the hand follows, and rays start in
+    // its cell.
+    let source = source_entity(world, &hand.source);
+    let (cell, view) = source.map_or(([0; 3], 1.0), |e| {
+        (
+            engine_core::frame::cell_of(world, e),
+            engine_core::frame::view_scale(world, e),
+        )
+    });
+    let reach = hand.reach() * view;
     let input = read_input(world.get_resource::<ActionState>(), &hand.source);
     let first = world.get::<HandState>(he).is_none();
     let mut st = world.get::<HandState>(he).cloned().unwrap_or(HandState {
@@ -236,11 +261,11 @@ fn step_hand(
     st.ray_direction = dir;
     let held_id = holding.and_then(|e| world.get::<SceneId>(e)).map(|s| s.0);
     let hit = match caster {
-        Some(c) if length(dir) > 0.5 => (c.0)(
+        Some(_) if length(dir) > 0.5 => engine_core::frame::raycast(
             world,
-            arr(origin),
+            engine_core::frame::CellPoint::new(cell, arr(origin)),
             arr(dir),
-            RAY_RANGE,
+            RAY_RANGE * view,
             RayFilter {
                 exclude: held_id,
                 skip_sensors: true,
@@ -430,13 +455,13 @@ fn step_hand(
 /// How high `obj` stands over what is under it (straight down), plus [`LIFT_MARGIN`]: a
 /// pointer or pad hand carries it that high over the surface under the cursor.
 fn lift_of(world: &World, obj: Entity, caster: Option<RayCaster>, reach: f32) -> f32 {
-    let (Some(c), Some(t)) = (caster, world.get::<Transform>(obj)) else {
+    let (Some(_), Some(t)) = (caster, world.get::<Transform>(obj)) else {
         return LIFT_MARGIN;
     };
     let exclude = world.get::<SceneId>(obj).map(|s| s.0);
-    let down = (c.0)(
+    let down = engine_core::frame::raycast(
         world,
-        arr(t.translation),
+        engine_core::frame::CellPoint::new(engine_core::frame::cell_of(world, obj), arr(t.translation)),
         [0.0, -1.0, 0.0],
         reach,
         RayFilter {

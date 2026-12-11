@@ -48,10 +48,11 @@ pub(crate) struct GpuLight {
     pub extra: [f32; 4],
 }
 
-/// Which grid cells a light covers, as inclusive ranges.
+/// Which grid cells a light (or a decal, REN-7) covers, as inclusive ranges.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct CellBox {
-    light: u32,
+pub(crate) struct CellBox {
+    /// Its slot in the frame's list.
+    pub light: u32,
     x: (usize, usize),
     y: (usize, usize),
     z: (usize, usize),
@@ -59,7 +60,7 @@ struct CellBox {
 
 /// How a view's depth maps to slices: `slice = floor(log2(depth) * scale + bias)`.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Slicing {
+pub(crate) struct Slicing {
     scale: f32,
     bias: f32,
     /// 1 for an orthographic view (no depth slices).
@@ -77,6 +78,8 @@ pub(crate) struct LightLists {
     pub words: Vec<u32>,
     /// Per view: first cell, slice scale, slice bias, slices (all zero: no grid).
     pub grids: Vec<[f32; 4]>,
+    /// Per view: the slicing `grids` holds, for the decal lists (REN-7).
+    pub slicings: Vec<Slicing>,
     /// Lights in at least one cell of any view.
     pub drawn: u32,
     /// Lights or list entries dropped by a cap.
@@ -123,11 +126,20 @@ pub(crate) fn bounding_sphere(l: &LocalLightData) -> (Vec3, f32) {
 
 impl LightLists {
     /// Fills the lists for `views` from the frame's lights and their shadow slots
-    /// (`shadow[i]`, `fade[i]` per frame light, from `shadows::prepare`).
-    pub fn build(&mut self, lights: &[LocalLightData], shadow: &[[f32; 4]], fade: &[f32], views: &[View]) {
+    /// (`shadow[i]`, `fade[i]` per frame light, from `shadows::prepare`). `extra` are the
+    /// bounding spheres of the frame's decals (REN-7): the slices reach them too.
+    pub fn build(
+        &mut self,
+        lights: &[LocalLightData],
+        shadow: &[[f32; 4]],
+        fade: &[f32],
+        views: &[View],
+        extra: &[(Vec3, f32)],
+    ) {
         self.lights.clear();
         self.words.clear();
         self.grids.clear();
+        self.slicings.clear();
         self.drawn = 0;
         self.overflow = 0;
         let eye = views.first().map_or(Vec3::ZERO, |v| v.eye);
@@ -151,7 +163,8 @@ impl LightLists {
         // Cells of every view first; the lists follow.
         self.words.resize(views.len() * CELLS, 0);
         for (v, view) in views.iter().enumerate() {
-            let slicing = slicing(view, &self.lights);
+            let slicing = slicing(view, &self.lights, extra);
+            self.slicings.push(slicing);
             self.grids.push([
                 (v * CELLS) as f32,
                 slicing.scale,
@@ -165,47 +178,63 @@ impl LightLists {
                     self.boxes.push(b);
                 }
             }
-            self.bin(v * CELLS, views.len() * CELLS);
+            self.overflow += bin_boxes(
+                &self.boxes,
+                (v * CELLS, views.len() * CELLS),
+                (MAX_PER_CELL, MAX_ENTRIES),
+                (&mut self.words, &mut self.caps, &mut self.fill),
+                &mut self.seen,
+            );
         }
         self.drawn = self.seen.iter().filter(|s| **s).count() as u32;
     }
+}
 
-    /// Counts, caps and fills one view's cells (`base`: its first cell) from `boxes`, which
-    /// are in priority order, so the first lights to reach a full cell are the ones it keeps.
-    /// `lists` is where the lists start (after every view's cells).
-    fn bin(&mut self, base: usize, lists: usize) {
-        self.caps.clear();
-        self.caps.resize(CELLS, 0);
-        for b in &self.boxes {
-            for_cells(b, |c| self.caps[c] += 1);
-        }
-        let mut next = self.words.len();
-        for (c, cap) in self.caps.iter_mut().enumerate() {
-            let room = MAX_ENTRIES.saturating_sub(next - lists) as u32;
-            let keep = (*cap).min(MAX_PER_CELL).min(room);
-            self.overflow += *cap - keep;
-            *cap = keep;
-            self.words[base + c] = ((next as u32) << 8) | keep;
-            next += keep as usize;
-        }
-        self.words.resize(next, 0);
-        self.fill.clear();
-        self.fill.resize(CELLS, 0);
-        for b in &self.boxes {
-            for_cells(b, |c| {
-                if self.fill[c] < self.caps[c] {
-                    let at = (self.words[base + c] >> 8) as usize + self.fill[c] as usize;
-                    self.words[at] = b.light;
-                    self.fill[c] += 1;
-                    self.seen[b.light as usize] = true;
-                }
-            });
-        }
+/// Counts, caps and fills one view's cells from `boxes`, which are in priority order, so the
+/// first to reach a full cell are the ones it keeps. `base` is the view's first cell in
+/// `words`, `lists` where the lists start (after every view's cells). `caps` and `fill` are
+/// scratch arrays kept by the caller. Marks each kept slot in `seen`; returns the entries
+/// left out.
+pub(crate) fn bin_boxes(
+    boxes: &[CellBox],
+    (base, lists): (usize, usize),
+    (per_cell, entries): (u32, usize),
+    (words, caps, fill): (&mut Vec<u32>, &mut Vec<u32>, &mut Vec<u32>),
+    seen: &mut [bool],
+) -> u32 {
+    let mut overflow = 0;
+    caps.clear();
+    caps.resize(CELLS, 0);
+    for b in boxes {
+        for_cells(b, |c| caps[c] += 1);
     }
+    let mut next = words.len();
+    for (c, cap) in caps.iter_mut().enumerate() {
+        let room = entries.saturating_sub(next - lists) as u32;
+        let keep = (*cap).min(per_cell).min(room);
+        overflow += *cap - keep;
+        *cap = keep;
+        words[base + c] = ((next as u32) << 8) | keep;
+        next += keep as usize;
+    }
+    words.resize(next, 0);
+    fill.clear();
+    fill.resize(CELLS, 0);
+    for b in boxes {
+        for_cells(b, |c| {
+            if fill[c] < caps[c] {
+                let at = (words[base + c] >> 8) as usize + fill[c] as usize;
+                words[at] = b.light;
+                fill[c] += 1;
+                seen[b.light as usize] = true;
+            }
+        });
+    }
+    overflow
 }
 
 /// Calls `f` with the index (within one view's grid) of every cell in `b`.
-fn for_cells(b: &CellBox, mut f: impl FnMut(usize)) {
+pub(crate) fn for_cells(b: &CellBox, mut f: impl FnMut(usize)) {
     for z in b.z.0..=b.z.1 {
         for y in b.y.0..=b.y.1 {
             for x in b.x.0..=b.x.1 {
@@ -220,8 +249,9 @@ fn view_depth(view: &View, p: Vec3) -> f32 {
     -view.view.transform_point3(p).z
 }
 
-/// The view's slicing: logarithmic between the near plane and the farthest light.
-fn slicing(view: &View, lights: &[GpuLight]) -> Slicing {
+/// The view's slicing: logarithmic between the near plane and the farthest light or `extra`
+/// sphere (decals).
+fn slicing(view: &View, lights: &[GpuLight], extra: &[(Vec3, f32)]) -> Slicing {
     let p = view.proj;
     // A perspective projection puts view depth into w; an orthographic one leaves w at 1.
     let perspective = p.z_axis.w != 0.0;
@@ -248,6 +278,7 @@ fn slicing(view: &View, lights: &[GpuLight]) -> Slicing {
             let (c, r) = bounding_sphere(&local(l));
             view_depth(view, c) + r
         })
+        .chain(extra.iter().map(|&(c, r)| view_depth(view, c) + r))
         .fold(0.0f32, f32::max);
     let last = reach.min(far).max(near * 2.0);
     let scale = SLICES as f32 / (last / near).log2();
@@ -274,7 +305,7 @@ fn local(l: &GpuLight) -> LocalLightData {
 
 /// The cell a fragment at view depth `depth` and normalized device position `ndc` reads, as
 /// the shader computes it: (tile x, tile y, slice).
-fn cell_of(slicing: &Slicing, ndc: Vec2, depth: f32) -> (usize, usize, usize) {
+pub(crate) fn cell_of(slicing: &Slicing, ndc: Vec2, depth: f32) -> (usize, usize, usize) {
     let tile = |v: f32, n: usize| (((v * 0.5 + 0.5) * n as f32).floor().max(0.0) as usize).min(n - 1);
     let slice = if slicing.slices > 1 {
         let s = (depth.max(MIN_DEPTH).log2() * slicing.scale + slicing.bias).floor();
@@ -290,6 +321,12 @@ fn cell_of(slicing: &Slicing, ndc: Vec2, depth: f32) -> (usize, usize, usize) {
 /// in front of the eye lies inside its corners' hull), and its depth range.
 fn cell_box(view: &View, slicing: &Slicing, light: &GpuLight) -> Option<CellBox> {
     let (center, r) = bounding_sphere(&local(light));
+    sphere_cells(view, slicing, center, r)
+}
+
+/// The cells the sphere at `center` with radius `r` reaches in `view`, or `None` when it is
+/// outside the view (`light` of the result is 0).
+pub(crate) fn sphere_cells(view: &View, slicing: &Slicing, center: Vec3, r: f32) -> Option<CellBox> {
     let c = view.view.transform_point3(center);
     let depth = -c.z;
     if depth + r <= MIN_DEPTH || depth - r > slicing.far {
@@ -320,27 +357,36 @@ fn cell_box(view: &View, slicing: &Slicing, light: &GpuLight) -> Option<CellBox>
 
 /// The clustered path's frame step (decision 0380), after shadows chose their casters: with
 /// more than [`MAX_LOCAL_LIGHTS`] lights, builds the lists, switches the shader to them and
-/// uploads them. Returns whether a buffer was replaced (group 1 must then be rebuilt).
+/// uploads them. With decals (`decals`: their bounding spheres, REN-7) the grid is built
+/// too, while the lights keep the uniform path when they fit. Returns whether a buffer was
+/// replaced (group 1 must then be rebuilt).
 pub(super) fn prepare(
     (lists, buffers): (&mut LightLists, &mut LightBuffers),
     shared: &Shared,
-    frame: &FrameData,
+    (frame, decals): (&FrameData, &[(Vec3, f32)]),
     views: &[(View, &Target)],
     (shadow, fade): (&[[f32; 4]], &[f32]),
     lu: &mut LightsUniform,
     stats: &mut RenderStats,
 ) -> bool {
-    if frame.local_lights.len() <= MAX_LOCAL_LIGHTS {
+    let clustered = frame.local_lights.len() > MAX_LOCAL_LIGHTS;
+    if !clustered && decals.is_empty() {
         lists.grids.clear();
+        lists.slicings.clear();
         stats.local_lights = frame.local_lights.len() as u32;
         return false;
     }
+    let lights: &[LocalLightData] = if clustered { &frame.local_lights } else { &[] };
     // The views without their targets, in an array kept across frames.
     let mut plain = std::mem::take(&mut lists.views);
     plain.clear();
     plain.extend(views.iter().map(|(v, _)| *v));
-    lists.build(&frame.local_lights, shadow, fade, &plain);
+    lists.build(lights, shadow, fade, &plain, decals);
     lists.views = plain;
+    if !clustered {
+        stats.local_lights = frame.local_lights.len() as u32;
+        return buffers.write(shared, lists);
+    }
     lu.count[1] = 0;
     lu.count[2] |= FLAG_CLUSTERS;
     lu.clusters = [lists.lights.len() as u32, 0, 0, 0];
@@ -457,7 +503,7 @@ mod tests {
             .map(|i| point((i % 8) as f32 * 2.0 - 7.0, (i / 8) as f32 * -2.0 + 4.0, 1.5))
             .collect();
         let mut lists = LightLists::default();
-        lists.build(&lights, &[], &[], &[view]);
+        lists.build(&lights, &[], &[], &[view], &[]);
         assert_eq!(lists.drawn, 64);
         assert_eq!(lists.overflow, 0);
         // Points inside each light's range, on a ring around it.
@@ -484,7 +530,7 @@ mod tests {
         let view = camera();
         let lights = [point(0.0, 0.0, 1.0), point(0.0, 30.0, 1.0), point(80.0, 0.0, 1.0)];
         let mut lists = LightLists::default();
-        lists.build(&lights, &[], &[], &[view]);
+        lists.build(&lights, &[], &[], &[view], &[]);
         assert_eq!(lists.drawn, 1);
     }
 
@@ -499,7 +545,7 @@ mod tests {
             })
             .collect();
         let mut lists = LightLists::default();
-        lists.build(&lights, &[], &[], &[view]);
+        lists.build(&lights, &[], &[], &[view], &[]);
         assert!(lists.overflow >= 45, "{}", lists.overflow);
         let cell = shader_cell(&view, lists.grids[0], Vec3::new(0.0, 1.0, 0.0));
         let kept = lights_in(&lists, cell);
@@ -550,14 +596,14 @@ mod tests {
         let view = camera();
         let lights: Vec<LocalLightData> = (0..40).map(|i| point(i as f32 - 20.0, 0.0, 2.0)).collect();
         let mut lists = LightLists::default();
-        lists.build(&lights, &[], &[], &[view]);
+        lists.build(&lights, &[], &[], &[view], &[]);
         let caps = (
             lists.words.capacity(),
             lists.lights.capacity(),
             lists.boxes.capacity(),
         );
         let first = lists.words.clone();
-        lists.build(&lights, &[], &[], &[view]);
+        lists.build(&lights, &[], &[], &[view], &[]);
         assert_eq!(
             caps,
             (

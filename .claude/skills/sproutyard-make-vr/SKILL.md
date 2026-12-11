@@ -19,7 +19,8 @@ headset run records and replays like any other run, and tests need no headset.
    true for standing play): the stick, room-scale steps and teleport then move the body and
    the rig follows it, upright on the body's ground. Give the body empty move actions.
 2. The head: `XrTracked` with `source` "Head" and `rig` set to the rig's id, plus `Camera`
-   (near about 0.05) and `AudioListener`.
+   (near about 0.05) and `AudioListener`. Add `SoundHead` to hear above, below and behind:
+   page `head-sound.md`.
 3. Hands: `XrTracked` with sources "LeftGrip" and "RightGrip", each with `XrHand` (`grab_action`,
    `grab_radius` about 0.15, `throw_scale` 1) and a `Model`.
 4. Pick-ups: `Grabbable`. With a dynamic `RigidBody`, `Velocity` and `AngularVelocity` they
@@ -53,6 +54,10 @@ Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabba
    runtime's menu. Replay the recording headless to reproduce a bug exactly.
 3. Only a person wearing the headset can judge comfort, bindings and hand tracking; ask them,
    with a short list of what to try.
+4. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
+   prompts (JSON list, up to 8) pressed with the trigger lasers sends one to the Studio agent;
+   the world follows its edits live, with undo and stop. Needs an `XrRig`. Check without a
+   person: `--create-pick 0` and `SPROUTYARD_STUDIO_AI` set to a stand-in command.
 
 ## Shipping
 

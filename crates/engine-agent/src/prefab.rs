@@ -949,6 +949,62 @@ fn sync(agent: &mut Agent, input: SyncInput) -> Result<SyncOutput, Errors> {
     })
 }
 
+/// Places one linked copy of the project prefab `file` (relative to the scene's folder) and
+/// returns its root id and entity count (`gltf_instantiate`, decision 0549).
+pub(crate) fn place_copy(
+    agent: &mut Agent,
+    scene: &str,
+    file: &str,
+    at: Option<Value>,
+    name: Option<String>,
+) -> Result<(u64, usize, Diff), Errors> {
+    let out = instantiate_file(
+        agent,
+        InstantiateInput {
+            prefab: String::new(),
+            file: Some(file.to_string()),
+            scene: scene.to_string(),
+            at,
+            name,
+            include_inactive: false,
+            assets_dir: None,
+            library: None,
+        },
+    )?;
+    let root = out.entities.first().map_or(0, |e| e.id);
+    Ok((root, out.entities.len(), out.diff))
+}
+
+/// Roots of the copies of `file` in a scene file, as the copies name it.
+pub(crate) fn copy_roots(agent: &Agent, scene: &str, file: &str) -> Result<Vec<u64>, Errors> {
+    let scene = load_scene(agent, scene)?;
+    Ok(copies(&scene)
+        .into_iter()
+        .filter(|c| c.file == file)
+        .map(|c| c.root)
+        .collect())
+}
+
+/// What `prefab_sync` limited to one file did: copies synced, entities changed, added and
+/// removed.
+pub(crate) fn sync_copies(agent: &mut Agent, scene: &str, file: &str) -> Result<[usize; 4], Errors> {
+    let out = sync(
+        agent,
+        SyncInput {
+            scene: scene.to_string(),
+            root: None,
+            file: Some(file.to_string()),
+        },
+    )?;
+    Ok([out.synced, out.changed, out.added, out.removed])
+}
+
+/// The path of prefab `rel` from a scene file's folder, checked to stay in the project.
+pub(crate) fn prefab_file_path(agent: &Agent, scene: &str, rel: &str) -> Result<PathBuf, Errors> {
+    let dir = scene_dir(agent, scene)?;
+    prefab_path(agent, &dir, rel)
+}
+
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ApplyInput {

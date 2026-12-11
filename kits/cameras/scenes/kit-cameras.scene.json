@@ -1,0 +1,849 @@
+{
+  "entities": [
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.97,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.4
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.36,
+            "g": 0.34,
+            "r": 0.32
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 40.0,
+            "y": 0.2,
+            "z": 40.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.35,
+            "r": 0.6
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 3.0,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 1.5,
+            "z": 1.2
+          }
+        }
+      },
+      "id": 21,
+      "name": "wall"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.7,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 2.0,
+            "z": 1.5
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 1.0,
+            "z": -4.5
+          }
+        }
+      },
+      "id": 22,
+      "name": "pillar-a"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.35,
+            "g": 0.65,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 3.0,
+            "z": 1.5
+          },
+          "translation": {
+            "x": -9.0,
+            "y": 1.5,
+            "z": -4.5
+          }
+        }
+      },
+      "id": 23,
+      "name": "pillar-b"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.6,
+            "r": 0.7
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 4.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.5,
+            "z": -12.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "block"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.62,
+            "g": 0.6,
+            "r": 0.6
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 4.0,
+            "z": 0.6
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 2.0,
+            "z": -15.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "ceiling-post"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.8,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:capsule:0.35:0.45"
+        },
+        "Script": {
+          "path": "kits/cameras/runner.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"runner\":{\"speed\":5,\"points\":[[6,-1],[6,-8],[-6,-8],[-6,-1]],\"cues\":[{\"tick\":90,\"to\":\"director\",\"kind\":\"camera.shake\",\"detail\":{\"amount\":0.8}},{\"tick\":120,\"to\":\"director\",\"kind\":\"camera.cut\",\"detail\":{\"mode\":\"orbit\",\"seconds\":0.5}},{\"tick\":180,\"to\":\"director\",\"kind\":\"camera.cut\",\"detail\":{\"mode\":\"top\",\"seconds\":0}}]}}"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.0,
+            "y": 0.8,
+            "z": -1.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "runner"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 30,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 0.2,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.25,
+            "z": 0.45
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.6,
+            "r": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        }
+      },
+      "id": 31,
+      "name": "nose"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "CameraView": {
+          "order": 0,
+          "rect": {
+            "height": 0.5,
+            "width": 0.33333334,
+            "x": 0.0,
+            "y": 0.0
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "kits/cameras/camera.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"camera\":{\"mode\":\"follow\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 40,
+      "name": "follow"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "CameraView": {
+          "order": 1,
+          "rect": {
+            "height": 0.5,
+            "width": 0.33333334,
+            "x": 0.33333334,
+            "y": 0.0
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "kits/cameras/camera.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"camera\":{\"mode\":\"side\",\"room\":[-14,0,14,12]}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 41,
+      "name": "side"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "CameraView": {
+          "order": 2,
+          "rect": {
+            "height": 0.5,
+            "width": 0.33333334,
+            "x": 0.6666667,
+            "y": 0.0
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "kits/cameras/camera.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"camera\":{\"mode\":\"top\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 42,
+      "name": "top"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "CameraView": {
+          "order": 3,
+          "rect": {
+            "height": 0.5,
+            "width": 0.33333334,
+            "x": 0.0,
+            "y": 0.5
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "kits/cameras/camera.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"camera\":{\"mode\":\"orbit\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 43,
+      "name": "orbit"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "CameraView": {
+          "order": 4,
+          "rect": {
+            "height": 0.5,
+            "width": 0.33333334,
+            "x": 0.33333334,
+            "y": 0.5
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "kits/cameras/camera.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"camera\":{\"mode\":\"first\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 44,
+      "name": "first"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.08,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "CameraView": {
+          "order": 5,
+          "rect": {
+            "height": 0.5,
+            "width": 0.33333334,
+            "x": 0.6666667,
+            "y": 0.5
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "kits/cameras/camera.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"camera\":{\"mode\":\"follow\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 45,
+      "name": "director"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.75,
+        "r": 0.7
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "FrameInterpolation": {
+      "on": true,
+      "snap_distance": 5.0
+    },
+    "InputConfig": {
+      "action_map": "kits/cameras/cameras.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

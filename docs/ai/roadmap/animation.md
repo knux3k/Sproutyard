@@ -82,7 +82,9 @@ as a kit (AI-5); skill `sproutyard-animate-model` updated.
 
 ## ANI-3 Clip events and root motion
 
-- Status (ANI-3): open
+- Status (ANI-3): done 2026-12-10, PR 337, level usable
+- Proof (ANI-3): `cargo test -p engine-cli --test animation stride footsteps clip_events root_motion missing_root_bone` (12 m over ten loops within 1 cm at speeds 1, 2, -1, hips over the entity, knight footsteps pinned at speeds 0.5, 1, 2, blend space weights, save and restore before delivery, MoveIntent, refusals, `puppet-stride.png`); `-p engine-anim --lib events root_motion`; stability `puppet-stride` long; 0454, 0455; cloud Linux, lavapipe.
+- Unchecked (ANI-3): hardware GPU; root motion on a bought or scanned clip (the knight's clips stay in place); turning from the root bone; a MoveIntent walk under a physics capsule; Windows (CI only).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-2.
 - Decisions: 0454, 0455.
@@ -217,7 +219,9 @@ character without a jump of more than a stated distance; absent component change
 
 ## ANI-9 Hand poses and reacting bodies
 
-- Status (ANI-9): open
+- Status (ANI-9): done 2026-12-10, PR 351, level usable, OWN-3 pending
+- Proof (ANI-9): `cargo test -p engine-cli --test hand_poses` (fingers outside a ball and a handle collider, tips within 12 mm; flinch 25 deg easing `(1-t/0.5s)^2` on pinned ticks, calm pose from tick 31; hash after a save; image `hand-poses.png`); scene hash 1cb7b0b5; budget `animation_hand_pose_budgets`: 2 hands 0.1 ms, 100 reacting knights 0.69 ms; software GPU, 4 cloud cores; decision 0467.
+- Unchecked (ANI-9): headset feel of finger poses, hardware GPU, a real hand rig, `XrHand` (offers no `HandReader` yet).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-2, ANI-4; INP-6 for grip states.
 - Decisions: 0467.

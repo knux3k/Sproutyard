@@ -1,0 +1,71 @@
+{
+  "scene": "scenes/kit-cameras.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "input": "tests/kit-cameras.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 44,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 4.998
+      }
+    },
+    {
+      "field": {
+        "entity": 44,
+        "path": "Transform.translation.x",
+        "op": "lt",
+        "value": 5.002
+      }
+    },
+    {
+      "field": {
+        "entity": 44,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 1.398
+      }
+    },
+    {
+      "field": {
+        "entity": 44,
+        "path": "Transform.translation.y",
+        "op": "lt",
+        "value": 1.402
+      }
+    },
+    {
+      "field": {
+        "entity": 44,
+        "path": "Transform.translation.z",
+        "op": "gt",
+        "value": -8.002
+      }
+    },
+    {
+      "field": {
+        "entity": 44,
+        "path": "Transform.translation.z",
+        "op": "lt",
+        "value": -7.998
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_least": 0,
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "b64145833de6b7d4f98976409e7951ed0644324c300f1291fc988310b80dad98"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-cameras-first.png",
+    "camera": 44,
+    "size": "320x180"
+  }
+}

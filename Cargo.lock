@@ -1384,9 +1384,11 @@ dependencies = [
  "engine-input",
  "engine-jobs",
  "engine-jobs-ts",
+ "engine-line",
  "engine-nav",
  "engine-net",
  "engine-package",
+ "engine-path",
  "engine-physics",
  "engine-platform",
  "engine-pool",
@@ -1394,6 +1396,7 @@ dependencies = [
  "engine-providers",
  "engine-render",
  "engine-save",
+ "engine-scatter",
  "engine-script",
  "engine-settings",
  "engine-starter",
@@ -1490,9 +1493,11 @@ dependencies = [
  "engine-host",
  "engine-input",
  "engine-jobs",
+ "engine-line",
  "engine-net",
  "engine-openxr",
  "engine-package",
+ "engine-path",
  "engine-physics",
  "engine-providers",
  "engine-render",
@@ -1653,6 +1658,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-line"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+]
+
+[[package]]
 name = "engine-nav"
 version = "0.1.0"
 dependencies = [
@@ -1708,6 +1722,17 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-path"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "libm",
+ "serde_json",
 ]
 
 [[package]]
@@ -1786,6 +1811,7 @@ dependencies = [
  "engine-assets",
  "engine-core",
  "engine-host",
+ "engine-jobs",
  "glam 0.34.3",
  "libm",
  "meshopt",
@@ -1810,6 +1836,21 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2 0.11.1",
+]
+
+[[package]]
+name = "engine-scatter"
+version = "0.1.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-input",
+ "engine-physics",
+ "engine-terrain",
+ "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1899,7 +1940,9 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "engine-assets",
+ "engine-cells",
  "engine-core",
+ "engine-host",
  "engine-input",
  "engine-jobs",
  "engine-physics",

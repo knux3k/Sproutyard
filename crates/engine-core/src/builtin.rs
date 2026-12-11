@@ -95,6 +95,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::active::Inactive>();
     // Tags (decision 0344): sorted, no repeats, no empty string, on every value read.
     registry.register_component::<crate::tags::Tags>();
+    // A game's declared components, all in one (decision 0365); scene files never name it.
+    registry.register_component::<crate::game_data::GameData>();
     registry.set_check("Tags", crate::tags::check);
     // Curves and tweens (decision 0352): opt-in easing of component fields.
     registry.register_component::<crate::tween::Tweens>();
@@ -103,6 +105,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<spatial::Camera>();
     registry.register_component::<spatial::CameraView>();
     registry.register_component::<spatial::CameraTarget>();
+    // The viewer's size against the world (decision 0447).
+    registry.register_component::<crate::frame::ViewScale>();
     registry.register_component::<spatial::RenderLayers>();
     registry.register_component::<spatial::Model>();
     registry.register_component::<spatial::Material>();
@@ -184,6 +188,18 @@ pub fn register_builtins(registry: &mut Registry) {
     // Edge quality (REN-2, decisions 0383, 0384).
     registry.register_resource::<crate::post::AntiAliasing>();
     registry.set_check("AntiAliasing", crate::post::check_anti_aliasing);
+    // Ambient occlusion on screen (REN-4, decisions 0386, 0387).
+    registry.register_resource::<crate::occlusion::AmbientOcclusion>();
+    registry.set_check("AmbientOcclusion", crate::occlusion::check_ambient_occlusion);
+    // Depth of field (REN-6, decision 0390).
+    registry.register_resource::<crate::depth_of_field::DepthOfField>();
+    registry.set_check("DepthOfField", crate::depth_of_field::check_depth_of_field);
+    // Decals (REN-7, decisions 0391, 0392).
+    registry.register_component::<crate::decal::Decal>();
+    registry.set_check("Decal", crate::decal::check_decal);
+    registry.register_component::<crate::decal::DecalSurface>();
+    registry.set_check("DecalSurface", crate::decal::check_decal_surface);
+    registry.register_component::<crate::decal::RefuseDecals>();
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();
@@ -208,13 +224,17 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_resource::<ui::UiFontsReady>();
     // Images and skinned pipelines made ready with the first frame (decision 0724).
     registry.register_resource::<crate::ready::RenderReady>();
+    registry.register_resource::<crate::ready::LoadingCard>();
     registry.register_component::<ui::UiImage>();
     registry.register_component::<ui::UiButton>();
     registry.register_component::<ui::UiClip>();
     registry.register_component::<ui::UiRotate>();
+    registry.register_component::<crate::ui_motion::UiTransition>();
+    registry.register_component::<crate::ui_motion::UiFollow>();
     registry.register_component::<ui::UiOnCanvas>();
     registry.register_component::<ui::UiView>();
     registry.register_resource::<ui::WindowControl>();
+    registry.register_resource::<ui::ReportRequest>();
     registry.register_resource::<ui::ScreenUiCutoff>();
     registry.register_resource::<ui::ScreenUiScale>();
     registry.register_resource::<crate::module::SceneChange>();
@@ -245,6 +265,13 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     schedule.add_systems((random_impulse, follow, integrate).chain().in_set(Stage::Logic));
     // Tweens write last, so an easing wins over the integration of the same tick (0352).
     schedule.add_systems(crate::tween::run.in_set(Stage::Logic).after(integrate));
+    // Screen UI transitions count every tick, paused or not (decision 0531): after scripts set
+    // `shown`, before the `Off` update that follows them.
+    schedule.add_systems(
+        crate::ui_motion::run
+            .after(Stage::Script)
+            .before(crate::active::OffUpdate::AfterScripts),
+    );
     // Sprite frames follow game time, after tweens (decision 0442).
     crate::sprite::add_systems(schedule);
     // Race ghosts (decision 0573).
@@ -253,7 +280,15 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
     // are where they belong, and after it, so the finished tick is consistent.
     use crate::hierarchy::place;
     schedule.add_systems(place.after(Stage::Logic).before(Stage::Physics));
-    schedule.add_systems(place.after(Stage::Physics).before(Stage::Effects));
+    // Cell positions (decision 0379): roots move into the cell they reached after physics,
+    // and their children are then placed from them in the same tick.
+    schedule.add_systems(crate::frame::rehome.after(Stage::Physics).before(Stage::Effects));
+    schedule.add_systems(
+        place
+            .after(Stage::Physics)
+            .after(crate::frame::rehome)
+            .before(Stage::Effects),
+    );
     // In a paused tick, children of what live entities moved (decision 0357).
     schedule.add_systems(place.in_set(crate::time::LivePass::Effects));
     // Time control (decision 0340): a paused tick is counted before the clock advances.

@@ -28,7 +28,10 @@ engine-pool = { path = "../engine-pool", optional = true }
 engine-jobs.workspace = true
 engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
 engine-save = { workspace = true, optional = true }
+engine-scatter = { path = "../engine-scatter", optional = true }
+engine-line = { path = "../engine-line", optional = true }
 engine-nav = { path = "../engine-nav", optional = true }
+engine-path = { path = "../engine-path", optional = true }
 engine-terrain = { path = "../engine-terrain", optional = true }
 engine-tilemap = { path = "../engine-tilemap", optional = true }
 engine-fluid = { path = "../engine-fluid", optional = true }
@@ -69,9 +72,11 @@ default = [
     "hands",
     "import",
     "jobs-ts",
+    "line",
     "nav",
     "netplay",
     "package",
+    "path",
     "physics",
     "pool",
     "port",
@@ -124,8 +129,13 @@ starter = ["script", "pool", "generate", "dep:engine-starter", "dep:engine-synth
 ui3d = ["dep:engine-ui3d"]
 # Scene editor view: the `editor_view` operation (decision 0130).
 editor = ["dep:engine-editor", "dep:glam"]
+# Lines, lines between entities and trails drawn as ribbons (Line, LineBetween, Trail; decision 0415).
+line = ["dep:engine-line"]
 # Navigation on round, changing worlds (NavSurface, NavAgent; decision 0231).
 nav = ["physics", "dep:engine-nav"]
+# Paths: curves sampled by distance, meshes swept along them, entities moved along them
+# (Path, PathSweep, OnPath; mesh_sweep and path_sample operations; decision 0426).
+path = ["dep:engine-path"]
 # Tile maps: a grid level as one entity, drawn per chunk, solid cells as merged boxes
 # (TileMap; tilemap_* operations; decision 0440).
 tilemap = ["physics", "dep:engine-tilemap"]
@@ -133,6 +143,10 @@ tilemap = ["physics", "dep:engine-tilemap"]
 # edits at run time as scene state (Terrain; terrain_* operations; decision 0428). Not in
 # the default list: a game opts in.
 terrain = ["physics", "dep:engine-terrain"]
+# Scatter: many props, grass and stones from one component and a seed on terrain or
+# colliders, drawn in cells, grass swayed by `Wind` (Scatter; scatter_preview; decisions 0431
+# and 0432). Not in the default list: a game opts in.
+scatter = ["physics", "dep:engine-scatter"]
 # Fluids as integer columns: water, lava, oil that flow, fill holes and keep their volume
 # (FluidField; fluid_* operations; decision 0719). Not in the default list: a game opts in.
 fluid = ["dep:engine-fluid"]

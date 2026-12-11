@@ -302,6 +302,9 @@ impl Profiler {
         let allocs = engine_host::alloc::stats()
             .total_allocs
             .saturating_sub(self.allocs_start);
+        // Read the clock first: building the name table and the ring on the first recorded
+        // tick is the profiler's own cost, not the Sim's work after the schedule.
+        let end_ns = marks.now_ns();
         if self.want_names {
             self.want_names = false;
             let mut table = names();
@@ -323,7 +326,6 @@ impl Profiler {
             }
             self.order = table.order;
         }
-        let end_ns = marks.now_ns();
         // The marks' clock started with the schedule; the trace counts from `started`.
         let marks_from = marks.base.saturating_duration_since(self.started).as_nanos() as u64;
         let start_us = (marks_from + self.tick_start_ns) / 1000;
@@ -626,7 +628,8 @@ mod tests {
 
     const SCENE: &str = r#"{"format":"marionette.scene","version":1,"entities":[{"id":1,"name":"rock","components":{"Position":{"x":1.0,"y":2.0,"z":3.0},"Velocity":{"x":0.5,"y":0.0,"z":0.0}}}]}"#;
 
-    /// A module with one quick system and one planted slow one (spins about 2 ms).
+    /// A module with one quick system and one planted slow one (spins about 5 ms, so that it
+    /// still outweighs the rest of a tick under valgrind, which slows only the other work).
     struct Planted;
 
     fn quick_system(mut q: Query<&mut crate::builtin::Position>) {
@@ -637,7 +640,7 @@ mod tests {
 
     fn planted_slow_system() {
         let start = Instant::now();
-        while start.elapsed().as_micros() < 2_000 {
+        while start.elapsed().as_micros() < 5_000 {
             std::hint::spin_loop();
         }
     }
@@ -663,7 +666,12 @@ mod tests {
     fn planted_slow_system_is_named_first() {
         let mut s = sim();
         s.run(2);
-        s.profile_start(ProfileSettings::default());
+        // A budget of one second: a slow checker (valgrind) stretches a tick past the default
+        // 16.7 ms, and this test is about ranking, not hitches.
+        s.profile_start(ProfileSettings {
+            tick_budget_ms: Some(1000.0),
+            ..ProfileSettings::default()
+        });
         s.run(10);
         let p = s.profile().unwrap();
         let r = p.report(None, None, 5, 3);
@@ -671,8 +679,11 @@ mod tests {
         let first = &p.names()[r.top_systems[0].index as usize];
         assert!(first.starts_with("planted:effects#1"), "{first}");
         assert_eq!(r.top_systems[0].stage, 4, "effects stage");
-        assert!(r.stage_share[4] > 0.5, "{:?}", r.stage_share);
-        assert!(r.top_systems[0].ms_avg >= 1.9, "{}", r.top_systems[0].ms_avg);
+        // The effects stage costs the most; a share threshold would depend on how much a
+        // checker slows the other stages.
+        let most = r.stage_share.iter().copied().fold(0.0, f64::max);
+        assert_eq!(r.stage_share[4], most, "{:?}", r.stage_share);
+        assert!(r.top_systems[0].ms_avg >= 4.9, "{}", r.top_systems[0].ms_avg);
         // Every worst tick names the planted system first too.
         let w = &r.worst_ticks[0];
         assert_eq!(p.names()[w.top[0].0 as usize], *first);
@@ -680,7 +691,7 @@ mod tests {
         assert_eq!(p.names().last().map(String::as_str), Some(AFTER_NAME));
         assert!(p.names().iter().any(|n| n.starts_with("planted:logic#1")));
         assert!(p.stages().iter().all(|s| *s <= STAGE_NONE));
-        // Planted ticks pass twice the 16.7 ms budget only when asked for a smaller one.
+        // No tick passes twice that budget; `ring_and_hitches_stay_bounded` asks for a small one.
         assert_eq!(p.hitches().count(), 0);
     }
 

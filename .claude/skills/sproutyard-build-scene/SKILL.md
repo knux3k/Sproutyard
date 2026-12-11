@@ -9,11 +9,11 @@ Never hand-edit `*.scene.json`: operations check every edit against the schema, 
 canonical JSON and return a diff. A refused edit changes nothing and returns diagnostics
 (code, JSON pointer, entity, fix): apply the fix and retry.
 
-Run operations as `sproutyard op <name> '<json>' --json`, or as MCP tools.
+Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
 
 ## Loop
 
-1. `project_validate` before and after a batch of edits; warnings name likely mistakes.
+1. `project_validate` before and after a batch of edits; warnings name mistakes.
 2. Before using a type, `project_schema` `{"types": ["Collider"]}` gives its JSON Schema
    (`{}`: counts per group; `group`: names). All fields required; entity references: ids.
 3. Edit:
@@ -25,33 +25,33 @@ Run operations as `sproutyard op <name> '<json>' --json`, or as MCP tools.
      `Transform` is written by the engine. Detach with `component_remove`.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
-     (page `prefabs.md`).
-   - Levels: pages `levels.md`, `tilemaps.md`, `terrain.md`, `world-cells.md`.
+     (`prefabs.md`).
+   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `scatter.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
    in place, and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, `observe_screenshot` (a PNG path; open it only when needed). Lists are
+   `observe_raycast`, `observe_screenshot` (a PNG path). Lists are
    paged (`offset`). Why it does not show or move: `observe_explain`.
 
-Many edits at once: a `*.ops.json` file run by `batch_run`; keep it as the scene's recipe.
+Many edits at once: a `*.ops.json` file run by `batch_run`, kept as the scene's recipe.
 
 ## Common pieces
 
 | Need | Components |
 | --- | --- |
 | Something visible in 3D | `Transform`, `Model` (`primitive:cube|sphere|plane` or a glTF path), optional `Material` |
-| Glass, leaves, fences | glTF `alphaMode` `BLEND` or `MASK` (cut-out), `doubleSided`; or a `Material` with `base_color` alpha below 1 |
-| Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha); drawn from game time, no state |
+| Glass, leaves, fences | glTF `alphaMode` `BLEND` or `MASK`, `doubleSided`; or `Material` `base_color` alpha below 1 |
+| Fire, sparks, smoke, dust | `ParticleEmitter` (image `builtin:soft`, blend Additive or Alpha) |
 | Something visible in 2D | `Transform`, `Sprite`; clips, pixel art: `sprites.md` |
-| A solid object | `Collider`; `RigidBody` moves it; compounds, terrain, wind: `physics-shapes.md` |
-| Water, rain | `FluidField`: `fluids.md`; `Weather`: `weather.md` |
-| Hinges, ropes, springs, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
+| A solid object | `Collider`; `RigidBody` moves it; compounds, terrain, wind: `physics-shapes.md`, cars `vehicles.md` |
+| Water, rain, roads, lasers | `FluidField`: `fluids.md`; `Weather`: `weather.md`; `Path`: `paths.md`; `Line`/`Trail`: `lines.md` |
+| Hinges, ropes, welds | `Joint` (`other` scene id, 0 = world; limits, motors) |
 | Layers, fast bodies, pushes | `CollisionLayers`, `ContinuousCollision`, `ExternalForce`, `ExternalImpulse` |
 | Overlap and sweep checks | `observe_overlap`, `observe_shape_cast` |
 | A player | `CharacterController` plus the actions it names |
 | Platforms, steps, ledges | `CharacterOptions` (reports `CharacterGround`), `OneWay`, `OneWayDrop` |
-| Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: page `controls.md` |
+| Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: `controls.md` |
 | Sound | `AudioSource` (heard by an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: `fonts.md`; options: `settings.md` |
 | Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: page `cameras.md` |

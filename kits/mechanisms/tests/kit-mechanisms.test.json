@@ -1,0 +1,125 @@
+{
+  "scene": "scenes/kit-mechanisms.scene.json",
+  "seed": 1,
+  "ticks": 360,
+  "assertions": [
+    {
+      "event": {
+        "kind": "switch.changed",
+        "entity": 10,
+        "tick": 28
+      }
+    },
+    {
+      "event": {
+        "kind": "switch.changed",
+        "entity": 11,
+        "tick": 60
+      }
+    },
+    {
+      "event": {
+        "kind": "switch.changed",
+        "entity": 12,
+        "tick": 90
+      }
+    },
+    {
+      "event": {
+        "kind": "combine.changed",
+        "entity": 13,
+        "tick": 90,
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "mover.start",
+        "entity": 14,
+        "tick": 90
+      }
+    },
+    {
+      "event": {
+        "kind": "mover.start",
+        "entity": 14,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "mover.arrived",
+        "entity": 14,
+        "tick": 209
+      }
+    },
+    {
+      "event": {
+        "kind": "mover.arrived",
+        "entity": 33,
+        "tick": 119
+      }
+    },
+    {
+      "event": {
+        "kind": "switch.changed",
+        "entity": 32,
+        "tick": 141
+      }
+    },
+    {
+      "event": {
+        "kind": "mover.start",
+        "entity": 30,
+        "tick": 142
+      }
+    },
+    {
+      "event": {
+        "kind": "mover.arrived",
+        "entity": 30,
+        "tick": 321
+      }
+    },
+    {
+      "event": {
+        "kind": "slipped",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 14,
+        "path": "Transform.translation.y",
+        "op": "eq",
+        "value": 4.5
+      }
+    },
+    {
+      "field": {
+        "entity": 30,
+        "path": "Transform.translation.y",
+        "op": "eq",
+        "value": 3.25
+      }
+    },
+    {
+      "field": {
+        "entity": 31,
+        "path": "CharacterGround.entity",
+        "op": "eq",
+        "value": 30
+      }
+    },
+    {
+      "state_hash": "1e5a2cd64cd68b6f34a9c741c8e3d3495150ac60dc9f35930e7a9a3736b0dc61"
+    }
+  ]
+}

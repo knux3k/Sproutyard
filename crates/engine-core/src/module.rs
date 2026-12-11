@@ -183,6 +183,25 @@ pub struct RayCaster(pub RayFn);
 /// The signature of a [`RayCaster`]: world, origin, direction, maximum distance, filter.
 pub type RayFn = fn(&World, [f32; 3], [f32; 3], f32, RayFilter) -> Option<RayHit>;
 
+/// What a hand is doing this tick, as the hands module tells code that must not depend on it
+/// (finger poses, decision 0467). Plain numbers and scene ids.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct HandReading {
+    /// Grip and trigger amounts, 0 to 1.
+    pub grip: f32,
+    pub trigger: f32,
+    /// Scene id of what the hand holds, 0 for nothing.
+    pub holding: u64,
+    /// Scene id of the grabbable thing within reach that the hand points at, 0 for none.
+    pub near: u64,
+}
+
+/// A hand reading offered by the hands module to code that must not depend on it (the
+/// animation module's `HandPose`). The module inserts it in its `init`; not simulation state.
+/// Argument: the hand's entity; `None` when it is not a hand.
+#[derive(Resource, Clone, Copy)]
+pub struct HandReader(pub fn(&World, Entity) -> Option<HandReading>);
+
 /// Cell reads and writes offered by the tile map module to code that must not depend on it
 /// (scripts' `engine.tile` and `engine.setTile`, decision 0440). The module inserts it in its
 /// `init`; not simulation state. Arguments: the map's entity, layer index, column, row (row 0
@@ -195,6 +214,25 @@ pub struct TileAccess {
     /// Writes one cell; the error text says why it was refused. The map's drawing and
     /// colliders follow before the next physics step.
     pub set: TileSetFn,
+}
+
+/// Path sampling offered by the path module to code that must not depend on it (scripts'
+/// `engine.pathAt`, decision 0426). The module inserts it in its `init`; not simulation
+/// state. Arguments: the path's entity and a distance from its start in path units (wrapped
+/// round a closed path, held to the ends of an open one).
+#[derive(Resource, Clone, Copy)]
+pub struct PathAccess {
+    /// World position, world direction (unit length) and the path's whole length; `None`
+    /// when the entity has no usable `Path`.
+    pub at: fn(&World, Entity, f64) -> Option<PathPoint>,
+}
+
+/// A point on a path, as [`PathAccess::at`] gives it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PathPoint {
+    pub position: [f32; 3],
+    pub tangent: [f32; 3],
+    pub length: f64,
 }
 
 /// Functions run on the world just before it is read as a scene ([`crate::scene::extract`]
@@ -267,6 +305,28 @@ pub struct CrowdAccess {
     pub take: fn(&mut World, u64, u32) -> std::result::Result<u64, String>,
     /// Puts the row an entity stands for back where it is. Returns the row.
     pub put: fn(&mut World, u64) -> std::result::Result<u32, String>,
+}
+
+/// Route queries offered by the navigation module (package NAV-2, decision 0488) to code that
+/// must not depend on it (scripts' `engine.navPath` and `engine.navReachable`). The module
+/// inserts it in its `init`; not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct NavAccess {
+    pub path: NavPathFn,
+}
+
+/// [`NavAccess::path`]: world, surface or area entity id, world `from` and `to`, metres of
+/// clearance beyond the area's. `Ok(None)`: this tick's queries are used up, or the surface is
+/// not baked yet; ask again next tick. `Err`: no such surface.
+pub type NavPathFn =
+    fn(&mut World, u64, [f32; 3], [f32; 3], f32) -> std::result::Result<Option<NavRoute>, String>;
+
+/// A route as [`NavAccess::path`] gives it: corners in world space on the ground, the goal
+/// last when `complete`; otherwise the route ends as close as it gets.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NavRoute {
+    pub corners: Vec<[f32; 3]>,
+    pub complete: bool,
 }
 
 /// [`CrowdAccess::add`]: world, crowd, point, goal, kind, tag.
@@ -407,6 +467,15 @@ impl EventLog {
     /// Absolute position after the last event (events ever pushed).
     pub fn end(&self) -> u64 {
         self.dropped + self.events.len() as u64
+    }
+
+    /// Forgets events of tick `tick` and later, from the back: a world restored to `tick`
+    /// never had them (decision 0367), so a reader of the previous tick does not see a
+    /// future that was left. Positions of the events kept do not change.
+    pub fn rewind(&mut self, tick: u64) {
+        while self.events.back().is_some_and(|e| e.tick >= tick) {
+            self.events.pop_back();
+        }
     }
 
     /// Events from absolute position `from` on (all held events if `from` was dropped).

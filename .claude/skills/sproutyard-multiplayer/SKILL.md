@@ -54,6 +54,7 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
   hashes checked (a mismatch reports slot 255). `net_simulate` with `"watchers": 1, "watch_join_at": 600`.
 - A run is kept as a replay file: `replay_record` writes it, `replay_play` or
   `<game> --replay <file> [--headless]` plays it and says whether the hash came back.
+  `"snapshot_every": 3600` keeps snapshots beside it; `replay_seek` `{path, tick}` starts there.
 - A race ghost is the component `GhostTrack` (`mode` record or play, `file`, `ticks`, `frame` 0):
   `ghost_save` writes the track a recording entity kept, `ghost_check` reads one.
 
@@ -61,3 +62,4 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
 - `desync.md`: desync reports (the first tick, component and field two peers differ in).
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.
+- `migration.md`: the host leaves (the lowest slot takes over), a dropped player rejoins its slot.

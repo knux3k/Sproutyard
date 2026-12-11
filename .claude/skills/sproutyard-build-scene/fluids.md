@@ -16,36 +16,37 @@ the `sproutyard` tool; a game adds it to its engine features).
   lost per second), `rest_depth` (metres a film stops at), `color`. No file: one `water`.
 - Mixing: `"dissolves_in": ["water"]` makes a type (silt, a pollutant) join that carrier's
   layer where they meet and flow with it, its volume still exact (two such types per
-  carrier, one level deep). `"meet": {"water": "lava_cools"}` reports cells where both are,
-  as an event of kind fluid_meet (name, cell, x z) when the meeting begins, at most 32 a
-  step.
+  carrier). `"meet": {"water": "lava_cools"}` reports cells where both are as an event of
+  kind fluid_meet (name, cell, x z) when the meeting begins.
 - Change fluid with `fluid_edit`: `mode` `add` (`volume` m3 of `kind`), `remove` (up to
-  `volume`, default all, of `kind`, default every type) or `fill` (to world height `level`). An area is `at` [x, z] with `radius`, or `rect` [x0, z0, x1, z1], or
-  nothing for the whole field. A `session` is edited in place.
-- Read with `fluid_read`: wet cells, chunks awake and stepped, per type m3 stored, added,
-  removed and `conserved`; m3 per type in an area (`kind` for one); with `points` [x, z]
-  the ground, surface, depth per type, flow in m/s and dissolved shares at each; `meets`
-  lists cells where `meet` types are together now.
+  `volume`, default all, of `kind`, default every type) or `fill` (to world height
+  `level`), in `at` [x, z] with `radius`, `rect` [x0, z0, x1, z1] or the whole field.
+- Read with `fluid_read`: wet cells, chunks, per type m3 stored, added, removed and
+  `conserved`; m3 per type in an area (`kind` for one); `points` [x, z] give ground,
+  surface, depth per type, flow m/s and dissolved shares; `meets`: cells where `meet`
+  types are together now.
 - Springs and drains: `FluidSource` (`field`, `kind`, `rate` m3/s, `radius`) and
-  `FluidSink` (`kind` "" for every type, `rate` 0 for all of it) on entities with a
-  `Transform`. The resource `FluidLedger` counts every change.
+  `FluidSink` (`kind` "" every type, `rate` 0 all) on entities with a `Transform`.
+  `FluidLedger` counts every change.
 - Scripts: `engine.fluidDepth(x, z)`, `fluidSurface(x, z)`, `fluidVolume(kind, x, z,
   radius)`, `fluidAdd(kind, x, z, radius, m3)`, `fluidRemove(kind, x, z, radius, m3?)`.
-- Bodies: every dynamic 3D body with physics floats, drifts with the flow and pushes the
-  level up by what it displaces (cells of 1 m or less); `FluidIgnore` `{}` opts one out.
-  `FluidVolume` (`size`, `density`, `drag`, `flow`) is a still box of fluid at the
-  entity's translation, no field needed. `FluidSwim` (`swim_depth`) gets `depth` and
-  `swimming` each tick.
+- Bodies: dynamic 3D bodies float, drift with the flow and raise the level (cells of 1 m
+  or less); `FluidIgnore` `{}` opts one out. `FluidVolume` (`size`, `density`, `drag`,
+  `flow`) is a still box of fluid, no field needed. `FluidSwim` (`swim_depth`) gets
+  `depth` and `swimming` each tick.
 - Two scales: a big coarse field (`every` 4) plus `FluidFine` on its entity (`ratio`,
   `tile_cells`, `radius`, `keep_ticks`, `tiles` []) opens fine tiles around entities with
   `FluidFocus` (`field`, `radius`): a player or dig site, not the camera. Edits, reads and
-  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 moving tiles: ~2 ms.
+  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 busy tiles: ~2 ms.
 - Drawing: `FluidSurface` on the field's entity (`roughness`, `waves` 0 to 1, `fade_m`
   depth through which a type shows its colour's alpha, `min_depth_mm`, `chunks_per_tick`)
-  draws see-through surfaces coloured by the top type, with ripples along the flow.
-  Nothing is drawn without it; it never changes the state.
-- Cost: still water sleeps in chunks of 32 x 32 cells; a moving 256 x 256 field takes
-  about 3 ms a tick on four cores, its surface 0.5 ms more.
-- Errors: `fluid.field` (size, cell, layers), `fluid.types` (the types file, unknown keys
-  refused), `fluid.ground` (image, no terrain), `fluid.state` (saved chunk strings). At run
-  time a broken field does not step and an event of kind fluid_error says why.
+  draws see-through surfaces coloured by the top type, rippled along the flow.
+- Gases: types with `"phase": "gas"` (`diffusion` m2/s; `settle` m/s downhill: a heavy
+  gas) and `FluidAir` `{"gases": [], "chunks": []}` on the field: column totals the wind
+  (the weather's, else `Wind`) carries. Same sources, sinks, edits and ledger; `points`
+  list them after the layers in m3 per m2. That wind also pushes the top liquid layer:
+  lakes tilt, slicks drift, windy lakes never sleep.
+- Cost: still water sleeps; a moving 256 x 256 field takes about 3 ms a tick on four
+  cores, its surface 0.5 ms more, two gases every 4 ticks 0.5 ms.
+- Errors: `fluid.field`, `fluid.types`, `fluid.ground`, `fluid.state`. At run time a
+  broken field does not step and an event of kind fluid_error says why.

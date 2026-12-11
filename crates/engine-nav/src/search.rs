@@ -1,6 +1,9 @@
 //! Path searches on a [`Grid`] (decision 0232): A* for one agent, a goal-rooted Dijkstra
 //! shared by every agent heading to the same cell, and string pulling. Costs are integers,
 //! ties break by cell index, so the same grid and request give the same path everywhere.
+//! Link edges (decision 0487) are searched after the eight neighbour slots, and smoothing
+//! never pulls a route across one; `clear` (millimetres, `NavSize`) closes the cells that near
+//! a blocked cell for a larger agent. With no links and `clear` 0 every search is as before.
 
 use crate::grid::{Grid, NONE};
 use std::cell::RefCell;
@@ -86,7 +89,12 @@ pub struct Route {
 
 /// The open cell nearest to `c` (itself if open), searching up to `limit` cells outward.
 pub fn nearest_open(g: &Grid, c: u32, limit: usize) -> Option<u32> {
-    if g.weight(c) > 0 {
+    nearest_open_for(g, c, limit, 0)
+}
+
+/// [`nearest_open`] for an agent that keeps `clear` millimetres more from blocked cells.
+pub fn nearest_open_for(g: &Grid, c: u32, limit: usize, clear: u32) -> Option<u32> {
+    if g.open_for(c, clear) {
         return Some(c);
     }
     let mut ring = vec![c];
@@ -100,7 +108,7 @@ pub fn nearest_open(g: &Grid, c: u32, limit: usize) -> Option<u32> {
             if o == NONE || !seen.insert(o) {
                 continue;
             }
-            if g.weight(o) > 0 {
+            if g.open_for(o, clear) {
                 let d = g.estimate(c, o);
                 if best.is_none_or(|b| (d, o) < b) {
                     best = Some((d, o));
@@ -130,6 +138,19 @@ pub fn astar(g: &Grid, start: u32, goal: u32, budget: u32) -> Route {
 /// agent looks for a way round the jam, but still walks through it when no other way is
 /// shorter than the penalty (decision 0491).
 pub fn astar_avoiding(g: &Grid, start: u32, goal: u32, budget: u32, avoid: &[u32], penalty: u64) -> Route {
+    astar_for(g, start, goal, budget, avoid, penalty, 0)
+}
+
+/// [`astar_avoiding`] for an agent that keeps `clear` millimetres more from blocked cells.
+pub fn astar_for(
+    g: &Grid,
+    start: u32,
+    goal: u32,
+    budget: u32,
+    avoid: &[u32],
+    penalty: u64,
+    clear: u32,
+) -> Route {
     if start == goal {
         return Route {
             cells: vec![start],
@@ -142,7 +163,7 @@ pub fn astar_avoiding(g: &Grid, start: u32, goal: u32, budget: u32, avoid: &[u32
         let h = |c: u32| g.estimate(c, goal) * HEURISTIC_PERCENT / 100;
         s.set(start, 0, NONE);
         s.heap.push(Reverse((h(start), start)));
-        let mut best = (g.estimate(start, goal), start);
+        let mut best = (g.nearness(start, goal), start);
         let mut expanded = 0;
         let mut reached = false;
         while let Some(Reverse((_, c))) = s.heap.pop() {
@@ -153,7 +174,7 @@ pub fn astar_avoiding(g: &Grid, start: u32, goal: u32, budget: u32, avoid: &[u32
                 reached = true;
                 break;
             }
-            let est = g.estimate(c, goal);
+            let est = g.nearness(c, goal);
             if (est, c) < best {
                 best = (est, c);
             }
@@ -163,11 +184,24 @@ pub fn astar_avoiding(g: &Grid, start: u32, goal: u32, budget: u32, avoid: &[u32
             }
             let base = s.cost(c);
             for k in 0..8 {
-                if !g.can_step(c, k) {
+                if !g.can_step_for(c, k, clear) {
                     continue;
                 }
                 let o = g.nbr[c as usize][k];
                 let mut nc = base + g.step_cost(c, k);
+                if !avoid.is_empty() && avoid.binary_search(&o).is_ok() {
+                    nc += penalty;
+                }
+                if nc < s.cost(o) {
+                    s.set(o, nc, c);
+                    s.heap.push(Reverse((nc + h(o), o)));
+                }
+            }
+            for &(_, o, cost) in g.links_from(c) {
+                if !g.open_for(o, clear) {
+                    continue;
+                }
+                let mut nc = base + cost;
                 if !avoid.is_empty() && avoid.binary_search(&o).is_ok() {
                     nc += penalty;
                 }
@@ -201,6 +235,11 @@ fn walk_back(s: &Scratch, end: u32) -> Vec<u32> {
 /// search did not reach get `None` (the caller falls back to [`astar`]). The grid's edges
 /// are symmetric, so goal-to-start costs equal start-to-goal costs.
 pub fn shared(g: &Grid, goal: u32, starts: &[u32], budget: u32) -> Vec<Option<Route>> {
+    shared_for(g, goal, starts, budget, 0)
+}
+
+/// [`shared`] for agents that keep `clear` millimetres more from blocked cells.
+pub fn shared_for(g: &Grid, goal: u32, starts: &[u32], budget: u32, clear: u32) -> Vec<Option<Route>> {
     SCRATCH.with(|s| {
         let s = &mut *s.borrow_mut();
         s.begin(g.cells());
@@ -230,10 +269,21 @@ pub fn shared(g: &Grid, goal: u32, starts: &[u32], budget: u32) -> Vec<Option<Ro
                     continue;
                 };
                 let start_here = starts.contains(&o);
-                if (g.weight(o) == 0 && !start_here) || !g.can_step(o, back) {
+                if (!g.open_for(o, clear) && !start_here) || !g.can_step_for(o, back, clear) {
                     continue;
                 }
                 let nc = base + g.step_cost(o, back);
+                if nc < s.cost(o) {
+                    s.set(o, nc, c);
+                    s.heap.push(Reverse((nc, o)));
+                }
+            }
+            // A link o -> c is walked backwards from the goal.
+            for &(o, _, cost) in g.links_to(c) {
+                if !g.open_for(o, clear) && !starts.contains(&o) {
+                    continue;
+                }
+                let nc = base + cost;
                 if nc < s.cost(o) {
                     s.set(o, nc, c);
                     s.heap.push(Reverse((nc, o)));
@@ -270,9 +320,52 @@ pub fn shared(g: &Grid, goal: u32, starts: &[u32], budget: u32) -> Vec<Option<Ro
 /// Drops cells that a straight line can skip (string pulling with line of sight). Keeps the
 /// first and last cell.
 pub fn smooth(g: &Grid, cells: &[u32]) -> Vec<u32> {
+    smooth_for(g, cells, 0)
+}
+
+/// [`smooth`] for an agent that keeps `clear` millimetres more from blocked cells. Both ends
+/// of every link the route takes stay corners: each walked stretch is smoothed alone.
+pub fn smooth_for(g: &Grid, cells: &[u32], clear: u32) -> Vec<u32> {
+    if g.links.is_empty() {
+        return smooth_run(g, cells, clear);
+    }
+    let mut out = Vec::with_capacity(cells.len());
+    let mut from = 0;
+    for k in 0..cells.len().saturating_sub(1) {
+        if g.link(cells[k], cells[k + 1]).is_some() {
+            out.extend(smooth_run(g, &cells[from..=k], clear));
+            from = k + 1;
+        }
+    }
+    out.extend(smooth_run(g, &cells[from..], clear));
+    out
+}
+
+fn smooth_run(g: &Grid, cells: &[u32], clear: u32) -> Vec<u32> {
     if cells.len() <= 2 {
         return cells.to_vec();
     }
+    // Where cells have costs (decision 0487) a shortcut must also be no dearer than the
+    // stretch of route it replaces: prefix sums of the route's step costs.
+    let costs: Vec<u64> = if g.cost_pct.is_empty() {
+        Vec::new()
+    } else {
+        let mut sum = 0u64;
+        let mut out = Vec::with_capacity(cells.len());
+        out.push(0);
+        for w in cells.windows(2) {
+            sum += g.nbr[w[0] as usize]
+                .iter()
+                .position(|x| *x == w[1])
+                .map_or_else(|| g.line_cost(w[0], w[1]), |k| g.step_cost(w[0], k));
+            out.push(sum);
+        }
+        out
+    };
+    let sees = |a: usize, j: usize| {
+        g.line_open_for(cells[a], cells[j], clear)
+            && (costs.is_empty() || g.line_cost(cells[a], cells[j]) <= costs[j] - costs[a])
+    };
     let last = cells.len() - 1;
     let mut out = vec![cells[0]];
     let mut a = 0;
@@ -287,7 +380,7 @@ pub fn smooth(g: &Grid, cells: &[u32]) -> Vec<u32> {
             if j == seen {
                 break;
             }
-            if g.line_open(cells[a], cells[j]) {
+            if sees(a, j) {
                 seen = j;
                 step *= 2;
             } else {
@@ -298,7 +391,7 @@ pub fn smooth(g: &Grid, cells: &[u32]) -> Vec<u32> {
         if let Some(mut hi) = hidden {
             while hi - seen > 1 {
                 let mid = (seen + hi) / 2;
-                if g.line_open(cells[a], cells[mid]) {
+                if sees(a, mid) {
                     seen = mid;
                 } else {
                     hi = mid;

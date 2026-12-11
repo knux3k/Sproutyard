@@ -7,7 +7,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_ci` | yes | Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
 | `project_schema` | no | Component and resource types: counts per group, then a page of names; `types` for their schemas. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
@@ -43,6 +43,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `replay_play` | no | Play a replay file headless into a fresh world and report whether the state hash after the last tick equals the recorded one (`verified`), with notes when the engine version or content differs. |
 | `ghost_save` | yes | Write the track a recording `GhostTrack` entity kept in a live session to a *.ghost file (default: the component's `file`), so another entity's `GhostTrack` with mode `play` can race it. |
 | `ghost_check` | no | Read a *.ghost track file and report its frames, length in seconds, first and last placement, or why it is refused. |
+| `replay_seek` | yes | Reach a tick of a replay from the newest snapshot `replay_record` kept before it (`snapshot_every`), checked by hash. Returns the hash there; `keep` makes it a live session. |
 | `observe_tree` | no | List entities (id, name, component names), paged. A prefab copy is one line (its root, with `prefab` and `copy_entities`) unless `expand` is set. `nest` lists each child (`ChildOf`) right after its parent, with `parent` set. |
 | `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
@@ -82,6 +83,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `license_check_text` | no | Checks license text a person pasted in for phrases that limit use to one engine. Finding none never grants permission; a declaration is still required. |
 | `pool_admission_check` | no | The owned-asset gate the CC0 pool must pass: refuses anything inside the owned library, carrying an owned record or declaration, or with the same content as an owned file. |
 | `perf_sim` | no | Time the simulation tick of a scene: run `warmup` ticks, then `ticks` timed ticks; returns per-tick milliseconds (avg, p50, p99, max), the worker thread count, the state hash and, when the binary counts them, heap allocations per timed tick. |
+| `perf_history` | yes | Add a `perf_suite` report to a bounded history file (200 points per machine class) and name the cases that moved and the commit range (decision 0645). Counts are judged tightly, times beyond their noise. Without `report` it only reads. |
 | `perf_realistic_scene` | yes | (experimental) Write the realistic render benchmark: 32 models with 8 materials each and their own 2K texture set, a textured ground, about 380 large static models and 3,200 moving ones (about 18 million triangles at scale 1), sun with cascaded shadows, BC7 textures. Also writes a manifest and plain mesh files so another engine can build the same scene. |
 | `perf_suite` | yes | Run the shared performance suite (decision 0100): fixed sim, render and startup cases; per case load time, tick and frame percentiles (CPU phases and GPU wait), heap, allocations per tick, state hash and image hash. Writes the full report as JSON (default .sproutyard/perf/<label>.json) and returns a one-line summary per case. Compare two reports with `perf_compare`. |
 | `perf_compare` | no | (experimental) Compare two `perf_suite` reports: first whether outputs are identical (state hashes; image hashes when the GPU is the same), then the timing and memory changes beyond `threshold_pct`, largest first. |
@@ -93,7 +95,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `provider_status` | no | Shows which provider and model each kind uses in this project (providers.json; mock when unset), whether each can run now, money spent (ledger) and the spend cap set by the project owner. |
 | `provider_use` | yes | Switches the provider (and optionally the model) for one kind by rewriting providers.json. Never stores keys: they come from environment variables. |
 | `provider_generate` | yes | Generates text (language), a PNG (image) or a GLB (model3d) with the configured provider. Paid providers are checked against the spend cap first and every paid call is logged in .sproutyard/spend.jsonl. |
-| `anim_clips` | no | List the animation clips (name, seconds, animated nodes), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`. |
+| `anim_clips` | no | List the animation clips (name, seconds, animated nodes, clip events), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`. |
 | `anim_play` | yes | Play a clip on an entity's Animator (added if missing), cross-fading every other clip out over `fade` seconds. Target: `scene` (file) or `session` (live world). |
 | `anim_blend` | yes | Set one clip's blend weight (fading over `fade` seconds) without touching other clips, e.g. walk 0.7 + run 0.3. Adds the clip if it is not playing. |
 | `anim_stop` | yes | Fade out one clip, or every clip when `clip` is omitted, over `fade` seconds. |
@@ -106,9 +108,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
 | `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
 | `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
-| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
-| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV. |
-| `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`. |
+| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
+| `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped, occluded, rays), the reverb space and a hash; optionally a WAV. |
+| `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
 | `crowd_remove` | yes | Remove crowd rows in a session: those in `rows`, or every row that passes the filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]). |
@@ -120,12 +122,17 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `input_script` | yes | Hand steps (aim at a point, grip, trigger, depth) to an input events file. |
 | `atlas_pack` | yes | Pack PNG files into an atlas PNG and `<name>.atlas.json` (regions named by file stem) for `SpriteFrame`. |
 | `sprite_sheet_import` | yes | Read a sprite-sheet JSON export (frames, ms durations, `meta.frameTags`) into a `SpriteAnim` on `id`, or return it. |
+| `mesh_sweep` | yes | Sweep a 2D `outline` ([[x, y]]: x right, y up, looking along the path; edges face left, so list a road left to right, a `closed` outline clockwise) along the `Path` of `entity`: a PathSweep and Model `mesh:<mesh>`, or the file `glb`. `banks`: degrees per path point, + right side down. `collider`: TriMesh. |
+| `path_sample` | no | A `Path`'s length and world points and directions at up to 64 `distances` or `count` even steps. |
 | `tilemap_set` | yes | Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
 | `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place. |
-| `terrain_sample` | no | Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
+| `terrain_sample` | no | Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
+| `terrain_tiles_create` | yes | Add a TerrainTiles entity: a world of `tiles` [x, z] tiles, each `tile_cells` cells (multiple of 64, default 256) of `cell_mm` mm (default 1000); a tile side is a multiple of 8 m. Tiles come from `folder` files or the `noise` recipe; `heights` (a greyscale PNG) is cut into tile files in `folder`. `follow_cells` (default true) loads tiles with WorldCells. Strokes and samples use terrain_edit and terrain_sample. |
+| `terrain_tiles_info` | no | Read a TerrainTiles: tiles loaded, edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most). |
+| `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
@@ -170,12 +177,14 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `save_list` | no | List save slots (headers only). |
 | `save_check` | no | Check that a slot would load into a session. |
 | `save_delete` | yes | Delete a slot and its backup. |
-| `crash_replay` | no | Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events. |
+| `crash_replay` | no | Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events. |
+| `report_capture` | yes | Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it. |
 | `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
 | `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
 | `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
 | `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
+| `gltf_instantiate` | yes | Turns a glTF file (`.glb`/`.gltf`, relative to the scene's folder) into entities: one per node under a new root, placed with ChildOf; meshes drawn as pieces (`file#node#only`), lights (KHR_lights_punctual) and cameras from the file, colliders from node names or extras (`-col` mesh, `-colonly` hidden mesh, `-convcol`, `-boxcol`, `-sensor`; extras `{"collider": "box\|convex\|mesh\|sensor\|none", "draw": bool}`). Writes a prefab file (default beside the glTF) and places a linked copy at `at`; run again after the file changed, it rewrites the prefab and syncs the scene's copies, keeping what they own. `entities: true` places plain entities without a prefab. |
 | `kit_list` | no | Kits (tested gameplay parts) and the version added here, paged. |
 | `kit_info` | no | A kit's kit.json and its files. |
 | `kit_add` | yes | Copy a kit into the project. Again: updates untouched files, keeps edits (new file beside, `.kit-new`). |
@@ -185,7 +194,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
 | `game_brief` | no | Turns a one-line game idea (plus game_interview `answers`) into a game brief (marionette.brief/1: template, title, style, colors, one description per asset slot) without writing anything, or checks a brief you wrote. Read it, improve it (you write better briefs than the keyword reader), then pass it to game_make. |
 | `game_make` | yes | Makes a playable game project from a brief or from a prompt plus the person's game_interview `answers` (a bare prompt is refused unless `skip_interview` says the person declined the questions): level from the brief's seed, the template's TypeScript game script, scene recipe, input map, generation recipes for art not found by the asset lookup order (project files, CC0 pool), and tests. The template's autopilot must win the level (other seeds are tried if not), and doing nothing must not. `refresh` re-reads the project's brief.json, swaps in art built since, keeps edits outside the script's CONFIG block and re-pins the tests. `generate` runs generate_run for missing art first. |
-| `net_simulate` | no | Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. `desync_reports` (`desync_dir` also writes bundles) names the first tick, component and field of each peer's first desync. |
+| `net_simulate` | no | Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated `link` (latency_ms, jitter_ms, loss, duplicate), seeded random input; optional `late_join_at`, `drop_slot`/`drop_at`, `watchers` (no slot, no input, at `watch_join_at`), `host_drop_at` (lowest slot takes over), `rejoin_at` (dropped slot back within `rejoin_grace_ms`). Reports `all_equal` (every peer ended in the host's state), caught desyncs, stalls, lag and bytes. `desync_reports` (`desync_dir` writes bundles) names the first tick, component and field of each peer's first desync. |
 | `desync_compare` | no | Compare two peers' bundles of one desync (from `desync_dir` or `netplay --desync-dir`): the first tick and types that differ, their module, and the entity, component and field differences at the failed tick. |
 | `achievements_check` | no | Validate an achievements and stats definitions file (format marionette.achievements): ids are store-safe and unique, stat-driven achievements name a defined stat. Returns the counts and ids. |
 | `batch_run` | yes | Run a list of operations in order, from a `*.ops.json` file (`file`) or inline (`ops`). Stops at the first error and reports which step failed; earlier steps stay applied. |
@@ -219,7 +228,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json, *.animgraph.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
+Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
@@ -283,6 +292,7 @@ Output:
 | --- | --- | --- | --- |
 | `components` | array of string | yes |  |
 | `defs` | object | yes |  |
+| `game` | array of string | yes | Components the game declares in `components.json` (decision 0366). |
 | `groups` | object | yes |  |
 | `next_offset` | integer \| null |  |  |
 | `resources` | array of string | yes |  |
@@ -982,6 +992,9 @@ Input:
 | `path` | string | yes | The replay file to write, e.g. `replays/lap1.replay.json`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer |  |  |
+| `snapshot_bytes` | integer \| null |  | Default 64 MiB. |
+| `snapshot_every` | integer \| null |  | Ticks between snapshots kept beside the file for `replay_seek`. |
+| `snapshot_max` | integer \| null |  | Default 64, oldest thinned first. |
 | `ticks` | integer | yes | Ticks to run (1 to 10,000,000). |
 
 Output:
@@ -990,6 +1003,7 @@ Output:
 | --- | --- | --- | --- |
 | `events` | integer | yes |  |
 | `path` | string | yes |  |
+| `snapshots` | integer \| null |  |  |
 | `state_hash` | string | yes |  |
 | `ticks` | integer | yes |  |
 
@@ -1058,6 +1072,33 @@ Output:
 | `frames` | integer | yes |  |
 | `last` | array \| null |  |  |
 | `seconds` | number | yes | Length at 60 ticks per second. |
+
+## `replay_seek`
+
+Reach a tick of a replay from the newest snapshot `replay_record` kept before it (`snapshot_every`), checked by hash. Returns the hash there; `keep` makes it a live session.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `keep` | boolean |  |  |
+| `path` | string | yes |  |
+| `tick` | integer | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `from_tick` | integer | yes | Snapshot tick it started from (0: the scene). |
+| `ms` | number | yes | Wall time, milliseconds. |
+| `notes` | array of string | yes | Snapshots passed over, and why. |
+| `session` | string \| null |  |  |
+| `snapshots` | integer | yes |  |
+| `state_hash` | string | yes |  |
+| `stepped` | integer | yes |  |
+| `tick` | integer | yes |  |
 
 ## `observe_tree`
 
@@ -1190,7 +1231,11 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera). |
+| `debug` | array of string |  | Debug layers to draw (decision 0631), e.g. `colliders`, `nav`; an unknown name lists the known ones. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `labels` | boolean |  | Write each visible entity's id on it and return `labels` (decision 0632). |
+| `labels_cursor` | integer |  | `labels.next_cursor` of the last page. |
+| `labels_limit` | integer \| null |  | Labels per page (default 12). |
 | `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
 | `out` | string \| null |  | Output PNG path (default `.sproutyard/screenshots/<name>-t<tick>.png`). |
 | `scene` | string \| null |  |  |
@@ -1205,8 +1250,10 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `debug` | DebugInfo \| null |  |  |
 | `gpu` | string | yes |  |
 | `height` | integer | yes |  |
+| `labels` | LabelPage \| null |  |  |
 | `path` | string | yes | PNG path as given (relative to the project root unless absolute). |
 | `render_ms` | number | yes |  |
 | `sha256` | string | yes |  |
@@ -1367,6 +1414,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `asset_bytes` | integer \| null |  | Bytes of models and images the session's screenshot renderer holds on the GPU (decision 0553). Absent until the session drew a screenshot. |
 | `entities` | integer | yes |  |
 | `events_held` | integer | yes | Events held in the bounded event log. |
 | `late_pipelines` | integer \| null |  | Pipelines the session's screenshot renderer made after its first frame (decision 0412); each one stopped a frame. Absent until the session drew a screenshot. |
@@ -1393,6 +1441,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `cell` | array \| null |  | The cell `origin` is in, for a world with `CellPosition` (decision 0379); the hit point is then in that cell too. Default cell zero. |
 | `direction` | array of number | yes |  |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `max_distance` | number \| null |  | Default 1000. |
@@ -1771,11 +1820,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `debug` | array of string |  | Debug layers, as in `observe_screenshot`. |
 | `eye` | array \| null |  | Editor camera position. |
 | `frame` | boolean |  | Move the camera so the selection (or the whole scene) fills the view. |
 | `grid` | boolean \| null |  | Show the ground grid (default true). |
 | `image` | boolean \| null |  | Write the image (default true). With false only picks and the inspector come back. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `labels` | boolean |  | Write each visible entity's id on it and return `labels`. |
+| `labels_cursor` | integer |  | `labels.next_cursor` of the last page. |
+| `labels_limit` | integer \| null |  | Labels per page (default 12). |
 | `look_at` | array \| null |  | Point the editor camera looks at (with `eye`; default: 1 m ahead along -Z). |
 | `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
 | `out` | string \| null |  | Output PNG path (default `.sproutyard/screenshots/<name>-editor.png`). |
@@ -1795,6 +1848,7 @@ Output:
 | `camera` | array of array of number | yes | Where the editor camera ended up (useful after `frame`): position and look direction. |
 | `entities` | integer | yes |  |
 | `height` | integer | yes |  |
+| `labels` | LabelPage \| null |  |  |
 | `path` | string \| null |  | PNG path, when an image was written. |
 | `picks` | array of Pick | yes |  |
 | `selected` | Selected \| null |  |  |
@@ -2167,6 +2221,36 @@ Output:
 | `threads` | integer | yes |  |
 | `ticks` | integer | yes |  |
 
+## `perf_history`
+
+Add a `perf_suite` report to a bounded history file (200 points per machine class) and name the cases that moved and the commit range (decision 0645). Counts are judged tightly, times beyond their noise. Without `report` it only reads.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | string \| null |  |  |
+| `commit` | string \| null |  | Commit of the report (default: the report's). |
+| `count_pct` | number \| null |  |  |
+| `history` | string | yes | History file, created when missing. |
+| `report` | string \| null |  | `perf_suite` report to add as the newest point. |
+| `time_pct` | number \| null |  |  |
+| `window` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `class` | string | yes |  |
+| `drift` | array of any | yes |  |
+| `more` | integer | yes |  |
+| `moved` | array of any | yes |  |
+| `noise_pct` | array of number | yes |  |
+| `note` | string | yes |  |
+| `points` | array of any | yes |  |
+
 ## `perf_realistic_scene`
 
 Write the realistic render benchmark: 32 models with 8 materials each and their own 2K texture set, a textured ground, about 380 large static models and 3,200 moving ones (about 18 million triangles at scale 1), sun with cascaded shadows, BC7 textures. Also writes a manifest and plain mesh files so another engine can build the same scene.
@@ -2456,7 +2540,7 @@ Output:
 
 ## `anim_clips`
 
-List the animation clips (name, seconds, animated nodes), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`.
+List the animation clips (name, seconds, animated nodes, clip events), nodes, skins and morph targets of a model: `asset` (a glTF path relative to the project root) or the `Model` of entity `id` in `scene`.
 
 Mutating: no.
 
@@ -2793,7 +2877,7 @@ Output:
 
 ## `audio_mix`
 
-What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz and whether it is behind; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts.
+What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts.
 
 Mutating: no.
 
@@ -2817,12 +2901,13 @@ Output:
 | `more` | integer | yes | Sources left out by `limit`. |
 | `music` | array of HeardLayer | yes |  |
 | `sources` | array of HeardSource | yes |  |
+| `space` | any |  | The ReverbZone blend at the listener: decay seconds, send level, zones (decision 0499). |
 | `tick` | integer | yes |  |
 | `voices` | MixVoices | yes |  |
 
 ## `audio_render`
 
-Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped) and a hash; optionally a WAV.
+Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped, occluded, rays), the reverb space and a hash; optionally a WAV.
 
 Mutating: no.
 
@@ -2836,7 +2921,7 @@ Input:
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
-| `settings` | string \| null |  | A player's settings file: its `volume.<bus>` values apply, as in a window. |
+| `settings` | string \| null |  | A player's settings file: its `volume.<bus>` values and `audio.direction` apply, as in a window. |
 | `ticks` | integer |  |  |
 | `wav` | string \| null |  | Write the render here as a 16-bit stereo WAV (relative to the project). |
 
@@ -2849,13 +2934,14 @@ Output:
 | `hash` | string | yes | Hash of the rendered samples: the same scene, seed, ticks and input give the same hash on every platform. |
 | `problems` | array of string | yes | Problems the player met (a missing sound file, too many tracks), at most 20. |
 | `report` | any | yes |  |
+| `space` | any |  | The ReverbZone blend at the listener at the end (decision 0499). |
 | `ticks` | integer | yes |  |
 | `voices` | any | yes | Voice limits at the end: sounds started, voices stolen to make room, sounds dropped, and which sounds met a limit (decision 0498). |
 | `wav` | string \| null |  |  |
 
 ## `nav_path`
 
-Route over a NavSurface or NavArea between two world points: ground corners, length, and whether it reaches `to`.
+Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize.
 
 Mutating: no.
 
@@ -2863,6 +2949,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `clearance` | number \| null |  | Metres kept from walls beyond the area's clearance, as a `NavSize` agent (default 0). |
 | `from` | array of number | yes |  |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `scene` | string \| null |  |  |
@@ -3152,6 +3239,69 @@ Output:
 | `notes` | array of string | yes | What was read differently. |
 | `set` | boolean | yes |  |
 
+## `mesh_sweep`
+
+Sweep a 2D `outline` ([[x, y]]: x right, y up, looking along the path; edges face left, so list a road left to right, a `closed` outline clockwise) along the `Path` of `entity`: a PathSweep and Model `mesh:<mesh>`, or the file `glb`. `banks`: degrees per path point, + right side down. `collider`: TriMesh.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `banks` | array of number |  |  |
+| `caps` | boolean |  |  |
+| `closed` | boolean |  |  |
+| `collider` | boolean |  |  |
+| `entity` | integer | yes |  |
+| `glb` | string \| null |  |  |
+| `mesh` | string \| null |  | Default `path-<entity>`. |
+| `outline` | array of array of number | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `smooth` | boolean |  |  |
+| `step` | number \| null |  | Default 1 (and `uv_length`). |
+| `u` | array of number |  |  |
+| `uv_length` | number \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `asset` | string | yes |  |
+| `bounds` | array of array of number | yes |  |
+| `length` | number | yes |  |
+| `rings` | integer | yes |  |
+| `target` | string | yes |  |
+| `triangles` | integer | yes |  |
+| `vertices` | integer | yes |  |
+
+## `path_sample`
+
+A `Path`'s length and world points and directions at up to 64 `distances` or `count` even steps.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer |  |  |
+| `distances` | array of number |  |  |
+| `entity` | integer | yes |  |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `closed` | boolean | yes |  |
+| `kind` | string | yes |  |
+| `length` | number | yes |  |
+| `points` | array of SamplePoint | yes |  |
+| `segments` | integer | yes |  |
+
 ## `tilemap_set`
 
 Write rows of text into a TileMap layer: `rows[0]` goes to row `y` from column `x`, one ASCII character per cell (characters not in the palette are empty). The rectangle must fit inside the map. A session is edited in place; only touched chunks are rebuilt.
@@ -3299,7 +3449,7 @@ Output:
 
 ## `terrain_sample`
 
-Read a Terrain: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground.
+Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground.
 
 Mutating: no.
 
@@ -3327,6 +3477,95 @@ Output:
 | `low_m` | number | yes |  |
 | `rows` | integer | yes |  |
 | `samples` | array of Sample | yes |  |
+
+## `terrain_tiles_create`
+
+Add a TerrainTiles entity: a world of `tiles` [x, z] tiles, each `tile_cells` cells (multiple of 64, default 256) of `cell_mm` mm (default 1000); a tile side is a multiple of 8 m. Tiles come from `folder` files or the `noise` recipe; `heights` (a greyscale PNG) is cut into tile files in `folder`. `follow_cells` (default true) loads tiles with WorldCells. Strokes and samples use terrain_edit and terrain_sample.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_mm` | integer \| null |  | Default 1000. |
+| `folder` | string |  |  |
+| `follow_cells` | boolean \| null |  | Default true. |
+| `heights` | string |  | Greyscale PNG cut into tile files in `folder` (one pixel per vertex, nearest). |
+| `layers` | array of any |  |  |
+| `name` | string \| null |  |  |
+| `noise` | any |  |  |
+| `position` | array of number |  | Corner of tile (0, 0), metres. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `step_mm` | integer \| null |  | Default 10. |
+| `tile_cells` | integer \| null |  | Default 256. |
+| `tiles` | array of integer | yes | Tiles along X and Z. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `files` | integer | yes | Tile files written from `heights`. |
+| `size_m` | array of number | yes |  |
+| `target` | string | yes |  |
+
+## `terrain_tiles_info`
+
+Read a TerrainTiles: tiles loaded, edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bodies` | integer | yes |  |
+| `edited_tiles` | integer | yes |  |
+| `high_m` | number | yes |  |
+| `loaded` | integer | yes |  |
+| `low_m` | number | yes |  |
+| `tile_m` | number | yes |  |
+| `tiles` | array of TileRow | yes | Loaded tiles, 64 at most. |
+| `tiles_x` | integer | yes |  |
+| `tiles_z` | integer | yes |  |
+| `waiting_meshes` | integer | yes |  |
+
+## `scatter_preview`
+
+Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer \| null |  | Scene id of the scatter; all (up to 4) when left out. |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `more` | boolean | yes | More scatters than were reported. |
+| `scatters` | array of Preview | yes |  |
 
 ## `physics_blast`
 
@@ -4503,7 +4742,7 @@ Output:
 
 ## `crash_replay`
 
-Replay a crash folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error came back, the tick, the error and the last engine events.
+Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events.
 
 Mutating: no.
 
@@ -4513,7 +4752,7 @@ Input:
 | --- | --- | --- | --- |
 | `folder` | string | yes | The crash folder (with `crash.json`), relative to the project root or absolute. |
 | `scene` | string \| null |  | Entry scene to load before the snapshot (default: the folder's, relative to the project root, which should be the game folder). |
-| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached). |
+| `ticks` | integer \| null |  | Most ticks to run from the snapshot (default: up to 64 past the last tick reached; a report: its tick). |
 
 Output:
 
@@ -4525,10 +4764,32 @@ Output:
 | `inputs` | integer | yes |  |
 | `location` | string \| null |  |  |
 | `notes` | array of string | yes | Why the result may not mean much (another build, lost inputs, not a panic). |
-| `reproduced` | boolean | yes | The same error came back. |
+| `reproduced` | boolean | yes | The same error came back (a report: its state hash). |
 | `snapshot_tick` | integer | yes |  |
 | `state_hash` | string \| null |  | Hash at the end when nothing panicked. |
 | `tick` | integer | yes | Tick being stepped when the replay panicked, or the tick it stopped at. |
+
+## `report_capture`
+
+Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `dir` | string \| null |  | Default `reports`. |
+| `note` | string |  |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `folder` | string | yes |  |
+| `state_hash` | string | yes |  |
+| `tick` | integer | yes |  |
 
 ## `prefab_create`
 
@@ -4655,6 +4916,38 @@ Output:
 | `file` | string | yes |  |
 | `other_copies_stale` | integer | yes | Other copies of the file in this scene that now differ from it. |
 | `scene` | string | yes |  |
+
+## `gltf_instantiate`
+
+Turns a glTF file (`.glb`/`.gltf`, relative to the scene's folder) into entities: one per node under a new root, placed with ChildOf; meshes drawn as pieces (`file#node#only`), lights (KHR_lights_punctual) and cameras from the file, colliders from node names or extras (`-col` mesh, `-colonly` hidden mesh, `-convcol`, `-boxcol`, `-sensor`; extras `{"collider": "box\|convex\|mesh\|sensor\|none", "draw": bool}`). Writes a prefab file (default beside the glTF) and places a linked copy at `at`; run again after the file changed, it rewrites the prefab and syncs the scene's copies, keeping what they own. `entities: true` places plain entities without a prefab.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `at` | any |  | The root's `Transform` (translation, rotation, scale). Default: the origin. |
+| `entities` | boolean |  | Place plain entities and write no prefab file. |
+| `file` | string | yes | The glTF file, relative to the scene's folder (as `Model.asset` names it). |
+| `light_scale` | number \| null |  | Multiplies every light's brightness after the unit rule (default 1). |
+| `name` | string \| null |  | Root entity name. Default: the file's name without extension. |
+| `prefab` | string \| null |  | Prefab file to write, relative to the scene's folder. Default: the glTF's path with `.prefab.json` in place of its extension. |
+| `scene` | string | yes | Scene file to place the entities in. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `action` | string | yes | `placed` (a new copy or plain entities) or `synced` (existing copies brought up to date). |
+| `count` | integer | yes | Entities placed, or copies synced. |
+| `diff` | Diff \| null |  |  |
+| `made` | Counts | yes |  |
+| `notes` | array of string | yes | What was read but not used, at most 8 lines. |
+| `prefab` | string \| null |  | The prefab file written (relative to the scene's folder), unless `entities` was set. |
+| `root` | integer \| null |  | Root of the new copy, when one was placed. |
+| `scene` | string | yes |  |
+| `synced` | array \| null |  | When synced: entities rewritten, added and removed over all copies. |
 
 ## `kit_list`
 
@@ -4877,7 +5170,7 @@ Output:
 
 ## `net_simulate`
 
-Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated network (`link`: latency_ms, jitter_ms, loss, duplicate), seeded random input on the scene's actions, optional `late_join_at` `drop_slot`/`drop_at` and `watchers` (peers that only watch: no slot, no input, joined with a snapshot at `watch_join_at`). Reports `all_equal` (every peer ended in the host's state), desyncs the session caught by hash checks, stalls, lag in ticks and bytes. `desync_reports` (`desync_dir` also writes bundles) names the first tick, component and field of each peer's first desync.
+Run a co-op lockstep session in one process: a host and `players`-1 clients, each with its own copy of `scene`, over a simulated `link` (latency_ms, jitter_ms, loss, duplicate), seeded random input; optional `late_join_at`, `drop_slot`/`drop_at`, `watchers` (no slot, no input, at `watch_join_at`), `host_drop_at` (lowest slot takes over), `rejoin_at` (dropped slot back within `rejoin_grace_ms`). Reports `all_equal` (every peer ended in the host's state), caught desyncs, stalls, lag and bytes. `desync_reports` (`desync_dir` writes bundles) names the first tick, component and field of each peer's first desync.
 
 Mutating: no.
 
@@ -4891,10 +5184,13 @@ Input:
 | `drop_at` | integer \| null |  |  |
 | `drop_slot` | integer \| null |  | A client slot whose game vanishes at `drop_at`. |
 | `hash_interval` | integer \| null |  | Compare state hashes every this many ticks (0 = never). Default 60. |
+| `host_drop_at` | integer \| null |  | The host's game vanishes at this host tick; the lowest slot left takes over. |
 | `input_change` | number \| null |  | Chance per tick per action that a player changes it. Default 0.05. |
 | `late_join_at` | integer \| null |  | A player who joins at this host tick (gets a snapshot). |
 | `link` | LinkConditions \| null |  | Simulated link, each direction. Default 40 ms, 10 ms jitter, 2% loss. |
 | `players` | integer \| null |  | Players at the start, including the host (1 to 8). Default 2. |
+| `rejoin_at` | integer \| null |  | The `drop_slot` player comes back at this host tick from a new address. |
+| `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer \| null |  | Seed of the sims, the inputs and the network. Default 1. |
 | `ticks` | integer \| null |  | Ticks the host runs. Default 600. |
@@ -4915,7 +5211,9 @@ Output:
 | `hash_checks` | integer | yes | Hash comparisons made by the session protocol. |
 | `host_bytes_per_tick` | number | yes | Host bytes sent per tick, average. |
 | `host_hash` | string | yes |  |
+| `migrations` | array of array of any | yes | Host migrations (`host_drop_at`): the new host's slot and the tick it took over at. `host_hash` is then the last host's, and a former host is listed in `peers` without a final hash. |
 | `peers` | array of PeerReport | yes |  |
+| `rejoined_slot` | integer \| null |  | The slot the player of `rejoin_at` was welcomed into (the dropped slot when the rejoin came within the grace time). |
 | `seconds` | number | yes | Virtual seconds of play. |
 
 ## `desync_compare`

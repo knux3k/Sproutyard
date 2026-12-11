@@ -56,6 +56,22 @@
     return p;
   };
   const others = new WeakMap();
+  // Read-only views of other entities' state by id, with the text each was parsed from: 200
+  // enemies looking at the same four players parse each player's state once, not 200 times,
+  // and a changed text is parsed again. Cleared when it grows past `SHARED_MAX` (ids of
+  // removed entities would otherwise stay).
+  const SHARED_MAX = 4096;
+  const shared = new Map();
+  const stateOf = (id) => {
+    const text = h.state(id);
+    if (!text) return readOnly({});
+    const kept = shared.get(id);
+    if (kept !== undefined && kept.text === text) return kept.view;
+    if (shared.size >= SHARED_MAX) shared.clear();
+    const view = readOnly(JSON.parse(text));
+    shared.set(id, { text, view });
+    return view;
+  };
   // The writable state of the entity whose turn it is.
   const own = (self, value) => Object.defineProperty(self, "state", { value, writable: true, enumerable: true, configurable: true });
 
@@ -68,8 +84,7 @@
     get state() {
       let v = others.get(this);
       if (v === undefined) {
-        const comp = parse(h.get(this.id, "ScriptState"));
-        v = readOnly(comp && comp.data ? JSON.parse(comp.data) : {});
+        v = stateOf(this.id);
         others.set(this, v);
       }
       return v;
@@ -288,6 +303,8 @@
       parse(h.world_to_screen(vec(position) ?? [0, 0, 0], camera === undefined || camera === null ? undefined : idOf(camera))) ?? null,
     // A missing detail must not be passed as `undefined` (the native side takes an optional
     // string and refuses an explicit undefined).
+    listen: (kind) => h.listen(String(kind), true),
+    unlisten: (kind) => h.listen(String(kind), false),
     emit: (kind, detail) => (detail === undefined ? h.emit(String(kind)) : h.emit(String(kind), JSON.stringify(detail))),
     // Requests are events the save host reads after the tick (decision 0370); no detail
     // keys are sent for missing arguments, so `save()` stays an autosave.
@@ -299,6 +316,14 @@
     },
     load: (slot) => (slot === undefined || slot === null ? h.emit("load_request") : h.emit("load_request", JSON.stringify({ slot: String(slot) }))),
     saveSlot: (slot) => h.action("save.slot." + String(slot)),
+    // Debug shapes (TLS-2): write-only, drawn by `observe_screenshot` with `debug: ["script"]`.
+    // Options: `color` as [r, g, b, a] (0 to 1) and `frames` (ticks to keep it, default 1).
+    debug: {
+      line: (a, b, o) => h.debug_shape("line", JSON.stringify({ ...(o ?? {}), a: vec(a), b: vec(b) })),
+      box: (center, half, o) => h.debug_shape("box", JSON.stringify({ ...(o ?? {}), center: vec(center), half: vec(half) })),
+      sphere: (center, radius, o) => h.debug_shape("sphere", JSON.stringify({ ...(o ?? {}), center: vec(center), radius: Number(radius) })),
+      text: (at, text, o) => h.debug_shape("text", JSON.stringify({ ...(o ?? {}), at: vec(at), text: String(text) })),
+    },
     log: (...parts) => h.log(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" ")),
     entity: (id) => (h.exists(id) ? new Entity(id) : null),
     find: (name) => {
@@ -371,6 +396,11 @@
     // Tile maps (decision 0440): column x, row y (row 0 at the top), layer default 0.
     tile: (map, x, y, layer) => h.tile(idOf(map), x, y, layer ?? 0),
     setTile: (map, x, y, symbol, layer) => h.set_tile(idOf(map), x, y, String(symbol), layer ?? 0),
+    // Paths (decision 0426): a world point and direction at a distance along a Path entity.
+    pathAt: (path, distance) => {
+      const v = h.path_at(idOf(path), distance);
+      return v.length ? { x: v[0], y: v[1], z: v[2], tangent: { x: v[3], y: v[4], z: v[5] }, length: v[6] } : null;
+    },
     // Ground (decision 0430): height in metres (NaN off the ground); edits as terrain_edit.
     groundHeight: (x, z) => h.ground_height(x, z),
     groundEdit: (e) => h.ground_edit(String(e.mode), [e.x, e.z, e.radius, e.amount, e.layer ?? 0, e.height ?? 0].map(Number)),
@@ -396,6 +426,25 @@
     },
     crowdTake: (crowd, row) => new Entity(h.crowd_take(idOf(crowd), row)),
     crowdPut: (entity) => h.crowd_put(idOf(entity)),
+    // Routes (decision 0488): over a NavArea or NavSurface; null when this tick's queries are
+    // used up or the area is not baked yet.
+    navPath: (surface, from, to, clearance) => {
+      const v = h.nav_path(idOf(surface), vec(from).map(Number), vec(to).map(Number), clearance ?? 0);
+      if (v.length === 0) return null;
+      const corners = [];
+      let length = 0;
+      for (let i = 1; i + 2 < v.length; i += 3) {
+        const c = { x: v[i], y: v[i + 1], z: v[i + 2] };
+        const p = corners[corners.length - 1];
+        if (p) length += Math.sqrt((c.x - p.x) ** 2 + (c.y - p.y) ** 2 + (c.z - p.z) ** 2);
+        corners.push(c);
+      }
+      return { corners, length, complete: v[0] === 1 };
+    },
+    navReachable: (surface, from, to, clearance) => {
+      const v = h.nav_path(idOf(surface), vec(from).map(Number), vec(to).map(Number), clearance ?? 0);
+      return v.length === 0 ? null : v[0] === 1;
+    },
     // Weather (decision 0424): world x, z; a sample in m/s, 0-1, mm/h, C; reads in grid units.
     weatherSample: (x, z) => {
       const v = h.weather_sample(x, z);
@@ -468,6 +517,26 @@
         const b = h.cell_band(p.x, p.y ?? 0, p.z ?? 0);
         return b < 0 ? null : b;
       },
+      // Cell positions (decision 0379).
+      size: () => {
+        const m = h.cell_size();
+        return m > 0 ? m : null;
+      },
+      relative: (from, to) => {
+        const v = h.cell_relative(idOf(from), idOf(to));
+        return v.length === 3 ? { x: v[0], y: v[1], z: v[2] } : null;
+      },
+      split: (p) => {
+        const m = h.cell_size();
+        if (!(m > 0)) return null;
+        const c = { x: Math.floor(p.x / m), y: Math.floor((p.y ?? 0) / m), z: Math.floor(p.z / m) };
+        return { cell: c, offset: { x: p.x - c.x * m, y: (p.y ?? 0) - c.y * m, z: p.z - c.z * m } };
+      },
+      join: (cell, offset) => {
+        const m = h.cell_size();
+        if (!(m > 0)) return null;
+        return { x: cell.x * m + offset.x, y: cell.y * m + offset.y, z: cell.z * m + offset.z };
+      },
     }),
     // Requests honoured after the tick, appended so several in one tick all run.
     addScene: (path, tag) => {
@@ -479,6 +548,13 @@
       const r = parse(h.resource("SceneRemove")) ?? { tags: [] };
       r.tags.push(String(tag));
       h.set_resource("SceneRemove", JSON.stringify(r));
+    },
+    // A problem report from the shipped game (decision 0578): the host writes the folder
+    // when `serial` rises; the world only counts the requests, so a replay makes the same.
+    reportProblem: (note) => {
+      const r = parse(h.resource("ReportRequest")) ?? { serial: 0, note: "" };
+      const text = note === undefined || note === null ? "" : String(note).slice(0, 200);
+      h.set_resource("ReportRequest", JSON.stringify({ serial: r.serial + 1, note: text }));
     },
     // Shapes: { Ball: { radius } }, { Cuboid: { half_extents } }, { Capsule: { half_height, radius } },
     // { Cylinder: { half_height, radius } }. Options: rotation, layers, exclude, skipSensors.
@@ -545,7 +621,7 @@
     Object.defineProperty(globalThis, name, { value, writable: false, enumerable: false, configurable: false });
   define("engine", engine);
   define("console", Object.freeze({ log: engine.log, warn: engine.log, error: engine.log }));
-  // One entity's turn: start (first time only), contact hooks, then update.
+  // One entity's turn: start (first time only), contact hooks, clip events, then update.
   const each = (fn, self, others) => {
     if (typeof fn === "function") for (const o of others) fn(self, new Entity(o));
   };
@@ -571,20 +647,39 @@
   // the first one), a timers text that differs from the entity's, an error. Nothing at all
   // when none of these. `c` is absent when the entity had no contacts; timers are made on
   // first use (`turn.timers` stays null for an entity that never set one).
-  define("__run", (mod, id, stateText, isNew, c, timersText, slow) => {
+  define("__run", (mod, id, stateText, isNew, c, timersText, extra) => {
+    const slow = extra ? extra[0] : undefined;
+    const heard = extra ? extra[1] : undefined;
     const hadTimers = timersText !== undefined && timersText !== null;
     turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
     let state = null;
     let error = null;
+    let touched = false;
     try {
       const self = new Entity(id);
-      own(self, stateText === "{}" ? {} : JSON.parse(stateText));
+      // Parsed on first use: a turn that never reads or sets `self.state` (a script that
+      // thinks every few ticks, say) leaves its text as it was, with no parse and no
+      // stringify. The first turn always goes through, so the saved text is the stringified one.
+      Object.defineProperty(self, "state", {
+        get() {
+          touched = true;
+          return own(self, stateText === "{}" ? {} : JSON.parse(stateText)).state;
+        },
+        set(value) {
+          touched = true;
+          own(self, value);
+        },
+        enumerable: true,
+        configurable: true,
+      });
+      if (isNew) touched = true;
       if (isNew && typeof mod.start === "function") mod.start(self);
       if (c) {
         each(mod.onCollisionEnter, self, c.collisionEnter);
         each(mod.onCollisionExit, self, c.collisionExit);
         each(mod.onTriggerEnter, self, c.triggerEnter);
         each(mod.onTriggerExit, self, c.triggerExit);
+        if (c.animEvents && typeof mod.onAnimEvent === "function") for (const ev of JSON.parse(c.animEvents)) mod.onAnimEvent(self, ev);
       }
       // Messages: taken out of the inbox first, so a throwing handler does not see them again.
       const mail = h.inbox(id);
@@ -592,6 +687,8 @@
         h.set(id, "ScriptInbox", JSON.stringify({ data: "[]" }));
         if (typeof mod.onMessage === "function") for (const m of JSON.parse(mail)) mod.onMessage(self, m);
       }
+      // Events of the previous tick it listens to (decision 0367), in log order.
+      if (heard && typeof mod.onEvent === "function") for (const ev of JSON.parse(heard)) mod.onEvent(self, ev);
       if (turn.timers && turn.timers.list.length) fire(mod, self);
       // This tick's slices of the entity's slow systems: [function, from, to] each.
       if (slow) for (const [call, from, to] of slow) {
@@ -602,7 +699,7 @@
         h.slow_end(call);
       }
       mod.update(self);
-      state = JSON.stringify(self.state ?? {});
+      state = touched ? JSON.stringify(self.state ?? {}) : stateText;
     } catch (e) {
       error = errorText(e);
     }

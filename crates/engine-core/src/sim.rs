@@ -65,6 +65,11 @@ pub struct Sim {
     system_owners: Vec<&'static str>,
     /// Off (`None`) unless a session asked; boxed so a `Sim` that never profiles stays small.
     profile: Option<Box<Profiler>>,
+    /// Scene changes wait for the host instead of loading inside [`Sim::step`] (decision 0552).
+    hold_changes: bool,
+    /// The change the last step left for [`Sim::finish_scene_change`]: the path as asked and
+    /// the file it resolves to.
+    held: Option<(String, PathBuf)>,
 }
 
 impl Sim {
@@ -81,6 +86,8 @@ impl Sim {
             system_keys: Vec::new(),
             system_owners: Vec::new(),
             profile: None,
+            hold_changes: false,
+            held: None,
         };
         (sim.world, sim.load_warnings) = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
         sim.rebuild_schedule();
@@ -96,10 +103,13 @@ impl Sim {
         modules: Modules,
         scene_dir: PathBuf,
     ) -> Result<Self> {
-        let registry = registry_with(&modules);
+        let mut registry = registry_with(&modules);
         if !registry.problems().is_empty() {
             return Err(Errors(registry.problems().to_vec()));
         }
+        // The game's declared components (decision 0365), from its `components.json`.
+        let game = crate::game_data::GameTypes::for_dir(&scene_dir, |n| registry.get(n).is_some())?;
+        registry.set_game(game);
         let mut sim = Self {
             world: World::new(),
             schedule: Schedule::default(),
@@ -111,6 +121,8 @@ impl Sim {
             system_keys: Vec::new(),
             system_owners: Vec::new(),
             profile: None,
+            hold_changes: false,
+            held: None,
         };
         (sim.world, sim.load_warnings) = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
         sim.rebuild_schedule();
@@ -148,6 +160,11 @@ impl Sim {
     ) -> Result<World> {
         let mut world = World::new();
         self.registry.init_world(&mut world);
+        // Script hosts read the declarations from here (decision 0365). Not registered, so not
+        // part of scene text or the state hash; absent when the game declares none.
+        if !self.registry.game().is_empty() {
+            world.insert_resource(self.registry.game().clone());
+        }
         load(&mut world)?;
         crate::hierarchy::place_loaded(&mut world).map_err(|e| match file {
             Some(f) => e.with_file(f),
@@ -310,7 +327,10 @@ impl Sim {
                 m.load(&mut world, bytes)?;
             }
         }
-        world.insert_resource(self.world.resource::<EventLog>().clone());
+        // The events of the ticks left behind go (decision 0367).
+        let mut log = self.world.resource::<EventLog>().clone();
+        log.rewind(snap.tick);
+        world.insert_resource(log);
         self.world = world;
         self.rebuild_schedule();
         Ok(())
@@ -345,6 +365,11 @@ impl Sim {
     }
 
     pub fn step(&mut self) {
+        // A change a host left waiting is finished first (reading its file here), so a caller
+        // that never finishes it still gets every tick in the same order.
+        if self.held.is_some() {
+            self.finish_scene_change(None);
+        }
         // One branch while off; the profile never feeds the simulation (decision 0633).
         let profiling = self.profile.as_ref().is_some_and(|p| p.is_on());
         if profiling {
@@ -354,7 +379,24 @@ impl Sim {
         if profiling {
             self.marks.mark(self.system_keys.len() as u32);
         }
-        self.change_scene();
+        let request = self.take_change_request();
+        if self.hold_changes && request.is_some() {
+            // The rest of this tick (the change, adds, cells) runs in `finish_scene_change`.
+            self.held = request;
+        } else {
+            if let Some((path, file)) = request {
+                let text = read_scene(&file);
+                self.change_scene(path, &file, text);
+            }
+            self.after_change();
+        }
+        if profiling {
+            self.profile_end();
+        }
+    }
+
+    /// The end of a tick after its scene change: adds and removals, world cells, trackers.
+    fn after_change(&mut self) {
         self.compose();
         crate::cells::stream(&mut self.world, &self.registry, &self.modules, &self.scene_dir);
         // bevy_ecs records every removed component (resources are entities, so taking a
@@ -362,9 +404,32 @@ impl Sim {
         // frame. Without it that record grows every tick forever (decision 0032). Nothing in
         // the engine reads removal records, so this does not change behavior or hashes.
         self.world.clear_trackers();
-        if profiling {
-            self.profile_end();
-        }
+    }
+
+    /// Lets a host load the next scene without freezing its frames (decision 0552). While on,
+    /// a tick that asks for a [`SceneChange`] ends before the change: the host reads the file
+    /// (off its frame), then calls [`Sim::finish_scene_change`] before the next tick. The
+    /// change still happens after the tick that asked, so every tick computes what it would
+    /// have computed without holding. Off by default (headless runs and tests).
+    pub fn hold_scene_changes(&mut self, on: bool) {
+        self.hold_changes = on;
+    }
+
+    /// The scene file a held change will load, when the last tick left one.
+    pub fn held_scene_change(&self) -> Option<&Path> {
+        self.held.as_ref().map(|(_, file)| file.as_path())
+    }
+
+    /// Finishes the tick that left a held change: loads the scene from `text` (the file's
+    /// contents, or the reason it could not be read), or reads the file itself when `text` is
+    /// `None`; then the rest of that tick. Does nothing when no change is held.
+    pub fn finish_scene_change(&mut self, text: Option<std::result::Result<String, String>>) {
+        let Some((path, file)) = self.held.take() else {
+            return;
+        };
+        let text = text.unwrap_or_else(|| read_scene(&file));
+        self.change_scene(path, &file, text);
+        self.after_change();
     }
 
     /// Turns profiling on (decision 0633), starting a new profile with `settings`. Changes no
@@ -410,6 +475,25 @@ impl Sim {
         }
     }
 
+    /// The [`SceneChange`] a system left this tick, emptied: the path as asked and the file it
+    /// resolves to (relative paths against the running scene's folder).
+    fn take_change_request(&mut self) -> Option<(String, PathBuf)> {
+        let path = self
+            .world
+            .get_resource_mut::<SceneChange>()
+            .map(|mut c| std::mem::take(&mut c.path))?;
+        if path.is_empty() {
+            return None;
+        }
+        let p = Path::new(&path);
+        let file = if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            self.scene_dir.join(p)
+        };
+        Some((path, file))
+    }
+
     /// Honours a [`SceneChange`] a system left this tick (decision 0176): loads that scene in
     /// place of the running one, as [`Sim::reload`] does (tick, RNG and event log kept), and
     /// makes its folder the new base for relative asset paths. A file that cannot be read or
@@ -417,25 +501,7 @@ impl Sim {
     ///
     /// The old world's [`GameState`](crate::compose::GameState) and this tick's add requests
     /// go into the new world (decision 0348); a failed change puts them back.
-    fn change_scene(&mut self) {
-        let Some(path) = self
-            .world
-            .get_resource_mut::<SceneChange>()
-            .map(|mut c| std::mem::take(&mut c.path))
-        else {
-            return;
-        };
-        if path.is_empty() {
-            return;
-        }
-        let file = {
-            let p = Path::new(&path);
-            if p.is_absolute() {
-                p.to_path_buf()
-            } else {
-                self.scene_dir.join(p)
-            }
-        };
+    fn change_scene(&mut self, path: String, file: &Path, text: std::result::Result<String, String>) {
         // The new scene's folder is the base for its relative paths while it loads (its
         // prefab files are read then); the old one comes back if the load fails.
         let old_dir = self.scene_dir.clone();
@@ -444,14 +510,12 @@ impl Sim {
         }
         // Taken out (not copied) so a failed change can put them back unchanged.
         let carried = crate::compose::take_carried(&mut self.world);
-        let loaded = engine_host::files::read_to_string(&file)
+        let loaded = text.and_then(|text| {
+            self.reload_with(Reload::Change, |world, registry| {
+                scene::load(&text, None, registry, world)
+            })
             .map_err(|e| e.to_string())
-            .and_then(|text| {
-                self.reload_with(Reload::Change, |world, registry| {
-                    scene::load(&text, None, registry, world)
-                })
-                .map_err(|e| e.to_string())
-            });
+        });
         match loaded {
             Ok(()) => crate::compose::carry_into(&mut self.world, carried),
             Err(error) => {
@@ -571,6 +635,11 @@ impl Sim {
 /// bevy's name for it when bevy keeps names (its `debug` feature, off in this workspace). Run
 /// order lists condition numbers; systems the schedule adds itself (`apply_deferred`) are not
 /// numbered, so their time counts for the system before them.
+/// A scene file's text, or why it cannot be read (the `error` of `scene_change_failed`).
+pub fn read_scene(file: &Path) -> std::result::Result<String, String> {
+    engine_host::files::read_to_string(file).map_err(|e| e.to_string())
+}
+
 fn system_names(
     schedule: &Schedule,
     keys: &[SystemKey],

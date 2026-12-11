@@ -71,14 +71,20 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_jobs_ts::JobsModule)),
                 #[cfg(feature = "save")]
                 Part::Module(Box::new(engine_save::SaveModule::default())),
+                #[cfg(feature = "line")]
+                Part::Module(Box::new(engine_line::LineModule)),
                 #[cfg(feature = "nav")]
                 Part::Module(Box::new(engine_nav::NavModule)),
                 #[cfg(feature = "nav")]
                 Part::Module(Box::new(engine_nav::crowd::CrowdModule)),
+                #[cfg(feature = "path")]
+                Part::Module(Box::new(engine_path::PathModule)),
                 #[cfg(feature = "tilemap")]
                 Part::Module(Box::new(engine_tilemap::TileMapModule)),
                 #[cfg(feature = "terrain")]
                 Part::Module(Box::new(engine_terrain::TerrainModule)),
+                #[cfg(feature = "scatter")]
+                Part::Module(Box::new(engine_scatter::ScatterModule)),
                 #[cfg(feature = "fluid")]
                 Part::Module(Box::new(engine_fluid::FluidModule)),
                 #[cfg(feature = "cells")]
@@ -237,7 +243,12 @@ impl Engine {
 
     /// Loads scene text. Relative asset paths resolve against `dir`.
     pub fn load_text(&self, text: &str, shown: Option<&str>, seed: u64, dir: &Path) -> Result<Sim, Errors> {
-        Sim::with_modules(text, shown, seed, self.modules(), dir.to_path_buf())
+        let mut sim = Sim::with_modules(text, shown, seed, self.modules(), dir.to_path_buf())?;
+        // Observing hosts keep debug layers and script shapes (decision 0631); a packaged
+        // game builds its worlds elsewhere and has neither.
+        engine_core::debug::install(&mut sim.world);
+        sim.world.init_resource::<engine_core::debug::DebugShapes>();
+        Ok(sim)
     }
 
     /// Loads a scene file. Relative asset paths resolve against its directory.
@@ -287,7 +298,7 @@ pub(crate) fn write_recording(agent: &Agent, sim: &Sim, out: &str) -> Result<usi
 pub use engine_audio::Player as SoundPlayer;
 /// The synth host and the synth crate (decision 0220).
 #[cfg(feature = "audio")]
-pub use engine_audio::{SynthHost, synth};
+pub use engine_audio::{SoundDirection, SynthHost, synth};
 
 /// A build without the `audio` feature has no sound device: [`SoundPlayer::new`] says so,
 /// as it would on a machine with no audio output, and windowed play runs silent.

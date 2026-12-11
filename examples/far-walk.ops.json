@@ -1,0 +1,1090 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "mode": "Dim3",
+     "gravity": {
+      "x": 0,
+      "y": -9.81,
+      "z": 0
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "resource": "WorldCells",
+    "value": {
+     "folder": "far-walk-cells",
+     "cell_m": 20.0,
+     "bands": [],
+     "lead": 0,
+     "per_tick": 500
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 1,
+      "g": 1,
+      "b": 1,
+      "a": 1.0
+     },
+     "intensity": 0.25
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "sky": {
+      "r": 0.45,
+      "g": 0.6,
+      "b": 0.9,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.25,
+      "g": 0.22,
+      "b": 0.2,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "walker",
+    "components": {
+     "CellPosition": {
+      "x": 250000,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": 1.0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Model": {
+      "asset": "primitive:capsule"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.9,
+       "g": 0.45,
+       "b": 0.15,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.7
+     },
+     "Collider": {
+      "shape": {
+       "Capsule": {
+        "half_height": 0.5,
+        "radius": 0.4
+       }
+      },
+      "friction": 0.5,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "CharacterController": {
+      "speed": 5.0,
+      "jump_speed": 5.0,
+      "gravity": 9.81,
+      "mass": 70.0,
+      "move_x": "",
+      "move_forward": "",
+      "jump": ""
+     },
+     "CharacterInput": {
+      "move_x": 1.0,
+      "move_forward": 0.0,
+      "jump": false
+     },
+     "CharacterOptions": {
+      "ride_platforms": false,
+      "keep_platform_velocity": false,
+      "step_height": 0.25,
+      "step_min_width": 0.1,
+      "max_climb_slope": 45.0,
+      "min_slide_slope": 50.0,
+      "snap_distance": 0.2
+     },
+     "StreamAnchor": {
+      "radius": 30.0,
+      "keep": 10.0
+     },
+     "Script": {
+      "path": "scripts/far-walker.ts"
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.5,
+       "g": 0.65,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "fov_y_degrees": 55.0,
+        "near": 0.1,
+        "far": 400.0
+       }
+      }
+     },
+     "ChildOf": {
+      "parent": 1,
+      "translation": {
+       "x": 0,
+       "y": 5,
+       "z": 14
+      },
+      "rotation": {
+       "x": -0.15643,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 0.98769
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": 6,
+       "z": 24
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "direction": {
+       "x": -0.4,
+       "y": -1.0,
+       "z": -0.3
+      },
+      "color": {
+       "r": 1,
+       "g": 0.97,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "illuminance": 2.5
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_0",
+    "components": {
+     "CellPosition": {
+      "x": 249999,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.45,
+       "g": 0.62,
+       "b": 0.35,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_0",
+    "components": {
+     "CellPosition": {
+      "x": 249999,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_1",
+    "components": {
+     "CellPosition": {
+      "x": 250000,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.3,
+       "g": 0.55,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_1",
+    "components": {
+     "CellPosition": {
+      "x": 250000,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_2",
+    "components": {
+     "CellPosition": {
+      "x": 250001,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.45,
+       "g": 0.62,
+       "b": 0.35,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_2",
+    "components": {
+     "CellPosition": {
+      "x": 250001,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_3",
+    "components": {
+     "CellPosition": {
+      "x": 250002,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.3,
+       "g": 0.55,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_3",
+    "components": {
+     "CellPosition": {
+      "x": 250002,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_4",
+    "components": {
+     "CellPosition": {
+      "x": 250003,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.45,
+       "g": 0.62,
+       "b": 0.35,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_4",
+    "components": {
+     "CellPosition": {
+      "x": 250003,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_5",
+    "components": {
+     "CellPosition": {
+      "x": 250004,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.3,
+       "g": 0.55,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_5",
+    "components": {
+     "CellPosition": {
+      "x": 250004,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_6",
+    "components": {
+     "CellPosition": {
+      "x": 250005,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.45,
+       "g": 0.62,
+       "b": 0.35,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_6",
+    "components": {
+     "CellPosition": {
+      "x": 250005,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "ground_7",
+    "components": {
+     "CellPosition": {
+      "x": 250006,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 10,
+       "y": -0.5,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 20,
+       "y": 1,
+       "z": 20
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.3,
+       "g": 0.55,
+       "b": 0.3,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/far-walk.scene.json",
+    "name": "post_7",
+    "components": {
+     "CellPosition": {
+      "x": 250006,
+      "y": 0,
+      "z": 0
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.5,
+       "y": 1.0,
+       "z": 4
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 0.3,
+       "y": 2,
+       "z": 0.3
+      }
+     },
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.85,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.4
+     }
+    }
+   }
+  }
+ ]
+}

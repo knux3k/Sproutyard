@@ -147,7 +147,15 @@ one. Each with a pixel test on a small model made for the test (decision 0273 st
 
 ## REN-4 Ambient occlusion on screen
 
-- Status (REN-4): open
+- Status (REN-4): done 2026-12-10, PR 323, level usable, OWN-1 pending
+- Proof (REN-4): `tests/ambient_occlusion.rs` (references ao-room-corner, ao-contact; off and
+  intensity 0 same pixels at 1x and 4x; test pattern: no change on the wall behind a block at
+  every quality, foot of the block 36 to 43 levels darker, open floor unchanged; two eyes, 1x,
+  render scale) and `ambient-occlusion` in `render.rs`; stability `render-3d-ambient-occlusion`;
+  old references unchanged; drift hash unchanged. 1080p p50, lavapipe, 4 cores, 4x: 100-103
+  ms off, Low +48, Medium +67, High +83.
+- Unchecked (REN-4): hardware GPU and headset cost; one-pass stereo (steps aside); crowds and
+  moving game-shader vertices neither cast nor receive it.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none.
 - Decisions: 0386, 0387.
@@ -190,7 +198,15 @@ lists them.
 
 ## REN-6 Depth of field
 
-- Status (REN-6): open
+- Status (REN-6): done 2026-12-10, PR 344, level usable, OWN-1 pending
+- Proof (REN-6): `tests/depth_of_field.rs` (ref depth-of-field, far wall detail 21.0M to
+  1.9M, subject within 15%; off, aperture 0, max_blur 0 same pixels at 1x and 4x; focused
+  block before a far wall: wall and block change at most 1 level; blurred near block lifts
+  the wall beside it; two eyes, render scale, pass-through post shader same pixels, bloom);
+  stability `render-3d-depth-of-field`; old references unchanged; drift hash unchanged.
+  1080p p50, lavapipe, 4 cores, 4x: 80-88 ms off, 192-197 on (gather 58).
+- Unchecked (REN-6): hardware GPU and headset cost; one-pass stereo (steps aside); probe
+  captures draw without it.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-5.
 - Decisions: 0390.
@@ -203,7 +219,14 @@ and far blur and no bleeding of sharp foreground into blurred background.
 
 ## REN-7 Decals
 
-- Status (REN-7): open
+- Status (REN-7): done 2026-12-10, PR 338, level usable, OWN-1 pending
+- Proof (REN-7): `tests/decals.rs` (refs `decals`, `decals-wall-200`: 200 drawn, none
+  dropped; a `RefuseDecals` top equals the no-decal pixel; half scale; one-pass stereo equals
+  two passes); unit tests in `decals.rs`, `light_lists.rs`, core `decal.rs`; every older
+  render test and reference unchanged; stability `render-3d-decals`. 1920x1080 `bench`
+  p50, lavapipe 4 cores, release: wall 48-50 ms, 64 decals 57-62, 512 decals 106-119.
+- Unchecked (REN-7): hardware GPU cost (OWN-1); the ray tracing variant's bindings (no ray
+  queries on lavapipe); decal images are not replaced by an asset reload.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-1 (clusters carry the decal lists).
 - Decisions: 0391, 0392.

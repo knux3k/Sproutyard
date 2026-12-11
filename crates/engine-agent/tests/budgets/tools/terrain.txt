@@ -1,3 +1,4 @@
 # Listing bytes of the `terrain_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 6500
-all_lean 4500
+# WLD-9 (decision 0375): terrain_tiles_create and terrain_tiles_info for tiled ground.
+all 11000
+all_lean 7500

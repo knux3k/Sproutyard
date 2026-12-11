@@ -88,10 +88,17 @@ pub(super) fn trace(
                 &shadows.local.array,
                 lighting.environment_view(),
                 &probes.view,
+                &lighting.occlusion_view,
+                &lighting.decal_images.view,
             ],
-            samplers: [&shadows.sampler, &lighting.env_sampler],
+            samplers: [&shadows.sampler, &lighting.env_sampler, &lighting.decals.sampler],
             instances: ib,
-            lists: [&lighting.lists.lights, &lighting.lists.words],
+            lists: [
+                &lighting.lists.lights,
+                &lighting.lists.words,
+                &lighting.decals.decals,
+                &lighting.decals.words,
+            ],
         },
     );
 }

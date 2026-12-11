@@ -1,0 +1,10 @@
+{
+  "scene": "examples/far-walk.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "assertions": [
+    { "count": { "with": ["CellPosition"], "equals": 18 } },
+    { "state_hash": "6f644b9057279acfda641635b6e840a31d3748e70297680001ae11d4d8ab4f68" }
+  ],
+  "image": { "reference": "examples/reference/far-walk.png", "camera": 2, "size": "480x270" }
+}

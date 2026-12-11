@@ -610,17 +610,24 @@ pub(crate) fn apply(
             agent.scenes.flush()?;
             let text = read_text(&path, file)?;
             let old = scene::parse(&text).map_err(|e| e.with_file(file))?;
+            // A game's declared components count as types here (decision 0366).
+            let registry = agent.registry_for(path.parent().unwrap_or(Path::new("")))?;
             // The file must already be valid; otherwise report its own problems first.
-            scene::format_text(&text, agent.registry()).map_err(|e| e.with_file(file))?;
+            scene::format_text(&text, &registry).map_err(|e| e.with_file(file))?;
             let mut new = old.clone();
             change(&mut new, file)?;
             let candidate = new.to_text();
-            let canonical = scene::format_text(&candidate, agent.registry())
-                .map_err(|e| without_positions(e, Some(file)))?;
+            let canonical =
+                scene::format_text(&candidate, &registry).map_err(|e| without_positions(e, Some(file)))?;
             let written = scene::parse(&canonical).map_err(|e| without_positions(e, Some(file)))?;
             let d = diff(&old, &written);
             write_atomic(&path, file, canonical.as_bytes())?;
-            let index = SceneIndex::new(&written, agent.registry());
+            // The indexed path keeps the engine's registry, so a game that declares
+            // components takes the whole-scene path for its next edit too.
+            let index = match &registry {
+                crate::GameRegistry::Engine(r) => SceneIndex::new(&written, r),
+                crate::GameRegistry::Game(_) => None,
+            };
             agent.scenes.remember(&path, file, canonical, index);
             Ok((file.clone(), d))
         }

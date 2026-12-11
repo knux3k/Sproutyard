@@ -146,7 +146,7 @@ pub fn decode(g: &mut Grid, text: &str, consts: &[Consts]) -> Result<usize, Stri
     Ok(c)
 }
 
-fn put(out: &mut Vec<u8>, mut v: u64) {
+pub(crate) fn put(out: &mut Vec<u8>, mut v: u64) {
     loop {
         let b = (v & 0x7f) as u8;
         v >>= 7;
@@ -158,7 +158,7 @@ fn put(out: &mut Vec<u8>, mut v: u64) {
     }
 }
 
-fn get(bytes: &[u8], at: &mut usize) -> Option<u64> {
+pub(crate) fn get(bytes: &[u8], at: &mut usize) -> Option<u64> {
     let mut v: u64 = 0;
     for shift in (0..64).step_by(7) {
         let b = *bytes.get(*at)?;
@@ -171,7 +171,7 @@ fn get(bytes: &[u8], at: &mut usize) -> Option<u64> {
     None
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for c in bytes.chunks(3) {
         let n = (u32::from(c[0]) << 16)
@@ -189,7 +189,7 @@ fn base64(bytes: &[u8]) -> String {
     s
 }
 
-fn unbase64(text: &str) -> Option<Vec<u8>> {
+pub(crate) fn unbase64(text: &str) -> Option<Vec<u8>> {
     let t = text.trim_end_matches('=').as_bytes();
     let mut out = Vec::with_capacity(t.len() * 3 / 4);
     let (mut acc, mut bits) = (0u32, 0u32);

@@ -90,7 +90,9 @@ dynamic box that rests on top; deterministic over 10,000 ticks with 100 bodies.
 
 ## PHY-3 Vehicles
 
-- Status (PHY-3): open
+- Status (PHY-3): done 2026-12-10, PR 325, level usable
+- Proof (PHY-3): `cargo test -p engine-physics --test vehicles` (10: settles on its springs, no movement in 10 s braked on 5-15 degree slopes up and across, rolls down unbraked, throttle, brake-then-reverse, steering sides, drawn wheel, 2D ignores it, bad values refused, 20 cars x 3,000 ticks: two runs and a half-way restore give one hash); `--test vehicles` in engine-cli runs `examples/vehicle-race-idle.test.json` (AI rival laps 3 times, wins) and `-drive`, hashes pinned; stability mode `vehicle-race`; budget `vehicle_budgets` (50 cars). Drift hash and proof games unchanged. Cloud Linux, 4 cores.
+- Unchecked (PHY-3): Windows hashes of the new scenes (CI after merge); played by hand; drawn wheels in a picture.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none.
 - Decisions: 0473, 0474.
@@ -314,7 +316,13 @@ variant scene, a stability mode and a budget for 200 bodies.
 
 ## PHY-12 Airborne quantities
 
-- Status (PHY-12): open
+- Status (PHY-12): done 2026-12-10, PR 312, level usable
+- Proof (PHY-12): decision 0484; `cargo test -p engine-fluid --test air` (ledger exact with
+  sources, sinks and edits; a plume's centre moves 59.89 m in 30 s of a 2 m/s wind; a heavy
+  gas 97% in a valley that is a quarter of the area, smoke 25%; same bytes on 1 and 4
+  threads and after save, load and continue); example and stability `fluid-gases`; 256 x
+  256 with two gases 1.8 ms a step, 0.46 ms a tick every 4 ticks (`--release -- --ignored`).
+- Unchecked (PHY-12): gases in fine tiles; headset budget (OWN-1).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: PHY-5, PHY-7 (`Wind` in core).
 - Decisions: 0484.

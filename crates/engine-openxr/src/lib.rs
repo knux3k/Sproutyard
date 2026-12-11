@@ -137,6 +137,9 @@ impl Default for XrOptions {
 
 /// What the headset loop hands back to its caller each frame. Defaults do nothing.
 pub trait XrHooks {
+    /// After each fixed tick, before the next: per-tick outputs (`UiEvents`, a tick's
+    /// events) are read here, since a frame may run several ticks or none.
+    fn tick(&mut self, _sim: &mut Sim) {}
     /// After the simulation caught up, before rendering (play sounds here).
     fn after_ticks(&mut self, _sim: &mut Sim) {}
     /// Tracked hand joints this frame (play space), for drawing hands. `None` per hand
@@ -215,6 +218,8 @@ struct Base {
     instance: xr::Instance,
     system: xr::SystemId,
     hand_tracking: bool,
+    /// The runtime offers the Steam Frame controller profile (decision 0727).
+    frame_profile: bool,
 }
 
 /// The application name as runtimes may use it: SteamVR builds file names from it (saved
@@ -252,6 +257,14 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
     let mut ext = xr::ExtensionSet::default();
     ext.khr_vulkan_enable2 = true;
     ext.ext_hand_tracking = available.ext_hand_tracking;
+    // Not in the openxr crate's typed set, so it goes by name.
+    let frame_profile = available
+        .other
+        .iter()
+        .any(|n| n.as_slice() == controls::FRAME_EXTENSION.as_bytes());
+    if frame_profile {
+        ext.other.push(controls::FRAME_EXTENSION.as_bytes().to_vec());
+    }
     let instance = entry
         .create_instance(
             &xr::ApplicationInfo {
@@ -278,6 +291,7 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
         instance,
         system,
         hand_tracking,
+        frame_profile,
     })
 }
 
@@ -327,6 +341,7 @@ pub fn probe() -> Result<Value, Errors> {
         })).collect::<Vec<_>>(),
         "position_tracking": sys.tracking_properties.position_tracking,
         "hand_tracking": base.hand_tracking,
+        "frame_controller_profile": base.frame_profile,
     }))
 }
 
@@ -434,7 +449,14 @@ fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
         && let Some(&rig) = ids.get(&t.rig.0)
     {
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
-        return placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        // The rig's `ViewScale` (decision 0447) scales the tracked space: eye distance and
+        // height grow with it. A rig without one is placed exactly as before.
+        let space = placed(world, rig, t.rig.0);
+        let space = match world.get::<engine_core::frame::ViewScale>(rig).map(|v| v.get()) {
+            Some(s) if s != 1.0 => space * glam::Mat4::from_scale(glam::Vec3::splat(s)),
+            _ => space,
+        };
+        return space * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
     }
     placed(world, cam, camera)
 }
@@ -461,7 +483,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         .system_properties(system)
         .map_err(session_err("headset properties"))?;
     let mut controls = controls::Controls::new(xi)?;
-    controls.suggest(xi)?;
+    controls.suggest(xi, base.frame_profile)?;
     let (gpu, vk) = gpu::create(xi, system)?;
     // SAFETY: the handles are the Vulkan objects the runtime made for this system.
     let (session, mut frame_wait, mut frame_stream) = unsafe {
@@ -660,6 +682,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         last_display = Some(t.as_nanos());
         while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
             pace.step(&mut sim);
+            hooks.tick(&mut sim);
         }
         hooks.after_ticks(&mut sim);
         if let Some(mut h) = sim.world.get_resource_mut::<XrHaptics>() {

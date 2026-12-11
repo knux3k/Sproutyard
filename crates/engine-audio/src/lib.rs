@@ -22,6 +22,14 @@
 //! Decisions 0506 and 0507 (roadmap AUD-8): the player plays only the loudest voices and
 //! keeps time for the rest; [`SoundField`] is one emitter for many sources, its level from
 //! counts per cell in [`SoundCounts`].
+//!
+//! Decision 0508 (roadmap AUD-9): [`SoundHead`] on the listener places sound round a model
+//! head (delay between the ears, head shadow, elevation notch, near field) when the player's
+//! [`SoundDirection`] allows: by default while a headset reports the head.
+//!
+//! Decisions 0499 and 0500 (roadmap AUD-4): [`ReverbZone`] boxes blend into one reverb for
+//! the listener's space, and [`SoundOcclusion`] on a spatial source lowers and darkens it
+//! while a wall stands between it and the listener (rays through the core's ray hook).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
@@ -39,17 +47,21 @@ use serde_json::json;
 use std::path::Path;
 
 mod bank;
+mod debug;
 mod fx;
+mod head;
 mod mixdown;
 pub mod mixer;
 pub mod music;
 mod oneshot;
 mod player;
+mod space;
 mod synth_host;
 mod voices;
 
 pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
 pub use engine_synth as synth;
+pub use head::{Cues, SoundDirection, SoundHead, cues as head_cues};
 pub use mixdown::{
     Band, Channel, MAX_RENDER_SECONDS, MemoryBackend, MixReport, Mixdown, Onset, analyze_mix, render,
     render_with,
@@ -61,6 +73,10 @@ pub use oneshot::{
     stop_sound,
 };
 pub use player::{MAX_KEPT, MAX_VOICES, Player, SoundSteal, VoiceLimits, VoiceStats};
+pub use space::{
+    DECAY_RANGE, MAX_BODY, MAX_OCCLUSION_RAYS, OCCLUSION_GLIDE, ReverbZone, SoundOcclusion, Space, blocked,
+    feedback_for, listener_body, occlude, space_at, wall_between, zone_weight,
+};
 pub use synth_host::SynthHost;
 pub use voices::{CountCell, CountLayer, SoundCounts, SoundField, field_count, field_heard};
 
@@ -160,6 +176,10 @@ pub struct Ear {
     pub velocity: [f32; 3],
     /// Master gain.
     pub volume: f32,
+    /// The listener's `ViewScale` (decision 0447): distances are heard divided by it, so a
+    /// viewer ten times larger hears a sound 10 m away as if it were 1 m away. 1 is as
+    /// before.
+    pub scale: f32,
 }
 
 /// How one source sounds to the listener.
@@ -179,7 +199,7 @@ pub const OPEN_HZ: f32 = 20_000.0;
 /// Speed of sound, meters per second.
 pub const SPEED_OF_SOUND: f32 = 343.0;
 
-fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
+pub(crate) fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
     let [x, y, z, w] = q;
     let [vx, vy, vz] = v;
     // v + 2w(q×v) + 2 q×(q×v), with + - * only.
@@ -195,7 +215,7 @@ fn rotate(q: [f32; 4], v: [f32; 3]) -> [f32; 3] {
     ]
 }
 
-fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
+pub(crate) fn dot(a: [f32; 3], b: [f32; 3]) -> f32 {
     a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
@@ -217,11 +237,14 @@ pub fn hear(
     let Some(ear) = ear else {
         return open;
     };
-    let d = [
+    let mut d = [
         source[0] - ear.position[0],
         source[1] - ear.position[1],
         source[2] - ear.position[2],
     ];
+    if ear.scale != 1.0 && ear.scale.is_finite() && ear.scale > 0.0 {
+        d = d.map(|v| v / ear.scale);
+    }
     let dist = dot(d, d).sqrt();
     let Some(sp) = spatial else {
         let gain = volume * ear.volume / (1.0 + dist);
@@ -289,10 +312,14 @@ impl Module for AudioModule {
         r.register_component::<SoundVariants>();
         r.register_component::<SoundCues>();
         r.register_component::<SoundField>();
+        r.register_component::<SoundHead>();
+        r.register_component::<ReverbZone>();
+        r.register_component::<SoundOcclusion>();
         r.register_resource::<AudioMix>();
         r.register_resource::<SoundCounts>();
     }
     fn init(&self, world: &mut World) -> engine_core::error::Result<()> {
+        debug::install(world);
         // A destroyed entity's `OnDestroy` cues are read while it still exists.
         engine_core::module::DestroyHooks::add(world, oneshot::destroy_cues);
         Ok(())
@@ -309,7 +336,24 @@ pub(crate) fn place(world: &World, e: Entity) -> ([f32; 3], [f32; 4]) {
         .map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
             [p.x, p.y, p.z]
         });
+    // With cell positions every place is heard in the listener's cell (decision 0379).
+    let p = match world.get_resource::<HearingCell>() {
+        Some(h) => {
+            use engine_core::frame::{CellPoint, cell_of};
+            CellPoint::new(cell_of(world, e), p).minus(&CellPoint::new(h.cell, [0.0; 3]), h.cell_m)
+        }
+        None => p,
+    };
     (p, [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w])
+}
+
+/// The listener's cell, when the world has cell positions (decision 0379): every place is
+/// heard relative to it, so sounds next to a listener 5,000 km out are placed exactly. Put in
+/// the world by [`listener_ear`]; not simulation state.
+#[derive(Resource, Debug, Clone, Copy, PartialEq)]
+pub struct HearingCell {
+    pub cell: [i32; 3],
+    pub cell_m: f32,
 }
 
 /// Rotates (1, 0, 0) by quaternion q (x, y, z, w), using only + - *.
@@ -332,9 +376,19 @@ pub fn spatialize(listener: Option<Listener>, source: [f32; 3], volume: f32) -> 
         rotation,
         velocity: [0.0; 3],
         volume,
+        scale: 1.0,
     });
     let h = hear(ear.as_ref(), source, [0.0; 3], volume, None);
     (h.gain, h.pan)
+}
+
+/// The `SoundHead` of the listener of `world` (the same entity [`listener_ear`] picks).
+pub fn listener_head(world: &mut World) -> Option<SoundHead> {
+    let mut lq =
+        world.query_filtered::<(&SceneId, Option<&SoundHead>), (With<AudioListener>, Without<Off>)>();
+    lq.iter(world)
+        .min_by_key(|(id, _)| id.0)
+        .and_then(|(_, h)| h.copied())
 }
 
 /// The listener of `world` (lowest scene id with an `AudioListener`), from its entity pose.
@@ -344,12 +398,29 @@ pub fn listener_ear(world: &mut World) -> Option<Ear> {
         .iter(world)
         .min_by_key(|(_, id, _)| id.0)
         .map(|(e, _, l)| (e, l.volume))?;
+    match engine_core::frame::cell_m(world) {
+        Some(cell_m) => {
+            let cell = engine_core::frame::cell_of(world, e);
+            if world
+                .get_resource::<HearingCell>()
+                .is_none_or(|h| h.cell != cell || h.cell_m != cell_m)
+            {
+                world.insert_resource(HearingCell { cell, cell_m });
+            }
+        }
+        None => {
+            if world.contains_resource::<HearingCell>() {
+                world.remove_resource::<HearingCell>();
+            }
+        }
+    }
     let (position, rotation) = place(world, e);
     Some(Ear {
         position,
         rotation,
         velocity: [0.0; 3],
         volume: l,
+        scale: engine_core::frame::view_scale(world, e),
     })
 }
 
@@ -612,7 +683,23 @@ mod tests {
             rotation,
             velocity: [0.0; 3],
             volume: 1.0,
+            scale: 1.0,
         }
+    }
+
+    #[test]
+    fn a_larger_listener_hears_distances_shorter() {
+        let mut big = ear([0.0, 0.0, 0.0, 1.0]);
+        big.scale = 10.0;
+        let near = hear(
+            Some(&ear([0.0, 0.0, 0.0, 1.0])),
+            [1.0, 0.0, 0.0],
+            [0.0; 3],
+            1.0,
+            None,
+        );
+        let far = hear(Some(&big), [10.0, 0.0, 0.0], [0.0; 3], 1.0, None);
+        assert_eq!(near, far);
     }
 
     #[test]

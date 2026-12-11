@@ -21,6 +21,9 @@ use std::sync::Arc;
 /// Everything the renderer needs for one frame, independent of the GPU.
 #[derive(Debug, Clone, Default)]
 pub struct FrameData {
+    /// The cell everything is drawn relative to (decision 0379); `None` without cell
+    /// positions.
+    pub view_cell: Option<[i32; 3]>,
     pub cameras: Vec<CameraData>,
     /// Cameras with a `CameraView`, lowest order first, then by entity (decision 0413).
     pub camera_views: Vec<CameraViewData>,
@@ -73,6 +76,10 @@ pub struct FrameData {
     pub effects: crate::effects::Effects,
     /// Edge quality (REN-2, decisions 0383 and 0384); the default changes nothing.
     pub anti_aliasing: engine_core::post::AntiAliasing,
+    /// `AmbientOcclusion` when it changes something (REN-4, decision 0386).
+    pub ambient_occlusion: Option<engine_core::occlusion::AmbientOcclusion>,
+    /// `DepthOfField` when it changes something (REN-6, decision 0390).
+    pub depth_of_field: Option<engine_core::depth_of_field::DepthOfField>,
     /// Environment lighting and reflections (decision 0066).
     pub environment: Option<EnvironmentData>,
     /// The `Sky` background (REN-8, decision 0393); with `environment` and its image empty,
@@ -117,6 +124,27 @@ pub struct FrameData {
     /// The world's last asset reload (decision 0540): the renderer replaces its copies of
     /// these files the first frame it sees a new generation.
     pub asset_reloads: Option<engine_core::reload::AssetReloads>,
+    /// Decals that still show, sorted by entity id (REN-7, decision 0391): a newer mark
+    /// draws over an older one.
+    pub decals: Vec<DecalData>,
+    /// Entities with `RefuseDecals`, sorted (decision 0392).
+    pub refuse_decals: Vec<u64>,
+}
+
+/// A decal as the renderer draws it (decision 0391).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DecalData {
+    pub entity: u64,
+    /// The box: maps the cube from -0.5 to 0.5 on every axis into the world (the entity's
+    /// matrix times `size.x`, `depth`, `size.y`). Projected along its -Y.
+    pub world: Mat4,
+    pub image: Arc<str>,
+    /// `DecalSurface::normal_image`; `None` without one.
+    pub normal_image: Option<Arc<str>>,
+    /// `opacity` times what is left of its fade, above 0.
+    pub opacity: f32,
+    /// `DecalSurface::roughness`; negative keeps the surface's.
+    pub roughness: f32,
 }
 
 /// One particle emitter and where it is.
@@ -215,6 +243,17 @@ pub struct UiDraw {
     pub rotate: Option<engine_core::ui::UiRotate>,
     /// Drawn only in this camera's window view (`UiView`, decision 0413).
     pub view: Option<u64>,
+    /// Centred on a world point instead of where its node says (`UiFollow`, decision 0531).
+    pub follow: Option<UiFollowAt>,
+}
+
+/// Where a followed node goes: the renderer projects `world` with the view it draws into.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UiFollowAt {
+    /// World point in the view's frame (the target's blended place plus its world offset).
+    pub world: [f32; 3],
+    /// Layout pixels from the projected point.
+    pub offset: [f32; 2],
 }
 
 impl UiLook {
@@ -419,6 +458,36 @@ pub(crate) struct Blend<'a> {
 }
 
 impl Blend<'_> {
+    /// `t`, an offset in cell `from`, as an offset in entity `e`'s cell now (decision 0379):
+    /// unchanged without cell positions or when the entity stayed in its cell.
+    pub(crate) fn in_cell(
+        &self,
+        world: &bevy_ecs::world::World,
+        e: bevy_ecs::entity::Entity,
+        from: [i32; 3],
+        t: Vec3,
+    ) -> Vec3 {
+        let Some(cell_m) = engine_core::frame::cell_m(world) else {
+            return t;
+        };
+        let to = engine_core::frame::cell_of(world, e);
+        if from == to {
+            return t;
+        }
+        let p = engine_core::frame::CellPoint::new(from, t.to_array());
+        Vec3::from_array(p.minus(&engine_core::frame::CellPoint::new(to, [0.0; 3]), cell_m))
+    }
+
+    /// The record's translation in the entity's cell now.
+    pub(crate) fn prev_translation(
+        &self,
+        world: &bevy_ecs::world::World,
+        e: bevy_ecs::entity::Entity,
+        prev: &Placement,
+    ) -> Vec3 {
+        self.in_cell(world, e, prev.cell, prev.translation)
+    }
+
     /// The record to blend entity `id` from, or `None` to draw its latest placement: new or
     /// off at the tick before, moved past `snap_distance`, or its `MotionSnap` changed.
     pub(crate) fn record(
@@ -431,7 +500,7 @@ impl Blend<'_> {
         let prev = self.history.get(id, self.tick)?;
         if self
             .snap_sq
-            .is_some_and(|d| (now - prev.translation).length_squared() > d)
+            .is_some_and(|d| (now - self.prev_translation(world, e, prev)).length_squared() > d)
         {
             return None;
         }
@@ -448,26 +517,109 @@ impl Blend<'_> {
 /// and scale straight, rotation along the short arc, then `LookAt` toward the blended target.
 fn place(
     world: &bevy_ecs::world::World,
-    blend: Option<&Blend>,
+    (blend, shift): (Option<&Blend>, Option<&ViewShift>),
     e: bevy_ecs::entity::Entity,
     id: u64,
     (t, p, l): (Option<&Transform>, Option<&Position>, Option<&LookAt>),
 ) -> Mat4 {
-    let Some(b) = blend else {
+    if blend.is_none() && shift.is_none() {
         return world_matrix(t, p, l);
-    };
-    let (mut translation, mut rotation, mut scale) = crate::pace::parts(t, p);
+    }
+    let (now, mut rotation, mut scale) = crate::pace::parts(t, p);
+    let mut translation = now;
     let mut look = l.map(|l| (v3(l.target), v3(l.up)));
-    if let Some(prev) = b.record(world, e, id, translation) {
+    // Blended inside the entity's own cell (small numbers), then moved into the view's.
+    if let Some(b) = blend
+        && let Some(prev) = b.record(world, e, id, now)
+    {
         let a = b.alpha;
-        translation = prev.translation.lerp(translation, a);
+        translation = b.prev_translation(world, e, prev).lerp(now, a);
         scale = prev.scale.lerp(scale, a);
         rotation = prev.rotation.slerp(rotation, a);
         if let (Some(from), Some((target, _))) = (prev.look, look.as_mut()) {
-            *target = from.lerp(*target, a);
+            *target = b.in_cell(world, e, prev.cell, from).lerp(*target, a);
+        }
+    }
+    if let Some(s) = shift {
+        translation = s.apply(world, e, translation);
+        if let Some((target, _)) = look.as_mut() {
+            *target = s.apply(world, e, *target);
         }
     }
     compose(translation, rotation, scale, look)
+}
+
+/// A camera seen by a viewer `s` times the size of the world (decision 0447): its near and
+/// far planes move out by `s`, so the near plane stays the same size to the viewer.
+fn scale_camera(mut c: Camera, s: f32) -> Camera {
+    if s == 1.0 {
+        return c;
+    }
+    c.projection = match c.projection {
+        Projection::Perspective {
+            fov_y_degrees,
+            near,
+            far,
+        } => Projection::Perspective {
+            fov_y_degrees,
+            near: near * s,
+            far: far * s,
+        },
+        Projection::Orthographic { height, near, far } => Projection::Orthographic {
+            height,
+            near: near * s,
+            far: far * s,
+        },
+    };
+    c
+}
+
+/// Drawing relative to the view's cell (decision 0379): every placement is moved by the whole
+/// cells between its entity's cell and the view's, in `f64`, so what is near the viewer is
+/// drawn as exactly as at the origin however far out both are. `None` for a world without
+/// cell positions, which draws exactly as before.
+pub(crate) struct ViewShift {
+    cell_m: f32,
+    origin: [i32; 3],
+}
+
+impl ViewShift {
+    /// The view's cell: that of the lowest-id switched-on camera.
+    fn of_world(world: &bevy_ecs::world::World) -> Option<Self> {
+        let cell_m = engine_core::frame::cell_m(world)?;
+        let mut q = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &Camera)>()?;
+        let offs = world.components().component_id::<Off>().is_some();
+        let origin = q
+            .iter(world)
+            .filter(|(e, ..)| !(offs && world.get::<Off>(*e).is_some()))
+            .min_by_key(|(_, id, _)| id.0)
+            .map_or([0; 3], |(e, ..)| engine_core::frame::cell_of(world, e));
+        Some(Self { cell_m, origin })
+    }
+
+    /// A point in cell zero's frame, in the view's.
+    fn to_view(&self, p: [f32; 3]) -> [f32; 3] {
+        engine_core::frame::CellPoint::zero(p).minus(
+            &engine_core::frame::CellPoint::new(self.origin, [0.0; 3]),
+            self.cell_m,
+        )
+    }
+
+    /// A point in the view's frame, in cell zero's.
+    fn view_to_cell_zero(&self, p: [f32; 3]) -> [f32; 3] {
+        engine_core::frame::CellPoint::new(self.origin, p)
+            .minus(&engine_core::frame::CellPoint::zero([0.0; 3]), self.cell_m)
+    }
+
+    /// Offset `t` of entity `e` in the view's frame, rounded once from `f64`.
+    fn apply(&self, world: &bevy_ecs::world::World, e: bevy_ecs::entity::Entity, t: Vec3) -> Vec3 {
+        let p = engine_core::frame::CellPoint::new(engine_core::frame::cell_of(world, e), t.to_array());
+        let d = p.minus(
+            &engine_core::frame::CellPoint::new(self.origin, [0.0; 3]),
+            self.cell_m,
+        );
+        Vec3::from_array(d)
+    }
 }
 
 /// A pose `alpha` of the way from `prev` to `now` (decision 0411): each node matrix taken
@@ -656,6 +808,14 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         .get_resource::<engine_core::post::AntiAliasing>()
         .copied()
         .unwrap_or_default();
+    frame.ambient_occlusion = world
+        .get_resource::<engine_core::occlusion::AmbientOcclusion>()
+        .copied()
+        .filter(|a| !a.is_neutral());
+    frame.depth_of_field = world
+        .get_resource::<engine_core::depth_of_field::DepthOfField>()
+        .copied()
+        .filter(|d| !d.is_neutral());
     frame.texture_compression = world.get_resource::<TextureCompression>().map(|t| t.normal_maps);
     frame.lod = world.get_resource::<LevelOfDetail>().map(|l| crate::cull::Lod {
         medium_below: l.medium_below.max(0.0),
@@ -695,6 +855,9 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         crate::quality::apply(&mut frame, q);
     }
     type Place<'a> = (Option<&'a Transform>, Option<&'a Position>, Option<&'a LookAt>);
+    let view_shift = ViewShift::of_world(world);
+    let shift = view_shift.as_ref();
+    frame.view_cell = shift.map(|s| s.origin);
     let offs = world.components().component_id::<Off>().is_some();
     let off = |e: bevy_ecs::entity::Entity| offs && world.get::<Off>(e).is_some();
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &ReflectionProbe, Place)>() {
@@ -703,7 +866,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             .filter(|(e, ..)| !off(*e))
             .map(|(e, id, probe, pl)| ProbeData {
                 entity: id.0,
-                position: place(world, blend, e, id.0, pl).w_axis.truncate(),
+                position: place(world, (blend, shift), e, id.0, pl).w_axis.truncate(),
                 extent: v3(probe.extent).abs().max(Vec3::splat(0.05)),
                 resolution: probe.resolution.clamp(32, 512),
             })
@@ -719,14 +882,19 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         let layered = has(world.components().component_id::<RenderLayers>());
         let viewed = has(world.components().component_id::<CameraView>());
         let targeted = has(world.components().component_id::<CameraTarget>());
+        let scaled = has(world.components().component_id::<engine_core::frame::ViewScale>());
         for (e, id, camera, pl) in q.iter(world) {
             if off(e) {
                 continue;
             }
             frame.cameras.push(CameraData {
                 entity: id.0,
-                camera: *camera,
-                world: place(world, blend, e, id.0, pl),
+                camera: if scaled {
+                    scale_camera(*camera, engine_core::frame::view_scale(world, e))
+                } else {
+                    *camera
+                },
+                world: place(world, (blend, shift), e, id.0, pl),
                 layers: if layered {
                     world
                         .get::<RenderLayers>(e)
@@ -821,7 +989,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             } else {
                 None
             };
-            let base = place(world, blend, e, id.0, pl);
+            let base = place(world, (blend, shift), e, id.0, pl);
             // A pose is blended from the tick before when the placement is (decision 0411).
             let pose = pose.map(|now| {
                 let prev = blend.and_then(|b| {
@@ -880,7 +1048,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             }
             frame.particles.push(ParticleDraw {
                 entity: id.0,
-                world: place(world, blend, e, id.0, pl),
+                world: place(world, (blend, shift), e, id.0, pl),
                 emitter: emitter.clone(),
                 parts: engine_core::particles::ParticleParts::of(world, e),
                 frozen_at: if live.skips(world, e) { frozen_at } else { None },
@@ -900,7 +1068,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             if hidden(e) {
                 continue;
             }
-            let world_m = place(world, blend, e, id.0, pl);
+            let world_m = place(world, (blend, shift), e, id.0, pl);
             let look = SpriteLook {
                 flip: world.get::<SpriteFlip>(e).map_or((false, false), |f| (f.x, f.y)),
                 anchor: world.get::<SpriteAnchor>(e).map(|a| Vec2::new(a.x, a.y)),
@@ -940,6 +1108,8 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         bevy_ecs::query::Without<UiOnCanvas>,
         bevy_ecs::query::Without<Off>,
     )>() {
+        // Transitions (decision 0531), empty for scenes without any.
+        let motions = engine_core::ui_motion::motions(world);
         let cutoff = world.get_resource::<engine_core::ui::ScreenUiCutoff>();
         let labels = engine_core::tokens::TextLabels::of(world);
         frame.ui_scale = world.get_resource::<engine_core::ui::ScreenUiScale>().copied();
@@ -952,24 +1122,30 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             if !engine_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
                 continue;
             }
+            let motion = engine_core::ui_motion::motion_of(&motions, id.0);
+            if motion.gone() {
+                continue;
+            }
             let look = if let Some(r) = r {
-                Some(UiLook::Rect { color: rgba(r.color) })
+                Some(UiLook::Rect {
+                    color: motion.color(rgba(r.color)),
+                })
             } else if let Some(t) = t {
                 Some(UiLook::Text {
                     text: labels.resolve(&t.text).into_owned(),
-                    size: t.size,
-                    color: rgba(t.color),
+                    size: t.size * motion.scale,
+                    color: motion.color(rgba(t.color)),
                 })
             } else {
                 i.map(|i| UiLook::Image {
                     image: i.image.clone(),
-                    color: rgba(i.color),
+                    color: motion.color(rgba(i.color)),
                 })
             };
             if let Some(look) = look {
                 frame.ui.push(UiDraw {
                     entity: id.0,
-                    node: *node,
+                    node: motion.node(node),
                     look,
                     clip: clip.copied(),
                     rotate: rotate.copied(),
@@ -978,6 +1154,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                     } else {
                         None
                     },
+                    follow: None,
                 });
             }
         }
@@ -1000,8 +1177,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             clip: d.clip,
             rotate: d.rotate,
             view: None,
+            follow: None,
         });
     }
+    follow_nodes(world, (blend, shift), &mut frame.ui);
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &DirectionalLight)>() {
         let mut lights: Vec<(u64, LightData)> = q
             .iter(world)
@@ -1037,7 +1216,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             local.push((
                 id.0,
                 LocalLightData {
-                    position: place(world, blend, e, id.0, pl).w_axis.truncate(),
+                    position: place(world, (blend, shift), e, id.0, pl).w_axis.truncate(),
                     radiance: rgb(light.color) * light.intensity,
                     range: light.range.max(1e-3),
                     direction: Vec3::NEG_Y,
@@ -1058,7 +1237,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             local.push((
                 id.0,
                 LocalLightData {
-                    position: place(world, blend, e, id.0, pl).w_axis.truncate(),
+                    position: place(world, (blend, shift), e, id.0, pl).w_axis.truncate(),
                     radiance: rgb(light.color) * light.intensity,
                     range: light.range.max(1e-3),
                     direction: v3(light.direction).normalize_or(Vec3::NEG_Y),
@@ -1092,6 +1271,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.step_seconds = dt as f64;
     }
     view_particles(world, &frame.cameras, alpha, &mut frame.particles);
+    decals(world, (blend, shift), &mut frame);
     if let Some(shaders) = world.get_resource::<engine_core::shader::GameShaders>() {
         frame.game_shaders = shaders.snapshot();
     }
@@ -1099,15 +1279,27 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.game_frame = Some(values.values);
     }
     frame.sky_dome = sky_dome(world, &frame.lights);
+    // Hooks draw in cell zero's frame: they get the eye there, and what they add is moved into
+    // the view's frame (decision 0379).
+    let to_hooks = |p: [f32; 3]| shift.map_or(p, |s| s.view_to_cell_zero(p));
     if let Some(hooks) = world.get_resource::<engine_core::spatial::BulkDrawHooks>() {
         let camera = frame.cameras.first().map(|c| c.world);
         let context = engine_core::spatial::BulkDrawContext {
             alpha: alpha.clamp(0.0, 1.0),
-            eye: camera.map(|m| m.w_axis.truncate().to_array()),
+            eye: camera.map(|m| to_hooks(m.w_axis.truncate().to_array())),
             forward: camera.map(|m| (-m.z_axis.truncate()).normalize_or(Vec3::NEG_Z).to_array()),
         };
+        let first = frame.bulk.len();
         for hook in &hooks.0 {
             hook(world, &context, &mut frame.bulk);
+        }
+        if let Some(s) = shift {
+            for d in &mut frame.bulk[first..] {
+                for t in &mut d.transforms {
+                    let p = s.to_view([t[9], t[10], t[11]]);
+                    t[9..12].copy_from_slice(&p);
+                }
+            }
         }
     }
     crate::renderer::crowd::extract(world, &frame.cameras, alpha.clamp(0.0, 1.0), &mut frame.crowds);
@@ -1118,10 +1310,18 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
         let ctx = engine_core::spatial::QuadContext {
             alpha: alpha.clamp(0.0, 1.0),
-            eye,
+            eye: to_hooks(eye),
         };
+        let first = frame.quads.len();
         for hook in &hooks.0 {
             hook(world, &ctx, &mut frame.quads);
+        }
+        if let Some(s) = shift {
+            for q in &mut frame.quads[first..] {
+                for v in &mut q.vertices {
+                    v.position = s.to_view(v.position);
+                }
+            }
         }
     }
     if let Some(hooks) = world.get_resource::<engine_core::spatial::SpriteDrawHooks>() {
@@ -1154,6 +1354,56 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     frame
 }
 
+/// Puts `UiFollow` nodes over their targets (decision 0531): the target's blended place in the
+/// view's frame, as the world draws it. A node whose target is missing or off is not drawn.
+fn follow_nodes(
+    world: &bevy_ecs::world::World,
+    (blend, shift): (Option<&Blend>, Option<&ViewShift>),
+    ui: &mut Vec<UiDraw>,
+) {
+    let Some(mut q) = world.try_query::<(&SceneId, &engine_core::ui_motion::UiFollow)>() else {
+        return;
+    };
+    let follows: Vec<(u64, engine_core::ui_motion::UiFollow)> =
+        q.iter(world).map(|(id, f)| (id.0, *f)).collect();
+    if follows.is_empty() {
+        return;
+    }
+    // One pass over the entities finds every target's blended place.
+    let mut places: std::collections::BTreeMap<u64, Vec3> = std::collections::BTreeMap::new();
+    let Some(mut targets) = world.try_query::<(
+        bevy_ecs::entity::Entity,
+        &SceneId,
+        Option<&Transform>,
+        Option<&Position>,
+        Option<&LookAt>,
+    )>() else {
+        return;
+    };
+    for (e, id, t, p, l) in targets.iter(world) {
+        if follows.iter().any(|(_, f)| f.target.0 == id.0) && world.get::<Off>(e).is_none() {
+            places.insert(
+                id.0,
+                place(world, (blend, shift), e, id.0, (t, p, l)).w_axis.truncate(),
+            );
+        }
+    }
+    ui.retain_mut(|u| match follows.iter().find(|(n, _)| *n == u.entity) {
+        None => true,
+        Some((_, f)) => match places.get(&f.target.0) {
+            Some(at) => {
+                let w = *at + Vec3::new(f.world_offset.x, f.world_offset.y, f.world_offset.z);
+                u.follow = Some(UiFollowAt {
+                    world: w.to_array(),
+                    offset: [f.offset.x, f.offset.y],
+                });
+                true
+            }
+            None => false,
+        },
+    });
+}
+
 /// Camera context for view-only hooks (decision 0407).
 fn view_context(cameras: &[CameraData], alpha: f32) -> engine_core::spatial::QuadContext {
     engine_core::spatial::QuadContext {
@@ -1162,6 +1412,53 @@ fn view_context(cameras: &[CameraData], alpha: f32) -> engine_core::spatial::Qua
             .first()
             .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array()),
     }
+}
+
+/// The frame's decals and the entities that refuse them (REN-7, decision 0391). A hidden or
+/// switched-off decal, one with nothing left of its fade and one with no strength are left
+/// out, so they cost nothing.
+fn decals(
+    world: &bevy_ecs::world::World,
+    (blend, shift): (Option<&Blend>, Option<&ViewShift>),
+    frame: &mut FrameData,
+) {
+    use engine_core::decal::{Decal, DecalSurface, RefuseDecals};
+    if let Some(mut q) = world.try_query::<(&SceneId, &RefuseDecals)>() {
+        frame.refuse_decals = q.iter(world).map(|(id, _)| id.0).collect();
+        frame.refuse_decals.sort_unstable();
+    }
+    type Place<'a> = (Option<&'a Transform>, Option<&'a Position>, Option<&'a LookAt>);
+    let Some(mut q) = world.try_query::<(
+        bevy_ecs::entity::Entity,
+        &SceneId,
+        &Decal,
+        Option<&DecalSurface>,
+        Place,
+    )>() else {
+        return;
+    };
+    let hides = world.components().component_id::<Hidden>().is_some();
+    let offs = world.components().component_id::<Off>().is_some();
+    for (e, id, d, surface, pl) in q.iter(world) {
+        if (hides && world.get::<Hidden>(e).is_some()) || (offs && world.get::<Off>(e).is_some()) {
+            continue;
+        }
+        let opacity = d.opacity.clamp(0.0, 1.0) * d.fade_at(frame.time_f64, frame.step_seconds);
+        if opacity <= 0.0 || d.image.is_empty() {
+            continue;
+        }
+        let size = Vec3::new(d.size.x, d.depth, d.size.y).max(Vec3::splat(1e-4));
+        let normal = surface.map(|s| s.normal_image.as_str()).filter(|n| !n.is_empty());
+        frame.decals.push(DecalData {
+            entity: id.0,
+            world: place(world, (blend, shift), e, id.0, pl) * Mat4::from_scale(size),
+            image: d.image.as_str().into(),
+            normal_image: normal.map(Into::into),
+            opacity,
+            roughness: surface.map_or(-1.0, |s| s.roughness.min(1.0)),
+        });
+    }
+    frame.decals.sort_unstable_by_key(|d| d.entity);
 }
 
 /// Emitters from `ParticleDrawHooks`, after the scene's own (decision 0407).
@@ -1338,7 +1635,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 59] = [
+pub const READS: [(&str, Kind); 66] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1346,6 +1643,8 @@ pub const READS: [(&str, Kind); 59] = [
     ("CameraTarget", Kind::Component),
     ("RenderLayers", Kind::Component),
     ("UiView", Kind::Component),
+    ("UiTransition", Kind::Component),
+    ("UiFollow", Kind::Component),
     ("Model", Kind::Component),
     ("Material", Kind::Component),
     ("Tint", Kind::Component),
@@ -1375,6 +1674,11 @@ pub const READS: [(&str, Kind); 59] = [
     ("AutoExposure", Kind::Resource),
     ("PostShader", Kind::Resource),
     ("AntiAliasing", Kind::Resource),
+    ("AmbientOcclusion", Kind::Resource),
+    ("DepthOfField", Kind::Resource),
+    ("Decal", Kind::Component),
+    ("DecalSurface", Kind::Component),
+    ("RefuseDecals", Kind::Component),
     ("CastShadows", Kind::Component),
     ("Hidden", Kind::Component),
     ("Inactive", Kind::Component),

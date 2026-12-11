@@ -1,0 +1,29 @@
+{
+  "scene": "scenes/kit-grid.scene.json",
+  "seed": 1,
+  "ticks": 340,
+  "input": "tests/kit-grid-select.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "grid.select",
+        "at_least": 4,
+        "at_most": 4
+      }
+    },
+    {
+      "state_hash": "faa448acfc4c92069304110c3117ddc866c4a253c92ca5d34ecd5d318d66ccda"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-grid.png",
+    "camera": 1,
+    "size": "640x360"
+  }
+}

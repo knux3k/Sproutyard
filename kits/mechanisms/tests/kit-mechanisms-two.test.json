@@ -1,0 +1,52 @@
+{
+  "scene": "scenes/kit-mechanisms-two.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "assertions": [
+    {
+      "event": {
+        "kind": "switch.changed",
+        "entity": 10,
+        "tick": 28
+      }
+    },
+    {
+      "event": {
+        "kind": "switch.changed",
+        "entity": 11,
+        "tick": 60
+      }
+    },
+    {
+      "event": {
+        "kind": "switch.changed",
+        "entity": 12,
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "mover.start",
+        "entity": 14,
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 14,
+        "path": "Transform.translation.y",
+        "op": "eq",
+        "value": 1.5
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "fbe4d94358b9e8358fb49e55d3e39d1048dbafb1524f1361c63b8e268240139a"
+    }
+  ]
+}

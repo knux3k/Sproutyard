@@ -422,17 +422,18 @@ pub struct QueryOutput {
 }
 
 fn query(agent: &mut Agent, input: QueryInput) -> Result<QueryOutput, Errors> {
-    for name in input.with.iter().chain(&input.select) {
-        if agent.registry().get(name).is_none() {
-            return Err(
-                Diagnostic::error(codes::NOT_FOUND, format!("unknown component `{name}`"))
-                    .component(name.clone())
-                    .fix("list component names with project_schema")
-                    .into(),
-            );
-        }
-    }
     with_world(agent, &input.target, |_, sim, _| {
+        // The world's own registry, so a game's declared components count (decision 0366).
+        for name in input.with.iter().chain(&input.select) {
+            if sim.registry().get(name).is_none() && sim.registry().game().get(name).is_none() {
+                return Err(
+                    Diagnostic::error(codes::NOT_FOUND, format!("unknown component `{name}`"))
+                        .component(name.clone())
+                        .fix("list component names with project_schema")
+                        .into(),
+                );
+            }
+        }
         let scene = sim.snapshot();
         let off = off_ids(&mut sim.world);
         let all: Vec<QueryItem> = scene
@@ -705,6 +706,17 @@ pub struct ScreenshotInput {
     /// Debug view (decision 0420; keys in skill `sproutyard-tune-render-cost`).
     #[serde(default)]
     pub view: ScreenshotView,
+    /// Debug layers to draw (decision 0631), e.g. `colliders`, `nav`; an unknown name lists the known ones.
+    #[serde(default)]
+    pub debug: Vec<String>,
+    /// Write each visible entity's id on it and return `labels` (decision 0632).
+    #[serde(default)]
+    pub labels: bool,
+    /// `labels.next_cursor` of the last page.
+    #[serde(default)]
+    pub labels_cursor: usize,
+    /// Labels per page (default 12).
+    pub labels_limit: Option<usize>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -719,6 +731,93 @@ pub struct ScreenshotOutput {
     pub state_hash: String,
     pub gpu: String,
     pub render_ms: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub labels: Option<LabelPage>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub debug: Option<DebugInfo>,
+}
+
+/// One page of the labels a screenshot drew (`total` in all; `skipped` texts left out for overlap).
+#[derive(Serialize, JsonSchema)]
+pub struct LabelPage {
+    pub total: usize,
+    pub skipped: usize,
+    pub items: Vec<LabelOut>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_cursor: Option<usize>,
+}
+
+#[derive(Serialize, JsonSchema, Clone, PartialEq, Debug)]
+pub struct LabelOut {
+    pub id: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Pixels `[x0, y0, x1, y1]`, y down.
+    pub rect: [i32; 4],
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct DebugInfo {
+    pub shapes: usize,
+    pub dropped: usize,
+    pub skipped: usize,
+}
+
+/// Longest label name returned.
+const LABEL_NAME: usize = 24;
+
+/// Draws the layers and labels of a request onto `frame` as seen by `camera` (decision 0631).
+pub(crate) fn add_debug(
+    frame: &mut FrameData,
+    world: &bevy_ecs::world::World,
+    camera: Option<u64>,
+    size: (u32, u32),
+    layers: &[String],
+    labels: bool,
+) -> Result<engine_render::debug_draw::DebugReport, Errors> {
+    let cam = engine_render::gpu::pick_camera(frame, camera)?;
+    let view = cam.view(size.0 as f32 / size.1 as f32);
+    let req = engine_render::debug_draw::DebugRequest {
+        layers: layers.to_vec(),
+        labels,
+    };
+    engine_render::debug_draw::apply(frame, world, &view, size, &req).map_err(|m| {
+        Diagnostic::error("observe.debug_layer", m)
+            .fix("name layers from the list in the message")
+            .into()
+    })
+}
+
+/// The page of `report.labels` that starts at `cursor`.
+pub(crate) fn label_page(
+    report: &engine_render::debug_draw::DebugReport,
+    cursor: usize,
+    limit: Option<usize>,
+) -> LabelPage {
+    let limit = limit.unwrap_or(12).clamp(1, 100);
+    let items: Vec<LabelOut> = report
+        .labels
+        .iter()
+        .skip(cursor)
+        .take(limit)
+        .map(|l| LabelOut {
+            id: l.id,
+            name: l.name.as_ref().map(|n| n.chars().take(LABEL_NAME).collect()),
+            rect: [
+                l.rect[0] as i32,
+                l.rect[1] as i32,
+                l.rect[2].ceil() as i32,
+                l.rect[3].ceil() as i32,
+            ],
+        })
+        .collect();
+    let end = cursor + items.len();
+    LabelPage {
+        total: report.labels.len(),
+        skipped: report.skipped,
+        items,
+        next_cursor: (end < report.labels.len()).then_some(end),
+    }
 }
 
 /// Runs `f` with the player's UI scale `scale` in the world (decision 0522), then puts back
@@ -906,11 +1005,27 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             .into());
         }
         let look = (input.camera, input.view.debug());
+        let mut drawn = None;
+        let wants_debug = input.labels || !input.debug.is_empty();
         let (pixels, render_ms, gpu) = with_player_scale(sim, input.ui_scale, |sim| {
-            with_kept(agent, sim, scene, (size, msaa), &mut kept, |gpu, off, frame| {
-                render_debug(gpu, off, frame, look).map_err(|e| e.with_file(scene))?;
-                off.read_pixels(gpu)
-            })
+            let world = &sim.world;
+            with_kept(
+                agent,
+                sim,
+                scene,
+                (size, msaa),
+                &mut kept,
+                |gpu, off, mut frame| {
+                    if wants_debug {
+                        drawn = Some(
+                            add_debug(&mut frame, world, input.camera, size, &input.debug, input.labels)
+                                .map_err(|e| e.with_file(scene))?,
+                        );
+                    }
+                    render_debug(gpu, off, frame, look).map_err(|e| e.with_file(scene))?;
+                    off.read_pixels(gpu)
+                },
+            )
         })?;
         let png = encode_png(size.0, size.1, &pixels);
         let path = agent.resolve(&out)?;
@@ -924,6 +1039,22 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             state_hash: sim.state_hash(),
             gpu,
             render_ms: (render_ms * 1000.0).round() / 1000.0,
+            labels: input
+                .labels
+                .then(|| {
+                    drawn
+                        .as_ref()
+                        .map(|r| label_page(r, input.labels_cursor, input.labels_limit))
+                })
+                .flatten(),
+            debug: drawn
+                .as_ref()
+                .filter(|_| !input.debug.is_empty())
+                .map(|r| DebugInfo {
+                    shapes: r.shapes,
+                    dropped: r.dropped,
+                    skipped: r.skipped,
+                }),
         })
     });
     if let Some(id) = &input.target.session
@@ -989,6 +1120,10 @@ pub struct StatsOutput {
     /// 0412); each one stopped a frame. Absent until the session drew a screenshot.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub late_pipelines: Option<u32>,
+    /// Bytes of models and images the session's screenshot renderer holds on the GPU
+    /// (decision 0553). Absent until the session drew a screenshot.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub asset_bytes: Option<u64>,
     /// What each view of the session's last screenshot cost, when it drew several cameras,
     /// camera images or render layers (decision 0413); at most 8. Absent for one camera.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -1128,6 +1263,7 @@ fn stats(agent: &mut Agent, input: StatsInput) -> Result<StatsOutput, Errors> {
         step_ms_last: r(st.last_ms),
         render_ms_last: st.last_render_ms,
         late_pipelines: s.view.as_ref().map(engine_render::Offscreen::late_pipelines),
+        asset_bytes: s.view.as_ref().map(engine_render::Offscreen::asset_bytes),
         views: s
             .view
             .as_ref()
@@ -1184,6 +1320,9 @@ pub struct RaycastInput {
     pub direction: [f32; 3],
     /// Default 1000.
     pub max_distance: Option<f32>,
+    /// The cell `origin` is in, for a world with `CellPosition` (decision 0379); the hit
+    /// point is then in that cell too. Default cell zero.
+    pub cell: Option<[i32; 3]>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1204,9 +1343,9 @@ pub struct RaycastHit {
 #[cfg(feature = "physics")]
 fn raycast(agent: &mut Agent, input: RaycastInput) -> Result<RaycastOutput, Errors> {
     with_world(agent, &input.target, |_, sim, _| {
-        let hit = engine_physics::raycast(
+        let hit = engine_core::frame::raycast(
             &sim.world,
-            input.origin,
+            engine_core::frame::CellPoint::new(input.cell.unwrap_or([0; 3]), input.origin),
             input.direction,
             input.max_distance.unwrap_or(1000.0),
             Default::default(),

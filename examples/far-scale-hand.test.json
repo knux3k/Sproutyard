@@ -1,0 +1,10 @@
+{
+  "scene": "examples/far-scale.scene.json",
+  "seed": 1,
+  "ticks": 60,
+  "assertions": [
+    { "count": { "with": ["CellPosition"], "equals": 129 } },
+    { "state_hash": "f8162a97fb68343eed4e7a6a6e903855ca9a9f5e5299a85fbafab681b4830a3c" }
+  ],
+  "image": { "reference": "examples/reference/far-scale-hand.png", "camera": 1, "size": "480x270" }
+}

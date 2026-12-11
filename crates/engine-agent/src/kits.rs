@@ -54,6 +54,29 @@ macro_rules! kit {
 /// Every kit, sorted by name. A test checks that each list matches the files on disk.
 pub const ALL: &[Kit] = &[
     kit!(
+        "cameras",
+        [
+            "scenes/kit-cameras.scene.json",
+            "scenes/kits/cameras/camera.prefab.json",
+            "scenes/kits/cameras/camera.ts",
+            "scenes/kits/cameras/cameras.actions.json",
+            "scenes/kits/cameras/runner.ts",
+            "tests/kit-cameras-cuts.png",
+            "tests/kit-cameras-cuts.test.json",
+            "tests/kit-cameras-first.png",
+            "tests/kit-cameras-first.test.json",
+            "tests/kit-cameras-follow.png",
+            "tests/kit-cameras-follow.test.json",
+            "tests/kit-cameras-orbit.png",
+            "tests/kit-cameras-orbit.test.json",
+            "tests/kit-cameras-side.png",
+            "tests/kit-cameras-side.test.json",
+            "tests/kit-cameras-top.png",
+            "tests/kit-cameras-top.test.json",
+            "tests/kit-cameras.inputs.json",
+        ]
+    ),
+    kit!(
         "checkpoints",
         [
             "scenes/kit-checkpoints.scene.json",
@@ -76,6 +99,28 @@ pub const ALL: &[Kit] = &[
             "tests/kit-enemies-crowd.test.json",
             "tests/kit-enemies.png",
             "tests/kit-enemies.test.json",
+        ]
+    ),
+    kit!(
+        "grid",
+        [
+            "scenes/kit-grid-crowd.scene.json",
+            "scenes/kit-grid.scene.json",
+            "scenes/kits/grid/board.ts",
+            "scenes/kits/grid/breakthrough.ts",
+            "scenes/kits/grid/grid.actions.json",
+            "scenes/kits/grid/grid.ts",
+            "tests/kit-grid-match.inputs.json",
+            "tests/kit-grid-moves3.inputs.json",
+            "tests/kit-grid-moves3.test.json",
+            "tests/kit-grid-pointer.inputs.json",
+            "tests/kit-grid-pointer.test.json",
+            "tests/kit-grid-select.inputs.json",
+            "tests/kit-grid-select.test.json",
+            "tests/kit-grid-undo.inputs.json",
+            "tests/kit-grid-undo.test.json",
+            "tests/kit-grid.png",
+            "tests/kit-grid.test.json",
         ]
     ),
     kit!(
@@ -105,6 +150,22 @@ pub const ALL: &[Kit] = &[
             "tests/kit-locomotion-jump.png",
             "tests/kit-locomotion-jump.test.json",
             "tests/kit-locomotion.test.json",
+        ]
+    ),
+    kit!(
+        "mechanisms",
+        [
+            "scenes/kit-mechanisms-two.scene.json",
+            "scenes/kit-mechanisms.scene.json",
+            "scenes/kits/mechanisms/combine.ts",
+            "scenes/kits/mechanisms/demo.ts",
+            "scenes/kits/mechanisms/mech.ts",
+            "scenes/kits/mechanisms/mover.ts",
+            "scenes/kits/mechanisms/switch.ts",
+            "tests/kit-mechanisms-look.test.json",
+            "tests/kit-mechanisms-two.test.json",
+            "tests/kit-mechanisms.png",
+            "tests/kit-mechanisms.test.json",
         ]
     ),
     kit!(
@@ -180,6 +241,20 @@ pub const ALL: &[Kit] = &[
             "tests/kit-platformer-wall-slide.png",
             "tests/kit-platformer-wall-slide.test.json",
             "tests/kit-platformer-wall.inputs.json",
+        ]
+    ),
+    kit!(
+        "quests",
+        [
+            "scenes/kit-quests.scene.json",
+            "scenes/kits/quests/demo.ts",
+            "scenes/kits/quests/log.ts",
+            "scenes/kits/quests/quests.ts",
+            "scenes/kits/quests/tracker.prefab.json",
+            "scenes/kits/quests/tracker.ts",
+            "tests/kit-quests-mid.png",
+            "tests/kit-quests-mid.test.json",
+            "tests/kit-quests.test.json",
         ]
     ),
     kit!(

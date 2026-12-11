@@ -5,6 +5,8 @@
 | Crate | Responsibility | Depends on | Must NOT depend on |
 | --- | --- | --- | --- |
 | `crates/engine-core` | ECS world (`bevy_ecs`), type registry, JSON Schema, scene format and validator, fixed-step `Sim`, seeded RNG, errors as data, module trait and stages, data components (spatial, UI, actions, job arrays and `JobRunner`, decision 0070) | bevy_ecs, bevy_reflect, serde, serde_json, sha2, libm, host (game files, decision 0563) | any other sproutyard crate, wgpu, winit, rapier, kira, network |
+| `crates/engine-line` | Lines: `Line`, `LineBetween` and `Trail` (recent places kept as simulation state in `Stage::Effects`) drawn as camera-facing ribbons by a quad draw hook, built by `engine_core::ribbon` (decision 0415; feature `line`, default) | core | render, input, physics, audio, script |
+| `crates/engine-path` | Paths: `Path` (straight, smooth through its points, or Bezier with handles) as cubic segments with an arc-length table, `PathSweep` outlines swept into game meshes (caps, banks, uv by length, mitred corners), `OnPath` movers, the `PathAccess` hook for scripts, `.glb` writing (decisions 0426, 0427; feature `path`, default) | core, libm | render, input, physics, audio, script |
 | `crates/engine-host` | What the engine holds from the OS: `spawn` (children die with the engine), per-process run folder and stale sweep, `init`/`shutdown`, counting allocator (decision 0032), `files`: the one way loaders read a game's files (decision 0563) | libc (Unix), windows-sys (Windows) | any other crate |
 | `crates/engine-assets` | CPU assets: glTF/GLB models, PNG, primitive shapes, built-in images and font | glam, gltf, png, host | wgpu, winit, any other sproutyard crate |
 | `crates/engine-render` | wgpu renderer (PBR, sprites, UI), offscreen capture, image diff, the window | core, host, assets, wgpu, winit, glam, bytemuck, pollster | physics, input, audio, agent |
@@ -12,6 +14,7 @@
 | `crates/engine-settings` | Player settings file, game keys, quality presets, settings requests and their host (decisions 0610, 0611) | core, host, input | render, winit, audio |
 | `crates/engine-gamepad` | Controllers (gilrs) to `pad:`/`axis:` device inputs, polled by window hooks (decision 0172) | gilrs | core, render, winit |
 | `crates/engine-physics` | Rapier 3D/2D bodies from components, character controller, events, raycast, snapshots, `BodyAccess` probe and `BodyForces` taken in `gather` (decision 0483); round worlds (`GravityWell`, `PlanetCharacter`, decision 0230) | core, assets, rapier3d, rapier2d, postcard | render, input, audio |
+| `crates/engine-scatter` | Scatter: `Scatter` places many copies (models or the built-in `mesh:scatter/grass` tuft) on the ground seam or scene colliders from a jittered grid and a seed, in cells rebuilt where the ground is edited; drawn through `BulkDrawHooks`, thinning with distance, grass swayed by `Wind` in the vertex stage; optional fixed cylinder colliders (decisions 0431, 0432; feature `scatter`, not default) | core, physics | render, input, terrain, audio |
 | `crates/engine-hands` | Hands with any device (decisions 0517, 0518): `Hand` with a pointer, pad or tracked source, `HandTarget` with a kind from the core `HitKinds` hook, grab, carry by velocity, throw, two-hand holds, `HandFeedback`; owns `Grabbable` and `Held` and the carry code the headset module shares; scripted hand steps | core, input, physics, libm | render, xr, script |
 | `crates/engine-tilemap` | Tile maps: a grid level as one `TileMap` of text rows, drawn as sprite batches per 32 x 32 chunk, solid cells merged into fixed game bodies, edits that rebuild only their chunk (decisions 0440, 0441) | core, assets, physics, postcard | render, input, audio |
 | `crates/engine-fluid` | Fluids: `FluidField` height-field columns (integer volumes in cm3, virtual pipes per density layer, chunks of 32 x 32 that sleep), dissolved types carried with their layer and `fluid_meet` events (decision 0480), bodies that float, drift and push fluid aside through core's `BodyAccess`/`BodyForces` seam, `FluidVolume` boxes, `FluidSwim` (decision 0483), fine tiles around `FluidFocus` entities over a coarse grid with exact seams (`FluidFine`, decision 0481), surface meshes per changed chunk and tile drawn by a bulk draw hook with a see-through game shader (`FluidSurface`, decision 0439), `FluidSource`, `FluidSink`, the `FluidLedger`, state strings written before the world is read as a scene; the `FluidAccess` hook for scripts (decisions 0719, 0477; feature `fluid`, not default) | core, jobs, assets, libm | render, input, physics, audio, agent, script |
@@ -62,7 +65,8 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    entities spawned this tick are loaded. Decision 0021.
 3. `Stage::Logic`: `random_impulse`, `follow`, `integrate` (`crates/engine-core/src/builtin.rs`);
    then `nav_tick` (`crates/engine-nav/src/lib.rs`): obstacles, route searches, steering,
-   moving `Direct` agents or writing `MoveIntent`; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
+   moving `Direct` agents or writing `MoveIntent`; then `path_tick` (`crates/engine-path/src/lib.rs`):
+   paths and sweeps that changed are built again, `OnPath` entities move; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
    chunks of tile maps whose cells changed get new batches and boxes.
    With the `fluid` feature, `body_tick` (`crates/engine-fluid/src/bodies.rs`) probes the
    dynamic bodies and writes `BodyForces`, `fluid_tick` (`crates/engine-fluid/src/lib.rs`)
@@ -78,7 +82,8 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    advance `Animator` layers, blend spaces and overlays, write `Pose` (decisions 0028, 0074).
    `nav_bake` (`crates/engine-nav/src/lib.rs`) probes new flat navigation areas and
    round surfaces here, because physics queries see colliders only after a step (decisions
-   0485, 0489). The three systems
+   0485, 0489). `trail_record` (`crates/engine-line/src/lib.rs`) appends each `Trail` entity's place
+   and drops points older than its `seconds` (decision 0415). The four systems
    touch disjoint data, so their order inside the stage does not matter.
 6. `Stage::End`: `advance_clock` increments `SimClock.tick`.
 

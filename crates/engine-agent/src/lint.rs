@@ -1069,7 +1069,12 @@ fn missing_files(w: &World, _files: &Files, out: &mut Out) {
             .and_then(|a| a.get("asset"))
             .and_then(Value::as_str)
         {
-            named.push(("Model", "components/Model/asset".into(), s));
+            // A piece of a file (`kit.glb#Wall`, decision 0548) names the file before `#`.
+            named.push((
+                "Model",
+                "components/Model/asset".into(),
+                engine_assets::piece::file_of(s),
+            ));
         }
         for comp in ["Sprite", "UiImage"] {
             if let Some(s) = c.get(comp).and_then(|a| a.get("image")).and_then(Value::as_str) {

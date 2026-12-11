@@ -8,13 +8,17 @@
 //! keep time silently and start mid-sound when they rank in (`voices.rs`).
 
 use crate::fx::{FxBuilder, FxHandle};
+use crate::head::{Cues, HeadBuilder, HeadHandle, SoundDirection, SoundHead};
 use crate::mixer::{AudioMix, BusLevel, Mixer, SoundBus};
 use crate::music::Music;
+use crate::space::{
+    MAX_OCCLUSION_RAYS, OCCLUSION_GLIDE, SoundOcclusion, Space, SpaceSend, occlude, wall_between,
+};
 use crate::synth_host::SynthHost;
 use crate::voices::{Candidate, FAR_EVERY, FAR_SHARE, Ranker, SoundCounts, SoundField, advance};
 use crate::{
-    AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, hear, listener_ear,
-    load_sound, place,
+    AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, head_cues, hear,
+    listener_ear, load_sound, place,
 };
 use bevy_ecs::prelude::*;
 use engine_core::builtin::Position;
@@ -97,6 +101,7 @@ type FollowQuery = QueryState<(
     Option<&'static Position>,
     Option<&'static SoundSpatial>,
     Option<&'static SoundPitch>,
+    Option<&'static SoundOcclusion>,
 )>;
 
 /// A followed entity as read this frame (owned copies of a few numbers).
@@ -107,6 +112,7 @@ struct Followed {
     spatial: Option<SoundSpatial>,
     /// Its `SoundPitch` rate (1 without one).
     rate: f32,
+    occlusion: Option<SoundOcclusion>,
 }
 
 /// The entity voice `v` follows, if it is still there and on: the one it had, else the one
@@ -119,7 +125,7 @@ fn follow(
 ) -> Option<Followed> {
     let id = v.id?;
     let mut read = |e: Entity| {
-        let (sid, off, source, t, p, spatial, pitch) = q.get(world, e).ok()?;
+        let (sid, off, source, t, p, spatial, pitch, occlusion) = q.get(world, e).ok()?;
         if sid.0 != id || off {
             return None;
         }
@@ -131,6 +137,7 @@ fn follow(
             volume: source.filter(|s| s.sound == v.sound).map(|s| s.volume),
             spatial: spatial.copied(),
             rate: pitch.map_or(1.0, |p| p.rate),
+            occlusion: occlusion.copied(),
         })
     };
     if let Some(e) = v.entity
@@ -193,6 +200,10 @@ struct Real {
     /// The voice's own track: gain, and a low-pass for sources with `SoundSpatial`.
     fx: FxHandle,
     track: TrackHandle,
+    /// The head stage, on a track made for a voice placed round the head (decision 0508).
+    head: Option<HeadHandle>,
+    /// The track sends to the space's reverb (decision 0499).
+    space: bool,
 }
 
 /// The track of a voice that went silent, free for another once its sound has faded out.
@@ -200,6 +211,9 @@ struct Spare {
     real: Real,
     bus: usize,
     filtered: bool,
+    head: bool,
+    /// Its track sends to the space's reverb (decision 0499).
+    space: bool,
 }
 
 struct Voice {
@@ -234,6 +248,10 @@ struct Voice {
     ranked_in: bool,
     /// The count its `SoundField` stands for now (fields only).
     count: u32,
+    /// Placed round the head this frame: its cues (decision 0508); `None` while panned.
+    cues: Option<Cues>,
+    /// Its source's occlusion, while it has a `SoundOcclusion` (decision 0500).
+    occlusion: Option<Occluded>,
     /// `Some` while it sounds; `None` while it keeps time silently.
     real: Option<Real>,
 }
@@ -242,17 +260,39 @@ impl Voice {
     /// Takes a new hearing, and passes it to kira while the voice sounds.
     fn hear(&mut self, h: Heard, rate: f32) {
         self.gain = h.gain;
-        self.pan = h.pan;
+        // Round the head the sound starts centred; the head stage makes the two ears.
+        self.pan = if self.cues.is_some() { 0.0 } else { h.pan };
         self.lowpass_hz = h.lowpass_hz;
         self.rate = rate.clamp(0.05, 8.0);
         if let Some(r) = self.real.as_mut() {
             r.fx.set_gain(h.gain);
-            r.handle.set_panning(Panning(h.pan), glide());
+            r.handle.set_panning(Panning(self.pan), glide());
             r.handle
                 .set_playback_rate(PlaybackRate(f64::from(self.rate)), glide());
             if self.filtered {
                 r.fx.set_cutoff(h.lowpass_hz);
             }
+            if let (Some(head), Some(c)) = (r.head.as_ref(), self.cues.as_ref()) {
+                head.set(c);
+            }
+        }
+    }
+
+    /// Places the voice round the head (`Some` cues, centred) or pans it (`None`). A real
+    /// voice whose track is of the other kind fades out here; the ranking starts it again on
+    /// a track of the right kind, gliding in where its clock is.
+    fn place(&mut self, cues: Option<Cues>) {
+        if cues.is_some() {
+            self.pan = 0.0;
+        }
+        self.cues = cues;
+        let differs = self
+            .real
+            .as_ref()
+            .is_some_and(|r| r.head.is_some() != cues.is_some());
+        if differs && let Some(mut r) = self.real.take() {
+            stop_after_fade(&r.fx, &mut r.handle, 0.0);
+            self.fresh = false;
         }
     }
 
@@ -264,6 +304,84 @@ impl Voice {
         };
         self.last_position = Some(pos);
         v
+    }
+}
+
+/// A voice's occlusion (decision 0500): how far it is behind a wall now, and where the last
+/// ray says it should go.
+#[derive(Clone, Copy)]
+struct Occluded {
+    amount: f32,
+    target: f32,
+    /// A ray has answered (the first answer is taken at once, so nothing pops loud).
+    known: bool,
+}
+
+/// This frame's occlusion rays (at most [`MAX_OCCLUSION_RAYS`]).
+struct Rays {
+    left: usize,
+    /// Frames between rays of one settled voice, so half the cap serves every voice in turn
+    /// and the other half is free for new ones.
+    every: u64,
+    frame: u64,
+    cast: u64,
+    occluded: usize,
+    /// The listener's own body (looked past; empty while nothing is occluded).
+    own: Vec<u64>,
+}
+
+impl Rays {
+    /// Occlusion of voice `v` (scene id `id`, entity `e`, at `pos`) this frame: casts its ray
+    /// when due and the budget allows, glides toward the answer, and returns `h` occluded.
+    #[allow(clippy::too_many_arguments)]
+    fn apply(
+        &mut self,
+        v: &mut Voice,
+        o: Option<SoundOcclusion>,
+        w: &World,
+        e: Entity,
+        pos: [f32; 3],
+        ear: Option<&Ear>,
+        dt: f32,
+        h: Heard,
+    ) -> Heard {
+        let (Some(o), Some(ear), Some(id)) = (o, ear, v.id) else {
+            v.occlusion = None;
+            return h;
+        };
+        let st = v.occlusion.get_or_insert(Occluded {
+            amount: 0.0,
+            target: 0.0,
+            known: false,
+        });
+        let due = !st.known || (v.born + self.frame).is_multiple_of(self.every);
+        if due && self.left > 0 {
+            self.left -= 1;
+            self.cast += 1;
+            // No ray caster (no physics): nothing is ever behind a wall.
+            st.target = match wall_between(w, e, id, pos, ear, &self.own) {
+                Some(true) => 1.0,
+                _ => 0.0,
+            };
+            if !st.known {
+                st.known = true;
+                st.amount = st.target;
+            }
+        }
+        let step = if OCCLUSION_GLIDE > 0.0 {
+            dt.max(0.0) / OCCLUSION_GLIDE
+        } else {
+            1.0
+        };
+        st.amount = if st.amount < st.target {
+            (st.amount + step).min(st.target)
+        } else {
+            (st.amount - step).max(st.target)
+        };
+        if st.amount > 0.0 {
+            self.occluded += 1;
+        }
+        occlude(h, &o, st.amount)
     }
 }
 
@@ -317,6 +435,14 @@ pub struct Player<B: Backend = DefaultBackend> {
     spares: Vec<Spare>,
     /// Made on the first frame (and again for another world).
     follow_query: Option<(bevy_ecs::world::WorldId, FollowQuery)>,
+    /// Panning or round the head (a player setting; decision 0508).
+    direction: SoundDirection,
+    /// Radius of the listener's `SoundHead` as last seen (for new head tracks).
+    head_radius: f32,
+    /// The reverb of the listener's space, once the world has a `ReverbZone` (decision 0499).
+    space: Option<SpaceSend>,
+    /// Voices with a `SoundOcclusion` last frame (spreads their rays; decision 0500).
+    occluding: usize,
 }
 
 /// How many voices may sound at once (decision 0498).
@@ -360,8 +486,22 @@ pub struct VoiceStats {
     pub fields: usize,
     /// Sources those fields stand for now (the sum of their counts).
     pub grouped: u64,
+    /// Voices behind a wall now, even partly (decision 0500).
+    #[serde(skip_serializing_if = "is_zero_usize")]
+    pub occluded: usize,
+    /// Occlusion rays cast since the player started (at most [`MAX_OCCLUSION_RAYS`] a frame).
+    #[serde(skip_serializing_if = "is_zero_u64")]
+    pub rays: u64,
     /// Steals and drops per sound, for the first sounds that met a limit.
     pub by_sound: Vec<SoundSteal>,
+}
+
+fn is_zero_usize(n: &usize) -> bool {
+    *n == 0
+}
+
+fn is_zero_u64(n: &u64) -> bool {
+    *n == 0
 }
 
 /// Steal counts of one sound.
@@ -405,6 +545,27 @@ impl<B: Backend> Player<B> {
             frames: 0,
             spares: Vec::new(),
             follow_query: None,
+            direction: SoundDirection::Auto,
+            head_radius: SoundHead::default().radius,
+            space: None,
+            occluding: 0,
+        }
+    }
+
+    /// Chooses panning or sound round the head (the `audio.direction` setting, decision
+    /// 0508). Round the head needs a `SoundHead` on the listener; `Auto` uses it only while
+    /// a headset reports the head ([`Player::set_head`]). Playing voices follow on the next
+    /// frame.
+    pub fn set_direction(&mut self, direction: SoundDirection) {
+        self.direction = direction;
+    }
+
+    /// The head model in use this frame, if any.
+    fn head_model(&self, world: &mut World) -> Option<SoundHead> {
+        match self.direction {
+            SoundDirection::Pan => None,
+            SoundDirection::Auto if self.head.is_none() => None,
+            SoundDirection::Auto | SoundDirection::Head => crate::listener_head(world),
         }
     }
 
@@ -655,6 +816,8 @@ impl<B: Backend> Player<B> {
                 far: false,
                 ranked_in: false,
                 count: 0,
+                cues: None,
+                occlusion: None,
                 real: None,
             });
         }
@@ -677,21 +840,40 @@ impl<B: Backend> Player<B> {
         let glide_in = !v.fresh;
         if glide_in
             && let Some(i) = self.spares.iter().position(|s| {
-                s.bus == v.bus && s.filtered == v.filtered && s.real.handle.state() == PlaybackState::Stopped
+                s.bus == v.bus
+                    && s.filtered == v.filtered
+                    && s.head == v.cues.is_some()
+                    && s.space == (v.filtered && self.space.is_some())
+                    && s.real.handle.state() == PlaybackState::Stopped
             })
         {
             // A spare's gain has faded to zero: the new sound glides in from there.
-            let Real { fx, mut track, .. } = self.spares.swap_remove(i).real;
+            let Real {
+                fx,
+                mut track,
+                head,
+                space,
+                ..
+            } = self.spares.swap_remove(i).real;
             fx.set_glide(crate::fx::GLIDE_SECONDS);
             if v.filtered {
                 fx.set_cutoff(v.lowpass_hz);
+            }
+            if let (Some(h), Some(c)) = (head.as_ref(), v.cues.as_ref()) {
+                h.set(c);
             }
             let handle = track
                 .play(data)
                 .map_err(|e| format!("cannot play {}: {e}", v.sound))?;
             fx.set_gain(v.gain);
             self.stats.woken += 1;
-            v.real = Some(Real { handle, fx, track });
+            v.real = Some(Real {
+                handle,
+                fx,
+                track,
+                head,
+                space,
+            });
             return Ok(());
         }
         // Gain lives on the voice's track (fx.rs); the sound itself stays at 0 dB.
@@ -700,7 +882,23 @@ impl<B: Backend> Player<B> {
             v.filtered.then_some(v.lowpass_hz),
         );
         let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
+        // A spatial voice rings in the listener's space (decision 0499), after its own gain
+        // and filter, so a far or occluded source sends less.
+        let space = match self.space.as_ref() {
+            Some(s) if v.filtered => {
+                b = b.with_send(&s.track, kira::Decibels::IDENTITY);
+                true
+            }
+            _ => false,
+        };
         let fx = b.add_effect(fx);
+        // After the gain stage: the head model splits the centred sound into two ears.
+        let head = v.cues.map(|cues| {
+            b.add_effect(HeadBuilder {
+                cues,
+                radius: self.head_radius,
+            })
+        });
         let mut track = if self.mixer.active() {
             self.mixer.add_voice_track(v.bus, b)?
         } else {
@@ -713,7 +911,13 @@ impl<B: Backend> Player<B> {
             fx.set_gain(v.gain);
             self.stats.woken += 1;
         }
-        v.real = Some(Real { handle, fx, track });
+        v.real = Some(Real {
+            handle,
+            fx,
+            track,
+            head,
+            space,
+        });
         Ok(())
     }
 
@@ -755,6 +959,8 @@ impl<B: Backend> Player<B> {
                 self.stats.silenced += 1;
                 if self.spares.len() < MAX_SPARES {
                     self.spares.push(Spare {
+                        head: r.head.is_some(),
+                        space: r.space,
                         real: r,
                         bus: v.bus,
                         filtered: v.filtered,
@@ -792,11 +998,13 @@ impl<B: Backend> Player<B> {
         let mut ear = listener_ear(world);
         if let Some((position, rotation)) = self.head {
             let volume = ear.map_or(1.0, |e| e.volume);
+            let scale = ear.map_or(1.0, |e| e.scale);
             ear = Some(Ear {
                 position,
                 rotation,
                 velocity: [0.0; 3],
                 volume,
+                scale,
             });
         }
         if let Some(e) = ear.as_mut() {
@@ -811,6 +1019,11 @@ impl<B: Backend> Player<B> {
             }
             self.last_ear = Some(e.position);
         }
+        let head = self.head_model(world).filter(|_| ear.is_some());
+        if let Some(h) = head {
+            self.head_radius = h.radius;
+        }
+        self.follow_space(world, ear.as_ref(), &mut problems);
         self.frames += 1;
         let frame = self.frames;
         // Scene ids to entities, built only when a voice's entity is not where it was.
@@ -820,9 +1033,23 @@ impl<B: Backend> Player<B> {
             Some((w, q)) if *w == id => q,
             _ => &mut self.follow_query.insert((id, QueryState::new(world))).1,
         };
+        let own = if self.occluding > 0 || self.voices.iter().any(|v| v.fresh) {
+            crate::space::listener_body(world)
+        } else {
+            Vec::new()
+        };
         let w: &World = world;
         let mut voices = std::mem::take(&mut self.voices);
         let mixer = &self.mixer;
+        let mut rays = Rays {
+            left: MAX_OCCLUSION_RAYS,
+            every: self.occluding.div_ceil(MAX_OCCLUSION_RAYS / 2).max(1) as u64,
+            frame,
+            cast: 0,
+            occluded: 0,
+            own,
+        };
+        let mut occluding = 0;
         voices.retain_mut(|v| {
             if v.real
                 .as_ref()
@@ -852,6 +1079,12 @@ impl<B: Backend> Player<B> {
                     if let Some(f) = follow(q, w, v, &mut ids) {
                         let velocity = v.velocity(f.pos, dt);
                         let h = hear(ear.as_ref(), f.pos, velocity, volume, f.spatial.as_ref());
+                        occluding += usize::from(f.occlusion.is_some());
+                        let h = match v.entity {
+                            Some(e) => rays.apply(v, f.occlusion, w, e, f.pos, ear.as_ref(), dt, h),
+                            None => h,
+                        };
+                        v.place(head.zip(ear.as_ref()).map(|(sh, e)| head_cues(e, f.pos, &sh)));
                         v.hear(h, h.pitch * pitch);
                     }
                 }
@@ -871,12 +1104,22 @@ impl<B: Backend> Player<B> {
                     };
                     let velocity = v.velocity(f.pos, dt);
                     let h = hear(ear.as_ref(), f.pos, velocity, volume, f.spatial.as_ref());
+                    occluding += usize::from(f.occlusion.is_some());
+                    let h = match v.entity {
+                        Some(e) => rays.apply(v, f.occlusion, w, e, f.pos, ear.as_ref(), dt, h),
+                        None => h,
+                    };
+                    v.place(head.zip(ear.as_ref()).map(|(sh, e)| head_cues(e, f.pos, &sh)));
                     v.hear(h, h.pitch * f.rate);
                 }
             }
             true
         });
         self.voices = voices;
+        // Far silent voices skipped this frame keep their place in the count.
+        self.occluding = occluding.max(self.voices.iter().filter(|v| v.occlusion.is_some()).count());
+        self.stats.rays += rays.cast;
+        self.stats.occluded = rays.occluded;
         self.update_fields(world, ear.as_ref(), &mut problems);
         self.rank(&mut problems);
         self.update_music(world, &mut problems);
@@ -890,6 +1133,42 @@ impl<B: Backend> Player<B> {
         self.mixer
             .update(&sounding, dt, engine_core::time::paused_now(world));
         problems
+    }
+
+    /// Makes the space's reverb the first time the world has a `ReverbZone` and steers it to
+    /// the zones around the listener (decision 0499). Without zones nothing is made, so a
+    /// scene without them renders the same bytes as before.
+    fn follow_space(&mut self, world: &mut World, ear: Option<&Ear>, problems: &mut Vec<String>) {
+        let Some(space) = crate::space::space_at(world, ear) else {
+            if let Some(s) = self.space.as_mut() {
+                s.follow(Space {
+                    zones: 0,
+                    wet: 0.0,
+                    ..s.now
+                });
+            }
+            return;
+        };
+        if self.space.is_none() {
+            match SpaceSend::new(&mut self.manager) {
+                Ok(s) => self.space = Some(s),
+                Err(e) => {
+                    let e = format!("cannot make the reverb of a ReverbZone: {e}");
+                    if !problems.contains(&e) {
+                        problems.push(e);
+                    }
+                    return;
+                }
+            }
+        }
+        if let Some(s) = self.space.as_mut() {
+            s.follow(space);
+        }
+    }
+
+    /// The listener's space as last applied (`None` before the world had a `ReverbZone`).
+    pub fn space(&self) -> Option<Space> {
+        self.space.as_ref().map(|s| s.now)
     }
 
     /// Keeps one looping voice per `SoundField` (decision 0507) and hears each from its count:
@@ -980,6 +1259,8 @@ impl<B: Backend> Player<B> {
                 far: false,
                 ranked_in: false,
                 count,
+                cues: None,
+                occlusion: None,
                 real: None,
             });
         }

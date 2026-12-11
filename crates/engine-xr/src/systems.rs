@@ -102,9 +102,26 @@ pub(crate) fn xr_follow(world: &mut World) {
     }
 }
 
-fn head_local(actions: &ActionState, rig: &XrRig) -> Vec3 {
+fn head_local(actions: &ActionState, rig: &XrRig, s: f32) -> Vec3 {
     let head = pose::read(actions, XrSource::Head);
-    add(head.position, Vec3::new(0.0, rig.height_offset, 0.0))
+    scaled(add(head.position, Vec3::new(0.0, rig.height_offset, 0.0)), s)
+}
+
+/// The rig's `ViewScale` (decision 0447): tracked places inside the rig are multiplied by it,
+/// so a larger viewer's head and hands are as much higher and wider apart.
+fn rig_scale(world: &World, rig: Entity) -> f32 {
+    world
+        .get::<engine_core::frame::ViewScale>(rig)
+        .map_or(1.0, engine_core::frame::ViewScale::get)
+}
+
+/// `v` times `s`; `v` itself at 1, so a rig without a scale moves exactly as before.
+fn scaled(v: Vec3, s: f32) -> Vec3 {
+    if s == 1.0 {
+        v
+    } else {
+        Vec3::new(v.x * s, v.y * s, v.z * s)
+    }
 }
 
 /// Turns the rig by `q` around the head, so the player turns in place.
@@ -130,7 +147,7 @@ fn locomotion(world: &mut World, e: Entity, a: &ActionState, dt: f32) -> (f32, b
     let Some(mut t) = world.get::<Transform>(e).copied() else {
         return (0.0, false);
     };
-    let head = head_local(a, &rig);
+    let head = head_local(a, &rig, rig_scale(world, e));
     let mut vignette: f32 = 0.0;
 
     // Turning.
@@ -258,11 +275,25 @@ fn track(world: &mut World, rigs: &BTreeMap<u64, Entity>, a: &ActionState, live:
         }
         let rig = world.get::<XrRig>(rig_e).copied().unwrap_or_default();
         let rig_t = world.get::<Transform>(rig_e).copied().unwrap_or_default();
-        let local = add(p.position, Vec3::new(0.0, rig.height_offset, 0.0));
+        let view = world.get::<engine_core::frame::ViewScale>(rig_e).copied();
+        let s = view.map_or(1.0, |v| v.get());
+        let local = scaled(add(p.position, Vec3::new(0.0, rig.height_offset, 0.0)), s);
         let (pos, rot) = compose(&rig_t, local, p.rotation);
         if let Some(mut t) = world.get_mut::<Transform>(e) {
             t.translation = pos;
             t.rotation = rot;
+        }
+        // The head and hands carry the rig's scale and cell, so cameras, sound and hands
+        // on them follow it (decisions 0447 and 0379).
+        if let Some(v) = view
+            && world.get::<engine_core::frame::ViewScale>(e) != Some(&v)
+        {
+            world.entity_mut(e).insert(v);
+        }
+        if let Some(c) = world.get::<engine_core::frame::CellPosition>(rig_e).copied()
+            && world.get::<engine_core::frame::CellPosition>(e) != Some(&c)
+        {
+            world.entity_mut(e).insert(c);
         }
     }
 }
@@ -425,14 +456,21 @@ fn upright(up: Vec3, forward: Vec3) -> Option<Quat> {
 }
 
 /// The head in the world for a rig at `t`.
-fn head_world(t: &Transform, a: &ActionState, rig: &XrRig) -> Vec3 {
-    add(t.translation, rotate(t.rotation, head_local(a, rig)))
+fn head_world(t: &Transform, a: &ActionState, rig: &XrRig, s: f32) -> Vec3 {
+    add(t.translation, rotate(t.rotation, head_local(a, rig, s)))
 }
 
 /// Puts the rig on the body: upright on the body's up, its floor at the body's feet, the head
 /// straight above the body's centre, facing where the body faces.
-fn place_on_body(t: &mut Transform, a: &ActionState, rig: &XrRig, body_t: &Transform, up: Vec3, depth: f32) {
-    let head = head_local(a, rig);
+fn place_on_body(
+    t: &mut Transform,
+    a: &ActionState,
+    (rig, s): (&XrRig, f32),
+    body_t: &Transform,
+    up: Vec3,
+    depth: f32,
+) {
+    let head = head_local(a, rig, s);
     let body_fwd = rotate(body_t.rotation, Vec3::new(0.0, 0.0, -1.0));
     let head_fwd = flat_forward(pose::read(a, XrSource::Head).rotation);
     // Turn the play space so the head looks where the body faces.
@@ -446,6 +484,7 @@ fn place_on_body(t: &mut Transform, a: &ActionState, rig: &XrRig, body_t: &Trans
 
 /// Locomotion for a rig riding a body (before physics). Returns (vignette wanted, teleported).
 fn ride(world: &mut World, e: Entity, body: Entity, a: &ActionState, dt: f32) -> (f32, bool) {
+    let rig_s = rig_scale(world, e);
     let Some(loc) = world.get::<XrLocomotion>(e).cloned() else {
         return (0.0, false);
     };
@@ -468,7 +507,7 @@ fn ride(world: &mut World, e: Entity, body: Entity, a: &ActionState, dt: f32) ->
     let up = body_up(world, body, &bt);
     let depth = feet_depth(world, body);
     if !cs.placed {
-        place_on_body(&mut t, a, &rig, &bt, up, depth);
+        place_on_body(&mut t, a, (&rig, rig_scale(world, e)), &bt, up, depth);
         cs.placed = true;
     }
     let mut vignette: f32 = 0.0;
@@ -497,10 +536,10 @@ fn ride(world: &mut World, e: Entity, body: Entity, a: &ActionState, dt: f32) ->
         };
         if angle != 0.0 {
             let q = axis_angle(up, angle);
-            let pivot = head_world(&t, a, &rig);
+            let pivot = head_world(&t, a, &rig, rig_s);
             t.rotation = qnormalize(qmul(q, t.rotation));
             t.translation = add(pivot, rotate(q, sub(t.translation, pivot)));
-            t.translation = sub(t.translation, sub(head_world(&t, a, &rig), pivot));
+            t.translation = sub(t.translation, sub(head_world(&t, a, &rig, rig_s), pivot));
         }
     }
 
@@ -534,7 +573,7 @@ fn ride(world: &mut World, e: Entity, body: Entity, a: &ActionState, dt: f32) ->
     }
 
     // Room-scale: the body steps under the head.
-    let head = head_world(&t, a, &rig);
+    let head = head_world(&t, a, &rig, rig_s);
     let head_step = if ride.follow_head {
         flatten(sub(head, bt.translation), up)
     } else {
@@ -601,6 +640,7 @@ fn ride(world: &mut World, e: Entity, body: Entity, a: &ActionState, dt: f32) ->
 /// brought the body under the head), stands it on the body's new up and feet. Returns whether
 /// the rig moved.
 fn follow(world: &mut World, e: Entity, body: Entity, a: &ActionState) -> bool {
+    let rig_s = rig_scale(world, e);
     let Some(cs) = world.get::<XrCharacterState>(e).copied() else {
         return false;
     };
@@ -632,7 +672,7 @@ fn follow(world: &mut World, e: Entity, body: Entity, a: &ActionState) -> bool {
     // Stand upright on the body's up, turning about the head so the view does not swing.
     let rig_up = rotate(t.rotation, Vec3::new(0.0, 1.0, 0.0));
     if dot(rig_up, up) < 0.999_999 {
-        let pivot = head_world(&t, a, &rig);
+        let pivot = head_world(&t, a, &rig, rig_s);
         let q = arc(rig_up, up);
         t.rotation = qnormalize(qmul(q, t.rotation));
         t.translation = add(pivot, rotate(q, sub(t.translation, pivot)));

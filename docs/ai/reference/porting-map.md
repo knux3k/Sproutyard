@@ -31,6 +31,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Awake` | `start` | script | Sproutyard has one start hook, called on the first tick the entity runs. Put Awake code first, then Start code. |
 | `FixedUpdate` | `update` | script | Put FixedUpdate code before Update code in update (Unity's order within a frame). |
 | `LateUpdate` | `update` | rewrite | No hook after physics. Put the code at the end of update; cameras usually work better with the LookAt or Follow component. |
+| `OnAnimatorMove` | `RootMotion` | rewrite | A `RootMotion` component (bone, mode) moves the entity by the root bone's travel each tick, through its Transform or a MoveIntent; no hook runs. |
 | `OnApplicationQuit` |  | gap | Not planned: there is no quit hook. Save with the save operations or autosave (`SaveFormat`); a game closes its window with `WindowControl`. |
 | `OnBecameVisible` |  | gap | Not planned: no visibility hook. Draw culling is automatic (FRM-6 makes it better). |
 | `OnCollisionEnter` | `onCollisionEnter` | script | Receives the other Entity, not a Collision. Contact points and impulse are not available. |
@@ -78,12 +79,15 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Image` | `UiNode + UiImage (or UiRect for a plain color)` | ready |  |
 | `Joint` | `Joint` | ready | `kind` Fixed, Ball, Hinge, Slider, Rope or Spring; `anchor` and `other` name the second body. |
 | `Light` | `DirectionalLight, PointLight, SpotLight (shadows: CastShadows)` | ready | Type Directional -> DirectionalLight, Point -> PointLight, Spot -> SpotLight (inner and outer angle). More than 16 lights: REN-1. |
-| `LineRenderer` |  | gap | Lines and trails: FRM-4. Until then draw thin stretched boxes. |
+| `LineRenderer` | `Line` | rewrite | `points` in the entity's space, `width` in meters, `color` to `end_color` by distance, `closed` for loop. Camera-facing ribbon, no texture or corner rounding; `LineBetween` follows two entities. |
 | `MeshCollider` | `Collider { shape: TriMesh } (or ConvexHull when convex)` | ready |  |
 | `MeshFilter` | `Model` | ready |  |
 | `MeshRenderer` | `Model + Material` | ready | Model.asset is a glTF file (import FBX models through library_import first). |
 | `MultiAimConstraint` | `AnimIk (a look chain)` | rewrite | The aim axis becomes `axis`, limits become `max_angle`; several bones share the turn, the last taking the rest. |
 | `NavMeshAgent` | `NavAgent` | ready | surface = the entity with a NavArea (flat level or 2D map; the baked NavMesh becomes ground probed from colliders) or NavSurface (planet); destination -> goal, stoppingDistance -> arrive_distance, isStopped -> active false; read NavAgentState. |
+| `NavMeshLink` | `NavLink` | ready | startPoint/endPoint -> from/to in world space, bidirectional -> both_ways, costModifier -> cost (metres added), activated -> open; kind Jump, Drop or Ladder; agents cross in a straight line and carry NavCrossing meanwhile. |
+| `NavMeshModifierVolume` | `NavCost` | ready | size -> size (box centred on the Transform), area cost -> cost (times normal, 0.1 to 50); a not-walkable area is a NavObstacle or a collider instead. |
+| `OffMeshLink` | `NavLink` | ready | As NavMeshLink: startTransform/endTransform positions -> from/to, activated -> open. |
 | `ParticleSystem` | `ParticleEmitter` | rewrite | GPU particles drawn from game time alone: no collision, no per-particle script access. Rate, lifetime, size, color and gravity are fields of the component. |
 | `PlayerInput` | `an action map file (*.actions.json)` | ready |  |
 | `RectTransform` | `UiNode` | ready | anchor + offset (pixels, +y down) + size. |
@@ -96,7 +100,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Terrain` | `Terrain` | ready | Heights in whole millimetre steps from an image or noise, four layers; `terrain_edit` sculpts and paints (WLD-3). Holes and tiles are not in it. |
 | `Text` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
 | `TextMeshProUGUI` | `UiNode + UiText` | ready | Built-in bitmap font only, upper case. |
-| `TrailRenderer` |  | gap | Lines and trails: FRM-4. |
+| `TrailRenderer` | `Trail` | rewrite | `time` -> `seconds`; `startWidth` -> `width` (one width, no taper); `startColor`/`endColor` -> `color`/`end_color` (newest to oldest). The points are kept in the component and saved with the scene. |
 | `Transform` | `Transform` | ready | translation / rotation (quaternion x,y,z,w) / scale. A child holds a `ChildOf` component (parent id plus local placement); `entity_attach` keeps the world placement. |
 | `TwoBoneIKConstraint` | `AnimIk (a two-bone chain; a foot chain for legs on the ground)` | rewrite | Root, mid and tip become `bones`; the hint becomes `pole`; the target is `target` (an entity) or `point`. |
 
@@ -147,16 +151,18 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `AddExplosionForce` | `engine.blast(at, radius, impulse, options)` | rewrite | Pushes every dynamic body in `radius` away from `at` with a fall-off; `lift` tilts it upward (Unity's upwards modifier). Impulse is in N s, not a force. |
 | `AddForce` | `ExternalForce, ExternalImpulse` | rewrite | Set `ExternalForce` (held) or `ExternalImpulse` (one push) with `self.set(...)`. Dynamic bodies only. |
 | `AddTorque` | `ExternalForce, ExternalImpulse` | rewrite | `ExternalForce.torque`, or `ExternalImpulse.angular` for one push. |
-| `Addressables` |  | gap | Loading without freezing: AST-8. Assets are named by path in scene data. |
+| `Addressables` | `SceneChange resource, LoadingCard resource` | rewrite | Assets are named by path in scene data. Set `SceneChange` to load the next scene; a window loads it off the frame, shows the scene's `LoadingCard` and drops models the new scene does not draw. |
 | `Allocator.Persistent` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.Temp` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
 | `Allocator.TempJob` |  | ready | Not needed: Rust frees memory when the owner is dropped. |
+| `AnimationEvent` | `onAnimEvent` | rewrite | Marks go in `<model>.animevents.json` beside the model (clip, name, time); the script exports `onAnimEvent(self, event)` and switches on `event.name` instead of one method per event. |
 | `Animator.Play` | `self.playClip` | rewrite | `entity.playClip(clip, { fade, speed, looping })`. |
 | `Animator.SetBool` | `self.setParam` | script | `entity.setParam(name, true)` on an entity with an `AnimGraph`. |
 | `Animator.SetFloat` | `self.setParam` | script | `entity.setParam(name, value)` on an entity with an `AnimGraph`; without a graph, steer a blend space with `entity.setBlend(space, x, y)`. |
 | `Animator.SetIKPosition` | `AnimIk (a two-bone chain)` | rewrite | An `AnimIk` component on the model: a `Reach` chain (upper, lower, end bone) with a `target` entity or `point`; weight and pole are fields. No OnAnimatorIK hook: the chain applies every tick after overlays. |
 | `Animator.SetLookAtPosition` | `AnimIk (a look chain)` | rewrite | A `Look` chain (spine, neck, head, root first) with `axis` the face's forward in the head's own axes and `max_angle` in degrees (Unity's clampWeight). |
 | `Animator.SetTrigger` | `self.trigger` | script | `entity.trigger(name)` on an entity with an `AnimGraph`; a trigger lasts one tick (Unity keeps it until a transition uses it). |
+| `Animator.applyRootMotion` | `RootMotion` | rewrite | Add or remove the `RootMotion` component instead of setting a flag. |
 | `Application.Quit` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: true, lock_cursor: false })`. |
 | `AudioSource.Play` | `AudioSource with trigger OnAction / OnCollision / OnJump` | rewrite | Sounds are triggered by data; playing any sound from script is a gap. |
 | `AudioSource.PlayClipAtPoint` | `engine.playSound` | script | `engine.playSound(sound, { at })` plays a file, `builtin:` or `bank:` sound once at a point. |
@@ -170,8 +176,8 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `Cursor.lockState` | `engine.setResource` | script | `engine.setResource("WindowControl", { close: false, lock_cursor: true })`. |
 | `DateTime.Now` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
 | `DateTime.UtcNow` | `engine.tick` | hazard | Wall clock breaks determinism and replays. |
-| `Debug.DrawLine` |  | gap | Debug shapes in a running game: TLS-2. |
-| `Debug.DrawRay` |  | gap | Debug shapes in a running game: TLS-2. |
+| `Debug.DrawLine` | `engine.debug.line(a, b)` | script |  |
+| `Debug.DrawRay` | `engine.debug.line(origin, origin + direction)` | script |  |
 | `Debug.Log` | `engine.log(message)` | script |  |
 | `Debug.LogError` | `engine.log(message)` | script |  |
 | `Debug.LogWarning` | `engine.log(message)` | script |  |
@@ -246,6 +252,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `NativeQueue` | `VecDeque<T>` | rewrite |  |
 | `NativeReference` | `a plain field of the resource` | rewrite |  |
 | `NativeSlice` | `&[T] / &mut [T]` | rewrite |  |
+| `NavMesh.CalculatePath` | `engine.navPath(area, from, to)` | script | Returns { corners, length, complete } or null when this tick's queries (NavSettings.searches_per_tick) are used up; engine.navReachable gives only whether it reaches. |
 | `NavMeshAgent.SetDestination` | `const a = self.get("NavAgent"); a.goal = {...}; self.set("NavAgent", a)` | script | A new goal plans a new route; NavAgentState.status says Arrived or Unreachable. |
 | `NoAlias` |  | ready | Not needed: Rust release builds are optimized ahead of time; read-only is `&[T]`, written is `&mut [T]`. |
 | `Physics.OverlapSphere` | `engine.overlap` | script | `engine.overlap(shape, at, options)`: solid entities in id order. A sensor Collider with onTriggerEnter/Exit also works. |
@@ -413,6 +420,7 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `APlayerController` | The action map file plus a script on the player entity. | rewrite |  |
 | `UActorComponent` | A TypeScript script on the owning entity (one script per entity today; merge several components into one script). | script |  |
 | `UAnimInstance` | `AnimGraph, AnimParams` | rewrite | The state machine becomes an `*.animgraph.json` named by `AnimGraph`; the event graph's variable updates become script `setParam` and `trigger` calls. |
+| `UAnimNotify` | `onAnimEvent` | rewrite | Notifies become marks in `<model>.animevents.json` beside the model; the entity's script exports `onAnimEvent(self, event)`. Root motion from montages: the `RootMotion` component. |
 | `UDataAsset` | Constants in the script or a JSON data file. | rewrite |  |
 | `UGameInstance` | `GameState` | rewrite | Values that outlive a level go in the `GameState` resource (`engine.game.get` / `engine.game.set` in scripts); it survives a `SceneChange` and is saved. Level streaming of sublevels is `engine.addScene` / `engine.removeScene`. |
 | `UObject` | Plain TypeScript data or self.state. | rewrite |  |
@@ -546,9 +554,9 @@ Status: `ready` exists now as data (component, action map, file, operation); `sc
 | `DeprojectMousePositionToWorld` | `engine.screenRay(engine.pointer.x, engine.pointer.y, camera)` | rewrite | Returns { origin, direction } for `engine.raycast`. |
 | `DeprojectScreenPositionToWorld` | `engine.screenRay(x, y, camera)` | rewrite | Takes the pointer's 0 to 1 units, not pixels. |
 | `Destroy` | `engine.destroy(entity)` | script | Removed at the end of the script stage, after onDestroy. |
-| `DrawDebugBox` |  | gap | Debug shapes in a running game: TLS-2. |
-| `DrawDebugLine` |  | gap | Debug shapes in a running game: TLS-2. |
-| `DrawDebugSphere` |  | gap | Debug shapes in a running game: TLS-2. |
+| `DrawDebugBox` | `engine.debug.box(center, half)` | script |  |
+| `DrawDebugLine` | `engine.debug.line(a, b)` | script |  |
+| `DrawDebugSphere` | `engine.debug.sphere(center, radius)` | script |  |
 | `EnhancedInputComponent.BindAction` | `action in the action map` | rewrite | ETriggerEvent::Triggered -> engine.pressed / engine.action; Started -> engine.justPressed. |
 | `FDateTime.Now` |  | hazard | Wall clock. |
 | `FDateTime.UtcNow` |  | hazard | Wall clock. |

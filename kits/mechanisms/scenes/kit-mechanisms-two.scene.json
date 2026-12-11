@@ -1,0 +1,910 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 1,
+            "y": 1.5,
+            "z": 0
+          },
+          "up": {
+            "x": 0,
+            "y": 1,
+            "z": 0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 1,
+            "y": 6,
+            "z": 15
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.42,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 40,
+            "y": 1,
+            "z": 30
+          },
+          "translation": {
+            "x": 0,
+            "y": -0.5,
+            "z": 0
+          }
+        }
+      },
+      "id": 3,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.3,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/mechanisms/switch.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"switch\":{\"channel\":\"a\",\"mode\":\"plate\",\"tag\":\"player\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 0.5,
+            "z": 1.2
+          },
+          "translation": {
+            "x": -3,
+            "y": 0.0,
+            "z": 2
+          }
+        }
+      },
+      "id": 10,
+      "name": "plate-a"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.8,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/mechanisms/switch.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"switch\":{\"channel\":\"b\",\"mode\":\"plate\",\"tag\":\"player\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 0.5,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 0,
+            "y": 0.0,
+            "z": 2
+          }
+        }
+      },
+      "id": 11,
+      "name": "plate-b"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.4,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/mechanisms/switch.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"switch\":{\"channel\":\"c\",\"mode\":\"plate\",\"tag\":\"player\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 0.5,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 3,
+            "y": 0.0,
+            "z": 2
+          }
+        }
+      },
+      "id": 12,
+      "name": "plate-c"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/mechanisms/combine.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"combine\":{\"inputs\":[\"a\",\"b\",\"c\"],\"mode\":\"all\",\"out\":\"door\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        }
+      },
+      "id": 13,
+      "name": "all-three"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.45,
+            "r": 0.6
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Script": {
+          "path": "kits/mechanisms/mover.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"mover\":{\"channel\":\"door\",\"offset\":{\"x\":0,\"y\":3,\"z\":0},\"seconds\":2}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 4,
+            "y": 3,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 0,
+            "y": 1.5,
+            "z": -3
+          }
+        }
+      },
+      "id": 14,
+      "name": "door"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.85,
+            "r": 0.95
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -3,
+            "y": 1.45,
+            "z": 2
+          }
+        }
+      },
+      "id": 20,
+      "name": "box-20"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.85,
+            "r": 0.95
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 0,
+            "y": 5.15,
+            "z": 2
+          }
+        }
+      },
+      "id": 21,
+      "name": "box-21"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.85,
+            "r": 0.95
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 0.5,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 5,
+            "y": 27.25,
+            "z": 2
+          }
+        }
+      },
+      "id": 23,
+      "name": "box-23"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.1,
+            "g": 0.5,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/mechanisms/switch.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"switch\":{\"channel\":\"lift\",\"mode\":\"button\",\"tag\":\"player\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 0.5,
+            "z": 1.2
+          },
+          "translation": {
+            "x": 5,
+            "y": 0.0,
+            "z": 2
+          }
+        }
+      },
+      "id": 32,
+      "name": "button"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.5,
+            "r": 0.5
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Script": {
+          "path": "kits/mechanisms/mover.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"mover\":{\"channel\":\"lift\",\"offset\":{\"x\":0,\"y\":3,\"z\":0},\"seconds\":3}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3,
+            "y": 0.5,
+            "z": 3
+          },
+          "translation": {
+            "x": 9,
+            "y": 0.25,
+            "z": -2
+          }
+        }
+      },
+      "id": 30,
+      "name": "lift"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 9.81,
+          "jump": "",
+          "jump_speed": 5.0,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 4.0
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "CharacterOptions": {
+          "keep_platform_velocity": true,
+          "max_climb_slope": 45.0,
+          "min_slide_slope": 50.0,
+          "ride_platforms": true,
+          "snap_distance": 0.2,
+          "step_height": 0.3,
+          "step_min_width": 0.2
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.5,
+              "radius": 0.3
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.8,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:capsule"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 9,
+            "y": 1.33,
+            "z": -2
+          }
+        }
+      },
+      "id": 31,
+      "name": "rider"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.3,
+            "r": 0.6
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Script": {
+          "path": "kits/mechanisms/mover.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"mover\":{\"channel\":\"\",\"offset\":{\"x\":0,\"y\":0,\"z\":-6},\"seconds\":2,\"mode\":\"patrol\",\"wait\":0.5,\"ease\":\"Linear\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "mech"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3,
+            "y": 0.4,
+            "z": 3
+          },
+          "translation": {
+            "x": -9,
+            "y": 0.2,
+            "z": 3
+          }
+        }
+      },
+      "id": 33,
+      "name": "ferry"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/mechanisms/demo.ts"
+        }
+      },
+      "id": 40,
+      "name": "demo"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0,
+        "y": -9.81,
+        "z": 0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

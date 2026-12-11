@@ -10,6 +10,8 @@ measuring: [PERFORMANCE.md](PERFORMANCE.md).
 | `LevelOfDetail` resource | off | slightly, far away | 0080 |
 | 4x MSAA (`--msaa 4`, window always) | on | anti-aliasing | 0005 |
 | `AntiAliasing` resource | off | softer cut-out edges, calmer highlights, FXAA at 1x | 0383, 0384 |
+| `AmbientOcclusion` resource | off | darker corners and contact (adds cost) | 0386, 0387 |
+| `DepthOfField` resource | off | blur nearer and farther than the focus (adds cost) | 0390 |
 | `RenderScale` resource | off | softer below 1, cleaner above 1 | 0081 |
 | `Foveation` resource (headsets) | off | edges of the view only | 0082 |
 | DLSS | not available | | 0083 |
@@ -54,6 +56,50 @@ Cost at 1920x1080 (software GPU, 4 cores, `sproutyard bench`, p50 of 100 frames,
 that noise (no extra pass; a pipeline variant and a uniform branch). At 1x, 49 ms without,
 67 with `post`: the FXAA pass is about 17 ms on the software GPU, where every full-screen
 pass is slow; on a desktop GPU expect a fraction of a millisecond. Measure on the target.
+
+## Ambient occlusion
+
+```bash
+sproutyard op resource_set '{"scene":"s.scene.json","resource":"AmbientOcclusion","value":{"radius":0.5,"intensity":1.0,"quality":"Medium"}}'
+```
+
+Adds cost rather than saving it (REN-4, decisions 0386 and 0387): per view, a depth pass of
+the opaque models at half size, the occlusion pass and two blur passes at half size.
+`quality` picks 6, 12 or 24 depth samples per pixel and a blur of 2, 3 or 5 taps each side.
+Off (or `intensity` 0) it costs nothing. While it is on, headset frames draw each eye in
+its own pass.
+
+Cost at 1920x1080 (software GPU, 4 cores, `sproutyard bench --msaa 4`, p50 of 60 frames,
+twice) on `examples/ambient-occlusion.scene.json`: 100 to 103 ms without; `Low` 149 to 150,
+`Medium` 166 to 172, `High` 180 to 190. The software GPU makes every full-screen pass slow;
+expect a small fraction of that on a desktop GPU. Measure on the target.
+
+## Depth of field
+
+```bash
+sproutyard op resource_set '{"scene":"s.scene.json","resource":"DepthOfField","value":{"focus_distance":6.0,"aperture":8.0,"max_blur":16.0}}'
+```
+
+Adds cost (REN-6, decision 0390): per view, a pass at half size that averages colour and
+works out each texel's blur from depth, a 48-sample gather at half size into a near and a
+far field, and a full-size pass that blends them over the sharp image. The cost does not
+depend on the settings, only on the image size. Off (or `aperture` or `max_blur` 0) it costs
+nothing. It takes the HDR path, so headset frames draw each eye in its own pass.
+
+Cost at 1920x1080 (software GPU, 4 cores, `sproutyard bench --msaa 4`, p50 of 60 frames,
+twice) on `examples/depth-of-field.scene.json`: 80 to 88 ms without, 192 to 197 with. By
+pass (`--gpu-passes`): prepare 6, gather 58, blend 16 ms; the rest is the HDR path (the
+world into a floating-point image, then a full-size composite), which bloom takes too. The
+software GPU makes every full-screen pass slow; expect a small fraction of that on a
+desktop GPU. Measure on the target.
+
+## Decals
+
+Adds cost (REN-7, decisions 0391 and 0392): each lit pixel walks the decals whose boxes
+reach its grid cell (at most 64), so many large boxes over the same pixels cost most. No
+decal: nothing is spent. Cost at 1920x1080 (software GPU, 4 cores, `sproutyard bench`, p50
+of 60 frames, twice) on a wall of overlapping 0.3 to 0.4 m marks: 48 to 50 ms without; 64
+decals 57 to 62; 512 decals 106 to 119. Binning adds about 0.15 ms of CPU at 512.
 
 ## Render scale and upscaling
 

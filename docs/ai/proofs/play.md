@@ -115,3 +115,14 @@ Physics behaviour (decision 0273): `cargo test -p engine-physics --test behaviou
   `kits/locomotion/tests/kit-locomotion-jump.png` (regenerated on lavapipe with
   `sproutyard screenshot`, same state hash as the test). Frozen format runs and the drift hash
   are unchanged.
+
+## A character walks on kinematic and child floors (decision 0737)
+
+- Test `crates/engine-physics/tests/kinematic_floor.rs`: on a resting `Kinematic` floor and
+  on a bare collider on a child, with and without `CharacterOptions`, a character walks one
+  second bit for bit as on a fixed floor (3.93 m and 3.75 m; it stopped at 0.13 m before), and
+  a rider walks 3.5 m or more across a child floor whose parent moves at 2 m/s while carried 2 m.
+- Changed on purpose: the state hash of `examples/moving-platforms.test.json` (riders rest 0.05 mm
+  higher, at the fixed-floor gap) and the three `kits/mechanisms/tests/` scenarios (characters on
+its kinematic platforms; image and other assertions pass). The drift hash, the frozen format runs and every other game,
+  kit and example scenario are unchanged (checked in the cloud with lavapipe).

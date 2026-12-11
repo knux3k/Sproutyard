@@ -1,0 +1,1104 @@
+{
+  "entities": [
+    {
+      "components": {
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "level-kit"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 8.0,
+            "y": 0.2,
+            "z": 26.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": -9.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "TriMesh": {
+              "model": "assets/level-kit.gltf#Floor-col#only"
+            }
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Floor-col#only"
+        },
+        "PrefabLink": {
+          "key": 2,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "Floor-col"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -8.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "ConvexHull": {
+              "model": "assets/level-kit.gltf#Ramp-convcol#only"
+            }
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Ramp-convcol#only"
+        },
+        "PrefabLink": {
+          "key": 3,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "Ramp-convcol"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 1.0,
+            "z": 8.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.5,
+            "z": -14.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Platform_boxcol#only"
+        },
+        "PrefabLink": {
+          "key": 4,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "Platform_boxcol"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 2.0,
+            "z": 2.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.0,
+            "z": -15.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "PrefabLink": {
+          "key": 5,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "Goal-sensor"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": -9.0
+          }
+        },
+        "PrefabLink": {
+          "key": 6,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "Walls"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 6,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 2.0,
+            "z": 26.0
+          },
+          "translation": {
+            "x": -4.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "ConvexHull": {
+              "model": "assets/level-kit.gltf#Wall_L-convcol#only"
+            }
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Wall_L-convcol#only"
+        },
+        "PrefabLink": {
+          "key": 7,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "Wall_L-convcol"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 6,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 2.0,
+            "z": 26.0
+          },
+          "translation": {
+            "x": 4.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "ConvexHull": {
+              "model": "assets/level-kit.gltf#Wall_R-convcol#only"
+            }
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Wall_R-convcol#only"
+        },
+        "PrefabLink": {
+          "key": 8,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "Wall_R-convcol"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 6,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 8.0,
+            "y": 2.0,
+            "z": 0.2
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": -13.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "ConvexHull": {
+              "model": "assets/level-kit.gltf#Wall_End-convcol#only"
+            }
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Wall_End-convcol#only"
+        },
+        "PrefabLink": {
+          "key": 9,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "Wall_End-convcol"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 0.9848077,
+            "x": 0.0,
+            "y": 0.17364818,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 2.5,
+            "y": 0.5,
+            "z": -3.0
+          }
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Crate#only"
+        },
+        "PrefabLink": {
+          "key": 10,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "Crate"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -2.5,
+            "y": 1.0,
+            "z": -3.0
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Pillar#only"
+        },
+        "PrefabLink": {
+          "key": 11,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "Pillar"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 11,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.4,
+            "y": 0.2,
+            "z": 1.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.1,
+            "z": 0.0
+          }
+        },
+        "Model": {
+          "asset": "assets/level-kit.gltf#Pillar_Cap#only"
+        },
+        "PrefabLink": {
+          "key": 12,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "Pillar_Cap"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 3.0,
+            "z": -5.0
+          }
+        },
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 2.8,
+          "range": 8.0
+        },
+        "PrefabLink": {
+          "key": 13,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "Lamp"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 0.70710677,
+            "x": -0.70710677,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 5.0,
+            "z": -14.0
+          }
+        },
+        "PrefabLink": {
+          "key": 14,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "SpotLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.9
+          },
+          "direction": {
+            "x": 0.0,
+            "y": -1.0,
+            "z": -5.960465e-8
+          },
+          "inner_angle_degrees": 11.459156,
+          "intensity": 6.0,
+          "outer_angle_degrees": 22.918312,
+          "range": 10.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "Spot"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 0.8535534,
+            "x": -0.3535534,
+            "y": 0.3535534,
+            "z": 0.1464466
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.97,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.5,
+            "y": -0.7071068,
+            "z": -0.4999999
+          },
+          "illuminance": 1.0
+        },
+        "PrefabLink": {
+          "key": 15,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "Sun"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.6,
+            "r": 0.5
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 51.5662,
+              "near": 0.1
+            }
+          }
+        },
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 0.95371693,
+            "x": -0.3007058,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 9.0,
+            "z": 8.0
+          }
+        },
+        "PrefabLink": {
+          "key": 16,
+          "overrides": [],
+          "prefab": "assets/level-kit.prefab.json",
+          "root": 1
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 16,
+      "name": "Overview"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 9.81,
+          "jump": "",
+          "jump_speed": 5.0,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 3.0
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 1.0,
+          "move_x": 0.0
+        },
+        "CharacterOptions": {
+          "keep_platform_velocity": false,
+          "max_climb_slope": 45.0,
+          "min_slide_slope": 50.0,
+          "ride_platforms": false,
+          "snap_distance": 0.2,
+          "step_height": 0.25,
+          "step_min_width": 0.1
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.5,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.5,
+              "radius": 0.4
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.45,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:capsule:0.4:0.5"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 2.0
+          }
+        }
+      },
+      "id": 17,
+      "name": "walker"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 1.0,
+        "r": 1.0
+      },
+      "intensity": 0.3
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}
