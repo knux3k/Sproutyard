@@ -1,0 +1,224 @@
+# Roadmap: world building, second page (WLD)
+
+Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
+your package only. Started 2026-12-11 by the fourth plan refresh (decision 0334), when
+[world.md](world.md) had reached the size limit: WLD-1 to WLD-14 stay there. Decision
+numbers: the area's own (0425 to 0439) are used; these packages hold numbers lent by other
+areas (decision 0334).
+
+## Area rules
+
+The first five are those of [world.md](world.md), unchanged.
+
+- Geometry built by the engine is a pure function of scene data and a seed: the same input
+  gives the same vertices on every machine (`+ - * /` and `libm`).
+- A level feature is data an agent can write in few tokens (text rows, a short recipe) and
+  read back paged. Prefer one component that describes a thousand things over a thousand
+  entities.
+- New drawing goes through a hook beside `BulkDrawHooks` and `QuadDrawHooks` in
+  `crates/engine-core/src/spatial.rs`, filled by the feature's own module, so the renderer
+  does not learn about game concepts.
+- Generated meshes and collider data are cached with a bound and rebuilt only when their
+  input changes (MEMORY-AND-CRASHES.md).
+- A visual feature adds a reference image under `examples/reference/` and a stability mode
+  (skill `engine-add-scene-or-mode`). Prove a feature on a new variant scene; do not edit
+  the proof games under `games/`, whose hashes are pinned.
+- These packages are optional world modules: "Rules for these modules" in
+  [modules.md](modules.md) hold, and so does your row of "Seams added" there.
+- An amount that builds up (what a cell of ground holds, the stage of a plant) is an
+  integer, and every move of it is exact: what leaves one place arrives in another. A ledger
+  in the state and a test prove it, as the fluid ledger does.
+
+## WLD-15 Round worlds: terrain and cells on six faces
+
+- Status (WLD-15): open
+- Tier: Opus. Size: L. Wave: 2. Escalate before changing what `CellPosition` or a tile file
+  holds.
+- Needs: WLD-9, WLD-11, WLD-12. Unlocks: PHY-15, WLD-18 on a globe, a world that is walked
+  round and seen whole.
+- Decisions: 0605, 0606.
+- Touches: `crates/engine-terrain/src/tiles.rs`, `crates/engine-cells/src/lib.rs`,
+  `crates/engine-core/src/frame.rs`, the navigation crate's planet bake, a new example
+  scene.
+
+**Today.** A round world is a point-gravity scene (skill `sproutyard-round-worlds`): a
+`GravityWell`, a character whose up follows its position, and navigation on a `NavSurface`
+whose ground is a collider the game supplies. Terrain tiles (WLD-9), world cells (WLD-11)
+and exact positions far out (WLD-12) are flat. Decision 0447 says how they would sit on a
+sphere, to be built when the owner asks. The owner asked on 2026-12-11 (the modules page,
+open question 1).
+
+**Build.**
+1. Component `RoundWorld { radius_m, face_cells }` on the planet entity: six square faces of
+   `face_cells` by `face_cells` world cells, pushed out from a cube (decision 0447). A place
+   is a face, a cell on it and an offset. Say in the decision how `CellPosition` carries the
+   face so that every flat scene keeps its bytes and hashes.
+2. Crossing a face edge maps the cell and turns the offset and the velocity by the fixed
+   quarter turn between the two faces, exact for whole cells. Physics groups, rays, sound
+   and the relative-vector helper of WLD-12 work across an edge and at the eight corners,
+   where three faces meet.
+3. `TerrainTiles` on a round world: one tile grid per face, heights in whole millimetres
+   above the sphere along the line from its centre. Tiles on two sides of an edge share
+   their border heights, so no crack shows. Sculpt, paint, streaming and per-tile saves work
+   as on flat ground, within a face and across an edge.
+4. The ground seam answers per face: a rectangle read at a chosen cell size, a version and
+   the changed rectangles, as on flat ground; a rectangle that crosses an edge is refused
+   with a stable code, and the reader asks each face. `NavSurface` may take its ground from
+   the tiles instead of a probe.
+5. Stream anchors load cells by distance over the surface, across edges. Tile meshes are
+   bent to the sphere when they are built, so the curve is real geometry.
+6. Operations take a face wherever they take a cell; `terrain_tiles_info` and
+   `world_cells_info` report per face.
+
+**Cost.** None for a scene without `RoundWorld`. With it: the cell compare of WLD-12 per
+moving entity, one table lookup when an entity crosses a face edge, and tile meshes that
+cost what flat ones do. State the cost of a crossing and show it holds a headset frame.
+
+**Done when.** A character walks round the world through four faces and one corner and comes
+back within 1 mm of its start, with pinned hashes; a body dropped on the far side rests as
+the same drop rests on a flat tile, within 1 mm; a hole dug across a face edge is one hole
+(equal heights on both sides, a reference image); a save made on one face loads with every
+edited tile; views at `ViewScale` 1 and 10,000 match references; every flat scene's hash and
+image is unchanged; a stability mode; the round worlds skill is updated.
+
+**Not in this package.** Fluids, weather and crowd bands across the edges (PHY-15). Far
+stand-ins for faces a long way off (WLD-13, as a pending part). Caves and overhangs (the
+modules page, open question 3). Worlds without ground.
+
+## WLD-16 Ground stores: named amounts in the ground
+
+- Status (WLD-16): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: WLD-9; SHP-10 for parts in a save; PHY-10 for the exchange with fluids (without it
+  that exchange is a part left pending). Unlocks: WLD-18.
+- Decisions: 0579, 0580.
+- Touches: `crates/engine-terrain` (a new file), the core ground hook,
+  `crates/engine-agent/src/terrain.rs`, script host.
+
+**Today.** Terrain holds heights, four painted layers and, per layer, a few numbers the game
+owns (the ground seam). Nothing holds an amount per place: how much ore lies under a field,
+how wet the soil is, how deep the snow. A game keeps a grid of its own, which is not
+streamed, not saved in parts and not seen through the ground seam.
+
+**Build.**
+1. Component `GroundStores { stores }` beside `Terrain` or `TerrainTiles`: up to eight named
+   stores, each a grid of unsigned integers per ground cell, at a cell size that is a whole
+   multiple of the terrain's (8 m by default), with a unit the game names and a cap per
+   cell. Stores live in the terrain's tiles: they stream, hash and save with them.
+2. Exact moves only. `take`, `give` and `move` between a cell and the caller's count, or
+   between two stores, return what was really moved. A ledger per store (total, given,
+   taken) is in the state.
+3. Spreading, for a store that asks for it: an amount evens out toward its neighbours at a
+   rate the game gives, in whole units and a pinned order, as a slow system (CORE-10), the
+   same on any thread count.
+4. Reads through the ground seam: a rectangle of one store at a chosen cell size into the
+   caller's array, a version and this tick's changed rectangles; events when a watched cell
+   crosses a threshold the game gave.
+5. Operations and script calls `terrain_store_read`, `terrain_store_edit` (an amount in a
+   shape, the pattern of `terrain_edit`) and `terrain_store_info`. With fluids (PHY-10): one
+   call pair that moves a volume between a fluid cell and a store, so soaking and springs
+   lose nothing. The game decides when and how fast.
+6. A store may start from a short recipe (noise, masked by height, slope and layer), worked
+   out per tile when the tile is first made.
+
+**Cost.** None without the component. A store costs its bytes (a tile of 128 by 128 cells at
+two bytes: 32 KB) and work only where it is edited or spreads; spreading 65,536 cells, a
+sixteenth per tick, stays under 0.1 ms a tick.
+
+**Done when.** A test takes an amount out of 100 cells and gives it to another store with
+both ledgers exact; a tile that unloads and loads keeps its amounts and the hash; ten
+changed tiles save as ten parts; spreading reaches a pinned state on 1 and 4 threads; water
+poured on dry ground and drawn back leaves the fluid ledger and the store ledger summing to
+the start; a scene without the component is unchanged; a budget line; a stability mode; a
+skill page.
+
+**Not in this package.** What an amount means (what ore is worth, how a crop grows, when
+snow melts): the game's. Drawing a store: a game shader reads it as a data image (REN-15).
+
+## WLD-17 Scatter as state: plants and rocks to take, fell and plant
+
+- Status (WLD-17): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: WLD-4; SHP-10 for parts in a save; INP-6 for a hand's target.
+- Decisions: 0581.
+- Touches: `crates/engine-scatter` (new files), `crates/engine-agent/src/scatter.rs`, script
+  host.
+
+**Today.** `Scatter` places a hundred thousand copies from a seed and a recipe, and
+placement is computed, not stored (WLD-4). So no copy can change. A tree cannot be felled, a
+rock cannot be lifted, nothing can be planted where the recipe put nothing, and a hand's ray
+names no copy.
+
+**Build.**
+1. Component `ScatterState` beside `Scatter`: what differs from the computed placement, per
+   scatter cell: copies removed, copies added (place, turn, scale, kind), and for a changed
+   copy a stage and two numbers the game owns. A scatter without it is as today, and an
+   untouched cell stores nothing.
+2. Take out and put back, the pattern of `crowd_take` (NAV-5): `scatter_take` turns one copy
+   into a real entity from the item's prefab at the same place, to be carried, cut or
+   thrown; `scatter_put` makes an entity or a kind a row again at a point. A row keeps its
+   id across saves.
+3. Stages: an item names a model per stage (seedling, grown, stump). `scatter_set_stage`, or
+   a slow system the game registers, moves rows between stages by filter and in slices, so a
+   forest grows without an entity per tree.
+4. Finding: `scatter_find` (the nearest copies to a point or along a ray, bounded and paged)
+   and an answer on the ray hook, so a hand's target (INP-6) names a copy and the game
+   decides what a grab there means. `scatter_count` per cell, kind and stage.
+5. Drawing and colliders follow the state in the tick it changes, and only the touched cell
+   is rebuilt. The state streams with world cells and saves in parts.
+
+**Cost.** None without the component. An untouched cell costs nothing, a changed copy 16
+bytes. A take or a put rebuilds one cell's draw data: state the time for a cell of 1,000
+copies. A stage pass over 100,000 rows in slices stays under 0.1 ms a tick.
+
+**Done when.** A scripted hand takes one tree out of a forest of 100,000 copies, carries it
+and plants it elsewhere; after a save and a load the first place is empty and the second
+holds the tree, with pinned hashes; a stage pass moves every row once per period on 1 and 4
+threads; `scatter_find` along a ray names the copy a reference image shows; the
+`scatter-meadow` hash and image are unchanged; a budget line; a stability mode.
+
+**Not in this package.** What felling yields and how fast anything grows: the game's.
+Breaking an item into pieces (PHY-16).
+
+## WLD-18 World recipes: a whole world from one seed file
+
+- Status (WLD-18): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: WLD-9, WLD-4, WLD-14, WLD-16. WLD-15 for a round world (without it a recipe makes
+  flat worlds, and the round part is left pending).
+- Decisions: 0582.
+- Touches: `crates/engine-terrain` (a new file), `crates/engine-weather/src/recipe.rs`,
+  `crates/engine-scatter/src/place.rs`, agent operations.
+
+**Today.** Each module is seeded apart: `TerrainNoise` shapes heights, a weather recipe sets
+pressure centres, each `Scatter` has a mask of its own, and nothing ties them. An agent that
+wants an island world with a dry side writes four recipes that know nothing of each other.
+
+**Build.**
+1. One file with a version, `<name>.world.json`: a seed and a short list of stages an agent
+   can write in few tokens: land and sea (continents from noise, a sea level), relief
+   (ranges, and a fixed number of shaping passes), climate (warmth by latitude or along one
+   axis, wet and dry sides from the usual wind), surface layers by height, slope and
+   climate, starting amounts for ground stores (WLD-16), and scatter rules by layer and
+   climate.
+2. Every stage is a pure function of the seed and a place, so any tile is made alone, in any
+   order and on any thread, with the same bytes. Stages that need a wide view (where rivers
+   run) work on one coarse grid for the whole world, made once and cached with a bound.
+3. `world_recipe_preview` answers under 2 KB without making a tile: the share of land, the
+   shares of each climate and layer, the amounts per store, and a small image per stage on
+   request. `world_recipe_check` names a stage that cannot be met (no land above the sea).
+4. A tile made from a recipe is stored only once it is edited (decision 0376). The recipe's
+   hash is in the scene and in the save, so a changed recipe is noticed and reported.
+5. Weather may start from the recipe's climate; a game without the weather module still gets
+   the layers.
+
+**Cost.** The coarse pass, once per world: state its time and memory for a grid of 1,024 by
+1,024. A tile costs what WLD-9's budget for a noise tile already allows.
+
+**Done when.** One recipe gives the same bytes for a tile made first and made last, on 1 and
+4 threads (a test); two seeds give worlds whose preview numbers differ and stay inside the
+ranges the recipe states; a reference image of a coast with layers and scatter by climate; a
+skill page with one worked recipe.
+
+**Not in this package.** Towns, roads and anything a game would call content. A history of
+the world.

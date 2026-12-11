@@ -207,6 +207,18 @@ end and undo returns each earlier hash.
 One tuned car with drift, a chase camera and lap timing along a path. Done when: a
 recorded lap ends within a pinned time.
 
+### KIT-20 Workers: needs, jobs and hauling
+- Status (KIT-20): open
+- Size: M. Wave: 2. Needs: AI-5, NAV-5, CORE-10; KIT-10 for its state helper.
+For games with many small workers, as crowd rows (NAV-5) and not entities. Each worker has
+needs the game names that run down (food, rest); game code posts work at places on a job
+board (fetch, carry, build, tend) with a priority; a matcher gives the nearest free worker a
+job and a goal. Hauling between two stores is the job that comes built in. Matching runs as
+a slow system (CORE-10), in slices. A worker taken out as an entity keeps its job and its
+needs. Done when: 2,000 workers empty one store into another round a wall in a pinned number
+of ticks, hash pinned; a worker whose need runs out leaves its job and comes back to it;
+2,000 workers meet a stated tick budget.
+
 ## Starter templates
 
 ### TPL-1 Twin-stick arena shooter

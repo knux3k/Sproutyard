@@ -2,7 +2,8 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Decision numbers: WLD 0425 to 0439 (no spare; WLD-9 to WLD-14 hold numbers lent by other
-areas, decision 0333). The 2D packages (TWO) are in [two-d.md](two-d.md).
+areas, decision 0333). The 2D packages (TWO) are in [two-d.md](two-d.md). WLD-15 on are in
+[world-2.md](world-2.md).
 
 ## Area rules
 

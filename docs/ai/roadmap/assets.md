@@ -1,7 +1,8 @@
 # Roadmap: assets, import and generation (AST)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0540 to 0564 (spare: 0564).
+your package only. Decision numbers for this area: 0540 to 0564 (spare: none; AST-16 took
+0564 and holds one number lent by SHP, decision 0334).
 
 ## Area rules
 
@@ -383,3 +384,50 @@ files. Pack files and memory roots are AST-12's.
 **Done when.** No loader opens a game file except through the layer (a test greps for
 it); a second root laid over the first replaces one texture and adds one scene in a test;
 state hashes, screenshots and start time of the proof games are unchanged.
+
+## AST-16 Asset bench: measure, view, compare and review a model
+
+- Status (AST-16): open
+- Tier: Opus. Size: L. Wave: 2.
+- Needs: AST-7; AST-1 for hot reload in the window.
+- Decisions: 0564, 0628.
+- Touches: `crates/engine-agent/src/asset_list.rs` (new files beside it),
+  `crates/engine-cli/src/render.rs`, `crates/engine-cli/src/main.rs` (a `view` command).
+
+**Why.** An agent that makes or imports a model cannot look at it without building a scene
+round it, cannot say how it differs from the version before, and has nowhere to keep a
+person's verdict. `asset_info` and `asset_check` (AST-7) give sizes and faults, not a look,
+and AST-9 measures generated models only.
+
+**Build.**
+1. `asset_stats`: triangles and vertices per part and per detail level, materials and their
+   texture sizes, bounds in metres, whether vertex colours are present (read since decision
+   0385), bones and clips, draws as the renderer would group them, and a memory estimate.
+   Under 2 KB.
+2. `asset_view`: headless pictures of one model with nothing else to set up. Named shots
+   (front, side, top, three-quarter), a turntable strip and one sheet of them all; modes for
+   lit, unlit, wireframe over lit, normals, vertex colours, a UV checker and each detail
+   level; a fixed studio light and a ground grid with a 1 m mark, so size is read off the
+   picture.
+3. `asset_compare`: two models, or two versions of one. Their statistics side by side, a
+   difference image per shot, and what changed (bounds, triangle count, materials) under
+   stable codes.
+4. Verdicts: a small file beside the asset holding approved, rejected or needs work for a
+   version hash, a note, and whether a person or an agent gave it (never a name). Approval
+   is written only from the window, by a person's action; operations read verdicts and write
+   the other two. `asset_list` gains a filter by verdict.
+5. `sproutyard view <file>`: a window with an orbit camera over the same code, the modes on
+   keys, hot reload when the file changes (AST-1), approve and reject on keys.
+6. `asset_view_control`: an agent sets the model, the shot and the mode of an open window
+   and reads back what it shows, so a person and an agent look at the same thing.
+
+**Done when.** A fixture model for each planted fault (a flipped normal, a missing texture,
+a detail level heavier than the one before it, a size ten times too large) is named by
+`asset_stats` or shows in a pinned `asset_view` sheet; `asset_compare` of two fixtures lists
+exactly the planted differences; a verdict given in the window by a scripted key is read by
+`asset_list`, and a test shows no operation can write "approved"; outputs stay under 2 KB;
+the editor gets no new panel; a skill page, and `sproutyard-find-assets` names the
+operations.
+
+**Not in this package.** Editing a model. Animation beyond a pose sheet of a named clip. A
+browser for a whole library.
