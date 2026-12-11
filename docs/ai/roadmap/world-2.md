@@ -186,7 +186,7 @@ Breaking an item into pieces (PHY-16).
 
 ## WLD-18 World recipes: a whole world from one seed file
 
-- Status (WLD-18): open
+- Status (WLD-18): open; claimed by PR (in progress)
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-9, WLD-4, WLD-14, WLD-16. WLD-15 for a round world (without it a recipe makes
   flat worlds, and the round part is left pending).
