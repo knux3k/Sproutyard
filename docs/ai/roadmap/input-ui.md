@@ -391,7 +391,9 @@ list meets a budget.
 
 ## UI-9 World canvases catch up with the screen
 
-- Status (UI-9): open
+- Status (UI-9): done 2026-12-11, PR 359, level usable, OWN-4 pending
+- Proof (UI-9): `cargo test -p engine-ui3d --test canvas` (`ui-panels`' panel on a canvas gives the same events and values as on the screen; hover without press; turned nodes and player scale; paused canvas answers a press, a `WhilePaused` world panel follows its anchor) matches `examples/reference/ui-canvas.png`; `--test focus` `a_pad_alone_walks_the_same_menu_on_a_world_canvas`; stability `render-ui-canvas`; drift hash, `ui-panels` and `ui-focus` references unchanged. Cloud Linux, lavapipe.
+- Unchecked (UI-9): a real headset (OWN-4); slot drag-and-drop, images and transitions on canvases; anchors on canvas entities.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: UI-3, UI-4. Unlocks: a pause menu in a headset, UI-6's menus on a world canvas.
 - Decisions: 0534.
