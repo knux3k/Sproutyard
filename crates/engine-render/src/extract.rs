@@ -156,6 +156,9 @@ pub struct ParticleDraw {
     pub emitter: ParticleEmitter,
     /// Its optional parts (REN-13); all `None` draws the plain emitter of decision 0282.
     pub parts: engine_core::particles::ParticleParts,
+    /// Seconds of game time it is drawn at instead of the frame's: set while the game is
+    /// paused on an emitter that is not `WhilePaused`, which then stands still (0357).
+    pub frozen_at: Option<f64>,
 }
 
 /// A reflection probe: where its picture is taken and the box it applies to.
@@ -758,6 +761,18 @@ impl<'a> Blend<'a> {
     }
 }
 
+/// While the game is paused: the game time particles stand at, the end of the last tick that
+/// ran (0 when none has). `None` when the latest tick ran.
+fn frozen_particle_time(world: &bevy_ecs::world::World) -> Option<f64> {
+    let pause = world
+        .get_resource::<engine_core::time::TickPause>()
+        .filter(|p| p.paused)?;
+    let dt = world
+        .get_resource::<engine_core::builtin::FixedStep>()
+        .map_or(engine_core::builtin::DEFAULT_DT, |s| s.dt);
+    Some(pause.last_run.map_or(0.0, |t| (t + 1) as f64 * f64::from(dt)))
+}
+
 fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> FrameData {
     use engine_core::ui::{UiClip, UiImage, UiNode, UiOnCanvas, UiRect, UiRotate, UiText};
     // The world's last asset reload batch (decision 0540), for the renderer to follow.
@@ -1023,6 +1038,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         frame.meshes.sort_unstable_by_key(|m| m.entity);
     }
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &ParticleEmitter, Place)>() {
+        // A paused game's emitters stand at the end of the last tick that ran; those on
+        // `WhilePaused` entities go on with the tick counter (decision 0357).
+        let frozen_at = frozen_particle_time(world);
+        let live = engine_core::time::LiveOnly(frozen_at.is_some());
         for (e, id, emitter, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
@@ -1032,6 +1051,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 world: place(world, (blend, shift), e, id.0, pl),
                 emitter: emitter.clone(),
                 parts: engine_core::particles::ParticleParts::of(world, e),
+                frozen_at: if live.skips(world, e) { frozen_at } else { None },
             });
         }
         frame.particles.sort_unstable_by_key(|p| p.entity);
@@ -1461,6 +1481,7 @@ fn view_particles(
         world: Mat4::from_cols_array_2d(&v.world),
         emitter: v.emitter,
         parts: v.parts,
+        frozen_at: None,
     }));
 }
 

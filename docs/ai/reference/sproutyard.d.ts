@@ -214,6 +214,18 @@ declare const engine: {
   readonly tick: number;
   /** Seconds per tick (fixed). */
   readonly dt: number;
+  /** The tick counter, game time (ticks and seconds that ran unpaused), whether the game is
+   *  paused, the speed asked (`TimeControl.scale` within the limit) and the limit
+   *  (`TimeLimits.max_scale`, 8 without it). The speed a machine reached is not here: it
+   *  differs between machines (operation `time_info` has it). */
+  readonly time: {
+    readonly tick: number;
+    readonly gameTick: number;
+    readonly gameSeconds: number;
+    readonly paused: boolean;
+    readonly asked: number;
+    readonly maxScale: number;
+  };
   /** Seeded random number in [0, 1) from the simulation's RNG (Math.random does not exist). */
   rand(): number;
   /** Value of an input action this tick (buttons 0 or 1, axes -1..1). */
@@ -3351,11 +3363,16 @@ type TileMap = {
   tileset: string;
 };
 
-/** Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource. */
+/** Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8, or to [`TimeLimits::max_scale`] (at most 64) with that resource. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource. */
 type TimeControl = {
   paused: boolean;
   paused_ticks: number;
   scale: number;
+};
+
+/** How fast fast forward may go (decision 0357). Opt-in: without it `TimeControl.scale` stops at [`SCALE_MAX`] (8). `max_scale` is 1 to [`SCALE_LIMIT`] (64). A machine that cannot run that many ticks in real time runs as many as fit its share of each frame and reports the speed it reached (`time_info`); the ticks themselves are the same either way. */
+type TimeLimits = {
+  max_scale: number;
 };
 
 /** A clock that turns the sun (REN-8, decision 0393). Each tick adds `24 * dt / day_length_seconds` to `hours` (wrapping at 24) and points the first `DirectionalLight` (lowest entity id) along the sun of an equinox day at `latitude`: rising due east at 6, highest at 12, setting due west at 18. The light's colour follows the air the sunlight crosses (white at noon, orange when low); below the horizon the same light becomes a dim blue moon opposite the sun. Its `illuminance` is left as set: the brightness at noon. Stopped while the game is paused. */
@@ -4046,7 +4063,7 @@ type WeatherWatch = {
   quantity: string;
 };
 
-/** Put on an entity whose script keeps running while the game is paused (a pause menu). Its `engine.tick` and timers count every tick (the tick counter), not game time. Animation and particles on it stay frozen with the rest of the game. */
+/** Put on an entity that stays alive while the game is paused (a pause menu, a player's hands). Its script runs, and its `engine.tick` and timers count every tick (the tick counter), not game time. Its animation, particles, world panel, `Hand` and headset tracking keep going too (decision 0357). What it holds moves with it; forces it gives (a throw) wait until the world runs again. */
 type WhilePaused = Record<string, never>;
 
 /** The wind of the whole scene (PHY-7, decision 0479). Zero `strength` is still air. Physics pushes dynamic bodies by it (a `WindZone` changes it in a box), and other modules (grass, weather, gases) read it with [`Wind::at`]; a weather module writes it. */
@@ -4524,6 +4541,7 @@ interface Resources {
   SpawnIds: SpawnIds;
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
+  TimeLimits: TimeLimits;
   TimeOfDay: TimeOfDay;
   ToneMapping: ToneMapping;
   UiFocus: UiFocus;
