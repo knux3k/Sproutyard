@@ -155,6 +155,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `state_hashes` | no | A hash per component and resource type of a state (live session, session snapshot, save slot or scene file), so a diff can start from the types that differ. |
 | `state_diff` | no | The first differences between two states (entity, component, field, both values, in a stable order, with counts per type) and the module that owns each differing type. |
 | `state_bisect` | no | Run two runs that should agree and find the first tick where their states differ; returns the diff at that tick and the owning module. Starts from a scene or from a live session's current state. |
+| `time_info` | no | Tick, game time, pause, speed asked, its limit and the speed a real-time loop reached. |
 | `state_hashset` | no | Run the determinism hash set, recording state hashes per tick; with `against`, compare other builds' traces and name each differing run's first different tick (state_bisect). Answers runs, ticks, digest, build, compared, mismatches. |
 | `state_source_check` | no | Find what the determinism rules forbid in simulation source (clock, hash maps, platform float math, unseeded randomness, threads), less an allow list. Answers ok, files, total, findings, stale. |
 | `asset_search` | no | Finds an asset in the required order: (1) project files, (2) the owned library, (3) the CC0 pool, (4) online CC0 libraries (Poly Haven, ambientCG; only with `online: true`), (5) generation (a pointer to generate_plan). Stops at the first step with results unless `all_steps` is set. Read-only. |
@@ -4177,6 +4178,34 @@ Output:
 | `last_equal_tick` | integer \| null |  | The last tick count at which they agreed. |
 | `recorded_every` | integer \| null |  | Against a coarse trace: the first different tick is in (last_equal_tick, first_tick]. |
 | `ticks_run` | integer | yes | Ticks simulated in all, per run (the search cost). |
+
+## `time_info`
+
+Tick, game time, pause, speed asked, its limit and the speed a real-time loop reached.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `asked` | number | yes |  |
+| `game_seconds` | number | yes |  |
+| `game_tick` | integer | yes |  |
+| `max_scale` | number | yes |  |
+| `paused` | boolean | yes |  |
+| `reached` | number \| null |  |  |
+| `tick` | integer | yes |  |
 
 ## `state_hashset`
 

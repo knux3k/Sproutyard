@@ -114,6 +114,16 @@ pub fn move_to(
     }
 }
 
+/// Puts `object` at (`pos`, `rot`) by its `Transform`, whatever its body: a paused world's
+/// object held by a live hand (decision 0357). Its velocities are left as they are, so the
+/// world goes on from them when it runs again; physics moves its body to the new place then.
+pub fn place(world: &mut World, object: Entity, pos: Vec3, rot: Quat) {
+    if let Some(mut t) = world.get_mut::<Transform>(object) {
+        t.translation = pos;
+        t.rotation = rot;
+    }
+}
+
 /// Lets go of `object` and gives it `linear` and `angular` velocity (only the velocity
 /// components it already has: a non-dynamic object just stays).
 pub fn throw(world: &mut World, object: Entity, linear: Vec3, angular: Vec3) {

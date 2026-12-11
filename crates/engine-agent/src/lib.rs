@@ -105,6 +105,7 @@ pub mod synth;
 pub mod terrain;
 #[cfg(feature = "tilemap")]
 pub mod tilemap;
+pub mod time;
 #[cfg(feature = "ui3d")]
 mod ui3d;
 pub mod ui_layout;
@@ -351,6 +352,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         script::ops(),
         stability::ops(),
         state::ops(),
+        time::ops(),
         determinism::ops(),
         #[cfg(feature = "pool")]
         pool::ops(),
