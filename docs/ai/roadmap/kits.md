@@ -172,6 +172,7 @@ Counters with events at limits, a count-down or count-up timer that respects pau
 
 ### KIT-15 Effects pack
 - Status (KIT-15): open
+- Decisions: 0692.
 - Size: S. Wave: 2. Needs: AI-5, AUD-5 (made sounds); REN-13 optional.
 Hit flash, dust, sparks, smoke, explosion, pickup sparkle, each one prefab with its sound.
 Done when: a contact sheet of all effects is the reference image.
