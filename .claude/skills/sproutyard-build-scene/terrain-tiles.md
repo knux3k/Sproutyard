@@ -30,4 +30,3 @@ only loaded tiles cost memory. Strokes, samples, scripts and the ground seam wor
 - Drawing: chunk meshes at four detail levels in rings round the view, skirts between
   rings and tiles; draw meshes for new or edited chunks are built 32 a tick, colliders at
   once. Far ground past the loaded tiles is not drawn.
-- Example: `examples/terrain-tiles/world.scene.json` (a rover digs while it drives).
