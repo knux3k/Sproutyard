@@ -132,9 +132,8 @@ a ray or trigger above the crouch height misses a standing character, and a lift
 under a low ceiling is not guarded. No package owns the gap; it belongs to the physics area.
 Choices: physics rebuilds a character's shape when its `Collider` changes, a standing height on
 `CharacterOptions`' side as a new optional component, or leave it. The owner chose the first:
-physics rebuilds a character's shape when its `Collider` changes. Not built yet: it needs a
-package in the physics area, added by a plan refresh, and it starts on the owner's word. Until
-then the kit stays as built.
+physics rebuilds a character's shape when its `Collider` changes. PHY-17 builds
+it ([physics-nav.md](physics-nav.md)); until it lands the kit stays as built.
 
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable

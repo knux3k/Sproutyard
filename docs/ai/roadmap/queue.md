@@ -146,6 +146,10 @@ order to start them:
 Then, as their needs land: PHY-15 (WLD-15), WLD-18 (WLD-16; its round part after WLD-15),
 REN-16 (REN-14).
 
+Added on 2026-12-11 by the owner's answer to KIT-9's open question: PHY-17, a character's
+shape follows its collider ([physics-nav.md](physics-nav.md); Opus, size S, needs nothing).
+The physics crate: one thread at a time, so not beside PHY-16.
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
@@ -183,7 +187,7 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 | Sound | AUD-5, AUD-8, AUD-4, AUD-9, AUD-7 (CORE-5), AUD-6, A11Y-1 | AUD-8, AUD-4, AUD-9 and AUD-7 Opus; rest Sonnet |
 | Assets | AST-9 beside one Sonnet chain: AST-10, AST-7, AST-6. Then AST-15, AST-5 (PHY-4), AST-3 (ANI-2), AST-12; AST-16 beside them (files of its own) | AST-9, AST-15, AST-5, AST-3, AST-12, AST-16 Opus |
 | Network | NET-1, NET-6, NET-10, NET-8; then NET-9, NET-4 | Sonnet; NET-9 and NET-4 Opus |
-| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-13, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-14 (wind on water, after PHY-12), PHY-10 (after WLD-3), PHY-15 (WLD-15). PHY-16 beside the fluids (the physics crate, files of its own) | Opus; PHY-7 Sonnet |
+| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-13, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-14 (wind on water, after PHY-12), PHY-10 (after WLD-3), PHY-15 (WLD-15). PHY-16 beside the fluids (the physics crate, files of its own); PHY-17 (the character step: not beside PHY-16) | Opus; PHY-7 Sonnet |
 | Navigation | NAV-4, NAV-2, NAV-5 (CORE-10), NAV-6 (WLD-3) | Opus |
 | Docs | DOC-4, DOC-5 | Sonnet |
 | Devices | PLT-4 | Sonnet |
