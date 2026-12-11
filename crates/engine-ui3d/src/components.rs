@@ -139,6 +139,19 @@ pub enum UiWidget {
         columns: u32,
         selected: i32,
     },
+    /// A text field (decision 0513): while it is the edited field (`UiTextEdit`), typed text
+    /// goes in at the caret. `hint` shows dimmed while it is empty; it holds at most
+    /// `max_chars` characters (0: 4096); `lines` 1 scrolls sideways, more wrap at its width and
+    /// scroll down to the caret. `caret` and `anchor` are the two ends of the selection in
+    /// characters (equal: none). Enter in a one-line field sends a `Submit` event.
+    TextField {
+        text: String,
+        hint: String,
+        max_chars: u32,
+        lines: u32,
+        caret: u32,
+        anchor: u32,
+    },
     /// Empty space.
     Spacer,
 }
@@ -171,7 +184,8 @@ impl UiItem {
 pub struct UiContent {
     /// Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`,
     /// `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`,
-    /// `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`.
+    /// `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`,
+    /// `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`.
     pub items: Vec<UiItem>,
 }
 
@@ -421,8 +435,21 @@ pub struct UiFocusLinks {
     pub links: Vec<UiFocusLink>,
 }
 
+/// The text field being edited (decision 0513): typed text and edit events go to it. Set by a
+/// press on a field, by player 0's focus coming onto one (with `UiNavigation`), or by a scene
+/// or script; a press elsewhere or focus moving off ends it (panel 0). Simulation state:
+/// saved, hashed and replayed. A scene without text fields never gets it.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UiTextEdit {
+    /// Scene id of the panel (0: no field is edited).
+    pub panel: u64,
+    /// Index of the `TextField` item in its `UiContent`.
+    pub item: i32,
+}
+
 /// Which font draws panel text. A scene resource; without it the small built-in font is used
-/// (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
+/// (capital letters only). `font` is a TrueType or OpenType file relative to the scene, or
+/// `builtin:sans` / `builtin:mono`, the embedded fonts of screen text.
 #[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
 pub struct UiFontConfig {
     pub font: String,
@@ -444,6 +471,7 @@ mod tests {
             UiWidget::Progress { .. } => "Progress",
             UiWidget::List { .. } => "List",
             UiWidget::Slots { .. } => "Slots",
+            UiWidget::TextField { .. } => "TextField",
             UiWidget::Spacer => "Spacer",
         };
         let source = include_str!("components.rs");
@@ -483,6 +511,14 @@ mod tests {
                 slots: Vec::new(),
                 columns: 1,
                 selected: -1,
+            },
+            UiWidget::TextField {
+                text: String::new(),
+                hint: String::new(),
+                max_chars: 0,
+                lines: 1,
+                caret: 0,
+                anchor: 0,
             },
             UiWidget::Spacer,
         ];

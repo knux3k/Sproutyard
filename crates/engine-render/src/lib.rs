@@ -36,6 +36,7 @@ mod screen_quads;
 pub mod shots;
 mod skinning;
 mod spritebatch;
+pub mod text_keys;
 mod ui_text;
 pub mod window;
 mod worldquads;

@@ -80,6 +80,7 @@ fn screen_at(sim: &mut Sim, x: f32, y: f32, down: bool) {
         input: None,
         action: Some(a.to_string()),
         value,
+        ..InputEvent::default()
     })
     .collect();
     engine_input::feed(&mut sim.world, &events).unwrap();

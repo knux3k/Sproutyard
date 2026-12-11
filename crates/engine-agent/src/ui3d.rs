@@ -196,8 +196,20 @@ pub struct ItemOut {
     pub kind: String,
     /// `[x, y, width, height]` in meters from the panel's top-left corner.
     pub rect: [f32; 4],
-    /// Slider value, toggle 0/1, progress, list selected row; absent for other kinds.
+    /// Slider value, toggle 0/1, progress, list selected row, text length.
     pub value: Option<f32>,
+    /// A text field's first 120 bytes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+/// At most 120 bytes of `text`, cut at a character boundary, so the answer stays bounded.
+fn shorten(text: &str) -> String {
+    let mut end = text.len().min(120);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    text[..end].to_string()
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -283,6 +295,9 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
                             UiWidget::Progress { value, .. } => ("progress", Some(*value)),
                             UiWidget::List { selected, .. } => ("list", Some(*selected as f32)),
                             UiWidget::Slots { selected, .. } => ("slots", Some(*selected as f32)),
+                            UiWidget::TextField { text, .. } => {
+                                ("text", Some(engine_ui3d::text_field::count(text) as f32))
+                            }
                             UiWidget::Spacer => ("spacer", None),
                         };
                         ItemOut {
@@ -290,6 +305,10 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
                             kind: kind.into(),
                             rect: [r.x, r.y, r.w, r.h],
                             value,
+                            text: match &item.widget {
+                                UiWidget::TextField { text, .. } => Some(shorten(text)),
+                                _ => None,
+                            },
                         }
                     })
                     .collect();

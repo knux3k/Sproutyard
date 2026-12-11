@@ -93,6 +93,7 @@ fn feed(sim: &mut Sim, pairs: &[(&str, f32)]) {
             input: None,
             action: Some(a.to_string()),
             value: *value,
+            ..InputEvent::default()
         })
         .collect();
     engine_input::feed(&mut sim.world, &events).unwrap();

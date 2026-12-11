@@ -224,6 +224,7 @@ fn frame(gpu: &Gpu, quality: Option<&str>) -> (String, Vec<u8>) {
             input: Some("key:KeyW".into()),
             action: None,
             value: if t == 5 { 1.0 } else { 0.0 },
+            ..engine_input::InputEvent::default()
         });
     }
     engine_input::feed(&mut sim.world, &events).unwrap();

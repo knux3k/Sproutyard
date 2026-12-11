@@ -253,7 +253,7 @@ fn target(targets: &[Target], panel: u64) -> Option<&Target> {
     targets.iter().find(|t| t.id == panel)
 }
 
-/// Widgets that take focus: buttons, toggles, sliders and lists that are drawn (inside the
+/// Widgets that take focus: buttons, toggles, sliders, lists and text fields that are drawn (inside the
 /// panel's bottom padding, as pointers see them).
 fn focusable(t: &Target, content: &UiContent, lay: &Layout, i: usize) -> bool {
     let bottom = t.panel.size.y - t.panel.padding;
@@ -262,7 +262,11 @@ fn focusable(t: &Target, content: &UiContent, lay: &Layout, i: usize) -> bool {
     };
     matches!(
         item.widget,
-        UiWidget::Button { .. } | UiWidget::Toggle { .. } | UiWidget::Slider { .. } | UiWidget::List { .. }
+        UiWidget::Button { .. }
+            | UiWidget::Toggle { .. }
+            | UiWidget::Slider { .. }
+            | UiWidget::List { .. }
+            | UiWidget::TextField { .. }
     ) && r.y + r.h <= bottom + 1e-4
 }
 

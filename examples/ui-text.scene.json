@@ -1,0 +1,207 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 50.0,
+              "fov_y_degrees": 60.0,
+              "near": 0.05
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.2
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "New pilot"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "name_label",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Left",
+                  "size": 0.0,
+                  "text": "Name"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "name",
+              "span": 2,
+              "widget": {
+                "TextField": {
+                  "anchor": 4,
+                  "caret": 11,
+                  "hint": "Your name",
+                  "lines": 1,
+                  "max_chars": 24,
+                  "text": "Zoë Château"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "notes_label",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Left",
+                  "size": 0.0,
+                  "text": "Notes"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "notes",
+              "span": 2,
+              "widget": {
+                "TextField": {
+                  "anchor": 0,
+                  "caret": 0,
+                  "hint": "",
+                  "lines": 2,
+                  "max_chars": 0,
+                  "text": "Likes long flights over the ice fields, hates waiting in line at the docks, and never flies without a spare map."
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "back",
+                  "text": "Back"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "ok",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "ok",
+                  "text": "OK"
+                }
+              }
+            }
+          ]
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 420.0,
+            "y": 350.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 2,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.6,
+            "y": 0.5
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 2,
+      "name": "form"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "UiFontConfig": {
+      "font": "builtin:sans"
+    },
+    "UiTextEdit": {
+      "item": 2,
+      "panel": 2
+    }
+  },
+  "version": 1
+}

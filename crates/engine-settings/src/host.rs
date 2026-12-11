@@ -270,6 +270,7 @@ fn event(tick: u64, action: &str, value: f32) -> InputEvent {
         input: None,
         action: Some(action.to_string()),
         value,
+        ..InputEvent::default()
     }
 }
 

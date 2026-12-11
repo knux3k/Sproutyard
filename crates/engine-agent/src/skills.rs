@@ -126,7 +126,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-world-ui",
         Some("ui3d"),
-        ["focus.md", "hud.md", "motion.md"]
+        ["focus.md", "hud.md", "motion.md", "text.md"]
     ),
     skill!("sproutyard-write-job", Some("jobs-ts")),
     skill!(

@@ -936,6 +936,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-text",
+      "description": "A form with a one-line and a wrapped text field, typed into with seeded random text (composed characters, a flag, long pastes) and caret, selection, copy and Enter keys (decisions 0513, 0514).",
+      "kind": "render",
+      "scene": "examples/ui-text.scene.json",
+      "random_text": true,
+      "fast_ticks": 600,
+      "long_ticks": 36000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "input-rebind",
       "description": "Controls screen with {bind:...} prompts and an action map with modifier, hold and double-tap bindings and two action sets, random player input (decisions 0510, 0511).",
       "kind": "sim",

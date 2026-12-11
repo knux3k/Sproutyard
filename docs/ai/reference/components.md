@@ -2041,7 +2041,7 @@ Rust type: `engine_ui3d::components::UiContent`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`. |
 
 ### `UiFaceAxis`
 
@@ -3125,7 +3125,7 @@ Rust type: `engine_ui3d::components::UiFocus`.
 
 ### `UiFontConfig`
 
-Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
+Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene, or `builtin:sans` / `builtin:mono`, the embedded fonts of screen text.
 
 Rust type: `engine_ui3d::components::UiFontConfig`.
 
@@ -3177,6 +3177,17 @@ Rust type: `engine_ui3d::components::UiScrollStick`.
 | `action` | string | yes | The axis action, -1 to 1 (positive scrolls down). |
 | `deadzone` | number | yes | Deflection below this does nothing; above it the rate grows from zero. |
 | `rows_per_second` | number | yes |  |
+
+### `UiTextEdit`
+
+The text field being edited (decision 0513): typed text and edit events go to it. Set by a press on a field, by player 0's focus coming onto one (with `UiNavigation`), or by a scene or script; a press elsewhere or focus moving off ends it (panel 0). Simulation state: saved, hashed and replayed. A scene without text fields never gets it.
+
+Rust type: `engine_ui3d::components::UiTextEdit`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `item` | integer | yes | Index of the `TextField` item in its `UiContent`. |
+| `panel` | integer | yes | Scene id of the panel (0: no field is edited). |
 
 ### `Vignette`
 
