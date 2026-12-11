@@ -26,6 +26,7 @@ pub(crate) struct Packaged {
     vr: bool,
     /// A dedicated server package (decision 0572): started with no arguments it serves
     /// `server.json`, with no window.
+    #[cfg(feature = "netplay")]
     pub(crate) server: bool,
 }
 
@@ -49,12 +50,14 @@ pub(crate) fn read(dir: &Path) -> Option<Packaged> {
         entry: v["entry"].as_str()?.to_string(),
         window: v["window"].as_str().unwrap_or("1280x720").to_string(),
         vr: v["vr"] == true,
+        #[cfg(feature = "netplay")]
         server: v["server"] == true,
         manifest: text,
     })
 }
 
 /// The arguments that make a server package serve its own `server.json`.
+#[cfg(feature = "netplay")]
 pub(crate) fn server_args(game: &Packaged) -> Vec<std::ffi::OsString> {
     vec![
         "sproutyard".into(),
