@@ -9,7 +9,7 @@
         "entity": 20,
         "path": "Transform.translation.z",
         "op": "gt",
-        "value": -16.128
+        "value": -16.3098
       }
     },
     {
@@ -17,7 +17,7 @@
         "entity": 20,
         "path": "Transform.translation.z",
         "op": "lt",
-        "value": -16.124
+        "value": -16.3058
       }
     },
     {
@@ -25,7 +25,7 @@
         "entity": 30,
         "path": "Transform.translation.z",
         "op": "gt",
-        "value": -16.2569
+        "value": -16.3395
       }
     },
     {
@@ -33,7 +33,7 @@
         "entity": 30,
         "path": "Transform.translation.z",
         "op": "lt",
-        "value": -16.2529
+        "value": -16.3355
       }
     },
     {
@@ -77,13 +77,34 @@
     },
     {
       "event": {
+        "kind": "character_shape_refused",
+        "tick": 332,
+        "entity": 20
+      }
+    },
+    {
+      "event": {
+        "kind": "character_shape_refused",
+        "tick": 332,
+        "entity": 30
+      }
+    },
+    {
+      "event": {
+        "kind": "character_shape_refused",
+        "at_least": 26,
+        "at_most": 26
+      }
+    },
+    {
+      "event": {
         "kind": "script_error",
         "at_least": 0,
         "at_most": 0
       }
     },
     {
-      "state_hash": "91fa369fe253cc54cefaf79f575d48ef201f0b0710bb97388796318568058035"
+      "state_hash": "c2082443d3635521cca26f6c84174441f3c083d16711e3e5442cf00620b6b097"
     }
   ]
 }
