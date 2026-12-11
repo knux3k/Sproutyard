@@ -118,6 +118,7 @@ for pad and for pointer aim end at the same place.
 ### KIT-9 First-person and third-person characters
 - Status (KIT-9): open
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-5, PHY-1, FRM-1, KIT-6; ANI-2 for the third-person body.
+- Decisions: 0686.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
 
