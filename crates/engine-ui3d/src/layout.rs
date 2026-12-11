@@ -53,6 +53,8 @@ pub struct PanelState {
     /// Hash of the tooltip or drag ghost drawn over the panel (0: none), so a changed one
     /// builds a new mesh (decision 0537).
     pub overlay: u64,
+    /// The text field being edited (decision 0513): drawn with its caret.
+    pub editing: Option<usize>,
 }
 
 fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
@@ -75,6 +77,7 @@ fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
                 rows as f32 * cell + (rows - 1) as f32 * gap
             }
         }
+        UiWidget::TextField { lines, .. } => crate::text_field::height(font, s, *lines),
         UiWidget::Spacer => s,
     }
 }
@@ -241,6 +244,45 @@ impl Builder<'_> {
             pen += g.advance * s;
         }
         pen - x
+    }
+
+    /// One line of text whose glyphs are cut to `x0..x1` (a text field's box): glyphs outside
+    /// are dropped and glyphs across an edge are cropped, texture coordinates with them.
+    #[allow(clippy::too_many_arguments)]
+    fn clipped(
+        &mut self,
+        text: &str,
+        s: f32,
+        x: f32,
+        y: f32,
+        (x0, x1): (f32, f32),
+        color: [f32; 4],
+        layer: u8,
+    ) {
+        let baseline = y + self.font.ascent * s;
+        let mut pen = x;
+        for c in text.chars() {
+            let g = *self.font.glyph(c);
+            let (gx0, gx1) = (pen + g.rect[0] * s, pen + g.rect[2] * s);
+            pen += g.advance * s;
+            if c == ' ' || gx1 <= x0 || gx0 >= x1 || gx1 <= gx0 {
+                continue;
+            }
+            let (cx0, cx1) = (gx0.max(x0), gx1.min(x1));
+            let du = g.uv[2] - g.uv[0];
+            let (f0, f1) = ((cx0 - gx0) / (gx1 - gx0), (cx1 - gx0) / (gx1 - gx0));
+            self.out.push(Quad {
+                rect: Rect {
+                    x: cx0,
+                    y: baseline - g.rect[3] * s,
+                    w: cx1 - cx0,
+                    h: (g.rect[3] - g.rect[1]) * s,
+                },
+                uv: [g.uv[0] + du * f0, g.uv[1], g.uv[0] + du * f1, g.uv[3]],
+                color,
+                layer,
+            });
+        }
     }
 
     fn width(&self, text: &str, s: f32) -> f32 {
@@ -512,10 +554,97 @@ pub fn mesh(
                     }
                 }
             }
+            UiWidget::TextField {
+                text: t,
+                hint,
+                lines,
+                caret,
+                anchor,
+                ..
+            } => {
+                let field = crate::text_field::Field {
+                    text: t.clone(),
+                    caret: *caret,
+                    anchor: *anchor,
+                };
+                let editing = state.editing == Some(i);
+                text_field(&mut b, r, s0, &field, hint, *lines, editing, [fill, text, accent]);
+            }
             UiWidget::Spacer => {}
         }
     }
     b.out
+}
+
+/// A text field (decision 0513): its box, the selection, the visible rows cut to the box, the
+/// hint while empty and the caret while it is edited. `colors` is `[box, text, accent]`.
+#[allow(clippy::too_many_arguments)]
+fn text_field(
+    b: &mut Builder,
+    r: Rect,
+    s: f32,
+    f: &crate::text_field::Field,
+    hint: &str,
+    lines: u32,
+    editing: bool,
+    [fill, text, accent]: [[f32; 4]; 3],
+) {
+    use crate::text_field::{byte_at, inner, view, x_of};
+    b.rect(r, fill, 1);
+    let area = inner(r, s);
+    let lh = b.font.line_height * s;
+    let clip = (area.x, area.x + area.w);
+    if f.text.is_empty() && !hint.is_empty() {
+        let dim = [text[0], text[1], text[2], text[3] * 0.45];
+        b.clipped(hint, s, area.x, area.y, clip, dim, 2);
+    }
+    let caret = byte_at(&f.text, f.caret);
+    let v = view(b.font, &f.text, s, area, lines, caret);
+    let (sa, sb) = f.selection();
+    let (sa, sb) = (byte_at(&f.text, sa), byte_at(&f.text, sb));
+    let shown = v
+        .rows
+        .iter()
+        .enumerate()
+        .skip(v.first)
+        .take(lines.max(1) as usize);
+    for (n, &(a, e)) in shown {
+        let y = area.y + (n - v.first) as f32 * lh;
+        if sa < sb && sa <= e && sb > a {
+            let x0 = x_of(b.font, &f.text, s, area, &v, (a, e), sa).max(clip.0);
+            let x1 = x_of(b.font, &f.text, s, area, &v, (a, e), sb).min(clip.1);
+            let sel = [accent[0], accent[1], accent[2], accent[3] * 0.5];
+            b.rect(
+                Rect {
+                    x: x0,
+                    y,
+                    w: x1 - x0,
+                    h: lh,
+                },
+                sel,
+                2,
+            );
+        }
+        let x = x_of(b.font, &f.text, s, area, &v, (a, e), a);
+        b.clipped(&f.text[a..e], s, x, y, clip, text, 3);
+    }
+    if editing {
+        let row = crate::text_field::caret_row(&v.rows, caret);
+        if let Some(&rr) = v.rows.get(row) {
+            let x = x_of(b.font, &f.text, s, area, &v, rr, caret);
+            let w = 0.08 * s;
+            b.rect(
+                Rect {
+                    x: x.min(clip.1 - w).max(clip.0),
+                    y: area.y + (row.saturating_sub(v.first)) as f32 * lh,
+                    w,
+                    h: lh,
+                },
+                text,
+                3,
+            );
+        }
+    }
 }
 
 /// What is drawn over a panel besides its items (decision 0537).

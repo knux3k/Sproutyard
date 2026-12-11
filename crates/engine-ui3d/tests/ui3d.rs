@@ -703,6 +703,7 @@ fn a_ray_entity_points_along_its_minus_z_and_presses_with_its_action() {
         input: None,
         action: Some("trigger".into()),
         value,
+        ..engine_input::InputEvent::default()
     };
     let t = s.tick();
     engine_input::feed(&mut s.world, &[press(t, 1.0), press(t + 1, 0.0)]).unwrap();

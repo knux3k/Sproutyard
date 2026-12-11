@@ -17,7 +17,7 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "world_cells_info",
             "Cells around the anchors after `ticks`: settings, live and arriving counts, live per \
-             band, members, kept cells, counters; `x`,`z` adds one cell's state.",
+             band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state.",
             false,
             info,
         ),
@@ -37,6 +37,8 @@ pub struct InfoInput {
     pub target: WorldTarget,
     pub x: Option<i32>,
     pub z: Option<i32>,
+    /// Round world: `x` is a column of this face.
+    pub face: Option<u8>,
     pub limit: Option<usize>,
 }
 
@@ -59,6 +61,8 @@ pub struct InfoOutput {
     pub live: usize,
     pub arriving: usize,
     pub live_per_band: Vec<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub live_per_face: Option<[usize; 6]>,
     pub members: usize,
     pub kept_cells: usize,
     pub kept_bytes: usize,
@@ -96,12 +100,27 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
             .map(|c| c.stats)
             .unwrap_or_default();
         let mut per_band = vec![0usize; cells.bands.len() + 1];
+        let mut per_face = view.faces.map(|_| [0usize; 6]);
         for c in &state.live {
-            let mid = [
-                (c.x as f32 + 0.5) * cells.cell_m,
-                0.0,
-                (c.z as f32 + 0.5) * cells.cell_m,
-            ];
+            let mid = match view.faces {
+                // Round world (decision 0605): the cell's middle on the sphere.
+                Some(f) => {
+                    let face = (i64::from(c.x) / f.n).clamp(0, 5) as usize;
+                    if let Some(p) = per_face.as_mut() {
+                        p[face] += 1;
+                    }
+                    let s = (i64::from(c.x) - face as i64 * f.n) as f64 + 0.5;
+                    let t = f64::from(c.z) + 0.5;
+                    f.sphere
+                        .point_at(face, s * f.cell_m, t * f.cell_m, 0.0)
+                        .map(|v| v as f32)
+                }
+                None => [
+                    (c.x as f32 + 0.5) * cells.cell_m,
+                    0.0,
+                    (c.z as f32 + 0.5) * cells.cell_m,
+                ],
+            };
             if let Some(b) = view.band(mid) {
                 per_band[(b as usize).min(cells.bands.len())] += 1;
             }
@@ -110,7 +129,21 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
             .try_query::<&InCell>()
             .map_or(0, |mut q| q.iter(world).count());
         let cell = match (input.x, input.z) {
-            (Some(x), Some(z)) => Some(view.state(x, z).as_str()),
+            (Some(x), Some(z)) => {
+                let x = match (input.face, view.faces) {
+                    (Some(f), Some(faces)) if f < 6 => (i64::from(f) * faces.n + i64::from(x))
+                        .clamp(i64::from(i32::MIN), i64::from(i32::MAX))
+                        as i32,
+                    (Some(_), _) => {
+                        return Err(bad(
+                            "`face` is 0 to 5 and needs a round world (RoundWorld)",
+                            "leave `face` out on flat ground",
+                        ));
+                    }
+                    (None, _) => x,
+                };
+                Some(view.state(x, z).as_str())
+            }
             (None, None) => None,
             _ => return Err(bad("give both `x` and `z`, or neither", "add the other one")),
         };
@@ -123,6 +156,7 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
             live: state.live.len(),
             arriving: state.arriving.len(),
             live_per_band: per_band,
+            live_per_face: per_face,
             members,
             kept_cells: state.stored.len(),
             kept_bytes: state.stored.iter().map(|s| s.entities.len()).sum(),

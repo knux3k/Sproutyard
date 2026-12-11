@@ -161,11 +161,17 @@ pub(crate) struct GpuPart {
     pub colors: bool,
     /// Bounding sphere of the vertices (part space), for culling (decision 0080).
     pub bounds: crate::cull::Sphere,
+    /// Box of the vertices (part space, min and max), for occlusion culling (decision 0418):
+    /// much tighter than the sphere for long walls and flat floors.
+    pub extent: (glam::Vec3, glam::Vec3),
     /// Reduced levels of detail (index buffer, index count); empty unless a scene asked
     /// for `LevelOfDetail` when the model was uploaded.
     pub lods: Vec<(wgpu::Buffer, u32)>,
     /// Ray tracing data (decision 0093), on devices that can trace rays.
     pub rt: Option<crate::raytrace::RtPart>,
+    /// Convex polygons for occlusion culling (decision 0418); `None` for skinned, morphed or
+    /// dense parts, which never occlude.
+    pub occluder: Option<crate::occlusion::Shape>,
 }
 
 pub(crate) struct GpuModel {
@@ -640,6 +646,7 @@ impl Renderer {
                     deform: crate::skinning::Deform::upload(&self.shared.device, p, model.rig.skins.len()),
                     colors: !p.mesh.colors.is_empty(),
                     bounds: crate::cull::Sphere::around(&p.mesh.positions),
+                    extent: crate::occlusion::extent(&p.mesh.positions),
                     lods: lod_indices
                         .get(i)
                         .into_iter()
@@ -659,6 +666,9 @@ impl Renderer {
                     rt: (rt && p.mesh.joints.is_empty()).then(|| {
                         crate::raytrace::RtPart::new(&p.mesh, model.materials.get(p.material), &model.images)
                     }),
+                    occluder: (p.mesh.joints.is_empty() && p.mesh.morph_targets.is_empty())
+                        .then(|| crate::occlusion::Shape::from_mesh(&p.mesh.positions, &p.mesh.indices))
+                        .flatten(),
                 }
             })
             .collect();

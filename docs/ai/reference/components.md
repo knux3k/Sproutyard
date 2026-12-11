@@ -1521,6 +1521,17 @@ Rust type: `engine_anim::root_motion::RootMotion`.
 | `bone` | string | yes | The bone whose travel moves the entity (usually the hips or a root bone). |
 | `mode` | "Transform" \| "MoveIntent" | yes | How [`RootMotion`] moves the entity. |
 
+### `RoundWorld`
+
+A round world: the planet entity (its `Transform` at the origin) is a sphere of `radius_m`, its ground six square faces of `face_cells` by `face_cells` world cells (`WorldCells.cell_m`), pushed out from a cube. Faces: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z. A face's side (`face_cells * cell_m`) is within 2% of a quarter great circle (`radius_m * pi / 2`). Terrain tiles and world cells put the faces side by side along X.
+
+Rust type: `engine_core::round::RoundWorld`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `face_cells` | integer | yes |  |
+| `radius_m` | number | yes |  |
+
 ### `Scatter`
 
 Many copies on a surface, placed from a seed (decision 0431). The area is `size_x` by `size_z` metres centred on the entity's position; only the position of the `Transform` is used.
@@ -2041,7 +2052,7 @@ Rust type: `engine_ui3d::components::UiContent`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`. |
 
 ### `UiFaceAxis`
 
@@ -2805,6 +2816,18 @@ Rust type: `engine_net::sim::NetPlayers`.
 | --- | --- | --- | --- |
 | `slots` | array of integer | yes | Occupied slots, ascending. |
 
+### `OcclusionCulling`
+
+Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64.
+
+Rust type: `engine_core::spatial::OcclusionCulling`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max_occluders` | integer | yes | Most occluders drawn per frame, the largest on screen first (1 to 1024). |
+| `min_size` | number | yes | Smallest occluder: bounding sphere diameter as a share of the screen height. |
+| `resolution` | integer | yes | Width of the depth image in pixels, 32 to 512; the height follows the view. |
+
 ### `PhysicsSettings`
 
 Turns physics on for the scene and picks 3D or 2D.
@@ -3178,7 +3201,7 @@ Rust type: `engine_ui3d::components::UiFocus`.
 
 ### `UiFontConfig`
 
-Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene.
+Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene, or `builtin:sans` / `builtin:mono`, the embedded fonts of screen text.
 
 Rust type: `engine_ui3d::components::UiFontConfig`.
 
@@ -3230,6 +3253,17 @@ Rust type: `engine_ui3d::components::UiScrollStick`.
 | `action` | string | yes | The axis action, -1 to 1 (positive scrolls down). |
 | `deadzone` | number | yes | Deflection below this does nothing; above it the rate grows from zero. |
 | `rows_per_second` | number | yes |  |
+
+### `UiTextEdit`
+
+The text field being edited (decision 0513): typed text and edit events go to it. Set by a press on a field, by player 0's focus coming onto one (with `UiNavigation`), or by a scene or script; a press elsewhere or focus moving off ends it (panel 0). Simulation state: saved, hashed and replayed. A scene without text fields never gets it.
+
+Rust type: `engine_ui3d::components::UiTextEdit`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `item` | integer | yes | Index of the `TextField` item in its `UiContent`. |
+| `panel` | integer | yes | Scene id of the panel (0: no field is edited). |
 
 ### `Vignette`
 

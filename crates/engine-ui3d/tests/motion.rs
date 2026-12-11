@@ -304,6 +304,7 @@ fn point(sim: &mut Sim, id: u64, x: f32, y: f32, down: bool) {
         input: None,
         action: Some(a.to_string()),
         value,
+        ..InputEvent::default()
     })
     .collect();
     engine_input::feed(&mut sim.world, &events).unwrap();
@@ -521,6 +522,7 @@ fn a_stick_scrolls_the_list_under_the_pointer_and_the_dead_zone_holds() {
                 input: None,
                 action: Some("ui.scroll".into()),
                 value: v,
+                ..InputEvent::default()
             }],
         )
         .unwrap();

@@ -341,6 +341,7 @@ pub fn queue_live(sim: &mut Sim, tick: u64, name: &str, direct: bool, value: f32
         input: (!direct).then(|| name.to_string()),
         action: direct.then(|| name.to_string()),
         value,
+        ..InputEvent::default()
     };
     engine_input::feed(&mut sim.world, &[event])
 }

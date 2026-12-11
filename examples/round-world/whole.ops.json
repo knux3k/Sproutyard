@@ -1,0 +1,259 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "mode": "Dim3",
+     "gravity": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 1,
+      "g": 1,
+      "b": 1,
+      "a": 1.0
+     },
+     "intensity": 0.12
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json",
+    "name": "planet",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "RoundWorld": {
+      "radius_m": 81.48733086305042,
+      "face_cells": 4
+     },
+     "GravityWell": {
+      "surface_gravity": 9.81,
+      "radius": 81.48733086305042,
+      "range": 0.0
+     },
+     "TerrainTiles": {
+      "folder": "",
+      "tiles_x": 12,
+      "tiles_z": 2,
+      "tile_cells": 64,
+      "cell_mm": 1000,
+      "step_mm": 5,
+      "noise": {
+       "kind": 1,
+       "seed": 7,
+       "wavelength_m": 30.0,
+       "amplitude_m": 3.0,
+       "octaves": 3
+      },
+      "layers": [
+       {
+        "texture": "builtin:soft",
+        "color": {
+         "r": 0.16,
+         "g": 0.34,
+         "b": 0.1,
+         "a": 1.0
+        },
+        "roughness": 0.95,
+        "tiling_m": 3.0,
+        "numbers": []
+       },
+       {
+        "texture": "builtin:checker",
+        "color": {
+         "r": 0.45,
+         "g": 0.3,
+         "b": 0.18,
+         "a": 1.0
+        },
+        "roughness": 0.8,
+        "tiling_m": 2.0,
+        "numbers": []
+       }
+      ],
+      "follow_cells": false,
+      "loaded": [],
+      "edited": []
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.92,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "direction": {
+       "x": 0.355,
+       "y": -0.925,
+       "z": 0.088
+      },
+      "illuminance": 2.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json",
+    "name": "near camera",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 168.79914302191082,
+       "y": 151.91922871971974,
+       "z": 126.59935726643312
+      },
+      "rotation": {
+       "x": -0.2745655903776041,
+       "y": 0.42562123319349265,
+       "z": 0.13728279518880201,
+       "w": 0.8512424663869853
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.06,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 400.0,
+        "fov_y_degrees": 45.0,
+        "near": 0.2
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json",
+    "name": "far camera",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1947.6824194835863,
+       "y": 1752.914177535228,
+       "z": 1460.76181461269
+      },
+      "rotation": {
+       "x": -0.2745655903776041,
+       "y": 0.42562123319349265,
+       "z": 0.13728279518880201,
+       "w": 0.8512424663869853
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "ViewScale": {
+      "scale": 10000.0
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.06,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 400.0,
+        "fov_y_degrees": 4.0,
+        "near": 0.2
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "terrain_edit",
+   "input": {
+    "scene": "examples/round-world/whole.scene.json",
+    "entity": 1,
+    "strokes": [
+     {
+      "mode": "lower",
+      "x": 127.0,
+      "z": 40.0,
+      "radius": 5.0,
+      "amount": 500,
+      "face": 2
+     },
+     {
+      "mode": "paint",
+      "x": 127.0,
+      "z": 40.0,
+      "radius": 4.0,
+      "amount": 230,
+      "layer": 1,
+      "face": 2
+     }
+    ]
+   }
+  }
+ ]
+}

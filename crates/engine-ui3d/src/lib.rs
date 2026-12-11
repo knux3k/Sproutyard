@@ -26,6 +26,7 @@ pub mod layout;
 pub mod module;
 pub mod runtime;
 pub mod screen;
+pub mod text_field;
 
 pub use components::*;
 pub use module::Ui3dModule;

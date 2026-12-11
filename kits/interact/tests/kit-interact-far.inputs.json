@@ -1,0 +1,16 @@
+{
+  "events": [
+    {
+      "input": "key:KeyE",
+      "tick": 30,
+      "value": 1
+    },
+    {
+      "input": "key:KeyE",
+      "tick": 32,
+      "value": 0
+    }
+  ],
+  "format": "marionette.input-events",
+  "version": 1
+}

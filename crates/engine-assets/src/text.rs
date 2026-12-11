@@ -43,6 +43,16 @@ static MONO: &[u8] = include_bytes!("../fonts/mono.ttf");
 /// Copyright and licence of the embedded fonts; packaged games carry it in their licences.
 pub const FONT_LICENSE: &str = include_str!("../fonts/LICENSE-fonts.txt");
 
+/// The bytes of a built-in font by its name (`builtin:sans`, `builtin:mono`), so other text
+/// code (world panels) can use the same embedded fonts.
+pub fn builtin_font(name: &str) -> Option<&'static [u8]> {
+    match name.trim() {
+        BUILTIN_SANS => Some(SANS),
+        BUILTIN_MONO => Some(MONO),
+        _ => None,
+    }
+}
+
 /// Horizontal placement of each line inside the node.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Align {

@@ -38,6 +38,7 @@ fn input(tick: u64, name: &str, value: f32) -> InputEvent {
         input: Some(name.into()),
         action: None,
         value,
+        ..InputEvent::default()
     }
 }
 

@@ -1,0 +1,332 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/round-world/world.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "mode": "Dim3",
+     "gravity": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "resource": "WorldCells",
+    "value": {
+     "folder": "cells",
+     "cell_m": 32.0,
+     "bands": [
+      64.0
+     ],
+     "lead": 2,
+     "per_tick": 100
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 1,
+      "g": 1,
+      "b": 1,
+      "a": 1.0
+     },
+     "intensity": 0.12
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "name": "planet",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "RoundWorld": {
+      "radius_m": 81.48733086305042,
+      "face_cells": 4
+     },
+     "GravityWell": {
+      "surface_gravity": 9.81,
+      "radius": 81.48733086305042,
+      "range": 0.0
+     },
+     "TerrainTiles": {
+      "folder": "",
+      "tiles_x": 12,
+      "tiles_z": 2,
+      "tile_cells": 64,
+      "cell_mm": 1000,
+      "step_mm": 5,
+      "noise": {
+       "kind": 1,
+       "seed": 7,
+       "wavelength_m": 30.0,
+       "amplitude_m": 3.0,
+       "octaves": 3
+      },
+      "layers": [
+       {
+        "texture": "builtin:soft",
+        "color": {
+         "r": 0.16,
+         "g": 0.34,
+         "b": 0.1,
+         "a": 1.0
+        },
+        "roughness": 0.95,
+        "tiling_m": 3.0,
+        "numbers": []
+       },
+       {
+        "texture": "builtin:checker",
+        "color": {
+         "r": 0.45,
+         "g": 0.3,
+         "b": 0.18,
+         "a": 1.0
+        },
+        "roughness": 0.8,
+        "tiling_m": 2.0,
+        "numbers": []
+       }
+      ],
+      "follow_cells": true,
+      "loaded": [],
+      "edited": []
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "name": "walker",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 80.62606133566888,
+       "y": 0.0,
+       "z": 26.875353778556295
+      },
+      "rotation": {
+       "x": -0.23751116039592,
+       "y": -0.4359382665800613,
+       "z": -0.6660243604308956,
+       "w": 0.5567385631794975
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Model": {
+      "asset": "primitive:capsule"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.95,
+       "g": 0.55,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "RigidBody": {
+      "kind": "Kinematic",
+      "linear_damping": 0.0,
+      "angular_damping": 0.0,
+      "gravity_scale": 1.0,
+      "lock_rotations": true
+     },
+     "Collider": {
+      "shape": {
+       "Capsule": {
+        "half_height": 0.5,
+        "radius": 0.3
+       }
+      },
+      "friction": 0.7,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     },
+     "CharacterController": {
+      "speed": 4.0,
+      "jump_speed": 5.0,
+      "gravity": 9.81,
+      "mass": 70.0,
+      "move_x": "",
+      "move_forward": "",
+      "jump": ""
+     },
+     "CharacterInput": {
+      "move_x": 0.0,
+      "move_forward": 1.0,
+      "jump": false
+     },
+     "PlanetCharacter": {
+      "align_speed": 0.0,
+      "thrust": 0.0,
+      "climb_speed": 0.0,
+      "thrust_action": "",
+      "face_movement": false
+     },
+     "StreamAnchor": {
+      "radius": 20.0,
+      "keep": 8.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "name": "camera",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 53.89771011035717,
+       "y": 71.58496101964236,
+       "z": -21.108367154254708
+      },
+      "rotation": {
+       "x": 0.5450781096930188,
+       "y": 0.5733187179735434,
+       "z": 0.3910771945678259,
+       "w": -0.4703765830094189
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 400.0,
+        "fov_y_degrees": 55.0,
+        "near": 0.2
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.92,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "direction": {
+       "x": 0.355,
+       "y": -0.925,
+       "z": 0.088
+      },
+      "illuminance": 2.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "name": "lookout",
+    "components": {
+     "Position": {
+      "x": 56.295619051496885,
+      "y": 57.69455922604811,
+      "z": -17.501453203409095
+     },
+     "StreamAnchor": {
+      "radius": 20.0,
+      "keep": 8.0
+     }
+    }
+   }
+  },
+  {
+   "op": "terrain_edit",
+   "input": {
+    "scene": "examples/round-world/world.scene.json",
+    "entity": 1,
+    "strokes": [
+     {
+      "mode": "lower",
+      "x": 127.0,
+      "z": 40.0,
+      "radius": 5.0,
+      "amount": 500,
+      "face": 2
+     },
+     {
+      "mode": "paint",
+      "x": 127.0,
+      "z": 40.0,
+      "radius": 4.0,
+      "amount": 230,
+      "layer": 1,
+      "face": 2
+     }
+    ]
+   }
+  }
+ ]
+}

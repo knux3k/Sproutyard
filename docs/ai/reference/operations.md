@@ -129,16 +129,16 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
-| `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place. |
-| `terrain_sample` | no | Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground. |
+| `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (`face` 0-5: `x` along that round-world face). Edits are scene state (saved, hashed); a session is edited in place. |
+| `terrain_sample` | no | Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (`face` as in terrain_edit; heights above the sphere). Use it to place things on the ground. |
 | `terrain_tiles_create` | yes | Add a TerrainTiles entity: a world of `tiles` [x, z] tiles, each `tile_cells` cells (multiple of 64, default 256) of `cell_mm` mm (default 1000); a tile side is a multiple of 8 m. Tiles come from `folder` files or the `noise` recipe; `heights` (a greyscale PNG) is cut into tile files in `folder`. `follow_cells` (default true) loads tiles with WorldCells. Strokes and samples use terrain_edit and terrain_sample. |
-| `terrain_tiles_info` | no | Read a TerrainTiles: tiles loaded, edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most). |
+| `terrain_tiles_info` | no | Read a TerrainTiles: tiles loaded (and per face), edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most). |
 | `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
-| `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state. |
+| `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state. |
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
 | `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
 | `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. |
@@ -1291,6 +1291,7 @@ Output:
 | `gpu_wait_ms` | number | yes |  |
 | `instances_culled` | integer | yes |  |
 | `instances_drawn` | integer | yes |  |
+| `instances_occluded` | integer | yes |  |
 | `local_lights` | integer | yes |  |
 | `next_offset` | integer \| null |  |  |
 | `pass_timing` | boolean | yes |  |
@@ -3457,7 +3458,7 @@ Output:
 
 ## `terrain_edit`
 
-Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge. Edits are scene state (saved, hashed); a session is edited in place.
+Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (`face` 0-5: `x` along that round-world face). Edits are scene state (saved, hashed); a session is edited in place.
 
 Mutating: yes.
 
@@ -3480,7 +3481,7 @@ Output:
 
 ## `terrain_sample`
 
-Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights. Use it to place things on the ground.
+Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (`face` as in terrain_edit; heights above the sphere). Use it to place things on the ground.
 
 Mutating: no.
 
@@ -3489,6 +3490,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `entity` | integer | yes |  |
+| `face` | integer \| null |  | Round-world face (0-5) of the points' `x`. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `points` | array of array of number |  |  |
 | `scene` | string \| null |  |  |
@@ -3544,7 +3546,7 @@ Output:
 
 ## `terrain_tiles_info`
 
-Read a TerrainTiles: tiles loaded, edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most).
+Read a TerrainTiles: tiles loaded (and per face), edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most).
 
 Mutating: no.
 
@@ -3567,6 +3569,7 @@ Output:
 | `edited_tiles` | integer | yes |  |
 | `high_m` | number | yes |  |
 | `loaded` | integer | yes |  |
+| `loaded_per_face` | array \| null |  | Round world: tiles loaded per face. |
 | `low_m` | number | yes |  |
 | `tile_m` | number | yes |  |
 | `tiles` | array of TileRow | yes | Loaded tiles, 64 at most. |
@@ -3728,7 +3731,7 @@ Output:
 
 ## `world_cells_info`
 
-Cells around the anchors after `ticks`: settings, live and arriving counts, live per band, members, kept cells, counters; `x`,`z` adds one cell's state.
+Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state.
 
 Mutating: no.
 
@@ -3736,6 +3739,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `face` | integer \| null |  | Round world: `x` is a column of this face. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `limit` | integer \| null |  |  |
 | `scene` | string \| null |  |  |
@@ -3759,6 +3763,7 @@ Output:
 | `lead` | integer | yes |  |
 | `live` | integer | yes |  |
 | `live_per_band` | array of integer | yes |  |
+| `live_per_face` | array \| null |  |  |
 | `members` | integer | yes |  |
 | `per_tick` | integer | yes |  |
 | `stats` | any | yes |  |

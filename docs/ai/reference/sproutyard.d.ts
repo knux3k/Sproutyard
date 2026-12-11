@@ -2324,6 +2324,16 @@ type NetPlayers = {
   slots: Array<number>;
 };
 
+/** Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64. */
+type OcclusionCulling = {
+  /** Most occluders drawn per frame, the largest on screen first (1 to 1024). */
+  max_occluders: number;
+  /** Smallest occluder: bounding sphere diameter as a share of the screen height. */
+  min_size: number;
+  /** Width of the depth image in pixels, 32 to 512; the height follows the view. */
+  resolution: number;
+};
+
 /** Moves this entity along a path each tick (Logic stage, before physics): its `Transform.translation` (and `Position`, if it has one) is set to the point `distance` from the path's start, and `distance` grows by `speed` per second. A kinematic body moved this way carries what stands on it. */
 type OnPath = {
   /** Path units from the start. */
@@ -2737,6 +2747,12 @@ type RootMotion = {
   bone: string;
   /** How [`RootMotion`] moves the entity. */
   mode: "Transform" | "MoveIntent";
+};
+
+/** A round world: the planet entity (its `Transform` at the origin) is a sphere of `radius_m`, its ground six square faces of `face_cells` by `face_cells` world cells (`WorldCells.cell_m`), pushed out from a cube. Faces: 0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z. A face's side (`face_cells * cell_m`) is within 2% of a quarter great circle (`radius_m * pi / 2`). Terrain tiles and world cells put the faces side by side along X. */
+type RoundWorld = {
+  face_cells: number;
+  radius_m: number;
 };
 
 /** A game asks the host to shake a pad (decision 0515): each new value of `serial` is one request, as with `ReportRequest`. The input stage logs it as an `EventLog` event of kind [`RUMBLE_EVENT`] (so headless runs and replays show it); the window host reads that event and drives the pad's motors. It is never an input, so it changes nothing a tick computes. */
@@ -3586,7 +3602,7 @@ type UiClip = {
 
 /** The items of a panel, in flow order. */
 type UiContent = {
-  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `Spacer`. */
+  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`. */
   items: Array<{
     /** Height in meters; 0 picks one from the content. */
     height: number;
@@ -3635,6 +3651,15 @@ type UiContent = {
         columns: number;
         selected: number;
         slots: Array<string>;
+      };
+    } | {
+      TextField: {
+        anchor: number;
+        caret: number;
+        hint: string;
+        lines: number;
+        max_chars: number;
+        text: string;
       };
     } | "Spacer";
   }>;
@@ -3711,7 +3736,7 @@ type UiFollow = {
   };
 };
 
-/** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene. */
+/** Which font draws panel text. A scene resource; without it the small built-in font is used (capital letters only). `font` is a TrueType or OpenType file relative to the scene, or `builtin:sans` / `builtin:mono`, the embedded fonts of screen text. */
 type UiFontConfig = {
   font: string;
 };
@@ -3886,6 +3911,14 @@ type UiText = {
   };
   size: number;
   text: string;
+};
+
+/** The text field being edited (decision 0513): typed text and edit events go to it. Set by a press on a field, by player 0's focus coming onto one (with `UiNavigation`), or by a scene or script; a press elsewhere or focus moving off ends it (panel 0). Simulation state: saved, hashed and replayed. A scene without text fields never gets it. */
+type UiTextEdit = {
+  /** Index of the `TextField` item in its `UiContent`. */
+  item: number;
+  /** Scene id of the panel (0: no field is edited). */
+  panel: number;
 };
 
 /** Draws a [`UiText`] in a real font instead of the bitmap font (decision 0521). `font` is a TrueType or OpenType file relative to the scene, `builtin:sans` or `builtin:mono`; several names separated by commas are tried in order for each character, then the scene's [`UiFontDefault`], then `builtin:sans`, then a box. Text keeps its case. `size` becomes pixels per em; lines align inside the node's width and, with `wrap`, break at it. `line_height` multiplies the font's own line spacing (0 means 1). Presentation only: no system reads it, so it never changes what a tick computes. */
@@ -4497,6 +4530,7 @@ interface Components {
   ReverbZone: ReverbZone;
   RigidBody: RigidBody;
   RootMotion: RootMotion;
+  RoundWorld: RoundWorld;
   Scatter: Scatter;
   Script: Script;
   ScriptInbox: ScriptInbox;
@@ -4606,6 +4640,7 @@ interface Resources {
   LoadingCard: LoadingCard;
   NavSettings: NavSettings;
   NetPlayers: NetPlayers;
+  OcclusionCulling: OcclusionCulling;
   PhysicsSettings: PhysicsSettings;
   PixelArt: PixelArt;
   PostShader: PostShader;
@@ -4644,6 +4679,7 @@ interface Resources {
   UiFontsReady: UiFontsReady;
   UiNavigation: UiNavigation;
   UiScrollStick: UiScrollStick;
+  UiTextEdit: UiTextEdit;
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;

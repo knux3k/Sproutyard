@@ -1,0 +1,283 @@
+{
+  "entities": [
+    {
+      "components": {
+        "GravityWell": {
+          "radius": 81.48733,
+          "range": 0.0,
+          "surface_gravity": 9.81
+        },
+        "RoundWorld": {
+          "face_cells": 4,
+          "radius_m": 81.48733
+        },
+        "TerrainTiles": {
+          "cell_mm": 1000,
+          "edited": [
+            {
+              "blocks": [
+                "0:5R4NAEsAewB3AEMABzkZAJ8BALUCAI0DAIcDAKUCAI0BAA83AQCFAQDpAgCTBACXBACZBACbBADLAgBtFKYfKQBRAE8AIzs/AK8BAPkBAPMBAKMBADMVph8qAFIAUAAkO0AAsAEA+gEA9AEApAEANBWAIIAg",
+                "2:IxsA6wEAhwQAkQQAlwQAmwQAnQQA5QMAywEADxMkEQCRAQCrAgCHAwCBAwCZAgB/AAcUJBIAkgEArAIAiAMAggMAmgIAgAEACBRAQA=="
+              ],
+              "x": 0,
+              "z": 1
+            },
+            {
+              "blocks": [
+                "0:vRInAGUAfzxNAOUBAOcCAJcDOycA5QEAzQMAlQQAkQQ7ZQDnAgCfBACZBACZBDt/AJcDAKMEAKEEAJ8EO2UA5wIApwQApwQAowQ7JwDlAQDNAwCrBAClBDxNAOUBAOcCAJcDPScAZQB/wAn9Eg8APwBXPA8AcQDXAQCBAjw/ANcBAN8CAJMDPFcAgQIAkwMAywM8PwDXAQDfAgCTAzwPAHEA1wEAgQI9DwA/AFeACv0SEABAAFg8EAByANgBAIICPEAA2AEA4AIAlAM8WACCAgCUAwDMAzxAANgBAOACAJQDPBAAcgDYAQCCAj0QAEAAWIAKgCCAIA==",
+                "1:IxsA6wEAhwQAkQQAlwQAmwQAnQQA5QMAywEADxMkEQCRAQCrAgCHAwCBAwCZAgB/AAcUJBIAkgEArAIAiAMAggMAmgIAgAEACBRAQA=="
+              ],
+              "x": 5,
+              "z": 0
+            }
+          ],
+          "folder": "",
+          "follow_cells": true,
+          "layers": [
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.1,
+                "g": 0.34,
+                "r": 0.16
+              },
+              "numbers": [],
+              "roughness": 0.95,
+              "texture": "builtin:soft",
+              "tiling_m": 3.0
+            },
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.18,
+                "g": 0.3,
+                "r": 0.45
+              },
+              "numbers": [],
+              "roughness": 0.8,
+              "texture": "builtin:checker",
+              "tiling_m": 2.0
+            }
+          ],
+          "loaded": [],
+          "noise": {
+            "amplitude_m": 3.0,
+            "kind": 1,
+            "octaves": 3,
+            "seed": 7,
+            "wavelength_m": 30.0
+          },
+          "step_mm": 5,
+          "tile_cells": 64,
+          "tiles_x": 12,
+          "tiles_z": 2
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "planet"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 9.81,
+          "jump": "",
+          "jump_speed": 5.0,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 4.0
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 1.0,
+          "move_x": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.5,
+              "radius": 0.3
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.55,
+            "r": 0.95
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:capsule"
+        },
+        "PlanetCharacter": {
+          "align_speed": 0.0,
+          "climb_speed": 0.0,
+          "face_movement": false,
+          "thrust": 0.0,
+          "thrust_action": ""
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "StreamAnchor": {
+          "keep": 8.0,
+          "radius": 20.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.55673856,
+            "x": -0.23751116,
+            "y": -0.43593827,
+            "z": -0.6660244
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 80.62606,
+            "y": 0.0,
+            "z": 26.875353
+          }
+        }
+      },
+      "id": 2,
+      "name": "walker"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.2
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.47037658,
+            "x": 0.5450781,
+            "y": 0.5733187,
+            "z": 0.3910772
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 53.89771,
+            "y": 71.58496,
+            "z": -21.108368
+          }
+        }
+      },
+      "id": 3,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.92,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.355,
+            "y": -0.925,
+            "z": 0.088
+          },
+          "illuminance": 2.2
+        }
+      },
+      "id": 4,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 56.29562,
+          "y": 57.69456,
+          "z": -17.501453
+        },
+        "StreamAnchor": {
+          "keep": 8.0,
+          "radius": 20.0
+        }
+      },
+      "id": 5,
+      "name": "lookout"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 1.0,
+        "r": 1.0
+      },
+      "intensity": 0.12
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "WorldCells": {
+      "bands": [
+        64.0
+      ],
+      "cell_m": 32.0,
+      "folder": "cells",
+      "lead": 2,
+      "per_tick": 100
+    }
+  },
+  "version": 1
+}

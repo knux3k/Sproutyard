@@ -243,6 +243,26 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "interact",
+        [
+            "scenes/kit-interact.scene.json",
+            "scenes/kits/interact/demo.ts",
+            "scenes/kits/interact/highlight.prefab.json",
+            "scenes/kits/interact/interact.actions.json",
+            "scenes/kits/interact/interact.ts",
+            "scenes/kits/interact/interactor.ts",
+            "scenes/kits/interact/prompt.prefab.json",
+            "scenes/kits/interact/usable.prefab.json",
+            "scenes/kits/interact/usable.ts",
+            "tests/kit-interact-far.inputs.json",
+            "tests/kit-interact-far.test.json",
+            "tests/kit-interact-prompt.png",
+            "tests/kit-interact-rebound.png",
+            "tests/kit-interact.inputs.json",
+            "tests/kit-interact.test.json",
+        ]
+    ),
+    kit!(
         "locomotion",
         [
             "scenes/kit-locomotion.scene.json",

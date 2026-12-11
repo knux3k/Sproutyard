@@ -86,10 +86,22 @@ fn log(world: &mut World, kind: &str, detail: Value) {
 type CellSet = BTreeSet<(i32, i32)>;
 
 /// Cells within `radius` of some anchor (wanted) and within `radius + keep` (kept).
-fn reach(anchors: &[(u64, [f64; 3], crate::StreamAnchor)], cell_m: f32) -> (CellSet, CellSet) {
+fn reach(
+    anchors: &[(u64, [f64; 3], crate::StreamAnchor)],
+    cell_m: f32,
+    faces: Option<crate::round::Faces>,
+) -> (CellSet, CellSet) {
     let cm = f64::from(cell_m);
     let mut want = BTreeSet::new();
     let mut keep = BTreeSet::new();
+    if let Some(f) = faces {
+        // A round world (decision 0605): over the surface, in the face grids.
+        for (_, p, a) in anchors {
+            let r = f64::from(a.radius);
+            f.reach(*p, r, r + f64::from(a.keep), &mut want, &mut keep);
+        }
+        return (want, keep);
+    }
     for (_, p, a) in anchors {
         let (x, z) = (p[0], p[2]);
         let r = f64::from(a.radius);
@@ -126,6 +138,12 @@ pub(crate) fn refresh_view(world: &mut World, cells: &WorldCells) {
         world.remove_resource::<engine_core::frame::CellFrame>();
     }
     let anchors: Vec<[f64; 2]> = all.iter().map(|a| [a.1[0], a.1[2]]).collect();
+    let faces = crate::round::faces(world, cells);
+    let points = if faces.is_some() {
+        all.iter().map(|a| a.1).collect()
+    } else {
+        Vec::new()
+    };
     let (live, arriving) = world
         .get_resource::<WorldCellState>()
         .map(|s| {
@@ -141,6 +159,8 @@ pub(crate) fn refresh_view(world: &mut World, cells: &WorldCells) {
         anchors,
         live,
         arriving,
+        faces,
+        points,
     });
 }
 
@@ -157,7 +177,8 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
     let mut cache = world.remove_resource::<CellCache>().unwrap_or_default();
     let reader = world.get_resource::<CellReader>().copied().unwrap_or_default();
     let anchors = anchors(world, cells.cell_m);
-    let (want, keep) = reach(&anchors, cells.cell_m);
+    let faces = crate::round::faces(world, &cells);
+    let (want, keep) = reach(&anchors, cells.cell_m, faces);
 
     let mut s = Step {
         world,
@@ -170,6 +191,7 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
         cache: &mut cache,
         reader,
         spawned_now: 0,
+        faces,
     };
     s.crossings();
     let leaving: Vec<(i32, i32)> = s
@@ -230,6 +252,8 @@ struct Step<'a> {
     cache: &'a mut CellCache,
     reader: CellReader,
     spawned_now: u32,
+    /// The face grids on a round world (decision 0605).
+    faces: Option<crate::round::Faces>,
 }
 
 impl Step<'_> {
@@ -253,6 +277,7 @@ impl Step<'_> {
     /// that is not loaded they go to its store, with everything under them.
     fn crossings(&mut self) {
         let cell_m = self.cells.cell_m;
+        let faces = self.faces;
         let mut q = self.world.query_filtered::<(
             &SceneId,
             &InCell,
@@ -264,7 +289,10 @@ impl Step<'_> {
             .iter(self.world)
             .filter_map(|(id, ic, p, t, c)| {
                 let at = crate::place(p, t, c, cell_m)?;
-                let target = cell_of_f64(at[0], at[2], cell_m);
+                let target = match faces {
+                    Some(f) => f.cell_of(at),
+                    None => cell_of_f64(at[0], at[2], cell_m),
+                };
                 let here = (ic.x, ic.z);
                 (target != here || !self.is_loaded(here)).then_some((id.0, target))
             })

@@ -1,0 +1,23 @@
+{
+  "format": "marionette.kit",
+  "name": "interact",
+  "version": 1,
+  "purpose": "Prompt \"Press E to open\" (the bound key) and highlight on the nearest usable thing in reach; the action uses it.",
+  "parameters": {
+    "interact": { "action": "interact", "tag": "usable", "reach": 2, "scan": "physics | tag", "verb": "use", "message": "interact", "text": "Press {key} to {verb}", "prompt": "interact_prompt", "highlight": "interact_highlight", "lift": { "x": 0, "y": -0.38, "z": 0 } },
+    "usable": { "verb": "use", "message": "interact", "once": false, "hide": false, "enabled": true }
+  },
+  "set_parameters": "in ScriptInit, e.g. {\"data\":\"{\\\"usable\\\":{\\\"verb\\\":\\\"open\\\"}}\"}",
+  "files": {
+    "interact.ts": "import in your player script: init, update",
+    "interactor.ts": "whole player script",
+    "usable.ts": "whole thing script",
+    "prompt, highlight, usable .prefab.json": "ready parts",
+    "interact.actions.json, demo.ts": "action, test player"
+  },
+  "messages": { "in": [], "out": ["<usable.message> {by, verb}: to the thing used"] },
+  "events": ["interact.near", "interact.used", "usable.used"],
+  "needs": { "components": ["Script", "ScriptInit", "Tags", "Collider", "UiFollow"], "actions": ["interact"], "kits": ["mechanisms (switch: usable.message switch_toggle)"] },
+  "example": "add prompt and highlight prefabs; tag things `usable`; player script calls interact.update",
+  "cost": "100 players by 100 things: 5.5 ms p50, 6.9 ms p99 a tick (scan tag 29 ms), release, 4-core cloud"
+}

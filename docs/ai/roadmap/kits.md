@@ -197,7 +197,10 @@ Hit flash, dust, sparks, smoke, explosion, pickup sparkle, each one prefab with 
 Done when: a contact sheet of all effects is the reference image.
 
 ### KIT-16 Interact prompts and world labels
-- Status (KIT-16): open
+- Status (KIT-16): done 2026-12-11, PR 371, level usable, OWN-4 pending, pad button pictures pending
+- Proof (KIT-16): `kits/interact/tests/kit-interact.test.json`: a walk past a chest, lever and door, 4 uses, prompt and highlight on the lever at tick 360, hash pinned; `-far`: nothing in reach or used; `--test kits` `rebinding_changes_the_interact_prompt`: "Press E to pull", after `input_rebind` "Press F to pull", same hash, two reference images; stability mode `kit-interact`; 100 players by 100 things 5.5 ms p50 (`kit.json`). Cloud Linux, 4 cores, lavapipe. Decision 0693.
+- Unchecked (KIT-16): a real window and pad (OWN-4); pad pictures wait for AST-10 (text "X" now); `test_run` images show the raw token; the mechanisms switch as a lever checked once by hand; Windows hashes (CI).
+- Decisions: 0693.
 - Size: S. Wave: 2. Needs: AI-5, UI-5 (binding tokens), INP-1.
 "Press the bound key to open" shown near what can be used, with the right key or button
 picture; highlight of the nearest usable thing. Done when: rebinding changes the prompt.
