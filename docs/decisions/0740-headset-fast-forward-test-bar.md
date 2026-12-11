@@ -13,6 +13,11 @@ cause it.
 
 ## Decision
 
-- The "fast forward ran" assertion now needs more ticks than the speed 1 run plus one per frame.
-  The speed 1 run is made on the same runtime and runner, so the bar follows the machine.
+- The "fast forward ran" assertion now needs more than one tick per frame. A first change
+  (more ticks than the speed 1 run plus one per frame, pull request 391) still failed on main
+  (1007 ticks against 847 plus 181): at a slow frame interval speed 1 owes about 5 ticks per
+  frame, and the share lets fast forward run about as many, or fewer on a slower runner. No tick
+  count compared with speed 1 holds on every machine, and fewer ticks than speed 1 owes is the
+  share working. The share itself is tested without a clock in `engine-core`
+  (`limits_raise_the_cap_and_the_share_stops_only_fast_forward`).
 - No budget changes: the 4 ms share, the 64 speed and the display-rate assertion are as before.
