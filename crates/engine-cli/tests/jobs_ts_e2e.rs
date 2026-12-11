@@ -57,6 +57,39 @@ fn jobs_check_reports_errors_as_data() {
     std::fs::remove_dir_all(&d).ok();
 }
 
+/// `jobs_check` reads imported job files from the project (SCR-6, decision 0369): the
+/// helper's functions are compiled in, only the job's own are listed, and a missing file is
+/// reported as data with SCR-2's code.
+#[test]
+fn jobs_check_reads_imported_files() {
+    let d = std::env::temp_dir().join(format!("sproutyard-jobs-e2e-imports-{}", std::process::id()));
+    std::fs::create_dir_all(d.join("jobs/lib")).unwrap();
+    std::fs::write(
+        d.join("jobs/lib/math.ts"),
+        "export function clamp(x: number): number { return Math.min(Math.max(x, 0.0), 1.0); }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("jobs/a.job.ts"),
+        "import { clamp } from \"./lib/math\";\nexport function f(a: Float32Array): void { a[0] = clamp(a[0]); }\n",
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("jobs/b.job.ts"),
+        "import { clamp } from \"./lib/gone\";\nexport function f(a: Float32Array): void {}\n",
+    )
+    .unwrap();
+    let mut agent = Agent::new(&d, true);
+    let r = call(&mut agent, "jobs_check", json!({"path": "jobs/a.job.ts"}));
+    assert_eq!(r["ok"], true, "{r}");
+    assert_eq!(r["functions"].as_array().unwrap().len(), 1);
+    let r = call(&mut agent, "jobs_check", json!({"path": "jobs/b.job.ts"}));
+    assert_eq!(r["ok"], false);
+    assert_eq!(r["diagnostics"][0]["code"], "script.import_missing");
+    assert_eq!(r["diagnostics"][0]["file"], "jobs/b.job.ts");
+    std::fs::remove_dir_all(&d).ok();
+}
+
 #[test]
 fn jobs_run_is_the_same_on_any_thread_count() {
     let input = |threads: usize| {
