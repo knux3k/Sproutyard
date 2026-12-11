@@ -31,7 +31,7 @@ struct EmitterU {
     look: vec4<f32>,
     // trail seconds, trail end width, frames per second
     trail: vec4<f32>,
-    // light multiplier rgb
+    // light multiplier rgb, soft distance in meters (0: hard, REN-13)
     light: vec4<f32>,
     // frame columns, rows, colour keys, size keys
     counts: vec4<u32>,
@@ -63,6 +63,8 @@ const FLAG_RANDOM_FRAME: u32 = 16u;
 @group(1) @binding(0) var<uniform> e: EmitterU;
 @group(2) @binding(0) var tex: texture_2d<f32>;
 @group(2) @binding(1) var samp: sampler;
+// Soft particles only (REN-13): the view's depth copy of the opaque models, one sample.
+@group(3) @binding(0) var scene_depth: texture_depth_2d;
 
 struct VsOut {
     @builtin(position) clip: vec4<f32>,
@@ -404,10 +406,11 @@ fn tonemap(c: vec3<f32>) -> vec3<f32> {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-// Premultiplied: additive pipelines add rgb, alpha pipelines also cover by alpha.
-@fragment
-fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
-    let t = textureSample(tex, samp, in.uv) * in.color;
+// Premultiplied: additive pipelines add rgb, alpha pipelines also cover by alpha. `fade`
+// scales the coverage (1 for hard particles).
+fn shade_final(in: VsOut, fade: f32) -> vec4<f32> {
+    var t = textureSample(tex, samp, in.uv) * in.color;
+    t.a = t.a * fade;
     var rgb = t.rgb * t.a;
     if (e.c.y > 0.0) {
         rgb = tonemap(rgb * e.c.y);
@@ -416,8 +419,49 @@ fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
 }
 
 // Into the floating-point target of bloom: linear light, tone mapped later.
+fn shade_hdr(in: VsOut, fade: f32) -> vec4<f32> {
+    var t = textureSample(tex, samp, in.uv) * in.color;
+    t.a = t.a * fade;
+    return vec4<f32>(apply_fog(max(t.rgb, vec3<f32>(0.0)) * t.a, t.a, in.fog), t.a);
+}
+
+// Distance from the eye to the depth `d` at window position `xy` of a view image of `size`.
+fn eye_distance(xy: vec2<f32>, d: f32, size: vec2<f32>) -> f32 {
+    let ndc = vec2<f32>(xy.x / size.x * 2.0 - 1.0, 1.0 - xy.y / size.y * 2.0);
+    let p = view.inv_view_proj * vec4<f32>(ndc, d, 1.0);
+    return distance(p.xyz / p.w, view.eye.xyz);
+}
+
+// Soft particles (REN-13): 0 where the particle meets the surface behind it, rising to 1
+// at `e.light.w` meters in front of it, measured along the eye ray. Nothing drawn behind
+// (sky) leaves it whole.
+fn soft_fade(clip: vec4<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(scene_depth));
+    let px = clamp(vec2<i32>(clip.xy), vec2<i32>(0), vec2<i32>(size) - 1);
+    let d = textureLoad(scene_depth, px, 0);
+    if (d >= 1.0) {
+        return 1.0;
+    }
+    let gap = eye_distance(clip.xy, d, size) - eye_distance(clip.xy, clip.z, size);
+    return clamp(gap / e.light.w, 0.0, 1.0);
+}
+
+@fragment
+fn fs_main(in: VsOut) -> @location(0) vec4<f32> {
+    return shade_final(in, 1.0);
+}
+
 @fragment
 fn fs_hdr(in: VsOut) -> @location(0) vec4<f32> {
-    let t = textureSample(tex, samp, in.uv) * in.color;
-    return vec4<f32>(apply_fog(max(t.rgb, vec3<f32>(0.0)) * t.a, t.a, in.fog), t.a);
+    return shade_hdr(in, 1.0);
+}
+
+@fragment
+fn fs_main_soft(in: VsOut) -> @location(0) vec4<f32> {
+    return shade_final(in, soft_fade(in.clip));
+}
+
+@fragment
+fn fs_hdr_soft(in: VsOut) -> @location(0) vec4<f32> {
+    return shade_hdr(in, soft_fade(in.clip));
 }

@@ -45,8 +45,39 @@ jobs.d.ts my.job.ts` type-checks it (`jobs.d.ts`: `sproutyard op jobs_types '{}'
 ## What a job file may contain
 
 Top level: `function` declarations (`export` makes them callable from the engine), constants
-`const NAME = <number | -number | Math.PI ...>`, `type i32 = number`, `import type ...`.
-Nothing else: no global variables (jobs keep no state between calls), no value imports.
+`const NAME = <number | -number | Math.PI ...>` (`export const` too), `type i32 = number`,
+`import type ...`, and `import { name } from "./file"` (below). Nothing else: no global
+variables (jobs keep no state between calls).
+
+## Imports (shared helpers)
+
+A job file may import functions and constants from another job TypeScript file under the
+script rules (SCR-2, decision 0361; decision 0369 for jobs):
+
+```ts
+// jobs/lib/hash.ts
+export const SCALE = 0.25;
+export function hash(i: i32): i32 { return Math.imul(i ^ (i >>> 16), 0x45d9f3b); }
+
+// jobs/noise.job.ts
+import { hash, SCALE } from "./lib/hash";
+export function fill(out: Float32Array): void { /* ... hash(i) * SCALE ... */ }
+```
+
+- Paths are relative only (`./x`, `../x`, with or without `.ts`) and stay inside the project
+  (the folder with `marionette.json`, or the scene's folder when there is none).
+- Named imports only (`import { a, b as c }`); the imported file `export`s them. An imported
+  file follows the same subset, and its errors name its own file and line.
+- Each file is compiled once into the job's own WebAssembly module: no linking at run time,
+  the job's exports are its own exported functions, and imported functions are not exported.
+  Names are per file, so a helper's private functions never clash with the job's.
+- A cycle (two files importing each other) compiles, as for scripts.
+- `JobLibrary`, scenes and `jobs_reload` compare the text of every imported file: editing a
+  helper recompiles every job that reaches it. A trap inside a helper names the helper's
+  file and line.
+- `JobProgram::compile(source, name)` has no folder, so a value import fails there with
+  `script.import_missing`; `JobProgram::compile_in(source, path, safety, &Project::find(dir))`
+  reads imports.
 
 Types:
 
@@ -66,7 +97,7 @@ calls, blocks.
 
 Expressions: number and boolean literals, `+ - * / % **`, `< <= > >= == != === !==`,
 `& | ^ ~ << >> >>>`, `&& || !` (booleans only), `c ? a : b`, `a[i]`, `a.length`, calls to
-functions of the same file, `Infinity`, `NaN`, and these `Math` members:
+functions of the same file or imported ones, `Infinity`, `NaN`, and these `Math` members:
 
 - inline: `abs sqrt floor ceil trunc round sign fround min max imul hypot`;
 - `libm` (identical on every platform, same as scripts): `sin cos tan asin acos atan atan2
@@ -166,8 +197,8 @@ let e = program.run_sum(&jobs, "energy", vy.len(), 16_384, &mut [Arg::F32In(&vy)
   receiving the chunk's first index (for global ids or seeds).
 - A function that returns a value gives one value per chunk, in chunk order; `run_sum` adds
   them in that order (deterministic for any thread count).
-- `JobLibrary::new(dir)`: `get(path)` compiles on first use; `reload()` recompiles changed
-  files and keeps the last good version of a file that fails (`status: failed` with errors).
+- `JobLibrary::new(dir)`: `get(path)` compiles on first use (with its imports); `reload()`
+  recompiles jobs whose file or any imported file changed, and keeps the last good version of a file that fails (`status: failed` with errors).
 - `Safety::Checked` (default) checks indexes and stops a chunk after 5 s
   (`set_time_limit_ms`). `JobProgram::compile_with(source, name, Safety::Unchecked)` drops both
   for about 25% more speed; a wrong index then reads or writes another array of the same call
@@ -199,13 +230,17 @@ Every error is a diagnostic with `code`, `file`, `line`, `column`, `message` and
 | `jobts.type` | wrong type for the place (index not `i32`, `number` into `i32`, non-boolean condition) |
 | `jobts.unknown_name` | not a variable, parameter, constant, function or supported `Math` member |
 | `jobts.signature` | parameter or return type missing or not a job type |
-| `jobts.top_level` | top-level code other than functions, constants and type-only imports |
+| `jobts.top_level` | top-level code other than functions, constants and imports; a name declared twice |
 | `jobts.read` | the file cannot be read |
 | `jobts.no_function` | `run` names a function that is not exported (the fix lists exported ones) |
 | `jobts.args` | arguments do not match the parameters, or chunked arrays differ in length |
 | `jobts.trap` | index out of range (with index, length, line and chunk), missing return, `i32 % 0` |
 | `jobts.timeout` | a chunk ran longer than the time limit |
 | `jobts.internal` | the runtime refused the compiled module: an engine bug |
+| `script.import_missing` | an imported file does not exist (names the importing file and line) |
+| `script.import_outside` | an import leaves the project folder |
+| `script.import_bare` | an import is not `./` or `../` (a package or an absolute path) |
+| `script.import_dynamic` | `import()` |
 
 All problems of a file are reported at once (at most one per function).
 

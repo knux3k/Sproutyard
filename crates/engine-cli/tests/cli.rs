@@ -142,6 +142,7 @@ fn every_example_is_valid_and_canonical() {
         "placed-assets",
         "particles-weather",
         "particles-effects",
+        "particles-soft",
         "ui-fonts",
         "ui-scale",
         "ui-panels",

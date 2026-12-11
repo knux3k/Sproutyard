@@ -186,7 +186,10 @@ Done when: a contact sheet of all effects is the reference image.
 picture; highlight of the nearest usable thing. Done when: rebinding changes the prompt.
 
 ### KIT-17 Day and night
-- Status (KIT-17): open
+- Status (KIT-17): done 2026-12-11, PR 368, level usable
+- Proof (KIT-17): `kits/daynight/tests`: images at 06:30, 12:00, 17:30, 22:00 (lamp lit at night); a 1500-tick day passes dawn, noon, dusk and night once each and counts day 1 (hash pinned); jump scene (`set_hour` makes no events for skipped hours); `--test kits` `the_clock_saved_in_the_night_runs_the_same_day_after_a_load`; stability `kit-daynight`, `-jump`, `-crowd`; 100 lamps and a clock 1.0 ms p50 a tick (`kit.json`). Cloud Linux, llvmpipe.
+- Unchecked (KIT-17): a real desktop GPU look (OWN-4); Windows hashes (CI). Decision 0704.
+- Decisions: 0704.
 - Size: S. Wave: 2. Needs: AI-5, REN-8.
 A clock in game state that drives sun, sky and light colour, with events at set hours.
 Done when: reference images at four hours; the clock survives a save.
@@ -209,6 +212,18 @@ end and undo returns each earlier hash.
 - Size: S. Wave: 2. Needs: AI-5, PHY-3.
 One tuned car with drift, a chase camera and lap timing along a path. Done when: a
 recorded lap ends within a pinned time.
+
+### KIT-20 Workers: needs, jobs and hauling
+- Status (KIT-20): open
+- Size: M. Wave: 2. Needs: AI-5, NAV-5, CORE-10; KIT-10 for its state helper.
+For games with many small workers, as crowd rows (NAV-5) and not entities. Each worker has
+needs the game names that run down (food, rest); game code posts work at places on a job
+board (fetch, carry, build, tend) with a priority; a matcher gives the nearest free worker a
+job and a goal. Hauling between two stores is the job that comes built in. Matching runs as
+a slow system (CORE-10), in slices. A worker taken out as an entity keeps its job and its
+needs. Done when: 2,000 workers empty one store into another round a wall in a pinned number
+of ticks, hash pinned; a worker whose need runs out leaves its job and comes back to it;
+2,000 workers meet a stated tick budget.
 
 ## Starter templates
 

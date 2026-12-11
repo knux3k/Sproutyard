@@ -42,6 +42,30 @@ evaluates; nothing is stored or simulated.
   drawn after the five decision 0282 draws, so an emitter without parts keeps its exact
   pattern (the reference image `particles.png` is byte-identical).
 
+## Soft particles (added 2026-12-11)
+
+`ParticleSoft { distance }` fades each particle over the last `distance` meters before the
+opaque surface behind it, measured along the eye ray from the depth of both (reconstructed
+through the view's inverse projection, so it is the same in any projection). The area had
+no decision number left, so this choice is recorded here, under the parts it completes.
+
+- Depth source: the depth copy of REN-9 (decision 0395), a one-sample depth-only pass of
+  the opaque models. The world pass cannot sample its own depth attachment, and with MSAA
+  that attachment is multisampled: a copy is needed either way. A frame with a soft emitter
+  and no surface that reads the colour splits the world pass without any colour copy: the
+  opaque half stays in the view's own target and the second half loads it again (no resolve
+  and no draw-back), so it pays only the depth pass. A frame with see-through surfaces
+  already has the copy and pays nothing more.
+- Soft emitters draw with their own pipelines (group 3 = the depth copy), made on first
+  use; hard emitters keep theirs. The distance rides in the emitter uniform's `light.w`,
+  0 before, so a hard emitter's uniform and pixels are unchanged.
+- No copy, no fade: probe captures, and any pass not split, draw soft emitters hard. Since
+  the split takes single-pass stereo aside (as for REN-9), a headset frame with soft
+  particles draws each eye in its own pass.
+- Rejected: reading the main depth directly in a read-only depth pass (needs the depth
+  target bindable and single-sampled, and the passes after particles may write depth);
+  fading by the particle's own distance to a ground height (wrong on walls and props).
+
 ## Focuses
 
 Graphics: weather and effects without new passes. Performance: still one draw per emitter
@@ -53,4 +77,6 @@ Tokens: ten small components documented in one skill page.
 
 - Particles still move with their entity (except in a wrapping box); a ribbon behind a
   moving entity needs stored positions and is not done.
-- No collisions; no sorting within an emitter; soft particles wait for REN-9.
+- No collisions; no sorting within an emitter.
+- Soft particles fade against opaque models (what the depth copy holds), not against
+  see-through surfaces, other particles or what a game shader draws outside the model list.

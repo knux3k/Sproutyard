@@ -1,8 +1,9 @@
 # Roadmap: from here to a full engine
 
 Written 2026-12-02 against main at `f552035` (decision 0330); refreshed the same day, after
-Wave 0 landed (decision 0331), on 2026-12-06 with 58 packages done (decision 0332), and
-the same day for ten optional world modules (decision 0333). It
+Wave 0 landed (decision 0331), on 2026-12-06 with 58 packages done (decision 0332),
+the same day for ten optional world modules (decision 0333), and on 2026-12-11 for round
+worlds and worlds shaped by hand (decision 0334). It
 lists what a full game engine still needs, cut into
 packages one session-sized thread can take, each with the model tier that fits it. This
 page is the index. A thread doing a package reads the first five sections here, then one
@@ -154,16 +155,17 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | --- | --- | --- | --- |
 | CORE | [core.md](roadmap/core.md) | 0340-0359 | time control, inactive entities, prefabs, scene composition, live edits, curves, slow systems |
 | SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
-| REN | [rendering.md](roadmap/rendering.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light |
+| REN | [rendering.md](roadmap/rendering.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light, game shader gaps, weather from above |
 | FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
-| WLD | [world.md](roadmap/world.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather |
+| WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes |
 | TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
 | ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
-| PHY | [physics-nav.md](roadmap/physics-nav.md) | 0470-0484 | characters, platforms, vehicles, shapes, fluids |
+| PHY | [physics-nav.md](roadmap/physics-nav.md) | 0470-0484 | characters, platforms, vehicles, shapes, fluids, grid modules on round worlds, structures in stages and pieces |
 | NAV | [navigation.md](roadmap/navigation.md) | 0485-0494 | navigation on flat worlds and in 2D, crowds |
 | AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |
-| INP, UI | [input-ui.md](roadmap/input-ui.md) | 0510-0539 | rebinding, pointer, text entry, pads; fonts, layout, widgets, focus, menus |
-| AST | [assets.md](roadmap/assets.md) | 0540-0564 | hot reload, importers, formats, generation, porting tables, packs, pool |
+| INP | [input.md](roadmap/input.md) | 0510-0519 | rebinding, pointer, text entry, pads, hands, gestures |
+| UI | [input-ui.md](roadmap/input-ui.md) | 0520-0539 | fonts, layout, widgets, focus, menus |
+| AST | [assets.md](roadmap/assets.md) | 0540-0564 | hot reload, importers, formats, generation, porting tables, packs, pool, asset bench |
 | NET | [network.md](roadmap/network.md) | 0565-0584 | real sockets, rollback, relay, servers, replays, desync reports |
 | PLT, XR | [platforms.md](roadmap/platforms.md) | 0585-0609 | macOS, web, Android, devices; headset cost, hands, standalone |
 | SHP | [shipping.md](roadmap/shipping.md) | 0610-0629 | settings, crash reports, icons, stores, CI for games, variants, mods |
@@ -177,7 +179,9 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | - | [modules.md](roadmap/modules.md) | - | the optional world modules (terrain, large worlds, crowds, hands, time, weather, saves, mods, sound): rules, seams, order |
 
 Numbers 0330 to 0339 belong to this plan and its refreshes. 0375 to 0379 lay between two
-areas and went to world packages in the third refresh (decision 0333). Work outside the roadmap takes
+areas and went to world packages in the third refresh (decision 0333). The packages of the
+fourth refresh hold spare numbers lent by other areas (decision 0334); the first lines of
+each page say which. Work outside the roadmap takes
 the next free number from 0705 and adds a row to DECISIONS.md.
 
 ## The target

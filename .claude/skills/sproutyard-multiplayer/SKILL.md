@@ -24,7 +24,8 @@ input into a frame, clients run frames in order, state hashes are compared every
    then `sproutyard --json netplay join <scene> --host <address in host.addr>` with the same
    session flags. Equal `final_hash` in every report means the copies stayed in step;
    `--vanish-at <tick>` drops a client without a goodbye.
-4. Add a stability mode for the scene like any other.
+4. Always-on host with no player: `serve.md`.
+5. Add a stability mode for the scene like any other.
 
 ## Wire it in the game's Rust code
 
@@ -62,4 +63,5 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
 - `desync.md`: desync reports (the first tick, component and field two peers differ in).
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.
+- `serve.md`: the dedicated server and its package target.
 - `migration.md`: the host leaves (the lowest slot takes over), a dropped player rejoins its slot.

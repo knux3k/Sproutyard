@@ -163,6 +163,8 @@ cli screenshot --ticks?: value
 cli screenshot --ui-scale?: value
 cli screenshot <scene>: value
 cli screenshot: command
+cli serve <config>: value
+cli serve: command
 cli stability --enforce-timing?: switch
 cli stability --long?: switch
 cli stability --mode?: value
@@ -664,6 +666,8 @@ component ParticleShape: fields
 component ParticleSizeRange.max: number
 component ParticleSizeRange.min: number
 component ParticleSizeRange: fields
+component ParticleSoft.distance: number
+component ParticleSoft: fields
 component ParticleStretch.seconds: number
 component ParticleStretch: fields
 component ParticleTrail.end_width: number

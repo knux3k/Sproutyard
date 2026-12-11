@@ -17,6 +17,7 @@ own on the same entity (REN-13); leave out any you do not need.
 | `ParticleBursts` | `count` particles at `tick` from `offset` (a splash, a puff); `rate` may be 0 |
 | `ParticleDensity` | draws a `share` 0 to 1 of the particles; changing it never moves the ones kept |
 | `ParticleLit` | lit by the scene's lights at the emitter (smoke, dust); leave glows unlit |
+| `ParticleSoft` | fades over the last `distance` meters before a surface behind it, so smoke and fog cards meet the ground and walls without a hard line |
 
 Recipes, with `start_color`/`end_color` in linear light (above 1 glows with `Bloom`):
 
@@ -25,6 +26,9 @@ Recipes, with `start_color`/`end_color` in linear light (above 1 glows with `Blo
   `ParticleSizeRange` 0.4 to 1.6. Put the box on an entity that follows the camera.
 - Weather that comes and goes: animate `ParticleDensity.share`, not `rate` (a new rate
   moves every particle in the air).
+- Smoke, dust or ground fog that touches the ground: `ParticleSoft` with `distance` about
+  half the particle size. It costs a depth-only pass of the opaque models per view (none
+  more when a `SeeThrough` surface is on screen); leave it off small sparks and rain.
 - A spark or splash where something happens: add a burst to `ParticleBursts` with the current tick.
 - Effects only the viewer should see (weather round the camera, a preview lamp): a Rust
   module adds them each frame with the particle and light draw hooks in

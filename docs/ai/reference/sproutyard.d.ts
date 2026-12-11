@@ -2462,6 +2462,11 @@ type ParticleSizeRange = {
   min: number;
 };
 
+/** Soft particles (REN-13, decision 0403): each particle fades out over the last `distance` meters before it meets a surface behind it, so smoke, dust and fog cards no longer cut a hard line where they cross the ground or a wall. Reads the scene's depth, which a frame with a soft emitter copies once per view (about the cost of a depth-only pass of the opaque models). Without it particles draw exactly as before. */
+type ParticleSoft = {
+  distance: number;
+};
+
 /** Particles drawn as streaks along the way they move (rain, sparks): a particle is as long as its size plus the distance it moves in `seconds`. Ignored with a [`ParticleTrail`]. */
 type ParticleStretch = {
   seconds: number;
@@ -4423,6 +4428,7 @@ interface Components {
   ParticleMotion: ParticleMotion;
   ParticleShape: ParticleShape;
   ParticleSizeRange: ParticleSizeRange;
+  ParticleSoft: ParticleSoft;
   ParticleStretch: ParticleStretch;
   ParticleTrail: ParticleTrail;
   Path: Path;
