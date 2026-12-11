@@ -37,10 +37,9 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "tilemap_import",
-            "Read a tile editor's JSON map (orthogonal, one embedded tileset image, CSV tile \
-             layers) into entities: a TileMap per run of layers with the same parallax (with \
-             Parallax and TileRules for animated tiles) and a named entity per object. Target: \
-             `scene` or `session`; without either the entities are returned, not created.",
+            "Read a tile editor's JSON map (orthogonal, one tileset, CSV layers) into TileMap \
+             entities (Parallax, TileRules) and a named entity per object. Target `scene` or \
+             `session`; none: the entities are returned.",
             true,
             tilemap_import,
         ),
@@ -169,34 +168,32 @@ fn tilemap_fill(agent: &mut Agent, input: FillInput) -> Result<WriteOutput, Erro
 
 #[derive(Deserialize, JsonSchema)]
 pub struct ImportInput {
-    /// The map's JSON file, relative to the project root.
+    /// Map JSON file.
     pub file: String,
     pub scene: Option<String>,
     pub session: Option<String>,
-    /// Name of the first map entity (default: the file's name without extensions).
+    /// First entity's name (default: file name).
     pub name: Option<String>,
-    /// World units per cell, x and y (default 1, 1).
+    /// World units per cell (default 1, 1).
     pub cell: Option<[f32; 2]>,
-    /// World position of the map's top-left corner (default 0, 0, 0).
+    /// Top-left corner (default 0, 0, 0).
     pub at: Option<[f32; 3]>,
-    /// The tileset image as the scene names it, relative to the scene file (default: as the
-    /// map file names it, relative to the map file).
+    /// Tileset image as the scene names it (default: as the map names it).
     pub tileset: Option<String>,
-    /// Ticks per second that animation durations become (default 60).
+    /// Animation durations to ticks (default 60).
     pub ticks_per_second: Option<f32>,
 }
 
 #[derive(Serialize, JsonSchema)]
 pub struct ImportOutput {
-    /// Entities created; empty when no target was given.
+    /// Entities created (none without a target).
     pub created: Vec<u64>,
     pub width: usize,
     pub height: usize,
     pub layers: usize,
     pub objects: usize,
-    /// The entities that would be created, when no target was given and the answer is small.
+    /// The entities, when nothing was created and they are small.
     pub entities: Option<Value>,
-    /// What was read differently.
     pub notes: Vec<String>,
 }
 

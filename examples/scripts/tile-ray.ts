@@ -3,7 +3,8 @@
 // Hooks and engine API: docs/ai/reference/sproutyard.d.ts.
 export function update(self: Entity): void {
   if (engine.tick !== 3) return;
-  const at = self.get("Transform").translation;
+  const at = self.get("Transform")?.translation;
+  if (!at) return;
   const east = { x: 1, y: 0, z: 0 };
   const ray = engine.raycast(at, east, 50, self);
   const sweep = engine.shapeCast({ Ball: { radius: 0.2 } }, at, east, 50);
