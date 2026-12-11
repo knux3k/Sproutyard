@@ -79,3 +79,16 @@ area that no "Decisions" line lists, as the grid kit did (0684).
 - Limited context: `kit.json` under 1.5 KB; the script's header says how to set it up.
 - Performance: two shape queries and one ray a character a tick; children found once.
 - Graphics: draws nothing of its own (the third-person model is the game's).
+
+## Note 2026-12-11 (PHY-17)
+
+Physics now changes a character's shape when its `Collider` changes (decision 0358), so the
+crouch above is no longer built with head casts: the body is the standing capsule (`height`)
+or the crouched one (`crouch_height`), the kit writes the collider and physics keeps the feet,
+refuses standing up where the head does not fit (`character_shape_refused`, asked again each
+tick) and lets a crouch always happen. The two shape casts and the overlap are gone; a
+ceiling still stops a rise, judged from how far the feet rose against the vertical speed. To
+other systems a standing character is now `height` tall. The course's stand-up is tick 376
+for both characters (the key went up at 332); the cost line in `kit.json` was measured again
+(17 ms p50 for 100 characters, the same as the old kit on the same machine within noise).
+The sections above stay as they were decided.
