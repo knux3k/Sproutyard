@@ -308,6 +308,69 @@ macro_rules! backend {
             -push
         }
 
+        /// Turns the kinematic bodies a character's move can touch into fixed ones for that
+        /// move (decision 0737): those at rest, and `rides`, the ground it rides. Characters
+        /// (kinematic bodies too) are left as they are: one walking into another meets it as
+        /// before. Returns each
+        /// with its old type and velocity, for the caller to turn back after the move. The
+        /// box searched is the shape's from `pose` to `pose` moved by `desired`, widened by
+        /// the controller's ground prediction (its gap, 1 % of the height, plus 5 cm).
+        fn still_kinematic(
+            pw: &mut PhysicsWorld,
+            entities: &BTreeMap<u64, Handles>,
+            filter: QueryFilter,
+            shape: &dyn Shape,
+            pose: &Pose,
+            desired: Vector,
+            rides: Option<RigidBodyHandle>,
+        ) -> Vec<(RigidBodyHandle, RigidBodyType, RigidBodyVelocity<f32>)> {
+            let end = Pose::from_translation(desired) * *pose;
+            let reach = 0.01 * shape.compute_local_aabb().extents().max_element() + 0.05;
+            let aabb = shape
+                .compute_aabb(pose)
+                .merged(&shape.compute_aabb(&end))
+                .loosened(reach);
+            let mut found: Vec<RigidBodyHandle> = Vec::new();
+            {
+                let queries = pw.broad_phase.as_query_pipeline(
+                    pw.narrow_phase.query_dispatcher(),
+                    &pw.bodies,
+                    &pw.colliders,
+                    filter,
+                );
+                for (_, c) in queries.intersect_aabb_conservative(aabb) {
+                    let Some(handle) = c.parent() else { continue };
+                    let Some(b) = pw.bodies.get(handle) else { continue };
+                    let character = match crate::game::target(c.user_data) {
+                        Target::Entity(id) => entities.get(&id).is_some_and(|h| h.kind == 3),
+                        Target::Body(_) => false,
+                    };
+                    if !character
+                        && b.is_kinematic()
+                        && (b.vels().is_zero() || rides == Some(handle))
+                        && !found.contains(&handle)
+                    {
+                        found.push(handle);
+                    }
+                }
+            }
+            // The ridden ground is fixed even when no collider of it is in the box.
+            if let Some(r) = rides
+                && !found.contains(&r)
+            {
+                found.push(r);
+            }
+            found
+                .into_iter()
+                .map(|handle| {
+                    let b = &mut pw.bodies[handle];
+                    let old = (handle, b.body_type(), *b.vels());
+                    b.set_body_type(RigidBodyType::Fixed, false);
+                    old
+                })
+                .collect()
+        }
+
         fn err(code: &'static str, id: u64, msg: String, fix: &str) -> Errors {
             Diagnostic::error(code, msg)
                 .entity(id)
@@ -1232,23 +1295,34 @@ macro_rules! backend {
                             let v = prev_ground.velocity;
                             desired += conv::vector([v.x, v.y, v.z]) * dt;
                         }
+                        // Kinematic floors are fixed for this one move (decision 0737). Rapier's
+                        // controller sets the part of each slide step along a kinematic body's
+                        // normal to that body's own normal speed, which drops the small push off
+                        // the surface the slide needs: a character within its gap of a resting
+                        // kinematic floor (a collider on a child, decision 0272, or a Kinematic
+                        // body) stops after a few steps. A resting body moves nothing, so fixed
+                        // is the same body to the controller without that branch.
+                        //
                         // A rider moves in the ground's frame of this step: the controller sees
                         // the ground where it is now, and the result is carried with it after.
                         // Rapier's own nudge from a kinematic body's velocity would carry it a
-                        // second time, so the ground's velocity reads zero for this one move. A
-                        // position-based body ignores a set velocity, so it is velocity-based
-                        // for the move and turned back after with the same velocity (both are
-                        // kinematic: mass and contacts do not change).
-                        let stilled = match &ground {
-                            Some(g) if ride && g.kinematic => {
-                                let b = &mut pw.bodies[g.body];
-                                let (kind, v) = (b.body_type(), *b.vels());
-                                b.set_body_type(RigidBodyType::KinematicVelocityBased, false);
-                                b.set_vels(RigidBodyVelocity::zero(), false);
-                                Some((g.body, kind, v))
-                            }
+                        // second time, so the ridden ground is fixed for the move as well.
+                        //
+                        // Each body is turned back after with its own type and velocity (mass
+                        // and contacts do not change: fixed and kinematic bodies both have none).
+                        let rides = match &ground {
+                            Some(g) if ride && g.kinematic => Some(g.body),
                             _ => None,
                         };
+                        let fixed_for_move = still_kinematic(
+                            pw,
+                            &state.entities,
+                            char_filter(h.body, layers, &pass),
+                            shape.as_ref(),
+                            &spose,
+                            desired,
+                            rides,
+                        );
                         // Start from the usual gap (decision 0718); the push is added to the
                         // result below, so a character spawned on a floor rests on it.
                         let lift = lift_to_gap(
@@ -1275,10 +1349,10 @@ macro_rules! backend {
                                 collisions.push(c)
                             })
                         };
-                        if let Some((b, kind, v)) = stilled {
+                        for (b, kind, v) in fixed_for_move {
                             let b = &mut pw.bodies[b];
-                            b.set_vels(v, false);
                             b.set_body_type(kind, false);
+                            b.set_vels(v, false);
                         }
                         cs.grounded = movement.grounded;
                         if movement.grounded && vy < 0.0 {
