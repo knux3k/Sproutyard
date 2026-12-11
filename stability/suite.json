@@ -345,6 +345,24 @@
       "tick_budget_ms": 20.0
     },
     {
+      "name": "kit-workers",
+      "description": "Workers kit: ten workers haul a hundred units round a wall while their rest runs down, they leave the job for the mess and come back to it.",
+      "kind": "sim",
+      "scene": "kits/workers/scenes/kit-workers.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-workers-crowd",
+      "description": "Workers kit at scale: 2,000 workers empty one store into another round a wall, matched and driven in slices.",
+      "kind": "sim",
+      "scene": "kits/workers/scenes/kit-workers-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 10.0
+    },
+    {
       "name": "kit-grid",
       "description": "Grid kit: a six by six Breakthrough board driven by random keys, pad and pointer presses (select, move, cancel, undo) with the cursor moving all the time.",
       "kind": "sim",
