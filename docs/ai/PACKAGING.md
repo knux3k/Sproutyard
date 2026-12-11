@@ -59,8 +59,21 @@ Game settings in `marionette.json` (all optional):
 
 ```json
 "package": { "entry": "scenes/main.scene.json", "title": "Cloudstep", "window": "1280x800",
-             "exclude": ["assets/wip/**"], "features": ["script"], "keep_unreferenced": false }
+             "exclude": ["assets/wip/**"], "features": ["script"], "keep_unreferenced": false,
+             "icon": "art/icon.png", "splash": "art/splash.png", "version_name": "1.2.0" }
 ```
+
+The game's face (SHP-3, decision 0614), all optional, none changes a package that omits them:
+`icon` is a square PNG of 64 to 256 pixels (256 is best) and `splash` any PNG, both named relative to
+the game folder; `version_name` is one to four dotted numbers (default: `version` as `N.0.0`). The icon
+is the window and task bar icon of the packaged game; on Windows it and the version, title and
+original file name are also written into the executable (Explorer, task bar, properties; pure Rust,
+`editpe`), on Linux the package gets `<game>.png` and `<game>.desktop` (copy them to
+`~/.local/share/icons` and `~/.local/share/applications` to list the game in a launcher). The
+splash is drawn once into the window, centred on black with its own proportions, as soon as the
+window exists and before the scene loads. The manifest records the three keys. A bad icon or
+splash file is refused when the game is read (`package.game`); a file that fails to decode at run
+time is logged and the default look stays.
 
 ## Build machine setup
 

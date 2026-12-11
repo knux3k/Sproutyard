@@ -33,6 +33,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 pub mod credits;
+pub mod face;
 mod files;
 pub mod licenses;
 pub mod zip;
@@ -342,6 +343,17 @@ pub struct GameSettings {
     /// leave them out and list them in `left_out`).
     #[serde(default)]
     pub keep_unreferenced: bool,
+    /// Icon: a square PNG, 64 to 256 pixels a side, relative to the game folder (SHP-3). It
+    /// becomes the window icon, the Windows executable's icon and the Linux desktop entry's.
+    #[serde(default)]
+    pub icon: Option<String>,
+    /// Splash image: a PNG shown in the window until the first frame is ready (SHP-3).
+    #[serde(default)]
+    pub splash: Option<String>,
+    /// Version text such as `1.2.0` for the executable's properties (default: the game's
+    /// `version` number as `N.0.0`).
+    #[serde(default)]
+    pub version_name: Option<String>,
 }
 
 /// What to package.
@@ -464,7 +476,7 @@ pub fn read_game(dir: &Path) -> Result<Game, Errors> {
         .fix("set marionette.json `package.entry` to the scene to play, relative to the game folder")
         .into());
     }
-    Ok(Game {
+    let game = Game {
         name,
         version: v["version"].as_u64(),
         settings,
@@ -473,7 +485,9 @@ pub fn read_game(dir: &Path) -> Result<Game, Errors> {
         left_out,
         entry,
         features,
-    })
+    };
+    face::check(dir, &game)?;
+    Ok(game)
 }
 
 fn cargo_package_name(dir: &Path) -> Result<String, Errors> {
@@ -863,6 +877,17 @@ fn fill(
         format!("{}.exe", game.name)
     };
     let bytes = std::fs::read(&binary.path).map_err(|e| io(&binary.path, e))?;
+    let s = &game.settings;
+    let dressed = s.icon.is_some() || s.version_name.is_some();
+    let bytes = if dressed && !target.linux {
+        let icon = match &s.icon {
+            Some(f) => Some(std::fs::read(opts.game.join(f)).map_err(|e| io(&opts.game.join(f), e))?),
+            None => None,
+        };
+        face::windows(bytes, game, icon.as_deref())?
+    } else {
+        bytes
+    };
     let glibc = if target.linux {
         let need = glibc_required(&bytes);
         if let Some(v) = need.filter(|v| *v > GLIBC_FLOOR) {
@@ -904,8 +929,17 @@ fn fill(
         let path = dir.join(format!("{}.vrmanifest", game.name));
         std::fs::write(&path, files::vr_manifest(game, &bin_name)).map_err(|e| io(&path, e))?;
     }
+    if dressed && target.linux && !target.server {
+        // A desktop entry and the icon beside it (README.txt says where to copy them).
+        let entry = dir.join(format!("{}.desktop", game.name));
+        std::fs::write(&entry, face::desktop_entry(game, &bin_name)).map_err(|e| io(&entry, e))?;
+        if let Some(icon) = &s.icon {
+            let to = dir.join(format!("{}.png", game.name));
+            std::fs::copy(opts.game.join(icon), &to).map_err(|e| io(&to, e))?;
+        }
+    }
     let listed = files::list(dir)?;
-    let manifest = json!({
+    let mut manifest = json!({
         "format": FORMAT,
         "version": 1,
         "game": game.name,
@@ -929,6 +963,18 @@ fn fill(
         "glibc_required": glibc,
         "files": listed,
     });
+    // Only the keys a game set, so a game without them gets the same manifest as before.
+    if let Some(map) = manifest.as_object_mut() {
+        for (key, value) in [
+            ("icon", &s.icon),
+            ("splash", &s.splash),
+            ("version_name", &s.version_name),
+        ] {
+            if let Some(v) = value {
+                map.insert(key.into(), json!(v));
+            }
+        }
+    }
     let text = serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n";
     std::fs::write(dir.join(MANIFEST), text).map_err(|e| io(&dir.join(MANIFEST), e))?;
     Ok((manifest, crates))
