@@ -1,0 +1,13 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "background",
+  "notes": "Starter slot `background` of \"Fox Dash\" (game_make, decision 0150).",
+  "output": "texture",
+  "prompt": "a misty forest at dusk, cozy hand-painted storybook, warm soft light, wide side-scrolling game background landscape, no characters, no text",
+  "texture": {
+    "resize": [
+      1024,
+      512
+    ]
+  }
+}

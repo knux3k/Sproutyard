@@ -1,0 +1,43 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Fox Dash",
+  "pitch": "Play as a small quick fox: run, jump and grab the acorns, avoid a flapping crow and reach a tall checkered finish banner. From the prompt: \"an endless runner in a forest: a fox jumps over gaps and thorns, stays under crows and grabs acorns\"",
+  "template": "runner",
+  "view": "2d",
+  "style": "cozy hand-painted storybook, warm soft light",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 3731,
+  "words": {
+    "pickups": "acorns",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#10201a",
+    "accent": "#ffd166"
+  },
+  "assets": {
+    "background": {
+      "describe": "a misty forest at dusk"
+    },
+    "enemy": {
+      "describe": "a flapping crow"
+    },
+    "goal": {
+      "describe": "a tall checkered finish banner"
+    },
+    "ground": {
+      "describe": "a mossy forest floor"
+    },
+    "pickup": {
+      "describe": "a acorn"
+    },
+    "player": {
+      "describe": "a small quick fox"
+    },
+    "spikes": {
+      "describe": "a row of sharp spikes"
+    }
+  }
+}

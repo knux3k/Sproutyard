@@ -1,0 +1,52 @@
+{
+  "files": [
+    {
+      "length": 1.0,
+      "level": 0.800000011920929,
+      "path": "coin.wav",
+      "pitch": 1.0,
+      "recipe": "coin",
+      "seed": 3731
+    },
+    {
+      "length": 1.0,
+      "level": 0.800000011920929,
+      "path": "hurt.wav",
+      "pitch": 1.0,
+      "recipe": "hurt",
+      "seed": 3731
+    },
+    {
+      "length": 1.0,
+      "level": 0.800000011920929,
+      "path": "jump.wav",
+      "pitch": 1.0,
+      "recipe": "jump",
+      "seed": 3731
+    },
+    {
+      "length": 1.0,
+      "level": 0.800000011920929,
+      "path": "lose.wav",
+      "pitch": 1.0,
+      "recipe": "lose",
+      "seed": 3731
+    },
+    {
+      "length": 1.0,
+      "level": 0.800000011920929,
+      "path": "win.wav",
+      "pitch": 1.0,
+      "recipe": "win",
+      "seed": 3731
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Sproutyard synthesized sound effects",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "sfx_make"
+  }
+}

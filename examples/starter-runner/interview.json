@@ -1,0 +1,11 @@
+{
+  "answers": {
+    "enemy": "a flapping crow",
+    "goal": "a tall checkered finish banner",
+    "pickups": "acorns",
+    "player": "a small quick fox",
+    "title": "Fox Dash"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "an endless runner in a forest: a fox jumps over gaps and thorns, stays under crows and grabs acorns"
+}
