@@ -34,9 +34,9 @@ look, then add the next. Use `project_schema` with the type name for exact field
 6. Glow: `Emissive` on screens, lava, lit windows (lights nothing else), then
    resource `Bloom` so light above `threshold` spills. Bloom needs `ToneMapping` to look right.
 7. Resource `Fog` for depth (camera `clear_color` = fog colour); `FogHeight` lays it low.
-   Fire, smoke, sparks, rain and snow: `ParticleEmitter` and its parts (page `particles.md`).
-   Mood, lens and post shaders: page `post-effects.md`. Outdoor sky, sun and stars,
-   time of day: page `sky.md`. Marks, blob shadows: `decals.md`. Glass, water: `glass.md`.
+   Fire, smoke, sparks: `ParticleEmitter` and its parts (page `particles.md`).
+   Mood, lens and post shaders: page `post-effects.md`. Sky, sun, stars, time of day,
+   clouds, rain, snow: page `sky.md`. Marks, blob shadows: `decals.md`. Glass, water: `glass.md`.
 8. Optional, top quality: resource `RayTracing` (`shadows`, `reflections`, `max_roughness`,
    `sun_size_degrees` for soft sun edges). Cards without ray queries (and DX12) draw the fallback
    (shadow maps, probes) automatically; `SPROUTYARD_RAY_TRACING=0` forces it. Keep

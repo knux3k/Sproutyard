@@ -25,6 +25,8 @@ pub(super) fn draw(
             && !plan.occlusion
             // Reading the scene copies splits each eye's world pass (REN-9): two passes.
             && !plan.see_through.active
+            // Rain and snow fill a box round each eye (REN-14): two passes.
+            && plan.frame.precipitation.is_none()
             && plan.sprites.is_empty()
             && plan.ui.iter().all(Vec::is_empty)
             && plan.frame.quads.is_empty()

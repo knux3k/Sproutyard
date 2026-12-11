@@ -1,0 +1,156 @@
+{
+  "events": [
+    {
+      "input": "pad:South",
+      "tick": 5,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 6,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 10,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 11,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 15,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 16,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 25,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 26,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 30,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 31,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 35,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 36,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 70,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 71,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 75,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 76,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 80,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 81,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 85,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 86,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 90,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 91,
+      "value": 0
+    },
+    {
+      "input": "pad:DPadDown",
+      "tick": 100,
+      "value": 1
+    },
+    {
+      "input": "pad:DPadDown",
+      "tick": 101,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 105,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 106,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 110,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 111,
+      "value": 0
+    },
+    {
+      "input": "pad:South",
+      "tick": 115,
+      "value": 1
+    },
+    {
+      "input": "pad:South",
+      "tick": 116,
+      "value": 0
+    }
+  ],
+  "format": "marionette.input-events",
+  "version": 1
+}

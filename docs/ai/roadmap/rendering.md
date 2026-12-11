@@ -389,12 +389,19 @@ the same image; 100,000 particles cost is recorded.
 
 ## REN-14 Clouds, rain and snow
 
-- Status (REN-14): open
+- Status (REN-14): done 2026-12-11, PR 383, level usable, OWN-1 pending
+- Proof (REN-14): `tests/clouds.rs` (clouds-clear/broken/overcast/rain/snow/rain-shelter
+  references; clear equals no `Clouds`; no drop between the eye and a roof; a weather field
+  sets cover by place and snow at the camera; stereo one pass equals two, bloom, `RenderScale`);
+  every other reference unchanged; stability `render-3d-clouds`. Lavapipe 1080p, MSAA 1, p50
+  over 66 ms: broken cloud +21 ms, rain 25 mm/h +12, snow 4 mm/h +16 (about 10 and 7 ms/Mpx).
+- Unchecked (REN-14): hardware cost and the 1 ms headset target (OWN-1); no half-resolution
+  pass; the standard material does not read `weather_wetness()`.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-8; WLD-14 for weather that varies by place (without it one global setting).
 - Decisions: 0408, 0409.
-- Touches: `crates/engine-render/src/renderer/sky_dome.rs` (one call), new renderer
-  files.
+- Touches: `crates/engine-render/src/renderer/sky_dome.rs` (a second entry point),
+  `pbr.wgsl` (the cloud shade), new renderer files `clouds.rs` and `precipitation.rs`.
 
 **Build.** New optional resource `Clouds { cover, height, thickness, speed }`: a cloud
 layer in the sky pass, lit by the sun and moon, casting a moving shade on the ground, its

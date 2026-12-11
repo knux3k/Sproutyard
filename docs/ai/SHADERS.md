@@ -55,7 +55,8 @@ because the engine will change how it stores lights:
 | --- | --- |
 | `main_light_direction()` | direction toward the first directional light (zero if none) |
 | `main_light_color()` | its color times illuminance (zero if none) |
-| `main_light_shadow(p, n)` | how much of it reaches world point `p` with geometric normal `n`, 0 to 1 (shadow map; 1 when shadows are off) |
+| `main_light_shadow(p, n)` | how much of it reaches world point `p` with geometric normal `n`, 0 to 1 (shadow map and the shade of `Clouds`; 1 when neither) |
+| `weather_wetness()` | how wet surfaces look under `Precipitation`, 0 dry to 1 soaked (0 under snow; indoors too) |
 | `sky_light(n)` | ambient or environment light on a surface facing `n` (albedo times this = diffuse ambient) |
 | `local_light_diffuse(p, n, n_geo)` | every point and spot light as plain Lambert, with falloff, cone and shadows |
 

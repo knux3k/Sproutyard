@@ -1,0 +1,1400 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "projection": {
+            "Perspective": {
+              "far": 600.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 20.0,
+            "y": 7.0,
+            "z": 20.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.0,
+            "y": 2.2,
+            "z": -6.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.0,
+            "y": -1.0,
+            "z": 0.0
+          },
+          "illuminance": 2.2
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 1.0
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 600.0,
+            "y": 1.0,
+            "z": 600.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.58,
+            "g": 0.68,
+            "r": 0.75
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 2.4,
+            "z": 3.6
+          },
+          "translation": {
+            "x": 4.0,
+            "y": 1.2,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "house 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.22,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.3,
+            "y": 0.5,
+            "z": 3.9
+          },
+          "translation": {
+            "x": 4.0,
+            "y": 2.65,
+            "z": 6.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "roof 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.58,
+            "g": 0.68,
+            "r": 0.75
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.976296,
+            "x": 0.0,
+            "y": 0.21643962,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 2.4,
+            "z": 3.6
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 1.2,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "house 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.22,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.976296,
+            "x": 0.0,
+            "y": 0.21643962,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.3,
+            "y": 0.5,
+            "z": 3.9
+          },
+          "translation": {
+            "x": 9.0,
+            "y": 2.65,
+            "z": 3.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "roof 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.58,
+            "g": 0.68,
+            "r": 0.75
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9914449,
+            "x": 0.0,
+            "y": -0.13052619,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 2.4,
+            "z": 3.6
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 1.2,
+            "z": 12.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "house 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.22,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9914449,
+            "x": 0.0,
+            "y": -0.13052619,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.3,
+            "y": 0.5,
+            "z": 3.9
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 2.65,
+            "z": 12.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "roof 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.58,
+            "g": 0.68,
+            "r": 0.75
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9396926,
+            "x": 0.0,
+            "y": 0.34202015,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 2.4,
+            "z": 3.6
+          },
+          "translation": {
+            "x": 12.0,
+            "y": 1.2,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "house 3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.22,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9396926,
+            "x": 0.0,
+            "y": 0.34202015,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.3,
+            "y": 0.5,
+            "z": 3.9
+          },
+          "translation": {
+            "x": 12.0,
+            "y": 2.65,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "roof 3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.58,
+            "g": 0.68,
+            "r": 0.75
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9961947,
+            "x": 0.0,
+            "y": 0.087155744,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 2.4,
+            "z": 3.6
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 1.2,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "house 4"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.22,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9961947,
+            "x": 0.0,
+            "y": 0.087155744,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.3,
+            "y": 0.5,
+            "z": 3.9
+          },
+          "translation": {
+            "x": 15.0,
+            "y": 2.65,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "roof 4"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.58,
+            "g": 0.68,
+            "r": 0.75
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.99904823,
+            "x": 0.0,
+            "y": 0.043619387,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 2.4,
+            "z": 3.6
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 1.2,
+            "z": 17.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "house 5"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.22,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.99904823,
+            "x": 0.0,
+            "y": 0.043619387,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.3,
+            "y": 0.5,
+            "z": 3.9
+          },
+          "translation": {
+            "x": 7.0,
+            "y": 2.65,
+            "z": 17.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "roof 5"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "metallic": 1.0,
+          "roughness": 0.08
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 2.0,
+            "z": 2.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 1.0,
+            "z": 2.5
+          }
+        }
+      },
+      "id": 16,
+      "name": "chrome ball"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.5,
+            "y": 1.5,
+            "z": 1.5
+          },
+          "translation": {
+            "x": 6.0,
+            "y": 0.75,
+            "z": 1.0
+          }
+        }
+      },
+      "id": 17,
+      "name": "pale ball"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 18.0,
+            "y": 2.2,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 18,
+      "name": "tree 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 25.0,
+            "y": 2.2,
+            "z": 26.0
+          }
+        }
+      },
+      "id": 19,
+      "name": "tree 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 2.2,
+            "z": 28.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "tree 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 39.0,
+            "y": 2.2,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "tree 3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 46.0,
+            "y": 2.2,
+            "z": 26.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "tree 4"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 18.0,
+            "y": 2.2,
+            "z": 37.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "tree 5"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 25.0,
+            "y": 2.2,
+            "z": 33.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "tree 6"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 32.0,
+            "y": 2.2,
+            "z": 35.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "tree 7"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 39.0,
+            "y": 2.2,
+            "z": 37.0
+          }
+        }
+      },
+      "id": 26,
+      "name": "tree 8"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.32,
+            "r": 0.18
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 4.4,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 46.0,
+            "y": 2.2,
+            "z": 33.0
+          }
+        }
+      },
+      "id": 27,
+      "name": "tree 9"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.33,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 60.0,
+            "y": 28.0,
+            "z": 50.0
+          },
+          "translation": {
+            "x": 70.0,
+            "y": 0.0,
+            "z": 60.0
+          }
+        }
+      },
+      "id": 28,
+      "name": "hill 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.33,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 60.0,
+            "y": 40.0,
+            "z": 50.0
+          },
+          "translation": {
+            "x": 40.0,
+            "y": 0.0,
+            "z": 90.0
+          }
+        }
+      },
+      "id": 29,
+      "name": "hill 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.33,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 60.0,
+            "y": 22.0,
+            "z": 50.0
+          },
+          "translation": {
+            "x": 95.0,
+            "y": 0.0,
+            "z": 30.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "hill 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.33,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 60.0,
+            "y": 34.0,
+            "z": 50.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": 0.0,
+            "z": 110.0
+          }
+        }
+      },
+      "id": 31,
+      "name": "hill 3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.28,
+            "g": 0.3,
+            "r": 0.35
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 5.0,
+            "y": 0.2,
+            "z": 5.0
+          },
+          "translation": {
+            "x": -12.0,
+            "y": 3.1,
+            "z": -3.0
+          }
+        }
+      },
+      "id": 32,
+      "name": "shelter roof"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.25,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 3.0,
+            "z": 0.2
+          },
+          "translation": {
+            "x": -14.2,
+            "y": 1.5,
+            "z": -5.2
+          }
+        }
+      },
+      "id": 33,
+      "name": "shelter post 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.25,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 3.0,
+            "z": 0.2
+          },
+          "translation": {
+            "x": -9.8,
+            "y": 1.5,
+            "z": -5.2
+          }
+        }
+      },
+      "id": 34,
+      "name": "shelter post 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.25,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 3.0,
+            "z": 0.2
+          },
+          "translation": {
+            "x": -14.2,
+            "y": 1.5,
+            "z": -0.8
+          }
+        }
+      },
+      "id": 35,
+      "name": "shelter post 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.25,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.2,
+            "y": 3.0,
+            "z": 0.2
+          },
+          "translation": {
+            "x": -9.8,
+            "y": 1.5,
+            "z": -0.8
+          }
+        }
+      },
+      "id": 36,
+      "name": "shelter post 3"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "Clouds": {
+      "cover": 0.45,
+      "height": 1500.0,
+      "speed": 12.0,
+      "thickness": 600.0
+    },
+    "Environment": {
+      "background": false,
+      "image": "",
+      "intensity": 0.6
+    },
+    "Precipitation": {
+      "kind": "Rain",
+      "rate": 6.0
+    },
+    "Shadows": {
+      "distance": 40.0,
+      "resolution": 2048,
+      "softness": 1.5
+    },
+    "Sky": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.26,
+        "g": 0.3,
+        "r": 0.32
+      },
+      "haze": 0.15,
+      "horizon": {
+        "a": 1.0,
+        "b": 0.88,
+        "g": 0.78,
+        "r": 0.7
+      },
+      "intensity": 1.0,
+      "kind": "Atmosphere",
+      "shader": "",
+      "stars": 1.0,
+      "sun_size_degrees": 1.2,
+      "zenith": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.45,
+        "r": 0.25
+      }
+    },
+    "TimeOfDay": {
+      "day_length_seconds": 120.0,
+      "hours": 12.0,
+      "latitude": 40.0
+    },
+    "ToneMapping": {
+      "exposure": 0.8
+    },
+    "Wind": {
+      "direction": {
+        "x": 0.95782626,
+        "y": 0.0,
+        "z": 0.28734788
+      },
+      "gustiness": 0.0,
+      "strength": 3.0
+    }
+  },
+  "version": 1
+}

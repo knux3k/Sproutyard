@@ -117,8 +117,8 @@ for pad and for pointer aim end at the same place.
 
 ### KIT-9 First-person and third-person characters
 - Status (KIT-9): done 2026-12-11, PR 356, level usable, OWN-4 pending, reference image pending
-- Proof (KIT-9): `kits/characters/tests/kit-characters{,-crouch,-blocked}.test.json`: first and third person over stairs, slope, a 1.5 m gap (jump 104, land 151), crouch under a 1.3 m gap held until the head fits, interact ray, hashes pinned; `--test kits` knight with orbit camera; stability mode `kit-characters`; 100 characters 15 ms p50. Cloud Linux, 4 cores.
-- Unchecked (KIT-9): felt with pad and mouse (OWN-4); no image (no GPU adapter); Windows hashes (CI); standing body is crouch height to others. Decision 0686.
+- Proof (KIT-9): `kits/characters/tests/kit-characters{,-crouch,-blocked}.test.json`: first and third person over stairs, slope, a 1.5 m gap (jump 104, land 151), crouch under a 1.3 m gap held until the head fits (stands 376, physics refuses from 332, PHY-17), interact ray, hashes pinned; `--test kits` knight with orbit camera; stability mode `kit-characters`; 100 characters 17 ms p50. Cloud Linux, 4 cores.
+- Unchecked (KIT-9): felt with pad and mouse (OWN-4); no image (no GPU adapter); Windows hashes (CI). Decision 0686.
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-5, PHY-1, FRM-1, KIT-6; ANI-2 for the third-person body.
 - Decisions: 0686.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
@@ -132,8 +132,8 @@ a ray or trigger above the crouch height misses a standing character, and a lift
 under a low ceiling is not guarded. No package owns the gap; it belongs to the physics area.
 Choices: physics rebuilds a character's shape when its `Collider` changes, a standing height on
 `CharacterOptions`' side as a new optional component, or leave it. The owner chose the first:
-physics rebuilds a character's shape when its `Collider` changes. PHY-17 builds
-it ([physics-nav.md](physics-nav.md)); until it lands the kit stays as built.
+physics rebuilds a character's shape when its `Collider` changes. PHY-17 built
+it ([physics-nav.md](physics-nav.md)) and the kit now uses it.
 
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable
@@ -156,7 +156,10 @@ reload, knock-back. Done when: fast projectiles do not pass through thin walls i
 and damage arrives on pinned ticks.
 
 ### KIT-12 Dialogue and choices
-- Status (KIT-12): open
+- Status (KIT-12): done 2026-12-11, PR 355, level usable, translated lines pending, OWN-4 pending
+- Proof (KIT-12): `kits/dialogue/tests/kit-dialogue*.test.json`: the guard example reaches `pay`, `joke` and `left` by recorded pad, keys and pointer, hashes pinned, 640x360 image of the choices; `--test kits` `a_dialogue_file_with_a_broken_link_is_refused_with_its_file_and_line` and `a_conversation_saved_at_its_choices_goes_on_the_same_after_a_load`; stability mode `kit-dialogue` (3 seeds, 30000 ticks); 100 boxes 9 ms a tick, debug build (`kit.json`). Cloud Linux, lavapipe. Decision 0694.
+- Unchecked (KIT-12): a real window, mouse and pad; long lines and choice texts (choices do not wrap); the cost in a release build; Windows hashes (CI).
+- Decisions: 0694.
 - Size: M. Wave: 2. Needs: AI-5, UI-3, UI-4; L10N-1 for translated lines.
 A dialogue file (lines, speakers, choices, conditions on game state, effects), a text box
 that types out and can be skipped, a choice list driven by pad or pointer. Done when: a

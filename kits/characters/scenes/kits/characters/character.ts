@@ -19,10 +19,11 @@
 // down), or, with `look_from` naming a camera of the cameras kit (orbit or first mode), that
 // camera's angles: give the camera a lower id than the character so it turns first.
 //
-// The engine builds a character's collider once, so the body is the crouched capsule all
-// the time and the kit keeps the standing head (from the crouch height up to `height`) out
-// of the world with shape casts: it slides along what the head meets, stops a jump under a
-// ceiling, and stands up only where the head fits.
+// The body is a capsule `height` tall, or `crouch_height` while crouched: the kit sets the
+// collider and physics changes the body with it, feet kept (decision 0358). Physics refuses
+// to stand it up where the head does not fit (the collider is set back, with the event
+// `character_shape_refused`), so the kit asks again each tick until it stands. A ceiling
+// stops a rise.
 //
 // Parameters are the fields of `self.state.character` (`Params`) in the entity's
 // `ScriptInit`; missing ones get the tuned defaults. Everything kept between ticks is
@@ -46,8 +47,8 @@ export interface Params {
    *  set `CharacterController.gravity` and `jump_speed`. */
   jump_height: number;
   jump_apex_seconds: number;
-  /** Standing and crouched heights and eye heights above the feet (m); the collider must be
-   *  a capsule of the crouched height (`radius` its radius). */
+  /** Standing and crouched heights and eye heights above the feet (m); the kit sets the
+   *  collider to a capsule of `radius` and the height (the prefabs start standing). */
   height: number;
   crouch_height: number;
   radius: number;
@@ -150,9 +151,9 @@ export function pad(): Pad {
 }
 
 /** What the kit keeps: ground velocity `vx`, `vz` (m/s), look `yaw`, `pitch` and body
- *  facing `face` (degrees), crouch wanted and crouched, the drawn height now (m), grounded
- *  and vertical speed last tick, the thing in reach (0: none), the model child's standing
- *  offset `my0`, the eye and model children's ids (0: none). */
+ *  facing `face` (degrees), crouch wanted and crouched, the drawn height now (m), grounded,
+ *  vertical speed and feet height last tick, the thing in reach (0: none), the model child's
+ *  standing height above the feet `my0`, the eye and model children's ids (0: none). */
 export interface Ch {
   vx: number;
   vz: number;
@@ -164,6 +165,7 @@ export interface Ch {
   h: number;
   grounded: boolean;
   vy: number;
+  fy: number;
   focus: number;
   my0: number;
   eye: number;
@@ -175,7 +177,6 @@ export function params(p?: Partial<Params>): Params {
 }
 
 const RAD = Math.PI / 180;
-const SKIN = 0.02;
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v);
 
 // The body's facing from its rotation (a turn about +Y), in degrees.
@@ -184,9 +185,27 @@ function facing(self: Entity): number {
   return (2 * Math.atan2(r.y, r.w)) / RAD;
 }
 
+// A capsule collider shape `h` metres tall.
+const capsule = (P: Params, h: number): QueryShape => ({ Capsule: { half_height: Math.max(0, h / 2 - P.radius), radius: P.radius } });
+
+// The body's height now, from its capsule collider.
+function bodyHeight(self: Entity, P: Params): number {
+  const s: any = self.get("Collider")?.shape;
+  return s && s.Capsule ? 2 * (s.Capsule.half_height + s.Capsule.radius) : P.height;
+}
+
+// Asks physics for a body `h` metres tall (decision 0358).
+function setHeight(self: Entity, P: Params, h: number): void {
+  const c = self.get("Collider");
+  if (!c) return;
+  c.shape = capsule(P, h);
+  self.set("Collider", c);
+}
+
 export function init(self: Entity): void {
   const P = params(self.state.character);
   if (self.state.ch) return;
+  setHeight(self, P, P.height);
   const g = (2 * P.jump_height) / (P.jump_apex_seconds * P.jump_apex_seconds);
   self.patch("CharacterController", {
     speed: Math.max(P.walk_speed, P.run_speed, P.crouch_speed),
@@ -207,33 +226,16 @@ export function init(self: Entity): void {
   const e = kids.find((c) => c.has("Camera"));
   const m = kids.find((c) => c.has("Model") && !c.has("Camera"));
   const f = facing(self);
+  const at = self.get("Transform")!.translation;
   self.state.ch = {
     vx: 0, vz: 0, yaw: f, pitch: 0, face: f, want: false, crouched: false, h: P.height,
-    grounded: true, vy: 0, focus: 0, my0: m ? m.get("ChildOf")!.translation.y : 0,
-    eye: e ? e.id : 0, model: m ? m.id : 0,
+    grounded: true, vy: 0, fy: at.y - P.height / 2, focus: 0,
+    my0: m ? m.get("ChildOf")!.translation.y + P.height / 2 : 0, eye: e ? e.id : 0, model: m ? m.id : 0,
   };
 }
 
 // A child found at the first tick, while it is still there.
 const child = (id: number): Entity | null => (id ? engine.entity(id) : null);
-
-// The standing head: a capsule from just above the crouched body to the full height, as a
-// query shape and its centre above the body's origin.
-function head(P: Params): { shape: QueryShape; up: number } {
-  const r = P.radius - SKIN;
-  const len = P.height - P.crouch_height - SKIN;
-  const up = P.crouch_height / 2 + SKIN + len / 2;
-  const hh = len / 2 - r;
-  return { shape: hh > 0 ? { Capsule: { half_height: hh, radius: r } } : { Ball: { radius: Math.min(r, len / 2) } }, up };
-}
-
-/** True when the standing head fits where the body is now. */
-export function canStand(self: Entity): boolean {
-  const P = params(self.state.character);
-  const at = self.get("Transform")!.translation;
-  const hd = head(P);
-  return engine.overlap(hd.shape, { x: at.x, y: at.y + hd.up, z: at.z }, { exclude: self }).length === 0;
-}
 
 /** The entity in reach under the view, or null. */
 export function focus(self: Entity): Entity | null {
@@ -255,6 +257,14 @@ export function step(self: Entity, c: Pad): void {
   if (grounded && !ch.grounded) engine.emit("character.land", { speed: Math.round(-ch.vy * 100) / 100 });
   ch.grounded = grounded;
   ch.vy = st ? st.vertical_velocity : 0;
+  // A ceiling stops a rise: the feet rose less than half of what the vertical speed asked.
+  const bh = bodyHeight(self, P);
+  const feet = at.y - bh / 2;
+  if (ch.vy > 0 && feet - ch.fy < ch.vy * dt * 0.5) {
+    ch.vy = 0;
+    self.patch("CharacterState", { vertical_velocity: 0 });
+  }
+  ch.fy = feet;
 
   // Look: from a camera of the cameras kit, or our own.
   const cam = P.look_from ? engine.find(P.look_from) : null;
@@ -269,14 +279,21 @@ export function step(self: Entity, c: Pad): void {
     if (ch.yaw < -180) ch.yaw += 360;
   }
 
-  // Crouch: wanted by hold or toggle; standing up waits for room over the head.
-  ch.want = P.crouch_toggle ? (c.crouch_down ? !ch.want : ch.want) : c.crouch;
-  if (ch.want && !ch.crouched) {
-    ch.crouched = true;
-    engine.emit("character.crouch", { on: true });
-  } else if (!ch.want && ch.crouched && canStand(self)) {
+  // Crouch: wanted by hold or toggle. Crouching always works; standing up is asked of
+  // physics each tick and has happened once the collider is the standing one.
+  if (ch.crouched && bh >= P.height - 1e-4) {
     ch.crouched = false;
     engine.emit("character.crouch", { on: false });
+  }
+  ch.want = P.crouch_toggle ? (c.crouch_down ? !ch.want : ch.want) : c.crouch;
+  let body = bh;
+  if (ch.want && !ch.crouched) {
+    ch.crouched = true;
+    body = P.crouch_height;
+    setHeight(self, P, body);
+    engine.emit("character.crouch", { on: true });
+  } else if (!ch.want && ch.crouched) {
+    setHeight(self, P, P.height);
   }
 
   // Wanted velocity on the ground, relative to the look.
@@ -292,25 +309,8 @@ export function step(self: Entity, c: Pad): void {
   const rate = grounded ? (still ? P.decel : P.accel) : still ? 0 : P.air_accel;
   if (e <= rate * dt) { ch.vx = tx; ch.vz = tz; } else { ch.vx += (ex / e) * rate * dt; ch.vz += (ez / e) * rate * dt; }
 
-  // The standing head slides along what it meets and stops a rise under a ceiling.
-  const hd = head(P);
-  const hc = { x: at.x, y: at.y + hd.up, z: at.z };
   const v = Math.sqrt(ch.vx * ch.vx + ch.vz * ch.vz);
-  if (!ch.crouched && v > 0) {
-    const hit = engine.shapeCast(hd.shape, hc, { x: ch.vx / v, y: 0, z: ch.vz / v }, v * dt + SKIN, { exclude: self, skipSensors: true });
-    if (hit) {
-      const nl = Math.sqrt(hit.normal.x * hit.normal.x + hit.normal.z * hit.normal.z);
-      const nx = nl > 1e-6 ? hit.normal.x / nl : -ch.vx / v, nz = nl > 1e-6 ? hit.normal.z / nl : -ch.vz / v;
-      const into = ch.vx * nx + ch.vz * nz;
-      if (into < 0) { ch.vx -= into * nx; ch.vz -= into * nz; }
-    }
-  }
-  let jump = c.jump && grounded;
-  const rise = jump ? P.jump_height : ch.vy > 0 ? ch.vy * dt : 0;
-  if (!ch.crouched && rise > 0 && engine.shapeCast(hd.shape, hc, { x: 0, y: 1, z: 0 }, rise + SKIN, { exclude: self, skipSensors: true })) {
-    if (jump) jump = false;
-    else self.patch("CharacterState", { vertical_velocity: 0 });
-  }
+  const jump = c.jump && grounded;
   if (jump) engine.emit("character.jump", {});
 
   // Facing: the look in first person, the motion in third.
@@ -346,8 +346,10 @@ export function step(self: Entity, c: Pad): void {
   const goal = ch.crouched ? P.crouch_height : P.height;
   const ease = P.crouch_seconds > 0 ? ((P.height - P.crouch_height) * dt) / P.crouch_seconds : Infinity;
   ch.h = goal > ch.h ? Math.min(goal, ch.h + ease) : Math.max(goal, ch.h - ease);
+  // Offsets from the body's origin, the middle of the body as physics leaves it this tick.
   const k = (ch.h - P.crouch_height) / (P.height - P.crouch_height);
-  const eyeUp = P.crouch_eye + (P.eye - P.crouch_eye) * k - P.crouch_height / 2;
+  const eyeFeet = P.crouch_eye + (P.eye - P.crouch_eye) * k;
+  const eyeUp = eyeFeet - body / 2;
   const eye = child(ch.eye);
   if (eye) {
     const a = (-ch.pitch * RAD) / 2;
@@ -358,8 +360,8 @@ export function step(self: Entity, c: Pad): void {
   }
   const m = child(ch.model);
   if (m) {
-    const s = ch.h / P.height, feet = -P.crouch_height / 2;
-    const y = feet + (ch.my0 - feet) * s;
+    const s = ch.h / P.height;
+    const y = ch.my0 * s - body / 2;
     const o = m.get("ChildOf")!;
     if (o.scale.y !== s || o.translation.y !== y) m.patch("ChildOf", { scale: { y: s }, translation: { y } });
   }
@@ -370,7 +372,7 @@ export function step(self: Entity, c: Pad): void {
   const fy = P.view === "third" ? ch.face : ch.yaw;
   const cp = Math.cos(pitch * RAD);
   const dir = { x: -Math.sin(fy * RAD) * cp, y: -Math.sin(pitch * RAD), z: -Math.cos(fy * RAD) * cp };
-  const hit = engine.raycast({ x: at.x, y: at.y + eyeUp, z: at.z }, dir, P.reach, self);
+  const hit = engine.raycast({ x: at.x, y: at.y + eyeFeet - bh / 2, z: at.z }, dir, P.reach, self);
   const found = hit && (P.interact_tag === "" || hit.entity.hasTag(P.interact_tag)) ? hit.entity.id : 0;
   if (found !== ch.focus) {
     ch.focus = found;
