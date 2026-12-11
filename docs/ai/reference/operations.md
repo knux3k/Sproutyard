@@ -129,10 +129,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
-| `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (round world: `face` 0-5 makes `x` metres along that face). Edits are scene state (saved, hashed); a session is edited in place. |
-| `terrain_sample` | no | Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (round world: `face` makes `x` metres along that face; heights are above the sphere). Use it to place things on the ground. |
+| `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (`face` 0-5: `x` along that round-world face). Edits are scene state (saved, hashed); a session is edited in place. |
+| `terrain_sample` | no | Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (`face` as in terrain_edit; heights above the sphere). Use it to place things on the ground. |
 | `terrain_tiles_create` | yes | Add a TerrainTiles entity: a world of `tiles` [x, z] tiles, each `tile_cells` cells (multiple of 64, default 256) of `cell_mm` mm (default 1000); a tile side is a multiple of 8 m. Tiles come from `folder` files or the `noise` recipe; `heights` (a greyscale PNG) is cut into tile files in `folder`. `follow_cells` (default true) loads tiles with WorldCells. Strokes and samples use terrain_edit and terrain_sample. |
-| `terrain_tiles_info` | no | Read a TerrainTiles: tiles loaded (per face on a round world), edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most). |
+| `terrain_tiles_info` | no | Read a TerrainTiles: tiles loaded (and per face), edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most). |
 | `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
 | `fluid_create` | yes | Add a fluid field: `cells` [x, z] of `cell_mm` from `position` (XZ plane) on flat, image or terrain ground; types from a `*.fluids.json` (none: water). |
@@ -3457,7 +3457,7 @@ Output:
 
 ## `terrain_edit`
 
-Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (round world: `face` 0-5 makes `x` metres along that face). Edits are scene state (saved, hashed); a session is edited in place.
+Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (`face` 0-5: `x` along that round-world face). Edits are scene state (saved, hashed); a session is edited in place.
 
 Mutating: yes.
 
@@ -3480,7 +3480,7 @@ Output:
 
 ## `terrain_sample`
 
-Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (round world: `face` makes `x` metres along that face; heights are above the sphere). Use it to place things on the ground.
+Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (`face` as in terrain_edit; heights above the sphere). Use it to place things on the ground.
 
 Mutating: no.
 
@@ -3489,7 +3489,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `entity` | integer | yes |  |
-| `face` | integer \| null |  | Round world: the face (0 to 5) the points' `x` counts along. |
+| `face` | integer \| null |  | Round-world face (0-5) of the points' `x`. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `points` | array of array of number |  |  |
 | `scene` | string \| null |  |  |
@@ -3545,7 +3545,7 @@ Output:
 
 ## `terrain_tiles_info`
 
-Read a TerrainTiles: tiles loaded (per face on a round world), edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most).
+Read a TerrainTiles: tiles loaded (and per face), edited, bodies, meshes waiting, and each loaded tile's edit count and content hash (64 at most).
 
 Mutating: no.
 
@@ -3568,7 +3568,7 @@ Output:
 | `edited_tiles` | integer | yes |  |
 | `high_m` | number | yes |  |
 | `loaded` | integer | yes |  |
-| `loaded_per_face` | array \| null |  | Round world: tiles loaded per face (0 +X, 1 -X, 2 +Y, 3 -Y, 4 +Z, 5 -Z). |
+| `loaded_per_face` | array \| null |  | Round world: tiles loaded per face. |
 | `low_m` | number | yes |  |
 | `tile_m` | number | yes |  |
 | `tiles` | array of TileRow | yes | Loaded tiles, 64 at most. |

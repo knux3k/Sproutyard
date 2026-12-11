@@ -1,4 +1,5 @@
 # Listing bytes of the `terrain_*` tools per preset (decision 0725). A `#` line per raise says why.
 # WLD-9 (decision 0375): terrain_tiles_create and terrain_tiles_info for tiled ground.
-all 11000
-all_lean 7500
+# WLD-15 (decision 0606): `face` on terrain_edit strokes and terrain_sample, per-face counts in terrain_tiles_info for round worlds (texts already shortened).
+all 11500
+all_lean 8000
