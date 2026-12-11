@@ -1,0 +1,696 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.68,
+            "r": 0.5
+          },
+          "projection": {
+            "Perspective": {
+              "far": 120.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": -0.6,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 3.0,
+            "z": 8.5
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera above"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.68,
+            "r": 0.5
+          },
+          "projection": {
+            "Perspective": {
+              "far": 120.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.5,
+            "y": -0.4,
+            "z": -1.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.5,
+            "y": -1.6,
+            "z": 5.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "camera below"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.88,
+            "g": 0.96,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -0.8,
+            "z": -0.45
+          },
+          "illuminance": 1.6
+        }
+      },
+      "id": 3,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.55,
+            "r": 0.62
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 16.0,
+            "y": 0.5,
+            "z": 12.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -3.25,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "pool floor"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.38,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9659258,
+            "x": 0.258819,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 16.0,
+            "y": 0.5,
+            "z": 6.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.9,
+            "z": -4.6
+          }
+        }
+      },
+      "id": 5,
+      "name": "shore"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.38,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 4.0,
+            "z": 12.0
+          },
+          "translation": {
+            "x": -8.5,
+            "y": -1.25,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "bank west"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.38,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.2,
+            "y": 4.0,
+            "z": 12.0
+          },
+          "translation": {
+            "x": 8.5,
+            "y": -1.25,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "bank east"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.42,
+            "r": 0.42
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.6,
+            "y": 1.6,
+            "z": 1.6
+          },
+          "translation": {
+            "x": 2.6,
+            "y": -0.4,
+            "z": 0.2
+          }
+        }
+      },
+      "id": 8,
+      "name": "rock"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.82,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 3.6,
+            "z": 0.5
+          },
+          "translation": {
+            "x": -2.8,
+            "y": -1.2,
+            "z": 1.2
+          }
+        }
+      },
+      "id": 9,
+      "name": "post"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.2,
+            "r": 0.85
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 0.1,
+            "z": 2.5
+          },
+          "translation": {
+            "x": -1.5,
+            "y": -2.95,
+            "z": 2.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "tile 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.8,
+            "r": 0.95
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 0.1,
+            "z": 2.5
+          },
+          "translation": {
+            "x": -0.5,
+            "y": -2.95,
+            "z": 2.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "tile 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.6,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 0.1,
+            "z": 2.5
+          },
+          "translation": {
+            "x": 0.5,
+            "y": -2.95,
+            "z": 2.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "tile 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.35,
+            "r": 0.2
+          },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 0.1,
+            "z": 2.5
+          },
+          "translation": {
+            "x": 1.5,
+            "y": -2.95,
+            "z": 2.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "tile 3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 0.5,
+            "b": 0.035,
+            "g": 0.03,
+            "r": 0.01
+          },
+          "metallic": 0.0,
+          "roughness": 0.04
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 16.0,
+            "y": 1.0,
+            "z": 12.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Water": {
+          "clarity": 3.0,
+          "deep": {
+            "a": 1.0,
+            "b": 0.07,
+            "g": 0.05,
+            "r": 0.01
+          },
+          "depth": 4.0,
+          "foam": 0.3,
+          "refraction": 1.33,
+          "shallow": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.95,
+            "r": 0.75
+          },
+          "under_fog": 0.25,
+          "wave_size": 4.0,
+          "wave_speed": 0.8,
+          "waves": 0.4
+        }
+      },
+      "id": 14,
+      "name": "water"
+    },
+    {
+      "components": {
+        "FluidVolume": {
+          "density": 1000.0,
+          "drag": 1.0,
+          "flow": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "size": {
+            "x": 16.0,
+            "y": 3.0,
+            "z": 12.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -1.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "pool volume"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 500.0,
+          "friction": 0.5,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.42,
+            "r": 0.6
+          },
+          "metallic": 0.0,
+          "roughness": 0.85
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.8,
+            "y": 0.8,
+            "z": 0.8
+          },
+          "translation": {
+            "x": 0.2,
+            "y": 1.5,
+            "z": 1.0
+          }
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 16,
+      "name": "crate"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.8,
+        "r": 0.7
+      },
+      "intensity": 0.25
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "SkyLight": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.22,
+        "g": 0.27,
+        "r": 0.3
+      },
+      "intensity": 0.45,
+      "sky": {
+        "a": 1.0,
+        "b": 0.95,
+        "g": 0.7,
+        "r": 0.55
+      }
+    },
+    "ToneMapping": {
+      "exposure": 1.0
+    }
+  },
+  "version": 1
+}

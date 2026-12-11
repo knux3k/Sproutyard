@@ -1024,6 +1024,17 @@ component Velocity.z: number
 component Velocity: fields
 component ViewScale.scale: number
 component ViewScale: fields
+component Water.clarity: number
+component Water.deep: object {a, b, g, r}
+component Water.depth: number
+component Water.foam: number
+component Water.refraction: number
+component Water.shallow: object {a, b, g, r}
+component Water.under_fog: number
+component Water.wave_size: number
+component Water.wave_speed: number
+component Water.waves: number
+component Water: fields
 component WeatherWatch.above: integer
 component WeatherWatch.quantity: string
 component WeatherWatch: fields
@@ -3656,6 +3667,8 @@ op world_cells_info out.per_tick: integer
 op world_cells_info out.stats: any
 op world_cells_info out.tick: integer
 op world_cells_info: read-only
+resource ActionSets.active: array of string
+resource ActionSets: fields
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields
