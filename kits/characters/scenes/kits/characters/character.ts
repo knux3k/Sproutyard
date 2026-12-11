@@ -26,7 +26,8 @@
 //
 // Parameters are the fields of `self.state.character` (`Params`) in the entity's
 // `ScriptInit`; missing ones get the tuned defaults. Everything kept between ticks is
-// `self.state.ch`.
+// `self.state.ch`. The eye child (the one with a Camera) and the model child (a Model, no
+// Camera) are found once, at the first tick; add them before then.
 
 export interface Params {
   /** "first" or "third" (see above). */
@@ -150,7 +151,8 @@ export function pad(): Pad {
 
 /** What the kit keeps: ground velocity `vx`, `vz` (m/s), look `yaw`, `pitch` and body
  *  facing `face` (degrees), crouch wanted and crouched, the drawn height now (m), grounded
- *  and vertical speed last tick, the thing in reach (0: none), the model child's standing offset `my0`. */
+ *  and vertical speed last tick, the thing in reach (0: none), the model child's standing
+ *  offset `my0`, the eye and model children's ids (0: none). */
 export interface Ch {
   vx: number;
   vz: number;
@@ -164,6 +166,8 @@ export interface Ch {
   vy: number;
   focus: number;
   my0: number;
+  eye: number;
+  model: number;
 }
 
 export function params(p?: Partial<Params>): Params {
@@ -182,7 +186,6 @@ function facing(self: Entity): number {
 
 export function init(self: Entity): void {
   const P = params(self.state.character);
-  self.state.character = P;
   if (self.state.ch) return;
   const g = (2 * P.jump_height) / (P.jump_apex_seconds * P.jump_apex_seconds);
   self.patch("CharacterController", {
@@ -200,21 +203,19 @@ export function init(self: Entity): void {
     snap_distance: P.snap_distance,
   });
   if (!self.has("CharacterInput")) self.set("CharacterInput", { move_x: 0, move_forward: 0, jump: false });
-  const m = model(self);
+  const kids = self.children;
+  const e = kids.find((c) => c.has("Camera"));
+  const m = kids.find((c) => c.has("Model") && !c.has("Camera"));
   const f = facing(self);
   self.state.ch = {
     vx: 0, vz: 0, yaw: f, pitch: 0, face: f, want: false, crouched: false, h: P.height,
     grounded: true, vy: 0, focus: 0, my0: m ? m.get("ChildOf")!.translation.y : 0,
+    eye: e ? e.id : 0, model: m ? m.id : 0,
   };
 }
 
-function eyeChild(self: Entity): Entity | undefined {
-  return self.children.find((c) => c.has("Camera"));
-}
-
-function model(self: Entity): Entity | undefined {
-  return self.children.find((c) => c.has("Model") && !c.has("Camera"));
-}
+// A child found at the first tick, while it is still there.
+const child = (id: number): Entity | null => (id ? engine.entity(id) : null);
 
 // The standing head: a capsule from just above the crouched body to the full height, as a
 // query shape and its centre above the body's origin.
@@ -228,7 +229,7 @@ function head(P: Params): { shape: QueryShape; up: number } {
 
 /** True when the standing head fits where the body is now. */
 export function canStand(self: Entity): boolean {
-  const P: Params = self.state.character;
+  const P = params(self.state.character);
   const at = self.get("Transform")!.translation;
   const hd = head(P);
   return engine.overlap(hd.shape, { x: at.x, y: at.y + hd.up, z: at.z }, { exclude: self }).length === 0;
@@ -245,7 +246,7 @@ export function focus(self: Entity): Entity | null {
  *  character.focus {entity}, character.interact {entity}; message `interact` to the thing. */
 export function step(self: Entity, c: Pad): void {
   if (!self.state.ch) init(self);
-  const P: Params = self.state.character;
+  const P = params(self.state.character);
   const ch: Ch = self.state.ch;
   const dt = engine.dt;
   const at = self.get("Transform")!.translation;
@@ -347,7 +348,7 @@ export function step(self: Entity, c: Pad): void {
   ch.h = goal > ch.h ? Math.min(goal, ch.h + ease) : Math.max(goal, ch.h - ease);
   const k = (ch.h - P.crouch_height) / (P.height - P.crouch_height);
   const eyeUp = P.crouch_eye + (P.eye - P.crouch_eye) * k - P.crouch_height / 2;
-  const eye = eyeChild(self);
+  const eye = child(ch.eye);
   if (eye) {
     const a = (-ch.pitch * RAD) / 2;
     const want = { x: 0, y: eyeUp, z: 0 };
@@ -355,7 +356,7 @@ export function step(self: Entity, c: Pad): void {
     const o = eye.get("ChildOf")!;
     if (o.translation.y !== want.y || o.rotation.x !== rot.x || o.rotation.w !== rot.w) eye.patch("ChildOf", { translation: want, rotation: rot });
   }
-  const m = model(self);
+  const m = child(ch.model);
   if (m) {
     const s = ch.h / P.height, feet = -P.crouch_height / 2;
     const y = feet + (ch.my0 - feet) * s;
