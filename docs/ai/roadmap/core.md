@@ -1,7 +1,8 @@
 # Roadmap: core building blocks (CORE)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0340 to 0359 (spare: 0358, 0359).
+your package only. Decision numbers for this area: 0340 to 0359 (spare: 0359; 0358 is lent to
+PHY-17).
 
 ## Area rules
 
