@@ -19,11 +19,16 @@ export function step(py: Float32Array, vy: Float32Array, dt: number): void {
 
 ## What a job file may contain
 
-- Top level: functions (`export` makes one callable), numeric `const`, `type i32 = number`.
-  No global variables: a job keeps no state between calls.
+- Top level: functions (`export` makes one callable), numeric `const`, `type i32 = number`,
+  imports. No global variables: a job keeps no state between calls.
 - Types: `number`, `i32`, `boolean`; `Float32Array`, `Float64Array`, `Int32Array` as
   parameters only. Every parameter needs a type.
-- Loops, `if`, arithmetic, `Math` functions, calls to functions in the same file.
+- Loops, `if`, arithmetic, `Math` functions, calls to functions of the file or imported.
+- Shared helpers: `import { hash, SCALE } from "./lib/hash"` (relative paths inside the
+  project; the helper writes `export function` / `export const` and follows the same rules).
+  The helper is compiled into each job's own module; the job's exports stay its own. A
+  cycle compiles. Missing file: `script.import_missing` naming the importing line; outside
+  the project, bare names and `import()` get the other `script.import_*` codes.
 - Not available: strings, objects, array literals, `new`, closures, classes, `switch`,
   `for...of`, `try`, `null`, `Math.random` (pass random numbers in), the `engine` object.
 - Array indexes are `i32`: convert with `(x) | 0`. Conditions are `boolean`: `if (n !== 0)`.
@@ -36,8 +41,8 @@ export function step(py: Float32Array, vy: Float32Array, dt: number): void {
 2. Try it on data: `jobs_run` with `function` and `args` such as
    `[{"f32": [1, 2]}, {"number": 0.5}]`. Run it with `"threads": 1` and `"threads": 4`:
    the arrays must be identical.
-3. In a live session `jobs_reload` recompiles changed files; a file that fails keeps its
-   last good version.
+3. In a live session `jobs_reload` recompiles changed files, and every job that imports a
+   changed helper; a file that fails keeps its last good version.
 
 ## Wire it up
 

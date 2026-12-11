@@ -1,0 +1,164 @@
+// BEGIN GAME CONFIG
+const CONFIG: any = {
+  "ENEMIES": {
+    "brute": {
+      "hp": 24.0,
+      "leak": 3,
+      "reward": 30,
+      "size": 0.85,
+      "speed": 0.95
+    },
+    "grunt": {
+      "hp": 5.0,
+      "leak": 1,
+      "reward": 9,
+      "size": 0.55,
+      "speed": 1.5
+    },
+    "runner": {
+      "hp": 3.0,
+      "leak": 1,
+      "reward": 7,
+      "size": 0.4,
+      "speed": 2.8
+    }
+  },
+  "TOWERS": {
+    "cannon": {
+      "cost": 110,
+      "damage": 4.0,
+      "every": 1.2,
+      "range": 3.4,
+      "splash": 1.1
+    },
+    "dart": {
+      "cost": 50,
+      "damage": 1.0,
+      "every": 0.35,
+      "range": 3.0
+    }
+  },
+  "art": {
+    "enemy": {
+      "color": [0.45, 0.9, 0.3],
+      "kind": "shape"
+    },
+    "pickup": {
+      "color": [1.0, 0.8, 0.2],
+      "kind": "shape"
+    },
+    "player": {
+      "color": [0.3, 0.8, 1.0],
+      "kind": "shape"
+    }
+  },
+  "colors": {
+    "accent": [1.0, 0.638, 0.133],
+    "background": [0.007, 0.01, 0.027]
+  },
+  "gold": 180,
+  "hpScale": 1.0,
+  "lives": 10,
+  "map": [
+    "..................",
+    "..................",
+    "S================.",
+    "................=.",
+    "................=.",
+    ".............o..=.",
+    "..===============.",
+    "..=...............",
+    "..=........o......",
+    "..=..o............",
+    "..=============B..",
+    "..................",
+    "..o..............."
+  ],
+  "plan": [
+    {
+      "c": 4,
+      "kind": "dart",
+      "r": 8
+    },
+    {
+      "c": 14,
+      "kind": "dart",
+      "r": 4
+    },
+    {
+      "c": 10,
+      "kind": "cannon",
+      "r": 9
+    },
+    {
+      "c": 9,
+      "kind": "dart",
+      "r": 4
+    },
+    {
+      "c": 4,
+      "kind": "dart",
+      "r": 4
+    },
+    {
+      "c": 12,
+      "kind": "cannon",
+      "r": 9
+    },
+    {
+      "c": 5,
+      "kind": "dart",
+      "r": 8
+    },
+    {
+      "c": 15,
+      "kind": "dart",
+      "r": 4
+    },
+    {
+      "c": 4,
+      "kind": "cannon",
+      "r": 9
+    },
+    {
+      "c": 2,
+      "kind": "dart",
+      "r": 4
+    },
+    {
+      "c": 10,
+      "kind": "dart",
+      "r": 4
+    },
+    {
+      "c": 11,
+      "kind": "cannon",
+      "r": 9
+    }
+  ],
+  "sellBack": 0.7,
+  "sfx": {
+    "kill": "../assets/sfx/coin.wav",
+    "leak": "../assets/sfx/hurt.wav",
+    "lost": "../assets/sfx/lose.wav",
+    "place": "../assets/sfx/power-up.wav",
+    "won": "../assets/sfx/win.wav"
+  },
+  "spawnEvery": 0.9,
+  "title": "Slime Keep",
+  "waveBonus": 30,
+  "waveDelay": 6.0,
+  "waves": [
+    [5, 0, 0],
+    [7, 2, 0],
+    [9, 4, 1],
+    [11, 6, 2],
+    [13, 8, 3]
+  ],
+  "words": {
+    "lose": "GAME OVER",
+    "pickups": "GOLD COINS",
+    "win": "YOU MADE IT"
+  }
+};
+// END GAME CONFIG

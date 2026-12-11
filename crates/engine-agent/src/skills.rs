@@ -97,14 +97,20 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-light-scene",
         None,
-        ["decals.md", "particles.md", "post-effects.md", "sky.md"]
+        [
+            "decals.md",
+            "glass.md",
+            "particles.md",
+            "post-effects.md",
+            "sky.md"
+        ]
     ),
     skill!("sproutyard-make-game", Some("starter"), ["kits.md"]),
     skill!("sproutyard-make-vr", None, ["hands.md", "head-sound.md"]),
     skill!(
         "sproutyard-multiplayer",
         Some("netplay"),
-        ["desync.md", "migration.md", "platform.md"]
+        ["desync.md", "migration.md", "platform.md", "serve.md"]
     ),
     skill!("sproutyard-package-game", Some("package")),
     skill!("sproutyard-port-unity-unreal", Some("port")),

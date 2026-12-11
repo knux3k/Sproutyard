@@ -1589,6 +1589,21 @@ Rust type: `engine_script::ScriptTimers`.
 | --- | --- | --- | --- |
 | `data` | string | yes |  |
 
+### `SeeThrough`
+
+How a see-through model shows what is behind it (decision 0395). - `refraction`: index of refraction, 1 (straight, the default) to 3; glass is about 1.5, water 1.33. - `thickness`: metres behind the surface where the bent ray is measured; more bends further. 0 to 100. - `blur`: 0 (clear) to 1 (frosted): how rough the transmission is. - `tint`: colour of the light passing through (alpha unused); white keeps it. - `fade`: metres over which the surface fades in from where it meets geometry behind it (water at a shore, fog cards in a floor); 0 is a hard edge. - `crossing`: draw it with the order-independent blend (decision 0396), for surfaces that cross one another, such as panes, leaves or smoke cards. Such a surface does not bend or blur what is behind it; `fade` still applies.
+
+Rust type: `engine_core::see_through::SeeThrough`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `blur` | number | yes |  |
+| `crossing` | boolean | yes |  |
+| `fade` | number | yes |  |
+| `refraction` | number | yes |  |
+| `thickness` | number | yes |  |
+| `tint` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+
 ### `SettingButton`
 
 Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed.

@@ -27,7 +27,7 @@ env:
 
 jobs:
   linux:
-    name: package linux-x64, steamdeck, steam-frame
+    name: package linux-x64, steamdeck, steam-frame, server-linux-x64
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,7 +45,36 @@ jobs:
       - name: Link-time sysroots (glibc 2.31 ALSA)
         run: scripts/package-sysroots.sh target/sysroots >> "$GITHUB_ENV"
       - name: Package
-        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target linux-x64 --target steamdeck --target steam-frame --out target/packages
+        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target linux-x64 --target steamdeck --target steam-frame --target server-linux-x64 --out target/packages
+      # NET-5 (decision 0572): the packaged server serves its own server.json (UDP 27015, one
+      # player to wait for); two clients of the same package play 600 ticks, one joining late;
+      # SIGTERM ends the server, which reports and exits 0.
+      - name: Packaged server with two clients
+        run: |
+          name=$(basename "$GAME")
+          cd "target/packages/$name-server-linux-x64"
+          entry=$(python3 -c "import json; print(json.load(open('game.package.json'))['entry'])")
+          bin=./"$name"-server
+          $bin > server.out 2> server.err &
+          server=$!
+          sleep 3
+          $bin --json netplay join "$entry" --host 127.0.0.1:27015 --ticks 600 --tick-us 2000 > a.out &
+          a=$!
+          sleep 1
+          $bin --json netplay join "$entry" --host 127.0.0.1:27015 --ticks 600 --tick-us 2000 > b.out &
+          b=$!
+          wait $a $b
+          kill -TERM $server
+          wait $server
+          cat server.out a.out b.out
+          python3 - <<'PY'
+          import json
+          srv = [json.loads(l) for l in open('server.out') if l.strip()][-1]
+          a = json.load(open('a.out')); b = json.load(open('b.out'))
+          assert srv["stopped_by"] == "signal" and srv["desyncs"] == 0, srv
+          assert a["ok"] and b["ok"] and a["final_tick"] == 600 and b["final_tick"] == 600, (a, b)
+          assert a["final_hash"] == b["final_hash"], (a, b)
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: packages-linux

@@ -35,11 +35,10 @@ slots, tips: `motion.md`. HUD text, bound widgets: `hud.md`.
 ## A screen menu in the world: `UiCanvas`
 
 Give an entity `UiCanvas` (`size` in meters, `pixels` it stands for, `max_distance`,
-`interactive`) and a `Transform`, then add `UiOnCanvas { canvas: <its scene id> }` to screen UI
-nodes (`UiNode` + `UiRect`/`UiText`/`UiClip`/`UiButton`). They are laid out in the canvas's
-pixels, drawn on it in the world, skipped by the screen and the mouse, and a pointer press
-clicks the top-most `UiButton` under it (sets its action). Images are not drawn there yet.
-Use it to show an existing HUD or menu in VR without a second layout.
+`interactive`) and a `Transform`, then add `UiOnCanvas { canvas: <its id> }` to screen nodes
+or screen panels. They are laid out as on a screen of `pixels` (rotate, clip, player scale),
+drawn there, and pointers press, hover and drag them as the mouse does; pad focus works.
+A pointer onto a `UiButton` gives a `hover` event. No images yet. Example: `ui-canvas`.
 
 ## Size
 

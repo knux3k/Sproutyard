@@ -113,7 +113,7 @@ order to start them:
 | CORE-8 noise helpers | Sonnet | [core.md](core.md) | head of the longest chain: terrain, then tiles, fluids on ground and weather wait for it | script prelude and typings are shared |
 | WLD-11 world cells | Opus | [world.md](world.md) | terrain tiles, precision, far views, crowd bands and saves in parts wait for it | size L; one call in `sim.rs`: not beside CORE-10 or CORE-11; AST-8 is not on main, so cells load inside the waiting tick |
 | CORE-10 slow systems | Opus | [core.md](core.md) | weather and far crowds wait for it | the Tick lane: after it, CORE-11 |
-| INP-6 hands with any device | Opus | [input-ui.md](input-ui.md) | hand poses and XR-3 wait for it; needs nothing new | size L; moves grab out of the headset module: its hashes must not move; rumble waits for INP-4 |
+| INP-6 hands with any device | Opus | [input.md](input.md) | hand poses and XR-3 wait for it; needs nothing new | size L; moves grab out of the headset module: its hashes must not move; rumble waits for INP-4 |
 | ANI-4 reaching and looking | Opus | [animation.md](animation.md) | hand poses and XR-3 wait for it | the Animation lane |
 | NAV-4 crowds that pass | Opus | [navigation.md](navigation.md) | NAV-5 waits for it | the navigation crate: one thread at a time |
 | AUD-8 many sources | Opus | [audio.md](audio.md) | needs nothing new | the Sound lane: AUD-4 and AUD-9 after it |
@@ -125,6 +125,26 @@ Then, as their needs land: WLD-3 (CORE-8), CORE-11 (after CORE-10), WLD-12 and S
 (WLD-11), WLD-14 (CORE-10, PHY-7), SHP-7 (AST-15), ANI-9 (ANI-4, INP-6), NAV-5 (NAV-4,
 CORE-10), NET-10 (NET-6), AUD-9; then WLD-9, NAV-6, REN-14, SHP-11; last WLD-13. The fluid
 packages (PHY-5, PHY-7 to PHY-13, WLD-10) are queued by their own thread's plan.
+
+## Round worlds and worlds shaped by hand (fourth refresh, decision 0334)
+
+Eleven packages; how they fit is in [modules.md](modules.md), "Fourth refresh". The two
+tables above stay as they are; this one is beside them. Ready on main on 2026-12-11, in the
+order to start them:
+
+| Package | Tier | Page | Why now | Watch for |
+| --- | --- | --- | --- | --- |
+| WLD-15 round worlds | Opus | [world-2.md](world-2.md) | the owner chose round terrain; PHY-15 and round recipes wait for it | size L; flat scenes keep their bytes and hashes; the terrain and cells crates: not beside WLD-13 or WLD-16 |
+| REN-15 game shader gaps | Opus | [rendering.md](rendering.md) | needs nothing new; a game drawn with its own shaders meets all five | the lit shader chain: after REN-9, which changes the blended phase |
+| WLD-16 ground stores | Opus | [world-2.md](world-2.md) | WLD-18 waits for it; all it needs is on main | the terrain crate: before or after WLD-15, not beside it |
+| INP-7 hand gestures | Opus | [input.md](input.md) | needs only INP-6 and ANI-9, both on main | the bare-hand part waits for XR-3 |
+| WLD-17 scatter as state | Opus | [world-2.md](world-2.md) | needs only WLD-4 and SHP-10 | the scatter crate alone: may run beside the terrain packages |
+| PHY-16 structures in stages and pieces | Opus | [physics-nav.md](physics-nav.md) | needs only PHY-4 and PHY-11 | size L; the physics crate: one thread at a time |
+| KIT-20 workers | Sonnet | [kits.md](kits.md) | NAV-5 and CORE-10 are on main | a script call the crowd lacks goes back to NAV-5 as an open question |
+| AST-16 asset bench | Opus | [assets.md](assets.md) | needs only AST-7 | size L; adds a window command: check the editor workstream's open pull requests first |
+
+Then, as their needs land: PHY-15 (WLD-15), WLD-18 (WLD-16; its round part after WLD-15),
+REN-16 (REN-14).
 
 ## Lanes
 
@@ -138,10 +158,10 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 | Small core | CORE-7, CORE-8 | Sonnet |
 | Scripts | SCR-7, SCR-5, SCR-6 | Opus |
 | Menus | UI-6 | Sonnet |
-| Kits: rules | KIT-3, KIT-5, KIT-14 (one thread); KIT-10, KIT-11 (one thread); KIT-12; KIT-13 (CORE-5); KIT-4 (CORE-7); KIT-8 and KIT-18 (INP-2); KIT-15 (AUD-5); KIT-16 (UI-5); KIT-17 (REN-8); KIT-19 (PHY-3) | Sonnet |
+| Kits: rules | KIT-3, KIT-5, KIT-14 (one thread); KIT-10, KIT-11 (one thread); KIT-12; KIT-13 (CORE-5); KIT-4 (CORE-7); KIT-8 and KIT-18 (INP-2); KIT-15 (AUD-5); KIT-16 (UI-5); KIT-17 (REN-8); KIT-19 (PHY-3); KIT-20 (NAV-5, CORE-10) | Sonnet |
 | Kits: feel | KIT-7; KIT-6 (CORE-7); KIT-9 (KIT-6; its third-person body after ANI-2) | Opus |
 | Templates | TPL-11 alone first. Then two at a time: TPL-7 (KIT-7), TPL-5 (KIT-5, KIT-10), TPL-8 (KIT-12), TPL-1 (KIT-8, KIT-10, KIT-11), TPL-4 (KIT-18), TPL-10 (KIT-12, KIT-13), TPL-3 (KIT-9, KIT-16), TPL-9 (KIT-18, UI-8), TPL-2 (KIT-4, KIT-9, ANI-2) | Sonnet; TPL-2 Opus |
-| Renderer | Three chains side by side, one thread at a time in each: the lit shader (REN-10, REN-7, REN-9, then WLD-5 after PHY-11), the post chain (REN-2, REN-4, REN-6), the sky (REN-8) | Opus; REN-10 Sonnet |
+| Renderer | Three chains side by side, one thread at a time in each: the lit shader (REN-10, REN-7, REN-9, REN-15, then WLD-5 after PHY-11), the post chain (REN-2, REN-4, REN-6), the sky (REN-8, REN-14, REN-16) | Opus; REN-10 Sonnet |
 | Frame | FRM-7; FRM-8; FRM-4 | Sonnet, Opus, Sonnet |
 | Frame cost | FRM-5, FRM-6 | Opus |
 | Observe | FRM-7 (the same thread as in Frame), TLS-4, TLS-2, AI-10, PHY-6 | TLS-4 Opus; rest Sonnet |
@@ -155,15 +175,15 @@ is satisfied on main; a package named in brackets is what an entry waits for.
 | Agents | AI-11, AI-9, AI-4 | Opus, Sonnet, Opus |
 | Playtests | TLS-7 | Opus |
 | 2D | TWO-2, TWO-4, TWO-3, WLD-7 | Sonnet, Sonnet, Opus, Opus |
-| World | WLD-2; WLD-3 (PHY-4, CORE-8); WLD-9 (WLD-11); WLD-4; WLD-13 | Opus |
+| World | WLD-2; WLD-3 (PHY-4, CORE-8); WLD-9 (WLD-11); WLD-4; WLD-13; WLD-15; WLD-16; WLD-18 (WLD-16). WLD-17 beside them (the scatter crate) | Opus |
 | World cells | WLD-11 (its `sim.rs` call in the Tick lane); WLD-12; SHP-10 | Opus |
-| Weather | WLD-14 (CORE-10, PHY-7, CORE-8); REN-14 in the sky chain of the Renderer lane | Opus |
-| Hands | INP-6; then ANI-9 (ANI-4) and XR-3 | Opus |
+| Weather | WLD-14 (CORE-10, PHY-7, CORE-8); REN-14, then REN-16, in the sky chain of the Renderer lane | Opus |
+| Hands | INP-6; then ANI-9 (ANI-4) and XR-3; INP-7 (ANI-9) | Opus |
 | Animation | ANI-2; then ANI-4, ANI-3, ANI-5; ANI-8 beside them (its own files); ANI-7 (CORE-7; camera rails after WLD-2) | Opus |
 | Sound | AUD-5, AUD-8, AUD-4, AUD-9, AUD-7 (CORE-5), AUD-6, A11Y-1 | AUD-8, AUD-4, AUD-9 and AUD-7 Opus; rest Sonnet |
-| Assets | AST-9 beside one Sonnet chain: AST-10, AST-7, AST-6. Then AST-15, AST-5 (PHY-4), AST-3 (ANI-2), AST-12 | AST-9, AST-15, AST-5, AST-3, AST-12 Opus |
+| Assets | AST-9 beside one Sonnet chain: AST-10, AST-7, AST-6. Then AST-15, AST-5 (PHY-4), AST-3 (ANI-2), AST-12; AST-16 beside them (files of its own) | AST-9, AST-15, AST-5, AST-3, AST-12, AST-16 Opus |
 | Network | NET-1, NET-6, NET-10, NET-8; then NET-9, NET-4 | Sonnet; NET-9 and NET-4 Opus |
-| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-13, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-14 (wind on water, after PHY-12), PHY-10 (after WLD-3) | Opus; PHY-7 Sonnet |
+| Physics | PHY-3; PHY-7. Fluids (decision 0719), one thread: PHY-5, then PHY-8, PHY-13, PHY-11, PHY-9, WLD-10, PHY-12 (after PHY-7), PHY-14 (wind on water, after PHY-12), PHY-10 (after WLD-3), PHY-15 (WLD-15). PHY-16 beside the fluids (the physics crate, files of its own) | Opus; PHY-7 Sonnet |
 | Navigation | NAV-4, NAV-2, NAV-5 (CORE-10), NAV-6 (WLD-3) | Opus |
 | Docs | DOC-4, DOC-5 | Sonnet |
 | Devices | PLT-4 | Sonnet |

@@ -504,6 +504,12 @@ fn fast_forward_keeps_the_headset_rate() {
         return;
     }
     let dir = engine_host::temp_dir("xr-fast").expect("temp folder");
+    // The scene names its action map relative to itself.
+    std::fs::copy(
+        "../../examples/xr.actions.json",
+        dir.path().join("xr.actions.json"),
+    )
+    .expect("copy");
     let mut scene: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(SCENE).unwrap()).unwrap();
     scene["resources"]["TimeControl"] =

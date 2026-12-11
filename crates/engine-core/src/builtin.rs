@@ -199,6 +199,9 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::decal::DecalSurface>();
     registry.set_check("DecalSurface", crate::decal::check_decal_surface);
     registry.register_component::<crate::decal::RefuseDecals>();
+    // See-through surfaces that read the scene (REN-9, decisions 0395, 0396).
+    registry.register_component::<crate::see_through::SeeThrough>();
+    registry.set_check("SeeThrough", crate::see_through::check_see_through);
     registry.register_component::<spatial::CastShadows>();
     registry.register_component::<spatial::Hidden>();
     registry.register_resource::<spatial::Environment>();
