@@ -92,6 +92,10 @@ macro_rules! backend {
         /// controller calls grounded always finds what it stands on.
         const GROUND_PROBE: f32 = 0.1;
 
+        /// How much deeper (m) a character's grown shape may reach into something its old
+        /// shape already touched (decision 0358): float noise, not a real overlap.
+        const SHAPE_SLACK: f32 = 1e-4;
+
         /// What a character stands on at the start of a step and how it moves during the step:
         /// a point at `p` goes to `next * cur⁻¹ * p` (decision 0470).
         struct Ground {
@@ -733,7 +737,8 @@ macro_rules! backend {
         /// own up by the change of its lowest point, so the feet stay where they were. A
         /// shape that reaches out of the old one's box is refused while it would overlap a
         /// solid collider on the character's layers (one-way colliders and sensors do not
-        /// count): the body keeps its shape, the component is set back to it and
+        /// count) that the old shape does not touch, or touches less deep (the ground under
+        /// the feet): the body keeps its shape, the component is set back to it and
         /// `SHAPE_REFUSED` is logged. A shape that cannot be built is set back with a
         /// `physics_error`. An unchanged character costs one comparison.
         pub fn follow_shapes(
@@ -804,9 +809,26 @@ macro_rules! backend {
                 if grows {
                     let layers = world.get::<CollisionLayers>(e).copied();
                     let solid = |_: ColliderHandle, c: &Collider| c.user_data & ONE_WAY_BIT == 0;
+                    let dispatcher = pw.narrow_phase.query_dispatcher();
+                    // Signed distance (negative: depth) from a shape at `at` to `c`; `None`
+                    // when apart.
+                    let dist = |s: &dyn Shape, at: &Pose, c: &Collider| {
+                        dispatcher
+                            .contact(&at.inv_mul(c.position()), s, c.shape(), 0.0)
+                            .ok()
+                            .flatten()
+                            .map(|k| k.dist)
+                    };
                     let mut hit = false;
                     let mut first: Option<u64> = None;
                     for (_, c) in pw.intersect_shape(new_pose, shape.as_ref(), char_filter(h.body, layers, &solid)) {
+                        // What the feet already touch (the ground, within float noise: the
+                        // feet stay) is in the way only where the new shape goes deeper.
+                        let now = dist(col.shape(), &old_pose, c).unwrap_or(f32::INFINITY);
+                        let then = dist(shape.as_ref(), &new_pose, c).unwrap_or(0.0);
+                        if then >= now - SHAPE_SLACK {
+                            continue;
+                        }
                         hit = true;
                         if let Target::Entity(o) = crate::game::target(c.user_data) {
                             first = Some(first.map_or(o, |f| f.min(o)));
