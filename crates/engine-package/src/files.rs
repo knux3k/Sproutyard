@@ -233,7 +233,7 @@ pub(crate) fn readme(game: &Game, target: &Target, bin: &str) -> String {
              server.json: scene, bind (default 0.0.0.0:27015, a UDP port to open), players to wait for,\n\
              optional max_ticks, tick_us, timeout_s, status_every_s. It prints one JSON status line every\n\
              status_every_s seconds and stops cleanly on Ctrl-C or SIGTERM. Players join with the same game\n\
-             package: `./<game> netplay join --host <address>`. It needs no GPU, window or audio device.\n"
+             package: `./<game> netplay join --host <address>`. It opens no GPU, window, audio or headset device.\n"
         );
         return s;
     }

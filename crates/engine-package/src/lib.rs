@@ -59,8 +59,12 @@ pub const FORMAT: &str = "marionette.package";
 /// Oldest glibc a Linux package may need: Steam Linux Runtime 3.0 (sniper) ships 2.31.
 pub const GLIBC_FLOOR: (u32, u32) = (2, 31);
 /// Engine features a dedicated server may get (decision 0572): what a scene needs to load and
-/// step, with no audio, gamepad or headset. `netplay` is always on.
-pub const SERVER_FEATURES: &[&str] = &["save", "physics", "anim", "ui3d", "script", "jobs-ts"];
+/// step: every one whose scene components a game may use (`audio`, `xr` register `AudioSource`,
+/// `XrRig`; a scene naming them fails to load without them, found by CI), but not `gamepad`.
+/// The server opens no sound device, headset or window. `netplay` is always on.
+pub const SERVER_FEATURES: &[&str] = &[
+    "save", "physics", "audio", "anim", "ui3d", "script", "jobs-ts", "xr",
+];
 /// File beside a server binary that says what to serve (see `sproutyard serve`).
 pub const SERVER_CONFIG: &str = "server.json";
 
@@ -113,7 +117,7 @@ pub struct Target {
     pub window: &'static str,
     /// One line on what it is for.
     pub summary: &'static str,
-    /// A dedicated server (decision 0572): no window, no audio, no gamepad; started with no
+    /// A dedicated server (decision 0572): no window, no gamepad, no device opened; started with no
     /// arguments it serves the session in `server.json` beside it. `all` leaves it out.
     pub server: bool,
 }
@@ -157,7 +161,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "none",
-        summary: "Dedicated server, Linux x86-64, glibc 2.31 or newer; no window or audio; serves server.json",
+        summary: "Dedicated server, Linux x86-64, glibc 2.31 or newer; no window or device; serves server.json",
         server: true,
     },
 ];
@@ -1172,7 +1176,9 @@ mod tests {
         };
         assert_eq!(
             server_features(&game),
-            ["netplay", "save", "physics", "anim", "ui3d", "script"]
+            [
+                "netplay", "save", "physics", "audio", "anim", "ui3d", "script", "xr"
+            ]
         );
     }
 

@@ -28,8 +28,10 @@ a `serve` command: config file, bounded logs, clean stop on a signal, a JSON sta
   static `AtomicBool`; the loop reads it once per wake-up and returns its report. The crate is
   the safe way to do this without `unsafe` in our code; it is added to `netplay`.
 - Package target `server-linux-x64` (`Target.server`): the engine binary built with `netplay`
-  plus of the game's features only `save`, `physics`, `anim`, `ui3d`, `script`, `jobs-ts`
-  (no `audio`, `gamepad`, `xr`, no window code run). Named `<game>-server`; `server.json`
+  plus of the game's features all but `gamepad` (`save`, `physics`, `audio`, `anim`, `ui3d`,
+  `script`, `jobs-ts`, `xr`): CI showed that a scene with `AudioSource` or `XrRig` does not load
+  without the feature that registers it, so those stay linked; no device, window or headset
+  is ever opened. Named `<game>-server`; `server.json`
   beside it (the game's own, else its entry scene on port 27015 for one player); started with no
   arguments it serves that file. `all` leaves it out. A game with its own Rust binary is refused.
   Its smoke run steps the entry scene headless, then serves 30 ticks and leaves.

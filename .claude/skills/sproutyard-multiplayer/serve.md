@@ -13,6 +13,7 @@
   traffic, desyncs). Ctrl-C or SIGTERM stops it; it then prints its report and exits 0.
 - Players join with `netplay join <scene> --host <address>`, or a game's own client code.
 - `sproutyard package <game> --target server-linux-x64` makes `<game>-server` plus a
-  `server.json`; started with no arguments it serves that file. It has no audio, gamepad or
-  headset code and needs no GPU or sound card. `--target all` leaves it out.
+  `server.json`; started with no arguments it serves that file. It has no gamepad code and opens no
+  window, GPU, sound or headset device (audio and xr are linked only so scenes with those
+  components load). `--target all` leaves it out.
 - No relay yet: a config with `relay` is refused (NET-4).
