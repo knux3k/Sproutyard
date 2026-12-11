@@ -13,7 +13,9 @@ use engine_core::builtin::{DEFAULT_DT, FixedStep, Position};
 use engine_core::module::{Module, SceneDir, Stage};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Camera, QuadContext, QuadDrawHooks, QuadVertex, Transform, WorldQuads};
-use engine_core::ui::{UiButton, UiClip, UiNode, UiOnCanvas, UiRect, UiText};
+use engine_core::ui::{
+    ScreenUiScale, UiButton, UiClip, UiNode, UiOnCanvas, UiPlayerScale, UiRect, UiRotate, UiText,
+};
 use engine_core::{Diagnostic, Errors, Registry, Result};
 use glam::{Mat3, Quat, Vec3};
 use std::collections::{BTreeMap, BTreeSet};
@@ -392,7 +394,8 @@ fn canvases(world: &World) -> Vec<CanvasInfo> {
     out
 }
 
-/// The nodes on canvas `id`, in draw order.
+/// The nodes on canvas `id`, in draw order. Widget panels on it are drawings
+/// ([`crate::screen::canvas_drawings`]), not nodes.
 fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
     let Some(mut q) = world.try_query_filtered::<(
         &SceneId,
@@ -401,8 +404,9 @@ fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
         Option<&UiRect>,
         Option<&UiText>,
         Option<&UiClip>,
+        Option<&UiRotate>,
         Option<&UiButton>,
-    ), Without<Off>>() else {
+    ), (Without<Off>, Without<UiPanel>)>() else {
         return Vec::new();
     };
     // Presentation only: `{bind:}`, `{setting:}` and `{save:}` labels differ per player and
@@ -411,7 +415,7 @@ fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
     let mut out: Vec<canvas::CanvasNode> = q
         .iter(world)
         .filter(|(_, on, ..)| on.canvas == id)
-        .map(|(sid, _, node, r, t, clip, b)| canvas::CanvasNode {
+        .map(|(sid, _, node, r, t, clip, rotate, b)| canvas::CanvasNode {
             id: sid.0,
             node: *node,
             look: match (r, t) {
@@ -424,11 +428,59 @@ fn canvas_nodes(world: &World, id: u64) -> Vec<canvas::CanvasNode> {
                 (None, None) => canvas::CanvasLook::None,
             },
             clip: clip.copied(),
+            rotate: rotate.copied(),
             action: b.map(|b| b.action.clone()).unwrap_or_default(),
         })
         .collect();
     canvas::sort(&mut out);
     out
+}
+
+/// Canvas pixels per layout pixel (decision 0534): the screen's factor for a screen of the
+/// canvas's pixel size, so `ScreenUiScale` and the player's `UiPlayerScale` apply on a canvas
+/// as on the screen. Exactly 1 with neither resource.
+fn canvas_scale(world: &World, canvas: &UiCanvas) -> f32 {
+    let (pw, ph) = canvas::pixels(canvas);
+    engine_core::ui::screen_factor(
+        world.get_resource::<ScreenUiScale>(),
+        world.get_resource::<UiPlayerScale>(),
+        pw,
+        ph,
+    )
+}
+
+/// A widget panel on a world canvas (decision 0534).
+struct CanvasPanel {
+    info: PanelInfo,
+    canvas: u64,
+}
+
+/// Canvas point of world hit `h` on canvas `c`, in canvas pixels.
+fn canvas_point(c: &CanvasInfo, h: &Hit) -> (f32, f32) {
+    let (pw, ph) = canvas::pixels(&c.canvas);
+    (
+        h.x / c.canvas.size.x.max(1e-6) * pw,
+        h.y / c.canvas.size.y.max(1e-6) * ph,
+    )
+}
+
+/// Panel hit for canvas panel `cp` drawn as `d`, from fractions (`u`, `v`) of its node, as the
+/// screen pointer's: the same panel point for the same place on the node.
+fn canvas_panel_hit(
+    cp: &CanvasPanel,
+    d: &engine_core::ui_screen::ScreenQuads,
+    u: f32,
+    v: f32,
+    dist: f32,
+    on: bool,
+) -> Hit {
+    let (x, y) = crate::screen::panel_point(cp.info.panel.size, d.node.size, u, v);
+    Hit {
+        dist,
+        x,
+        y,
+        inside: on && (0.0..=cp.info.panel.size.x).contains(&x) && (0.0..=cp.info.panel.size.y).contains(&y),
+    }
 }
 
 /// Item under (x, y), if any (the last drawn wins; spacers and hidden items do not count).
@@ -592,9 +644,29 @@ fn ui_step(world: &mut World) {
         }
     }
     screen.sort_by_key(|(i, _)| i.id);
+    // Panels on world canvases (decision 0534): laid out, drawn and pressed as screen panels.
+    let mut on_canvas: Vec<CanvasPanel> = Vec::new();
+    {
+        let mut q =
+            world.query_filtered::<(Entity, &SceneId, &UiPanel, &UiOnCanvas), (Without<Off>, With<UiNode>)>();
+        for (e, id, panel, on) in q.iter(world) {
+            on_canvas.push(CanvasPanel {
+                info: PanelInfo {
+                    entity: e,
+                    id: id.0,
+                    centre: Vec3::ZERO,
+                    rot: Quat::IDENTITY,
+                    panel: panel.clone(),
+                },
+                canvas: on.canvas,
+            });
+        }
+    }
+    on_canvas.sort_by_key(|c| c.info.id);
     let live: BTreeSet<u64> = infos
         .iter()
         .chain(screen.iter().map(|(i, _)| i))
+        .chain(on_canvas.iter().map(|c| &c.info))
         .map(|i| i.id)
         .collect();
     let mut pointers = world.get_resource::<UiPointers>().cloned().unwrap_or_default().0;
@@ -606,6 +678,7 @@ fn ui_step(world: &mut World) {
     rt.retain(&live);
     let mut out = TickOut::default();
     let boards = canvases(world);
+    let mut hovered: BTreeMap<u32, u64> = BTreeMap::new();
 
     for p in &pointers {
         let was_down = rt.down.get(&p.id).copied().unwrap_or(false);
@@ -632,23 +705,90 @@ fn ui_step(world: &mut World) {
                 && h.dist < panel_dist
             {
                 let down = pressed_at(p, Some(&h), Some((c.centre, c.rot)));
-                if down && !was_down {
-                    let (px, py) = (
-                        h.x / c.canvas.size.x.max(1e-6) * c.canvas.pixels.x,
-                        h.y / c.canvas.size.y.max(1e-6) * c.canvas.pixels.y,
-                    );
-                    let nodes = canvas_nodes(world, c.id);
-                    if let Some(a) = canvas::button_at(&c.canvas, &nodes, px, py)
-                        && rt.taps.len() < MAX_EVENTS
-                    {
-                        // Like a mouse click on a screen button: pressed for the whole next
-                        // tick, from its input stage on.
-                        rt.taps.push(a);
+                let (px, py) = canvas_point(c, &h);
+                let k = canvas_scale(world, &c.canvas);
+                let nodes = canvas_nodes(world, c.id);
+                let drawings = crate::screen::canvas_drawings(world, &rt, c.id, false);
+                match canvas::target_at(&c.canvas, &nodes, &drawings, px, py, k) {
+                    Some(canvas::CanvasTarget::Panel { id, u, v }) => {
+                        let cp = on_canvas.iter().find(|cp| cp.info.id == id);
+                        let d = drawings.iter().find(|d| d.entity == id);
+                        if let (Some(cp), Some(d)) = (cp, d) {
+                            let hit = canvas_panel_hit(cp, d, u, v, h.dist, true);
+                            let step = Step {
+                                id: p.id,
+                                down,
+                                was_down,
+                                scroll: p.scroll,
+                            };
+                            interact(world, &mut rt, &mut out, step, &cp.info, &hit);
+                            continue;
+                        }
                     }
+                    Some(canvas::CanvasTarget::Button { id, action }) => {
+                        if down && !was_down && rt.taps.len() < MAX_EVENTS {
+                            // Like a mouse click on a screen button: pressed for the whole
+                            // next tick, from its input stage on.
+                            rt.taps.push(action.clone());
+                        }
+                        // A pointer coming onto a canvas button says so (decision 0534), as
+                        // `pointer.hover` does for the mouse on a screen button.
+                        if rt.hovers.get(&p.id) != Some(&id) && out.events.len() < MAX_EVENTS {
+                            out.events.push(UiEvent {
+                                panel: c.id,
+                                item: action,
+                                kind: UiEventKind::Hover,
+                                value: id as f32,
+                                pointer: p.id,
+                            });
+                        }
+                        hovered.insert(p.id, id);
+                    }
+                    None => {}
                 }
+                rt.grabs.remove(&p.id);
                 rt.down.insert(p.id, down);
                 continue;
             }
+        }
+        // A canvas panel it grabbed keeps the pointer while it slides off (slider drags).
+        if let Some((panel, _)) = grab
+            && let Some(cp) = on_canvas.iter().find(|cp| cp.info.id == panel)
+        {
+            let board = boards.iter().find(|c| c.id == cp.canvas);
+            let seen = board.and_then(|c| {
+                let h = plane_hit(c.centre, c.rot, c.canvas.size.x, c.canvas.size.y, p)?;
+                let d = crate::screen::canvas_drawings(world, &rt, c.id, false)
+                    .into_iter()
+                    .find(|d| d.entity == panel)?;
+                let (px, py) = canvas_point(c, &h);
+                let k = canvas_scale(world, &c.canvas).max(1e-6);
+                let (pw, ph) = canvas::pixels(&c.canvas);
+                let (u, v) = engine_core::ui_screen::fraction_on(&d, px / k, py / k, pw / k, ph / k);
+                let on = h.inside
+                    && matches!(
+                        canvas::target_at(&c.canvas, &[], std::slice::from_ref(&d), px, py, k),
+                        Some(canvas::CanvasTarget::Panel { .. })
+                    );
+                let down = pressed_at(p, Some(&h), Some((c.centre, c.rot)));
+                Some((canvas_panel_hit(cp, &d, u, v, h.dist, on), down))
+            });
+            match seen {
+                Some((hit, down)) => {
+                    let step = Step {
+                        id: p.id,
+                        down,
+                        was_down,
+                        scroll: p.scroll,
+                    };
+                    interact(world, &mut rt, &mut out, step, &cp.info, &hit);
+                }
+                None => {
+                    rt.grabs.remove(&p.id);
+                    rt.down.insert(p.id, false);
+                }
+            }
+            continue;
         }
         // The grabbed panel keeps the pointer even when it slides off it (slider drags).
         let target = match grab {
@@ -729,7 +869,11 @@ fn ui_step(world: &mut World) {
 
     // Focus and navigation (decision 0526), after the pointers so hover can move focus.
     if world.contains_resource::<UiNavigation>() {
-        let all: Vec<&PanelInfo> = infos.iter().chain(screen.iter().map(|(i, _)| i)).collect();
+        let all: Vec<&PanelInfo> = infos
+            .iter()
+            .chain(screen.iter().map(|(i, _)| i))
+            .chain(on_canvas.iter().map(|c| &c.info))
+            .collect();
         crate::focus::step(world, &rt, &mut out, &all, dt);
     }
 
@@ -737,6 +881,7 @@ fn ui_step(world: &mut World) {
     rt.down
         .retain(|id, _| *id == crate::screen::SCREEN_POINTER || pointers.iter().any(|p| p.id == *id));
     rt.rests.retain(|id, _| out.rested.contains(id));
+    rt.hovers = hovered;
     rt.overlays = std::mem::take(&mut out.overlays);
     rt.states = out.states;
     let mut events = out.events;
@@ -1309,23 +1454,19 @@ fn quad_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
     boards.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.id.cmp(&b.1.id)));
     for (_, c) in boards {
         let nodes = canvas_nodes(world, c.id);
-        let mesh = canvas::quads(&c.canvas, &nodes, &rt.font);
+        let panels = crate::screen::canvas_drawings(world, rt, c.id, true);
+        let k = canvas_scale(world, &c.canvas);
+        let mesh = canvas::quads(&c.canvas, &nodes, &panels, &rt.font, k);
         let (hw, hh) = (c.canvas.size.x / 2.0, c.canvas.size.y / 2.0);
         for quad in &mesh {
-            let r = quad.rect;
-            let (x0, x1) = (r.x - hw, r.x + r.w - hw);
-            let (yt, yb) = (hh - r.y, hh - r.y - r.h);
-            let [u0, v0, u1, v1] = quad.uv;
-            for (x, y, u, v) in [
-                (x0, yb, u0, v0),
-                (x1, yb, u1, v0),
-                (x1, yt, u1, v1),
-                (x0, yt, u0, v1),
-            ] {
-                let w = c.centre + c.rot * Vec3::new(x, y, 0.0);
+            // Corners come clockwise from the top-left in canvas meters (y down); the world
+            // takes them from the bottom-left, counter-clockwise seen from the front.
+            for i in [3, 2, 1, 0] {
+                let ([x, y], uv) = quad.corners[i];
+                let w = c.centre + c.rot * Vec3::new(x - hw, hh - y, 0.0);
                 quads.vertices.push(QuadVertex {
                     position: w.to_array(),
-                    uv: [u, v],
+                    uv,
                     color: quad.color,
                 });
             }
