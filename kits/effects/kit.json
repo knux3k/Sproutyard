@@ -16,5 +16,5 @@
   "events": ["effect.played {effect, plays}"],
   "needs": { "components": ["Script", "SoundCues", "ParticleEmitter", "ParticleBursts"], "resources": ["PrefabSet"], "actions": [], "kits": [] },
   "example": "list kits/effects/explosion.prefab.json in the scene's PrefabSet; in a script: engine.spawnPrefab(\"kits/effects/explosion.prefab.json\", { at: transform })",
-  "cost": "100 kept effects, each played again every 0.5 s (2,000 plays in 600 ticks): 4.2 ms p50, 6.6 ms p99 a tick (debug build, 4-core cloud CPU); particles cost no tick time"
+  "cost": "100 kept effects, each played again every 0.5 s (2,000 plays in 600 ticks): 4.3 ms p50, 6.3 ms p99 a tick (debug build, 4-core cloud CPU); particles cost no tick time"
 }
