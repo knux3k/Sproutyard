@@ -130,35 +130,18 @@ impl ScreenQuadPass {
     /// Adds one drawing; returns the index range to draw it with.
     pub(crate) fn push(&mut self, d: &Placed) -> Range<u32> {
         let start = self.scratch_i.len() as u32;
-        let [ox, oy] = d.origin;
         for q in d.quads {
-            let [x, y, w, h] = q.rect;
-            let (x0, y0) = (ox + x * d.scale, oy + y * d.scale);
-            let (x1, y1) = (x0 + w * d.scale, y0 + h * d.scale);
-            let [u0, v0, u1, v1] = q.uv;
-            // Texture corners at the top-left and bottom-right: v0 is the bottom edge.
-            let (tl, br) = ([u0, v1], [u1, v0]);
-            let ([x0, y0, x1, y1], tl, br) = match d.clip {
-                Some(c) => match engine_core::ui::clip_quad([x0, y0, x1, y1], tl, br, c) {
-                    Some(cut) => cut,
-                    None => continue,
-                },
-                None => ([x0, y0, x1, y1], tl, br),
+            // The placement world canvases share (decision 0534).
+            let Some(corners) =
+                engine_core::ui_screen::place_quad(q, d.origin, d.scale, d.clip, d.turn.as_ref())
+            else {
+                continue;
             };
             let base = self.scratch_v.len() as u32;
-            for (px, py, u, v) in [
-                (x0, y0, tl[0], tl[1]),
-                (x1, y0, br[0], tl[1]),
-                (x1, y1, br[0], br[1]),
-                (x0, y1, tl[0], br[1]),
-            ] {
-                let (px, py) = match &d.turn {
-                    Some(t) => t.apply(px, py),
-                    None => (px, py),
-                };
+            for ([px, py], uv) in corners {
                 self.scratch_v.push(Vertex {
                     position: [px, py, 0.0],
-                    uv: [u, v],
+                    uv,
                     color: q.color,
                 });
             }

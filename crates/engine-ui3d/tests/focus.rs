@@ -84,7 +84,46 @@ fn tap(sim: &mut Sim, name: &str) -> Vec<UiEvent> {
 
 #[test]
 fn a_pad_alone_walks_the_settings_screen_and_moves_a_slider() {
+    walk_the_settings_screen(sim());
+}
+
+/// UI-9 (decision 0534): the same menu moved onto a world canvas, unchanged, walks the same
+/// way with the pad alone.
+#[test]
+fn a_pad_alone_walks_the_same_menu_on_a_world_canvas() {
     let mut s = sim();
+    s.world.spawn((
+        SceneId(90),
+        UiCanvas {
+            pixels: engine_core::spatial::Vec2 { x: 1280.0, y: 720.0 },
+            ..UiCanvas::default()
+        },
+        engine_core::spatial::Transform::default(),
+    ));
+    for id in [SETTINGS, CONTROLS, DIALOG] {
+        let e = entity(&mut s, id);
+        s.world
+            .entity_mut(e)
+            .insert(engine_core::ui::UiOnCanvas { canvas: 90 });
+    }
+    s.step();
+    assert!(
+        engine_core::ui_screen::ScreenDrawHooks::collect(&s.world, false).is_empty(),
+        "no panel is left on the screen"
+    );
+    assert!(
+        extract(&s.world)
+            .quads
+            .iter()
+            .map(|q| q.vertices.len())
+            .sum::<usize>()
+            > 400,
+        "the panels are drawn on the canvas"
+    );
+    walk_the_settings_screen(s);
+}
+
+fn walk_the_settings_screen(mut s: Sim) {
     s.step();
     // Focus starts on the panel's `first` item: the music slider.
     assert_eq!(focus(&s), (SETTINGS, 1));

@@ -135,24 +135,42 @@ pub fn pointer_at(world: &World, x: f32, y: f32, w: f32, h: f32) -> Option<(u64,
         w,
         h,
     );
-    let (x, y, w, h) = (x / k, y / k, w / k, h / k);
+    pick(&drawings, x / k, y / k, w / k, h / k)
+}
+
+/// [`pointer_at`] over given drawings (in draw order), with the point and the screen already
+/// in layout pixels (divided by the scale). World canvases use it for the drawings they hold
+/// (decision 0534), so a canvas picks exactly as the window does.
+pub fn pick(drawings: &[ScreenQuads], x: f32, y: f32, w: f32, h: f32) -> Option<(u64, f32, f32, i32)> {
     drawings
         .iter()
         .rev()
         .filter(|d| d.pointer && d.entity <= MAX_POINTER_NODE)
         .find_map(|d| {
-            let (px, py) = match d.rotate.and_then(|r| r.turn(layout(&d.node, w, h))) {
-                Some(t) => t.undo(x, y),
-                None => (x, y),
-            };
+            let (px, py) = unturn(d, x, y, w, h);
             if !hit(&d.node, d.clip.as_ref(), px, py, w, h) {
                 return None;
             }
-            let (nx, ny, nw, nh) = layout(&d.node, w, h);
-            let u = if nw > 0.0 { (px - nx) / nw } else { 0.0 };
-            let v = if nh > 0.0 { (py - ny) / nh } else { 0.0 };
+            let (u, v) = fractions(d, px, py, w, h);
             Some((d.entity, u, v, d.node.layer))
         })
+}
+
+/// The point of `d`'s unturned node under layout point (`x`, `y`).
+fn unturn(d: &ScreenQuads, x: f32, y: f32, w: f32, h: f32) -> (f32, f32) {
+    match d.rotate.and_then(|r| r.turn(layout(&d.node, w, h))) {
+        Some(t) => t.undo(x, y),
+        None => (x, y),
+    }
+}
+
+/// Unturned layout point (`px`, `py`) as fractions of `d`'s node rectangle.
+fn fractions(d: &ScreenQuads, px: f32, py: f32, w: f32, h: f32) -> (f32, f32) {
+    let (nx, ny, nw, nh) = layout(&d.node, w, h);
+    (
+        if nw > 0.0 { (px - nx) / nw } else { 0.0 },
+        if nh > 0.0 { (py - ny) / nh } else { 0.0 },
+    )
 }
 
 /// The fractions of a node's unturned rectangle under window point (`x`, `y`) for node
@@ -167,16 +185,53 @@ pub fn pointer_on(world: &World, entity: u64, x: f32, y: f32, w: f32, h: f32) ->
         w,
         h,
     );
-    let (x, y, w, h) = (x / k, y / k, w / k, h / k);
-    let (px, py) = match d.rotate.and_then(|r| r.turn(layout(&d.node, w, h))) {
-        Some(t) => t.undo(x, y),
-        None => (x, y),
+    Some(fraction_on(&d, x / k, y / k, w / k, h / k))
+}
+
+/// [`pointer_on`] for one drawing, with the point and the screen in layout pixels.
+pub fn fraction_on(d: &ScreenQuads, x: f32, y: f32, w: f32, h: f32) -> (f32, f32) {
+    let (px, py) = unturn(d, x, y, w, h);
+    fractions(d, px, py, w, h)
+}
+
+/// One corner of a placed quad: target pixels (y down) and texture coordinates.
+pub type Corner = ([f32; 2], [f32; 2]);
+
+/// Where quad `q` of a drawing lands on the target, as the renderer draws it (decision 0534
+/// shares it with world canvases): its units scaled by `scale` from `origin` (target pixels),
+/// cut to `clip` (x, y, w, h in target pixels) and turned by `turn`. Corners clockwise from
+/// the top-left one; None when the clip leaves nothing.
+pub fn place_quad(
+    q: &ScreenQuad,
+    origin: [f32; 2],
+    scale: f32,
+    clip: Option<(f32, f32, f32, f32)>,
+    turn: Option<&crate::ui::Turn>,
+) -> Option<[Corner; 4]> {
+    let [ox, oy] = origin;
+    let [x, y, w, h] = q.rect;
+    let (x0, y0) = (ox + x * scale, oy + y * scale);
+    let (x1, y1) = (x0 + w * scale, y0 + h * scale);
+    let [u0, v0, u1, v1] = q.uv;
+    // Texture corners at the top-left and bottom-right: v0 is the bottom edge.
+    let (tl, br) = ([u0, v1], [u1, v0]);
+    let ([x0, y0, x1, y1], tl, br) = match clip {
+        Some(c) => crate::ui::clip_quad([x0, y0, x1, y1], tl, br, c)?,
+        None => ([x0, y0, x1, y1], tl, br),
     };
-    let (nx, ny, nw, nh) = layout(&d.node, w, h);
-    Some((
-        if nw > 0.0 { (px - nx) / nw } else { 0.0 },
-        if nh > 0.0 { (py - ny) / nh } else { 0.0 },
-    ))
+    let corner = |px: f32, py: f32, u: f32, v: f32| {
+        let (px, py) = match turn {
+            Some(t) => t.apply(px, py),
+            None => (px, py),
+        };
+        ([px, py], [u, v])
+    };
+    Some([
+        corner(x0, y0, tl[0], tl[1]),
+        corner(x1, y0, br[0], tl[1]),
+        corner(x1, y1, br[0], br[1]),
+        corner(x0, y1, tl[0], br[1]),
+    ])
 }
 
 #[cfg(test)]

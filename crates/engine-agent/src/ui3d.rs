@@ -80,7 +80,7 @@ pub struct EventOut {
     pub tick: u64,
     pub panel: u64,
     pub item: String,
-    /// `click`, `toggle`, `slide`, `select`, `scroll` or `focus` (decision 0526).
+    /// `click`, `toggle`, `slide`, `select`, `scroll`, `focus` or `hover` (0534).
     pub kind: String,
     pub value: f32,
     pub pointer: u32,
