@@ -335,6 +335,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-interact",
+      "description": "Interact kit: random walking and presses of the interact key past a chest, a lever and a door; the prompt and highlight follow the nearest usable thing.",
+      "kind": "sim",
+      "scene": "kits/interact/scenes/kit-interact.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-menus",
       "description": "Menus kit: random pad input over the title, pause, save slots, settings, confirm and credits screens, with pauses and resumes.",
       "kind": "sim",
