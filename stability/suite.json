@@ -428,6 +428,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-characters",
+      "description": "Characters kit: a first-person and a third-person character on a course of stairs, a slope, a gap and a low gap, driven by random move, look, run, crouch, jump and interact input.",
+      "kind": "sim",
+      "scene": "kits/characters/scenes/kit-characters.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-weapons",
       "description": "Weapons kit: fast projectiles stopped by a thin wall, a magazine that empties and reloads, an instant-hit ray on the fire action and a melee swing that knocks a box back.",
       "kind": "sim",
@@ -1493,6 +1503,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-runner",
+      "description": "Game starter, endless runner template (the hero runs by itself and speeds up, one jump control, ground columns streamed in and out near the camera): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-runner/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-runner-render",
+      "description": "Game starter, endless runner template (the hero runs by itself and speeds up, one jump control, ground columns streamed in and out near the camera): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-runner/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "proof-gearbug-garden",
       "description": "Game starter demo, maze template in 3D (models, shadows, bloom): played with random input, headless.",
       "kind": "sim",
@@ -1548,6 +1579,7 @@
     "examples/starter-physics/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-arena/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-tower/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }
 }

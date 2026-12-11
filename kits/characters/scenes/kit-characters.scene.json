@@ -1,0 +1,1290 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 1.2,
+            "z": -10.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 11.0,
+            "y": 8.0,
+            "z": 4.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "overview"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.3
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.34,
+            "r": 0.32
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 10.0,
+            "y": 0.5,
+            "z": 30.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.25,
+            "z": -10.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.0,
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 0.25,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.125,
+            "z": -3.2
+          }
+        }
+      },
+      "id": 4,
+      "name": "stairs_1"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.0,
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 0.5,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.25,
+            "z": -3.6
+          }
+        }
+      },
+      "id": 5,
+      "name": "stairs_2"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.0,
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 0.75,
+            "z": 0.4
+          },
+          "translation": {
+            "x": -0.0,
+            "y": 0.375,
+            "z": -4.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "stairs_3"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.0,
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 1.0,
+            "z": 0.4
+          },
+          "translation": {
+            "x": -0.0,
+            "y": 0.5,
+            "z": -4.4
+          }
+        }
+      },
+      "id": 7,
+      "name": "stairs_4"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.46,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 1.0,
+            "z": 2.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.5,
+            "z": -5.8
+          }
+        }
+      },
+      "id": 8,
+      "name": "ledge_a"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.46,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 1.0,
+            "z": 1.5
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.5,
+            "z": -9.25
+          }
+        }
+      },
+      "id": 9,
+      "name": "ledge_b"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.55,
+            "r": 0.5
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.0,
+            "x": 0.0,
+            "y": 0.98483,
+            "z": 0.1735
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 0.2,
+            "z": 2.92617
+          },
+          "translation": {
+            "x": -0.0,
+            "y": 1.40602,
+            "z": -11.40917
+          }
+        }
+      },
+      "id": 10,
+      "name": "slope"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.5,
+            "g": 0.46,
+            "r": 0.45
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 2.0,
+            "z": 10.25
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": -17.875
+          }
+        }
+      },
+      "id": 11,
+      "name": "top"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.42,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 3.0,
+            "z": 30.0
+          },
+          "translation": {
+            "x": -5.25,
+            "y": 1.5,
+            "z": -10.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "wall_w"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.42,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.5,
+            "y": 3.0,
+            "z": 30.0
+          },
+          "translation": {
+            "x": 5.25,
+            "y": 1.5,
+            "z": -10.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "wall_e"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.42,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 11.0,
+            "y": 3.0,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.5,
+            "z": 5.25
+          }
+        }
+      },
+      "id": 14,
+      "name": "wall_s"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.45,
+            "g": 0.42,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 11.0,
+            "y": 5.0,
+            "z": 0.5
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.5,
+            "z": -25.25
+          }
+        }
+      },
+      "id": 15,
+      "name": "wall_n"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.3,
+            "g": 0.35,
+            "r": 0.7
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 6.0,
+            "y": 0.6,
+            "z": 2.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 3.6,
+            "z": -16.0
+          }
+        }
+      },
+      "id": 16,
+      "name": "low_gap"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 13.85,
+          "jump": "",
+          "jump_speed": 5.26,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 6.5
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.25,
+              "radius": 0.3
+            }
+          }
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/characters/first.prefab.json",
+          "root": 20
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/characters/character.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"character\":{\"view\":\"first\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.5,
+            "y": 0.56,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "first"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.75,
+            "g": 0.5,
+            "r": 0.35
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 70.0,
+              "near": 0.05
+            }
+          }
+        },
+        "ChildOf": {
+          "parent": 20,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.1,
+            "z": 0.0
+          }
+        },
+        "PrefabLink": {
+          "key": 2,
+          "overrides": [],
+          "prefab": "kits/characters/first.prefab.json",
+          "root": 20
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -1.5,
+            "y": 1.66,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "eye"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 13.85,
+          "jump": "",
+          "jump_speed": 5.26,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 6.5
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.25,
+              "radius": 0.3
+            }
+          }
+        },
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/characters/third.prefab.json",
+          "root": 30
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/characters/character.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"character\":{\"view\":\"third\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 0.56,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "third"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 30,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.35,
+            "z": 0.0
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.55,
+            "r": 0.25
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:capsule:0.3:0.6"
+        },
+        "PrefabLink": {
+          "key": 2,
+          "overrides": [],
+          "prefab": "kits/characters/third.prefab.json",
+          "root": 30
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 0.91,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 31,
+      "name": "model"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 31,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.25,
+            "y": 0.12,
+            "z": 0.2
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.45,
+            "z": -0.28
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.1,
+            "r": 0.1
+          },
+          "metallic": 0.0,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "PrefabLink": {
+          "key": 3,
+          "overrides": [],
+          "prefab": "kits/characters/third.prefab.json",
+          "root": 30
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 1.36,
+            "z": -0.28
+          }
+        }
+      },
+      "id": 32,
+      "name": "visor"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/characters/usable.ts"
+        },
+        "Tags": {
+          "tags": [
+            "usable"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          },
+          "translation": {
+            "x": -1.5,
+            "y": 3.5,
+            "z": -20.0
+          }
+        }
+      },
+      "id": 33,
+      "name": "usable"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Script": {
+          "path": "kits/characters/usable.ts"
+        },
+        "Tags": {
+          "tags": [
+            "usable"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.6,
+            "y": 0.6,
+            "z": 0.6
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 3.5,
+            "z": -20.0
+          }
+        }
+      },
+      "id": 34,
+      "name": "usable"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.75,
+        "r": 0.7
+      },
+      "intensity": 0.35
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "FrameInterpolation": {
+      "on": true,
+      "snap_distance": 5.0
+    },
+    "InputConfig": {
+      "action_map": "kits/characters/characters.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

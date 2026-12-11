@@ -1,0 +1,22 @@
+{
+  "format": "marionette.kit",
+  "name": "platformer",
+  "version": 1,
+  "purpose": "Side-view platformer movement on a 2D CharacterController: run with acceleration, variable jump height, coyote time, jump buffer, wall slide, wall jump, dash.",
+  "parameters": {
+    "platformer": {"run_speed":6.5,"accel_ground":60,"accel_air":30,"jump_speed":13,"gravity":32,"max_fall":18,"jump_cut":0.55,"coyote_seconds":0.1,"buffer_seconds":0.1,"wall_slide_speed":2.5,"wall_jump_x":7,"wall_jump_y":12,"wall_jump_lock_seconds":0.15,"dash_speed":18,"dash_seconds":0.15,"dashes":1},
+    "off": "0 turns wall slide, wall jump (wall_jump_y), dash off"
+  },
+  "set_parameters": "ScriptInit {\"data\":\"{\\\"platformer\\\":{...}}\"}",
+  "files": {
+    "platformer.ts": "whole script, or import init, drive(self, pad())",
+    "move.ts": "the rules (step) for a game with its own collision",
+    "player.prefab.json": "box character (the kit owns speed and gravity)",
+    "platformer.actions.json": "move_x, jump, dash"
+  },
+  "messages": { "in": [], "out": [] },
+  "events": ["platformer.jump", "platformer.wall_jump", "platformer.dash", "platformer.land"],
+  "needs": { "components": ["CharacterController", "MoveIntent", "Collider"], "actions": ["move_x", "jump", "dash"], "kits": [] },
+  "example": "prefab_instantiate {scene, file: kits/platformer/player.prefab.json, at}; scene PhysicsSettings mode Dim2, InputConfig the actions file",
+  "cost": "100 characters running, jumping and dashing: 5.6 ms p50, 8.9 ms p99 tick, 4-core cloud"
+}

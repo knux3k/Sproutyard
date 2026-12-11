@@ -1,0 +1,43 @@
+{
+  "engine": "0.1.0",
+  "format": "marionette.project",
+  "kits": {
+    "menus": {
+      "files": {
+        "scenes/kits/menus/access.prefab.json": "1d2d726e4ff74ec23ab99cfb315cc42b705d5d52c8c7cb6e7de186bf6725f432",
+        "scenes/kits/menus/confirm.prefab.json": "e45bf1dc06bed1ab0817c34eea6c9443f0bf0c87f896259cc5ecd8ff388bb9e0",
+        "scenes/kits/menus/controls.prefab.json": "4c54f75ac6058c286567c89fc514cf3cc04e3e2ac10c66a3580fa1ff624b38b3",
+        "scenes/kits/menus/credits.prefab.json": "fbd3018086362384d9b6741b8ca280207d2b8d3a5d7bff418e4ec08393bf7130",
+        "scenes/kits/menus/kit.json": "9a218b1e7f5c0ee4e4ea62b449b4e4675ddb765829f98ab635ce9ec072b07e28",
+        "scenes/kits/menus/language.prefab.json": "f4ecb415b7a8dc68bd71520a66995e517b6fac6ee0c7304bd9e2511d18ebaf2f",
+        "scenes/kits/menus/loading.prefab.json": "ab2b1126fd385486cefabab56a10fbca8317cabedcda4025e0179cf1aace0125",
+        "scenes/kits/menus/menus.actions.json": "07ab9a3bc8a411b4f4329b0bcd01d0618ae879bfb1eb171dc1e964a368c9edc0",
+        "scenes/kits/menus/menus.prefab.json": "73fd1981928aa912f083b1d1e7ef45ec1b38b9a7dbf3acb13337dd6b9ea433ec",
+        "scenes/kits/menus/menus.ts": "5076fec1401e323e56f0b9c1b52547bd2dfdfc01e19949a6c50b3b52f486d1c8",
+        "scenes/kits/menus/pause.prefab.json": "0c3037838005d77326175bb7e8057a51aac287caf52a6bb71353d23f7e541875",
+        "scenes/kits/menus/settings.prefab.json": "19020f25eeb307150bc17ef180ac30eaa2f5d2a54eda9ec31f33c9bc7c55fa04",
+        "scenes/kits/menus/slots.prefab.json": "dd9b2df6dd0a52647d169869c23ae7bf06b840d4f4649f4d924cb67474b98022",
+        "scenes/kits/menus/sound.prefab.json": "de75b4dd1be7cf5d99145e341a366aea68534b783e70f706d73fb6a8ffc963c6",
+        "scenes/kits/menus/theme.ts": "1a0889eb8284f9d22de8859799df243cf86cf31c160ef7488c3812adebe55b14",
+        "scenes/kits/menus/title.prefab.json": "411b2859ebabafa81946fa3bd1c0fe1a379f4e975c0c0746c294f6920006241c",
+        "scenes/kits/menus/video.prefab.json": "67a984c0cb6eaafea9e6d5a0cf41bb1e07cc83ee274dcc13f3f6e8f259164ead"
+      },
+      "version": 1
+    },
+    "platformer": {
+      "files": {
+        "scenes/kits/platformer/kit.json": "b32894df22855adadcde9bb92d7ff0a425a08043a4d2f30bffda58fa1554e5c5",
+        "scenes/kits/platformer/move.ts": "1528b8121f452e0bc9acec5d1498e5bb4aef941e0f971b10fabc8e643a05938a",
+        "scenes/kits/platformer/platformer.actions.json": "6b51493b221afb3408be9650d099b3e5d76bad73563e10956336db5bc0ab5fe4",
+        "scenes/kits/platformer/platformer.ts": "da144b3cb1673c42f5d62b79fef7c3583eb849b4eed63dbc2fb9eae8d506c2c7",
+        "scenes/kits/platformer/player.prefab.json": "ca9dd8ce329d511ddf753d1ddbaed2ffe8729d718f8ab6017a13df55ff1eddab"
+      },
+      "version": 1
+    }
+  },
+  "name": "starter-runner",
+  "package": {
+    "entry": "scenes/title.scene.json"
+  },
+  "version": 1
+}
