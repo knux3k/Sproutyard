@@ -3586,7 +3586,7 @@ type UiClip = {
 
 /** The items of a panel, in flow order. */
 type UiContent = {
-  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`. */
+  /** Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`, the containers `Row {children, gap, padding, align}`, `Column {children, gap, padding, align}`, `Grid {children, columns, gap, padding}`, `Scroll {children, gap, padding, scroll}`, `Tabs {tabs, selected, children}`, and `Dropdown {options, selected, open}`, `Radio {options, selected, columns}`, `Image {image, color}`, `Icon {image, size, color}`. A container holds the `children` items that follow it, each with its own contents. */
   items: Array<{
     /** Height in meters; 0 picks one from the content. */
     height: number;
@@ -3645,7 +3645,78 @@ type UiContent = {
         max_chars: number;
         text: string;
       };
-    } | "Spacer";
+    } | "Spacer" | {
+      Row: {
+        /** How a container places a child across its direction (decision 0532): the height of a `Row`'s children, the width of a `Column`'s. */
+        align: "Stretch" | "Start" | "Center" | "End";
+        children: number;
+        gap: number;
+        padding: number;
+      };
+    } | {
+      Column: {
+        /** How a container places a child across its direction (decision 0532): the height of a `Row`'s children, the width of a `Column`'s. */
+        align: "Stretch" | "Start" | "Center" | "End";
+        children: number;
+        gap: number;
+        padding: number;
+      };
+    } | {
+      Grid: {
+        children: number;
+        columns: number;
+        gap: number;
+        padding: number;
+      };
+    } | {
+      Scroll: {
+        children: number;
+        gap: number;
+        padding: number;
+        scroll: number;
+      };
+    } | {
+      Tabs: {
+        children: number;
+        selected: number;
+        tabs: Array<string>;
+      };
+    } | {
+      Dropdown: {
+        open: boolean;
+        options: Array<string>;
+        selected: number;
+      };
+    } | {
+      Radio: {
+        columns: number;
+        options: Array<string>;
+        selected: number;
+      };
+    } | {
+      Image: {
+        /** Linear RGBA color, each channel 0..1. */
+        color: {
+          a: number;
+          b: number;
+          g: number;
+          r: number;
+        };
+        image: string;
+      };
+    } | {
+      Icon: {
+        /** Linear RGBA color, each channel 0..1. */
+        color: {
+          a: number;
+          b: number;
+          g: number;
+          r: number;
+        };
+        image: string;
+        size: number;
+      };
+    };
   }>;
 };
 
@@ -3937,6 +4008,77 @@ type UiTextStyle = {
     };
   };
   wrap: boolean;
+};
+
+/** The look of every widget panel in one place (decision 0533). With this resource, each panel draws with these colours instead of its own, its text is `text_scale` times its `text_size`, fills have rounded corners, and the panel and widget fills can come from nine-slice images. Without it every panel looks as it did. Part of the scene: saved and hashed, because text size moves what a pointer lands on. */
+type UiTheme = {
+  /** Pressed and chosen things, filled bars. */
+  accent: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Linear RGBA color, each channel 0..1. */
+  background: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** The focus ring and its thickness, as a share of the text size. */
+  focus: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  focus_width: number;
+  /** Font of panel text, as `UiFontConfig::font`; empty keeps `UiFontConfig`. */
+  font: string;
+  /** Linear RGBA color, each channel 0..1. */
+  hover: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Nine-slice images under panels and under widget fills (empty image: plain colour). */
+  panel_image: {
+    /** Width of the corners in the image, as a share of its width and height (below 0.5). */
+    border: number;
+    /** An image file relative to the scene, or `builtin:<name>`; empty for none. */
+    image: string;
+    /** Width of the corners as drawn, as a share of the text size. */
+    thickness: number;
+  };
+  /** Corner radius of fills, as a share of the text size (0: square; a fill is never more round than half its height). */
+  radius: number;
+  /** Linear RGBA color, each channel 0..1. */
+  text: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** Multiplies every panel's `text_size` (larger text for reading at a distance). */
+  text_scale: number;
+  /** Fills of buttons, tracks, rows and boxes, and their colour under a pointer. */
+  widget: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** A nine-slice image of a [`UiTheme`] (decision 0533): its four corners keep their size, its edges stretch along and its middle both ways. Colour images are tinted by the fill colour. */
+  widget_image: {
+    /** Width of the corners in the image, as a share of its width and height (below 0.5). */
+    border: number;
+    /** An image file relative to the scene, or `builtin:<name>`; empty for none. */
+    image: string;
+    /** Width of the corners as drawn, as a share of the text size. */
+    thickness: number;
+  };
 };
 
 /** Tooltips of a panel's items and slots (decision 0537): the text shows next to an item once a pointer has rested on it for `delay` ticks, and goes when the pointer moves to another item or presses. Drawn by the panel, over everything of it. */
@@ -4662,6 +4804,7 @@ interface Resources {
   UiNavigation: UiNavigation;
   UiScrollStick: UiScrollStick;
   UiTextEdit: UiTextEdit;
+  UiTheme: UiTheme;
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;

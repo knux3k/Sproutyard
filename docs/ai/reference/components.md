@@ -2041,7 +2041,7 @@ Rust type: `engine_ui3d::components::UiContent`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`. |
+| `items` | array of object {height, id, span, widget} | yes | Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`, `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`, `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`, `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`, the containers `Row {children, gap, padding, align}`, `Column {children, gap, padding, align}`, `Grid {children, columns, gap, padding}`, `Scroll {children, gap, padding, scroll}`, `Tabs {tabs, selected, children}`, and `Dropdown {options, selected, open}`, `Radio {options, selected, columns}`, `Image {image, color}`, `Icon {image, size, color}`. A container holds the `children` items that follow it, each with its own contents. |
 
 ### `UiFaceAxis`
 
@@ -3241,6 +3241,27 @@ Rust type: `engine_ui3d::components::UiTextEdit`.
 | --- | --- | --- | --- |
 | `item` | integer | yes | Index of the `TextField` item in its `UiContent`. |
 | `panel` | integer | yes | Scene id of the panel (0: no field is edited). |
+
+### `UiTheme`
+
+The look of every widget panel in one place (decision 0533). With this resource, each panel draws with these colours instead of its own, its text is `text_scale` times its `text_size`, fills have rounded corners, and the panel and widget fills can come from nine-slice images. Without it every panel looks as it did. Part of the scene: saved and hashed, because text size moves what a pointer lands on.
+
+Rust type: `engine_ui3d::components::UiTheme`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `accent` | object {a, b, g, r} | yes | Pressed and chosen things, filled bars. |
+| `background` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `focus` | object {a, b, g, r} | yes | The focus ring and its thickness, as a share of the text size. |
+| `focus_width` | number | yes |  |
+| `font` | string | yes | Font of panel text, as `UiFontConfig::font`; empty keeps `UiFontConfig`. |
+| `hover` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `panel_image` | object {border, image, thickness} | yes | Nine-slice images under panels and under widget fills (empty image: plain colour). |
+| `radius` | number | yes | Corner radius of fills, as a share of the text size (0: square; a fill is never more round than half its height). |
+| `text` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `text_scale` | number | yes | Multiplies every panel's `text_size` (larger text for reading at a distance). |
+| `widget` | object {a, b, g, r} | yes | Fills of buttons, tracks, rows and boxes, and their colour under a pointer. |
+| `widget_image` | object {border, image, thickness} | yes | A nine-slice image of a [`UiTheme`] (decision 0533): its four corners keep their size, its edges stretch along and its middle both ways. Colour images are tinted by the fill colour. |
 
 ### `Vignette`
 

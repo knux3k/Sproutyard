@@ -132,7 +132,7 @@ fn the_container_settings_screen_fits_and_planted_panel_problems_are_reported() 
         .as_array()
         .unwrap()
         .iter()
-        .find(|w| w["code"] == "ui.item_text_overflow")
+        .find(|w| w["code"] == "ui.panel_text_overflow")
         .unwrap_or_else(|| panic!("{}", out["warnings"]));
     assert!(text["message"].as_str().unwrap().contains("quality"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);

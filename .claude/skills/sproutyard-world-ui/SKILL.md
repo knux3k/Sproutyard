@@ -13,9 +13,10 @@ text stay for HUDs.
 `UiPanel` (size in meters, `columns`, `padding`, `text_size`, colors, `face`, `max_distance`,
 `interactive`) plus `UiContent` (a list of UiItem: `id`, `span`, `height`, `widget`). Widgets:
 Label, Button (sets input `action`), Toggle, Slider, Progress, List, Spacer, TextField
-(typing: page `text.md`).
-Items flow left to right across the columns, then down. Values (slider, toggle, list
-selection, scroll) live in the item, so they are saved, hashed and replayed.
+(typing: page `text.md`). Rows, columns, tabs, scroll areas, dropdowns, radio groups, images
+and `UiTheme`: page `layout.md`.
+Items flow left to right across the columns, then down. Values live in the item, so they are
+saved, hashed and replayed.
 
 Place it with `Transform` (centre, front faces local +Z). `face`: Fixed, Yaw (upright,
 turns toward the viewer) or `Camera`. `UiAnchor` follows another entity by SceneRef
@@ -39,7 +40,7 @@ Give an entity `UiCanvas` (`size` in meters, `pixels` it stands for, `max_distan
 `interactive`) and a `Transform`, then add `UiOnCanvas { canvas: <its id> }` to screen nodes
 or screen panels. They are laid out as on a screen of `pixels` (rotate, clip, player scale),
 drawn there, and pointers press, hover and drag them as the mouse does; pad focus works.
-A pointer onto a `UiButton` gives a `hover` event. No images yet. Example: `ui-canvas`.
+A pointer onto a `UiButton` gives a `hover` event. Example: `ui-canvas`.
 
 ## Size
 
@@ -75,5 +76,4 @@ a script or an operation works the same.
 ## Traps
 
 - Seen from behind, a panel is not drawn and not hit. Use `face` or turn it.
-- Hundreds of panels are cheap when unchanged (layout and mesh are cached); a changing value
-  rebuilds only that panel.
+- Unchanged panels are cheap (layout and mesh are cached); a change rebuilds only that panel.

@@ -353,7 +353,7 @@ pub fn row_at(
 #[derive(Debug, Clone, PartialEq)]
 pub struct Issue {
     pub item: usize,
-    /// `ui.panel_overflow` or `ui.item_text_overflow`.
+    /// `ui.panel_overflow` or `ui.panel_text_overflow`.
     pub code: &'static str,
     pub message: String,
 }
@@ -404,7 +404,7 @@ pub fn issues(panel: &UiPanel, content: &UiContent, lay: &Layout, font: &FontDat
         if need > room + 1e-4 {
             out.push(Issue {
                 item: i,
-                code: "ui.item_text_overflow",
+                code: "ui.panel_text_overflow",
                 message: format!(
                     "text of item `{}` needs {:.3} m; it has {:.3} m",
                     item.id,

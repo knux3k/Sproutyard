@@ -37,8 +37,7 @@ pub(crate) fn ops() -> Vec<Op> {
         "ui_layout",
         "Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's \
          `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings \
-         ui.text_overflow, ui.outside_window, ui.buttons_overlap, ui.panel_overflow, \
-         ui.item_text_overflow (decisions 0522, 0532).",
+         ui.text_overflow, ui.outside_window, ui.buttons_overlap, ui.panel_* (0522, 0532).",
         false,
         ui_layout,
     )]
@@ -89,8 +88,8 @@ pub struct NodeRow {
 
 #[derive(Serialize, JsonSchema, Clone, Debug, PartialEq)]
 pub struct LayoutWarning {
-    /// `ui.text_overflow`, `ui.outside_window`, `ui.buttons_overlap`, or for widget panels
-    /// `ui.panel_overflow` and `ui.item_text_overflow`.
+    /// `ui.text_overflow`, `ui.outside_window`, `ui.buttons_overlap`, `ui.panel_overflow`,
+    /// `ui.panel_text_overflow`.
     pub code: String,
     /// The window size, for warnings that depend on it.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -281,7 +280,7 @@ fn overflow_warnings(world: &bevy_ecs::world::World, base: &Path) -> Vec<LayoutW
 }
 
 /// Widget panels on the screen whose items do not fit (decision 0532): `ui.panel_overflow` and
-/// `ui.item_text_overflow`, from the layout the widget module draws and clicks with. A panel is
+/// `ui.panel_text_overflow`, from the layout the widget module draws and clicks with. A panel is
 /// scaled as a whole to its node, so these hold at every window size.
 #[cfg(feature = "ui3d")]
 fn panel_warnings(world: &mut bevy_ecs::world::World, cutoff: Option<&ScreenUiCutoff>) -> Vec<LayoutWarning> {

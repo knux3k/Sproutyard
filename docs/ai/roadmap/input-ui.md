@@ -207,7 +207,9 @@ camera positions.
 
 ## UI-8 Containers, more widgets and themes
 
-- Status (UI-8): open
+- Status (UI-8): done 2026-12-11, PR 386, level usable, OWN-4 pending, OWN-8 pending
+- Proof (UI-8): `cargo test -p engine-ui3d --test settings` (`ui-settings` scene, only containers: pinned layout; pointer and pad drive tabs, radio, dropdown, scroll; restore hash; `ui-settings.png`, re-themed `ui-settings-theme.png`; 10,000-row list ~2 ms a tick in debug, budget 4); `-p engine-agent --test ui_layout` (no warnings at three sizes, planted ones caught); stability `render-ui-settings`; old hashes and references kept. Cloud Linux, lavapipe.
+- Unchecked (UI-8): real mouse, wheel, pad (OWN-4, OWN-8); images on a hardware GPU (OWN-1); dropdowns past a canvas edge; a 10,000-child `Scroll` takes 19 ms a move in debug.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: UI-3; TWO-2 for nine-slice images in the theme.
 - Decisions: 0532, 0533.
