@@ -376,7 +376,7 @@ fn parse_unit<'a>(
     text: &'a str,
     name: String,
     shown: String,
-    by: Option<&(String, usize)>,
+    by: Option<(&str, usize)>,
 ) -> Result<Unit<'a>, Vec<Diagnostic>> {
     let parsed = Parser::new(allocator, text, SourceType::ts().with_module(true)).parse();
     if !parsed.diagnostics.is_empty() {
@@ -531,13 +531,12 @@ pub(crate) fn compile_job(
                         );
                         continue;
                     }
-                    let by = (unit.shown.clone(), line);
                     match parse_unit(
                         &allocator,
                         allocator.alloc_str(&text),
                         target.clone(),
                         target,
-                        Some(&by),
+                        Some((unit.shown.as_str(), line)),
                     ) {
                         Ok(u) => units.push(u),
                         Err(found) => {
