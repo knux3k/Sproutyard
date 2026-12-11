@@ -121,6 +121,7 @@ fn every_example_is_valid_and_canonical() {
         "tile-keeper",
         "terrain-valley",
         "scatter-meadow",
+        "scatter-forest",
         "sprite-walk",
         "fluid-valley",
         "fluid-spill",

@@ -138,6 +138,27 @@ interface CrowdRow {
   data: [number, number];
   band: number;
 }
+/** Which scatter rows a call applies to: every condition given must hold. `near` is world
+ *  x, z and a radius across the ground; `cells` is a range of cell indexes. */
+interface ScatterFilter { item?: number; stage?: number; near?: [number, number, number]; cells?: [number, number] }
+/** A copy of a `Scatter` with a `ScatterState` (decision 0581), in world space. */
+interface ScatterRow {
+  scatter: number;
+  /** Lasts across saves, and across a take and a put. */
+  row: number;
+  item: number;
+  stage: number;
+  /** Stage passes the row has aged at its stage. */
+  age: number;
+  /** The two whole numbers the game keeps on the row. */
+  data: [number, number];
+  position: Vec3;
+  turnDegrees: number;
+  scale: number;
+  cell: number;
+  /** From the point or the ray's origin, metres. */
+  distance: number;
+}
 
 interface Message {
   from: number;
@@ -443,6 +464,31 @@ declare const engine: {
   crowdTake(crowd: Entity | number, row: number): Entity;
   /** Puts the row an entity stands for back where the entity is; returns the row. */
   crowdPut(entity: Entity | number): number;
+  /** Takes a scatter copy out as an entity (decision 0581) at its place, with a `Model` or
+   *  its stage's prefab and a `ScatterPiece`; the copy is not drawn while it is out, and
+   *  destroying the entity removes it. Throws `script.no_module` without a scatter,
+   *  `script.bad_value` without a `ScatterState` or for an unknown row. */
+  scatterTake(scatter: Entity | number, row: number): Entity;
+  /** Makes the copy an entity stands for a row again where the entity is (inside the
+   *  scatter's area) and removes the entity; returns the row. */
+  scatterPut(entity: Entity | number): number;
+  /** Plants a new copy of item `item` on the surface under `at`; returns its row. */
+  scatterPlant(scatter: Entity | number, item: number, at: Vec3, options?: { stage?: number; turnDegrees?: number; scale?: number }): number;
+  /** Moves up to `limit` (default 10,000) rows that pass `filter` to `stage`; returns how
+   *  many moved. The drawing and colliders follow in this tick. */
+  scatterSetStage(scatter: Entity | number, stage: number, filter?: ScatterFilter, limit?: number): number;
+  /** Sets the two whole numbers the game keeps on a row. */
+  scatterSetData(scatter: Entity | number, row: number, data: [number, number]): void;
+  /** Rows that pass `filter` (0 without a scatter state). */
+  scatterCount(scatter: Entity | number, filter?: ScatterFilter): number;
+  /** One row, or null. */
+  scatterRow(scatter: Entity | number, row: number): ScatterRow | null;
+  /** Rows nearest `at` across the ground within `radius`, nearest first, `limit` (default 16,
+   *  at most 64) per page. `scatter` 0: every scatter with a state. */
+  scatterNear(scatter: Entity | number, at: Vec3, radius: number, limit?: number, page?: number): ScatterRow[];
+  /** The first scatter copy along a ray (a hand's ray: `HandState.ray_origin` and
+   *  `ray_direction`) before anything solid, or null; `max` default 100 m. */
+  scatterRay(origin: Vec3, dir: Vec3, max?: number, scatter?: Entity | number): ScatterRow | null;
   /** A route over a `NavArea` or `NavSurface` (decision 0488) between two world points:
    *  corners on the ground (each link's two ends among them), length in metres, and whether
    *  it reaches `to` (else it ends as close as it gets). `clearance`: metres more kept from
@@ -3084,6 +3130,57 @@ type Scatter = {
   turn_degrees: number;
 };
 
+/** On an entity that stands for a copy taken out of a scatter (`scatter_take`): the copy is not drawn while the entity exists; `scatter_put` makes it a row again where the entity is. Destroying the entity removes the copy for good (a felled tree carried off). */
+type ScatterPiece = {
+  a: number;
+  age: number;
+  b: number;
+  item: number;
+  row: number;
+  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  scatter: number;
+  stage: number;
+};
+
+/** What differs from a `Scatter`'s computed placement (package WLD-17, decision 0581). Write it with empty `cells` and `next_id` 0; the module fills both. */
+type ScatterState = {
+  /** Written by the module: every changed cell, by cell index. */
+  cells: Array<{
+    cell: number;
+    /** Base64 of the cell's rows (see the module text); "" inside a save whose rows are in a part. */
+    rows: string;
+  }>;
+  /** Written by the module: the id the next planted copy gets (0 reads as [`ADDED_BASE`]). */
+  next_id: number;
+  /** Ticks of game time one stage pass over every cell takes; 0: no pass. */
+  period: number;
+  /** Rules of the stage pass (at most 16), tried in order; the first that matches a row applies. */
+  rules: Array<{
+    /** 1 to 65,535 passes. */
+    after: number;
+    from: number;
+    item: number;
+    to: number;
+  }>;
+  /** Model, size, collider and prefab per item and stage (at most 64). */
+  stages: Array<{
+    /** Model drawn at this stage; "" keeps the item's. */
+    asset: string;
+    /** Whether a copy at this stage keeps the item's collider (an item with `collider_radius` 0 has none at any stage). */
+    collider: boolean;
+    /** Height of the model at size 1 in metres; 0 keeps the item's. Sizes the collider and the shape `scatter_find` tests along a ray. */
+    height_m: number;
+    /** Index into `Scatter.items`. */
+    item: number;
+    /** Prefab (named in `PrefabSet`) a copy becomes when it is taken out at this stage; "" makes a plain entity with the model. */
+    prefab: string;
+    /** Size relative to the copy's own (0.3 for a seedling), above 0. */
+    scale: number;
+    /** 0 to 255. */
+    stage: number;
+  }>;
+};
+
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
 type SceneAdd = {
   list: Array<{
@@ -4979,6 +5076,8 @@ interface Components {
   RootMotion: RootMotion;
   RoundWorld: RoundWorld;
   Scatter: Scatter;
+  ScatterPiece: ScatterPiece;
+  ScatterState: ScatterState;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;

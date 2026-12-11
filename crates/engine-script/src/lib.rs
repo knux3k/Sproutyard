@@ -51,8 +51,8 @@ use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
     CrowdAccess, CrowdFilter, DestroyHooks, EventLog, FluidAccess, Module, NavAccess, OverlapQuery,
-    PathAccess, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter, SceneDir, ShapeCastQuery,
-    Stage, TileAccess,
+    PathAccess, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter, ScatterAccess,
+    ScatterFilter, ScatterPlant, ScatterRowView, SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
 use engine_core::noise;
 use engine_core::pointer;
@@ -2201,6 +2201,231 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     (a.put)(world, entity as u64)
                         .map(f64::from)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    // `engine.scatter*` (package WLD-17, decision 0581): offered by the scatter module through
+    // `ScatterAccess`. Edits throw without a scatter state; reads give nothing. A filter comes
+    // as [item, stage, x, z, radius, cell from, cell to]; -1 (radius, cell to: below 0) is
+    // "any". A row comes as 14 numbers: scatter, row, item, stage, age, a, b, x, y, z, turn,
+    // scale, cell, distance.
+    fn scatter_filter(f: &[f64]) -> ScatterFilter {
+        let pick = |i: usize| f.get(i).copied().filter(|v| *v >= 0.0).map(|v| v as u32);
+        let at = |i: usize| f.get(i).copied().unwrap_or(0.0) as f32;
+        ScatterFilter {
+            item: pick(0),
+            stage: pick(1),
+            near: f
+                .get(4)
+                .copied()
+                .filter(|r| *r >= 0.0)
+                .map(|r| [at(2), at(3), r as f32]),
+            cells: f
+                .get(6)
+                .copied()
+                .filter(|t| *t >= 0.0)
+                .map(|t| [f.get(5).copied().unwrap_or(0.0).max(0.0) as u32, t as u32]),
+        }
+    }
+    fn scatter_rows(rows: &[ScatterRowView]) -> Vec<f64> {
+        let mut out = Vec::with_capacity(rows.len() * 14);
+        for v in rows {
+            out.extend([
+                v.scatter as f64,
+                v.row as f64,
+                f64::from(v.item),
+                f64::from(v.stage),
+                f64::from(v.age),
+                f64::from(v.data[0]),
+                f64::from(v.data[1]),
+                f64::from(v.position[0]),
+                f64::from(v.position[1]),
+                f64::from(v.position[2]),
+                f64::from(v.turn_degrees),
+                f64::from(v.scale),
+                f64::from(v.cell),
+                f64::from(v.distance),
+            ]);
+        }
+        out
+    }
+    fn scatter_access(ctx: &Ctx<'_>, world: &World) -> rquickjs::Result<ScatterAccess> {
+        world.get_resource::<ScatterAccess>().copied().ok_or_else(|| {
+            throw(
+                ctx,
+                "script.no_module: scatter rows need the scatter module and a Scatter".into(),
+            )
+        })
+    }
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_take",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, scatter: f64, row: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, br| {
+                    let a = scatter_access(&ctx, world)?;
+                    (a.take)(world, Some(&br.registry), scatter as u64, row as u64)
+                        .map(|id| id as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_put",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, entity: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = scatter_access(&ctx, world)?;
+                    (a.put)(world, entity as u64)
+                        .map(|r| r as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_plant",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, scatter: f64, p: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = scatter_access(&ctx, world)?;
+                    let n = |i: usize| p.get(i).copied().unwrap_or(0.0);
+                    let plant = ScatterPlant {
+                        item: n(0).max(0.0) as u32,
+                        stage: n(1).max(0.0) as u32,
+                        at: [n(2) as f32, n(3) as f32, n(4) as f32],
+                        turn_degrees: n(5) as f32,
+                        scale: p.get(6).copied().unwrap_or(1.0) as f32,
+                    };
+                    (a.plant)(world, scatter as u64, plant)
+                        .map(|r| r as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_set_stage",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  scatter: f64,
+                  filter: Vec<f64>,
+                  stage: f64,
+                  limit: f64|
+                  -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = scatter_access(&ctx, world)?;
+                    (a.set_stage)(
+                        world,
+                        scatter as u64,
+                        scatter_filter(&filter),
+                        stage.max(0.0) as u32,
+                        limit.max(0.0) as u64,
+                    )
+                    .map(|n| n as f64)
+                    .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_set_data",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, scatter: f64, row: f64, x: f64, y: f64| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = scatter_access(&ctx, world)?;
+                    (a.set_data)(world, scatter as u64, row as u64, [x as i32, y as i32])
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_count",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, scatter: f64, filter: Vec<f64>| -> rquickjs::Result<f64> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<ScatterAccess>().copied();
+                    access
+                        .and_then(|a| (a.count)(world, scatter as u64, scatter_filter(&filter)).ok())
+                        .map_or(0.0, |n| n as f64)
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_row",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, scatter: f64, row: f64| -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<ScatterAccess>().copied();
+                    let v = access.and_then(|a| (a.row)(world, scatter as u64, row as u64));
+                    scatter_rows(v.as_slice())
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_near",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  scatter: f64,
+                  at: Vec<f64>,
+                  limit: f64,
+                  skip: f64|
+                  -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<ScatterAccess>().copied();
+                    let p = |i: usize| at.get(i).copied().unwrap_or(0.0) as f32;
+                    let rows = access.map_or(Vec::new(), |a| {
+                        (a.near)(
+                            world,
+                            scatter as u64,
+                            [p(0), p(1), p(2)],
+                            p(3),
+                            limit.max(0.0) as usize,
+                            skip.max(0.0) as usize,
+                        )
+                    });
+                    scatter_rows(&rows)
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "scatter_ray",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  scatter: f64,
+                  origin: Vec<f64>,
+                  dir: Vec<f64>,
+                  max: f64|
+                  -> rquickjs::Result<Vec<f64>> {
+                in_world(&ctx, &b, |world, _| {
+                    let access = world.get_resource::<ScatterAccess>().copied();
+                    let v3 = |v: &[f64]| [0, 1, 2].map(|i| v.get(i).copied().unwrap_or(0.0) as f32);
+                    let hit = access
+                        .and_then(|a| (a.ray)(world, scatter as u64, v3(&origin), v3(&dir), max as f32));
+                    scatter_rows(hit.as_slice())
                 })
             },
         )?,

@@ -14,14 +14,21 @@
 //! - Optional colliders for large items (fixed cylinders, game bodies) up to
 //!   [`MAX_COLLIDERS`] per scatter: the only part that is simulation state.
 //!
+//! - Scatter as state (package WLD-17, decision 0581, [`state`] and [`copies`]): with a
+//!   [`ScatterState`] beside it, copies are rows with ids that last. They can be taken out as
+//!   entities, put back, planted, moved between stages (each with its own model) by rules in
+//!   slices, and found near a point or along a ray. A scatter without it is built as before.
+//!
 //! Ownership: the component owns the description. [`ScatterWorld`] owns one [`State`] per
 //! scatter, which owns its cells and their copy arrays; the draw hook borrows them and copies
 //! the drawn slices into the frame's bulk draws, which the frame owns.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod copies;
 pub mod grass;
 pub mod place;
+pub mod state;
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -39,12 +46,15 @@ use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_physics::components::{BodyKind, ColliderShape};
 use engine_physics::{GameBody, Physics};
 use place::{Dropped, Layout, Placed};
+pub use state::{ScatterPiece, ScatterStage, ScatterState, StageRule};
 use std::collections::BTreeMap;
 
 /// Stable error codes.
 pub mod codes {
     /// A scatter's fields are out of range.
     pub const SCATTER: &str = "scatter.scatter";
+    /// A scatter's `ScatterState` names an item it does not have, or its rows cannot be read.
+    pub const STATE: &str = "scatter.state";
 }
 
 /// Most items in one scatter.
@@ -265,7 +275,7 @@ pub struct ScatterWorld {
 }
 
 /// One scatter's built copies.
-pub struct State {
+pub(crate) struct State {
     entity: Entity,
     /// The component and position this was built from. A copy, compared each tick to find
     /// changes (cheaper and simpler than a hash of twenty numbers and a few strings).
@@ -280,6 +290,27 @@ pub struct State {
     colliders: BTreeMap<u64, [f32; 5]>,
     capped: bool,
     failed: bool,
+    /// What draws each copy: one entry per item at stage 0, then one per other (item, stage)
+    /// of the stage table. Runs name an entry.
+    models: Vec<ModelSpec>,
+    /// The stage table, rules and period this was built from (change detection, like `src`),
+    /// and the differences, when the entity has a [`ScatterState`].
+    cfg: Option<(Vec<ScatterStage>, Vec<StageRule>, u32)>,
+    rows: Option<state::Rows>,
+}
+
+/// How copies of one item at one stage are drawn and collide.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ModelSpec {
+    item: u16,
+    stage: u16,
+    asset: String,
+    /// Multiplies each copy's own size.
+    scale: f64,
+    /// Height in metres at size 1.
+    height_m: f32,
+    collider: bool,
+    prefab: String,
 }
 
 /// One cell's copies, by item.
@@ -292,14 +323,24 @@ struct Cell {
     y_range: [f32; 2],
     runs: Vec<Run>,
     dropped: Dropped,
+    /// The computed placement before the state is applied, kept only for a scatter with a
+    /// `ScatterState`, so a take or a stage change regroups the cell without placing it again.
+    base: Vec<Placed>,
 }
 
-/// Copies of one item in a cell, in rank order.
+/// Copies of one model in a cell: computed ones in rank order, then added ones by id.
 struct Run {
-    item: u16,
+    /// Index into `State::models` (the item's own index for stage 0).
+    model: u16,
     transforms: Vec<[f32; 12]>,
     /// Base point and height per copy, for the sway shader.
     values: Vec<[f32; 4]>,
+    /// Row id per copy, kept only for a scatter with a `ScatterState`.
+    ids: Vec<u64>,
+    /// Per copy, for a scatter with a `ScatterState`: its place in the cell that does not move
+    /// when another copy is taken or changes stage (its index in the kept placement; added
+    /// copies after those). Collider keys use it, so a take touches one body, not the cell's.
+    slots: Vec<u32>,
 }
 
 impl Module for ScatterModule {
@@ -310,6 +351,10 @@ impl Module for ScatterModule {
     fn register(&self, r: &mut Registry) {
         r.register_component::<Scatter>();
         r.set_check("Scatter", check_scatter);
+        r.register_component::<ScatterState>();
+        r.set_check("ScatterState", state::check_state);
+        r.register_component::<ScatterPiece>();
+        r.add_parts(state::PARTS);
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -319,7 +364,7 @@ impl Module for ScatterModule {
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["Scatter"]
+        &["Scatter", "ScatterState"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -350,6 +395,8 @@ fn install(world: &mut World) {
             log_error(world, None, &format!("grass mesh: {e}"));
         }
     }
+    engine_core::module::BeforeExtract::add(world, "scatter_state", flush_all);
+    world.insert_resource(copies::ACCESS);
     world.insert_resource(ScatterWorld::default());
 }
 
@@ -367,9 +414,10 @@ fn scatter_tick(world: &mut World, present: &mut QueryState<(), With<Scatter>>) 
     for d in refresh(world) {
         log_error(world, d.entity, &d.message);
     }
+    copies::stage_tick(world);
 }
 
-fn log_error(world: &mut World, entity: Option<u64>, message: &str) {
+pub(crate) fn log_error(world: &mut World, entity: Option<u64>, message: &str) {
     let tick = world
         .get_resource::<engine_core::builtin::SimClock>()
         .map_or(0, |c| c.tick);
@@ -384,10 +432,88 @@ fn log_error(world: &mut World, entity: Option<u64>, message: &str) {
     }
 }
 
+/// Writes every scatter's changed cells into its `ScatterState` (run before the world is read
+/// as a scene: hashes, snapshots, saves).
+fn flush_all(world: &mut World) {
+    let Some(mut sw) = world.remove_resource::<ScatterWorld>() else {
+        return;
+    };
+    for st in sw.scatters.values_mut() {
+        let Some(rows) = st.rows.as_mut() else {
+            continue;
+        };
+        if rows.dirty.is_empty() && rows.next_id <= state::ADDED_BASE {
+            continue;
+        }
+        if let Some(mut s) = world.get_mut::<ScatterState>(st.entity) {
+            state::flush(rows, &mut s);
+        }
+    }
+    world.insert_resource(sw);
+}
+
+/// The models of a scatter: each item at stage 0 first (index = item), then every other
+/// (item, stage) of the stage table in table order.
+fn models_of(s: &Scatter, stages: Option<&[ScatterStage]>) -> Vec<ModelSpec> {
+    let entry = |i: usize, stage: u32| {
+        stages.and_then(|t| t.iter().find(|e| e.item as usize == i && e.stage == stage))
+    };
+    let spec = |i: usize, item: &ScatterItem, e: Option<&ScatterStage>| ModelSpec {
+        item: i as u16,
+        stage: e.map_or(0, |e| e.stage as u16),
+        asset: match e {
+            Some(e) if !e.asset.is_empty() => e.asset.clone(),
+            _ => item.asset.clone(),
+        },
+        scale: e.map_or(1.0, |e| f64::from(e.scale)),
+        height_m: match e {
+            Some(e) if e.height_m > 0.0 => e.height_m,
+            _ => item.height_m,
+        },
+        collider: e.is_none_or(|e| e.collider),
+        prefab: e.map_or(String::new(), |e| e.prefab.clone()),
+    };
+    let mut out: Vec<ModelSpec> = s
+        .items
+        .iter()
+        .enumerate()
+        .map(|(i, item)| spec(i, item, entry(i, 0)))
+        .collect();
+    for e in stages.into_iter().flatten().filter(|e| e.stage != 0) {
+        if let Some(item) = s.items.get(e.item as usize) {
+            out.push(spec(e.item as usize, item, Some(e)));
+        }
+    }
+    out
+}
+
+/// The model index for a copy of `item` at `stage`: the stage's entry, else the item's own.
+pub(crate) fn model_index(models: &[ModelSpec], item: u16, stage: u16) -> usize {
+    if stage != 0
+        && let Some(i) = models.iter().position(|m| m.item == item && m.stage == stage)
+    {
+        return i;
+    }
+    usize::from(item)
+}
+
+/// Problems of a stage table against its scatter's items.
+fn check_against(s: &Scatter, st: &ScatterState) -> std::result::Result<(), String> {
+    state::check(st)?;
+    let n = s.items.len();
+    if let Some(e) = st.stages.iter().find(|e| e.item as usize >= n) {
+        return Err(format!("a stage entry names item {} of {n}", e.item));
+    }
+    if let Some(r) = st.rules.iter().find(|r| r.item >= n as i32) {
+        return Err(format!("a rule names item {} of {n}", r.item));
+    }
+    Ok(())
+}
+
 /// Brings every scatter's copies and colliders up to date: a scatter whose component,
-/// position or on/off state changed is placed again whole; cells under ground edited since the
-/// last tick are placed again alone. Cheap when nothing changed. Returns a diagnostic per
-/// scatter that cannot be placed (it then draws nothing and has no colliders).
+/// position, on/off state or stage table changed is placed again whole; cells under ground
+/// edited since the last tick are placed again alone. Cheap when nothing changed. Returns a
+/// diagnostic per scatter that cannot be placed (it then draws nothing and has no colliders).
 pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
     if !world.contains_resource::<ScatterWorld>() {
         install(world);
@@ -417,15 +543,46 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         let Some(scatter) = world.get::<Scatter>(*e) else {
             continue;
         };
+        let sstate = world.get::<ScatterState>(*e);
         let same = sw.scatters.get(id).is_some_and(|s| {
             s.src == *scatter
                 && s.at == *at
                 && s.off == *off
                 && (s.had_ground || ground.is_none() || s.src.surface != ScatterSurface::Ground)
+                && match (&s.cfg, sstate) {
+                    (None, None) => true,
+                    (Some((stages, rules, period)), Some(x)) => {
+                        *stages == x.stages && *rules == x.rules && *period == x.period
+                    }
+                    _ => false,
+                }
         });
         if !same {
-            // The copy is the change-detection baseline (see `State::src`).
+            // The copies are the change-detection baseline (see `State::src`).
             let src = scatter.clone();
+            let cfg = sstate.map(|x| (x.stages.clone(), x.rules.clone(), x.period));
+            let old = sw.scatters.remove(id);
+            let mut problem = check(&src).err().map(|m| (codes::SCATTER, m));
+            // The differences live on: the module's copy when there is one (newer than the
+            // component's text), else the text.
+            let rows = match (sstate, old.as_ref().and_then(|o| o.rows.as_ref())) {
+                (None, _) => None,
+                (Some(_), Some(r)) => Some(r.clone()),
+                (Some(x), None) => match state::Rows::parse(x) {
+                    Ok(r) => Some(r),
+                    Err(m) => {
+                        problem.get_or_insert((codes::STATE, m));
+                        None
+                    }
+                },
+            };
+            if problem.is_none()
+                && let Some(x) = sstate
+                && let Err(m) = check_against(&src, x)
+            {
+                problem = Some((codes::STATE, m));
+            }
+            let models = models_of(&src, cfg.as_ref().map(|c| c.0.as_slice()));
             let mut st = State {
                 entity: *e,
                 layout: Layout::of(&src, [f64::from(at[0]), f64::from(at[2])]),
@@ -434,32 +591,31 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
                 off: *off,
                 had_ground: ground.is_some(),
                 cells: Vec::new(),
-                colliders: sw.scatters.remove(id).map(|s| s.colliders).unwrap_or_default(),
+                colliders: old.map(|s| s.colliders).unwrap_or_default(),
                 capped: false,
                 failed: false,
+                models,
+                cfg,
+                rows,
             };
-            if let Err(msg) = check(&st.src) {
+            if let Some((code, msg)) = problem {
                 st.failed = true;
                 errors.push(
-                    Diagnostic::error(codes::SCATTER, msg)
+                    Diagnostic::error(code, msg)
                         .entity(*id)
-                        .component("Scatter")
+                        .component(if code == codes::STATE {
+                            "ScatterState"
+                        } else {
+                            "Scatter"
+                        })
                         .fix("`scatter_preview` shows the scatter; fix the field the message names"),
                 );
             } else {
                 let n = st.layout.cells() as usize;
                 st.cells.reserve(n);
                 for c in 0..n as u32 {
-                    let (cx, cz) = (c % st.layout.cells_x, c / st.layout.cells_x);
-                    st.cells.push(build_cell(
-                        world,
-                        &st.src,
-                        &st.layout,
-                        at[1],
-                        cx,
-                        cz,
-                        &mut scratch,
-                    ));
+                    let cell = build_cell(world, &st, c, &mut scratch);
+                    st.cells.push(cell);
                 }
             }
             sync_colliders(world, *id, &mut st, physics);
@@ -478,8 +634,7 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
             continue;
         }
         for c in cells {
-            let (cx, cz) = (c % st.layout.cells_x, c / st.layout.cells_x);
-            let cell = build_cell(world, &st.src, &st.layout, at[1], cx, cz, &mut scratch);
+            let cell = build_cell(world, st, c, &mut scratch);
             if let Some(slot) = st.cells.get_mut(c as usize) {
                 *slot = cell;
             }
@@ -537,17 +692,44 @@ fn cells_under(lay: &Layout, rects: &[GroundRect]) -> Vec<u32> {
     out
 }
 
-/// Places cell `(cx, cz)` on the scatter's surface. `y` is the entity's height (the top of
-/// the ray for `Colliders`).
-fn build_cell(
-    world: &World,
-    s: &Scatter,
-    lay: &Layout,
-    y: f32,
-    cx: u32,
-    cz: u32,
-    scratch: &mut Vec<Placed>,
-) -> Cell {
+/// The height and normal of the scatter's surface at a point, or `None` where it has none.
+pub(crate) fn surface_at(world: &World, s: &Scatter, y: f32, x: f64, z: f64) -> Option<(f64, [f64; 3])> {
+    match s.surface {
+        ScatterSurface::Ground => world
+            .get_resource::<GroundAccess>()
+            .and_then(|g| (g.height_at)(world, x, z)),
+        ScatterSurface::Colliders => {
+            let opts = engine_physics::QueryOptions {
+                exclude: None,
+                skip_sensors: true,
+                skip_bodies: true,
+                layers: 0,
+            };
+            engine_physics::raycast_first(
+                world,
+                [x as f32, y + s.reach, z as f32],
+                [0.0, -1.0, 0.0],
+                2.0 * s.reach,
+                opts,
+            )
+            .map(|h| {
+                (
+                    f64::from(h.point[1]),
+                    [
+                        f64::from(h.normal[0]),
+                        f64::from(h.normal[1]),
+                        f64::from(h.normal[2]),
+                    ],
+                )
+            })
+        }
+    }
+}
+
+/// Places cell `c` on the scatter's surface and applies the scatter's state to it.
+fn build_cell(world: &World, st: &State, c: u32, scratch: &mut Vec<Placed>) -> Cell {
+    let (s, lay) = (&st.src, &st.layout);
+    let (cx, cz) = (c % lay.cells_x, c / lay.cells_x);
     let side = lay.cell_side();
     let x0 = lay.x0 + f64::from(cx) * side;
     let z0 = lay.z0 + f64::from(cz) * side;
@@ -556,108 +738,193 @@ fn build_cell(
         radius: (side * std::f64::consts::FRAC_1_SQRT_2 + lay.step) as f32,
         ..Cell::default()
     };
-    let ground = world.get_resource::<GroundAccess>().map(|g| g.height_at);
-    let reach = s.reach;
-    let mut on_ground = |x: f64, z: f64| ground.and_then(|f| f(world, x, z));
-    let mut on_colliders = |x: f64, z: f64| {
-        let opts = engine_physics::QueryOptions {
-            exclude: None,
-            skip_sensors: true,
-            skip_bodies: true,
-            layers: 0,
+    let y = st.at[1];
+    let mut on_surface = |x: f64, z: f64| surface_at(world, s, y, x, z);
+    place::place_cell(s, lay, cx, cz, &mut on_surface, scratch, &mut cell.dropped);
+    if st.rows.is_some() {
+        // Kept so later state changes regroup without placing (see `Cell::base`).
+        cell.base = scratch.clone();
+    }
+    regroup(world, st, c, &mut cell, scratch);
+    cell
+}
+
+/// Builds a cell's runs from its placement (`placed`, or the kept `base` when `placed` is
+/// `None`) and the scatter's state: removed copies dropped, changed ones drawn with their
+/// stage's model, added ones appended. A pure function of the placement, the state and the
+/// surface, so a cell rebuilt after a load equals the one before the save.
+pub(crate) fn regroup(world: &World, st: &State, c: u32, cell: &mut Cell, placed: &[Placed]) {
+    let s = &st.src;
+    let rows = st.rows.as_ref().and_then(|r| r.cells.get(&c));
+    let keep_ids = st.rows.is_some();
+    let mut runs: Vec<Option<Run>> = (0..st.models.len()).map(|_| None).collect();
+    let mut y_range = [f32::MAX, f32::MIN];
+    let mut push = |p: &Placed, stage: u16, id: u64, place: u32, runs: &mut Vec<Option<Run>>| {
+        let m = model_index(&st.models, p.item, stage);
+        let (Some(spec), Some(slot)) = (st.models.get(m), runs.get_mut(m)) else {
+            return;
         };
-        engine_physics::raycast_first(
-            world,
-            [x as f32, y + reach, z as f32],
-            [0.0, -1.0, 0.0],
-            2.0 * reach,
-            opts,
-        )
-        .map(|h| {
-            (
-                f64::from(h.point[1]),
-                [
-                    f64::from(h.normal[0]),
-                    f64::from(h.normal[1]),
-                    f64::from(h.normal[2]),
-                ],
-            )
-        })
+        let Some(item) = s.items.get(usize::from(spec.item)) else {
+            return;
+        };
+        let run = slot.get_or_insert_with(|| Run {
+            model: m as u16,
+            transforms: Vec::new(),
+            values: Vec::new(),
+            ids: Vec::new(),
+            slots: Vec::new(),
+        });
+        let q = Placed {
+            scale: p.scale * spec.scale,
+            ..*p
+        };
+        run.transforms.push(place::transform(&q));
+        if item.sway > 0.0 {
+            run.values.push([
+                q.pos[0] as f32,
+                q.pos[1] as f32,
+                q.pos[2] as f32,
+                (f64::from(spec.height_m) * q.scale) as f32,
+            ]);
+        }
+        if keep_ids {
+            run.ids.push(id);
+            run.slots.push(place);
+        }
+        let y = q.pos[1] as f32;
+        y_range = [y_range[0].min(y), y_range[1].max(y)];
     };
-    let surface: place::Surface<'_> = match s.surface {
-        ScatterSurface::Ground => &mut on_ground,
-        ScatterSurface::Colliders => &mut on_colliders,
+    for (i, p) in placed.iter().enumerate() {
+        let stage = match rows {
+            Some(r) if r.is_removed(p.id) => continue,
+            Some(r) => r.changed(p.id).map_or(0, |ch| ch.stage),
+            None => 0,
+        };
+        push(p, stage, u64::from(p.id), i as u32, &mut runs);
+    }
+    if let Some(r) = rows {
+        for (j, a) in r.added.iter().enumerate() {
+            let slot = (placed.len() + j) as u32;
+            push(&added_placed(world, st, a), a.stage, a.id, slot, &mut runs);
+        }
+    }
+    cell.y_range = y_range;
+    cell.runs = runs.into_iter().flatten().collect();
+}
+
+/// Where an added copy stands: its place relative to the entity, on the surface when the
+/// surface answers there.
+pub(crate) fn added_placed(world: &World, st: &State, a: &state::Added) -> Placed {
+    let x = f64::from(st.at[0]) + a.pos_mm[0] as f64 / 1000.0;
+    let z = f64::from(st.at[2]) + a.pos_mm[2] as f64 / 1000.0;
+    let y = surface_at(world, &st.src, st.at[1], x, z)
+        .map_or(f64::from(st.at[1]) + a.pos_mm[1] as f64 / 1000.0, |h| h.0);
+    Placed {
+        pos: [x, y, z],
+        yaw: a.yaw_rad(),
+        scale: a.scale(),
+        item: a.item,
+        rank: 0,
+        id: 0,
+    }
+}
+
+/// The colliders cell `c` wants, in key order, appended to `out`; stops at `cap` entries.
+/// Returns false when it stopped early.
+fn cell_colliders(id: u64, st: &State, c: usize, out: &mut Vec<(u64, [f32; 5])>, cap: usize) -> bool {
+    let Some(cell) = st.cells.get(c) else {
+        return true;
     };
-    place::place_cell(s, lay, cx, cz, surface, scratch, &mut cell.dropped);
-    cell.y_range = scratch.iter().fold([f32::MAX, f32::MIN], |r, p| {
-        let y = p.pos[1] as f32;
-        [r[0].min(y), r[1].max(y)]
-    });
-    for (i, item) in s.items.iter().enumerate() {
-        let n = scratch.iter().filter(|p| usize::from(p.item) == i).count();
-        if n == 0 {
+    let mut k = 0u64;
+    for run in &cell.runs {
+        let Some(spec) = st.models.get(usize::from(run.model)) else {
+            continue;
+        };
+        let Some(item) = st.src.items.get(usize::from(spec.item)) else {
+            continue;
+        };
+        if item.collider_radius <= 0.0 || !spec.collider {
             continue;
         }
-        let mut run = Run {
-            item: i as u16,
-            transforms: Vec::with_capacity(n),
-            values: Vec::with_capacity(if item.sway > 0.0 { n } else { 0 }),
-        };
-        for p in scratch.iter().filter(|p| usize::from(p.item) == i) {
-            run.transforms.push(place::transform(p));
-            if item.sway > 0.0 {
-                run.values.push([
-                    p.pos[0] as f32,
-                    p.pos[1] as f32,
-                    p.pos[2] as f32,
-                    (f64::from(item.height_m) * p.scale) as f32,
-                ]);
+        for (n, t) in run.transforms.iter().enumerate() {
+            if out.len() >= cap {
+                return false;
             }
+            // A stable slot when the scatter has a state; else the copy's place in the
+            // cell's runs, as before the state existed (same keys, same bodies).
+            let slot = run.slots.get(n).map_or(k, |s| u64::from(*s));
+            k += 1;
+            if slot > 0xFFFF {
+                return false;
+            }
+            let scale = t[4];
+            let key = KEY_BIT | (id << 32) | ((c as u64) << 16) | slot;
+            out.push((
+                key,
+                [
+                    t[9],
+                    t[10],
+                    t[11],
+                    spec.height_m * scale * 0.5,
+                    item.collider_radius * scale,
+                ],
+            ));
         }
-        cell.runs.push(run);
     }
-    cell
+    true
+}
+
+/// [`sync_colliders`] for a change inside cell `c` alone: only that cell's keys are compared,
+/// so a take or a stage change touches its own bodies. Falls back to the whole scatter when
+/// the cap is, or would be, reached (the cap counts in cell order).
+pub(crate) fn sync_cell_colliders(world: &mut World, id: u64, st: &mut State, physics: bool, c: u32) {
+    // With the cap reached, a cell after the last one holding a collider gets none whatever
+    // changed in it: the cap is counted in cell order.
+    if st.capped
+        && let Some(last) = st.colliders.keys().next_back()
+        && u64::from(c) > (last >> 16) & 0xFFFF
+    {
+        return;
+    }
+    let usable = physics && !st.off && !st.failed && id < (1 << 29) && !st.capped;
+    if !usable || !st.src.items.iter().any(|i| i.collider_radius > 0.0) {
+        sync_colliders(world, id, st, physics);
+        return;
+    }
+    let lo = KEY_BIT | (id << 32) | (u64::from(c) << 16);
+    let hi = lo | 0xFFFF;
+    let others = st.colliders.len() - st.colliders.range(lo..=hi).count();
+    let mut want = Vec::new();
+    if !cell_colliders(id, st, c as usize, &mut want, MAX_COLLIDERS - others) {
+        sync_colliders(world, id, st, physics);
+        return;
+    }
+    let want: BTreeMap<u64, [f32; 5]> = want.into_iter().collect();
+    let stale: Vec<u64> = st
+        .colliders
+        .range(lo..=hi)
+        .filter(|(k, v)| want.get(k) != Some(v))
+        .map(|(k, _)| *k)
+        .collect();
+    apply_colliders(world, id, st, stale, &want);
 }
 
 /// Makes the game bodies match the copies of items with a collider: removes those no longer
 /// wanted or moved, adds the new ones, in key order. At most [`MAX_COLLIDERS`] per scatter,
 /// counted in cell order.
-fn sync_colliders(world: &mut World, id: u64, st: &mut State, physics: bool) {
-    let mut want: BTreeMap<u64, [f32; 5]> = BTreeMap::new();
+pub(crate) fn sync_colliders(world: &mut World, id: u64, st: &mut State, physics: bool) {
+    let mut list: Vec<(u64, [f32; 5])> = Vec::new();
     st.capped = false;
     let usable = physics && !st.off && !st.failed && id < (1 << 29);
     if usable && st.src.items.iter().any(|i| i.collider_radius > 0.0) {
-        'cells: for (c, cell) in st.cells.iter().enumerate() {
-            let mut k = 0u64;
-            for run in &cell.runs {
-                let Some(item) = st.src.items.get(usize::from(run.item)) else {
-                    continue;
-                };
-                if item.collider_radius <= 0.0 {
-                    continue;
-                }
-                for t in &run.transforms {
-                    if want.len() >= MAX_COLLIDERS {
-                        st.capped = true;
-                        break 'cells;
-                    }
-                    let scale = t[4];
-                    let key = KEY_BIT | (id << 32) | ((c as u64) << 16) | k;
-                    k += 1;
-                    want.insert(
-                        key,
-                        [
-                            t[9],
-                            t[10],
-                            t[11],
-                            item.height_m * scale * 0.5,
-                            item.collider_radius * scale,
-                        ],
-                    );
-                }
+        for c in 0..st.cells.len() {
+            if !cell_colliders(id, st, c, &mut list, MAX_COLLIDERS) {
+                st.capped = true;
+                break;
             }
         }
     }
+    let want: BTreeMap<u64, [f32; 5]> = list.into_iter().collect();
     if !physics {
         st.colliders = want;
         return;
@@ -668,11 +935,22 @@ fn sync_colliders(world: &mut World, id: u64, st: &mut State, physics: bool) {
         .filter(|(k, v)| want.get(k) != Some(v))
         .map(|(k, _)| *k)
         .collect();
+    apply_colliders(world, id, st, stale, &want);
+}
+
+/// Removes the `stale` bodies, then adds those of `want` not already there, in key order.
+fn apply_colliders(
+    world: &mut World,
+    id: u64,
+    st: &mut State,
+    stale: Vec<u64>,
+    want: &BTreeMap<u64, [f32; 5]>,
+) {
     for k in stale {
         engine_physics::remove_body(world, k);
         st.colliders.remove(&k);
     }
-    for (k, v) in &want {
+    for (k, v) in want {
         if st.colliders.get(k) == Some(v) {
             continue;
         }
@@ -729,10 +1007,10 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
             })
             .collect();
         // The tallest copy decides how far above its base a cell reaches.
-        let tallest = s
-            .items
+        let tallest = st
+            .models
             .iter()
-            .map(|i| i.height_m * s.scale_max)
+            .map(|m| m.height_m * s.scale_max * m.scale as f32)
             .fold(0.0f32, f32::max);
         for cell in &st.cells {
             if let (Some(half), Some(eye), Some(fwd)) = (sw.view_cone, ctx.eye, ctx.forward)
@@ -756,12 +1034,15 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 if n == 0 {
                     continue;
                 }
-                let i = usize::from(run.item);
+                let Some(spec) = st.models.get(usize::from(run.model)) else {
+                    continue;
+                };
+                let i = usize::from(spec.item);
                 let (Some(item), Some(shader)) = (s.items.get(i), shaders.get(i)) else {
                     continue;
                 };
                 out.push(BulkDraw {
-                    asset: item.asset.clone(), // the frame owns its draws
+                    asset: spec.asset.clone(), // the frame owns its draws
                     material: material_of(item),
                     transforms: run.transforms[..n].to_vec(),
                     shader: shader.clone(),
@@ -897,7 +1178,8 @@ pub fn info(world: &World, id: u64) -> Option<ScatterInfo> {
         let mut n = 0u64;
         for run in &cell.runs {
             n += run.transforms.len() as u64;
-            if let Some(v) = out.per_item.get_mut(usize::from(run.item)) {
+            let item = st.models.get(usize::from(run.model)).map_or(0, |m| m.item);
+            if let Some(v) = out.per_item.get_mut(usize::from(item)) {
                 *v += run.transforms.len() as u64;
             }
             for t in &run.transforms {

@@ -1644,6 +1644,36 @@ Rust type: `engine_scatter::Scatter`.
 | `thin_m` | number | yes | From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. |
 | `turn_degrees` | number | yes | Random turn about +Y, 0 to 360 degrees. |
 
+### `ScatterPiece`
+
+On an entity that stands for a copy taken out of a scatter (`scatter_take`): the copy is not drawn while the entity exists; `scatter_put` makes it a row again where the entity is. Destroying the entity removes the copy for good (a felled tree carried off).
+
+Rust type: `engine_scatter::state::ScatterPiece`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `a` | integer | yes |  |
+| `age` | integer | yes |  |
+| `b` | integer | yes |  |
+| `item` | integer | yes |  |
+| `row` | integer | yes |  |
+| `scatter` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `stage` | integer | yes |  |
+
+### `ScatterState`
+
+What differs from a `Scatter`'s computed placement (package WLD-17, decision 0581). Write it with empty `cells` and `next_id` 0; the module fills both.
+
+Rust type: `engine_scatter::state::ScatterState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | array of object {cell, rows} | yes | Written by the module: every changed cell, by cell index. |
+| `next_id` | integer | yes | Written by the module: the id the next planted copy gets (0 reads as [`ADDED_BASE`]). |
+| `period` | integer | yes | Ticks of game time one stage pass over every cell takes; 0: no pass. |
+| `rules` | array of object {after, from, item, to} | yes | Rules of the stage pass (at most 16), tried in order; the first that matches a row applies. |
+| `stages` | array of object {asset, collider, height_m, item, prefab, scale, stage} | yes | Model, size, collider and prefab per item and stage (at most 64). |
+
 ### `Script`
 
 Runs a TypeScript file every tick. `path` is relative to the scene file. The module must export `function update(self: Entity): void` (see the generated `sproutyard.d.ts`).

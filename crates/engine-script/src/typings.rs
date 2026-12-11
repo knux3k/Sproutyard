@@ -225,6 +225,27 @@ interface CrowdRow {
   data: [number, number];
   band: number;
 }
+/** Which scatter rows a call applies to: every condition given must hold. `near` is world
+ *  x, z and a radius across the ground; `cells` is a range of cell indexes. */
+interface ScatterFilter { item?: number; stage?: number; near?: [number, number, number]; cells?: [number, number] }
+/** A copy of a `Scatter` with a `ScatterState` (decision 0581), in world space. */
+interface ScatterRow {
+  scatter: number;
+  /** Lasts across saves, and across a take and a put. */
+  row: number;
+  item: number;
+  stage: number;
+  /** Stage passes the row has aged at its stage. */
+  age: number;
+  /** The two whole numbers the game keeps on the row. */
+  data: [number, number];
+  position: Vec3;
+  turnDegrees: number;
+  scale: number;
+  cell: number;
+  /** From the point or the ray's origin, metres. */
+  distance: number;
+}
 
 interface Message {
   from: number;
@@ -530,6 +551,31 @@ declare const engine: {
   crowdTake(crowd: Entity | number, row: number): Entity;
   /** Puts the row an entity stands for back where the entity is; returns the row. */
   crowdPut(entity: Entity | number): number;
+  /** Takes a scatter copy out as an entity (decision 0581) at its place, with a `Model` or
+   *  its stage's prefab and a `ScatterPiece`; the copy is not drawn while it is out, and
+   *  destroying the entity removes it. Throws `script.no_module` without a scatter,
+   *  `script.bad_value` without a `ScatterState` or for an unknown row. */
+  scatterTake(scatter: Entity | number, row: number): Entity;
+  /** Makes the copy an entity stands for a row again where the entity is (inside the
+   *  scatter's area) and removes the entity; returns the row. */
+  scatterPut(entity: Entity | number): number;
+  /** Plants a new copy of item `item` on the surface under `at`; returns its row. */
+  scatterPlant(scatter: Entity | number, item: number, at: Vec3, options?: { stage?: number; turnDegrees?: number; scale?: number }): number;
+  /** Moves up to `limit` (default 10,000) rows that pass `filter` to `stage`; returns how
+   *  many moved. The drawing and colliders follow in this tick. */
+  scatterSetStage(scatter: Entity | number, stage: number, filter?: ScatterFilter, limit?: number): number;
+  /** Sets the two whole numbers the game keeps on a row. */
+  scatterSetData(scatter: Entity | number, row: number, data: [number, number]): void;
+  /** Rows that pass `filter` (0 without a scatter state). */
+  scatterCount(scatter: Entity | number, filter?: ScatterFilter): number;
+  /** One row, or null. */
+  scatterRow(scatter: Entity | number, row: number): ScatterRow | null;
+  /** Rows nearest `at` across the ground within `radius`, nearest first, `limit` (default 16,
+   *  at most 64) per page. `scatter` 0: every scatter with a state. */
+  scatterNear(scatter: Entity | number, at: Vec3, radius: number, limit?: number, page?: number): ScatterRow[];
+  /** The first scatter copy along a ray (a hand's ray: `HandState.ray_origin` and
+   *  `ray_direction`) before anything solid, or null; `max` default 100 m. */
+  scatterRay(origin: Vec3, dir: Vec3, max?: number, scatter?: Entity | number): ScatterRow | null;
   /** A route over a `NavArea` or `NavSurface` (decision 0488) between two world points:
    *  corners on the ground (each link's two ends among them), length in metres, and whether
    *  it reaches `to` (else it ends as close as it gets). `clearance`: metres more kept from

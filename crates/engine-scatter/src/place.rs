@@ -83,6 +83,9 @@ pub struct Placed {
     pub scale: f64,
     pub item: u16,
     pub rank: u32,
+    /// The candidate's grid index, `iz * nx + ix`: the copy's row id in a `ScatterState`
+    /// (package WLD-17), stable while the grid stays the same.
+    pub id: u32,
 }
 
 /// Why candidates were dropped, for `scatter_preview`.
@@ -203,6 +206,7 @@ pub fn place_cell(
                 scale: smin + (smax - smin) * unit(h2, 32),
                 item: item as u16,
                 rank: (h >> 32) as u32,
+                id: iz * lay.nx + ix,
             });
         }
     }

@@ -33,4 +33,21 @@ the `scatter` feature (on in the CLI and Studio; a game adds it).
   far tufts use their reduced levels.
 - Limits: one million grid points and 65,536 cells per scatter (the value rule refuses
   more). Errors: `scatter.scatter`; at run time an event of kind scatter_error.
+- Copies that change (felled, carried, planted, grown; decision 0581): add a `ScatterState`
+  beside the `Scatter`: `{"stages": [], "rules": [], "period": 0, "cells": [], "next_id": 0}`
+  (the module fills `cells` and `next_id`). Without it nothing can change and nothing is kept.
+  - A copy is a row with an id that lasts (its grid index; planted ones from 2^32).
+  - `stages`: per `{item, stage}` (1 to 255) an `asset` ("" = the item's), `scale`, `height_m`
+    (0 = the item's), `collider`, `prefab` (taken out as it; "" = a plain entity).
+  - `rules` `{item (-1 any), from, to, after}`: each pass a row at `from` ages; after `after`
+    passes it moves to `to`. `period`: ticks per pass, done a slice of cells per tick.
+  - `scatter_take` (session, scatter, row) makes a copy an entity with a `ScatterPiece`;
+    `scatter_put` `{put: entity}` makes it a row where it stands (same id), or
+    `{scatter, plant: {item, stage, at}}` plants one. Destroying the entity removes the copy.
+  - `scatter_set_stage` (filter `item`, `from_stage`, `near` [x, z, r]; `stage`, `limit`) or
+    `{row, data}` for the two whole numbers the game keeps; `scatter_find` `near` or `ray`;
+    `scatter_count` per item and stage. Scripts: `engine.scatterRay` (with a hand's ray),
+    `scatterTake`, `scatterPut`, `scatterPlant`, `scatterSetStage`, `scatterNear`.
+  - What felling yields and how fast things grow are the game's. Saves keep one part per
+    changed cell. Example: the scatter forest scene.
 - Example in the engine repository: the scatter meadow scene (grass, shrubs, stones, wind).

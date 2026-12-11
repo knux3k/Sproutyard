@@ -1911,6 +1911,7 @@ dependencies = [
  "bevy_reflect",
  "engine-core",
  "engine-input",
+ "engine-jobs",
  "engine-physics",
  "engine-terrain",
  "libm",
