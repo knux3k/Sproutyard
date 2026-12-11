@@ -88,6 +88,7 @@ mod tests {
             input: Some(input.into()),
             action: None,
             value,
+            ..InputEvent::default()
         }
     }
 
@@ -97,6 +98,7 @@ mod tests {
             input: None,
             action: Some(action.into()),
             value,
+            ..InputEvent::default()
         }
     }
 
