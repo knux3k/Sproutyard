@@ -24,6 +24,9 @@ pub(crate) struct Packaged {
     window: String,
     /// The game has an `XrRig`: try the headset first (decision 0190).
     vr: bool,
+    /// A dedicated server package (decision 0572): started with no arguments it serves
+    /// `server.json`, with no window.
+    pub(crate) server: bool,
 }
 
 /// The manifest beside the running executable, if any.
@@ -46,8 +49,22 @@ pub(crate) fn read(dir: &Path) -> Option<Packaged> {
         entry: v["entry"].as_str()?.to_string(),
         window: v["window"].as_str().unwrap_or("1280x720").to_string(),
         vr: v["vr"] == true,
+        server: v["server"] == true,
         manifest: text,
     })
+}
+
+/// The arguments that make a server package serve its own `server.json`.
+pub(crate) fn server_args(game: &Packaged) -> Vec<std::ffi::OsString> {
+    vec![
+        "sproutyard".into(),
+        // JSON: the status lines are JSON, so the final report is too.
+        "--json".into(),
+        "--project".into(),
+        game.dir.clone().into_os_string(),
+        "serve".into(),
+        game.dir.join("server.json").into_os_string(),
+    ]
 }
 
 /// Plays the packaged game in a window until it is closed.

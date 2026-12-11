@@ -58,6 +58,12 @@ pub const MANIFEST: &str = "game.package.json";
 pub const FORMAT: &str = "marionette.package";
 /// Oldest glibc a Linux package may need: Steam Linux Runtime 3.0 (sniper) ships 2.31.
 pub const GLIBC_FLOOR: (u32, u32) = (2, 31);
+/// Engine features a dedicated server may get (decision 0572): what a scene needs to load and
+/// step, with no audio, gamepad or headset. `netplay` is always on.
+pub const SERVER_FEATURES: &[&str] = &["save", "physics", "anim", "ui3d", "script", "jobs-ts"];
+/// File beside a server binary that says what to serve (see `sproutyard serve`).
+pub const SERVER_CONFIG: &str = "server.json";
+
 /// Engine features a packaged game may get when it has no binary of its own: gamepads,
 /// saving, physics, audio, animation and widget panels (`ui3d`) always (decision 0290; a `UiPanel` scene component fails `package.smoke` with `scene.unknown_component` in a binary built without it), scripts, job TypeScript and OpenXR only when the game uses them ([`detect_features`]). Import, pool,
 /// generation, porting and packaging are editor tools and stay out.
@@ -107,6 +113,9 @@ pub struct Target {
     pub window: &'static str,
     /// One line on what it is for.
     pub summary: &'static str,
+    /// A dedicated server (decision 0572): no window, no audio, no gamepad; started with no
+    /// arguments it serves the session in `server.json` beside it. `all` leaves it out.
+    pub server: bool,
 }
 
 /// Every target, in the order `all` builds them.
@@ -117,6 +126,7 @@ pub const TARGETS: &[Target] = &[
         linux: false,
         window: "1280x720",
         summary: "Windows 10 or 11 on x86-64; build on a Windows machine",
+        server: false,
     },
     Target {
         name: "linux-x64",
@@ -124,6 +134,7 @@ pub const TARGETS: &[Target] = &[
         linux: true,
         window: "1280x720",
         summary: "Linux on x86-64 with glibc 2.31 or newer and a Vulkan driver",
+        server: false,
     },
     Target {
         name: "steamdeck",
@@ -131,6 +142,7 @@ pub const TARGETS: &[Target] = &[
         linux: true,
         window: "1280x800",
         summary: "Steam Deck (SteamOS, x86-64); runs in Steam Linux Runtime 3.0 (sniper)",
+        server: false,
     },
     Target {
         name: "steam-frame",
@@ -138,6 +150,15 @@ pub const TARGETS: &[Target] = &[
         linux: true,
         window: "1920x1080",
         summary: "Steam Frame (SteamOS on Linux ARM64); runs in Steam Linux Runtime 3.0 ARM64 (sniper); VR through OpenXR when the game has an XrRig, else a flat window",
+        server: false,
+    },
+    Target {
+        name: "server-linux-x64",
+        triple: "x86_64-unknown-linux-gnu",
+        linux: true,
+        window: "none",
+        summary: "Dedicated server on Linux x86-64 with glibc 2.31 or newer: no window, no audio, no GPU use; serves server.json",
+        server: true,
     },
 ];
 
@@ -158,7 +179,12 @@ pub fn targets(names: &[String]) -> Result<Vec<Target>, Errors> {
     let mut out = Vec::new();
     for name in names {
         if name == "all" {
-            out.extend(TARGETS.iter().copied().filter(|t| can_build(t).is_ok()));
+            out.extend(
+                TARGETS
+                    .iter()
+                    .copied()
+                    .filter(|t| !t.server && can_build(t).is_ok()),
+            );
         } else {
             out.push(target(name)?);
         }
@@ -539,19 +565,27 @@ pub fn package_with(
     // Before any build: an asset without a license record refuses the package (decision 0621).
     let credits = credits::collect(&opts.game, &game.files);
     credits.check()?;
-    let mut binaries: BTreeMap<&'static str, Binary> = BTreeMap::new();
+    let mut binaries: BTreeMap<(&'static str, bool), Binary> = BTreeMap::new();
     let mut out = Vec::new();
     for (i, target) in opts.targets.iter().enumerate() {
         before(i, opts.targets.len(), target.name)?;
+        if target.server && game.rust_package.is_some() {
+            return Err(Diagnostic::error(
+                codes::GAME,
+                format!("`{}` has its own Rust binary; the server target builds the engine's", game.name),
+            )
+            .fix("serve with the game's own binary (`<binary> serve server.json`) or package a game without a Cargo.toml")
+            .into());
+        }
         let builder = can_build(target)?;
-        let binary = match binaries.get(target.triple) {
+        let binary = match binaries.get(&(target.triple, target.server)) {
             Some(b) => b.clone(),
             None => {
                 let b = Binary {
                     path: build_binary(opts, &game, target, &builder)?,
                     builder,
                 };
-                binaries.insert(target.triple, b.clone());
+                binaries.insert((target.triple, target.server), b.clone());
                 b
             }
         };
@@ -561,7 +595,7 @@ pub fn package_with(
 }
 
 /// Cargo arguments that select the game's binary (shared by build and license listing).
-fn select_args(opts: &Options, game: &Game) -> Vec<String> {
+fn select_args(opts: &Options, game: &Game, target: &Target) -> Vec<String> {
     match &game.rust_package {
         Some(pkg) => vec![
             "--manifest-path".into(),
@@ -574,7 +608,11 @@ fn select_args(opts: &Options, game: &Game) -> Vec<String> {
             "engine-cli".into(),
             "--no-default-features".into(),
             "--features".into(),
-            game.features.join(","),
+            if target.server {
+                server_features(game).join(",")
+            } else {
+                game.features.join(",")
+            },
         ],
     }
 }
@@ -607,7 +645,7 @@ fn build_binary(opts: &Options, game: &Game, target: &Target, builder: &Builder)
             cmd.arg("--release");
         }
     }
-    cmd.args(select_args(opts, game));
+    cmd.args(select_args(opts, game, target));
     if *builder == Builder::Zigbuild {
         // The build machine's own libasound may need a newer glibc (or be another
         // architecture): link against the target's copy from the floor release.
@@ -668,6 +706,19 @@ fn build_binary(opts: &Options, game: &Game, target: &Target, builder: &Builder)
             .fix("give the game's Cargo.toml exactly one [[bin]] (see examples/rust-module)")
             .into()
     })
+}
+
+/// The features of a server binary: `netplay`, and of the game's own features those a server
+/// can use ([`SERVER_FEATURES`]).
+pub fn server_features(game: &Game) -> Vec<String> {
+    let mut out = vec!["netplay".to_string()];
+    out.extend(
+        game.features
+            .iter()
+            .filter(|f| SERVER_FEATURES.contains(&f.as_str()))
+            .cloned(),
+    );
+    out
 }
 
 /// Whether the workspace manifest defines `[profile.dist]`.
@@ -800,7 +851,9 @@ fn fill(
     binary: &Binary,
     dir: &Path,
 ) -> Result<(Value, usize), Errors> {
-    let bin_name = if target.linux {
+    let bin_name = if target.server {
+        format!("{}-server", game.name)
+    } else if target.linux {
         game.name.clone()
     } else {
         format!("{}.exe", game.name)
@@ -831,6 +884,13 @@ fn fill(
         }
         std::fs::copy(opts.game.join(f), &to).map_err(|e| io(&to, e))?;
     }
+    if target.server && !game.files.iter().any(|f| f == SERVER_CONFIG) {
+        // A game without its own server.json gets the default: its entry scene on the usual
+        // port, waiting for one player.
+        let config = json!({ "scene": game.entry, "bind": "0.0.0.0:27015", "players": 1 });
+        let text = serde_json::to_string_pretty(&config).unwrap_or_default() + "\n";
+        std::fs::write(dir.join(SERVER_CONFIG), text).map_err(|e| io(&dir.join(SERVER_CONFIG), e))?;
+    }
     let crates = licenses::write(opts, game, target, &dir.join("licenses"))?;
     let title = game.settings.title.as_deref().unwrap_or(&game.name);
     credits::write(credits, title, crates, dir)?;
@@ -852,9 +912,16 @@ fn fill(
         "binary": bin_name,
         "entry": game.entry,
         "window": game.settings.window.clone().unwrap_or_else(|| target.window.to_string()),
-        "vr": is_vr(game),
+        "vr": is_vr(game) && !target.server,
+        "server": target.server,
         "engine_version": env!("CARGO_PKG_VERSION"),
-        "features": if game.rust_package.is_some() { Value::Null } else { json!(game.features) },
+        "features": if game.rust_package.is_some() {
+            Value::Null
+        } else if target.server {
+            json!(server_features(game))
+        } else {
+            json!(game.features)
+        },
         "glibc_required": glibc,
         "files": listed,
     });
@@ -888,6 +955,10 @@ fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, 
     })?;
     let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
     if out.status.success() && v["ok"] == true {
+        if target.server {
+            // A server has no window, bindings or settings to check; the entry scene ran.
+            return smoke_server(dir, bin);
+        }
         smoke_bindings(dir, bin, &game.entry)?;
         smoke_settings(dir, bin)
     } else {
@@ -907,6 +978,56 @@ fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, 
             ),
         )
         .fix("run the same command in the package folder to see the full error")
+        .into())
+    }
+}
+
+/// A server's smoke run: `serve` on the packaged config for 30 ticks, and it leaves by itself.
+fn smoke_server(dir: &Path, bin: &str) -> Result<String, Errors> {
+    let tmp = engine_host::temp_dir("package-smoke-server").map_err(|e| {
+        Errors::from(Diagnostic::error(
+            codes::SMOKE,
+            format!("cannot make a temp folder: {e}"),
+        ))
+    })?;
+    // The packaged config with a free port and a short run; the original stays as shipped.
+    let text =
+        std::fs::read_to_string(dir.join(SERVER_CONFIG)).map_err(|e| io(&dir.join(SERVER_CONFIG), e))?;
+    let mut config: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    config["bind"] = json!("127.0.0.1:0");
+    config["players"] = json!(0);
+    config["max_ticks"] = json!(30);
+    config["tick_us"] = json!(1000);
+    config["status_every_s"] = json!(0);
+    let path = tmp.path().join(SERVER_CONFIG);
+    std::fs::write(&path, config.to_string()).map_err(|e| io(&path, e))?;
+    let mut cmd = Command::new(dir.join(bin));
+    cmd.current_dir(dir)
+        .args(["--json", "serve", &path.display().to_string()]);
+    let out = engine_host::output(cmd).map_err(|e| {
+        Errors::from(Diagnostic::error(
+            codes::SMOKE,
+            format!("cannot start the packaged server: {e}"),
+        ))
+    })?;
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+    if out.status.success() && v["ok"] == true && v["stopped_by"] == "max_ticks" {
+        Ok("ok: the entry scene ran, and the server served 30 ticks and left".into())
+    } else {
+        Err(Diagnostic::error(
+            codes::SMOKE,
+            format!(
+                "the packaged server did not serve its scene: {}{}",
+                String::from_utf8_lossy(&out.stdout)
+                    .chars()
+                    .take(800)
+                    .collect::<String>(),
+                String::from_utf8_lossy(&out.stderr)
+                    .chars()
+                    .take(800)
+                    .collect::<String>()
+            ),
+        )
         .into())
     }
 }
@@ -1025,6 +1146,34 @@ mod tests {
         let bytes = b"\0libc.so.6\0GLIBC_2.17\0GLIBC_2.28\0GLIBC_2.3.4\0GLIBC_PRIVATE\0GLIBC_2.30\0";
         assert_eq!(glibc_required(bytes), Some((2, 30)));
         assert_eq!(glibc_required(b"no versions"), None);
+    }
+
+    /// NET-5 (decision 0572): the server target is its own name, `all` never picks it, and its
+    /// binary gets `netplay` plus only the features a server can use.
+    #[test]
+    fn server_target_is_named_left_out_of_all_and_lean() {
+        let t = target("server-linux-x64").unwrap();
+        assert!(t.server && t.linux);
+        let all = targets(&["all".to_string()]).unwrap();
+        assert!(all.iter().all(|t| !t.server), "{all:?}");
+        let game = Game {
+            name: "g".into(),
+            version: None,
+            settings: GameSettings::default(),
+            rust_package: None,
+            files: Vec::new(),
+            left_out: Vec::new(),
+            entry: "scenes/main.scene.json".into(),
+            features: [
+                "gamepad", "save", "physics", "audio", "anim", "ui3d", "script", "xr",
+            ]
+            .map(String::from)
+            .to_vec(),
+        };
+        assert_eq!(
+            server_features(&game),
+            ["netplay", "save", "physics", "anim", "ui3d", "script"]
+        );
     }
 
     #[test]

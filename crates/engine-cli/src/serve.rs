@@ -1,0 +1,162 @@
+//! `sproutyard serve <config.json>`: a dedicated server (decision 0572). It is the lockstep
+//! host of `netplay host` with no player of its own, run until a signal (Ctrl-C or SIGTERM)
+//! or `max_ticks`, with a status line as JSON on stdout every few seconds.
+//!
+//! Ownership: the config is parsed once into [`Config`]; the loop in `netplay::host` owns the
+//! sim and the socket. The only thing shared with another thread is one static `AtomicBool`
+//! that the signal handler sets (like a `volatile sig_atomic_t` in C), read once per wake-up.
+//!
+//! Bounds: one status line per `status_every_s` (at least one second), written to stdout and
+//! kept nowhere; the report's event list is capped (see `netplay::MAX_EVENTS`); no log file.
+
+use crate::netplay::{self, HostRun, ServeRun, SessionFlags};
+use engine_agent::Agent;
+use engine_core::{Diagnostic, Errors};
+use serde::Deserialize;
+use serde_json::Value;
+use std::io::Write;
+use std::path::Path;
+use std::sync::atomic::AtomicBool;
+
+const CODE: &str = "cli.serve";
+
+/// Set by the signal handler; the host loop reads it once per wake-up.
+static STOP: AtomicBool = AtomicBool::new(false);
+
+fn err(message: impl Into<String>) -> Errors {
+    Diagnostic::error(CODE, message).into()
+}
+
+/// The server's config file. Unknown keys are refused, so a typo is an error, not a silent
+/// default.
+#[derive(Deserialize, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    /// Scene to host, relative to the project folder.
+    pub scene: String,
+    /// Address to listen on.
+    #[serde(default = "default_bind")]
+    pub bind: String,
+    /// Players to wait for before the first tick (0 starts at once; later ones join by
+    /// snapshot). At most 7: the server holds slot 0 itself.
+    #[serde(default = "default_players")]
+    pub players: u8,
+    /// Ticks to run before leaving by itself; absent: until stopped.
+    #[serde(default)]
+    pub max_ticks: Option<u64>,
+    #[serde(default = "default_seed")]
+    pub seed: u64,
+    /// Real microseconds per tick (16667 is 60 a second).
+    #[serde(default = "default_tick_us")]
+    pub tick_us: u64,
+    #[serde(default = "default_hash_interval")]
+    pub hash_interval: u64,
+    /// Seconds of silence after which a player has left.
+    #[serde(default = "default_timeout_s")]
+    pub timeout_s: f64,
+    /// Actions that travel (default: the scene's action map).
+    #[serde(default)]
+    pub actions: Vec<String>,
+    /// Seconds between status lines, at least 1; 0 prints none.
+    #[serde(default = "default_status_s")]
+    pub status_every_s: f64,
+    /// Keep desync bundles in this folder (see `netplay host --desync-dir`).
+    #[serde(default)]
+    pub desync_dir: Option<String>,
+    /// A relay to register with. No relay exists yet (NET-4), so any value is refused.
+    #[serde(default)]
+    pub relay: Option<String>,
+}
+
+fn default_bind() -> String {
+    "0.0.0.0:27015".into()
+}
+fn default_players() -> u8 {
+    1
+}
+fn default_seed() -> u64 {
+    1
+}
+fn default_tick_us() -> u64 {
+    16_667
+}
+fn default_hash_interval() -> u64 {
+    60
+}
+fn default_timeout_s() -> f64 {
+    5.0
+}
+fn default_status_s() -> f64 {
+    10.0
+}
+
+/// Reads and checks a config file.
+pub fn read_config(path: &Path) -> Result<Config, Errors> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| err(format!("{}: {e}", path.display())).with_file(&path.display().to_string()))?;
+    let c: Config = serde_json::from_str(&text)
+        .map_err(|e| err(format!("{}: {e}", path.display())).with_file(&path.display().to_string()))?;
+    if c.relay.is_some() {
+        return Err(
+            err("`relay` is not supported yet: connecting through a relay comes with NET-4")
+                .with_file(&path.display().to_string()),
+        );
+    }
+    if c.players > 7 {
+        return Err(err("`players` is at most 7 (the server holds slot 0)"));
+    }
+    if !c.status_every_s.is_finite() || c.status_every_s < 0.0 {
+        return Err(err("`status_every_s` is 0 or more"));
+    }
+    Ok(c)
+}
+
+/// Runs the server until it is stopped; the returned report is printed by the caller.
+pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
+    let c = read_config(config)?;
+    // The handler covers SIGINT, SIGTERM and SIGHUP (and Ctrl-C on Windows).
+    ctrlc::set_handler(|| STOP.store(true, std::sync::atomic::Ordering::Relaxed))
+        .map_err(|e| err(format!("cannot install the signal handler: {e}")))?;
+    let flags = SessionFlags {
+        ticks: 0,
+        seed: c.seed,
+        tick_us: c.tick_us,
+        hash_interval: c.hash_interval,
+        input_change: 0.0,
+        actions: c.actions.clone(), // the session settings own their list
+        timeout_s: c.timeout_s,
+        latency_ms: 0.0,
+        jitter_ms: 0.0,
+        loss: 0.0,
+        duplicate: 0.0,
+        desync_dir: c.desync_dir.clone(),
+    };
+    let mut print = |v: Value| {
+        let mut out = std::io::stdout().lock();
+        // A closed pipe must not stop the server: the status is only a courtesy.
+        let _ = writeln!(out, "{v}");
+        let _ = out.flush();
+    };
+    let every = if c.status_every_s == 0.0 {
+        0
+    } else {
+        (c.status_every_s.max(1.0) * 1e6) as u64
+    };
+    netplay::host(
+        agent,
+        HostRun {
+            scene: &c.scene,
+            bind: &c.bind,
+            wait_for: c.players,
+            wait_s: 0.0,
+            addr_file: None,
+            flags: &flags,
+            serve: Some(ServeRun {
+                stop: &STOP,
+                max_ticks: c.max_ticks,
+                status_every_us: every,
+                log: &mut print,
+            }),
+        },
+    )
+}

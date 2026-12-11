@@ -26,6 +26,8 @@ mod interview;
 mod netplay;
 mod packaged;
 mod render;
+#[cfg(feature = "netplay")]
+mod serve;
 mod stability;
 #[cfg(feature = "studio")]
 mod studio;
@@ -302,6 +304,15 @@ enum Command {
     Netplay {
         #[command(subcommand)]
         role: NetRole,
+    },
+    /// A dedicated server (decision 0572): hosts a co-op lockstep session from a config file
+    /// (scene, port, players), with no player and no window, until Ctrl-C or SIGTERM. Prints a
+    /// JSON status line every `status_every_s` seconds and a report on exit.
+    #[cfg(feature = "netplay")]
+    Serve {
+        /// Config file, e.g. server.json: {"scene": "scenes/main.scene.json", "bind":
+        /// "0.0.0.0:27015", "players": 2}.
+        config: String,
     },
     /// Stability suite (operation `stability_run`): run every game mode with seeded random
     /// input and check no panic, no hang, replay and snapshot determinism, time budgets and
@@ -605,6 +616,10 @@ pub fn main_with(engine: Engine) -> ExitCode {
     if std::env::args_os().len() == 1
         && let Some(game) = packaged::find()
     {
+        #[cfg(feature = "netplay")]
+        if game.server {
+            return main_with_args(engine, packaged::server_args(&game));
+        }
         return packaged::play(&engine, &game);
     }
     // The same binary plays a replay: `<game> --replay <file> [--headless]` (decision 0573).
@@ -689,6 +704,10 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
         }
         Command::Docs { out, check } => docs(&agent, &out, check),
         #[cfg(feature = "netplay")]
+        Command::Serve { config } => {
+            serve::run(&agent, std::path::Path::new(&config)).map(|v| merge("serve", v))
+        }
+        #[cfg(feature = "netplay")]
         Command::Netplay { role } => match role {
             NetRole::Host {
                 scene,
@@ -706,6 +725,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     wait_s,
                     addr_file: addr_file.as_deref(),
                     flags: &session,
+                    serve: None,
                 },
             ),
             NetRole::Join {
@@ -1595,6 +1615,11 @@ fn human(value: &Value) -> String {
     match value.get("command").and_then(Value::as_str) {
         Some("validate") => format!("ok: {} ({} entities)", s("scene"), s("entities")),
         Some("run") => s("state_hash"),
+        Some("serve") => format!(
+            "server stopped by {} at tick {}",
+            s("stopped_by"),
+            s("final_tick")
+        ),
         Some("netplay") => format!("{} tick {} {}", s("role"), s("final_tick"), s("final_hash")),
         Some("screenshot") => format!(
             "wrote {} ({}x{}, state {})",
