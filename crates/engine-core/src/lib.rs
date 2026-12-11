@@ -13,6 +13,7 @@ pub mod bodies;
 pub mod brand;
 pub mod builtin;
 pub mod cells;
+pub mod clouds;
 pub mod compat;
 pub mod compose;
 pub mod copy;
