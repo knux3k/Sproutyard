@@ -368,6 +368,14 @@ declare const engine: {
    *  push upward (0.5 is a good blast). Bodies are pushed in id order, several blasts in the order
    *  asked. Throws `script.bad_value` for a radius of 0 or less or numbers that are not finite. */
   blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void;
+  /** Puts pieces of a `Structure` up (`add`) or takes them away (`remove`), by name, before
+   *  the next physics step (PHY-16). Set its stage with `set("Structure", ...)`. */
+  structurePieces(structure: Entity | number, change: { add?: string[]; remove?: string[] }): void;
+  /** Breaks pieces of a `Structure` loose into bodies before the next physics step: named
+   *  `pieces`, or a blow at `at` that reaches `radius` meters with `strength` falling to 0 at
+   *  the radius (a piece breaks where that reaches its own strength). With the support rule,
+   *  what rested on them falls too. Events: `structure_piece_freed`, `structure_fallen`. */
+  structureBreak(structure: Entity | number, blow: { pieces?: string[]; at?: Vec3; radius?: number; strength?: number }): void;
   /** First entity hit by sweeping the shape from `from` along `direction` up to `max` meters
    *  (default 1000), or null. */
   shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null;
@@ -3269,6 +3277,62 @@ type StreamAnchor = {
   radius: number;
 };
 
+/** A structure built in stages that breaks into pieces (PHY-16, decision 0626). The structure file lists the pieces: named parts of a model, each with a stage, a material, a mass, a strength and the pieces it rests on. While standing it is one fixed body and draws its standing pieces; it stands where its `Transform` puts it (scale is read when its body is built). 3D physics only. The engine writes [`StructureState`]. */
+type Structure = {
+  /** The structure file (`.structure.json`), relative to the scene file. */
+  pieces: string;
+  /** The stage that stands: its pieces and those of every stage before it. Changing it puts exactly those pieces up (broken ones too) and takes the rest away. */
+  stage: number;
+  /** The support rule: after a piece goes, every piece that no longer rests, through the pieces it rests on, on one that rests on the ground falls too. */
+  support: boolean;
+};
+
+/** How many freed pieces become bodies (decision 0627). Without it: 64 a tick, 512 at once. */
+type StructureLimits = {
+  /** Freed bodies alive at once; past it the oldest (lowest scene id) are removed with an event. */
+  freed_max: number;
+  /** Pieces freed in one tick past this are removed, in piece order, with an event. */
+  freed_per_tick: number;
+};
+
+/** On a body that was a piece of a structure: which structure (scene id) and which piece (index in its file). Written by the engine. */
+type StructurePiece = {
+  piece: number;
+  structure: number;
+};
+
+/** Structure changes waiting for the next tick, in the order asked (`engine.structure*`, the `structure_*` operations). Applied in that order, then emptied. */
+type StructureRequests = {
+  list: Array<{
+    /** Pieces to put up, by name. */
+    add: Array<string>;
+    /** A blow: every standing piece whose box is within `radius` m of `at` feels `strength` falling to 0 at the radius, and breaks loose where that reaches its own strength. */
+    at: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Pieces to break loose, by name. */
+    free: Array<string>;
+    radius: number;
+    /** Pieces to take away (they do not fall), by name. */
+    remove: Array<string>;
+    strength: number;
+    /** The structure's scene id. */
+    structure: number;
+  }>;
+};
+
+/** What stands of a [`Structure`], written by the engine (decision 0626). */
+type StructureState = {
+  /** Pieces freed so far. */
+  freed: number;
+  /** The stage the standing list was last set from. */
+  stage: number;
+  /** Indices (in the structure file) of the pieces standing, ascending. */
+  standing: Array<number>;
+};
+
 /** Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data. */
 type Tags = {
   tags: Array<string>;
@@ -4559,6 +4623,9 @@ interface Components {
   SpriteSlice: SpriteSlice;
   SpriteSort: SpriteSort;
   StreamAnchor: StreamAnchor;
+  Structure: Structure;
+  StructurePiece: StructurePiece;
+  StructureState: StructureState;
   Tags: Tags;
   Terrain: Terrain;
   TerrainTiles: TerrainTiles;
@@ -4668,6 +4735,8 @@ interface Resources {
   SlowSystems: SlowSystems;
   SoundCounts: SoundCounts;
   SpawnIds: SpawnIds;
+  StructureLimits: StructureLimits;
+  StructureRequests: StructureRequests;
   TextureCompression: TextureCompression;
   TimeControl: TimeControl;
   TimeLimits: TimeLimits;

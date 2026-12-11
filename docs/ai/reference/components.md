@@ -1876,6 +1876,41 @@ Rust type: `engine_cells::StreamAnchor`.
 | `keep` | number | yes | Extra distance before a loaded cell is let go, so an anchor walking on a border does not load and unload the same cell every tick. |
 | `radius` | number | yes |  |
 
+### `Structure`
+
+A structure built in stages that breaks into pieces (PHY-16, decision 0626). The structure file lists the pieces: named parts of a model, each with a stage, a material, a mass, a strength and the pieces it rests on. While standing it is one fixed body and draws its standing pieces; it stands where its `Transform` puts it (scale is read when its body is built). 3D physics only. The engine writes [`StructureState`].
+
+Rust type: `engine_physics::structure::Structure`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pieces` | string | yes | The structure file (`.structure.json`), relative to the scene file. |
+| `stage` | integer | yes | The stage that stands: its pieces and those of every stage before it. Changing it puts exactly those pieces up (broken ones too) and takes the rest away. |
+| `support` | boolean | yes | The support rule: after a piece goes, every piece that no longer rests, through the pieces it rests on, on one that rests on the ground falls too. |
+
+### `StructurePiece`
+
+On a body that was a piece of a structure: which structure (scene id) and which piece (index in its file). Written by the engine.
+
+Rust type: `engine_physics::structure::StructurePiece`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `piece` | integer | yes |  |
+| `structure` | integer | yes |  |
+
+### `StructureState`
+
+What stands of a [`Structure`], written by the engine (decision 0626).
+
+Rust type: `engine_physics::structure::StructureState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `freed` | integer | yes | Pieces freed so far. |
+| `stage` | integer | yes | The stage the standing list was last set from. |
+| `standing` | array of integer | yes | Indices (in the structure file) of the pieces standing, ascending. |
+
 ### `Tags`
 
 Labels on an entity, e.g. `["enemy", "flying"]`. Kept sorted and without repeats (the engine sorts a list it is given); an empty string is refused. Scripts find tagged entities with `engine.tagged(tag)` and test one with `entity.hasTag(tag)`; operations filter with `observe_query`'s `tag`. Use a component instead when the label carries data.
@@ -3134,6 +3169,27 @@ Rust type: `engine_core::copy::SpawnIds`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `next` | integer | yes |  |
+
+### `StructureLimits`
+
+How many freed pieces become bodies (decision 0627). Without it: 64 a tick, 512 at once.
+
+Rust type: `engine_physics::structure::StructureLimits`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `freed_max` | integer | yes | Freed bodies alive at once; past it the oldest (lowest scene id) are removed with an event. |
+| `freed_per_tick` | integer | yes | Pieces freed in one tick past this are removed, in piece order, with an event. |
+
+### `StructureRequests`
+
+Structure changes waiting for the next tick, in the order asked (`engine.structure*`, the `structure_*` operations). Applied in that order, then emptied.
+
+Rust type: `engine_physics::structure::StructureRequests`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `list` | array of object {add, at, free, radius, remove, strength, structure} | yes |  |
 
 ### `TextureCompression`
 

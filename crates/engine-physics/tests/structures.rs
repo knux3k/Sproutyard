@@ -2,7 +2,7 @@
 //! example house goes up through four stages with its collider following; a blow at its base
 //! frees the pieces it reaches and, by the support rule, the wall courses above them; the
 //! result is the same on two runs and after a save made mid-fall; the caps remove pieces with
-//! events; bad files are refused with their codes.
+//! events; bad files are reported with their codes.
 
 use engine_core::module::{EventLog, RayFilter};
 use engine_core::scene::SceneId;
@@ -45,7 +45,8 @@ fn sim_with(entities: Vec<Value>, resources: Value) -> Sim {
             r.insert(k.clone(), v.clone());
         }
     }
-    let text = json!({ "format": "marionette.scene", "version": 1, "resources": r, "entities": entities }).to_string();
+    let text = json!({ "format": "marionette.scene", "version": 1, "resources": r, "entities": entities })
+        .to_string();
     let modules = Arc::new(vec![Box::new(PhysicsModule) as Box<dyn Module>]);
     Sim::with_modules(&text, None, 1, modules, examples()).unwrap()
 }
@@ -56,8 +57,14 @@ fn sim(stage: u32) -> Sim {
 
 /// The height of the first thing a ray straight down from 20 m meets at (x, z).
 fn top(s: &Sim, x: f32, z: f32) -> Option<(u64, f32)> {
-    engine_physics::raycast(&s.world, [x, 20.0, z], [0.0, -1.0, 0.0], 40.0, RayFilter::default())
-        .map(|h| (h.entity, h.point[1]))
+    engine_physics::raycast(
+        &s.world,
+        [x, 20.0, z],
+        [0.0, -1.0, 0.0],
+        40.0,
+        RayFilter::default(),
+    )
+    .map(|h| (h.entity, h.point[1]))
 }
 
 fn state(s: &mut Sim, id: u64) -> StructureState {
@@ -75,7 +82,10 @@ fn set_stage(s: &mut Sim, id: u64, stage: u32) {
 }
 
 fn ask(s: &mut Sim, r: StructureRequest) {
-    s.world.get_resource_or_insert_with(StructureRequests::default).list.push(r);
+    s.world
+        .get_resource_or_insert_with(StructureRequests::default)
+        .list
+        .push(r);
 }
 
 fn events(s: &Sim, kind: &str) -> Vec<Value> {
@@ -91,7 +101,10 @@ fn events(s: &Sim, kind: &str) -> Vec<Value> {
 /// Freed bodies: (scene id, piece name index, height).
 fn freed(s: &mut Sim) -> Vec<(u64, u32, f32)> {
     let mut q = s.world.query::<(&SceneId, &StructurePiece, &Transform)>();
-    let mut v: Vec<_> = q.iter(&s.world).map(|(i, p, t)| (i.0, p.piece, t.translation.y)).collect();
+    let mut v: Vec<_> = q
+        .iter(&s.world)
+        .map(|(i, p, t)| (i.0, p.piece, t.translation.y))
+        .collect();
     v.sort_by_key(|x| x.0);
     v
 }
@@ -196,7 +209,11 @@ fn a_blow_at_the_base_frees_what_it_reaches_and_what_rested_on_it() {
     });
     s.run(240);
     let end = freed(&mut s);
-    let moved = start.iter().zip(&end).filter(|(a, b)| (a.2 - b.2).abs() > 0.3).count();
+    let moved = start
+        .iter()
+        .zip(&end)
+        .filter(|(a, b)| (a.2 - b.2).abs() > 0.3)
+        .count();
     assert!(moved >= 3, "{start:?} -> {end:?}");
     assert!(end.iter().all(|(.., y)| *y > -0.1), "{end:?}");
 }
@@ -310,7 +327,7 @@ fn requests_put_up_and_take_away_single_pieces() {
 }
 
 #[test]
-fn a_bad_structure_file_is_refused_with_its_code() {
+fn a_bad_structure_file_is_reported_with_its_code() {
     let text = |file: &str| {
         json!({ "format": "marionette.scene", "version": 1,
             "resources": { "PhysicsSettings": { "mode": "Dim3", "gravity": v3(0.0, -9.81, 0.0) } },
@@ -323,20 +340,47 @@ fn a_bad_structure_file_is_refused_with_its_code() {
     std::fs::copy(examples().join("assets/house.glb"), dir.join("house.glb")).unwrap();
     let bad = [
         ("missing.structure.json", None, "cannot read"),
-        ("node.structure.json", Some(r#"{"model":"house.glb","stages":["a"],"pieces":[{"name":"Nope","stage":0,"material":"m","mass":1}]}"#), "no node `Nope`"),
-        ("rest.structure.json", Some(r#"{"model":"house.glb","stages":["a"],"pieces":[{"name":"PostNW","stage":0,"material":"m","mass":1,"rests_on":["Floor"]}]}"#), "not listed"),
-        ("stage.structure.json", Some(r#"{"model":"house.glb","stages":["a"],"pieces":[{"name":"PostNW","stage":3,"material":"m","mass":1}]}"#), "stage 3"),
+        (
+            "node.structure.json",
+            Some(
+                r#"{"model":"house.glb","stages":["a"],"pieces":[{"name":"Nope","stage":0,"material":"m","mass":1}]}"#,
+            ),
+            "no node `Nope`",
+        ),
+        (
+            "rest.structure.json",
+            Some(
+                r#"{"model":"house.glb","stages":["a"],"pieces":[{"name":"PostNW","stage":0,"material":"m","mass":1,"rests_on":["Floor"]}]}"#,
+            ),
+            "not listed",
+        ),
+        (
+            "stage.structure.json",
+            Some(
+                r#"{"model":"house.glb","stages":["a"],"pieces":[{"name":"PostNW","stage":3,"material":"m","mass":1}]}"#,
+            ),
+            "stage 3",
+        ),
     ];
     for (file, body, says) in bad {
         if let Some(b) = body {
             std::fs::write(dir.join(file), b).unwrap();
         }
         let modules = Arc::new(vec![Box::new(PhysicsModule) as Box<dyn Module>]);
-        let errs = Sim::with_modules(&text(file), None, 1, modules, dir.clone()).err().expect("refused");
-        let d = &errs.0[0];
-        assert_eq!(d.code, "structure.file", "{file}");
-        assert!(d.message.contains(says), "{file}: {}", d.message);
-        assert!(d.message.contains(file), "{file}: {}", d.message);
+        // The scene still loads (a live edit could not refuse the file either); one event says why.
+        let mut s = Sim::with_modules(&text(file), None, 1, modules, dir.clone()).unwrap();
+        s.run(2);
+        let e = events(&s, "structure_error");
+        assert_eq!(e.len(), 1, "{file}: {e:?}");
+        assert_eq!(e[0]["entity"], 2, "{file}");
+        assert_eq!(e[0]["detail"]["code"], "structure.file", "{file}");
+        let m = e[0]["detail"]["message"].as_str().unwrap();
+        assert!(m.contains(says), "{file}: {m}");
+        assert!(m.contains(file), "{file}: {m}");
+        assert!(
+            s.world.query::<&StructureState>().iter(&s.world).next().is_none(),
+            "{file}"
+        );
     }
     std::fs::remove_dir_all(&dir).ok();
 }

@@ -856,6 +856,17 @@ component SpriteSort: fields
 component StreamAnchor.keep: number
 component StreamAnchor.radius: number
 component StreamAnchor: fields
+component Structure.pieces: string
+component Structure.stage: integer
+component Structure.support: boolean
+component Structure: fields
+component StructurePiece.piece: integer
+component StructurePiece.structure: integer
+component StructurePiece: fields
+component StructureState.freed: integer
+component StructureState.stage: integer
+component StructureState.standing: array of integer
+component StructureState: fields
 component Tags.tags: array of string
 component Tags: fields
 component Terrain.cell_mm: integer
@@ -1363,6 +1374,8 @@ error starter.unwinnable
 error steam.call
 error steam.init
 error steam.library
+error structure.file
+error structure.piece
 error synth.bad_score
 error terrain.crosses_face
 error terrain.edits
@@ -3392,6 +3405,28 @@ op state_hashset: read-only
 op state_source_check in.config?: string
 op state_source_check in.limit?: integer
 op state_source_check: read-only
+op structure_break in.at?: array | null
+op structure_break in.entity: integer
+op structure_break in.pieces?: array of string
+op structure_break in.radius?: number
+op structure_break in.session: string
+op structure_break in.strength?: number
+op structure_break out.structures: array of Row
+op structure_break out.total: integer
+op structure_break: mutating
+op structure_info in.entity?: integer | null
+op structure_info in.session: string
+op structure_info out.structures: array of Row
+op structure_info out.total: integer
+op structure_info: read-only
+op structure_set_stage in.add?: array of string
+op structure_set_stage in.entity: integer
+op structure_set_stage in.remove?: array of string
+op structure_set_stage in.session: string
+op structure_set_stage in.stage?: integer | null
+op structure_set_stage out.structures: array of Row
+op structure_set_stage out.total: integer
+op structure_set_stage: mutating
 op synth_patches in.all?: boolean
 op synth_patches in.preset?: string | null
 op synth_patches out.default: any
@@ -3856,6 +3891,11 @@ resource SoundCounts.layers: array of object {cell, cells, name}
 resource SoundCounts: fields
 resource SpawnIds.next: integer
 resource SpawnIds: fields
+resource StructureLimits.freed_max: integer
+resource StructureLimits.freed_per_tick: integer
+resource StructureLimits: fields
+resource StructureRequests.list: array of object {add, at, free, radius, remove, strength, structure}
+resource StructureRequests: fields
 resource TextureCompression.normal_maps: boolean
 resource TextureCompression: fields
 resource TimeControl.paused: boolean
@@ -4087,6 +4127,8 @@ script engine.shapeCast: shapeCast(shape: QueryShape, from: Vec3, direction: Vec
 script engine.spawn: spawn(components: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.spawnPrefab: spawnPrefab(file: string, options?: { at?: Transform; overrides?: Partial<Components>; state?: Record<string, any> }, name?: string): Entity
 script engine.stopSound: stopSound(entity: Entity | number, fade?: number): void
+script engine.structureBreak: structureBreak(structure: Entity | number, blow: { pieces?: string[]; at?: Vec3; radius?: number; strength?: number }): void
+script engine.structurePieces: structurePieces(structure: Entity | number, change: { add?: string[]; remove?: string[] }): void
 script engine.tagged: tagged(tag: string): Entity[]
 script engine.tick: readonly tick: number
 script engine.tile: tile(map: Entity | number, x: number, y: number, layer?: number): string

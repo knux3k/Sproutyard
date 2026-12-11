@@ -39,17 +39,31 @@ fn a_freed_plank_floats_and_the_stone_sinks() {
     });
     s.run(1200);
     let mut q = s.world.query::<(&SceneId, &StructurePiece, &Transform)>();
-    let mut heights: Vec<(u32, f32)> = q.iter(&s.world).map(|(_, p, t)| (p.piece, t.translation.y)).collect();
+    let mut heights: Vec<(u32, f32)> = q
+        .iter(&s.world)
+        .map(|(_, p, t)| (p.piece, t.translation.y))
+        .collect();
     heights.sort_by_key(|h| h.0);
     // Stage 2: foundation, frame and walls, all freed by the support rule.
     assert_eq!(heights.len(), 19, "{heights:?}");
     let y = |piece: u32| heights.iter().find(|h| h.0 == piece).map_or(f32::NAN, |h| h.1);
     // Piece 0 is the stone foundation (2400 kg/m3); 7 to 18 are planks (450 kg/m3).
-    println!("foundation at {}, planks at {:?}", y(0), (7..19).map(y).collect::<Vec<_>>());
+    println!(
+        "foundation at {}, planks at {:?}",
+        y(0),
+        (7..19).map(y).collect::<Vec<_>>()
+    );
     // The pool's floor is at -6; the 0.3 m slab rests on it.
-    assert!((y(0) + 5.85).abs() < 0.05, "the foundation is at {}, not on the floor", y(0));
+    assert!(
+        (y(0) + 5.85).abs() < 0.05,
+        "the foundation is at {}, not on the floor",
+        y(0)
+    );
     for plank in 7..19 {
         let h = y(plank);
-        assert!(h > -0.6 && h < 0.6, "plank {plank} at {h}: not floating at the surface (0)");
+        assert!(
+            h > -0.6 && h < 0.6,
+            "plank {plank} at {h}: not floating at the surface (0)"
+        );
     }
 }

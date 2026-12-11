@@ -17,9 +17,12 @@ fn the_house_goes_up_in_four_stages_and_falls_the_same_way_twice() {
     for test in ["foundation", "frame", "walls", "roof", "broken"] {
         let mut hashes = Vec::new();
         for _ in 0..2 {
-            let mut agent = Agent::new(&root(), false);
+            let mut agent = Agent::new(root(), false);
             let out = agent
-                .call("test_run", json!({ "path": format!("examples/structures-{test}.test.json") }))
+                .call(
+                    "test_run",
+                    json!({ "path": format!("examples/structures-{test}.test.json") }),
+                )
                 .unwrap();
             assert_eq!(out["failed"], 0, "{test}: {out}");
             hashes.push(out["results"][0]["state_hash"].clone());
@@ -30,15 +33,22 @@ fn the_house_goes_up_in_four_stages_and_falls_the_same_way_twice() {
 
 fn call(agent: &mut Agent, op: &str, input: Value) -> Value {
     let out = agent.call(op, input).unwrap();
-    assert!(out.to_string().len() < 2048, "{op}: {} bytes", out.to_string().len());
+    assert!(
+        out.to_string().len() < 2048,
+        "{op}: {} bytes",
+        out.to_string().len()
+    );
     out
 }
 
 #[test]
 fn the_structure_operations_change_and_report_a_live_house() {
-    let mut agent = Agent::new(&root(), false);
+    let mut agent = Agent::new(root(), false);
     let s = agent
-        .call("session_start", json!({ "scene": "examples/structures.scene.json", "seed": 1 }))
+        .call(
+            "session_start",
+            json!({ "scene": "examples/structures.scene.json", "seed": 1 }),
+        )
         .unwrap()["session"]
         .as_str()
         .unwrap()
@@ -46,7 +56,11 @@ fn the_structure_operations_change_and_report_a_live_house() {
     let list = call(&mut agent, "structure_info", json!({ "session": s }));
     assert_eq!(list["total"], 1);
     assert_eq!(list["structures"][0]["standing"], 1);
-    let up = call(&mut agent, "structure_set_stage", json!({ "session": s, "entity": 4, "stage": 3 }));
+    let up = call(
+        &mut agent,
+        "structure_set_stage",
+        json!({ "session": s, "entity": 4, "stage": 3 }),
+    );
     assert_eq!(up["structures"][0]["standing"], 21);
     assert_eq!(up["structures"][0]["stages"].as_array().unwrap().len(), 4);
     let less = call(
@@ -64,7 +78,10 @@ fn the_structure_operations_change_and_report_a_live_house() {
     assert_eq!(broke["structures"][0]["bodies"].as_array().unwrap().len(), 7);
     // Wrong input is refused with a code, not applied.
     let err = agent
-        .call("structure_break", json!({ "session": s, "entity": 4, "at": [0, 0, 0], "radius": 0 }))
+        .call(
+            "structure_break",
+            json!({ "session": s, "entity": 4, "at": [0, 0, 0], "radius": 0 }),
+        )
         .unwrap_err();
     assert_eq!(err.0[0].code, "agent.bad_input");
     let err = agent

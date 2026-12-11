@@ -118,7 +118,11 @@ fn row(i: StructureInfo, full: bool) -> Row {
         standing,
         standing_names: if full { i.standing } else { Vec::new() },
         freed: i.freed,
-        bodies: if full { i.bodies.into_iter().take(64).collect() } else { Vec::new() },
+        bodies: if full {
+            i.bodies.into_iter().take(64).collect()
+        } else {
+            Vec::new()
+        },
     }
 }
 
@@ -128,9 +132,11 @@ fn find(world: &mut bevy_ecs::world::World, entity: u64) -> Result<(), Errors> {
     if q.iter(world).any(|(id, _)| id.0 == entity) {
         return Ok(());
     }
-    Err(Diagnostic::error(codes::NO_ENTITY, format!("entity {entity} has no Structure"))
-        .fix("`structure_info` without `entity` lists the session's structures")
-        .into())
+    Err(
+        Diagnostic::error(codes::NO_ENTITY, format!("entity {entity} has no Structure"))
+            .fix("`structure_info` without `entity` lists the session's structures")
+            .into(),
+    )
 }
 
 fn one(world: &mut bevy_ecs::world::World, entity: u64) -> Result<InfoOutput, Errors> {
@@ -171,7 +177,10 @@ fn set_stage(agent: &mut Agent, input: SetStageInput) -> Result<InfoOutput, Erro
     }
     structure::apply_requests(world);
     let out = one(world, input.entity)?;
-    session.log("edit", format!("structure {} stage {:?}", input.entity, input.stage));
+    session.log(
+        "edit",
+        format!("structure {} stage {:?}", input.entity, input.stage),
+    );
     Ok(out)
 }
 
@@ -187,7 +196,10 @@ fn break_pieces(agent: &mut Agent, input: BreakInput) -> Result<InfoOutput, Erro
         ));
     }
     if !blow && input.pieces.is_empty() {
-        return Err(bad("nothing to break", "give `pieces` by name, or a blow with `at` and `radius`"));
+        return Err(bad(
+            "nothing to break",
+            "give `pieces` by name, or a blow with `at` and `radius`",
+        ));
     }
     let session = crate::session::get_mut(agent, &input.session)?;
     let world = &mut session.sim.world;

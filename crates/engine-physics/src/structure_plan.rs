@@ -187,8 +187,8 @@ fn beside(file: &str, model: &str) -> String {
 
 /// Reads and checks a structure file. Errors are one line that names the file.
 pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
-    let text =
-        std::fs::read_to_string(dir.join(file)).map_err(|e| format!("cannot read structure file {file}: {e}"))?;
+    let text = std::fs::read_to_string(dir.join(file))
+        .map_err(|e| format!("cannot read structure file {file}: {e}"))?;
     let f: PlanFile = serde_json::from_str(&text).map_err(|e| format!("structure file {file}: {e}"))?;
     let piece_err = |m: String| format!("structure file {file}: {m}");
     if f.pieces.is_empty() || f.pieces.len() > MAX_PIECES {
@@ -255,11 +255,9 @@ pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
     for (p, &node) in f.pieces.iter().zip(&nodes) {
         let mut rests_on = Vec::with_capacity(p.rests_on.len());
         for r in &p.rests_on {
-            let j = f
-                .pieces
-                .iter()
-                .position(|q| q.name == *r)
-                .ok_or_else(|| piece_err(format!("piece `{}` rests on `{r}`, which is not listed", p.name)))?;
+            let j = f.pieces.iter().position(|q| q.name == *r).ok_or_else(|| {
+                piece_err(format!("piece `{}` rests on `{r}`, which is not listed", p.name))
+            })?;
             if f.pieces[j].name == p.name {
                 return Err(piece_err(format!("piece `{}` rests on itself", p.name)));
             }

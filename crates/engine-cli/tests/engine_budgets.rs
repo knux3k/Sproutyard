@@ -2159,7 +2159,8 @@ fn structure_budgets() {
             entities.push(json!({ "id": 10 + k, "components": { "Transform": place(x, z),
                 "Structure": { "pieces": "assets/house.structure.json", "stage": 3, "support": true } } }));
         }
-        let mut resources = json!({ "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } });
+        let mut resources =
+            json!({ "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } });
         if let (Some(r), Some(e)) = (resources.as_object_mut(), extra.as_object()) {
             r.extend(e.clone());
         }
@@ -2170,7 +2171,8 @@ fn structure_budgets() {
         let modules = std::sync::Arc::new(vec![
             Box::new(engine_physics::PhysicsModule) as Box<dyn engine_core::Module>
         ]);
-        engine_core::Sim::with_modules(text, None, 1, modules, examples.clone()).unwrap_or_else(|e| panic!("{e}"))
+        engine_core::Sim::with_modules(text, None, 1, modules, examples.clone())
+            .unwrap_or_else(|e| panic!("{e}"))
     };
     let median = |mut v: Vec<f64>| {
         v.sort_by(f64::total_cmp);
@@ -2199,10 +2201,17 @@ fn structure_budgets() {
     ticks(&mut many, 30);
     let (a, b) = (median(ticks(&mut plain, 300)), median(ticks(&mut many, 300)));
     println!("a tick with 1,000 fixed boxes {a:.4} ms, with 1,000 standing houses {b:.4} ms");
-    check("1,000 standing houses over 1,000 fixed boxes", (b - a).max(0.0), STRUCTURES_1000_ADDED_MS);
+    check(
+        "1,000 standing houses over 1,000 fixed boxes",
+        (b - a).max(0.0),
+        STRUCTURES_1000_ADDED_MS,
+    );
     let mut runs = Vec::new();
     for _ in 0..9 {
-        let mut s = sim(&scene(5, json!({ "StructureLimits": { "freed_per_tick": 100, "freed_max": 512 } })));
+        let mut s = sim(&scene(
+            5,
+            json!({ "StructureLimits": { "freed_per_tick": 100, "freed_max": 512 } }),
+        ));
         s.step();
         let list = (0..5)
             .map(|k| engine_physics::StructureRequest {
@@ -2211,15 +2220,24 @@ fn structure_budgets() {
                 ..Default::default()
             })
             .collect();
-        s.world.insert_resource(engine_physics::StructureRequests { list });
+        s.world
+            .insert_resource(engine_physics::StructureRequests { list });
         // The tick that frees them: the structure pass spawns the bodies, the step builds them.
         let t = Instant::now();
         s.step();
         runs.push(t.elapsed().as_secs_f64() * 1000.0);
-        let freed = s.world.query::<&engine_physics::StructurePiece>().iter(&s.world).count();
+        let freed = s
+            .world
+            .query::<&engine_physics::StructurePiece>()
+            .iter(&s.world)
+            .count();
         assert_eq!(freed, 100, "five houses of 21 pieces, 100 a tick");
     }
-    check("the tick that frees 100 pieces", median(runs), STRUCTURES_FREE_100_MS);
+    check(
+        "the tick that frees 100 pieces",
+        median(runs),
+        STRUCTURES_FREE_100_MS,
+    );
 }
 
 /// Decision 0473 (PHY-3): a tick of 50 cars driving circles on a floor, each a dynamic body

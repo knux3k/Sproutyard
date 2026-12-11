@@ -39,7 +39,6 @@ use engine_core::module::{EventLog, SceneDir};
 use engine_core::scene::{SceneId, SceneName};
 use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Model, Quat, Transform, Vec3};
 use engine_core::vmath::{add, qmul, qrot};
-use engine_core::{Diagnostic, Errors};
 use rapier3d::prelude::{ColliderBuilder, Pose, RigidBodyBuilder, SharedShape};
 use serde_json::json;
 use std::collections::{BTreeMap, BTreeSet};
@@ -152,7 +151,9 @@ pub fn check_requests(value: &mut dyn Reflect) -> Result<(), String> {
     for q in &r.list {
         let n = [q.at.x, q.at.y, q.at.z, q.radius, q.strength];
         if !n.iter().all(|v| v.is_finite()) || q.radius < 0.0 || q.strength < 0.0 {
-            return Err("a request needs a finite `at`, and a `radius` and `strength` of 0 or more".to_string());
+            return Err(
+                "a request needs a finite `at`, and a `radius` and `strength` of 0 or more".to_string(),
+            );
         }
     }
     Ok(())
@@ -172,9 +173,9 @@ pub fn check_structure(value: &mut dyn Reflect) -> Result<(), String> {
 /// Loads every structure file the scene names (and those its freed pieces came from),
 /// stores each piece's shape as a game mesh for freed pieces' colliders, and installs the
 /// draw hook. From `PhysicsModule::init`, before the physics world is built, so freed pieces
-/// in a loaded scene get their bodies at once. A file that fails stops the load with its
-/// code, naming the entity.
-pub(crate) fn load(world: &mut World) -> Result<(), Errors> {
+/// in a loaded scene get their bodies at once. A file that fails is reported as a
+/// `structure_error` event and its structure stands as nothing.
+pub(crate) fn load(world: &mut World) {
     let mut found: Vec<(u64, String)> = {
         let mut q = world.query_filtered::<(&SceneId, &Structure), Without<Off>>();
         // The names are copied out once at load so the files can be read with the world free.
@@ -192,31 +193,38 @@ pub(crate) fn load(world: &mut World) -> Result<(), Errors> {
     }
     world.remove_resource::<StructurePlans>();
     if found.is_empty() {
-        return Ok(());
+        return;
     }
     found.sort();
-    let dir = world.get_resource::<SceneDir>().map(|d| d.0.clone()).unwrap_or_default();
+    let dir = world
+        .get_resource::<SceneDir>()
+        .map(|d| d.0.clone())
+        .unwrap_or_default();
     let mut plans = StructurePlans::default();
-    let mut errors = Vec::new();
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     for (id, file) in &found {
-        let fresh = !plans.plans.contains_key(file);
+        let fresh = !plans.plans.contains_key(file) && !plans.failed.contains_key(file);
         match plans.load(file, &dir) {
             Ok(()) if fresh => store_meshes(world, &plans, file),
             Ok(()) => {}
-            Err(m) => errors.push(
-                Diagnostic::error(codes::FILE, m)
-                    .entity(*id)
-                    .component("Structure")
-                    .fix("check the structure file and the model it names (`structure_info` lists what loaded)"),
-            ),
+            // A broken file does not stop the scene (a live edit could not refuse it either):
+            // its structure stands as nothing and the event says why, once per file.
+            Err(m) if fresh => {
+                if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+                    log.push(
+                        tick,
+                        ERROR,
+                        Some(*id),
+                        None,
+                        json!({ "code": codes::FILE, "message": m }),
+                    );
+                }
+            }
+            Err(_) => {}
         }
-    }
-    if !errors.is_empty() {
-        return Err(Errors(errors));
     }
     world.insert_resource(plans);
     BulkDrawHooks::add(world, draw);
-    Ok(())
 }
 
 /// Builds the standing structures' bodies in the physics world just built.
@@ -251,15 +259,27 @@ fn store_meshes(world: &mut World, plans: &StructurePlans, file: &str) {
         if let Err(m) = engine_core::mesh::GameMeshes::set_in(world, &mesh_of(file, &p.name), mesh) {
             let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
             if let Some(mut log) = world.get_resource_mut::<EventLog>() {
-                log.push(tick, ERROR, None, None, json!({ "code": codes::PIECE, "message": m }));
+                log.push(
+                    tick,
+                    ERROR,
+                    None,
+                    None,
+                    json!({ "code": codes::PIECE, "message": m }),
+                );
             }
         }
     }
 }
 
 /// Structures whose component or place changed since the pass last ran.
-pub(crate) type ChangedStructures =
-    QueryState<Entity, (With<Structure>, Or<(Changed<Structure>, Changed<Transform>)>, Without<Off>)>;
+pub(crate) type ChangedStructures = QueryState<
+    Entity,
+    (
+        With<Structure>,
+        Or<(Changed<Structure>, Changed<Transform>)>,
+        Without<Off>,
+    ),
+>;
 
 /// The structure pass of a tick: in `Stage::Logic`, after scripts and before physics, so
 /// freed pieces get their bodies and standing ones their collider in this tick's step.
@@ -340,21 +360,25 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: O
             Some(Physics::D3(s)) => Some(&**s),
             _ => None,
         };
-        let mut look = |(e, id, s, st, t): (Entity, &SceneId, &Structure, Option<&StructureState>, &Transform)| {
-            let needs = match st {
-                None => true,
-                Some(st) => {
-                    st.stage != s.stage
-                        || asked.contains(&id.0)
-                        || bodies.is_some_and(|b| body_stale(b, id.0, !st.standing.is_empty(), t))
+        let mut look =
+            |(e, id, s, st, t): (Entity, &SceneId, &Structure, Option<&StructureState>, &Transform)| {
+                let needs = match st {
+                    None => true,
+                    Some(st) => {
+                        st.stage != s.stage
+                            || asked.contains(&id.0)
+                            || bodies.is_some_and(|b| body_stale(b, id.0, !st.standing.is_empty(), t))
+                    }
+                };
+                if needs {
+                    todo.push(Work { id: id.0, entity: e });
                 }
             };
-            if needs {
-                todo.push(Work { id: id.0, entity: e });
-            }
-        };
         match &only {
-            Some(list) => list.iter().filter_map(|&e| q.get(world, e).ok()).for_each(&mut look),
+            Some(list) => list
+                .iter()
+                .filter_map(|&e| q.get(world, e).ok())
+                .for_each(&mut look),
             None => q.iter(world).for_each(&mut look),
         }
     }
@@ -370,8 +394,14 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: O
         return follow(world, requests, tick, None);
     };
     let mut physics = world.remove_resource::<Physics>();
-    let dir = world.get_resource::<SceneDir>().map(|d| d.0.clone()).unwrap_or_default();
-    let limits = world.get_resource::<StructureLimits>().copied().unwrap_or_default();
+    let dir = world
+        .get_resource::<SceneDir>()
+        .map(|d| d.0.clone())
+        .unwrap_or_default();
+    let limits = world
+        .get_resource::<StructureLimits>()
+        .copied()
+        .unwrap_or_default();
     let mut events: Vec<Pending> = Vec::new();
     let mut freed: Vec<Freed> = Vec::new();
     let mut left = limits.freed_per_tick;
@@ -394,7 +424,9 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: O
             }
             continue;
         }
-        let Some(plan) = plans.plans.get(&file) else { continue };
+        let Some(plan) = plans.plans.get(&file) else {
+            continue;
+        };
         let old = world.get::<StructureState>(w.entity).cloned(); // a short list, changed below and written back
         let fresh = old.is_none();
         let mut state = old.unwrap_or_else(|| StructureState {
@@ -419,7 +451,15 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: O
         let mut lost = false;
         let mut broke: Vec<(u32, &'static str)> = Vec::new();
         for r in requests.iter().filter(|r| r.structure == w.id) {
-            apply(plan, &t, r, &mut state.standing, &mut broke, &mut lost, &mut events);
+            apply(
+                plan,
+                &t,
+                r,
+                &mut state.standing,
+                &mut broke,
+                &mut lost,
+                &mut events,
+            );
         }
         if support && lost {
             for i in unsupported(plan, &state.standing) {
@@ -463,8 +503,16 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64, only: O
             e.insert(state);
         }
     }
-    for id in asked.iter().filter(|id| todo.binary_search_by_key(id, |w| &w.id).is_err()) {
-        events.push((ERROR, *id, None, json!({ "code": codes::PIECE, "message": format!("no standing structure {id}") })));
+    for id in asked
+        .iter()
+        .filter(|id| todo.binary_search_by_key(id, |w| &w.id).is_err())
+    {
+        events.push((
+            ERROR,
+            *id,
+            None,
+            json!({ "code": codes::PIECE, "message": format!("no standing structure {id}") }),
+        ));
     }
     let spawned = !freed.is_empty();
     spawn_freed(world, freed, &mut events);
@@ -507,7 +555,10 @@ fn body_stale(b: &d3::State, id: u64, standing: bool, t: &Transform) -> bool {
                 return true;
             }
             let want = pose_of(t);
-            b.world.bodies.get(h.body).is_none_or(|body| *body.position() != want)
+            b.world
+                .bodies
+                .get(h.body)
+                .is_none_or(|body| *body.position() != want)
         }
     }
 }
@@ -597,7 +648,11 @@ fn apply(
 /// its scale applied (rotation and translation taken off).
 fn distance_to_box(t: &Transform, lo: [f32; 3], hi: [f32; 3], p: [f32; 3]) -> f32 {
     let inv = [-t.rotation.x, -t.rotation.y, -t.rotation.z, t.rotation.w];
-    let d = [p[0] - t.translation.x, p[1] - t.translation.y, p[2] - t.translation.z];
+    let d = [
+        p[0] - t.translation.x,
+        p[1] - t.translation.y,
+        p[2] - t.translation.z,
+    ];
     let l = qrot(inv, d);
     let s = [t.scale.x.abs(), t.scale.y.abs(), t.scale.z.abs()];
     let mut sum = 0.0;
@@ -628,7 +683,11 @@ fn unsupported(plan: &Plan, standing: &[u32]) -> Vec<u32> {
             if !up[i] || held[i] {
                 continue;
             }
-            if p.rests_on.is_empty() || p.rests_on.iter().any(|&j| held.get(j as usize).copied().unwrap_or(false)) {
+            if p.rests_on.is_empty()
+                || p.rests_on
+                    .iter()
+                    .any(|&j| held.get(j as usize).copied().unwrap_or(false))
+            {
                 held[i] = true;
                 changed = true;
             }
@@ -641,8 +700,15 @@ fn unsupported(plan: &Plan, standing: &[u32]) -> Vec<u32> {
 fn piece_transform(t: &Transform, p: &crate::structure_plan::Piece) -> Transform {
     let q = [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w];
     let s = [t.scale.x, t.scale.y, t.scale.z];
-    let local = [p.translation[0] * s[0], p.translation[1] * s[1], p.translation[2] * s[2]];
-    let at = add([t.translation.x, t.translation.y, t.translation.z], qrot(q, local));
+    let local = [
+        p.translation[0] * s[0],
+        p.translation[1] * s[1],
+        p.translation[2] * s[2],
+    ];
+    let at = add(
+        [t.translation.x, t.translation.y, t.translation.z],
+        qrot(q, local),
+    );
     let r = qmul(q, p.rotation);
     Transform {
         translation: Vec3::new(at[0], at[1], at[2]),
@@ -658,7 +724,14 @@ fn piece_transform(t: &Transform, p: &crate::structure_plan::Piece) -> Transform
 
 /// Makes a structure's body match its standing pieces: one fixed body whose collider is a
 /// compound of their hulls, or no body when none stands.
-fn rebuild(b: &mut d3::State, plans: &mut StructurePlans, file: &str, standing: &[u32], t: &Transform, id: u64) {
+fn rebuild(
+    b: &mut d3::State,
+    plans: &mut StructurePlans,
+    file: &str,
+    standing: &[u32],
+    t: &Transform,
+    id: u64,
+) {
     if let Some(h) = b.entities.remove(&id) {
         b.world.remove_body(h.body);
     }
@@ -676,12 +749,21 @@ fn rebuild(b: &mut d3::State, plans: &mut StructurePlans, file: &str, standing: 
     if parts.is_empty() {
         return;
     }
-    let body = RigidBodyBuilder::fixed().pose(pose_of(t)).user_data(u128::from(id));
+    let body = RigidBodyBuilder::fixed()
+        .pose(pose_of(t))
+        .user_data(u128::from(id));
     let collider = ColliderBuilder::new(SharedShape::compound(parts))
         .friction(FRICTION)
         .user_data(u128::from(id));
     let (body, collider) = b.world.insert(body, collider);
-    b.entities.insert(id, d3::Handles { body, collider, kind: 1 });
+    b.entities.insert(
+        id,
+        d3::Handles {
+            body,
+            collider,
+            kind: 1,
+        },
+    );
 }
 
 /// Turns freed pieces into scene entities with dynamic bodies, in the order they broke.
@@ -766,19 +848,24 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
     let Some(plans) = world.get_resource::<StructurePlans>() else {
         return;
     };
-    let Some(mut q) = world.try_query_filtered::<(&Structure, &StructureState, &Transform), Without<Off>>() else {
+    let Some(mut q) = world.try_query_filtered::<(&Structure, &StructureState, &Transform), Without<Off>>()
+    else {
         return;
     };
     let mut lists: BTreeMap<&str, Vec<[f32; 12]>> = BTreeMap::new();
     for (s, st, t) in q.iter(world) {
-        let Some(plan) = plans.plans.get(&s.pieces) else { continue };
+        let Some(plan) = plans.plans.get(&s.pieces) else {
+            continue;
+        };
         let w = engine_assets::glam::Mat4::from_scale_rotation_translation(
             engine_assets::glam::Vec3::new(t.scale.x, t.scale.y, t.scale.z),
             engine_assets::glam::Quat::from_xyzw(t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w),
             engine_assets::glam::Vec3::new(t.translation.x, t.translation.y, t.translation.z),
         );
         for &i in &st.standing {
-            let Some(p) = plan.pieces.get(i as usize) else { continue };
+            let Some(p) = plan.pieces.get(i as usize) else {
+                continue;
+            };
             let m = (w * engine_assets::glam::Mat4::from_cols_array(&p.rest)).to_cols_array();
             lists.entry(p.asset.as_str()).or_default().push([
                 m[0], m[1], m[2], m[4], m[5], m[6], m[8], m[9], m[10], m[12], m[13], m[14],
@@ -813,7 +900,10 @@ pub struct StructureInfo {
 /// What stands of every structure (or of `only`), in scene id order. A file that has not
 /// loaded is loaded now.
 pub fn info(world: &mut World, only: Option<u64>) -> Result<Vec<StructureInfo>, String> {
-    let dir = world.get_resource::<SceneDir>().map(|d| d.0.clone()).unwrap_or_default();
+    let dir = world
+        .get_resource::<SceneDir>()
+        .map(|d| d.0.clone())
+        .unwrap_or_default();
     let mut rows: Vec<(u64, String, u32, Vec<u32>, u32)> = world
         .query::<(&SceneId, &Structure, Option<&StructureState>)>()
         .iter(world)
@@ -836,7 +926,9 @@ pub fn info(world: &mut World, only: Option<u64>) -> Result<Vec<StructureInfo>, 
             err = Some(m);
             break;
         }
-        let Some(plan) = plans.plans.get(&file) else { continue };
+        let Some(plan) = plans.plans.get(&file) else {
+            continue;
+        };
         let mut b = bodies.remove(&id).unwrap_or_default();
         b.sort();
         out.push(StructureInfo {
