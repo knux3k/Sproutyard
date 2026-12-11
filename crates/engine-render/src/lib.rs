@@ -39,6 +39,7 @@ pub mod shots;
 mod skinning;
 mod spritebatch;
 mod ui_text;
+pub mod water;
 pub mod window;
 mod worldquads;
 

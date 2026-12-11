@@ -124,14 +124,16 @@ for pad and for pointer aim end at the same place.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
 
-**Open question (KIT-9).** A script cannot change a character's collider: physics builds the
-controller's shape once and builds it again only after a live edit. The kit therefore keeps
-the crouched capsule as the body and holds the standing head out of the world with its own
-shape casts (decision 0686), so a ray or trigger above the crouch height misses a standing
-character, and a lift or a step up under a low ceiling is not guarded. No package owns the
-gap; it belongs to the physics area. Choices: physics rebuilds a character's shape when its
-`Collider` changes, a standing height on `CharacterOptions`' side as a new optional
-component, or leave it. Default until decided: the kit as built.
+**Open question (KIT-9), answered 2026-12-11 by the project owner: physics rebuilds it.** A
+script cannot change a character's collider: physics builds the controller's shape once and
+builds it again only after a live edit. The kit therefore keeps the crouched capsule as the
+body and holds the standing head out of the world with its own shape casts (decision 0686), so
+a ray or trigger above the crouch height misses a standing character, and a lift or a step up
+under a low ceiling is not guarded. No package owns the gap; it belongs to the physics area.
+Choices: physics rebuilds a character's shape when its `Collider` changes, a standing height on
+`CharacterOptions`' side as a new optional component, or leave it. The owner chose the first:
+physics rebuilds a character's shape when its `Collider` changes. PHY-17 builds
+it ([physics-nav.md](physics-nav.md)); until it lands the kit stays as built.
 
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable
@@ -183,7 +185,10 @@ Counters with events at limits, a count-down or count-up timer that respects pau
 (CORE-1), a HUD that fits any window. Done when: a HUD reference image at three sizes.
 
 ### KIT-15 Effects pack
-- Status (KIT-15): open
+- Status (KIT-15): done 2026-12-11, PR 369, level usable
+- Proof (KIT-15): `kits/effects/tests/kit-effects.test.json`: six prefabs spawned, `effect.played` and each one's sound on ticks 11, 41, 45, 47, 49, 57, none clipped, hash pinned, contact sheet `kit-effects.png` (tick 60, 640x360); `-gone` test: all removed by tick 240; `-crowd` test: 100 kept effects, 2,000 plays, old bursts dropped, hash pinned; `--test kits`; stability modes `kit-effects`, `kit-effects-crowd`; 100 effects 4.3 ms p50, debug build (`kit.json`). Cloud Linux, 4 cores, lavapipe. Decision 0692.
+- Unchecked (KIT-15): seen in a real window and heard (OWN-2); Windows hashes (CI); drawing cost of 100 effects. REN-13's effect prefabs: fire, rain, snow and heal are not built.
+- Decisions: 0692.
 - Size: S. Wave: 2. Needs: AI-5, AUD-5 (made sounds); REN-13 optional.
 Hit flash, dust, sparks, smoke, explosion, pickup sparkle, each one prefab with its sound.
 Done when: a contact sheet of all effects is the reference image.

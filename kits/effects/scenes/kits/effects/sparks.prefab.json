@@ -1,0 +1,144 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/effect.ts"
+        },
+        "SoundCues": {
+          "cues": [
+            {
+              "sound": "kits/effects/sfx/sparks.wav",
+              "volume": 0.5,
+              "when": {
+                "OnEvent": {
+                  "anywhere": false,
+                  "kind": "effect.played"
+                }
+              }
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "sparks"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleBursts": {
+          "bursts": [
+            {
+              "count": 24,
+              "offset": {
+                "x": 0.0,
+                "y": 0.0,
+                "z": 0.0
+              },
+              "tick": 0
+            }
+          ]
+        },
+        "ParticleEmitter": {
+          "blend": "Additive",
+          "end_color": {
+            "a": 1.0,
+            "b": 0.05,
+            "g": 0.4,
+            "r": 2.0
+          },
+          "end_size": 0.02,
+          "gravity": 9.8,
+          "image": "builtin:circle",
+          "lifetime": 0.7,
+          "radius": 0.0,
+          "rate": 0.0,
+          "seed": 51,
+          "speed": 5.0,
+          "spread_degrees": 50.0,
+          "start_color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 2.6,
+            "r": 4.0
+          },
+          "start_size": 0.05
+        },
+        "ParticleMotion": {
+          "drag": 0.5,
+          "gravity_along_emitter": false,
+          "noise": 0.0,
+          "noise_frequency": 0.0
+        },
+        "ParticleSizeRange": {
+          "max": 1.4,
+          "min": 0.6
+        },
+        "ParticleTrail": {
+          "end_width": 0.2,
+          "seconds": 0.12,
+          "segments": 6
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "sparks"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
