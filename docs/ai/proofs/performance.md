@@ -187,3 +187,24 @@ RTX 2080, 1920x1080, MSAA 4, `bench --frames 1000 --warmup 30 --in-flight 2`, ru
 - No merge copy: recording 0.5 ms less, p99 steadier. The frame is now bound by the GPU (main
   pass about 3.3-3.5 ms, sun maps 1.9 ms), so the saving shows up as GPU wait.
 - B and C match: compact copies removed.
+
+## Less CPU per frame (FRM-5, decisions 0416, 0417)
+
+2026-12-11, 4-core cloud VM, software Vulkan (lavapipe), release builds of `main` and the
+branch, `sproutyard bench` on the realistic scene (`perf_realistic_scene`, 3,619 entities,
+3,200 moving) at 320x180, MSAA 1, 20 frames after 3 warm-up, the two builds run in turn four
+times. Medians of the four runs' medians, ms:
+
+| | Sim | Extract | Recording | CPU frame |
+| --- | --- | --- | --- | --- |
+| `main` | 0.44 | 0.68 | 4.39 | 5.51 |
+| FRM-5 | 0.36 | 0.71 | 3.43 | 4.50 |
+
+- CPU frame 18% lower, recording 22% lower; runs spread about 0.3 ms. Extraction did not
+  change (same code); its gap is noise.
+- Every reference image (`cargo test -p engine-render --test render` with
+  `SPROUTYARD_REQUIRE_GPU=1`) and the drift hash are unchanged.
+- The package's 30% is not reached on this machine. lavapipe allocates for every GPU command
+  it records, so wgpu's `finish` and the driver's frees are a fixed share that these changes
+  cannot touch; draw bundles for shadow maps (`SPROUTYARD_BUNDLES=1`) and finishing two
+  command lists on two threads gave no gain here (decision 0417). Desktop GPU run: OWN-1.

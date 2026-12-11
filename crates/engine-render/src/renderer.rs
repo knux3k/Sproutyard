@@ -27,6 +27,7 @@ pub(crate) mod game_shader;
 pub(crate) mod multiview;
 pub(crate) mod variants;
 // Caches and what every pass shares.
+mod bundles;
 mod debug_pass;
 mod decals;
 mod game_image;
@@ -39,6 +40,7 @@ mod models;
 mod pipelines;
 mod reload;
 mod shared;
+mod staging;
 // Passes, in the order the pass list runs them.
 mod ambient_occlusion;
 mod depth_of_field;
@@ -189,6 +191,10 @@ pub struct Renderer {
     scale: crate::scale::Scale,
     /// Static mesh instances and the arrays reused to prepare them.
     instances: opaque::Instances,
+    /// Model draws kept as bundles from frame to frame (decision 0417), and whether the device
+    /// allows them (indirect draws that start past the first instance).
+    bundles: std::cell::RefCell<bundles::Bundles>,
+    bundles_on: bool,
     /// GPU time per pass for benchmarks (decision 0103); `None` unless turned on.
     pass_timer: Option<crate::pass_timer::PassTimer>,
     material_sampler: wgpu::Sampler,
@@ -474,6 +480,8 @@ impl Renderer {
             dof: depth_of_field::DepthOfField::new(),
             scale,
             instances: Default::default(),
+            bundles: Default::default(),
+            bundles_on: bundles_allowed(device),
             material_sampler,
             sprite_sampler,
             nearest_sampler,
@@ -569,6 +577,19 @@ impl Renderer {
         self.culling = on;
     }
 
+    /// Keeps shadow maps' model draws as bundles replayed from frame to frame (decision 0417),
+    /// where the device allows it; off by default unless `SPROUTYARD_BUNDLES=1`. Returns
+    /// whether they are on. Images are the same either way.
+    pub fn set_draw_bundles(&mut self, on: bool) -> bool {
+        self.bundles_on = on
+            && self
+                .shared
+                .device
+                .features()
+                .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE);
+        self.bundles_on
+    }
+
     /// Frees cached GPU models and textures that `frame` does not draw; returns how many
     /// were freed. The cache only grows while the same assets are drawn, so call this after
     /// switching scenes (decision 0032). Freed assets load again if a later frame needs them.
@@ -647,9 +668,20 @@ impl Renderer {
             );
         }
         let stream = self.streaming && self.prepared_once;
+        // Draws of one model mostly come one after another and share one name (`MeshDraw::asset`
+        // is one allocation per asset per frame): a repeat skips the lookups (decision 0416).
+        let mut last: Option<(&str, bool)> = None;
         for draw in &frame.meshes {
-            self.ensure_model(&draw.asset, stream);
-            if let Some(Err(msg)) = self.models.get(&*draw.asset) {
+            let failed = match last {
+                Some((name, failed)) if std::ptr::eq(name, &*draw.asset) => failed,
+                _ => {
+                    self.ensure_model(&draw.asset, stream);
+                    let failed = matches!(self.models.get(&*draw.asset), Some(Err(_)));
+                    last = Some((&*draw.asset, failed));
+                    failed
+                }
+            };
+            if failed && let Some(Err(msg)) = self.models.get(&*draw.asset) {
                 errors.push(
                     Diagnostic::error(codes::ASSET, msg.clone())
                         .entity(draw.entity)
@@ -867,6 +899,7 @@ impl Renderer {
             ..Default::default()
         };
 
+        self.bundles.get_mut().next_frame();
         let rt_cfg = traced::prepare(self, frame);
         let traced = rt_cfg.is_some();
         let mut lu = lights::prepare(frame);
@@ -932,7 +965,6 @@ impl Renderer {
         );
         let eye = views.first().map_or(Vec3::ZERO, |(v, _)| v.eye);
         see_through::prepare(&mut meshes, &self.instances, eye);
-        opaque::upload(&mut self.instances, &self.shared, traced);
         let models = (&self.models, &self.plain_material);
         let skinned = meshes::prepare_skinned(&mut self.skinning, &self.shared, frame, models, &mut stats);
         let skinned_game =
@@ -956,6 +988,7 @@ impl Renderer {
         self.world_quads
             .upload(&self.shared.device, &self.shared.queue, &frame.quads);
         particles_pass::prepare(&mut self.particles, &self.shared, frame, &post, &lu);
+        let mut upload = opaque::upload(&mut self.instances, &self.shared, traced, encoder);
         if let (true, Some(rt)) = (traced, self.rt.as_mut()) {
             let state = (&self.shared, &self.shadows, &self.lighting);
             let calls = (meshes.calls.as_slice(), &self.plain_material);
@@ -964,67 +997,87 @@ impl Renderer {
 
         // Lit pipelines and lights group: the ray tracing variant when it ran this frame.
         let r: &Renderer = self;
-        let (lit, skinned_lit, lights_group, prepass) =
-            match r.rt.as_ref().and_then(|t| Some((t, t.group.as_ref()?))) {
-                Some((t, group)) => (&t.lit, &t.skinned, group, Some(&t.prepass)),
-                None => (&r.lit, &r.skinning.lit, &r.lighting.group, None),
+        let placed = r.instances.placed();
+        // The instance data is filled on the thread pool while this thread records the passes
+        // (decision 0416): the passes need only where the instances go, not their bytes.
+        let (costs, one_pass) = rayon::in_place_scope(|s| {
+            for (k, part) in upload
+                .as_mut()
+                .map(|u| std::mem::take(&mut u.parts))
+                .unwrap_or_default()
+                .into_iter()
+                .enumerate()
+            {
+                let placed = &placed;
+                s.spawn(move |_| opaque::fill(part, k, placed));
+            }
+            let (lit, skinned_lit, lights_group, prepass) =
+                match r.rt.as_ref().and_then(|t| Some((t, t.group.as_ref()?))) {
+                    Some((t, group)) => (&t.lit, &t.skinned, group, Some(&t.prepass)),
+                    None => (&r.lit, &r.skinning.lit, &r.lighting.group, None),
+                };
+            let plan = FramePlan {
+                frame,
+                meshes: meshes::MeshCalls {
+                    calls: &meshes.calls,
+                    first_blended: meshes.first_blended,
+                    instances: r.instances.buffer.as_ref(),
+                    skinned: &skinned.calls,
+                    deform_groups: &skinned.deform_groups,
+                    skinned_game: &skinned_game,
+                    skinned_instances: r.skinning.instances.as_ref(),
+                    empty_group: r.game.as_ref().map(|g| &g.empty_group),
+                    game_lights: Some(&r.lighting.group),
+                    masked_empty: &r.shadows.masked.1,
+                    coverage: frame.anti_aliasing.cutouts && r.sample_count > 1,
+                },
+                shadows: shadow_plan,
+                lit,
+                skinned_lit,
+                lights_group,
+                prepass,
+                occlusion,
+                env,
+                post,
+                sprites,
+                pixel_art: frame.pixel_art,
+                ui,
+                ui_views,
+                traced,
+                layout,
             };
-        let plan = FramePlan {
-            frame,
-            meshes: meshes::MeshCalls {
-                calls: &meshes.calls,
-                first_blended: meshes.first_blended,
-                instances: r.instances.buffer.as_ref(),
-                skinned: &skinned.calls,
-                deform_groups: &skinned.deform_groups,
-                skinned_game: &skinned_game,
-                skinned_instances: r.skinning.instances.as_ref(),
-                empty_group: r.game.as_ref().map(|g| &g.empty_group),
-                game_lights: Some(&r.lighting.group),
-                masked_empty: &r.shadows.masked.1,
-                coverage: frame.anti_aliasing.cutouts && r.sample_count > 1,
-            },
-            shadows: shadow_plan,
-            lit,
-            skinned_lit,
-            lights_group,
-            prepass,
-            occlusion,
-            env,
-            post,
-            sprites,
-            pixel_art: frame.pixel_art,
-            ui,
-            ui_views,
-            traced,
-            layout,
-        };
-        shadows::draw(r, &plan, encoder, &mut stats);
-        let one_pass = stereo::draw(r, &plan, encoder, (views, both), &mut stats);
-        let views = if one_pass { &views[..0] } else { views };
-        let mut costs = Vec::new();
-        for (i, (view, output)) in views.iter().enumerate() {
-            let before = stats.draw_calls;
-            if window == Some(i) {
-                window_views::draw(r, &plan, encoder, i, output, &mut stats);
-            } else {
-                post_chain::draw_view(r, &plan, encoder, i, (view, output), &mut stats);
+            shadows::draw(r, &plan, encoder, &mut stats);
+            let one_pass = stereo::draw(r, &plan, encoder, (views, both), &mut stats);
+            let views = if one_pass { &views[..0] } else { views };
+            let mut costs = Vec::new();
+            for (i, (view, output)) in views.iter().enumerate() {
+                let before = stats.draw_calls;
+                if window == Some(i) {
+                    window_views::draw(r, &plan, encoder, i, output, &mut stats);
+                } else {
+                    post_chain::draw_view(r, &plan, encoder, i, (view, output), &mut stats);
+                }
+                if let Some(l) = layout {
+                    costs.push(ViewCost {
+                        camera: l.camera_of(i),
+                        width: output.width,
+                        height: output.height,
+                        draw_calls: stats.draw_calls - before,
+                        instances: if window == Some(i) {
+                            0
+                        } else {
+                            plan.meshes.seen_by(plan.layers(i))
+                        },
+                    });
+                }
             }
-            if let Some(l) = layout {
-                costs.push(ViewCost {
-                    camera: l.camera_of(i),
-                    width: output.width,
-                    height: output.height,
-                    draw_calls: stats.draw_calls - before,
-                    instances: if window == Some(i) {
-                        0
-                    } else {
-                        plan.meshes.seen_by(plan.layers(i))
-                    },
-                });
-            }
+            drop(plan);
+            (costs, one_pass)
+        });
+        drop(placed);
+        if let Some(u) = upload {
+            u.finish();
         }
-        drop(plan);
         self.view_costs = costs;
         drop(skinned_game);
         drop(skinned);
@@ -1042,6 +1095,16 @@ impl Renderer {
         self.end_first_frame();
         stats
     }
+}
+
+/// Model draws are kept as bundles of indirect draws (decision 0417) only when
+/// `SPROUTYARD_BUNDLES=1` asks for it (they await a hardware measurement) and the device draws
+/// indirect instances from a first instance past zero.
+fn bundles_allowed(device: &wgpu::Device) -> bool {
+    device
+        .features()
+        .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+        && std::env::var("SPROUTYARD_BUNDLES").is_ok_and(|v| v == "1")
 }
 
 /// The pass list, view inputs: images a view's world reads, recorded before its world pass

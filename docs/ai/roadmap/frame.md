@@ -134,7 +134,9 @@ restore; 1,000 lines meet a stated budget.
 
 ## FRM-5 Less CPU time per frame
 
-- Status (FRM-5): open
+- Status (FRM-5): open; CPU frame 18% lower on the cloud machine (decisions 0416, 0417), 30% needs the hardware run, see the open question
+- Proof (FRM-5): `proofs/performance.md` (FRM-5); reference images and drift hash unchanged; `draw_bundles_leave_the_image_unchanged` in `engine-render/tests/render.rs`
+- Unchecked (FRM-5): OWN-1 pending: desktop GPU before and after, with and without `SPROUTYARD_BUNDLES=1`
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: FRM-2 merged (same code paths).
 - Decisions: 0416, 0417.
@@ -152,6 +154,14 @@ Each step keeps images identical.
 **Done when.** The realistic benchmark scene's CPU frame time falls by at least 30% on the
 same machine, with before and after in the proofs file; all reference images pass; the
 change is listed for a hardware run.
+
+**Open question (FRM-5).** On the 4-core cloud VM with lavapipe the CPU frame fell 18%, not
+30%: the driver allocates per recorded command, a share nothing above touches. Done: instance
+upload filled on the pool beside recording, grouping memo, one cascade sweep, fewer per-tick
+allocations; bundles opt-in (no gain here); two-thread finish dropped (no gain). Choices:
+(a) take the slice and judge 30% on the OWN-1 desktop run; (b) GPU-resident instances (88%
+of the scene's instances move, small gain); (c) one shared vertex and index buffer so draws
+bind less (fewer commands); (d) far cascades every few frames (changes images while moving).
 
 ## FRM-6 Not drawing what is hidden
 

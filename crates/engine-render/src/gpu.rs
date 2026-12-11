@@ -72,6 +72,8 @@ impl Gpu {
                     | wgpu::Features::MULTIVIEW
                     | wgpu::Features::MULTISAMPLE_ARRAY
                     | wgpu::Features::TIMESTAMP_QUERY
+                    // Model draws kept as bundles of indirect draws (decision 0417).
+                    | wgpu::Features::INDIRECT_FIRST_INSTANCE
                     // The wireframe debug view (decision 0420).
                     | wgpu::Features::POLYGON_MODE_LINE))
                 | if rt { ray_query } else { wgpu::Features::empty() },
@@ -384,6 +386,11 @@ impl Offscreen {
     /// See [`Renderer::set_culling`].
     pub fn set_culling(&mut self, on: bool) {
         self.renderer.set_culling(on);
+    }
+
+    /// See [`Renderer::set_draw_bundles`].
+    pub fn set_draw_bundles(&mut self, on: bool) -> bool {
+        self.renderer.set_draw_bundles(on)
     }
 
     /// See [`Renderer::set_streaming`].

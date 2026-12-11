@@ -37,6 +37,11 @@ const SIZE: (u32, u32) = (160, 90);
 const TEXTURE: u32 = 2048;
 const MIB: u64 = 1 << 20;
 
+/// Held by the tests that load hundreds of megabytes: `memory_is_flat_over_ten_changes`
+/// reads the whole process's resident memory, so another heavy test running beside it shows
+/// up as a trend that depends only on how the two happen to overlap.
+static HEAVY: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 fn gpu() -> Option<Gpu> {
     match Gpu::headless() {
         Ok(g) => Some(g),
@@ -170,6 +175,7 @@ fn start(dir: &Path) -> Sim {
 
 #[test]
 fn five_hundred_megabytes_load_without_a_long_frame_and_the_same_ticks() {
+    let _heavy = HEAVY.lock().unwrap_or_else(|e| e.into_inner());
     let Some(gpu) = gpu() else { return };
     let dir = folder("heavy", 24);
     let mut sim = start(&dir.0);
@@ -218,6 +224,7 @@ fn resident() -> Option<u64> {
 
 #[test]
 fn memory_is_flat_over_ten_changes() {
+    let _heavy = HEAVY.lock().unwrap_or_else(|e| e.into_inner());
     let Some(gpu) = gpu() else { return };
     let dir = folder("flat", 6);
     let mut sim = start(&dir.0);
