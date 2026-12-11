@@ -11,7 +11,8 @@
 //! 9. The physics toy (decision 0672): its example game draws its reference image.
 //! 10. The arena shooter (decision 0679): its example game draws its reference image.
 //! 11. The tower defence (decision 0691): its example game draws its reference image.
-//! 12. The grid puzzle (decision 0738): its example game draws its reference image.
+//! 12. The endless runner (decision 0690): its example game draws its reference image.
+//! 13. The grid puzzle (decision 0738): its example game draws its reference image.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -47,7 +48,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 7] = [
+const PROMPTS: [(&str, &str, &str); 8] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -77,6 +78,11 @@ const PROMPTS: [(&str, &str, &str); 7] = [
         "tower",
         "a tower defence game: stone watchtowers guard a crystal from waves of slime, earning gold coins",
         "3d",
+    ),
+    (
+        "runner",
+        "an endless runner: a fox jumps over gaps and thorns, ducks under crows and grabs acorns",
+        "2d",
     ),
     (
         "puzzle",
@@ -467,15 +473,17 @@ fn templates_make_the_same_games_as_before() {
     // the arena template unregistered the old digest comes back, so no made game changed.
     // Decision 0691 moved it from `6edc69dad2428ad2`: the interview lists a fifth genre. With
     // the tower template unregistered the old digest comes back, so no made game changed.
-    // Decision 0738 moved it from `201d8123c59bc80e`: the interview lists a sixth genre, and
-    // the platformer's and the maze's one-line meanings were shortened to fit (decision 0670's
-    // 800 bytes). Nothing else about the five older templates' games changed (their levels,
-    // scripts and tests are not touched); the digest was not re-run with the template removed.
+    // Decision 0690 moved it from `201d8123c59bc80e`: the interview lists a sixth genre. With
+    // the runner template unregistered the old digest comes back, so no made game changed.
+    // Decision 0738 moved it from its previous value: the interview lists a seventh genre, and
+    // the one-line meanings of genres were shortened to fit (decision 0670's 800 bytes). Nothing
+    // else about the older templates' games changed (levels, scripts and tests are not touched);
+    // the digest was not re-run with the template removed.
     // Decision 0720 moved it from its value before: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "e5017370b1e33d20", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "259b294821a99ad2", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -510,8 +518,13 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             json!({"genre": "tower", "length": "small"}),
         ),
         (
-            "puzzle",
+            "runner",
             PROMPTS[6].1,
+            json!({"genre": "runner", "length": "small"}),
+        ),
+        (
+            "puzzle",
+            PROMPTS[7].1,
             json!({"genre": "puzzle", "length": "small"}),
         ),
     ] {
@@ -544,9 +557,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         // physics toy (decision 0672): maze 6870, platformer 6626 (a third genre choice),
         // physics 381 sent, 6268 read. With the arena shooter (decision 0679): maze 7055,
         // platformer 7010 (a fourth genre choice), physics 6315 (that choice, less the enemy
-        // question it no longer gets), arena 381 sent, 6840 read. With the tower defence (decision 0691, a fifth genre choice):
-        // maze 7160, platformer 7115, physics 6420, arena 6945, tower 429 sent, 5948 read (no
-        // enemy count or goal questions; its brief names the tower).
+        // question it no longer gets), arena 381 sent, 6840 read. With the tower defence
+        // (decision 0691, a fifth genre choice): maze 7160, platformer 7115, physics 6420, arena
+        // 6945, tower 429 sent, 5948 read (no enemy count or goal questions; its brief names the
+        // tower). With the runner (decision 0690, a sixth genre choice): maze 7240, platformer
+        // 7195, physics 6500, arena 7025, tower 6028, runner 408 sent, 7023 read.
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_600, "{name}: {read} bytes read");
     }
@@ -675,7 +690,49 @@ fn the_tower_example_matches_its_reference_image() {
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }
 
-/// 12. The grid puzzle (decision 0738): `examples/starter-puzzle`, made by `game_make`, drawn
+/// 12. The endless runner (decision 0690): `examples/starter-runner`, made by `game_make`,
+///     drawn after 1,000 ticks of its autopilot (the hero in the air over a gap, a flier
+///     ahead above its landing, pickups on the ground) matches
+///     `examples/reference/starter-runner.png`.
+///     Skipped without a GPU unless SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1
+///     rewrites the image.
+#[test]
+fn the_runner_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("runner-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-runner"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 1000,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-runner.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-runner.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 13. The grid puzzle (decision 0738): `examples/starter-puzzle`, made by `game_make`, drawn
 ///     after 2 seconds of its autopilot (a crate or two pushed toward their marks) matches
 ///     `examples/reference/starter-puzzle.png`. Skipped without a GPU unless
 ///     SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.

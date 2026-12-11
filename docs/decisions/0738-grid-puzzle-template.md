@@ -49,16 +49,17 @@ above by a fixed camera pitched 62 degrees, no physics.
 
 Fixed generically on the way:
 
-- The genre choices keep what each template means within 800 bytes (decision 0670). Six do not
-  fit at the old lengths: the platformer's line lost 41 bytes and the maze's 21, the puzzle's is
-  39 bytes, all six keep theirs. The bound for twelve times today's templates (seventy-two names)
-  went from 1,900 to 2,100 bytes (2,049 now).
+- The genre choices keep what each template means within 800 bytes (decision 0670). Seven do
+  not fit at the old lengths: the platformer's line lost 41 bytes, the maze's 21, the arena's 49
+  and the physics toy's 30; the puzzle's is 39 bytes. All seven keep theirs. The bound for twelve
+  times today's templates (eighty-four names) went from 2,100 to 2,300 bytes (2,251 now).
 - "puzzle" left the reader's list of genres without a template.
 - The tool listing grows by the template's name and one line in the `Template` choices of the
-  `game_*` tools; the budgets are raised below (see the pull request).
+  `game_*` tools: the `game` group budget goes to 27,000 and 16,500 lean (26,681 and 16,087),
+  the biggest tool (`game_brief`) to 11,500 (11,449).
 
 ## Consequences
 
 A made puzzle game has one entity per wall and floor tile at the start, one per target, crate and
 the player, nothing per move. Games made before keep their files; the starter digest moves only
-because the interview lists a sixth genre and the two lines above were shortened.
+because the interview lists a seventh genre and four meaning lines were shortened.

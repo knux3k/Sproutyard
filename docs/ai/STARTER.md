@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `platformer` | `physics` | `tower` | `puzzle` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); arena player, enemy, pickup, wall (models).
+spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); arena player, enemy, pickup, wall (models); runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -65,6 +65,17 @@ Template `arena`: 3D, seen from above, built from kits only (`topdown`, `weapons
 survive every wave; `waves` in CONFIG lists chasers and shooters per wave, and clearing the last
 wins. Enemies leave the gates (`S`) on the scene's navigation area, so they are not on the map
 (`enemy_mark` `'\0'`) and there is no goal slot. Example: `examples/starter-arena`.
+
+## Endless runner (decision 0690)
+
+Template `runner`: 2D side view. The hero runs by itself and speeds up with the distance
+(`speedStart` to `speedTop` over the first `ramp` metres); the one control is the jump of the
+`platformer` kit. Gaps and spikes are sized and spaced for the speed where they stand, fliers
+hang where only a needless jump meets them. The finish banner stands at the stated distance
+(200, 300 or 450 m by size): passing it wins, then the stretch from `loopStart` to the banner
+repeats at top speed until the lives are gone, with entities only for the columns near the
+camera. "endless", "runner" or "infinite" in a prompt pick it before the platformer. Example:
+`examples/starter-runner`.
 
 ## Tower defence (decision 0691)
 

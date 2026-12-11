@@ -1,5 +1,6 @@
 # Listing bytes of the `game_*` tools per preset (decision 0725). A `#` line per raise says why.
 # 2026-12-11 (decision 0691): the fifth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 25181 and all_lean 15187 (both were under 25000 and 15000).
-# 2026-12-11 (decision 0738): the sixth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 25876 and all_lean 15604.
-all 26000
-all_lean 16000
+# 2026-12-11 (decision 0690): the sixth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 25986 and all_lean 15670 (both were under 25500 and 15500).
+# 2026-12-11 (decision 0738): the seventh starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 26681 and all_lean 16087.
+all 27000
+all_lean 16500

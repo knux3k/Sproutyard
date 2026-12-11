@@ -1,0 +1,9 @@
+{"format": "marionette.input-events", "version": 1, "events": [
+ {"tick": 10, "input": "key:KeyW", "value": 1},
+ {"tick": 10, "input": "key:ShiftLeft", "value": 1},
+ {"tick": 40, "input": "key:ShiftLeft", "value": 0},
+ {"tick": 104, "input": "key:Space", "value": 1},
+ {"tick": 105, "input": "key:Space", "value": 0},
+ {"tick": 214, "input": "key:ShiftLeft", "value": 1},
+ {"tick": 250, "input": "key:Space", "value": 1},
+ {"tick": 251, "input": "key:Space", "value": 0}]}

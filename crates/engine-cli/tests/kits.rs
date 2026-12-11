@@ -152,6 +152,7 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     for name in [
         "cameras",
         "car",
+        "characters",
         "checkpoints",
         "daynight",
         "enemies",
@@ -175,8 +176,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 46 + 9,
-        "the project's own test, forty-six of the other kits and nine of the platformer kit"
+        1 + 49 + 9,
+        "the project's own test, forty-nine of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");
@@ -537,6 +538,91 @@ fn a_hard_cut_is_drawn_at_once() {
             assert!(drawn.y > 15.0, "drawn at {drawn:?}, placed at {at:?}");
         }
     }
+}
+
+/// Characters kit (KIT-9) with the kits it names: in a game with the locomotion and cameras
+/// kits, the third-person character of the kit's course gets the knight and its animation
+/// graph (a player script calls the locomotion kit's `drive` after the kit's `step`) and
+/// takes its look from an orbit camera of the cameras kit (`look_from`). The orbit camera
+/// turns by the same input and numbers as the kit's own look, so the knight ends the course
+/// where the capsule of `kit-characters.test.json` does, and its graph jumps and lands.
+#[test]
+fn a_third_person_knight_runs_the_course_with_an_orbit_camera() {
+    let root = temp_dir("characters");
+    let mut agent = Agent::new(&root, false);
+    call(&mut agent, "project_init", json!({ "path": "game" }));
+    let game = root.join("game");
+    let mut agent = Agent::new(&game, false);
+    for name in ["cameras", "characters", "locomotion"] {
+        call(&mut agent, "kit_add", json!({ "name": name }));
+    }
+    std::fs::create_dir_all(game.join("scenes/scripts")).unwrap();
+    std::fs::write(
+        game.join("scenes/scripts/knight.ts"),
+        "import * as character from \"../kits/characters/character\";\n\
+         import { drive } from \"../kits/locomotion/locomotion\";\n\
+         export function start(self: Entity): void { character.init(self); }\n\
+         export function update(self: Entity): void { character.step(self, character.pad()); drive(self); }\n",
+    )
+    .unwrap();
+    let path = game.join("scenes/kit-characters.scene.json");
+    let mut scene: Value = serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+    let entities = scene["entities"].as_array_mut().unwrap();
+    entities.retain(|e| e["id"] != 32);
+    for e in entities.iter_mut() {
+        let id = e["id"].as_u64().unwrap();
+        let c = e["components"].as_object_mut().unwrap();
+        if id == 30 {
+            c.insert("Script".into(), json!({ "path": "scripts/knight.ts" }));
+            let init = "{\"character\":{\"view\":\"third\",\"look_from\":\"orbit\"}}";
+            c.insert("ScriptInit".into(), json!({ "data": init }));
+        }
+        if id == 31 {
+            c.remove("Material");
+            c.insert("Model".into(), json!({ "asset": "kits/locomotion/knight.glb" }));
+            let graph = "kits/locomotion/locomotion.animgraph.json";
+            c.insert("AnimGraph".into(), json!({ "file": graph }));
+            c["ChildOf"]["translation"]["y"] = json!(-0.55);
+            c["ChildOf"]["rotation"] = json!({ "x": 0.0, "y": 1.0, "z": 0.0, "w": 0.0 });
+        }
+    }
+    let camera = json!({
+        "Camera": { "clear_color": { "r": 0.3, "g": 0.4, "b": 0.6, "a": 1.0 },
+                    "projection": { "Perspective": { "fov_y_degrees": 55.0, "near": 0.1, "far": 200.0 } } },
+        "LookAt": { "target": { "x": 1.5, "y": 1.0, "z": 0.0 }, "up": { "x": 0.0, "y": 1.0, "z": 0.0 } },
+        "Script": { "path": "kits/cameras/camera.ts" },
+        "ScriptInit": { "data": "{\"camera\":{\"mode\":\"orbit\",\"target\":\"third\"}}" },
+        "Transform": { "translation": { "x": 1.5, "y": 3.0, "z": 6.0 },
+                       "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 },
+                       "scale": { "x": 1.0, "y": 1.0, "z": 1.0 } }
+    });
+    // A lower id than the character's, so the camera turns first in each tick.
+    entities.push(json!({ "id": 25, "name": "orbit", "components": camera }));
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    let near = |p: &str, v: f64| {
+        [("gt", v - 0.002), ("lt", v + 0.002)]
+            .map(|(op, v)| json!({ "field": { "entity": 30, "path": p, "op": op, "value": v } }))
+    };
+    let mut assertions: Vec<Value> = Vec::new();
+    assertions.extend(near("Transform.translation.x", 2.4615));
+    assertions.extend(near("Transform.translation.z", -18.9159));
+    // Turned 90 degrees to the right: a quarter turn about +Y.
+    assertions.extend(near("Transform.rotation.y", -std::f64::consts::FRAC_1_SQRT_2));
+    for (kind, tick, entity) in [
+        ("character.jump", 104, 30),
+        ("character.land", 151, 30),
+        ("character.interact", 422, 30),
+        ("anim_state", 104, 31),
+        ("anim_state", 151, 31),
+    ] {
+        assertions.push(json!({ "event": { "kind": kind, "tick": tick, "entity": entity } }));
+    }
+    assertions.push(json!({ "event": { "kind": "script_error", "at_most": 0 } }));
+    let scenario = json!({ "scene": "scenes/kit-characters.scene.json", "seed": 1, "ticks": 460,
+                           "input": "tests/kit-characters.inputs.json", "assertions": assertions });
+    let r = call(&mut agent, "test_run", json!({ "scenario": scenario }));
+    assert_eq!(r["results"][0]["passed"], true, "{}", r["results"][0]);
+    let _ = std::fs::remove_dir_all(&root);
 }
 
 /// Quests kit (KIT-13): saved in the middle of the three-step quest (two of three herbs in),
