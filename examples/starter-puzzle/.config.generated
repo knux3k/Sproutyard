@@ -1,0 +1,45 @@
+// BEGIN GAME CONFIG
+const CONFIG: any = {
+  "art": {
+    "pickup": {
+      "color": [0.75, 0.5, 0.25],
+      "kind": "shape"
+    },
+    "player": {
+      "color": [0.3, 0.8, 1.0],
+      "kind": "shape"
+    }
+  },
+  "colors": {
+    "accent": [1.0, 0.078, 0.687],
+    "background": [0.003, 0.002, 0.008]
+  },
+  "difficulty": "normal",
+  "map": [
+    "##########",
+    "#........#",
+    "#...#..#*#",
+    "#.**@..#.#",
+    "#....t.#t#",
+    "#....#...#",
+    "#..t.#...#",
+    "#........#",
+    "##########"
+  ],
+  "moveTicks": 6,
+  "par": 47,
+  "sfx": {
+    "placed": "../assets/sfx/coin.wav",
+    "push": "../assets/sfx/jump.wav",
+    "won": "../assets/sfx/win.wav"
+  },
+  "solution": "ruurrrdullllldldurduurrrrrdduullddlllldrrlldldr",
+  "targets": 3,
+  "title": "Crate Escape",
+  "words": {
+    "lose": "GAME OVER",
+    "pickups": "CRATES",
+    "win": "YOU MADE IT"
+  }
+};
+// END GAME CONFIG

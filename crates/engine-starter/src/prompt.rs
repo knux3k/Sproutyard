@@ -197,7 +197,6 @@ pub(crate) fn other_genres(prompt: &str) -> Vec<&'static str> {
         "shooter",
         "racing",
         "racer",
-        "puzzle",
         "rpg",
         "strategy",
         "fighting",
