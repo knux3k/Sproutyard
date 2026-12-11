@@ -152,8 +152,87 @@ pub enum UiWidget {
         caret: u32,
         anchor: u32,
     },
-    /// Empty space.
+    /// Empty space. In a `Row` it is flexible space: with `span` 1 on both sides of a button
+    /// it centres it.
     Spacer,
+    /// A container (decision 0532): the next `children` items (each with everything inside it)
+    /// side by side, `gap` apart, `padding` in from its edges. A child's `span` is its share of
+    /// the width; span 0 takes the width its content needs. `align` places children shorter
+    /// than the row.
+    Row {
+        children: u32,
+        gap: f32,
+        padding: f32,
+        align: UiCross,
+    },
+    /// A container: the next `children` items stacked top to bottom. `align` gives every child
+    /// the full width (`Stretch`) or the width its content needs, placed at the start, centre
+    /// or end.
+    Column {
+        children: u32,
+        gap: f32,
+        padding: f32,
+        align: UiCross,
+    },
+    /// A container: the next `children` items in `columns` equal columns, flowing left to
+    /// right and top to bottom; a child's `span` is the columns it takes.
+    Grid {
+        children: u32,
+        columns: u32,
+        gap: f32,
+        padding: f32,
+    },
+    /// A container: the next `children` items stacked as in a `Column`, shown in the item's
+    /// height and moved up by `scroll` meters (wheel, stick, and focus moving onto a child
+    /// scroll it). Children outside it are cut at its edges and only visible ones are drawn.
+    /// Give the item a `height`; 0 shows all children.
+    Scroll {
+        children: u32,
+        gap: f32,
+        padding: f32,
+        scroll: f32,
+    },
+    /// Tab pages: a bar of `tabs` above the next `children` items, one page each; only page
+    /// `selected` is laid out and drawn. Clicking a tab, left and right on the focused bar, and
+    /// next and previous tab while focus is inside it change `selected`.
+    Tabs {
+        tabs: Vec<String>,
+        selected: i32,
+        children: u32,
+    },
+    /// One choice of `options` shown as a box; pressing it opens the list over the widgets
+    /// below it (`open`), and choosing a row sets `selected` and closes it. With focus, accept
+    /// opens and closes it and up and down change the choice while it is open.
+    Dropdown {
+        options: Vec<String>,
+        selected: i32,
+        open: bool,
+    },
+    /// One choice of `options`, all shown, `columns` across (1: a column); clicking one, or
+    /// left and right with focus, selects it.
+    Radio {
+        options: Vec<String>,
+        selected: i32,
+        columns: u32,
+    },
+    /// An image file (relative to the scene) or `builtin:<name>`, stretched to the item and
+    /// tinted by `color`. Without a `height` it is square.
+    Image { image: String, color: Color },
+    /// A small image `size` meters square (0: the text size), centred in its item, tinted by
+    /// `color`; in a `Row` with span 0 it takes only its own width.
+    Icon { image: String, size: f32, color: Color },
+}
+
+/// How a container places a child across its direction (decision 0532): the height of a
+/// `Row`'s children, the width of a `Column`'s.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum UiCross {
+    /// The child fills the container across.
+    #[default]
+    Stretch,
+    Start,
+    Center,
+    End,
 }
 
 /// One item of a panel.
@@ -185,7 +264,12 @@ pub struct UiContent {
     /// Each item's `widget` is one of: `Label {text, size, align}`, `Button {text, action}`,
     /// `Toggle {text, on}`, `Slider {text, min, max, value}`, `Progress {text, value}`,
     /// `List {rows, visible, scroll, selected}`, `Slots {slots, columns, selected}`,
-    /// `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`.
+    /// `TextField {text, hint, max_chars, lines, caret, anchor}`, `Spacer`, the containers
+    /// `Row {children, gap, padding, align}`, `Column {children, gap, padding, align}`,
+    /// `Grid {children, columns, gap, padding}`, `Scroll {children, gap, padding, scroll}`,
+    /// `Tabs {tabs, selected, children}`, and `Dropdown {options, selected, open}`,
+    /// `Radio {options, selected, columns}`, `Image {image, color}`, `Icon {image, size, color}`.
+    /// A container holds the `children` items that follow it, each with its own contents.
     pub items: Vec<UiItem>,
 }
 
@@ -455,9 +539,71 @@ pub struct UiFontConfig {
     pub font: String,
 }
 
+/// The look of every widget panel in one place (decision 0533). With this resource, each panel
+/// draws with these colours instead of its own, its text is `text_scale` times its
+/// `text_size`, fills have rounded corners, and the panel and widget fills can come from
+/// nine-slice images. Without it every panel looks as it did. Part of the scene: saved and
+/// hashed, because text size moves what a pointer lands on.
+#[derive(Resource, Reflect, Debug, Clone, PartialEq)]
+pub struct UiTheme {
+    pub background: Color,
+    pub text: Color,
+    /// Fills of buttons, tracks, rows and boxes, and their colour under a pointer.
+    pub widget: Color,
+    pub hover: Color,
+    /// Pressed and chosen things, filled bars.
+    pub accent: Color,
+    /// The focus ring and its thickness, as a share of the text size.
+    pub focus: Color,
+    pub focus_width: f32,
+    /// Corner radius of fills, as a share of the text size (0: square; a fill is never more
+    /// round than half its height).
+    pub radius: f32,
+    /// Multiplies every panel's `text_size` (larger text for reading at a distance).
+    pub text_scale: f32,
+    /// Font of panel text, as `UiFontConfig::font`; empty keeps `UiFontConfig`.
+    pub font: String,
+    /// Nine-slice images under panels and under widget fills (empty image: plain colour).
+    pub panel_image: UiSkin,
+    pub widget_image: UiSkin,
+}
+
+impl Default for UiTheme {
+    fn default() -> Self {
+        let p = UiPanel::default();
+        Self {
+            background: p.background,
+            text: p.text_color,
+            widget: p.widget,
+            hover: p.hover,
+            accent: p.accent,
+            focus: p.accent,
+            focus_width: 0.12,
+            radius: 0.0,
+            text_scale: 1.0,
+            font: String::new(),
+            panel_image: UiSkin::default(),
+            widget_image: UiSkin::default(),
+        }
+    }
+}
+
+/// A nine-slice image of a [`UiTheme`] (decision 0533): its four corners keep their size, its
+/// edges stretch along and its middle both ways. Colour images are tinted by the fill colour.
+#[derive(Reflect, Debug, Clone, PartialEq, Default)]
+pub struct UiSkin {
+    /// An image file relative to the scene, or `builtin:<name>`; empty for none.
+    pub image: String,
+    /// Width of the corners in the image, as a share of its width and height (below 0.5).
+    pub border: f32,
+    /// Width of the corners as drawn, as a share of the text size.
+    pub thickness: f32,
+}
+
 #[cfg(test)]
 mod tests {
     use super::UiWidget;
+    use engine_core::spatial::Color;
 
     /// The generated reference docs list the widget types through the doc comment of
     /// `UiContent::items` (decision 0524). A new widget fails this match until it is named.
@@ -473,6 +619,15 @@ mod tests {
             UiWidget::Slots { .. } => "Slots",
             UiWidget::TextField { .. } => "TextField",
             UiWidget::Spacer => "Spacer",
+            UiWidget::Row { .. } => "Row",
+            UiWidget::Column { .. } => "Column",
+            UiWidget::Grid { .. } => "Grid",
+            UiWidget::Scroll { .. } => "Scroll",
+            UiWidget::Tabs { .. } => "Tabs",
+            UiWidget::Dropdown { .. } => "Dropdown",
+            UiWidget::Radio { .. } => "Radio",
+            UiWidget::Image { .. } => "Image",
+            UiWidget::Icon { .. } => "Icon",
         };
         let source = include_str!("components.rs");
         let doc = &source[source.find("Each item's `widget`").unwrap()..];
@@ -521,6 +676,54 @@ mod tests {
                 anchor: 0,
             },
             UiWidget::Spacer,
+            UiWidget::Row {
+                children: 0,
+                gap: 0.0,
+                padding: 0.0,
+                align: super::UiCross::Stretch,
+            },
+            UiWidget::Column {
+                children: 0,
+                gap: 0.0,
+                padding: 0.0,
+                align: super::UiCross::Stretch,
+            },
+            UiWidget::Grid {
+                children: 0,
+                columns: 1,
+                gap: 0.0,
+                padding: 0.0,
+            },
+            UiWidget::Scroll {
+                children: 0,
+                gap: 0.0,
+                padding: 0.0,
+                scroll: 0.0,
+            },
+            UiWidget::Tabs {
+                tabs: Vec::new(),
+                selected: 0,
+                children: 0,
+            },
+            UiWidget::Dropdown {
+                options: Vec::new(),
+                selected: 0,
+                open: false,
+            },
+            UiWidget::Radio {
+                options: Vec::new(),
+                selected: 0,
+                columns: 1,
+            },
+            UiWidget::Image {
+                image: String::new(),
+                color: Color::default(),
+            },
+            UiWidget::Icon {
+                image: String::new(),
+                size: 0.0,
+                color: Color::default(),
+            },
         ];
         for w in &all {
             assert!(doc.contains(&format!("`{}", name(w))), "{} is not named", name(w));

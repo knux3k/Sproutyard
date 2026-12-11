@@ -4,7 +4,7 @@
 use crate::canvas;
 use crate::components::*;
 use crate::font::FontData;
-use crate::layout::{self, Rect};
+use crate::layout;
 use crate::runtime::*;
 use bevy_ecs::prelude::*;
 use engine_core::actions::ActionState;
@@ -56,6 +56,7 @@ impl Module for Ui3dModule {
         r.register_resource::<UiScrollStick>();
         r.register_component::<UiBind>();
         r.register_resource::<UiTextEdit>();
+        r.register_resource::<UiTheme>();
         r.set_check("UiBind", crate::bind::check);
     }
 
@@ -76,14 +77,21 @@ impl Module for Ui3dModule {
         );
     }
 
-    /// The font file `UiFontConfig` names is read when the world is built (decision 0351).
+    /// The font file `UiFontConfig` (or `UiTheme`, decision 0533) names is read when the world
+    /// is built (decision 0351).
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["UiFontConfig"]
+        &["UiFontConfig", "UiTheme"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
         let mut errors = Vec::new();
-        let config = world.get_resource::<UiFontConfig>().cloned().unwrap_or_default();
+        let mut config = world.get_resource::<UiFontConfig>().cloned().unwrap_or_default();
+        // The theme's font wins over `UiFontConfig` (decision 0533).
+        let theme = world.get_resource::<UiTheme>().cloned();
+        let themed_font = theme.as_ref().is_some_and(|t| !t.font.is_empty());
+        if let Some(t) = theme.as_ref().filter(|_| themed_font) {
+            config.font = t.font.clone();
+        }
         let font = if config.font.is_empty() {
             FontData::builtin()
         } else {
@@ -97,7 +105,7 @@ impl Module for Ui3dModule {
                 Err(msg) => {
                     errors.push(
                         Diagnostic::error(codes::FONT, msg)
-                            .component("UiFontConfig")
+                            .component(if themed_font { "UiTheme" } else { "UiFontConfig" })
                             .field("font")
                             .fix("give a TrueType or OpenType file relative to the scene, or \"\" for the built-in font"),
                     );
@@ -105,7 +113,9 @@ impl Module for Ui3dModule {
                 }
             }
         };
-        world.insert_resource(UiRuntime::new(font));
+        let mut rt = UiRuntime::new(font);
+        rt.set_theme(theme.as_ref());
+        world.insert_resource(rt);
         if world.get_resource::<UiPointers>().is_none() {
             world.insert_resource(UiPointers::default());
         }
@@ -507,13 +517,17 @@ fn canvas_panel_hit(
     }
 }
 
-/// Item under (x, y), if any (the last drawn wins; spacers and hidden items do not count).
-fn item_at(info: &PanelInfo, content: &UiContent, lay: &layout::Layout, x: f32, y: f32) -> Option<usize> {
-    let bottom = info.panel.size.y - info.panel.padding;
-    (0..content.items.len()).rev().find(|&i| {
-        let r: Rect = lay.rects[i];
-        !matches!(content.items[i].widget, UiWidget::Spacer) && r.y + r.h <= bottom + 1e-4 && r.contains(x, y)
-    })
+/// Item under (x, y), if any (an open dropdown's rows first, then the last drawn item; spacers,
+/// containers and hidden items do not count).
+fn item_at(
+    rt: &UiRuntime,
+    info: &PanelInfo,
+    content: &UiContent,
+    lay: &layout::Layout,
+    x: f32,
+    y: f32,
+) -> Option<usize> {
+    layout::item_at(&rt.drawn(&info.panel), content, lay, x, y)
 }
 
 /// True when no entity has a panel or a canvas, no world pointer is set and no screen pointer
@@ -703,6 +717,7 @@ fn ui_step(world: &mut World) {
     let Some(mut rt) = world.remove_resource::<UiRuntime>() else {
         return;
     };
+    rt.set_theme(world.get_resource::<UiTheme>());
     rt.retain(&live);
     let mut out = TickOut::default();
     let boards = canvases(world);
@@ -917,7 +932,7 @@ fn ui_step(world: &mut World) {
     };
     crate::text_field::step(world, &mut out, entity_of, focus_was);
 
-    scroll_stick(world, &mut out, dt);
+    scroll_stick(world, &rt, &mut out, dt);
     rt.down
         .retain(|id, _| *id == crate::screen::SCREEN_POINTER || pointers.iter().any(|p| p.id == *id));
     rt.rests.retain(|id, _| out.rested.contains(id));
@@ -954,19 +969,17 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
         return;
     };
     let lay = rt.layout(info.id, &info.panel, &content);
+    let drawn = rt.drawn(&info.panel);
     let under = if h.inside {
-        item_at(info, &content, &lay, h.x, h.y)
+        layout::item_at(&drawn, &content, &lay, h.x, h.y)
     } else {
         None
     };
-    let s0 = info.panel.text_size;
+    let s0 = drawn.text_size;
     let st = out.states.entry(info.id).or_default();
     st.hover = under;
-    if let Some(i) = under
-        && let UiWidget::List { visible, scroll, .. } = &content.items[i].widget
-    {
-        let row = ((h.y - lay.rects[i].y) / layout::row_height(s0)).max(0.0) as usize;
-        st.hover_row = Some(scroll.max(0.0) as usize + row.min((*visible).max(1) as usize - 1));
+    if let Some(i) = under {
+        st.hover_row = layout::row_at(&drawn, &content.items[i], &lay, i, h.x, h.y);
     }
     // The slot of a slot grid under the pointer (decision 0536).
     let mut hover_slot: Option<usize> = None;
@@ -1006,6 +1019,28 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
                 out.field_press = Some((info.id, i, at));
             }
             _ => out.press_off = true,
+        }
+    }
+    // A press anywhere but on an open dropdown closes it (decision 0532).
+    if down && !was_down && grab.is_none() {
+        for (k, item) in content.items.iter().enumerate() {
+            if Some(k) != under
+                && let UiWidget::Dropdown { open: true, .. } = item.widget
+            {
+                set(&mut changed);
+                if let Some(UiWidget::Dropdown { open, .. }) =
+                    changed.as_mut().map(|c| &mut c.items[k].widget)
+                {
+                    *open = false;
+                }
+                out.events.push(UiEvent {
+                    panel: info.id,
+                    item: item.id.clone(),
+                    kind: UiEventKind::Open,
+                    value: 0.0,
+                    pointer: p.id,
+                });
+            }
         }
     }
     let st = out.states.entry(info.id).or_default();
@@ -1088,6 +1123,76 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
                             pointer: p.id,
                         });
                     }
+                    UiWidget::Dropdown {
+                        options,
+                        selected,
+                        open,
+                    } => {
+                        // Closed: it opens. Open: a row chooses and closes it; the box closes it.
+                        let row = if *open {
+                            st.hover_row.filter(|r| *r < options.len())
+                        } else {
+                            None
+                        };
+                        set(&mut changed);
+                        if let Some(UiWidget::Dropdown {
+                            selected: sel,
+                            open: o,
+                            ..
+                        }) = changed.as_mut().map(|c| &mut c.items[i].widget)
+                        {
+                            *o = !*open;
+                            if let Some(r) = row {
+                                *sel = r as i32;
+                            }
+                        }
+                        if let Some(r) = row
+                            && r as i32 != *selected
+                        {
+                            events.push(UiEvent {
+                                panel: info.id,
+                                item: item.id.clone(),
+                                kind: UiEventKind::Select,
+                                value: r as f32,
+                                pointer: p.id,
+                            });
+                        }
+                        events.push(UiEvent {
+                            panel: info.id,
+                            item: item.id.clone(),
+                            kind: UiEventKind::Open,
+                            value: if *open { 0.0 } else { 1.0 },
+                            pointer: p.id,
+                        });
+                    }
+                    UiWidget::Radio {
+                        options, selected, ..
+                    }
+                    | UiWidget::Tabs {
+                        tabs: options,
+                        selected,
+                        ..
+                    } => {
+                        if let Some(row) = st
+                            .hover_row
+                            .filter(|r| *r < options.len() && *r as i32 != *selected)
+                        {
+                            set(&mut changed);
+                            if let Some(
+                                UiWidget::Radio { selected: sel, .. } | UiWidget::Tabs { selected: sel, .. },
+                            ) = changed.as_mut().map(|c| &mut c.items[i].widget)
+                            {
+                                *sel = row as i32;
+                            }
+                            events.push(UiEvent {
+                                panel: info.id,
+                                item: item.id.clone(),
+                                kind: UiEventKind::Select,
+                                value: row as f32,
+                                pointer: p.id,
+                            });
+                        }
+                    }
                     UiWidget::List { rows, scroll, .. } => {
                         if let Some(row) = st.hover_row.filter(|r| *r < rows.len()) {
                             let _ = scroll;
@@ -1130,6 +1235,28 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
             events.push(UiEvent {
                 panel: info.id,
                 item: content.items[i].id.clone(),
+                kind: UiEventKind::Scroll,
+                value: v,
+                pointer: p.id,
+            });
+        }
+    } else if p.scroll != 0.0
+        && h.inside
+        && let Some(k) = crate::boxes::scroll_under(&content.items, &lay, h.x, h.y)
+        && let UiWidget::Scroll { scroll, .. } = &content.items[k].widget
+    {
+        // The wheel over a scroll area (decision 0532): a list row's height per step.
+        let max = (lay.content[k] - lay.rects[k].h).max(0.0);
+        let v = (scroll + p.scroll * layout::row_height(s0)).clamp(0.0, max);
+        if v != *scroll {
+            set(&mut changed);
+            if let Some(UiWidget::Scroll { scroll: s, .. }) = changed.as_mut().map(|c| &mut c.items[k].widget)
+            {
+                *s = v;
+            }
+            events.push(UiEvent {
+                panel: info.id,
+                item: content.items[k].id.clone(),
                 kind: UiEventKind::Scroll,
                 value: v,
                 pointer: p.id,
@@ -1249,11 +1376,18 @@ fn drag_pass(
         let landed = over.and_then(|(info, x, y)| {
             let content = world.get::<UiContent>(info.entity)?;
             let lay = rt.layout(info.id, &info.panel, content);
-            let it = item_at(info, content, &lay, x, y)?;
+            let it = item_at(rt, info, content, &lay, x, y)?;
             let UiWidget::Slots { slots, columns, .. } = &content.items[it].widget else {
                 return None;
             };
-            let n = layout::slot_at(lay.rects[it], info.panel.text_size, *columns, slots.len(), x, y)?;
+            let n = layout::slot_at(
+                lay.rects[it],
+                rt.text_size(&info.panel),
+                *columns,
+                slots.len(),
+                x,
+                y,
+            )?;
             Some((info.id, it, n))
         });
         if down {
@@ -1378,7 +1512,7 @@ pub const STICK_POINTER: u32 = u32::MAX - 1;
 
 /// Scrolls a list by `UiScrollStick`'s axis action (decision 0537): the list of player 0's
 /// focus, else the first list a pointer is over.
-fn scroll_stick(world: &mut World, out: &mut TickOut, dt: f32) {
+fn scroll_stick(world: &mut World, rt: &UiRuntime, out: &mut TickOut, dt: f32) {
     let Some(cfg) = world.get_resource::<UiScrollStick>().cloned() else {
         return;
     };
@@ -1395,7 +1529,7 @@ fn scroll_stick(world: &mut World, out: &mut TickOut, dt: f32) {
         .and_then(|f| f.players.first())
         .filter(|s| s.panel != 0 && s.item >= 0)
         .map(|s| (s.panel, s.item as usize));
-    let mut q = world.query::<(Entity, &SceneId, &mut UiContent)>();
+    let mut q = world.query::<(Entity, &SceneId, &UiPanel, &mut UiContent)>();
     let mut hovered: Option<(u64, usize)> = None;
     for (&panel, st) in &out.states {
         if let Some(i) = st.hover {
@@ -1404,7 +1538,7 @@ fn scroll_stick(world: &mut World, out: &mut TickOut, dt: f32) {
         }
     }
     for (panel, item) in focus.into_iter().chain(hovered) {
-        let Some((_, _, mut content)) = q.iter_mut(world).find(|(_, s, _)| s.0 == panel) else {
+        let Some((_, _, ui, mut content)) = q.iter_mut(world).find(|(_, s, ..)| s.0 == panel) else {
             continue;
         };
         let Some(it) = content.items.get_mut(item) else {
@@ -1431,6 +1565,29 @@ fn scroll_stick(world: &mut World, out: &mut TickOut, dt: f32) {
                 });
             }
             return;
+        }
+        // Any other item inside a `Scroll` moves that scroll area (decision 0532).
+        let lay = rt.layout(panel, ui, &content);
+        let mut at = lay.tree.parent.get(item).copied().flatten();
+        while let Some(k) = at {
+            if let UiWidget::Scroll { scroll, .. } = &mut content.items[k].widget {
+                let max = (lay.content[k] - lay.rects[k].h).max(0.0);
+                let step = layout::row_height(rt.text_size(ui));
+                let next = (*scroll + amount * step).clamp(0.0, max);
+                if next != *scroll {
+                    *scroll = next;
+                    let id = content.items[k].id.clone();
+                    out.events.push(UiEvent {
+                        panel,
+                        item: id,
+                        kind: UiEventKind::Scroll,
+                        value: next,
+                        pointer: STICK_POINTER,
+                    });
+                }
+                return;
+            }
+            at = lay.tree.parent.get(k).copied().flatten();
         }
     }
 }
@@ -1486,30 +1643,39 @@ fn quad_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
         return;
     }
     visible.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-    let mut quads = WorldQuads {
-        image: rt.font.image_name.clone(),
-        vertices: Vec::new(),
-    };
-    quads.vertices.reserve(visible.len() * 64);
+    // One `WorldQuads` per run of quads that share an image (the renderer merges neighbours):
+    // a scene whose panels use only the font atlas gives one, as before images (decision 0533).
+    let atlas = rt.font.image_name.as_str();
+    let mut runs = Runs { out, open: None };
     for (_, id, panel, content, centre, rot) in visible {
         let mesh = rt.quads(id, panel, content);
         let (hw, hh) = (panel.size.x / 2.0, panel.size.y / 2.0);
-        for quad in mesh.iter() {
+        let mut order: Vec<&layout::Quad> = mesh.quads.iter().collect();
+        if !mesh.one_image() {
+            // Grouped by image within each layer so the runs stay few; layers still go back
+            // to front.
+            order.sort_by_key(|q| (q.layer, q.image));
+        }
+        for quad in order {
+            let Some(image) = mesh.images.get(quad.image as usize) else {
+                continue;
+            };
             let r = quad.rect;
             let (x0, x1) = (r.x - hw, r.x + r.w - hw);
             let (yt, yb) = (hh - r.y, hh - r.y - r.h);
             let z = quad.layer as f32 * LAYER_STEP;
             let [u0, v0, u1, v1] = quad.uv;
-            for (x, y, u, v) in [
+            let v = runs.to(image);
+            for (x, y, u, w) in [
                 (x0, yb, u0, v0),
                 (x1, yb, u1, v0),
                 (x1, yt, u1, v1),
                 (x0, yt, u0, v1),
             ] {
-                let w = centre + rot * Vec3::new(x, y, z);
-                quads.vertices.push(QuadVertex {
-                    position: w.to_array(),
-                    uv: [u, v],
+                let p = centre + rot * Vec3::new(x, y, z);
+                v.push(QuadVertex {
+                    position: p.to_array(),
+                    uv: [u, w],
                     color: quad.color,
                 });
             }
@@ -1525,12 +1691,17 @@ fn quad_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
         let mesh = canvas::quads(&c.canvas, &nodes, &panels, &rt.font, k);
         let (hw, hh) = (c.canvas.size.x / 2.0, c.canvas.size.y / 2.0);
         for quad in &mesh {
+            let image = match quad.image {
+                0 => atlas,
+                p => panels.get(p - 1).map_or(atlas, |d| d.image.as_str()),
+            };
+            let v = runs.to(image);
             // Corners come clockwise from the top-left in canvas meters (y down); the world
             // takes them from the bottom-left, counter-clockwise seen from the front.
             for i in [3, 2, 1, 0] {
                 let ([x, y], uv) = quad.corners[i];
                 let w = c.centre + c.rot * Vec3::new(x - hw, hh - y, 0.0);
-                quads.vertices.push(QuadVertex {
+                v.push(QuadVertex {
                     position: w.to_array(),
                     uv,
                     color: quad.color,
@@ -1538,5 +1709,34 @@ fn quad_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
             }
         }
     }
-    out.push(quads);
+    runs.close();
+}
+
+/// World quads cut into runs by image, in drawing order.
+struct Runs<'a> {
+    out: &'a mut Vec<WorldQuads>,
+    open: Option<WorldQuads>,
+}
+
+impl Runs<'_> {
+    /// The vertex list of the run for `image`: the open one when it uses that image, else a
+    /// new one.
+    fn to(&mut self, image: &str) -> &mut Vec<QuadVertex> {
+        if self.open.as_ref().is_some_and(|q| q.image != image) {
+            self.close();
+        }
+        &mut self
+            .open
+            .get_or_insert_with(|| WorldQuads {
+                image: image.to_string(),
+                vertices: Vec::with_capacity(256),
+            })
+            .vertices
+    }
+
+    fn close(&mut self) {
+        if let Some(q) = self.open.take() {
+            self.out.push(q);
+        }
+    }
 }

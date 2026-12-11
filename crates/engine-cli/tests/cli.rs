@@ -150,6 +150,7 @@ fn every_example_is_valid_and_canonical() {
         "ui-scale",
         "ui-panels",
         "ui-focus",
+        "ui-settings",
         "ui-text",
         "rebind",
         "hands",

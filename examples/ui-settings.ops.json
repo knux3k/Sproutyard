@@ -1,0 +1,799 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/ui-settings.scene.json"
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-settings.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.05,
+       "g": 0.06,
+       "b": 0.09,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 50.0,
+        "fov_y_degrees": 60.0,
+        "near": 0.05
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 1.2
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1.0,
+       "y": 1.0,
+       "z": 1.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/ui-settings.scene.json",
+    "name": "settings",
+    "components": {
+     "UiPanel": {
+      "size": {
+       "x": 0.9,
+       "y": 0.56
+      },
+      "columns": 1,
+      "padding": 0.03,
+      "gap": 0.012,
+      "text_size": 0.03,
+      "face": "Fixed",
+      "max_distance": 0.0,
+      "interactive": true,
+      "background": {
+       "r": 0.02,
+       "g": 0.03,
+       "b": 0.05,
+       "a": 0.92
+      },
+      "text_color": {
+       "r": 0.92,
+       "g": 0.95,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "widget": {
+       "r": 0.12,
+       "g": 0.17,
+       "b": 0.24,
+       "a": 1.0
+      },
+      "hover": {
+       "r": 0.2,
+       "g": 0.3,
+       "b": 0.42,
+       "a": 1.0
+      },
+      "accent": {
+       "r": 0.1,
+       "g": 0.55,
+       "b": 0.95,
+       "a": 1.0
+      }
+     },
+     "UiNode": {
+      "anchor": "Center",
+      "layer": 0,
+      "offset": {
+       "x": 0.0,
+       "y": 0.0
+      },
+      "size": {
+       "x": 630.0,
+       "y": 392.0
+      }
+     },
+     "UiContent": {
+      "items": [
+       {
+        "id": "root",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Column": {
+          "children": 3,
+          "gap": 0.02,
+          "padding": 0.0,
+          "align": "Stretch"
+         }
+        }
+       },
+       {
+        "id": "header",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 3,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "logo",
+        "span": 0,
+        "height": 0.0,
+        "widget": {
+         "Icon": {
+          "image": "builtin:circle",
+          "size": 0.04,
+          "color": {
+           "r": 1.0,
+           "g": 0.72,
+           "b": 0.2,
+           "a": 1.0
+          }
+         }
+        }
+       },
+       {
+        "id": "title",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "SETTINGS",
+          "size": 0.045,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "back",
+        "span": 0,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "BACK",
+          "action": "back"
+         }
+        }
+       },
+       {
+        "id": "pages",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Tabs": {
+          "tabs": [
+           "VIDEO",
+           "AUDIO",
+           "CONTROLS"
+          ],
+          "selected": 0,
+          "children": 3
+         }
+        }
+       },
+       {
+        "id": "video",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Column": {
+          "children": 3,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Stretch"
+         }
+        }
+       },
+       {
+        "id": "quality_row",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "quality_label",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "QUALITY",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "quality",
+        "span": 3,
+        "height": 0.0,
+        "widget": {
+         "Radio": {
+          "options": [
+           "LOW",
+           "MEDIUM",
+           "HIGH"
+          ],
+          "selected": 1,
+          "columns": 3
+         }
+        }
+       },
+       {
+        "id": "window_row",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "window_label",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "WINDOW",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "window",
+        "span": 3,
+        "height": 0.0,
+        "widget": {
+         "Dropdown": {
+          "options": [
+           "WINDOWED",
+           "BORDERLESS",
+           "FULLSCREEN"
+          ],
+          "selected": 0,
+          "open": false
+         }
+        }
+       },
+       {
+        "id": "vsync",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Toggle": {
+          "text": "VSYNC",
+          "on": true
+         }
+        }
+       },
+       {
+        "id": "audio",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Column": {
+          "children": 3,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Stretch"
+         }
+        }
+       },
+       {
+        "id": "music",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Slider": {
+          "text": "MUSIC",
+          "min": 0.0,
+          "max": 1.0,
+          "value": 0.6
+         }
+        }
+       },
+       {
+        "id": "effects",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Slider": {
+          "text": "EFFECTS",
+          "min": 0.0,
+          "max": 1.0,
+          "value": 0.8
+         }
+        }
+       },
+       {
+        "id": "subtitles",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Toggle": {
+          "text": "SUBTITLES",
+          "on": false
+         }
+        }
+       },
+       {
+        "id": "controls",
+        "span": 1,
+        "height": 0.2,
+        "widget": {
+         "Scroll": {
+          "children": 8,
+          "gap": 0.008,
+          "padding": 0.0,
+          "scroll": 0.0
+         }
+        }
+       },
+       {
+        "id": "bind0",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind0_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "MOVE UP",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind0_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "W",
+          "action": "rebind_0"
+         }
+        }
+       },
+       {
+        "id": "bind1",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind1_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "MOVE DOWN",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind1_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "S",
+          "action": "rebind_1"
+         }
+        }
+       },
+       {
+        "id": "bind2",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind2_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "MOVE LEFT",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind2_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "A",
+          "action": "rebind_2"
+         }
+        }
+       },
+       {
+        "id": "bind3",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind3_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "MOVE RIGHT",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind3_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "D",
+          "action": "rebind_3"
+         }
+        }
+       },
+       {
+        "id": "bind4",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind4_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "JUMP",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind4_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "SPACE",
+          "action": "rebind_4"
+         }
+        }
+       },
+       {
+        "id": "bind5",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind5_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "CROUCH",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind5_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "C",
+          "action": "rebind_5"
+         }
+        }
+       },
+       {
+        "id": "bind6",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind6_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "INTERACT",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind6_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "E",
+          "action": "rebind_6"
+         }
+        }
+       },
+       {
+        "id": "bind7",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 2,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "bind7_label",
+        "span": 2,
+        "height": 0.0,
+        "widget": {
+         "Label": {
+          "text": "MAP",
+          "size": 0.0,
+          "align": "Left"
+         }
+        }
+       },
+       {
+        "id": "bind7_key",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "M",
+          "action": "rebind_7"
+         }
+        }
+       },
+       {
+        "id": "footer",
+        "span": 1,
+        "height": 0.0,
+        "widget": {
+         "Row": {
+          "children": 3,
+          "gap": 0.012,
+          "padding": 0.0,
+          "align": "Center"
+         }
+        }
+       },
+       {
+        "id": "footer_space",
+        "span": 1,
+        "height": 0.0,
+        "widget": "Spacer"
+       },
+       {
+        "id": "apply",
+        "span": 0,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "APPLY",
+          "action": "apply"
+         }
+        }
+       },
+       {
+        "id": "reset",
+        "span": 0,
+        "height": 0.0,
+        "widget": {
+         "Button": {
+          "text": "RESET",
+          "action": "reset"
+         }
+        }
+       }
+      ]
+     },
+     "UiFocusLinks": {
+      "first": "quality",
+      "links": []
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-settings.scene.json",
+    "resource": "UiTheme",
+    "value": {
+     "background": {
+      "r": 0.02,
+      "g": 0.03,
+      "b": 0.05,
+      "a": 0.92
+     },
+     "text": {
+      "r": 0.92,
+      "g": 0.95,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "widget": {
+      "r": 0.12,
+      "g": 0.17,
+      "b": 0.24,
+      "a": 1.0
+     },
+     "hover": {
+      "r": 0.2,
+      "g": 0.3,
+      "b": 0.42,
+      "a": 1.0
+     },
+     "accent": {
+      "r": 0.1,
+      "g": 0.55,
+      "b": 0.95,
+      "a": 1.0
+     },
+     "focus": {
+      "r": 1.0,
+      "g": 0.72,
+      "b": 0.2,
+      "a": 1.0
+     },
+     "focus_width": 0.12,
+     "radius": 0.0,
+     "text_scale": 1.0,
+     "font": "",
+     "panel_image": {
+      "image": "",
+      "border": 0.0,
+      "thickness": 0.0
+     },
+     "widget_image": {
+      "image": "",
+      "border": 0.0,
+      "thickness": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-settings.scene.json",
+    "resource": "UiNavigation",
+    "value": {
+     "players": [
+      {
+       "up": "ui.up",
+       "down": "ui.down",
+       "left": "ui.left",
+       "right": "ui.right",
+       "accept": "ui.accept",
+       "cancel": "ui.cancel",
+       "next_tab": "ui.next_tab",
+       "prev_tab": "ui.prev_tab"
+      }
+     ],
+     "repeat_delay": 0.4,
+     "repeat_interval": 0.1,
+     "slider_steps": 20
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/ui-settings.scene.json",
+    "resource": "InputConfig",
+    "value": {
+     "action_map": "ui-focus.actions.json"
+    }
+   }
+  }
+ ]
+}

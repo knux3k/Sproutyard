@@ -1,7 +1,8 @@
 //! Layout and mesh of one panel. Coordinates here are meters with the origin at the panel's
 //! top-left corner and y pointing down; [`crate::module`] moves them into the world.
 
-use crate::components::{UiAlign, UiContent, UiPanel, UiWidget};
+use crate::boxes::{self, Boxes, Placed, Tree};
+use crate::components::{UiAlign, UiContent, UiPanel, UiSkin, UiTheme, UiWidget};
 use crate::font::FontData;
 use engine_core::spatial::Color;
 
@@ -24,19 +25,54 @@ impl Rect {
 pub struct Layout {
     /// One rectangle per item, in item order.
     pub rects: Vec<Rect>,
-    /// Some item ends below the panel (it is not drawn).
+    /// Some item ends below the panel (it is not drawn), or a child reaches past the box of a
+    /// container that does not scroll (decision 0532).
     pub overflow: bool,
+    /// Laid out and inside the panel: focus can visit it (decision 0532). False below the
+    /// bottom padding and on pages of `Tabs` that are not selected.
+    pub live: Vec<bool>,
+    /// Live and at least partly visible: it is drawn and pointers find it.
+    pub shown: Vec<bool>,
+    /// The visible area of an item inside a `Scroll` (`None` elsewhere): drawing is cut to it
+    /// and pointers outside it miss.
+    pub clip: Vec<Option<Rect>>,
+    /// Which items each container holds.
+    pub tree: Tree,
+    /// Height of a `Scroll` item's contents (0 for the rest).
+    pub content: Vec<f32>,
 }
 
 /// A coloured, textured rectangle of the panel mesh. `layer` orders coplanar quads (0 is the
-/// back); `uv` is `[u0, v0, u1, v1]` with v0 at the bottom edge.
+/// back); `uv` is `[u0, v0, u1, v1]` with v0 at the bottom edge. `image` indexes
+/// [`Mesh::images`] (0: the font atlas). A negative `color` alpha draws the image's own colours
+/// tinted by `color` instead of reading it as a distance field (decision 0533).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Quad {
     pub rect: Rect,
     pub uv: [f32; 4],
     pub color: [f32; 4],
     pub layer: u8,
+    pub image: u8,
 }
+
+/// The quads of a panel and the images they use: `images[0]` is the font atlas.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Mesh {
+    pub quads: Vec<Quad>,
+    pub images: Vec<String>,
+}
+
+impl Mesh {
+    /// True when every quad reads the font atlas (every panel without the new looks).
+    pub fn one_image(&self) -> bool {
+        self.images.len() <= 1
+    }
+}
+
+/// The image of rounded corners and round marks: a disc as a distance field.
+pub const ROUND_IMAGE: &str = "builtin:round";
+/// Half the disc of [`ROUND_IMAGE`] in texture coordinates.
+const ROUND_UV: f32 = engine_assets::ROUND_RADIUS / 64.0;
 
 /// What a pointer is doing to a panel's items (changes colours only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -57,11 +93,13 @@ pub struct PanelState {
     pub editing: Option<usize>,
 }
 
-fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
+/// Height of a widget `width` wide whose item gives none, for text size `s`. Containers are
+/// measured by [`crate::boxes`].
+pub(crate) fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
     match w {
         UiWidget::Label { text, size, .. } => {
             let s = if *size > 0.0 { *size } else { s };
-            wrap(font, text, s, width).len().max(1) as f32 * font.line_height * s
+            line_count(font, text, s, width).max(1) as f32 * font.line_height * s
         }
         UiWidget::Button { .. } => 2.0 * s,
         UiWidget::Toggle { .. } => 1.6 * s,
@@ -79,6 +117,16 @@ fn default_height(w: &UiWidget, s: f32, font: &FontData, width: f32) -> f32 {
         }
         UiWidget::TextField { lines, .. } => crate::text_field::height(font, s, *lines),
         UiWidget::Spacer => s,
+        UiWidget::Dropdown { .. } => 2.0 * s,
+        UiWidget::Radio { options, columns, .. } => {
+            boxes::radio_rows(options.len(), *columns).max(1) as f32 * row_height(s)
+        }
+        UiWidget::Image { .. } => width,
+        UiWidget::Icon { size, .. } => boxes::icon_size(*size, s),
+        UiWidget::Tabs { .. } => boxes::tab_bar(s).0,
+        UiWidget::Row { .. } | UiWidget::Column { .. } | UiWidget::Grid { .. } | UiWidget::Scroll { .. } => {
+            0.0
+        }
     }
 }
 
@@ -125,10 +173,22 @@ pub fn slider_track(r: Rect, s: f32) -> (f32, f32, f32) {
 }
 
 pub fn compute(panel: &UiPanel, content: &UiContent, font: &FontData) -> Layout {
+    let items = &content.items;
+    let n = items.len();
+    let tree = Tree::of(items);
+    let bx = Boxes {
+        items,
+        tree: &tree,
+        font,
+        s: panel.text_size,
+    };
+    // Top-level items flow across the panel's columns; containers among them place their own
+    // children afterwards. Without containers every item is top-level, as before them.
+    let top: Vec<usize> = (0..n).filter(|&i| tree.parent[i].is_none()).collect();
     let cols = panel.columns.max(1) as usize;
     let inner_w = (panel.size.x - 2.0 * panel.padding).max(0.0);
     let col_w = ((inner_w - panel.gap * (cols - 1) as f32) / cols as f32).max(0.0);
-    let mut rects = vec![Rect::default(); content.items.len()];
+    let mut rects = vec![Rect::default(); n];
     let (mut col, mut y, mut row_h) = (0usize, panel.padding, 0.0f32);
     let mut row: Vec<usize> = Vec::new();
     let mut overflow = false;
@@ -142,18 +202,15 @@ pub fn compute(panel: &UiPanel, content: &UiContent, font: &FontData) -> Layout 
         *row_h = 0.0;
         row.clear();
     };
-    for (i, item) in content.items.iter().enumerate() {
+    for &i in &top {
+        let item = &items[i];
         let span = (item.span.max(1) as usize).min(cols);
         if col + span > cols {
             finish_row(&mut row, &mut rects, &mut y, &mut row_h);
             col = 0;
         }
         let w = span as f32 * col_w + (span - 1) as f32 * panel.gap;
-        let h = if item.height > 0.0 {
-            item.height
-        } else {
-            default_height(&item.widget, panel.text_size, font, w)
-        };
+        let h = bx.height(i, w);
         rects[i] = Rect {
             x: panel.padding + col as f32 * (col_w + panel.gap),
             y: 0.0,
@@ -165,13 +222,253 @@ pub fn compute(panel: &UiPanel, content: &UiContent, font: &FontData) -> Layout 
         col += span;
     }
     finish_row(&mut row, &mut rects, &mut y, &mut row_h);
+    let mut placed = Placed {
+        rects,
+        placed: vec![false; n],
+        content: vec![0.0; n],
+        overflow: false,
+    };
+    bx.place_all(&top, &mut placed);
+    let Placed {
+        rects,
+        placed,
+        content: heights,
+        overflow: boxed,
+    } = placed;
     let bottom = panel.size.y - panel.padding;
-    for r in &rects {
-        if r.y + r.h > bottom + 1e-4 {
+    let (mut live, mut shown) = (vec![false; n], vec![false; n]);
+    // Laid out at all: not on a page of `Tabs` that is not selected, nor inside one.
+    let mut reach = vec![false; n];
+    let mut clip: Vec<Option<Rect>> = vec![None; n];
+    // What a `Scroll` shows of its children: its rectangle, never below the bottom padding.
+    let area = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: panel.size.x,
+        h: bottom.max(0.0),
+    };
+    // Parents come before their children, so one pass in item order sees each parent first.
+    for i in 0..n {
+        let r = rects[i];
+        let (parent_reach, inherited) = match tree.parent[i] {
+            None => (true, None),
+            Some(p) => {
+                let c = if matches!(items[p].widget, UiWidget::Scroll { .. }) {
+                    let own = boxes::intersect(rects[p], area).unwrap_or_default();
+                    Some(match clip[p] {
+                        Some(pc) => boxes::intersect(own, pc).unwrap_or_default(),
+                        None => own,
+                    })
+                } else {
+                    clip[p]
+                };
+                (reach[p], c)
+            }
+        };
+        let below = r.y + r.h > bottom + 1e-4;
+        if below && placed[i] && inherited.is_none() {
             overflow = true;
         }
+        reach[i] = placed[i] && parent_reach;
+        clip[i] = inherited;
+        // Each item is judged by its own rectangle: a tall container past the bottom still lets
+        // the children that fit be drawn and used.
+        live[i] = reach[i] && (inherited.is_some() || !below);
+        shown[i] = live[i] && inherited.is_none_or(|c| boxes::intersect(r, c).is_some());
     }
-    Layout { rects, overflow }
+    Layout {
+        rects,
+        overflow: overflow || boxed,
+        live,
+        shown,
+        clip,
+        tree,
+        content: heights,
+    }
+}
+
+/// The item a pointer at panel point (`x`, `y`) is on: an open dropdown's list first, then the
+/// last drawn item under it (spacers and containers do not count; items cut off by a `Scroll`
+/// count only inside it).
+pub fn item_at(panel: &UiPanel, content: &UiContent, lay: &Layout, x: f32, y: f32) -> Option<usize> {
+    let bottom = panel.size.y - panel.padding;
+    let s = panel.text_size;
+    let open = (0..content.items.len()).rev().find(|&i| {
+        matches!(&content.items[i].widget, UiWidget::Dropdown { open: true, options, .. }
+            if lay.shown[i] && boxes::dropdown_list(lay.rects[i], s, options.len(), bottom).contains(x, y))
+    });
+    if open.is_some() {
+        return open;
+    }
+    (0..content.items.len()).rev().find(|&i| {
+        let w = &content.items[i].widget;
+        lay.shown[i]
+            && !matches!(w, UiWidget::Spacer)
+            && !boxes::is_box(w)
+            && lay.rects[i].contains(x, y)
+            && lay.clip[i].is_none_or(|c| c.contains(x, y))
+    })
+}
+
+/// Which row of a multi-row widget a pointer at panel `y` (and `x`) is on: a list's row, an
+/// open dropdown's row, a radio option or a tab. `None` for other widgets.
+pub fn row_at(
+    panel: &UiPanel,
+    item: &crate::components::UiItem,
+    lay: &Layout,
+    i: usize,
+    x: f32,
+    y: f32,
+) -> Option<usize> {
+    let s = panel.text_size;
+    let r = lay.rects[i];
+    match &item.widget {
+        UiWidget::List {
+            rows,
+            visible,
+            scroll,
+            ..
+        } => {
+            let row = ((y - r.y) / row_height(s)).max(0.0) as usize;
+            let _ = rows;
+            Some(scroll.max(0.0) as usize + row.min((*visible).max(1) as usize - 1))
+        }
+        UiWidget::Dropdown {
+            options, open: true, ..
+        } => {
+            let l = boxes::dropdown_list(r, s, options.len(), panel.size.y - panel.padding);
+            l.contains(x, y)
+                .then(|| (((y - l.y) / row_height(s)) as usize).min(options.len().saturating_sub(1)))
+        }
+        UiWidget::Radio { options, columns, .. } => {
+            (0..options.len()).find(|&k| boxes::radio_rect(r, s, *columns, k).contains(x, y))
+        }
+        UiWidget::Tabs { tabs, .. } => boxes::tab_at(r, s, tabs.len(), x, y),
+        _ => None,
+    }
+}
+
+/// A problem `ui_layout` reports for a widget panel (decision 0532): the item's index, a code
+/// and a message.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Issue {
+    pub item: usize,
+    /// `ui.panel_overflow` or `ui.panel_text_overflow`.
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// What does not fit in a panel laid out as `lay` (`panel` as drawn): items past its bottom or
+/// past a container's box (one issue, item 0), and text wider than the room its widget gives
+/// it. Panel meters; the panel is scaled as a whole, so the answer holds at every window size.
+pub fn issues(panel: &UiPanel, content: &UiContent, lay: &Layout, font: &FontData) -> Vec<Issue> {
+    let s = panel.text_size;
+    let width = |t: &str| t.chars().map(|c| font.glyph(c).advance).sum::<f32>() * s;
+    let widest = |all: &[String]| all.iter().map(|t| width(t)).fold(0.0f32, f32::max);
+    let mut out = Vec::new();
+    if lay.overflow {
+        out.push(Issue {
+            item: 0,
+            code: "ui.panel_overflow",
+            message: "items reach past the panel's bottom padding or past their container".into(),
+        });
+    }
+    for (i, item) in content.items.iter().enumerate() {
+        if !lay.live.get(i).copied().unwrap_or(false) {
+            continue;
+        }
+        let r = lay.rects[i];
+        // The text width needed and the width there is.
+        let (need, room) = match &item.widget {
+            UiWidget::Button { text, .. } => (width(text), r.w),
+            UiWidget::Toggle { text, .. } => (width(text), r.w - 2.2 * s),
+            UiWidget::Slider { text, .. } => (width(text) + width("0.00") + 0.4 * s, r.w),
+            UiWidget::Dropdown { options, .. } => (widest(options), r.w - 2.6 * s),
+            UiWidget::List { rows, .. } => (widest(rows), r.w - 0.8 * s),
+            UiWidget::Radio { options, columns, .. } => {
+                let w = boxes::radio_rect(r, s, *columns, 0).w;
+                (widest(options), w - 1.3 * s)
+            }
+            UiWidget::Tabs { tabs, .. } => (widest(tabs), r.w / tabs.len().max(1) as f32 - 0.1 * s),
+            UiWidget::Label { text, size, .. } => {
+                // Lines wrap at spaces; only a word wider than the item sticks out.
+                let k = if *size > 0.0 { *size / s } else { 1.0 };
+                let word = text
+                    .split(['\n', ' '])
+                    .map(|w| width(w) * k)
+                    .fold(0.0f32, f32::max);
+                (word, r.w)
+            }
+            _ => continue,
+        };
+        if need > room + 1e-4 {
+            out.push(Issue {
+                item: i,
+                code: "ui.panel_text_overflow",
+                message: format!(
+                    "text of item `{}` needs {:.3} m; it has {:.3} m",
+                    item.id,
+                    need,
+                    room.max(0.0)
+                ),
+            });
+        }
+    }
+    out
+}
+
+/// The part of item rectangle `r` that focus rings and focus moves use: a `Tabs` item's bar,
+/// else all of it.
+pub fn focus_rect(w: &UiWidget, r: Rect, s: f32) -> Rect {
+    match w {
+        UiWidget::Tabs { .. } => Rect {
+            h: boxes::tab_bar(s).0.min(r.h),
+            ..r
+        },
+        _ => r,
+    }
+}
+
+/// `panel` as drawn under `theme` (decision 0533): the theme's colours and its text scale.
+/// Without a theme, the panel itself.
+pub fn themed(panel: &UiPanel, theme: Option<&UiTheme>) -> UiPanel {
+    let Some(t) = theme else {
+        return panel.clone();
+    };
+    UiPanel {
+        background: t.background,
+        text_color: t.text,
+        widget: t.widget,
+        hover: t.hover,
+        accent: t.accent,
+        text_size: panel.text_size * if t.text_scale > 0.0 { t.text_scale } else { 1.0 },
+        ..panel.clone()
+    }
+}
+
+/// How many lines [`wrap`] makes of `text`, without making them (layout measures every label
+/// of a long scroll area).
+pub fn line_count(font: &FontData, text: &str, s: f32, max_w: f32) -> usize {
+    let width = |t: &str| t.chars().map(|c| font.glyph(c).advance).sum::<f32>() * s;
+    let space = width(" ");
+    let mut lines = 0;
+    for para in text.split('\n') {
+        // Width of the line so far; `None` while it is empty.
+        let mut line: Option<f32> = None;
+        for word in para.split(' ') {
+            let w = width(word);
+            line = match line {
+                None => Some(w),
+                Some(l) if l + space + w <= max_w => Some(l + space + w),
+                Some(_) => {
+                    lines += 1;
+                    Some(w)
+                }
+            };
+        }
+        lines += 1;
+    }
+    lines
 }
 
 /// Splits `text` into lines of at most `max_w` meters at size `s` (words are not broken
@@ -206,9 +503,192 @@ fn rgba(c: Color) -> [f32; 4] {
 struct Builder<'a> {
     font: &'a FontData,
     out: Vec<Quad>,
+    /// Images the quads use; `images[0]` is the font atlas.
+    images: Vec<String>,
+    /// Corner radius of fills in meters (0: square).
+    radius: f32,
+    /// Nine-slice images under the panel and under widget fills.
+    panel_skin: Option<&'a UiSkin>,
+    widget_skin: Option<&'a UiSkin>,
+    /// Text size, which skin thicknesses are measured in.
+    s: f32,
 }
 
-impl Builder<'_> {
+/// What a fill is under, for its theme image.
+#[derive(Clone, Copy, PartialEq)]
+enum Under {
+    Panel,
+    Widget,
+}
+
+impl<'a> Builder<'a> {
+    fn new(font: &'a FontData) -> Self {
+        Self {
+            font,
+            out: Vec::new(),
+            images: vec![font.image_name.clone()],
+            radius: 0.0,
+            panel_skin: None,
+            widget_skin: None,
+            s: 0.0,
+        }
+    }
+
+    /// Index of image `name` in this mesh (added on first use); `None` past 255 images.
+    fn image(&mut self, name: &str) -> Option<u8> {
+        let at = match self.images.iter().position(|n| n == name) {
+            Some(k) => k,
+            None => {
+                self.images.push(name.to_string());
+                self.images.len() - 1
+            }
+        };
+        u8::try_from(at).ok()
+    }
+
+    /// A rectangle with corners of radius `radius` (at most half its shorter side), from the
+    /// round distance-field image: four corner quads, four edges and the middle.
+    fn round(&mut self, r: Rect, radius: f32, color: [f32; 4], layer: u8) {
+        let rad = radius.min(r.w / 2.0).min(r.h / 2.0);
+        if rad <= 1e-6 {
+            self.rect(r, color, layer);
+            return;
+        }
+        if color[3] <= 0.0 || r.w <= 0.0 || r.h <= 0.0 {
+            return;
+        }
+        let Some(image) = self.image(ROUND_IMAGE) else {
+            return;
+        };
+        let (c, e) = (0.5, 0.5 - ROUND_UV);
+        let xs = [r.x, r.x + rad, r.x + r.w - rad, r.x + r.w];
+        let ys = [r.y, r.y + rad, r.y + r.h - rad, r.y + r.h];
+        // Texture coordinates across each column and down each row: the outer columns and rows
+        // run from the disc's edge to its centre, the middle ones sit on the centre line.
+        let us = [(e, c), (c, c), (c, e)];
+        let vs = [(e, c), (c, c), (c, e)];
+        for row in 0..3 {
+            for col in 0..3 {
+                let q = Rect {
+                    x: xs[col],
+                    y: ys[row],
+                    w: xs[col + 1] - xs[col],
+                    h: ys[row + 1] - ys[row],
+                };
+                if q.w <= 0.0 || q.h <= 0.0 {
+                    continue;
+                }
+                let ((u0, u1), (vt, vb)) = (us[col], vs[row]);
+                self.out.push(Quad {
+                    rect: q,
+                    uv: [u0, vb, u1, vt],
+                    color,
+                    layer,
+                    image,
+                });
+            }
+        }
+    }
+
+    /// A nine-slice image over `r` tinted by `color` (decision 0533).
+    fn skin(&mut self, r: Rect, skin: &UiSkin, color: [f32; 4], layer: u8) {
+        if color[3] <= 0.0 || r.w <= 0.0 || r.h <= 0.0 {
+            return;
+        }
+        let Some(image) = self.image(&skin.image) else {
+            return;
+        };
+        let t = (skin.thickness * self.s).clamp(0.0, r.w.min(r.h) / 2.0);
+        let b = skin.border.clamp(0.0, 0.499);
+        let xs = [r.x, r.x + t, r.x + r.w - t, r.x + r.w];
+        let ys = [r.y, r.y + t, r.y + r.h - t, r.y + r.h];
+        let us = [0.0, b, 1.0 - b, 1.0];
+        let tint = [color[0], color[1], color[2], -color[3]];
+        for row in 0..3 {
+            for col in 0..3 {
+                let q = Rect {
+                    x: xs[col],
+                    y: ys[row],
+                    w: xs[col + 1] - xs[col],
+                    h: ys[row + 1] - ys[row],
+                };
+                if q.w <= 0.0 || q.h <= 0.0 {
+                    continue;
+                }
+                // Image rows run down from v 0 at its top; v0 of a quad is its bottom edge.
+                self.out.push(Quad {
+                    rect: q,
+                    uv: [us[col], us[row + 1], us[col + 1], us[row]],
+                    color: tint,
+                    layer,
+                    image,
+                });
+            }
+        }
+    }
+
+    /// A fill in the theme's look: its nine-slice image, else rounded corners, else a plain
+    /// rectangle (every panel without a theme).
+    fn fill(&mut self, r: Rect, color: [f32; 4], layer: u8, under: Under) {
+        let skin = match under {
+            Under::Panel => self.panel_skin,
+            Under::Widget => self.widget_skin,
+        };
+        match skin {
+            Some(k) if !k.image.is_empty() => self.skin(r, k, color, layer),
+            _ => self.round(r, self.radius, color, layer),
+        }
+    }
+
+    /// A colour image stretched over `r`, tinted by `color`.
+    fn picture(&mut self, r: Rect, name: &str, color: [f32; 4], layer: u8) {
+        if name.is_empty() || color[3] <= 0.0 || r.w <= 0.0 || r.h <= 0.0 {
+            return;
+        }
+        let Some(image) = self.image(name) else {
+            return;
+        };
+        self.out.push(Quad {
+            rect: r,
+            uv: [0.0, 1.0, 1.0, 0.0],
+            color: [color[0], color[1], color[2], -color[3]],
+            layer,
+            image,
+        });
+    }
+
+    /// Cuts the quads from `from` on to `c` (a `Scroll`'s visible area), texture coordinates
+    /// with them; quads wholly outside go.
+    fn cut(&mut self, from: usize, c: Rect) {
+        let mut k = from;
+        while k < self.out.len() {
+            let q = self.out[k];
+            match crate::boxes::intersect(q.rect, c) {
+                None => {
+                    self.out.remove(k);
+                }
+                Some(n) => {
+                    let [u0, v0, u1, v1] = q.uv;
+                    let fx = |x: f32| (x - q.rect.x) / q.rect.w;
+                    let fy = |y: f32| (y - q.rect.y) / q.rect.h;
+                    // v1 is at the top edge, v0 at the bottom.
+                    let v_at = |f: f32| v1 + (v0 - v1) * f;
+                    self.out[k] = Quad {
+                        rect: n,
+                        uv: [
+                            u0 + (u1 - u0) * fx(n.x),
+                            v_at(fy(n.y + n.h)),
+                            u0 + (u1 - u0) * fx(n.x + n.w),
+                            v_at(fy(n.y)),
+                        ],
+                        ..q
+                    };
+                    k += 1;
+                }
+            }
+        }
+    }
+
     fn rect(&mut self, rect: Rect, color: [f32; 4], layer: u8) {
         if color[3] <= 0.0 || rect.w <= 0.0 || rect.h <= 0.0 {
             return;
@@ -219,6 +699,7 @@ impl Builder<'_> {
             uv: [u, v, u, v],
             color,
             layer,
+            image: 0,
         });
     }
 
@@ -239,6 +720,7 @@ impl Builder<'_> {
                     uv: [g.uv[0], g.uv[1], g.uv[2], g.uv[3]],
                     color,
                     layer,
+                    image: 0,
                 });
             }
             pen += g.advance * s;
@@ -281,6 +763,7 @@ impl Builder<'_> {
                 uv: [g.uv[0] + du * f0, g.uv[1], g.uv[0] + du * f1, g.uv[3]],
                 color,
                 layer,
+                image: 0,
             });
         }
     }
@@ -336,26 +819,34 @@ fn focus_ring(b: &mut Builder, r: Rect, t: f32, color: [f32; 4]) {
     }
 }
 
-/// The quads of a panel, back to front.
+/// The quads of a panel, back to front. `panel` is the panel as drawn ([`themed`]); `theme`
+/// adds rounded corners, nine-slice images and its focus look (decision 0533).
 pub fn mesh(
     panel: &UiPanel,
     content: &UiContent,
     layout: &Layout,
     font: &FontData,
     state: PanelState,
-) -> Vec<Quad> {
-    let mut b = Builder {
-        font,
-        out: Vec::new(),
-    };
+    theme: Option<&UiTheme>,
+) -> Mesh {
+    let s0 = panel.text_size;
+    let mut b = Builder::new(font);
+    b.s = s0;
+    let (mut ring, mut ring_w) = (rgba(panel.accent), 0.12 * s0);
+    if let Some(t) = theme {
+        b.radius = t.radius.max(0.0) * s0;
+        b.panel_skin = Some(&t.panel_image);
+        b.widget_skin = Some(&t.widget_image);
+        ring = rgba(t.focus);
+        ring_w = t.focus_width.max(0.0) * s0;
+    }
     let full = Rect {
         x: 0.0,
         y: 0.0,
         w: panel.size.x,
         h: panel.size.y,
     };
-    b.rect(full, rgba(panel.background), 0);
-    let s0 = panel.text_size;
+    b.fill(full, rgba(panel.background), 0, Under::Panel);
     let (text, widget, hover, accent) = (
         rgba(panel.text_color),
         rgba(panel.widget),
@@ -363,16 +854,24 @@ pub fn mesh(
         rgba(panel.accent),
     );
     let bottom = panel.size.y - panel.padding;
+    let knob = |b: &mut Builder, r: Rect, color: [f32; 4], layer: u8| {
+        if b.radius > 0.0 {
+            b.round(r, r.w.max(r.h), color, layer);
+        } else {
+            b.rect(r, color, layer);
+        }
+    };
     for (i, item) in content.items.iter().enumerate() {
         let r = layout.rects[i];
-        if r.y + r.h > bottom + 1e-4 {
+        if !layout.shown.get(i).copied().unwrap_or(false) {
             continue;
         }
+        let first = b.out.len();
         let focused = state.focus == Some(i);
         let hot = state.hover == Some(i) || focused;
         let down = state.pressed == Some(i);
         if focused {
-            focus_ring(&mut b, r, 0.12 * s0, accent);
+            focus_ring(&mut b, focus_rect(&item.widget, r, s0), ring_w, ring);
         }
         let fill = if down {
             accent
@@ -395,7 +894,7 @@ pub fn mesh(
                 }
             }
             UiWidget::Button { text: t, .. } => {
-                b.rect(r, fill, 1);
+                b.fill(r, fill, 1, Under::Widget);
                 b.aligned(t, s0, r, UiAlign::Center, text, 2);
             }
             UiWidget::Toggle { text: t, on } => {
@@ -406,7 +905,7 @@ pub fn mesh(
                     w: 2.0 * s0,
                     h: s0,
                 };
-                b.rect(
+                b.fill(
                     track,
                     if *on {
                         accent
@@ -416,8 +915,9 @@ pub fn mesh(
                         widget
                     },
                     1,
+                    Under::Widget,
                 );
-                let knob = Rect {
+                let k = Rect {
                     x: if *on {
                         track.x + track.w - s0 + 0.12 * s0
                     } else {
@@ -427,7 +927,7 @@ pub fn mesh(
                     w: 0.76 * s0,
                     h: 0.76 * s0,
                 };
-                b.rect(knob, text, 2);
+                knob(&mut b, k, text, 2);
             }
             UiWidget::Slider {
                 text: t,
@@ -450,22 +950,24 @@ pub fn mesh(
                     w: rt - l,
                     h: 0.3 * s0,
                 };
-                b.rect(track, fill, 1);
+                b.fill(track, fill, 1, Under::Widget);
                 let f = if max > min {
                     ((value - min) / (max - min)).clamp(0.0, 1.0)
                 } else {
                     0.0
                 };
-                b.rect(
+                b.fill(
                     Rect {
                         w: track.w * f,
                         ..track
                     },
                     accent,
                     2,
+                    Under::Widget,
                 );
                 let kx = l + (rt - l) * f;
-                b.rect(
+                knob(
+                    &mut b,
                     Rect {
                         x: kx - 0.4 * s0,
                         y: cy - 0.4 * s0,
@@ -477,14 +979,15 @@ pub fn mesh(
                 );
             }
             UiWidget::Progress { text: t, value } => {
-                b.rect(r, widget, 1);
-                b.rect(
+                b.fill(r, widget, 1, Under::Widget);
+                b.fill(
                     Rect {
                         w: r.w * value.clamp(0.0, 1.0),
                         ..r
                     },
                     accent,
                     2,
+                    Under::Widget,
                 );
                 b.aligned(t, s0, r, UiAlign::Center, text, 3);
             }
@@ -512,13 +1015,14 @@ pub fn mesh(
                     } else {
                         widget
                     };
-                    b.rect(
+                    b.fill(
                         Rect {
                             h: rh - 0.1 * s0,
                             ..rr
                         },
                         color,
                         1,
+                        Under::Widget,
                     );
                     let tr = Rect {
                         x: rr.x + 0.4 * s0,
@@ -545,7 +1049,7 @@ pub fn mesh(
                     } else {
                         widget
                     };
-                    b.rect(cr, color, 1);
+                    b.fill(cr, color, 1, Under::Widget);
                     if !name.is_empty() && !lifted {
                         // The name must fit its cell: smaller text for a narrow one.
                         let w = b.width(name, s0);
@@ -571,9 +1075,170 @@ pub fn mesh(
                 text_field(&mut b, r, s0, &field, hint, *lines, editing, [fill, text, accent]);
             }
             UiWidget::Spacer => {}
+            UiWidget::Row { .. } | UiWidget::Column { .. } | UiWidget::Grid { .. } => {}
+            UiWidget::Scroll { scroll, .. } => {
+                // A thumb at the right edge when the contents are taller than the view.
+                let total = layout.content.get(i).copied().unwrap_or(0.0);
+                if total > r.h + 1e-4 {
+                    let shift = scroll.clamp(0.0, total - r.h);
+                    let w = 0.18 * s0;
+                    let h = (r.h * r.h / total).max(w);
+                    let y = r.y + (r.h - h) * shift / (total - r.h);
+                    let c = [accent[0], accent[1], accent[2], accent[3] * 0.6];
+                    knob(
+                        &mut b,
+                        Rect {
+                            x: r.x + r.w - w,
+                            y,
+                            w,
+                            h,
+                        },
+                        c,
+                        3,
+                    );
+                }
+            }
+            UiWidget::Tabs { tabs, selected, .. } => {
+                let (bar, _) = crate::boxes::tab_bar(s0);
+                let n = tabs.len().max(1) as f32;
+                let tw = r.w / n;
+                for (k, name) in tabs.iter().enumerate() {
+                    let tr = Rect {
+                        x: r.x + k as f32 * tw,
+                        y: r.y,
+                        w: tw - 0.1 * s0,
+                        h: bar,
+                    };
+                    let color = if *selected == k as i32 {
+                        accent
+                    } else if state.hover == Some(i) && state.hover_row == Some(k) {
+                        hover
+                    } else {
+                        widget
+                    };
+                    b.fill(tr, color, 1, Under::Widget);
+                    b.aligned(name, s0, tr, UiAlign::Center, text, 2);
+                }
+            }
+            UiWidget::Dropdown {
+                options,
+                selected,
+                open,
+                ..
+            } => {
+                b.fill(r, if *open { hover } else { fill }, 1, Under::Widget);
+                let pad = 0.4 * s0;
+                let tr = Rect {
+                    x: r.x + pad,
+                    w: (r.w - 2.6 * s0).max(0.0),
+                    ..r
+                };
+                if let Some(t) = usize::try_from(*selected).ok().and_then(|k| options.get(k)) {
+                    b.aligned(t, s0, tr, UiAlign::Left, text, 2);
+                }
+                // The mark at the right: a short bar, under the box's middle when open.
+                let m = Rect {
+                    x: r.x + r.w - 1.6 * s0,
+                    y: r.y + r.h / 2.0 - 0.1 * s0,
+                    w: 0.9 * s0,
+                    h: 0.2 * s0,
+                };
+                b.rect(m, if *open { accent } else { text }, 2);
+            }
+            UiWidget::Radio {
+                options,
+                selected,
+                columns,
+            } => {
+                for (k, name) in options.iter().enumerate() {
+                    let or = crate::boxes::radio_rect(r, s0, *columns, k);
+                    let d = 0.9 * s0;
+                    let ring_r = Rect {
+                        x: or.x,
+                        y: or.y + (or.h - d) / 2.0,
+                        w: d,
+                        h: d,
+                    };
+                    let lit = state.hover == Some(i) && state.hover_row == Some(k);
+                    b.round(ring_r, d, if lit { hover } else { widget }, 1);
+                    if *selected == k as i32 {
+                        let dot = 0.5 * s0;
+                        b.round(
+                            Rect {
+                                x: ring_r.x + (d - dot) / 2.0,
+                                y: ring_r.y + (d - dot) / 2.0,
+                                w: dot,
+                                h: dot,
+                            },
+                            dot,
+                            accent,
+                            2,
+                        );
+                    }
+                    let tr = Rect {
+                        x: or.x + d + 0.4 * s0,
+                        w: (or.w - d - 0.4 * s0).max(0.0),
+                        ..or
+                    };
+                    b.aligned(name, s0, tr, UiAlign::Left, text, 2);
+                }
+            }
+            UiWidget::Image { image, color } => b.picture(r, image, rgba(*color), 1),
+            UiWidget::Icon { image, size, color } => {
+                let side = crate::boxes::icon_size(*size, s0).min(r.w).min(r.h);
+                let ir = Rect {
+                    x: r.x + (r.w - side) / 2.0,
+                    y: r.y + (r.h - side) / 2.0,
+                    w: side,
+                    h: side,
+                };
+                b.picture(ir, image, rgba(*color), 1);
+            }
+        }
+        if let Some(c) = layout.clip.get(i).copied().flatten() {
+            b.cut(first, c);
         }
     }
-    b.out
+    // Open dropdowns draw their rows over everything else of the panel, uncut.
+    for (i, item) in content.items.iter().enumerate() {
+        let UiWidget::Dropdown {
+            options,
+            selected,
+            open: true,
+        } = &item.widget
+        else {
+            continue;
+        };
+        if !layout.shown.get(i).copied().unwrap_or(false) {
+            continue;
+        }
+        let l = crate::boxes::dropdown_list(layout.rects[i], s0, options.len(), bottom);
+        b.fill(l, widget, 4, Under::Widget);
+        let rh = row_height(s0);
+        for (k, name) in options.iter().enumerate() {
+            let rr = Rect {
+                x: l.x,
+                y: l.y + k as f32 * rh,
+                w: l.w,
+                h: rh,
+            };
+            if *selected == k as i32 {
+                b.fill(rr, accent, 4, Under::Widget);
+            } else if state.hover == Some(i) && state.hover_row == Some(k) {
+                b.fill(rr, hover, 4, Under::Widget);
+            }
+            let tr = Rect {
+                x: rr.x + 0.4 * s0,
+                w: (rr.w - 0.8 * s0).max(0.0),
+                ..rr
+            };
+            b.aligned(name, s0, tr, UiAlign::Left, text, 5);
+        }
+    }
+    Mesh {
+        quads: b.out,
+        images: b.images,
+    }
 }
 
 /// A text field (decision 0513): its box, the selection, the visible rows cut to the box, the
@@ -590,7 +1255,7 @@ fn text_field(
     [fill, text, accent]: [[f32; 4]; 3],
 ) {
     use crate::text_field::{byte_at, inner, view, x_of};
-    b.rect(r, fill, 1);
+    b.fill(r, fill, 1, Under::Widget);
     let area = inner(r, s);
     let lh = b.font.line_height * s;
     let clip = (area.x, area.x + area.w);
@@ -677,10 +1342,7 @@ impl Overlay {
 /// The quads of an [`Overlay`], layers above every widget.
 pub fn overlay_quads(panel: &UiPanel, font: &FontData, o: &Overlay) -> Vec<Quad> {
     let s = panel.text_size * 0.8;
-    let mut b = Builder {
-        font,
-        out: Vec::new(),
-    };
+    let mut b = Builder::new(font);
     let pad = 0.4 * s;
     let w = b.width(&o.text, s) + 2.0 * pad;
     let h = font.line_height * s + 2.0 * pad;
@@ -718,7 +1380,7 @@ mod tests {
             )],
         };
         let lay = compute(&panel, &content, &font);
-        let plain = mesh(&panel, &content, &lay, &font, PanelState::default());
+        let plain = mesh(&panel, &content, &lay, &font, PanelState::default(), None).quads;
         let hovered = PanelState {
             hover: Some(0),
             ..Default::default()
@@ -727,12 +1389,16 @@ mod tests {
             focus: Some(0),
             ..Default::default()
         };
-        let ring = mesh(&panel, &content, &lay, &font, focused);
+        let ring = mesh(&panel, &content, &lay, &font, focused, None).quads;
         assert_eq!(ring.len(), plain.len() + 4);
         let r = lay.rects[0];
         let sides: Vec<&Quad> = ring
             .iter()
-            .filter(|q| !mesh(&panel, &content, &lay, &font, hovered).contains(q))
+            .filter(|q| {
+                !mesh(&panel, &content, &lay, &font, hovered, None)
+                    .quads
+                    .contains(q)
+            })
             .collect();
         assert_eq!(sides.len(), 4, "{sides:?}");
         for q in sides {
@@ -743,6 +1409,172 @@ mod tests {
                 && q.rect.y >= r.y
                 && q.rect.y + q.rect.h <= r.y + r.h;
             assert!(!inside, "{q:?} {r:?}");
+        }
+    }
+
+    fn one(widget: UiWidget) -> UiContent {
+        UiContent {
+            items: vec![UiItem::new("w", widget)],
+        }
+    }
+
+    /// Without a theme every quad reads the font atlas (decision 0533); a theme's radius turns
+    /// fills into the round image, a skin into nine tinted image quads, and an image widget
+    /// draws its image's own colours (negative alpha).
+    #[test]
+    fn themes_round_and_skin_fills_and_images_keep_their_colours() {
+        let font = FontData::builtin();
+        let panel = UiPanel::default();
+        let button = one(UiWidget::Button {
+            text: "OK".into(),
+            action: String::new(),
+        });
+        let lay = compute(&panel, &button, &font);
+        let plain = mesh(&panel, &button, &lay, &font, PanelState::default(), None);
+        assert!(plain.one_image() && plain.quads.iter().all(|q| q.image == 0));
+
+        let round = UiTheme {
+            radius: 0.4,
+            ..UiTheme::default()
+        };
+        let drawn = themed(&panel, Some(&round));
+        let m = mesh(&drawn, &button, &lay, &font, PanelState::default(), Some(&round));
+        assert_eq!(m.images, vec![font.image_name.clone(), ROUND_IMAGE.to_string()]);
+        // Panel background and button fill: nine quads each from the round image.
+        assert_eq!(m.quads.iter().filter(|q| q.image == 1).count(), 18);
+
+        let skinned = UiTheme {
+            widget_image: UiSkin {
+                image: "skin.png".into(),
+                border: 0.25,
+                thickness: 0.3,
+            },
+            ..UiTheme::default()
+        };
+        let m = mesh(
+            &drawn,
+            &button,
+            &lay,
+            &font,
+            PanelState::default(),
+            Some(&skinned),
+        );
+        let skin: Vec<&Quad> = m
+            .quads
+            .iter()
+            .filter(|q| m.images[q.image as usize] == "skin.png")
+            .collect();
+        assert_eq!(skin.len(), 9);
+        assert!(
+            skin.iter().all(|q| q.color[3] < 0.0),
+            "skins draw their own colours"
+        );
+        // The corners keep their drawn size: thickness times the text size.
+        let t = 0.3 * panel.text_size;
+        assert!(
+            skin.iter()
+                .any(|q| (q.rect.w - t).abs() < 1e-6 && (q.rect.h - t).abs() < 1e-6)
+        );
+
+        let image = one(UiWidget::Image {
+            image: "picture.png".into(),
+            color: Color {
+                r: 1.0,
+                g: 1.0,
+                b: 1.0,
+                a: 0.5,
+            },
+        });
+        // Tall enough for a square as wide as the panel.
+        let panel = UiPanel {
+            size: engine_core::spatial::Vec2 { x: 0.3, y: 0.4 },
+            ..UiPanel::default()
+        };
+        let lay = compute(&panel, &image, &font);
+        let m = mesh(&panel, &image, &lay, &font, PanelState::default(), None);
+        let q = m.quads.iter().find(|q| q.image == 1).unwrap();
+        assert_eq!(m.images[1], "picture.png");
+        assert_eq!(
+            (q.rect, q.color[3], q.uv),
+            (lay.rects[0], -0.5, [0.0, 1.0, 1.0, 0.0])
+        );
+        // Square without a height.
+        assert!((lay.rects[0].w - lay.rects[0].h).abs() < 1e-6);
+    }
+
+    /// Cutting a quad to a scroll area keeps its texture where it was: the visible half of a
+    /// glyph shows the same half of its texture.
+    #[test]
+    fn cutting_keeps_texture_coordinates_in_place() {
+        let font = FontData::builtin();
+        let mut b = Builder::new(&font);
+        b.out.push(Quad {
+            rect: Rect {
+                x: 0.0,
+                y: 0.0,
+                w: 2.0,
+                h: 2.0,
+            },
+            uv: [0.2, 0.6, 0.4, 0.2],
+            color: [1.0; 4],
+            layer: 2,
+            image: 0,
+        });
+        b.cut(
+            0,
+            Rect {
+                x: 1.0,
+                y: 1.0,
+                w: 5.0,
+                h: 5.0,
+            },
+        );
+        let q = b.out[0];
+        assert_eq!(
+            q.rect,
+            Rect {
+                x: 1.0,
+                y: 1.0,
+                w: 1.0,
+                h: 1.0
+            }
+        );
+        // Right half across (u 0.3 to 0.4), bottom half down (v from 0.4 at the top to 0.6).
+        let want = [0.3, 0.6, 0.4, 0.4];
+        assert!(
+            q.uv.iter().zip(want).all(|(a, b)| (a - b).abs() < 1e-6),
+            "{:?}",
+            q.uv
+        );
+        b.cut(
+            0,
+            Rect {
+                x: 9.0,
+                y: 9.0,
+                w: 1.0,
+                h: 1.0,
+            },
+        );
+        assert!(b.out.is_empty());
+    }
+
+    #[test]
+    fn line_count_agrees_with_wrap() {
+        let font = FontData::builtin();
+        for text in [
+            "",
+            "ONE",
+            "A LONG LINE OF WORDS THAT WRAPS",
+            "TWO\nPARAS HERE",
+            "X  Y",
+        ] {
+            for w in [0.05, 0.2, 1.0] {
+                assert_eq!(
+                    line_count(&font, text, 0.03, w),
+                    wrap(&font, text, 0.03, w).len(),
+                    "{text} {w}"
+                );
+            }
         }
     }
 }

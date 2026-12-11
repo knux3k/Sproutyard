@@ -9,7 +9,7 @@
 //! its click test and recordings replay; [`screen_pointer`] reads them.
 
 use crate::components::{UiContent, UiPanel};
-use crate::layout::Quad;
+use crate::layout::{Mesh, Quad};
 use crate::runtime::UiRuntime;
 use bevy_ecs::prelude::*;
 use engine_core::actions::ActionState;
@@ -64,23 +64,39 @@ pub fn panel_point(panel_size: Vec2, node_size: Vec2, fx: f32, fy: f32) -> (f32,
     ((fx * node_size.x - ox) / s, (fy * node_size.y - oy) / s)
 }
 
-fn to_screen(mesh: &[Quad]) -> Vec<ScreenQuad> {
+/// The quads of `mesh` back to front, cut into runs that share an image: `(image, quads)`.
+/// A panel without images is one run, as before images (decision 0533).
+fn to_screen(mesh: &Mesh) -> Vec<(&str, Vec<ScreenQuad>)> {
     // World panels lift each layer toward the viewer; on the screen the order does it, so
     // the quads go back to front by layer (a stable sort keeps item order within a layer).
-    let mut order: Vec<&Quad> = mesh.iter().collect();
-    order.sort_by_key(|q| q.layer);
-    order
-        .into_iter()
-        .map(|q| ScreenQuad {
+    // With several images, quads of one layer are grouped by image so the runs stay few.
+    let mut order: Vec<&Quad> = mesh.quads.iter().collect();
+    if mesh.one_image() {
+        order.sort_by_key(|q| q.layer);
+    } else {
+        order.sort_by_key(|q| (q.layer, q.image));
+    }
+    let mut runs: Vec<(&str, Vec<ScreenQuad>)> = Vec::new();
+    for q in order {
+        let Some(name) = mesh.images.get(q.image as usize) else {
+            continue;
+        };
+        let quad = ScreenQuad {
             rect: [q.rect.x, q.rect.y, q.rect.w, q.rect.h],
             uv: q.uv,
             color: q.color,
-        })
-        .collect()
+        };
+        match runs.last_mut() {
+            Some((image, quads)) if *image == name.as_str() => quads.push(quad),
+            _ => runs.push((name.as_str(), vec![quad])),
+        }
+    }
+    runs
 }
 
-/// What one panel shows as a screen drawing. The screen hook and world canvases both build
-/// their panels here (decision 0534), so a panel draws the same quads in both places.
+/// What one panel shows as screen drawings: one per run of quads that share an image, the
+/// first taking the pointer. The screen hook and world canvases both build their panels here
+/// (decision 0534), so a panel draws the same quads in both places.
 #[allow(clippy::too_many_arguments)]
 fn drawing(
     rt: &UiRuntime,
@@ -91,20 +107,29 @@ fn drawing(
     clip: Option<&UiClip>,
     rotate: Option<&UiRotate>,
     quads: bool,
-) -> ScreenQuads {
-    ScreenQuads {
+    out: &mut Vec<ScreenQuads>,
+) {
+    let one = |image: String, quads: Vec<ScreenQuad>, pointer: bool| ScreenQuads {
         entity: id,
         node: *node,
         clip: clip.copied(),
         rotate: rotate.copied(),
-        image: rt.font.image_name.clone(),
+        image,
         units: panel.size,
-        quads: if quads {
-            to_screen(&rt.quads(id, panel, content))
-        } else {
-            Vec::new()
-        },
-        pointer: panel.interactive,
+        quads,
+        pointer,
+    };
+    if !quads {
+        out.push(one(rt.font.image_name.clone(), Vec::new(), panel.interactive));
+        return;
+    }
+    let mesh = rt.quads(id, panel, content);
+    let runs = to_screen(&mesh);
+    if runs.is_empty() {
+        out.push(one(rt.font.image_name.clone(), Vec::new(), panel.interactive));
+    }
+    for (k, (image, quads)) in runs.into_iter().enumerate() {
+        out.push(one(image.to_string(), quads, k == 0 && panel.interactive));
     }
 }
 
@@ -124,7 +149,7 @@ pub(crate) fn screen_hook(world: &World, quads: bool, out: &mut Vec<ScreenQuads>
         return;
     };
     for (id, panel, content, node, clip, rotate) in q.iter(world) {
-        out.push(drawing(rt, id.0, panel, content, node, clip, rotate, quads));
+        drawing(rt, id.0, panel, content, node, clip, rotate, quads, out);
     }
 }
 
@@ -146,9 +171,10 @@ pub(crate) fn canvas_drawings(world: &World, rt: &UiRuntime, canvas: u64, quads:
     };
     for (id, on, panel, content, node, clip, rotate) in q.iter(world) {
         if on.canvas == canvas {
-            out.push(drawing(rt, id.0, panel, content, node, clip, rotate, quads));
+            drawing(rt, id.0, panel, content, node, clip, rotate, quads, &mut out);
         }
     }
+    // Stable: the runs of one panel keep their order.
     out.sort_by_key(|d| (d.node.layer, d.entity));
     out
 }

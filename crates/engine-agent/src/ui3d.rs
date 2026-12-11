@@ -196,7 +196,8 @@ pub struct ItemOut {
     pub kind: String,
     /// `[x, y, width, height]` in meters from the panel's top-left corner.
     pub rect: [f32; 4],
-    /// Slider value, toggle 0/1, progress, list selected row, text length.
+    /// Slider value, toggle 0/1, progress, list, tab, dropdown or radio choice, scroll offset,
+    /// text length.
     pub value: Option<f32>,
     /// A text field's first 120 bytes.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -299,6 +300,15 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
                                 ("text", Some(engine_ui3d::text_field::count(text) as f32))
                             }
                             UiWidget::Spacer => ("spacer", None),
+                            UiWidget::Row { .. } => ("row", None),
+                            UiWidget::Column { .. } => ("column", None),
+                            UiWidget::Grid { .. } => ("grid", None),
+                            UiWidget::Scroll { scroll, .. } => ("scroll", Some(*scroll)),
+                            UiWidget::Tabs { selected, .. } => ("tabs", Some(*selected as f32)),
+                            UiWidget::Dropdown { selected, .. } => ("dropdown", Some(*selected as f32)),
+                            UiWidget::Radio { selected, .. } => ("radio", Some(*selected as f32)),
+                            UiWidget::Image { .. } => ("image", None),
+                            UiWidget::Icon { .. } => ("icon", None),
                         };
                         ItemOut {
                             id: item.id.clone(),
