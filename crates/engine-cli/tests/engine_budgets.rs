@@ -1366,6 +1366,50 @@ fn tilemap_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-16 (decisions 0579, 0580): a tick of a 1 km terrain whose ground store of
+/// 256 by 256 cells (4 m) spreads, a sixteenth of its rows a tick; the package asks under
+/// 0.1 ms for the spreading. Measured 0.13 ms on a cloud container with the terrain's own still
+/// tick (0.03 ms) included, so the spreading takes about 0.09 ms.
+const STORES_SPREAD_TICK_MS: f64 = 0.3;
+
+fn stores_scene() -> String {
+    json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "FixedStep": { "dt": 1.0 / 60.0 } },
+        "entities": [{ "id": 1, "name": "ground", "components": {
+            "Transform": { "translation": { "x": 0, "y": 0, "z": 0 },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+            "Terrain": { "heights": "", "noise": { "kind": 1, "seed": 5, "wavelength_m": 200, "amplitude_m": 0, "octaves": 1 },
+                "columns": 512, "rows": 512, "cell_mm": 2000, "step_mm": 10,
+                "layers": [{ "texture": "", "color": { "r": 0.3, "g": 0.5, "b": 0.2, "a": 1 }, "roughness": 0.9, "tiling_m": 4, "numbers": [] }],
+                "splat": "", "edits": [] },
+            "GroundStores": { "tiles": [], "ledgers": [], "stores": [{
+                "name": "water", "unit": "litre", "cell_mm": 4000, "cap": 60000, "spread": 64,
+                "cm3_per_unit": 0, "thresholds": [],
+                "start": { "amount": 60000, "noise": 2, "seed": 3, "wavelength_m": 12.0, "octaves": 2,
+                    "low_m": 0.0, "high_m": 0.0, "max_slope_deg": 0.0, "layer": 0, "min_weight": 0 } }] } } }] })
+    .to_string()
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn ground_store_budgets() {
+    let d = dir().join("stores");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("stores.scene.json"), stores_scene()).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "stores.scene.json", "ticks": 320, "warmup": 32 }),
+    );
+    check(
+        "a tick spreading a ground store of 256 by 256 cells",
+        r["avg_ms"].as_f64().unwrap(),
+        STORES_SPREAD_TICK_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package WLD-3 (decisions 0428, 0429): a 1 km terrain at 1 m cells. Loading builds the
 /// grid from noise, 256 chunks of four meshes and 256 height field bodies (measured 0.11 s
 /// on four threads).

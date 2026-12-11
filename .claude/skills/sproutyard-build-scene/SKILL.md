@@ -26,7 +26,7 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
      (`prefabs.md`).
-   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `scatter.md`, `world-cells.md`.
+   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `ground-stores.md`, `scatter.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change only the live world,
    in place, and `session_save` writes it back.
@@ -53,7 +53,7 @@ Many edits: a `*.ops.json` file run by `batch_run`, kept as the scene's recipe.
 | Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: `controls.md` |
 | Sound | `AudioSource` (heard by an `AudioListener`) |
 | Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: `fonts.md`; options: `settings.md` |
-| Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: page `cameras.md` |
+| Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: `cameras.md` |
 | Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor`, `close`); bind `window:Focus` to pause on focus loss |
 | Behaviour | `Script` (`sproutyard-write-script`) |
 

@@ -17,7 +17,7 @@ use serde_json::json;
 use std::collections::BTreeMap;
 
 /// Entities with `C` that are not off, in id order.
-fn ids_of<C: Component>(world: &mut World) -> Vec<(u64, Entity)> {
+pub(crate) fn ids_of<C: Component>(world: &mut World) -> Vec<(u64, Entity)> {
     let mut q = world.query_filtered::<(Entity, &SceneId), (With<C>, Without<Off>)>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_unstable_by_key(|(id, _)| *id);
@@ -76,7 +76,7 @@ fn read_input(a: Option<&ActionState>, source: &HandSource) -> Input {
 
 /// The entity a hand points from: its camera (the lowest-id camera for 0) or the tracked
 /// entity it follows.
-fn source_entity(world: &mut World, source: &HandSource) -> Option<Entity> {
+pub(crate) fn source_entity(world: &mut World, source: &HandSource) -> Option<Entity> {
     match source {
         HandSource::Tracked { follow, .. } => entity_of(world, follow.0),
         HandSource::Pointer { camera, .. } | HandSource::Pad { camera, .. } => {
@@ -89,7 +89,7 @@ fn source_entity(world: &mut World, source: &HandSource) -> Option<Entity> {
     }
 }
 
-fn entity_of(world: &mut World, id: u64) -> Option<Entity> {
+pub(crate) fn entity_of(world: &mut World, id: u64) -> Option<Entity> {
     if id == 0 {
         return None;
     }
@@ -105,7 +105,7 @@ fn arr(v: Vec3) -> [f32; 3] {
     [v.x, v.y, v.z]
 }
 
-fn kind_of(world: &World, e: Entity) -> TargetKind {
+pub(crate) fn kind_of(world: &World, e: Entity) -> TargetKind {
     match HitKinds::of(world, e) {
         Some(HitKind::Body) => TargetKind::Body,
         Some(HitKind::Ground) => TargetKind::Ground,

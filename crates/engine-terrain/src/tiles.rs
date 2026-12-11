@@ -1186,6 +1186,32 @@ fn tile_at(set: &TileSet, x_mm: i64, z_mm: i64) -> Option<(&Tile, i64, i64)> {
     Some((tile, px - tx * s, pz - tz * s))
 }
 
+/// The shape of a tiled ground for its stores (WLD-16): `None` for an id without tiles.
+pub(crate) fn shape(tw: &TerrainWorld, id: u64) -> Option<crate::GroundShape> {
+    let set = tw.tiles.get(&id)?;
+    let s = set.spec.tile_mm();
+    Some(crate::GroundShape {
+        origin_mm: set.origin_mm,
+        cell_mm: set.spec.cell_mm,
+        tile_mm: [s, s],
+        tiles: [set.spec.tiles_x, set.spec.tiles_z],
+        face_tiles: set.spec.round.as_ref().map(|_| set.spec.tiles_z),
+        off: set.off,
+    })
+}
+
+/// The grid of a loaded tile.
+pub(crate) fn grid_of(tw: &TerrainWorld, id: u64, k: (u32, u32)) -> Option<&Grid> {
+    tw.tiles.get(&id)?.tiles.get(&k).map(|t| &t.grid)
+}
+
+/// Appends the loaded tiles of a tiled ground, in key order.
+pub(crate) fn loaded_of(tw: &TerrainWorld, id: u64, out: &mut Vec<(u32, u32)>) {
+    if let Some(set) = tw.tiles.get(&id) {
+        out.extend(set.tiles.keys().copied());
+    }
+}
+
 /// Height in mm at a world point on any tiled terrain (first by id), with its origin.
 pub(crate) fn mm_at(tw: &TerrainWorld, x_mm: i64, z_mm: i64) -> Option<i64> {
     tw.tiles.values().find_map(|set| {

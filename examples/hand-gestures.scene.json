@@ -1,0 +1,202 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "projection": {
+            "Perspective": {
+              "far": 200.0,
+              "fov_y_degrees": 60.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9135001,
+            "x": -0.4068386,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 10.0,
+            "z": 9.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.6,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 20.0,
+                "y": 0.5,
+                "z": 20.0
+              }
+            }
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Fixed",
+          "linear_damping": 0.0,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.6,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.06,
+                "y": 0.06,
+                "z": 0.06
+              }
+            }
+          }
+        },
+        "Grabbable": {
+          "snap": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 3.0,
+            "y": 0.25,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "log"
+    },
+    {
+      "components": {
+        "Hand": {
+          "reach": 30.0,
+          "source": {
+            "Pointer": {
+              "camera": 1,
+              "depth": "",
+              "grip": "grip",
+              "trigger": "trigger"
+            }
+          },
+          "strength": 8.0
+        },
+        "HandGestures": {
+          "air": "air",
+          "both": "both",
+          "cup": "cup",
+          "pair": 0,
+          "push": "push"
+        }
+      },
+      "id": 10,
+      "name": "hand"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "GestureTemplates": {
+      "templates": [
+        {
+          "band": "",
+          "hands": 1,
+          "name": "vee",
+          "path": [
+            [
+              -1.0,
+              1.0,
+              0.0
+            ],
+            [
+              0.0,
+              -1.0,
+              0.0
+            ],
+            [
+              1.0,
+              1.0,
+              0.0
+            ]
+          ],
+          "shape": "point",
+          "tolerance": 0
+        }
+      ]
+    },
+    "InputConfig": {
+      "action_map": "hand-gestures.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

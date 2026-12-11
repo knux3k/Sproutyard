@@ -117,6 +117,10 @@ pub struct Lod {
 /// Triangle share of each reduced level (level 1, level 2).
 pub const LOD_RATIOS: [f32; 2] = [0.5, 0.25];
 
+/// Bytes one model vertex takes on the GPU (position, normal, texture coordinate, colour), for
+/// memory estimates made without a device (`asset_stats`, decision 0564).
+pub const MODEL_VERTEX_BYTES: u64 = crate::renderer::MESH_VERTEX_STRIDE;
+
 /// Parts with fewer triangles than this keep one level: reducing them saves nothing.
 pub const LOD_MIN_TRIANGLES: usize = 64;
 

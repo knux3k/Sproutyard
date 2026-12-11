@@ -78,6 +78,7 @@ pub const ALL: &[Skill] = &[
             "tilemaps.md",
             "terrain.md",
             "terrain-tiles.md",
+            "ground-stores.md",
             "scatter.md",
             "paths.md",
             "lines.md",
@@ -90,7 +91,7 @@ pub const ALL: &[Skill] = &[
             "structures.md"
         ]
     ),
-    skill!("sproutyard-find-assets", Some("pool")),
+    skill!("sproutyard-find-assets", Some("pool"), ["bench.md"]),
     skill!("sproutyard-find-slowdown", None, ["profiles.md"]),
     skill!("sproutyard-generate-assets", Some("generate")),
     skill!("sproutyard-handoff"),
@@ -107,7 +108,11 @@ pub const ALL: &[Skill] = &[
         ]
     ),
     skill!("sproutyard-make-game", Some("starter"), ["kits.md"]),
-    skill!("sproutyard-make-vr", None, ["hands.md", "head-sound.md"]),
+    skill!(
+        "sproutyard-make-vr",
+        None,
+        ["gestures.md", "hands.md", "head-sound.md"]
+    ),
     skill!(
         "sproutyard-multiplayer",
         Some("netplay"),

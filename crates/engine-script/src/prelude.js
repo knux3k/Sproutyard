@@ -411,6 +411,8 @@
     // Ground (decision 0430): height in metres (NaN off the ground); edits as terrain_edit.
     groundHeight: (x, z) => h.ground_height(x, z),
     groundEdit: (e) => h.ground_edit(String(e.mode), [e.x, e.z, e.radius, e.amount, e.layer ?? 0, e.height ?? 0].map(Number)),
+    groundStore: (store, x, z) => h.ground_store(String(store), Number(x), Number(z)),
+    groundStoreEdit: (e) => h.ground_store_edit(String(e.mode), [e.store, e.to ?? "", e.kind ?? ""].map(String), [e.x, e.z, e.radius ?? 0, e.amount].map(Number)),
     // Fluids (decision 0719): world x, z; an area is a circle (radius 0: one cell); m3.
     fluidDepth: (x, z) => h.fluid_sample(x, z)[0] ?? 0,
     fluidSurface: (x, z) => h.fluid_sample(x, z)[1] ?? null,

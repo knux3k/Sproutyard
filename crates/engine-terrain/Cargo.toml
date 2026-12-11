@@ -21,6 +21,7 @@ engine-physics = { path = "../engine-physics" }
 [dev-dependencies]
 engine-input = { path = "../engine-input" }
 engine-cells = { path = "../engine-cells" }
+engine-fluid = { path = "../engine-fluid" }
 
 [lints]
 workspace = true

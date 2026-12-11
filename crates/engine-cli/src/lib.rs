@@ -32,10 +32,29 @@ mod stability;
 #[cfg(feature = "studio")]
 mod studio;
 mod surface;
+#[cfg(feature = "editor")]
+mod view;
 #[cfg(feature = "xr")]
 mod xr;
 #[cfg(all(feature = "xr", feature = "studio"))]
 mod xr_create;
+
+/// The `sproutyard view` flags (a struct for the reason given at `Command::Studio`).
+#[cfg(feature = "editor")]
+#[derive(clap::Args, Debug)]
+pub struct ViewArgs {
+    /// The model, relative to the project root (`--project`).
+    pub file: String,
+    /// Window size in pixels.
+    #[arg(long, default_value = "1280x900")]
+    pub size: String,
+    /// 1 or 4.
+    #[arg(long, default_value_t = 4)]
+    pub msaa: u32,
+    /// Close after this many frames (for scripted checks).
+    #[arg(long)]
+    pub frames: Option<u64>,
+}
 
 #[derive(Parser)]
 #[command(name = engine_core::brand::SLUG, version, about = "Sproutyard game engine CLI")]
@@ -171,6 +190,11 @@ enum Command {
         #[arg(long)]
         watch: bool,
     },
+    /// Open one glTF model in the asset bench's studio (decision 0564): drag to turn, wheel to
+    /// zoom; 1-6 modes, L detail level, F/S/T/Q shots, R reload; Y approve, N reject, U needs
+    /// work. The model reloads when its file changes; `asset_view_control` drives it.
+    #[cfg(feature = "editor")]
+    View(ViewArgs),
     /// Open Sproutyard Studio (decision 0131): chat with a coding AI on the left, the scene
     /// running on the right. Each AI change shows what moved, the test result, Keep and Undo.
     /// The AI is Claude Code over `sproutyard mcp` unless SPROUTYARD_STUDIO_AI names another.
@@ -859,6 +883,24 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     mute,
                     frames,
                     watch,
+                },
+            )
+        }),
+        #[cfg(feature = "editor")]
+        Command::View(ViewArgs {
+            file,
+            size,
+            msaa,
+            frames,
+        }) => render::parse_size(&size).and_then(|(width, height)| {
+            view::view(
+                &agent,
+                view::ViewRun {
+                    file: &file,
+                    width,
+                    height,
+                    msaa,
+                    frames,
                 },
             )
         }),

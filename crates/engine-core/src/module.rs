@@ -283,6 +283,11 @@ pub struct FluidAccess {
     pub add: fn(&mut World, &str, [f32; 3], f64) -> std::result::Result<f64, String>,
     /// Takes fluid from an area (a volume of 0 or less: all of it); returns what was taken.
     pub remove: fn(&mut World, &str, [f32; 3], f64) -> std::result::Result<f64, String>,
+    /// [`FluidAccess::add`] in whole cubic centimetres, for exact exchanges (ground stores,
+    /// WLD-16): what fitted.
+    pub add_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
+    /// [`FluidAccess::remove`] in whole cubic centimetres: what was taken.
+    pub remove_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
 }
 
 /// Crowd calls offered by the crowd module (navigation, package NAV-5, decision 0492) to code

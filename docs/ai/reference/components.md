@@ -695,6 +695,18 @@ Rust type: `engine_physics::planet::GravityZone`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (for example 0, -12, 0). |
 | `radius` | number | yes |  |
 
+### `GroundStores`
+
+Named amounts in the ground beside a `Terrain` or `TerrainTiles` on the same entity.
+
+Rust type: `engine_terrain::stores::GroundStores`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ledgers` | array of object {given, started, store, taken} | yes | Written by the module: one per store, in the order of `stores`. |
+| `stores` | array of object {cap, cell_mm, cm3_per_unit, name, spread, start, thresholds, unit} | yes | Up to eight stores. |
+| `tiles` | array of object {amounts, x, z} | yes | Written by the module: every tile made so far, with the amounts that differ from the start, one string per store. Leave it empty. |
+
 ### `Hand`
 
 A hand that points, grabs, carries and throws (decision 0517).
@@ -717,6 +729,78 @@ Rust type: `engine_hands::HandCommand`.
 | --- | --- | --- | --- |
 | `grab` | integer | yes | Scene id of what to take, 0 for nothing. |
 | `release` | boolean | yes |  |
+
+### `HandGestureState`
+
+A hand's gesture state: the samples of the last tick and what each recogniser has seen so far. Engine-written simulation state (hashed and saved), on hands with [`HandGestures`].
+
+Rust type: `engine_hands::gestures::HandGestureState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `band` | "Open" \| "Touch" \| "Hold" \| "Squeeze" \| "Crush" | yes | The grip amount as named bands, with [`BAND_MARGIN`] below each entry point before the band is left, so a game maps how hard to what happens without reading a float. |
+| `both_centre` | array of integer | yes |  |
+| `both_gap` | integer | yes |  |
+| `both_on` | boolean | yes | `both` mode: the gap between the two hands (mm) and where they are centred. |
+| `clap_age` | integer | yes | Pair recognisers (kept by the hand that owns the pair): ticks since the hands were apart, ticks the cup has stood, the turn of each hand (mrad), the gap a pull began at. |
+| `cup_on` | boolean | yes |  |
+| `cup_ticks` | integer | yes |  |
+| `cursor` | array of integer | yes |  |
+| `ended_path` | array of array of integer | yes |  |
+| `ended_shape` | "Open" \| "Cup" \| "Point" \| "Pinch" \| "Fist" | yes | The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. |
+| `ended_tick` | integer | yes | The last finished motion, for two-hand templates: the tick it ended, its shape and its path resampled and scaled to per mille of its size, in the viewer's frame. |
+| `last` | object {air, band, contact, depth, grip, holding, kind, near, normal, place, pos, shape, spin, target, trigger, vel} | yes | The last tick's sample (and the mirrored second hand's, in `both` mode). |
+| `move_len` | integer | yes |  |
+| `move_on` | boolean | yes | The motion in progress: on, shape, ticks, length (mm), top speed (mm/s), ticks still, where it began (mm), its path (motion points, mm) and places, whether it touched. |
+| `move_path` | array of array of integer | yes |  |
+| `move_peak` | integer | yes |  |
+| `move_places` | array of array of integer | yes |  |
+| `move_poked` | boolean | yes |  |
+| `move_shape` | "Open" \| "Cup" \| "Point" \| "Pinch" \| "Fist" | yes | The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. |
+| `move_start` | array of integer | yes |  |
+| `move_still` | integer | yes |  |
+| `move_ticks` | integer | yes |  |
+| `move_touched` | boolean | yes |  |
+| `pinch_on` | boolean | yes |  |
+| `plane` | array of integer | yes | A pointer or pad hand's motion point before the push (mm), and its cursor. |
+| `poked` | boolean | yes |  |
+| `press_next` | integer | yes |  |
+| `press_on` | boolean | yes |  |
+| `pull_base` | integer | yes |  |
+| `pull_done` | boolean | yes |  |
+| `pull_on` | boolean | yes |  |
+| `recent` | array of object {kind, name, place, stage, strength, target, tick} | yes | The gestures of the last ticks, oldest first, at most [`RECENT`], none older than [`RECENT_TICKS`]. |
+| `shape` | "Open" \| "Cup" \| "Point" \| "Pinch" \| "Fist" | yes | The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. |
+| `stroke_on` | boolean | yes |  |
+| `surface_entity` | integer | yes |  |
+| `surface_kind` | "Nothing" \| "Body" \| "Ground" \| "Agent" \| "Fluid" | yes | What a hand points at. Written by the hands module every tick. |
+| `surface_normal` | array of integer | yes |  |
+| `surface_point` | array of integer | yes | A tracked hand's surface while it is in one: a point (mm) and normal (per mille). |
+| `touch_depth` | integer | yes |  |
+| `touch_path` | array of array of integer | yes |  |
+| `touch_shape` | "Open" \| "Cup" \| "Point" \| "Pinch" \| "Fist" | yes | The shape of a hand, from its grip band and trigger: what the recognisers ask for. On a controller the grip closes the hand and the trigger curls the index finger; a pointer and a pad have the same two amounts. |
+| `touch_speed` | integer | yes |  |
+| `touch_ticks` | integer | yes | The contact in progress: ticks, deepest (mm), sideways travel (mm), approach speed (mm/s), shape at entry, scooped volume (mm^3), path (mm), stages fired. |
+| `touch_travel` | integer | yes |  |
+| `touch_volume` | integer | yes |  |
+| `twin` | object {air, band, contact, depth, grip, holding, kind, near, normal, place, pos, shape, spin, target, trigger, vel} | yes | One tick of a hand, in integers, the same for every device. Engine-written. |
+| `wring_a` | integer | yes |  |
+| `wring_b` | integer | yes |  |
+| `wring_ticks` | integer | yes |  |
+
+### `HandGestures`
+
+Opts a [`crate::Hand`] into gestures, and names what a screen device needs beyond its grip and trigger. An empty action name reads 0. A tracked hand needs none of the actions: it pushes, cups and turns by moving.
+
+Rust type: `engine_hands::gestures::HandGestures`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `air` | string | yes | Pointer and pad: the hand moves in the air, so its motions count (draw, strike, fan and templates). Empty: they always count. |
+| `both` | string | yes | Pointer and pad: one device acts as both hands, mirrored side by side (clap, cup, wring, pull apart). The cursor going left brings them together, right pulls them apart, up and down turns them against each other. |
+| `cup` | string | yes | Pointer and pad: cups the hand (the grip reads as [`CUP_GRIP`]) for a device whose grip is a button (scoop, cup). |
+| `pair` | integer | yes | Scene id of this hand's other hand, for the two-hand gestures (clap, cup, wring, pull apart); 0 for none. Set it on either hand of the pair, or both. |
+| `push` | string | yes | Pointer and pad: pushes the hand into the surface under the cursor, 0..1 of [`PUSH_DEPTH_MM`] (press, stroke, poke, scoop). |
 
 ### `HandGrip`
 
@@ -2792,6 +2876,16 @@ Rust type: `engine_core::compose::GameState`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `data` | string | yes |  |
+
+### `GestureTemplates`
+
+The game's own gestures (decision 0609). A scene resource; a hand with [`HandGestures`] matches every motion it makes against them.
+
+Rust type: `engine_hands::gestures::GestureTemplates`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `templates` | array of object {band, hands, name, path, shape, tolerance} | yes |  |
 
 ### `InputConfig`
 

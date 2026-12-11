@@ -70,6 +70,9 @@ export function update(self: Entity): void {
     const ground: number = engine.groundHeight(3, 4);
     const changed: number = engine.groundEdit({ mode: "raise", x: 3, z: 4, radius: 2, amount: ground > 0 ? 10 : 5, layer: 0 });
     engine.log(changed);
+    const ore: number = engine.groundStore("ore", 3, 4);
+    const moved: number = engine.groundStoreEdit({ mode: "move", store: "ore", to: "spoil", x: 3, z: 4, radius: 8, amount: ore > 10 ? 10 : ore });
+    engine.log(moved + engine.groundStoreEdit({ mode: "soak", store: "soil", kind: "water", x: 3, z: 4, amount: 5 }));
   }
   const wet: number = engine.fluidDepth(1, 2) + engine.fluidVolume("water", 1, 2, 0.5);
   const top: number | null = engine.fluidSurface(1, 2);
