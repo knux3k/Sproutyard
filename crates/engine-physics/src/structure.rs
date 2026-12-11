@@ -346,14 +346,14 @@ fn follow(world: &mut World, requests: Vec<StructureRequest>, tick: u64) {
             }
             left -= 1;
             if let Some(p) = plan.pieces.get(i as usize) {
-                let transform = piece_transform(&t, p);
-                let s = transform.scale;
+                // The plan's volume has the node's scale in it; the structure's scale is added.
+                let k = (t.scale.x * t.scale.y * t.scale.z).abs();
                 freed.push(Freed {
                     structure: w.id,
                     piece: i,
                     why,
-                    transform,
-                    density: p.mass / (p.volume * (s.x * s.y * s.z).abs()).max(1e-9),
+                    transform: piece_transform(&t, p),
+                    density: p.mass / (p.volume * k).max(1e-9),
                     // The new entity owns these; copied once per freed piece.
                     asset: p.asset.clone(),
                     name: p.name.clone(),
