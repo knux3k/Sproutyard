@@ -71,7 +71,7 @@ fn to_display(c: vec3<f32>, exposure: f32) -> vec3<f32> {
         x = max(mix(vec3<f32>(l), x, fx.grade.z), vec3<f32>(0.0));
     }
     if (post.params.w > 0.5) {
-        x = tonemap(x);
+        x = tone_curve(x);
     }
     x = clamp(x, vec3<f32>(0.0), vec3<f32>(1.0));
     if (fx_on(FX_LUT)) {
@@ -86,7 +86,7 @@ fn to_display(c: vec3<f32>, exposure: f32) -> vec3<f32> {
 fn tone_only(c: vec3<f32>, exposure: f32) -> vec3<f32> {
     let x = max(c, vec3<f32>(0.0)) * exposure;
     if (post.params.w > 0.5) {
-        return tonemap(x);
+        return tone_curve(x);
     }
     return clamp(x, vec3<f32>(0.0), vec3<f32>(1.0));
 }

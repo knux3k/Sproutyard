@@ -440,6 +440,28 @@ pub struct ToneMapping {
     pub exposure: f32,
 }
 
+/// Which curve `ToneMapping` maps light with (REN-15, decision 0597).
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ToneCurveKind {
+    /// Narkowicz's fit of ACES (the default, as without `ToneCurve`): rich mid-tones, bright
+    /// colours shift toward white and yellow.
+    #[default]
+    Filmic,
+    /// Khronos PBR Neutral: colours below about 0.8 pass unchanged, highlights roll off with
+    /// no shift of hue. For stylised games whose colours were chosen by hand.
+    Neutral,
+    /// No curve: exposure, then a clamp at 1 (flat-shaded and UI-like scenes).
+    Off,
+}
+
+/// Picks the curve of `ToneMapping` (REN-15, decision 0597). Does nothing without
+/// `ToneMapping`. A curve other than filmic draws the world through the floating-point
+/// target (as bloom does), where the curve is applied once to the whole picture.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ToneCurve {
+    pub kind: ToneCurveKind,
+}
+
 /// Turns on distance fog for models: surfaces fade toward `color` with distance from the
 /// camera (exponential squared). Set the camera's `clear_color` to the same color so the
 /// horizon matches.

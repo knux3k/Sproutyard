@@ -308,14 +308,15 @@ impl Post {
         if bloom { &t.composite } else { &t.plain }
     }
 
-    /// Writes this frame's settings. `exposure` is `Some` with tone mapping on.
+    /// Writes this frame's settings. `exposure` is `Some` with tone mapping on, whose curve
+    /// goes in the fourth number: 1 filmic, 2 neutral, 3 none (0: no tone mapping, a clamp).
     pub fn write(
         &self,
         queue: &wgpu::Queue,
         t: &PostTargets,
         threshold: f32,
         intensity: f32,
-        exposure: Option<f32>,
+        (exposure, curve): (Option<f32>, engine_core::spatial::ToneCurveKind),
         size: (u32, u32),
     ) {
         let levels = Self::level_sizes(size).len() as f32;
@@ -324,7 +325,12 @@ impl Post {
                 threshold.max(0.0),
                 intensity.max(0.0) / levels,
                 exposure.unwrap_or(1.0),
-                if exposure.is_some() { 1.0 } else { 0.0 },
+                match (exposure, curve) {
+                    (None, _) => 0.0,
+                    (Some(_), engine_core::spatial::ToneCurveKind::Filmic) => 1.0,
+                    (Some(_), engine_core::spatial::ToneCurveKind::Neutral) => 2.0,
+                    (Some(_), engine_core::spatial::ToneCurveKind::Off) => 3.0,
+                },
             ],
         };
         queue.write_buffer(&t.uniform, 0, bytemuck::bytes_of(&u));
@@ -393,9 +399,90 @@ pub(crate) fn untonemap(y: f32) -> f32 {
     ((-b - disc.sqrt()) / (2.0 * a)).max(0.0)
 }
 
+/// Khronos PBR Neutral (decision 0597), as `neutral` in `post.wgsl`.
+pub(crate) fn neutral(c: glam::Vec3) -> glam::Vec3 {
+    const START: f32 = 0.8 - 0.04;
+    const DESAT: f32 = 0.15;
+    let c = c.max(glam::Vec3::ZERO);
+    let x = c.min_element();
+    let offset = if x < 0.08 { x - 6.25 * x * x } else { 0.04 };
+    let col = c - offset;
+    let peak = col.max_element();
+    if peak < START {
+        return col;
+    }
+    let d = 1.0 - START;
+    let new_peak = 1.0 - d * d / (peak + d - START);
+    let col = col * (new_peak / peak);
+    let g = 1.0 - 1.0 / (DESAT * (peak - new_peak) + 1.0);
+    col.lerp(glam::Vec3::splat(new_peak), g)
+}
+
+/// The linear light that the tone curve `curve` (with exposure 1) maps to the colour `c`, so a
+/// clear or fog colour drawn through the floating-point target comes out as given. Filmic
+/// inverts per channel; neutral mixes channels, so it is solved by Newton steps on each
+/// channel (a few, from `c`: the curve is the identity below 0.76 but for a small offset).
+pub(crate) fn untone(c: glam::Vec3, curve: engine_core::spatial::ToneCurveKind) -> glam::Vec3 {
+    use engine_core::spatial::ToneCurveKind as K;
+    match curve {
+        K::Filmic => glam::Vec3::new(untonemap(c.x), untonemap(c.y), untonemap(c.z)),
+        K::Off => c,
+        K::Neutral => {
+            let want = c.clamp(glam::Vec3::ZERO, glam::Vec3::splat(0.99));
+            let mut x = want;
+            for _ in 0..32 {
+                let got = neutral(x);
+                let err = want - got;
+                if err.abs().max_element() < 1e-6 {
+                    break;
+                }
+                let h = 1e-3;
+                let slope = glam::Vec3::new(
+                    (neutral(x + glam::Vec3::X * h).x - got.x) / h,
+                    (neutral(x + glam::Vec3::Y * h).y - got.y) / h,
+                    (neutral(x + glam::Vec3::Z * h).z - got.z) / h,
+                );
+                x = (x + err / slope.max(glam::Vec3::splat(1e-3)))
+                    .clamp(glam::Vec3::ZERO, glam::Vec3::splat(1e4));
+            }
+            x
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn untone_inverts_each_curve() {
+        use engine_core::spatial::ToneCurveKind as K;
+        // Neutral cannot make a bright saturated colour (highlights turn toward white), so
+        // the check covers colours below the shoulder and bright greys.
+        for r in 0..8 {
+            for g in 0..8 {
+                let c = glam::Vec3::new(r as f32 / 10.0, g as f32 / 10.0, 0.3);
+                let n = untone(c, K::Neutral);
+                assert!(
+                    (neutral(n) - c).abs().max_element() < 2e-3,
+                    "{c} {n} {}",
+                    neutral(n)
+                );
+                assert_eq!(untone(c, K::Off), c);
+            }
+        }
+        for v in [0.8f32, 0.9, 0.95] {
+            let c = glam::Vec3::splat(v);
+            assert!(
+                (neutral(untone(c, K::Neutral)) - c).abs().max_element() < 2e-3,
+                "{v}"
+            );
+        }
+        // Below the shoulder neutral keeps hue: only the small offset moves the channels.
+        let c = glam::Vec3::new(0.5, 0.25, 0.125);
+        let m = neutral(c);
+        assert!((m - (c - 0.04)).abs().max_element() < 1e-6);
+    }
 
     fn tonemap(x: f32) -> f32 {
         ((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14)).clamp(0.0, 1.0)

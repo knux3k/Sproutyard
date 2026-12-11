@@ -419,7 +419,9 @@ software renderer and listed for a hardware run.
 
 ## REN-15 Game shaders: the gaps a real game meets
 
-- Status (REN-15): open
+- Status (REN-15): done 2026-12-11, PR 399, level usable, OWN-1 pending
+- Proof (REN-15): `cargo test -p engine-render --test game_shader_gaps` (cut shadow, 32-bit height slope checked texel by texel, layers of halves, sorted panes from both sides and at half scale, stripes with and without levels, three curves, single-pass stereo equal to two passes); 9 reference images `game-shader-*`, `tone-*`; lavapipe 1080p: 1,024 cut casters +13 ms, levels of 1 MP +7.5 ms per write.
+- Unchecked (REN-15): hardware costs (OWN-1); skinned parts' cut shadows; crossing objects sort by origin only.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: none. After REN-9 in the same chain (both change the blended phase).
 - Decisions: 0596, 0597.

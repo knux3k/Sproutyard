@@ -156,6 +156,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.set_check("ParticleSoft", crate::particles::check_soft);
     registry.register_resource::<spatial::Shadows>();
     registry.register_resource::<spatial::ToneMapping>();
+    // Tone curve choice (REN-15, decision 0597).
+    registry.register_resource::<spatial::ToneCurve>();
     registry.register_resource::<spatial::Fog>();
     registry.register_resource::<spatial::FogHeight>();
     registry.set_check("FogHeight", spatial::check_fog_height);
