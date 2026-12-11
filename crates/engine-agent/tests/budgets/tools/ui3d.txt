@@ -1,3 +1,4 @@
 # Listing bytes of the `ui3d_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 5500
+# INP-3 (decision 0513): `ui3d_panels` items carry a text field's text.
+all 6000
 all_lean 3000

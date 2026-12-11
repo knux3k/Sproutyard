@@ -164,6 +164,9 @@ pub trait WindowHooks {
     fn focus(&mut self, _sim: &mut Sim, _focused: bool) {}
     /// The window opened a GPU device (again after a lost one): its name and backend.
     fn started(&mut self, _gpu: &str) {}
+    /// Text or a caret key for the edited text field (decision 0513). Queue it for tick
+    /// `sim.tick()` as a `text` or `edit` input event.
+    fn typed(&mut self, _sim: &mut Sim, _typed: &engine_core::text_entry::Typed) {}
 }
 
 /// Hooks that do nothing (a plain viewer).
@@ -341,6 +344,8 @@ struct App<'h> {
     draw_calls: u32,
     /// The next scene loading off the frame (decision 0552).
     loading: crate::loading::SceneLoading,
+    /// Text fields: typed text, caret keys, the input method and the clipboard (0513, 0514).
+    text_keys: crate::text_keys::TextKeys,
 }
 
 /// Frames at the start of a run left out of the frame numbers (pipeline compiles, first
@@ -393,6 +398,7 @@ pub fn run_windowed(
         overlay_profile: false,
         draw_calls: 0,
         loading: crate::loading::SceneLoading::new(),
+        text_keys: crate::text_keys::TextKeys::default(),
     };
     if app.opts.dev_overlay && app.opts.overlay_shown {
         app.toggle_overlay();
@@ -903,6 +909,9 @@ impl App<'_> {
             return true;
         }
         self.sync_cursor();
+        if let Some(r) = &self.running {
+            self.text_keys.sync(&self.sim.world, &r.window);
+        }
         false
     }
 
@@ -1015,10 +1024,25 @@ impl ApplicationHandler for App<'_> {
                     }
                     return;
                 }
+                // While a text field is edited, keys that type or move the caret are text and
+                // edit events instead of device inputs (decision 0513); key repeats type too.
+                if let Some(typed) = self.text_keys.key(&event, self.modifiers) {
+                    for t in &typed {
+                        self.hooks.typed(&mut self.sim, t);
+                    }
+                    self.input_now();
+                    return;
+                }
                 if !event.repeat
                     && let Some(name) = key_name(event.physical_key)
                 {
                     self.device(&name, pressed);
+                }
+            }
+            WindowEvent::Ime(ime) => {
+                if let Some(t) = self.text_keys.ime(&ime) {
+                    self.hooks.typed(&mut self.sim, &t);
+                    self.input_now();
                 }
             }
             WindowEvent::Focused(focused) => self.set_focus(focused),

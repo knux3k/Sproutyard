@@ -3873,6 +3873,9 @@ resource UiScrollStick.action: string
 resource UiScrollStick.deadzone: number
 resource UiScrollStick.rows_per_second: number
 resource UiScrollStick: fields
+resource UiTextEdit.item: integer
+resource UiTextEdit.panel: integer
+resource UiTextEdit: fields
 resource Vignette.intensity: number
 resource Vignette.smoothness: number
 resource Vignette: fields

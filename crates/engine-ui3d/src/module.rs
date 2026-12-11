@@ -55,6 +55,7 @@ impl Module for Ui3dModule {
         r.register_component::<UiFaceAxis>();
         r.register_resource::<UiScrollStick>();
         r.register_component::<UiBind>();
+        r.register_resource::<UiTextEdit>();
         r.set_check("UiBind", crate::bind::check);
     }
 
@@ -90,9 +91,7 @@ impl Module for Ui3dModule {
                 .get_resource::<SceneDir>()
                 .map(|d| d.0.clone())
                 .unwrap_or_default();
-            let loaded = engine_host::files::read(&dir.join(&config.font))
-                .map_err(|e| format!("cannot read {}: {e}", config.font))
-                .and_then(|bytes| FontData::from_ttf(&bytes));
+            let loaded = font_bytes(&dir, &config.font).and_then(|bytes| FontData::from_ttf(&bytes));
             match loaded {
                 Ok(f) => f,
                 Err(msg) => {
@@ -133,9 +132,7 @@ impl Module for Ui3dModule {
             .get_resource::<SceneDir>()
             .map(|d| d.0.clone())
             .unwrap_or_default();
-        let loaded = engine_host::files::read(&dir.join(&font))
-            .map_err(|e| format!("cannot read {font}: {e}"))
-            .and_then(|bytes| FontData::from_ttf(&bytes));
+        let loaded = font_bytes(&dir, &font).and_then(|bytes| FontData::from_ttf(&bytes));
         match loaded {
             Ok(f) => {
                 if let Some(mut rt) = world.get_resource_mut::<UiRuntime>() {
@@ -150,6 +147,21 @@ impl Module for Ui3dModule {
                 .into()),
         }
     }
+}
+
+/// The bytes of panel font `name`: `builtin:sans` and `builtin:mono` are the embedded fonts
+/// of screen text (decision 0513 lets panels use them, for lower case and accents); anything
+/// else is a file relative to the scene.
+fn font_bytes(
+    dir: &std::path::Path,
+    name: &str,
+) -> std::result::Result<std::borrow::Cow<'static, [u8]>, String> {
+    if let Some(bytes) = engine_assets::text::builtin_font(name) {
+        return Ok(std::borrow::Cow::Borrowed(bytes));
+    }
+    engine_host::files::read(&dir.join(name))
+        .map(std::borrow::Cow::Owned)
+        .map_err(|e| format!("cannot read {name}: {e}"))
 }
 
 /// A panel's world pose: centre and rotation (its +Z faces the front).
@@ -537,6 +549,10 @@ pub(crate) struct TickOut {
     pub(crate) overlays: BTreeMap<u64, layout::Overlay>,
     /// Pointers that rest on an item this tick.
     pub(crate) rested: Vec<u32>,
+    /// A press on a text field this tick: panel, item and the caret it puts (decision 0513).
+    pub(crate) field_press: Option<(u64, usize, u32)>,
+    /// A press on anything else this tick: it ends editing.
+    pub(crate) press_off: bool,
 }
 
 /// Anchors and facing, in `Stage::Logic` after scripts moved what panels follow.
@@ -825,6 +841,7 @@ fn ui_step(world: &mut World) {
         match target {
             Some((info, h)) => interact(world, &mut rt, &mut out, step, info, &h),
             None => {
+                out.press_off |= down && !was_down;
                 rt.grabs.remove(&p.id);
                 rt.down.insert(p.id, down);
             }
@@ -880,6 +897,7 @@ fn ui_step(world: &mut World) {
     }
 
     // Focus and navigation (decision 0526), after the pointers so hover can move focus.
+    let focus_was = crate::text_field::focus_of(world);
     if world.contains_resource::<UiNavigation>() {
         let all: Vec<&PanelInfo> = infos
             .iter()
@@ -888,6 +906,16 @@ fn ui_step(world: &mut World) {
             .collect();
         crate::focus::step(world, &rt, &mut out, &all, dt);
     }
+    // Text entry (decision 0513), after focus so focus coming onto a field starts editing it.
+    let entity_of = |id: u64| {
+        infos
+            .iter()
+            .chain(screen.iter().map(|(i, _)| i))
+            .chain(on_canvas.iter().map(|c| &c.info))
+            .find(|i| i.id == id)
+            .map(|i| i.entity)
+    };
+    crate::text_field::step(world, &mut out, entity_of, focus_was);
 
     scroll_stick(world, &mut out, dt);
     rt.down
@@ -920,8 +948,6 @@ fn ui_step(world: &mut World) {
 fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, info: &PanelInfo, h: &Hit) {
     let (down, was_down) = (p.down, p.was_down);
     let grab = rt.grabs.get(&p.id).map(|g| (g.panel, g.item));
-    let events = &mut out.events;
-    let clicks = &mut out.clicks;
     let Some(content) = world.get::<UiContent>(info.entity).cloned() else {
         rt.grabs.remove(&p.id);
         rt.down.insert(p.id, down);
@@ -957,6 +983,32 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
         }
         0
     };
+    // A press on a text field puts its caret and edits it; a press anywhere else ends editing
+    // (decision 0513).
+    if down && !was_down && grab.is_none() {
+        match under.map(|i| (i, &content.items[i].widget)) {
+            Some((
+                i,
+                UiWidget::TextField {
+                    text,
+                    caret,
+                    anchor,
+                    lines,
+                    ..
+                },
+            )) => {
+                let field = crate::text_field::Field {
+                    text: text.clone(),
+                    caret: *caret,
+                    anchor: *anchor,
+                };
+                let at = crate::text_field::caret_at(&rt.font, &field, s0, lay.rects[i], *lines, h.x, h.y);
+                out.field_press = Some((info.id, i, at));
+            }
+            _ => out.press_off = true,
+        }
+    }
+    let st = out.states.entry(info.id).or_default();
     // Press: start a grab; sliders react at once.
     if down
         && !was_down
@@ -977,6 +1029,8 @@ fn interact(world: &mut World, rt: &mut UiRuntime, out: &mut TickOut, p: Step, i
             );
         }
     }
+    let events = &mut out.events;
+    let clicks = &mut out.clicks;
     let grab = rt.grabs.get(&p.id).map(|g| g.item);
     if let Some(i) = grab {
         st.pressed = Some(i);

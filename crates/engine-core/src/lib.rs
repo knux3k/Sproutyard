@@ -62,6 +62,7 @@ pub mod spatial;
 pub mod sprite;
 pub mod state_diff;
 pub mod tags;
+pub mod text_entry;
 pub mod time;
 pub mod tokens;
 pub mod tween;

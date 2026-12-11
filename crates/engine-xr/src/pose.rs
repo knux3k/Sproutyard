@@ -135,6 +135,7 @@ pub fn events(tick: u64, source: XrSource, pose: &Pose) -> [InputEvent; 8] {
         input: None,
         action: Some(k[i].to_string()),
         value: values[i],
+        ..InputEvent::default()
     })
 }
 

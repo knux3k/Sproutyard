@@ -67,6 +67,7 @@ pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine
                         input: None,
                         action: Some(player_action(slot, a)),
                         value: 0.0,
+                        ..InputEvent::default()
                     });
                 }
             }
@@ -80,6 +81,7 @@ pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine
                 input: None,
                 action: Some(player_action(slot, name)),
                 value: v,
+                ..InputEvent::default()
             });
         }
     }

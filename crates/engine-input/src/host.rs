@@ -168,6 +168,7 @@ impl HostBindings {
             input: Some(full.to_string()),
             action: None,
             value,
+            ..InputEvent::default()
         }];
         let Capture::Waiting {
             action,
@@ -334,6 +335,7 @@ fn answer(tick: u64, value: f32) -> Vec<InputEvent> {
         input: None,
         action: Some(REBIND_ACTION.to_string()),
         value,
+        ..InputEvent::default()
     };
     vec![event(tick, value), event(tick + 1, 0.0)]
 }

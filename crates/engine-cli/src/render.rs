@@ -413,6 +413,20 @@ impl WindowHooks for Live {
         }
         self.note(r);
     }
+    fn typed(&mut self, sim: &mut Sim, typed: &engine_core::text_entry::Typed) {
+        let tick = sim.tick();
+        let event = match typed {
+            engine_core::text_entry::Typed::Text(t) => engine_input::InputEvent::text(tick, t),
+            engine_core::text_entry::Typed::Edit(e) => engine_input::InputEvent::edit(tick, *e),
+        };
+        let r = engine_input::feed(&mut sim.world, std::slice::from_ref(&event));
+        if r.is_ok()
+            && let Some(c) = self.crash.as_mut()
+        {
+            c.event(event);
+        }
+        self.note(r);
+    }
     fn started(&mut self, gpu: &str) {
         if let Some(c) = self.crash.as_mut() {
             c.set_gpu(gpu);

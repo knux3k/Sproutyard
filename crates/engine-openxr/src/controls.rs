@@ -432,6 +432,7 @@ fn input(tick: u64, name: String, value: f32) -> InputEvent {
         input: Some(name),
         action: None,
         value,
+        ..InputEvent::default()
     }
 }
 

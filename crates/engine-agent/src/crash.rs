@@ -262,17 +262,23 @@ impl CrashKeeper {
     /// An input the window queued for `tick`, exactly as it went to the simulation (a device
     /// input, or an action set directly). Call it beside every `queue_live`.
     pub fn input(&mut self, tick: u64, name: &str, direct: bool, value: f32) {
+        self.event(InputEvent {
+            tick,
+            input: (!direct).then(|| name.to_string()),
+            action: direct.then(|| name.to_string()),
+            value,
+            ..InputEvent::default()
+        });
+    }
+
+    /// Any queued input event as it went to the simulation, such as typed text (decision 0513).
+    pub fn event(&mut self, event: InputEvent) {
         let mut s = lock(&self.shared);
         if s.inputs.len() >= INPUTS_MAX {
             s.inputs.pop_front();
             s.inputs_lost = true;
         }
-        s.inputs.push_back(InputEvent {
-            tick,
-            input: (!direct).then(|| name.to_string()),
-            action: direct.then(|| name.to_string()),
-            value,
-        });
+        s.inputs.push_back(event);
     }
 
     /// Once per frame: log new problems and error events, take a

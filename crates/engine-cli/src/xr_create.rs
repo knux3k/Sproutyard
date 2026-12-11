@@ -575,6 +575,7 @@ mod tests {
             input: None,
             action: Some(action.into()),
             value,
+            ..engine_input::InputEvent::default()
         };
         engine_input::feed(&mut sim.world, &[ev(t, 1.0), ev(t + 1, 0.0)]).unwrap();
     }
