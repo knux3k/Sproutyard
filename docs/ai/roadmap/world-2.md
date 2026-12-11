@@ -141,7 +141,7 @@ snow melts): the game's. Drawing a store: a game shader reads it as a data image
 
 ## WLD-17 Scatter as state: plants and rocks to take, fell and plant
 
-- Status (WLD-17): open
+- Status (WLD-17): open; claimed by PR (draft), being built
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-4; SHP-10 for parts in a save; INP-6 for a hand's target.
 - Decisions: 0581.
