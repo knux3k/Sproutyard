@@ -35,7 +35,7 @@ impl Project {
         };
         let root = abs
             .ancestors()
-            .find(|a| a.join("marionette.json").is_file())
+            .find(|a| engine_host::files::exists(&a.join("marionette.json")))
             .unwrap_or(&abs)
             .to_path_buf();
         let scene = abs
