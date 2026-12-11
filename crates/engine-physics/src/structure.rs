@@ -217,6 +217,13 @@ pub(crate) fn structure_tick(world: &mut World) {
     follow(world, requests, tick);
 }
 
+/// Applies waiting [`StructureRequests`] and stage changes now, between ticks, as the next
+/// tick would (the `structure_*` operations, so their answer shows the result). Freed pieces
+/// get their bodies in the next step.
+pub fn apply_requests(world: &mut World) {
+    structure_tick(world);
+}
+
 /// One structure's pieces as the pass changes them.
 struct Work {
     id: u64,

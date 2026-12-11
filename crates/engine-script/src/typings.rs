@@ -455,6 +455,14 @@ declare const engine: {
    *  push upward (0.5 is a good blast). Bodies are pushed in id order, several blasts in the order
    *  asked. Throws `script.bad_value` for a radius of 0 or less or numbers that are not finite. */
   blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void;
+  /** Puts pieces of a `Structure` up (`add`) or takes them away (`remove`), by name, before
+   *  the next physics step (PHY-16). Set its stage with `set("Structure", ...)`. */
+  structurePieces(structure: Entity | number, change: { add?: string[]; remove?: string[] }): void;
+  /** Breaks pieces of a `Structure` loose into bodies before the next physics step: named
+   *  `pieces`, or a blow at `at` that reaches `radius` meters with `strength` falling to 0 at
+   *  the radius (a piece breaks where that reaches its own strength). With the support rule,
+   *  what rested on them falls too. Events: `structure_piece_freed`, `structure_fallen`. */
+  structureBreak(structure: Entity | number, blow: { pieces?: string[]; at?: Vec3; radius?: number; strength?: number }): void;
   /** First entity hit by sweeping the shape from `from` along `direction` up to `max` meters
    *  (default 1000), or null. */
   shapeCast(shape: QueryShape, from: Vec3, direction: Vec3, max?: number, options?: QueryOptions): RayHit | null;

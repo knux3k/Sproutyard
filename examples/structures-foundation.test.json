@@ -1,0 +1,11 @@
+{
+  "scene": "examples/structures.scene.json",
+  "seed": 1,
+  "ticks": 30,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "structure_error", "at_most": 0 } },
+    { "state_hash": "df7190f4d028ae5c45fe34c44a3c29814f51a1c5374c61950a812bd627d5f645" }
+  ],
+  "image": { "reference": "examples/reference/structures-foundation.png", "camera": 1, "size": "480x270" }
+}

@@ -1,0 +1,14 @@
+{
+  "scene": "examples/structures.scene.json",
+  "seed": 1,
+  "ticks": 420,
+  "assertions": [
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "event": { "kind": "structure_error", "at_most": 0 } },
+    { "event": { "kind": "structure_piece_freed", "at_least": 7, "at_most": 7 } },
+    { "count": { "with": ["StructurePiece"], "equals": 7 } },
+    { "field": { "entity": 4, "path": "StructureState.freed", "op": "eq", "value": 7 } },
+    { "state_hash": "6c23431dc399b691ca25c9ed361b9d9c28157b1208bdd6c2c88a3f7c6eeccd68" }
+  ],
+  "image": { "reference": "examples/reference/structures-broken.png", "camera": 1, "size": "480x270" }
+}

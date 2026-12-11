@@ -207,6 +207,13 @@
   };
   const idOf = (e) => (typeof e === "number" ? e : e && typeof e.id === "number" ? e.id : NaN);
   const vec = (a) => (a && typeof a === "object" ? [a.x ?? a[0], a.y ?? a[1], a.z ?? a[2] ?? 0] : a);
+  // Queues one structure request (PHY-16): every field present, as the resource needs.
+  const structureAsk = (r) => {
+    if (!Number.isFinite(r.structure)) throw new Error("script.bad_value: a structure is an entity or its id");
+    const q = parse(h.resource("StructureRequests")) ?? { list: [] };
+    q.list.push({ at: { x: 0, y: 0, z: 0 }, radius: 0, strength: 0, ...r });
+    h.set_resource("StructureRequests", JSON.stringify(q));
+  };
   // A crowd filter as [goal, kind, tag, x, y, z, radius]; -1 is "any".
   const crowdFilter = (f) => {
     const o = f ?? {};
@@ -574,6 +581,23 @@
       const a = parse(h.resource("Blasts")) ?? { list: [] };
       a.list.push({ at: { x: p[0], y: p[1], z: p[2] }, radius, impulse, falloff, lift: o.lift ?? 0 });
       h.set_resource("Blasts", JSON.stringify(a));
+    },
+    // Structure requests, applied before the next physics step (PHY-16, decision 0626).
+    structurePieces: (structure, change) => {
+      const c = change ?? {};
+      const names = (l) => (l === undefined ? [] : Array.isArray(l) ? l.map(String) : [String(l)]);
+      structureAsk({ structure: idOf(structure), add: names(c.add), remove: names(c.remove), free: [] });
+    },
+    structureBreak: (structure, blow) => {
+      const b = blow ?? {};
+      const fin = (n) => typeof n === "number" && Number.isFinite(n);
+      const p = b.at === undefined ? [0, 0, 0] : vec(b.at);
+      const radius = b.at === undefined ? 0 : b.radius;
+      const strength = b.strength ?? 0;
+      if (!Array.isArray(p) || !p.every(fin) || !fin(radius) || radius < 0 || (b.at !== undefined && radius <= 0) || !fin(strength) || strength < 0)
+        throw new Error("script.bad_value: structureBreak needs pieces, or a point with a radius above 0 and a strength of 0 or more");
+      const free = b.pieces === undefined ? [] : b.pieces.map(String);
+      structureAsk({ structure: idOf(structure), add: [], remove: [], free, at: { x: p[0], y: p[1], z: p[2] }, radius, strength });
     },
     destroy: (e, seconds) => h.destroy(idOf(e), seconds === undefined || seconds === 0 ? 0 : ticksOf(seconds, "destroy delay")),
     after: (seconds, fn, arg) => schedule(ticksOf(seconds, "after"), 0, fn, arg),
