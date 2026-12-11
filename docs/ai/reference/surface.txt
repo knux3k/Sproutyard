@@ -3647,6 +3647,8 @@ op world_cells_info out.per_tick: integer
 op world_cells_info out.stats: any
 op world_cells_info out.tick: integer
 op world_cells_info: read-only
+resource ActionSets.active: array of string
+resource ActionSets: fields
 resource ActionState.previous: object
 resource ActionState.values: object
 resource ActionState: fields
