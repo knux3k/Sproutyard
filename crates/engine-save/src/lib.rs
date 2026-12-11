@@ -395,3 +395,17 @@ fn join_parts(
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod module_tests {
+    use super::*;
+
+    #[test]
+    fn the_module_names_itself_and_its_reload_type() {
+        assert_eq!(SaveModule::with(Migrations::new()).name(), "save");
+        assert_eq!(
+            SaveModule::with(Migrations::new()).reload_on_edit(),
+            &["SaveFormat"]
+        );
+    }
+}

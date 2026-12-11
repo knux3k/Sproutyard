@@ -251,3 +251,18 @@ impl MigrationsFile {
             .fold(Migrations::new(), |m, s| m.data(s.from, s.changes))
     }
 }
+
+#[cfg(test)]
+mod versions_tests {
+    use super::*;
+
+    #[test]
+    fn versions_lists_the_steps_in_order() {
+        assert!(Migrations::new().versions().is_empty());
+        let m = Migrations::new()
+            .rust(3, |_| Ok(()))
+            .data(1, Vec::new())
+            .merged(Migrations::new().rust(2, |_| Ok(())));
+        assert_eq!(m.versions(), vec![1, 2, 3]);
+    }
+}

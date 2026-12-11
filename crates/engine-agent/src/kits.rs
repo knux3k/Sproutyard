@@ -108,6 +108,28 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "daynight",
+        [
+            "scenes/kit-daynight-crowd.scene.json",
+            "scenes/kit-daynight-jump.scene.json",
+            "scenes/kit-daynight.scene.json",
+            "scenes/kits/daynight/clock.ts",
+            "scenes/kits/daynight/daynight.ts",
+            "scenes/kits/daynight/demo.ts",
+            "scenes/kits/daynight/lamp.ts",
+            "tests/kit-daynight-dawn.png",
+            "tests/kit-daynight-dawn.test.json",
+            "tests/kit-daynight-dusk.png",
+            "tests/kit-daynight-dusk.test.json",
+            "tests/kit-daynight-jump.test.json",
+            "tests/kit-daynight-night.png",
+            "tests/kit-daynight-night.test.json",
+            "tests/kit-daynight-noon.png",
+            "tests/kit-daynight-noon.test.json",
+            "tests/kit-daynight.test.json",
+        ]
+    ),
+    kit!(
         "dialogue",
         [
             "scenes/kit-dialogue.scene.json",

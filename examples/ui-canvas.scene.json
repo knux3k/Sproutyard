@@ -1,0 +1,386 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 50.0,
+              "fov_y_degrees": 60.0,
+              "near": 0.05
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.2
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "SETTINGS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "play",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "play",
+                  "text": "PLAY"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "quit",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "quit",
+                  "text": "QUIT"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "music",
+              "span": 2,
+              "widget": {
+                "Toggle": {
+                  "on": true,
+                  "text": "MUSIC"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "volume",
+              "span": 2,
+              "widget": {
+                "Slider": {
+                  "max": 1.0,
+                  "min": 0.0,
+                  "text": "VOLUME",
+                  "value": 0.5
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "loading",
+              "span": 2,
+              "widget": {
+                "Progress": {
+                  "text": "LOADING",
+                  "value": 0.7
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "saves",
+              "span": 2,
+              "widget": {
+                "List": {
+                  "rows": [
+                    "SLOT 1",
+                    "SLOT 2",
+                    "SLOT 3",
+                    "SLOT 4",
+                    "SLOT 5"
+                  ],
+                  "scroll": 0.0,
+                  "selected": 1,
+                  "visible": 3
+                }
+              }
+            }
+          ]
+        },
+        "UiNode": {
+          "anchor": "Left",
+          "layer": 1,
+          "offset": {
+            "x": 24.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 250.0,
+            "y": 300.0
+          }
+        },
+        "UiOnCanvas": {
+          "canvas": 20
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.55,
+            "r": 0.1
+          },
+          "background": {
+            "a": 0.9,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 2,
+          "face": "Fixed",
+          "gap": 0.01,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.6
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 3,
+      "name": "canvas panel"
+    },
+    {
+      "components": {
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "UiCanvas": {
+          "interactive": true,
+          "max_distance": 0.0,
+          "pixels": {
+            "x": 640.0,
+            "y": 360.0
+          },
+          "size": {
+            "x": 1.6,
+            "y": 0.9
+          }
+        }
+      },
+      "id": 20,
+      "name": "canvas"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 640.0,
+            "y": 360.0
+          }
+        },
+        "UiOnCanvas": {
+          "canvas": 20
+        },
+        "UiRect": {
+          "color": {
+            "a": 0.85,
+            "b": 0.14,
+            "g": 0.1,
+            "r": 0.08
+          }
+        }
+      },
+      "id": 21,
+      "name": "canvas background"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": 130.0,
+            "y": 24.0
+          },
+          "size": {
+            "x": 300.0,
+            "y": 24.0
+          }
+        },
+        "UiOnCanvas": {
+          "canvas": 20
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "size": 24.0,
+          "text": "ON A CANVAS"
+        }
+      },
+      "id": 22,
+      "name": "canvas title"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "start"
+        },
+        "UiNode": {
+          "anchor": "Right",
+          "layer": 1,
+          "offset": {
+            "x": -60.0,
+            "y": 40.0
+          },
+          "size": {
+            "x": 220.0,
+            "y": 64.0
+          }
+        },
+        "UiOnCanvas": {
+          "canvas": 20
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.55,
+            "r": 0.1
+          }
+        },
+        "UiRotate": {
+          "degrees": -8.0,
+          "pivot": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        }
+      },
+      "id": 23,
+      "name": "turned button"
+    },
+    {
+      "components": {
+        "UiClip": {
+          "anchor": "Right",
+          "offset": {
+            "x": -60.0,
+            "y": 40.0
+          },
+          "size": {
+            "x": 220.0,
+            "y": 64.0
+          }
+        },
+        "UiNode": {
+          "anchor": "Right",
+          "layer": 2,
+          "offset": {
+            "x": -60.0,
+            "y": 40.0
+          },
+          "size": {
+            "x": 220.0,
+            "y": 64.0
+          }
+        },
+        "UiOnCanvas": {
+          "canvas": 20
+        },
+        "UiRotate": {
+          "degrees": -8.0,
+          "pivot": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "size": 32.0,
+          "text": "  START"
+        }
+      },
+      "id": 24,
+      "name": "turned label"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {},
+  "version": 1
+}

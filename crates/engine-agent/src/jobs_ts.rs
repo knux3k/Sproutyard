@@ -4,7 +4,7 @@
 use crate::{Agent, Op, op, write_atomic};
 use engine_core::{Diagnostic, Errors};
 use engine_jobs::Jobs;
-use engine_jobs_ts::{Arg, JobProgram, ParamType, Safety, codes};
+use engine_jobs_ts::{Arg, JobProgram, ParamType, Project, Safety, codes};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,8 +56,17 @@ fn load(agent: &Agent, path: &str, unchecked: Option<bool>) -> Result<(JobProgra
                 .fix("the path is relative to the project directory"),
         )
     })?;
+    // Imports resolve from the project root for a relative path (the root is then the
+    // "scene folder" of SCR-2's rules), from the file's own folder for an absolute one.
+    let (project, name) = if std::path::Path::new(path).is_absolute() {
+        let dir = full.parent().unwrap_or(agent.root());
+        let name = full.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+        (Project::find(dir), name.into_owned())
+    } else {
+        (Project::find(agent.root()), path.to_string())
+    };
     let t = Instant::now();
-    let program = JobProgram::compile_with(&source, path, safety(unchecked)).map_err(Errors)?;
+    let program = JobProgram::compile_in(&source, &name, safety(unchecked), &project).map_err(Errors)?;
     Ok((program, t.elapsed().as_secs_f64() * 1000.0))
 }
 
