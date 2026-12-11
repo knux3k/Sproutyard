@@ -893,6 +893,8 @@ component UiAnchor.relative: boolean
 component UiAnchor.smoothing: number
 component UiAnchor.target: integer
 component UiAnchor: fields
+component UiBind.binds: array of object {item, live, seen, to}
+component UiBind: fields
 component UiButton.action: string
 component UiButton: fields
 component UiCanvas.interactive: boolean
@@ -1345,6 +1347,7 @@ error terrain.tile_unloaded
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
+error ui.bad_state
 error ui.off_screen
 error ui.too_many_sizes
 error ui.zero_size
@@ -3551,6 +3554,21 @@ op ui_layout out.tick: integer
 op ui_layout out.warning_count: integer
 op ui_layout out.warnings: array of LayoutWarning
 op ui_layout: read-only
+op ui_preview in.limit?: integer | null
+op ui_preview in.offset?: integer
+op ui_preview in.out_dir?: string | null
+op ui_preview in.player_scale?: number | null
+op ui_preview in.prefab: string
+op ui_preview in.sizes?: array of string
+op ui_preview in.state?: any
+op ui_preview in.ticks?: integer | null
+op ui_preview out.entities: integer
+op ui_preview out.gpu: string
+op ui_preview out.images: array of PreviewImage
+op ui_preview out.layout: UiLayoutOutput
+op ui_preview out.state_hash: string
+op ui_preview out.tick: integer
+op ui_preview: read-only
 op weather_read in.input?: string | null
 op weather_read in.points?: array of array of number
 op weather_read in.quantity?: string | null

@@ -20,6 +20,7 @@ pub mod debug;
 pub mod decal;
 pub mod depth_of_field;
 pub mod error;
+pub mod fields;
 pub mod frame;
 pub mod game_data;
 pub mod ghost;

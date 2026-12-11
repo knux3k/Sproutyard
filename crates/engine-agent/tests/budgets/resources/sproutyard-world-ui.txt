@@ -1,3 +1,4 @@
 # resources/list bytes of `sproutyard-world-ui` and its pages (decision 0725). A `#` line per raise says why.
 # UI-7 added the page motion.md (one more resource in the listing).
 resources 1000
+# UI-5 added the page hud.md (one more resource in the listing).
