@@ -178,6 +178,7 @@ Done when: a contact sheet of all effects is the reference image.
 
 ### KIT-16 Interact prompts and world labels
 - Status (KIT-16): open
+- Decisions: 0693.
 - Size: S. Wave: 2. Needs: AI-5, UI-5 (binding tokens), INP-1.
 "Press the bound key to open" shown near what can be used, with the right key or button
 picture; highlight of the nearest usable thing. Done when: rebinding changes the prompt.
