@@ -89,6 +89,27 @@ pub const ALL: &[Kit] = &[
         ]
     ),
     kit!(
+        "dialogue",
+        [
+            "scenes/kit-dialogue.scene.json",
+            "scenes/kits/dialogue/box.prefab.json",
+            "scenes/kits/dialogue/choices.prefab.json",
+            "scenes/kits/dialogue/demo.ts",
+            "scenes/kits/dialogue/dialogue.actions.json",
+            "scenes/kits/dialogue/dialogue.ts",
+            "scenes/kits/dialogue/guard.dialogue.ts",
+            "tests/kit-dialogue-choices.png",
+            "tests/kit-dialogue-choices.test.json",
+            "tests/kit-dialogue-keys.inputs.json",
+            "tests/kit-dialogue-keys.test.json",
+            "tests/kit-dialogue-pad.inputs.json",
+            "tests/kit-dialogue-pad.test.json",
+            "tests/kit-dialogue-pointer.inputs.json",
+            "tests/kit-dialogue-pointer.test.json",
+            "tests/kit-dialogue.test.json",
+        ]
+    ),
+    kit!(
         "enemies",
         [
             "scenes/kit-enemies-crowd.scene.json",

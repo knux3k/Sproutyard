@@ -244,6 +244,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-dialogue",
+      "description": "Dialogue kit: the bridge guard's branching conversation opened again and again under random keys and pad presses (lines typed and skipped, choices taken, conditions and effects on game state).",
+      "kind": "sim",
+      "scene": "kits/dialogue/scenes/kit-dialogue.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-enemies",
       "description": "Enemies kit: patrol, see and chase, shoot from a distance, flee when hurt and give up and return, four enemies on one flat navigation area.",
       "kind": "sim",
