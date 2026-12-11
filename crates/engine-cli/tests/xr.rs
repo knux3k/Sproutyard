@@ -537,8 +537,13 @@ fn fast_forward_keeps_the_headset_rate() {
     let base = run(Path::new(SCENE));
     let ff = run(&fast);
     let n = |h: &serde_json::Value, k: &str| h[k].as_u64().unwrap_or(0);
-    // Fast forward ran: many more ticks than frames.
-    assert!(n(&ff, "ticks") > 4 * n(&ff, "frames"), "{ff}");
+    // Fast forward ran: at least one tick more per frame than speed 1 owes. How many ticks fit
+    // the 4 ms share depends on the runner (a debug build on a loaded one runs under 4 per
+    // frame), so the bar is set by the same run at speed 1, not by a fixed count (0740).
+    assert!(
+        n(&ff, "ticks") > n(&base, "ticks") + n(&ff, "frames"),
+        "fast {ff}\nnormal {base}"
+    );
     // And the display kept its rate: no more than one frame in ten missed beyond speed 1's.
     assert!(
         n(&ff, "display_periods_missed") <= n(&base, "display_periods_missed") + n(&ff, "frames") / 10,
