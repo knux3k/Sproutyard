@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 pub static DEF: TemplateDef = TemplateDef {
     name: "runner",
     describe: "Endless runner, 2D side view: the hero runs by itself, ever faster; jump gaps and\nspikes, stay under fliers.",
-    means: "2D side view: the hero runs by itself, ever faster; jump gaps and spikes, stay under fliers",
+    means: "2D auto-run, ever faster; jump over gaps",
     verb: "run, jump and grab the",
     keywords: &[
         "endless",

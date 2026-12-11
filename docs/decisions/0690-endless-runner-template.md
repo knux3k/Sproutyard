@@ -63,31 +63,36 @@ timer. A runner's level has to be built for the speed, and that is the whole tem
 
 What "one folder and one line" did not cover:
 
+- The runner is the sixth template. The tower defence template (decision 0691) landed on main
+  first, with its own raises; the table now reads maze, runner, platformer, physics, tower,
+  arena.
 - The template is registered before the platformer, because the keyword reader takes the
   first match in table order and "runner" was a platformer keyword. A prompt with "endless",
   "runner" or "infinite" now makes a runner. The platformer's folder is unchanged; its
   "runner" keyword no longer wins.
-- The starter digest moves (`6edc69dad2428ad2` to `5743da94551ff52c`) only because the
-  interview lists a fifth genre. With the template unregistered, the old digest comes back.
-  The make flow of a maze reads 7,186 bytes (was 7,055), a platformer 7,141 (was 7,010), a
-  physics toy 6,446, an arena 6,971; a runner sends 408 and reads 6,969. The flow's ceilings
-  (460 sent, 7,600 read) are unchanged.
-- Five meanings fill the 800 bytes of the genre question (decision 0670). The runner's is 91
-  bytes so that all five keep theirs; a sixth template will be named only, unless the
-  earlier meanings get shorter.
-- AI-11's scale test asked twelve times today's templates to stay under 1.5 KB. That was 24,
-  36 and then 48 templates; with five it is 60, whose names alone come to about 1.1 KB beside
-  the 800 bytes of meanings. The test now asks 40 templates (eight times five) with the same
-  1,536 bytes. The list passes that size at 44 templates. This loosens a shared test.
-- Two listing limits made for four templates go up, as decision 0679 raised them for the
-  fourth: the biggest single tool from 10,750 to 11,000 bytes (`game_brief` is 10,953; the room
-  left was 119 bytes for two entries, so no wording fits), and the `game` group's budget
-  from 25,000 to 25,500 bytes (15,000 to 15,500 lean). The default (`core`) listing does not
-  hold the `game_*` tools and its ceiling is unchanged.
+- The starter digest moves (`201d8123c59bc80e` to `217e8f11291ee0ae`) only because the
+  interview lists a sixth genre. With the template unregistered, the old digest comes back.
+  The make flow of a maze reads 7,240 bytes (was 7,160), a platformer 7,195 (was 7,115), a
+  physics toy 6,500, an arena 7,025, a tower defence 6,028; a runner sends 408 and reads
+  7,023. The flow's ceilings (460 sent, 7,600 read) are unchanged.
 
-The owner agreed to these three loosened checks for this package. They do not settle how the
-sixth template fits: a plan refresh should say how templates are listed (the tool schemas and
-the genre question) and how many the question has to hold.
+With six templates four shared checks were over. The owner agreed to loosen them for this
+package, none past the limit allowed:
+
+- The genre question's allowance for meanings (decision 0670) goes from 800 to 850 bytes
+  (allowed up to 900). By the count in `fit_means`, six meanings need 845. The runner's
+  meaning is shortened to 40 characters ("2D auto-run, ever faster; jump over gaps") so that
+  the scale test below fits.
+- AI-11's scale test asks twelve times today's templates, now 72, to keep the genre choices
+  small. Their list is 2,099 bytes, so the bound goes from 1,900 to 2,100.
+- The biggest single tool goes from 10,900 to 11,250 bytes: `game_brief` is 11,171.
+- The `game` group's listing budget goes from 25,500 to 26,000 bytes (measured 25,986) and
+  from 15,500 to 16,000 lean (measured 15,670). The default (`core`) listing does not hold
+  the `game_*` tools and its ceiling is unchanged.
+
+These raises do not settle how a seventh template fits: a plan refresh should say how
+templates are listed (the tool schemas and the genre question) and how many the question has
+to hold.
 
 ## Consequences
 

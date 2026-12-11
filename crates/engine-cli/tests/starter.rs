@@ -466,11 +466,13 @@ fn templates_make_the_same_games_as_before() {
     // the arena template unregistered the old digest comes back, so no made game changed.
     // Decision 0691 moved it from `6edc69dad2428ad2`: the interview lists a fifth genre. With
     // the tower template unregistered the old digest comes back, so no made game changed.
+    // Decision 0690 moved it from `201d8123c59bc80e`: the interview lists a sixth genre. With
+    // the runner template unregistered the old digest comes back, so no made game changed.
     // Decision 0720 moved it from its value before: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "201d8123c59bc80e", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "217e8f11291ee0ae", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -539,9 +541,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         // physics toy (decision 0672): maze 6870, platformer 6626 (a third genre choice),
         // physics 381 sent, 6268 read. With the arena shooter (decision 0679): maze 7055,
         // platformer 7010 (a fourth genre choice), physics 6315 (that choice, less the enemy
-        // question it no longer gets), arena 381 sent, 6840 read. With the tower defence (decision 0691, a fifth genre choice):
-        // maze 7160, platformer 7115, physics 6420, arena 6945, tower 429 sent, 5948 read (no
-        // enemy count or goal questions; its brief names the tower).
+        // question it no longer gets), arena 381 sent, 6840 read. With the tower defence
+        // (decision 0691, a fifth genre choice): maze 7160, platformer 7115, physics 6420, arena
+        // 6945, tower 429 sent, 5948 read (no enemy count or goal questions; its brief names the
+        // tower). With the runner (decision 0690, a sixth genre choice): maze 7240, platformer
+        // 7195, physics 6500, arena 7025, tower 6028, runner 408 sent, 7023 read.
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_600, "{name}: {read} bytes read");
     }
