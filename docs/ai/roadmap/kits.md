@@ -124,6 +124,15 @@ for pad and for pointer aim end at the same place.
 Walk, run, crouch, jump, look with mouse and stick, steps and slopes, interact ray. Done
 when: both run a test course (stairs, slope, gap, low gap) with pinned replays.
 
+**Open question (KIT-9).** A script cannot change a character's collider: physics builds the
+controller's shape once and builds it again only after a live edit. The kit therefore keeps
+the crouched capsule as the body and holds the standing head out of the world with its own
+shape casts (decision 0686), so a ray or trigger above the crouch height misses a standing
+character, and a lift or a step up under a low ceiling is not guarded. No package owns the
+gap; it belongs to the physics area. Choices: physics rebuilds a character's shape when its
+`Collider` changes, a standing height on `CharacterOptions`' side as a new optional
+component, or leave it. Default until decided: the kit as built.
+
 ### KIT-10 Enemies
 - Status (KIT-10): done 2026-12-09, PR 282, level usable
 - Proof (KIT-10): `kits/enemies/tests/kit-enemies.test.json`: four enemies, one per behaviour (patrol, chase with touch, shoot 14 shots, flee at a third of hit points, give up and return), hash pinned, reference image; `kit-enemies-crowd.test.json`: 200 enemies, hash pinned; `--test kits`; stability mode `kit-enemies`; 200 enemies 8 ms a tick mean (`kit.json`). Cloud Linux, 4 cores.
