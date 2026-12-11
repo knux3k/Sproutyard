@@ -234,7 +234,7 @@ pub(crate) fn write_growable<T: Pod>(
 
 /// `slot`'s buffer, replaced by one twice as large as needed when it holds fewer than `len`
 /// bytes.
-fn growable<'b>(
+pub(super) fn growable<'b>(
     device: &wgpu::Device,
     slot: &'b mut Option<wgpu::Buffer>,
     len: u64,

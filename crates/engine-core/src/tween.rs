@@ -422,17 +422,19 @@ pub(crate) fn run(
     mut found: Local<Option<TweenQuery>>,
     mut order: Local<Vec<(u64, Entity)>>,
 ) {
-    let Some(access) = world.get_resource::<ComponentAccess>().cloned() else {
-        return;
-    };
-    let now = crate::time::game_tick(world);
-    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let query = found.get_or_insert_with(|| world.query_filtered());
     order.clear();
     order.extend(query.iter(world).map(|(e, id)| (id.0, e)));
     if order.is_empty() {
         return;
     }
+    // Cloned only once there is something to tween (decision 0416): the copy allocates, and
+    // most ticks of most scenes have no tweens.
+    let Some(access) = world.get_resource::<ComponentAccess>().cloned() else {
+        return;
+    };
+    let now = crate::time::game_tick(world);
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     order.sort_unstable_by_key(|(id, _)| *id);
     for &(id, e) in order.iter() {
         let Some(mut tweens) = world.get_mut::<Tweens>(e) else {

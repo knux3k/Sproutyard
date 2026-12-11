@@ -17,7 +17,6 @@ use crate::spatial;
 use crate::ui;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use std::collections::BTreeMap;
 
 /// Default tick length when the scene has no `FixedStep` resource.
 pub const DEFAULT_DT: f32 = 1.0 / 60.0;
@@ -322,9 +321,16 @@ fn follow(
     step: Option<Res<FixedStep>>,
     targets: Query<(&SceneId, &Position)>,
     mut followers: Query<(&Follow, &Position, &mut Velocity), Without<Off>>,
+    // Kept from tick to tick (decision 0416): a map built fresh each tick allocated a node
+    // per few entities. Only looked up, never walked, so its order cannot reach the state.
+    mut positions: Local<std::collections::HashMap<u64, Position>>,
 ) {
+    if followers.is_empty() {
+        return;
+    }
     let dt = dt(&step);
-    let positions: BTreeMap<u64, Position> = targets.iter().map(|(id, p)| (id.0, *p)).collect();
+    positions.clear();
+    positions.extend(targets.iter().map(|(id, p)| (id.0, *p)));
     for (follow, pos, mut vel) in &mut followers {
         let Some(target) = positions.get(&follow.target.0) else {
             continue; // dangling refs are reported by the validator

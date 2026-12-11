@@ -294,6 +294,19 @@ pub(super) fn draw(
         &shadows.masked.0,
         &r.skinning.shadow_pipeline,
     );
+    // Shadow maps keep their model draws as reused bundles (decision 0417) where indirect
+    // draws may start past the first instance.
+    let bundles = r.bundles_on.then_some((
+        &r.bundles,
+        &r.shared,
+        super::bundles::BundleTarget {
+            color: None,
+            depth: SHADOW_FORMAT,
+            depth_read_only: false,
+            samples: 1,
+            multiview: None,
+        },
+    ));
     let depth_pass = |encoder: &mut wgpu::CommandEncoder,
                       view: &wgpu::TextureView,
                       offset: u32,
@@ -321,6 +334,7 @@ pub(super) fn draw(
             &r.shared.view_group,
             offset,
             sun_map,
+            bundles,
             stats,
         );
         super::crowd::draw_shadow(r, &mut pass, &r.shared.view_group, offset, stats);
