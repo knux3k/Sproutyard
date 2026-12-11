@@ -167,6 +167,16 @@ pub struct ParticleLit {
     pub amount: f32,
 }
 
+/// Soft particles (REN-13, decision 0403): each particle fades out over the last `distance`
+/// meters before it meets a surface behind it, so smoke, dust and fog cards no longer cut a
+/// hard line where they cross the ground or a wall. Reads the scene's depth, which a frame
+/// with a soft emitter copies once per view (about the cost of a depth-only pass of the
+/// opaque models). Without it particles draw exactly as before.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct ParticleSoft {
+    pub distance: f32,
+}
+
 /// Every optional part of one emitter, as the renderer reads them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct ParticleParts {
@@ -180,6 +190,7 @@ pub struct ParticleParts {
     pub bursts: Option<ParticleBursts>,
     pub density: Option<ParticleDensity>,
     pub lit: Option<ParticleLit>,
+    pub soft: Option<ParticleSoft>,
 }
 
 impl ParticleParts {
@@ -197,6 +208,7 @@ impl ParticleParts {
             bursts: world.get::<ParticleBursts>(e).cloned(),
             density: world.get::<ParticleDensity>(e).copied(),
             lit: world.get::<ParticleLit>(e).copied(),
+            soft: world.get::<ParticleSoft>(e).copied(),
         }
     }
 }
@@ -328,6 +340,20 @@ pub fn check_frames(value: &mut dyn Reflect) -> Result<(), String> {
     finite("ParticleFrames", "fps", f.fps)
 }
 
+/// Load-time check of [`ParticleSoft`]: a distance the shader can divide by.
+pub fn check_soft(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(s) = value.downcast_mut::<ParticleSoft>() else {
+        return Err("a value of another type was given for `ParticleSoft`".to_string());
+    };
+    if !(s.distance.is_finite() && s.distance > 0.0) {
+        return Err(format!(
+            "`ParticleSoft.distance` must be a number of meters above 0, got {}",
+            s.distance
+        ));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,5 +389,11 @@ mod tests {
             random_start: false,
         };
         assert!(check_frames(&mut f).is_err());
+        let mut s = ParticleSoft { distance: 0.0 };
+        assert!(check_soft(&mut s).is_err());
+        s.distance = f32::NAN;
+        assert!(check_soft(&mut s).is_err());
+        s.distance = 0.5;
+        assert!(check_soft(&mut s).is_ok());
     }
 }
