@@ -547,6 +547,12 @@ interface Jobs {
 
 declare const console: { log(...parts: unknown[]): void; warn(...parts: unknown[]): void; error(...parts: unknown[]): void };
 
+/** The action sets that are active (decision 0516). Simulation state: a script or a scene sets it (`engine.setResource("ActionSets", {active: ["menu"]})`) and it enters the state hash. Names that no action uses are ignored. Absent: every set is active. */
+type ActionSets = {
+  /** The named sets that listen. The default set (actions without a `set`) always does. */
+  active: Array<string>;
+};
+
 type ActionState = {
   /** Values on the previous tick, for "just pressed" checks. */
   previous: Record<string, number>;
@@ -4502,6 +4508,7 @@ interface Components {
 
 /** Every resource, by the name used in scene files. */
 interface Resources {
+  ActionSets: ActionSets;
   ActionState: ActionState;
   AmbientLight: AmbientLight;
   AmbientOcclusion: AmbientOcclusion;

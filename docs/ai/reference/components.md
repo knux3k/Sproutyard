@@ -2444,6 +2444,16 @@ Rust type: `engine_xr::XrTracked`.
 
 ## Resources
 
+### `ActionSets`
+
+The action sets that are active (decision 0516). Simulation state: a script or a scene sets it (`engine.setResource("ActionSets", {active: ["menu"]})`) and it enters the state hash. Names that no action uses are ignored. Absent: every set is active.
+
+Rust type: `engine_input::sets::ActionSets`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `active` | array of string | yes | The named sets that listen. The default set (actions without a `set`) always does. |
+
 ### `ActionState`
 
 
