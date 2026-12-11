@@ -1,11 +1,13 @@
-# 0685: Dialogue and choices kit
+# 0694: Dialogue and choices kit
 
 Date: 2026-12-11. Status: accepted (KIT-12). Focuses 1 (modularity), 2 (limited context),
 3 (performance).
 
 The kits area had no spare number left (0670 to 0679 are all on packages), so this record
-takes a spare of the neighbouring block (0685), listed on KIT-12's "Decisions" line, as the
-grid kit did with 0684. It needs no row in DECISIONS.md.
+takes a spare of the neighbouring block, listed on KIT-12's "Decisions" line, as the grid
+kit did with 0684. It first took 0685; the car kit merged with that number while this
+package was built, and 0686 and 0690 to 0693 were on open pull requests, so it moved to
+0694. It needs no row in DECISIONS.md.
 
 ## Decision
 
