@@ -157,7 +157,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "none",
-        summary: "Dedicated server on Linux x86-64 with glibc 2.31 or newer: no window, no audio, no GPU use; serves server.json",
+        summary: "Dedicated server, Linux x86-64, glibc 2.31 or newer; no window or audio; serves server.json",
         server: true,
     },
 ];
