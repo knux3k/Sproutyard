@@ -247,7 +247,6 @@ Rooms to walk through, things to read and use, one puzzle chain.
 - Proof (TPL-4): cloud Linux, debug: `cargo test -p engine-starter` (levels: same seed same level, every size and difficulty solved by the search and the moves replayed to a win, harder takes more pushes); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the sixth genre; flow read under budget); test 12 draws `examples/reference/starter-puzzle.png` (llvmpipe). Example autopilot wins in 4.6 s (47 moves). Decision 0738.
 - Unchecked (TPL-4): feel with a real pad and keys by a person (OWN-4); no pointer moves; long (216,000 tick) stability run and the Windows hash of the example on main; KIT-18's grid kit is not used (decision 0738).
 - Size: S. Wave: 2. Needs: AI-6, KIT-18.
-- Decisions: 0738.
 Push blocks onto targets; a solver proves each generated level and gives its move count.
 
 ### TPL-5 Tower defence
