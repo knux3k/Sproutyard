@@ -1,3 +1,4 @@
 # Listing bytes of the `ui_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 4000
-all_lean 2000
+all 8500
+all_lean 3500
+# UI-5 added `ui_preview`, whose answer embeds the `ui_layout` rows and warnings in its schema.

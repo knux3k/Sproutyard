@@ -59,6 +59,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
 | `ui_layout` | no | Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap (decision 0522). |
+| `ui_preview` | no | Draw a UI prefab (`*.prefab.json`) alone at window sizes to PNG files (default folder `.sproutyard/ui-preview`) and return each file's hash and the `ui_layout` rectangles and warnings. `state` seeds `GameState` for `{state:..}` text and bound widgets. |
 | `assets_reload` | yes | Re-read changed asset files of a live session (images, models with skins and clips, sounds, fonts, action maps, .wgsl shaders) and replace every copy in use: GPU textures and meshes, colliders built from a model, animation rigs. `paths` (relative to the scene) or, when omitted, every file under the scene folder that changed on disk. World state is kept; a file that fails keeps its old version and is listed in `failed`. |
 | `asset_list` | no | The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it. Read-only. |
 | `asset_info` | no | One asset in depth: size, pixel size or triangle, material, image, skin and clip counts, sound length, who uses it, its import settings (`<file>.import.json`: colour_space, max_size, filter, compression, scale, up_axis, streaming) and its provenance. Read-only. |
@@ -1578,6 +1579,36 @@ Output:
 | `tick` | integer | yes |  |
 | `warning_count` | integer | yes |  |
 | `warnings` | array of LayoutWarning | yes |  |
+
+## `ui_preview`
+
+Draw a UI prefab (`*.prefab.json`) alone at window sizes to PNG files (default folder `.sproutyard/ui-preview`) and return each file's hash and the `ui_layout` rectangles and warnings. `state` seeds `GameState` for `{state:..}` text and bound widgets.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `limit` | integer \| null |  | Layout rows per page (default 12). |
+| `offset` | integer |  | Layout rows to skip, for paging. |
+| `out_dir` | string \| null |  | Folder for the PNG files (default `.sproutyard/ui-preview`). |
+| `player_scale` | number \| null |  | A player's own UI scale (0.75 to 2); default 1. |
+| `prefab` | string | yes | The prefab file, relative to the project root. |
+| `sizes` | array of string |  | Window sizes `WIDTHxHEIGHT`, at most 4 (default 1280x720, 1920x1080). |
+| `state` | any |  | A JSON object put in `GameState` before the first tick. |
+| `ticks` | integer \| null |  | Ticks to run before drawing (default 2: bound widgets sync and layouts settle). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entities` | integer | yes | Entities of the prefab, with nested copies filled in. |
+| `gpu` | string | yes |  |
+| `images` | array of PreviewImage | yes |  |
+| `layout` | UiLayoutOutput | yes |  |
+| `state_hash` | string | yes |  |
+| `tick` | integer | yes |  |
 
 ## `assets_reload`
 

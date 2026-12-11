@@ -128,10 +128,31 @@ struct Placed {
 }
 
 fn ui_layout(agent: &mut Agent, input: UiLayoutInput) -> Result<UiLayoutOutput, Errors> {
-    let names: Vec<&str> = if input.sizes.is_empty() {
+    let sizes = parse_sizes(&input.sizes)?;
+    with_world(agent, &input.target, |agent, sim, scene| {
+        let base = agent
+            .resolve(scene)?
+            .parent()
+            .map(Path::to_path_buf)
+            .unwrap_or_default();
+        Ok(lay_out(
+            sim,
+            &base,
+            &sizes,
+            input.player_scale,
+            input.id,
+            input.offset,
+            input.limit,
+        ))
+    })
+}
+
+/// The window sizes of a call, `DEFAULT_SIZES` when none are given: name, width, height.
+pub(crate) fn parse_sizes(given: &[String]) -> Result<Vec<(String, f32, f32)>, Errors> {
+    let names: Vec<&str> = if given.is_empty() {
         DEFAULT_SIZES.to_vec()
     } else {
-        input.sizes.iter().map(String::as_str).collect()
+        given.iter().map(String::as_str).collect()
     };
     if names.len() > MAX_SIZES {
         return Err(Diagnostic::error(
@@ -146,84 +167,89 @@ fn ui_layout(agent: &mut Agent, input: UiLayoutInput) -> Result<UiLayoutOutput, 
         let (w, h) = parse_size(n)?;
         sizes.push((format!("{w}x{h}"), w as f32, h as f32));
     }
-    with_world(agent, &input.target, |agent, sim, scene| {
-        let base = agent
-            .resolve(scene)?
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
-        with_player_scale(sim, input.player_scale, |sim| {
-            let world = &mut sim.world;
-            let scale = world.get_resource::<ScreenUiScale>().copied();
-            let player = world.get_resource::<UiPlayerScale>().copied();
-            let cutoff = world.get_resource::<ScreenUiCutoff>().copied();
-            let mut nodes: Vec<Node> = Vec::new();
-            if let Some(mut q) = world.try_query_filtered::<(
-                &SceneId,
-                &UiNode,
-                Option<&UiClip>,
-                Option<&UiRotate>,
-                Option<&UiButton>,
-            ), (
-                bevy_ecs::query::Without<UiOnCanvas>,
-                bevy_ecs::query::Without<Off>,
-            )>() {
-                for (id, n, clip, rotate, button) in q.iter(world) {
-                    if !ScreenUiCutoff::shows(cutoff.as_ref(), n.layer) {
-                        continue;
-                    }
-                    nodes.push(Node {
-                        id: id.0,
-                        node: *n,
-                        clip: clip.copied(),
-                        rotate: rotate.copied(),
-                        button: button.map(|b| b.action.clone()),
+    Ok(sizes)
+}
+
+/// Lays out the screen UI of `sim` at `sizes` (`base`: the folder fonts are read from).
+pub(crate) fn lay_out(
+    sim: &mut engine_core::Sim,
+    base: &Path,
+    sizes: &[(String, f32, f32)],
+    player_scale: Option<f32>,
+    only: Option<u64>,
+    offset: usize,
+    limit: Option<usize>,
+) -> UiLayoutOutput {
+    with_player_scale(sim, player_scale, |sim| {
+        let world = &mut sim.world;
+        let scale = world.get_resource::<ScreenUiScale>().copied();
+        let player = world.get_resource::<UiPlayerScale>().copied();
+        let cutoff = world.get_resource::<ScreenUiCutoff>().copied();
+        let mut nodes: Vec<Node> = Vec::new();
+        if let Some(mut q) = world.try_query_filtered::<(
+            &SceneId,
+            &UiNode,
+            Option<&UiClip>,
+            Option<&UiRotate>,
+            Option<&UiButton>,
+        ), (
+            bevy_ecs::query::Without<UiOnCanvas>,
+            bevy_ecs::query::Without<Off>,
+        )>() {
+            for (id, n, clip, rotate, button) in q.iter(world) {
+                if !ScreenUiCutoff::shows(cutoff.as_ref(), n.layer) {
+                    continue;
+                }
+                nodes.push(Node {
+                    id: id.0,
+                    node: *n,
+                    clip: clip.copied(),
+                    rotate: rotate.copied(),
+                    button: button.map(|b| b.action.clone()),
+                });
+            }
+        }
+        // Draw order: what is drawn later is on top.
+        nodes.sort_by_key(|n| (n.node.layer, n.id));
+
+        let mut warnings = overflow_warnings(world, base);
+        let mut rows = Vec::new();
+        let mut size_out = Vec::with_capacity(sizes.len());
+        for (name, w, h) in sizes {
+            let k = screen_factor(scale.as_ref(), player.as_ref(), *w, *h);
+            size_out.push(SizeOutput {
+                size: name.clone(),
+                // Four places: a factor of 0.625 must not read as 0.63.
+                factor: (f64::from(k) * 1e4).round() / 1e4,
+            });
+            let placed: Vec<Placed> = nodes.iter().map(|n| place(n, *w, *h, k)).collect();
+            for (n, p) in nodes.iter().zip(&placed) {
+                if only.is_none_or(|id| id == n.id) {
+                    rows.push(row(name, n, p));
+                }
+                if let Some(out) = outside(p, *w, *h) {
+                    warnings.push(LayoutWarning {
+                        code: "ui.outside_window".into(),
+                        size: Some(name.clone()),
+                        ids: vec![n.id],
+                        message: format!("node {} reaches {out:.1} px past the window edge", n.id),
                     });
                 }
             }
-            // Draw order: what is drawn later is on top.
-            nodes.sort_by_key(|n| (n.node.layer, n.id));
-
-            let mut warnings = overflow_warnings(world, &base);
-            let mut rows = Vec::new();
-            let mut size_out = Vec::with_capacity(sizes.len());
-            for (name, w, h) in &sizes {
-                let k = screen_factor(scale.as_ref(), player.as_ref(), *w, *h);
-                size_out.push(SizeOutput {
-                    size: name.clone(),
-                    // Four places: a factor of 0.625 must not read as 0.63.
-                    factor: (f64::from(k) * 1e4).round() / 1e4,
-                });
-                let placed: Vec<Placed> = nodes.iter().map(|n| place(n, *w, *h, k)).collect();
-                for (n, p) in nodes.iter().zip(&placed) {
-                    if input.id.is_none_or(|id| id == n.id) {
-                        rows.push(row(name, n, p));
-                    }
-                    if let Some(out) = outside(p, *w, *h) {
-                        warnings.push(LayoutWarning {
-                            code: "ui.outside_window".into(),
-                            size: Some(name.clone()),
-                            ids: vec![n.id],
-                            message: format!("node {} reaches {out:.1} px past the window edge", n.id),
-                        });
-                    }
-                }
-                overlap_warnings(name, &nodes, &placed, &mut warnings);
-            }
-            let warning_count = warnings.len();
-            warnings.truncate(MAX_WARNINGS);
-            let (rows_page, next_offset) =
-                page(&rows, input.offset, Some(input.limit.unwrap_or(DEFAULT_ROWS)));
-            Ok(UiLayoutOutput {
-                tick: sim.tick(),
-                sizes: size_out,
-                node_count: nodes.len(),
-                rows: rows_page,
-                next_offset,
-                warning_count,
-                warnings,
-            })
-        })
+            overlap_warnings(name, &nodes, &placed, &mut warnings);
+        }
+        let warning_count = warnings.len();
+        warnings.truncate(MAX_WARNINGS);
+        let (rows_page, next_offset) = page(&rows, offset, Some(limit.unwrap_or(DEFAULT_ROWS)));
+        UiLayoutOutput {
+            tick: sim.tick(),
+            sizes: size_out,
+            node_count: nodes.len(),
+            rows: rows_page,
+            next_offset,
+            warning_count,
+            warnings,
+        }
     })
 }
 
