@@ -225,7 +225,9 @@ without an entity (open question for the plan refresh after wave 1).
 
 ## SCR-6 Imports in job TypeScript
 
-- Status (SCR-6): open
+- Status (SCR-6): done 2026-12-11, PR 354, level usable
+- Proof (SCR-6): `cargo test -p engine-jobs-ts --test imports` (two jobs share a helper, bits equal to the pasted copy, same exports; helper edit reloads both; cycle; four `script.import_*` codes; helper errors and traps at its line; same bytes without imports); `jobs_ts_e2e`; `tsc --noEmit --strict` on a job with a helper and a cycle (by hand); existing job modules byte-identical; `jobs_ts_bench` unchanged; drift hash unchanged; Linux cloud container, no GPU.
+- Unchecked (SCR-6): Windows paths (CI only); imports through `engine.jobs.run` from a script (same library, no own test).
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: SCR-2 (its rules for paths, cycles and error codes).
 - Decisions: 0369.
@@ -243,8 +245,18 @@ cache key covers every imported file. An imported file must stay inside the job 
 error names the file and the line.
 
 **Done when.** Two jobs share a helper file in a test and give the same results as with the
-helper pasted in; editing the helper recompiles both; a cycle and a missing file fail with
-SCR-2's codes; the job benchmarks do not move; the skill says how.
+helper pasted in; editing the helper recompiles both; a cycle compiles and works, each file
+merged into the job's module once, as in SCR-2; a missing file fails with
+`script.import_missing` naming the importing file; the job benchmarks do not move; the skill
+says how.
+
+**Open question (SCR-6), answered 2026-12-11 by the project owner: choice 1.** "A cycle ...
+fail[s] with SCR-2's codes" could not be met as written: SCR-2 has no cycle code, and a
+cycle is allowed there (decision 0361; `crates/engine-script/tests/imports.rs`, "A cycle:
+each file imports the other"). Choices were (1) follow SCR-2: a cycle compiles, each file
+merged once; (2) refuse cycles with a new code `jobts.import_cycle`; (3) give a cycle an
+existing SCR-2 code, which changes its meaning (RULES.md rule 11). The owner chose (1): job
+files behave as script files do; "Done when" above is corrected to it (decision 0369).
 
 ## SCR-7 Scripts load a save and read the slot list
 

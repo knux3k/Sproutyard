@@ -496,7 +496,7 @@ fn compile_errors_name_the_problem_and_the_fix() {
         ),
         (
             "import { x } from \"./other\";\nexport function f(a: Float32Array): void {}",
-            codes::TOP_LEVEL,
+            codes::IMPORT_MISSING,
             1,
             1,
         ),

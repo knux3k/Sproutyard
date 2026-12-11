@@ -1,0 +1,50 @@
+name: Mutation run
+
+# Weekly: change the pure crates one small piece at a time and see whether any test notices
+# (decision 0644). A mutant no test kills is a place where a wrong engine would still pass.
+# The tool is installed here only; it is never part of the build. The run reports, it never
+# turns red for survivors: the report is the product. Heavy, so it is never a pull request gate.
+
+on:
+  schedule:
+    - cron: "17 3 * * 0"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutants:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [engine-core, engine-save, engine-net, engine-input, engine-nav]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the mutation tool
+        run: cargo install cargo-mutants --locked --version 27.1.0
+      - name: Mutate ${{ matrix.crate }}
+        shell: bash
+        run: |
+          set +e
+          cargo mutants -p ${{ matrix.crate }} --no-shuffle --timeout-multiplier 3 \
+            --output mutants-out
+          echo "exit=$?"
+      - name: Summarise the survivors
+        if: always()
+        shell: bash
+        run: |
+          d=mutants-out/mutants.out
+          {
+            echo "### Mutants: ${{ matrix.crate }}"
+            echo "caught $(wc -l < $d/caught.txt), missed $(wc -l < $d/missed.txt), timeout $(wc -l < $d/timeout.txt), unviable $(wc -l < $d/unviable.txt)"
+            echo '```'; head -c 6000 $d/missed.txt; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants-${{ matrix.crate }}
+          path: mutants-out/mutants.out
+          retention-days: 30

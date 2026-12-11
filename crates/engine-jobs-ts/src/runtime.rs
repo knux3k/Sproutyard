@@ -2,7 +2,10 @@
 //! through `engine-jobs` (decision 0024 rules: chunks come from the data, results come
 //! back in chunk order).
 
-use crate::compile::{self, Compiled, Elem, FunctionInfo, MATH1, MATH2, ParamType, Safety, codes, trap};
+use crate::compile::{
+    self, Compiled, Elem, FunctionInfo, MATH1, MATH2, ParamType, Safety, SourceFile, codes, trap,
+};
+use crate::imports::Project;
 use engine_core::Diagnostic;
 use engine_core::noise;
 use engine_jobs::Jobs;
@@ -363,10 +366,29 @@ impl JobProgram {
         Self::compile_with(source, file, Safety::Checked)
     }
 
-    /// [`JobProgram::compile`] with a choice of [`Safety`].
+    /// [`JobProgram::compile`] with a choice of [`Safety`]. The job is compiled from text
+    /// alone: a value import fails with `script.import_missing` ([`JobProgram::compile_in`]
+    /// reads imported files).
     pub fn compile_with(source: &str, file: &str, safety: Safety) -> Result<Self, Vec<Diagnostic>> {
         let compiled = compile::compile_with(source, file, safety)?;
         Self::from_compiled(compiled).map_err(|d| vec![d])
+    }
+
+    /// Compiles the job `file` (its path from the project's scene folder) with every file it
+    /// imports, read through the game's file layer (decision 0369).
+    pub fn compile_in(
+        source: &str,
+        file: &str,
+        safety: Safety,
+        project: &Project,
+    ) -> Result<Self, Vec<Diagnostic>> {
+        let compiled = compile::compile_in(source, file, safety, project)?;
+        Self::from_compiled(compiled).map_err(|d| vec![d])
+    }
+
+    /// Every file the job imports, with the text it was compiled from.
+    pub fn imported(&self) -> &[SourceFile] {
+        &self.compiled.imported
     }
 
     /// The safety level the program was compiled with.
@@ -384,7 +406,17 @@ impl JobProgram {
                     .fix("check the path (relative to the scene or the working directory)"),
             ]
         })?;
-        Self::compile(&source, &file)
+        let dir = path.parent().unwrap_or(std::path::Path::new(""));
+        let project = Project::find(dir);
+        let name = path.file_name().map(|n| n.to_string_lossy()).unwrap_or_default();
+        let compiled = compile::compile_job(
+            &source,
+            &file,
+            &project.entry_name(&name),
+            Safety::Checked,
+            &project,
+        )?;
+        Self::from_compiled(compiled).map_err(|d| vec![d])
     }
 
     fn from_compiled(compiled: Compiled) -> Result<Self, Diagnostic> {
@@ -788,9 +820,10 @@ impl JobProgram {
                     "check the divisor, or use number (float) operands, which give NaN like JavaScript",
                 ),
             };
+            let (file, line) = self.compiled.trap_place(t.line);
             return Diagnostic::error(codes::TRAP, msg)
-                .file(self.file())
-                .at(Some(t.line as usize), None)
+                .file(file)
+                .at(Some(line as usize), None)
                 .fix(fix);
         }
         if let Some(Trap::Interrupt) = e.downcast_ref::<Trap>() {
