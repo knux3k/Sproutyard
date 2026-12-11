@@ -1,0 +1,63 @@
+{
+  "actions": [
+    {
+      "action": "move_x",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "move_y",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "undo",
+      "values": [
+        0,
+        1
+      ]
+    }
+  ],
+  "budget": 3216,
+  "deaths": [],
+  "every": 6,
+  "lose": {
+    "field": {
+      "entity": 3,
+      "op": "eq",
+      "path": "ScriptState.data.result",
+      "value": "lost"
+    }
+  },
+  "pickups": "pickup",
+  "players": [
+    {
+      "kind": "input",
+      "path": "tests/autoplay.inputs.json"
+    },
+    {
+      "kind": "explorer"
+    },
+    {
+      "kind": "random"
+    }
+  ],
+  "scene": "scenes/main.scene.json",
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "ticks": 402,
+  "toward": "goal",
+  "track": "player",
+  "win": {
+    "event": "won"
+  }
+}
