@@ -397,6 +397,93 @@ fn platform_rider_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package PHY-17 (decision 0358): a tick in which 100 characters in the open all change
+/// shape (crouch or stand: the new shape, an overlap test when it grows, the collider set in
+/// place), median of 120 ticks. Measured 0.82 to 0.86 ms on 4 cloud cores, against 0.77 to
+/// 0.82 ms for the same tick with no change (0.78 to 0.80 ms with the shape check taken out:
+/// a tick without changes costs nothing measurable).
+const SHAPES_100_MS: f64 = 3.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn character_shape_budgets() {
+    let place = |x: f32, y: f32, z: f32| {
+        json!({ "translation": { "x": x, "y": y, "z": z },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let collider = |shape: Value| json!({ "shape": shape, "friction": 0.7, "restitution": 0, "density": 1, "sensor": false });
+    let capsule = |h: f32| json!({ "Capsule": { "half_height": h, "radius": 0.3 } });
+    let mut entities = vec![
+        json!({ "id": 1, "components": { "Transform": place(15.0, -0.5, 15.0),
+        "Collider": collider(json!({ "Cuboid": { "half_extents": { "x": 20, "y": 0.5, "z": 20 } } })) } }),
+    ];
+    for i in 0..100u32 {
+        let (x, z) = ((i % 10) as f32 * 3.0, (i / 10) as f32 * 3.0);
+        entities.push(json!({ "id": 10 + i, "components": {
+            "Transform": place(x, 0.92, z),
+            "RigidBody": { "kind": "Kinematic", "linear_damping": 0, "angular_damping": 0, "gravity_scale": 1, "lock_rotations": true },
+            "Collider": collider(capsule(0.6)),
+            "CharacterController": { "speed": 4.0, "jump_speed": 5.0, "gravity": 9.81, "mass": 70.0,
+                "move_x": "", "move_forward": "", "jump": "" },
+            "CharacterInput": { "move_x": 0.0, "move_forward": 0.0, "jump": false } } }));
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1, "resources": {
+        "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } },
+        "entities": entities })
+    .to_string();
+    let modules = std::sync::Arc::new(vec![
+        Box::new(engine_physics::PhysicsModule) as Box<dyn engine_core::Module>
+    ]);
+    let mut sim = engine_core::Sim::with_modules(&scene, None, 1, modules, Default::default())
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(60);
+    let bodies: Vec<bevy_ecs::entity::Entity> = {
+        let mut q = sim.world.query::<(
+            bevy_ecs::entity::Entity,
+            &engine_physics::components::CharacterController,
+        )>();
+        q.iter(&sim.world).map(|(e, _)| e).collect()
+    };
+    assert_eq!(bodies.len(), 100);
+    let median = |mut v: Vec<f64>| {
+        v.sort_by(f64::total_cmp);
+        v[v.len() / 2]
+    };
+    let mut idle = Vec::new();
+    for _ in 0..120 {
+        let t = Instant::now();
+        sim.step();
+        idle.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let mut changing = Vec::new();
+    for k in 0..120 {
+        let h = if k % 2 == 0 { 0.25 } else { 0.6 };
+        for &e in &bodies {
+            if let Some(mut c) = sim.world.get_mut::<engine_physics::components::Collider>(e) {
+                c.shape = engine_physics::components::ColliderShape::Capsule {
+                    half_height: h,
+                    radius: 0.3,
+                };
+            }
+        }
+        let t = Instant::now();
+        sim.step();
+        changing.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let refused = sim
+        .events()
+        .since(0)
+        .filter(|e| e.kind == engine_physics::SHAPE_REFUSED)
+        .count();
+    assert_eq!(refused, 0, "in the open every change is taken");
+    println!("100 characters, no change: {:.3} ms a tick", median(idle));
+    check(
+        "a tick of 100 characters changing shape",
+        median(changing),
+        SHAPES_100_MS,
+    );
+}
+
 /// Package NAV-1 (decision 0486): a tick of 1,000 navigation agents crossing a flat area of
 /// 256 × 256 cells round walls and pillars (measured 1.0 ms on 4 cloud cores), and the tick
 /// that bakes the area's 65,536 cells with box casts (measured 15 to 36 ms).

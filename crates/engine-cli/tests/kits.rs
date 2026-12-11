@@ -584,7 +584,7 @@ fn a_third_person_knight_runs_the_course_with_an_orbit_camera() {
             c.insert("Model".into(), json!({ "asset": "kits/locomotion/knight.glb" }));
             let graph = "kits/locomotion/locomotion.animgraph.json";
             c.insert("AnimGraph".into(), json!({ "file": graph }));
-            c["ChildOf"]["translation"]["y"] = json!(-0.55);
+            c["ChildOf"]["translation"]["y"] = json!(-0.9);
             c["ChildOf"]["rotation"] = json!({ "x": 0.0, "y": 1.0, "z": 0.0, "w": 0.0 });
         }
     }
@@ -606,8 +606,8 @@ fn a_third_person_knight_runs_the_course_with_an_orbit_camera() {
             .map(|(op, v)| json!({ "field": { "entity": 30, "path": p, "op": op, "value": v } }))
     };
     let mut assertions: Vec<Value> = Vec::new();
-    assertions.extend(near("Transform.translation.x", 2.4615));
-    assertions.extend(near("Transform.translation.z", -18.9159));
+    assertions.extend(near("Transform.translation.x", 2.4608));
+    assertions.extend(near("Transform.translation.z", -19.0318));
     // Turned 90 degrees to the right: a quarter turn about +Y.
     assertions.extend(near("Transform.rotation.y", -std::f64::consts::FRAC_1_SQRT_2));
     for (kind, tick, entity) in [

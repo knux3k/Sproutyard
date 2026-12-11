@@ -79,7 +79,16 @@ pub(crate) struct BodyTracking {
     pub joints: BTreeMap<u64, Joint>,
     /// Restored from a snapshot: take the saved joints as built.
     pub adopt_joints: bool,
+    /// Characters: the `Collider` shape their body was built with or last changed to
+    /// (decision 0358). A character missing here takes its component as built: after every
+    /// step the component holds the body's shape, so that is true after a restore too.
+    pub shapes: BTreeMap<u64, ColliderShape>,
 }
+
+/// The event of a character whose `Collider` asked for a shape that would overlap the
+/// world (decision 0358): the body keeps its shape and the component is set back to it.
+/// `entity` is the character, `other` the lowest scene id in the way (none for a game body).
+pub const SHAPE_REFUSED: &str = "character_shape_refused";
 
 /// Forces and impulses to apply this step, read from components in scene id order.
 #[derive(Default)]
@@ -441,6 +450,11 @@ pub(crate) fn run_step(
         }
     }
     let (dt, g, tick) = (step.dt, step.gravity, step.tick);
+    // Characters whose `Collider` changed take the new shape in place (decision 0358).
+    match physics {
+        Physics::D3(s) => dims::d3::follow_shapes(s, world, ids, &step.dir, track, tick),
+        Physics::D2(s) => dims::d2::follow_shapes(s, world, ids, &step.dir, track, tick),
+    }
     match physics {
         Physics::D3(s) => dims::d3::tick(s, world, ids, &step.actions, dt, g, tick),
         Physics::D2(s) => dims::d2::tick(s, world, ids, &step.actions, dt, g, tick),

@@ -464,7 +464,9 @@ What a piece is worth to a game.
 
 ## PHY-17 A character's shape follows its collider
 
-- Status (PHY-17): open
+- Status (PHY-17): done 2026-12-11, PR 382, level usable
+- Proof (PHY-17): `crates/engine-physics/tests/character_shape.rs`, 3D and 2D: crouch and stand with feet kept, a head-height ray hits standing and misses crouched, standing under a 1.3 m ceiling refused with `character_shape_refused`, same hash on two runs and after a save made while crouched; characters kit tests re-pinned; drift hash and other pinned tests unchanged; `engine_budgets` 100 characters changing shape 0.85 ms, 0.80 ms with none (release). Cloud Linux, 4 cores. Decision 0358.
+- Unchecked (PHY-17): Windows hashes (CI); nothing played by hand; GPU-only tests (no adapter here).
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: none. Unlocks: the standing body of the characters kit (KIT-9's open question,
   answered by the owner on 2026-12-11).

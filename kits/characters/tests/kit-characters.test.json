@@ -9,7 +9,7 @@
         "entity": 20,
         "path": "Transform.translation.x",
         "op": "gt",
-        "value": -0.6059
+        "value": -0.5407
       }
     },
     {
@@ -17,7 +17,7 @@
         "entity": 20,
         "path": "Transform.translation.x",
         "op": "lt",
-        "value": -0.6019
+        "value": -0.5367
       }
     },
     {
@@ -25,7 +25,7 @@
         "entity": 20,
         "path": "Transform.translation.z",
         "op": "gt",
-        "value": -18.5408
+        "value": -19.0125
       }
     },
     {
@@ -33,7 +33,7 @@
         "entity": 20,
         "path": "Transform.translation.z",
         "op": "lt",
-        "value": -18.5368
+        "value": -19.0085
       }
     },
     {
@@ -41,7 +41,7 @@
         "entity": 20,
         "path": "Transform.translation.y",
         "op": "gt",
-        "value": 2.5589
+        "value": 2.916
       }
     },
     {
@@ -49,7 +49,7 @@
         "entity": 20,
         "path": "Transform.translation.y",
         "op": "lt",
-        "value": 2.5629
+        "value": 2.92
       }
     },
     {
@@ -57,7 +57,7 @@
         "entity": 30,
         "path": "Transform.translation.x",
         "op": "gt",
-        "value": 2.4595
+        "value": 2.4588
       }
     },
     {
@@ -65,7 +65,7 @@
         "entity": 30,
         "path": "Transform.translation.x",
         "op": "lt",
-        "value": 2.4635
+        "value": 2.4628
       }
     },
     {
@@ -73,7 +73,7 @@
         "entity": 30,
         "path": "Transform.translation.z",
         "op": "gt",
-        "value": -18.9179
+        "value": -19.0338
       }
     },
     {
@@ -81,7 +81,7 @@
         "entity": 30,
         "path": "Transform.translation.z",
         "op": "lt",
-        "value": -18.9139
+        "value": -19.0298
       }
     },
     {
@@ -89,7 +89,7 @@
         "entity": 30,
         "path": "Transform.translation.y",
         "op": "gt",
-        "value": 2.5589
+        "value": 2.9158
       }
     },
     {
@@ -97,7 +97,7 @@
         "entity": 30,
         "path": "Transform.translation.y",
         "op": "lt",
-        "value": 2.5629
+        "value": 2.9198
       }
     },
     {
@@ -137,7 +137,7 @@
         "entity": 21,
         "path": "ChildOf.translation.y",
         "op": "gt",
-        "value": 1.0999
+        "value": 0.7499
       }
     },
     {
@@ -145,7 +145,7 @@
         "entity": 21,
         "path": "ChildOf.translation.y",
         "op": "lt",
-        "value": 1.1001
+        "value": 0.7501
       }
     },
     {
@@ -207,7 +207,7 @@
     {
       "event": {
         "kind": "character.crouch",
-        "tick": 381,
+        "tick": 376,
         "entity": 20
       }
     },
@@ -241,7 +241,7 @@
       }
     },
     {
-      "state_hash": "03bdc2b119d30b347d770adc665a2c5b429588dc5f000db04b6ee9b1568ae0b8"
+      "state_hash": "062417cc8f9ee414c6163e069bd49ccc3368a1426f374c89b5f05fe8bbd8f705"
     }
   ]
 }
