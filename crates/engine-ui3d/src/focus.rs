@@ -374,13 +374,16 @@ fn neighbour(
         UiNavDir::Right => (1.0, 0.0),
         UiNavDir::None => return None,
     };
-    let (cx, cy) = centre(*lay.rects.get(from)?);
+    // A tab bar is reached and left from its bar, not from its pages below (decision 0532).
+    let s = rt.text_size(&t.panel);
+    let spot = |i: usize| crate::layout::focus_rect(&content.items[i].widget, lay.rects[i], s);
+    let (cx, cy) = centre(spot(from));
     let mut best: Option<(f32, usize)> = None;
     for i in 0..content.items.len() {
         if i == from || !focusable(t, content, &lay, i) {
             continue;
         }
-        let (x, y) = centre(lay.rects[i]);
+        let (x, y) = centre(spot(i));
         let (ex, ey) = (x - cx, y - cy);
         let along = ex * dx + ey * dy;
         if along <= 1e-4 {

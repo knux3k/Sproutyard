@@ -335,6 +335,18 @@ pub fn row_at(
     }
 }
 
+/// The part of item rectangle `r` that focus rings and focus moves use: a `Tabs` item's bar,
+/// else all of it.
+pub fn focus_rect(w: &UiWidget, r: Rect, s: f32) -> Rect {
+    match w {
+        UiWidget::Tabs { .. } => Rect {
+            h: boxes::tab_bar(s).0.min(r.h),
+            ..r
+        },
+        _ => r,
+    }
+}
+
 /// `panel` as drawn under `theme` (decision 0533): the theme's colours and its text scale.
 /// Without a theme, the panel itself.
 pub fn themed(panel: &UiPanel, theme: Option<&UiTheme>) -> UiPanel {
@@ -752,7 +764,7 @@ pub fn mesh(
         let hot = state.hover == Some(i) || focused;
         let down = state.pressed == Some(i);
         if focused {
-            focus_ring(&mut b, r, ring_w, ring);
+            focus_ring(&mut b, focus_rect(&item.widget, r, s0), ring_w, ring);
         }
         let fill = if down {
             accent
