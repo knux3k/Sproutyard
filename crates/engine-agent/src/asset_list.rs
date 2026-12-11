@@ -10,6 +10,7 @@
 //! call) and an `Index` (map from a path to the files that name it, owned by the call). Nothing
 //! is cached between calls, and every answer is paged to the engine's byte budget.
 
+use crate::asset_verdict::Verdict;
 use crate::{Agent, Op, op};
 use engine_assets::import_settings::{self, ImportSettings};
 use engine_core::{Diagnostic, Errors};
@@ -59,7 +60,7 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "asset_list",
-            "The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it. Read-only.",
+            "The project's textures, models, sounds and fonts, paged: size on disk, pixels or triangles, files using it, verdict (filter `verdict`). Read-only.",
             false,
             list,
         ),
@@ -204,7 +205,7 @@ fn scan(agent: &Agent) -> Scan {
                 });
                 continue;
             }
-            let sidecar = [".import.json", ".recipe.json", ".approval.json"]
+            let sidecar = [".import.json", ".recipe.json", ".approval.json", ".verdict.json"]
                 .iter()
                 .chain(RECORD_SUFFIXES)
                 .any(|s| name.ends_with(s));
@@ -591,11 +592,43 @@ pub struct ListInput {
     /// Only files nothing refers to.
     #[serde(default)]
     pub unused: bool,
+    /// Only assets whose current version has this verdict (`none`: no verdict, or one given
+    /// on an older version). Verdicts: `asset_verdict`, `sproutyard view`.
+    #[serde(default)]
+    pub verdict: Option<VerdictFilter>,
     /// Where the page starts (`next_offset` of the page before).
     #[serde(default)]
     pub offset: usize,
     /// Rows per page.
     pub limit: Option<usize>,
+}
+
+/// Which verdict `asset_list` keeps (package AST-16, decision 0628).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum VerdictFilter {
+    Approved,
+    Rejected,
+    NeedsWork,
+    None,
+}
+
+impl VerdictFilter {
+    fn keeps(self, v: Option<Verdict>) -> bool {
+        match self {
+            Self::Approved => v == Some(Verdict::Approved),
+            Self::Rejected => v == Some(Verdict::Rejected),
+            Self::NeedsWork => v == Some(Verdict::NeedsWork),
+            Self::None => v.is_none(),
+        }
+    }
+}
+
+/// The verdict that counts for the file now (a stale one does not).
+fn verdict_of(e: &Entry) -> Option<Verdict> {
+    crate::asset_verdict::current(&e.path)
+        .filter(|r| !r.stale)
+        .map(|r| r.verdict)
 }
 
 #[derive(Serialize, JsonSchema, Clone)]
@@ -606,6 +639,8 @@ pub struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub size: Option<String>,
     pub uses: usize,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verdict: Option<Verdict>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -642,6 +677,7 @@ fn list(agent: &mut Agent, input: ListInput) -> Result<ListOutput, Errors> {
         .iter()
         .filter(|e| input.kind.is_none_or(|k| k == e.kind))
         .filter(|e| !input.unused || !idx.users.contains_key(&e.rel))
+        .filter(|e| input.verdict.is_none_or(|f| f.keeps(verdict_of(e))))
         .collect();
     // The page is measured by the cheap part of a row; the size (which may open a model) is
     // read only for the rows kept.
@@ -653,11 +689,13 @@ fn list(agent: &mut Agent, input: ListInput) -> Result<ListOutput, Errors> {
             bytes: e.bytes,
             size: None,
             uses: idx.users.get(&e.rel).map_or(0, Vec::len),
+            verdict: None,
         })
         .collect();
     let (mut page, next_offset) = crate::page(&cheap, input.offset, input.limit);
     for (row, e) in page.iter_mut().zip(picked.iter().skip(input.offset)) {
         row.size = size_of(e);
+        row.verdict = verdict_of(e);
     }
     Ok(ListOutput {
         total: cheap.len(),

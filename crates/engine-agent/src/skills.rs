@@ -89,7 +89,7 @@ pub const ALL: &[Skill] = &[
             "vehicles.md"
         ]
     ),
-    skill!("sproutyard-find-assets", Some("pool")),
+    skill!("sproutyard-find-assets", Some("pool"), ["bench.md"]),
     skill!("sproutyard-find-slowdown", None, ["profiles.md"]),
     skill!("sproutyard-generate-assets", Some("generate")),
     skill!("sproutyard-handoff"),
