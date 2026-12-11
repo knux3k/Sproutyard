@@ -264,8 +264,8 @@ pub(crate) type ChangedStructures =
 /// The structure pass of a tick: in `Stage::Logic`, after scripts and before physics, so
 /// freed pieces get their bodies and standing ones their collider in this tick's step.
 /// A tick with no request looks only at structures whose component or `Transform` changed,
-/// unless the physics world lost or gained bodies since the last pass (a structure switched
-/// off and on, a live edit): then it checks every structure, so standing ones cost nothing
+/// unless the physics world lost or gained bodies since the last pass (a live edit) or an
+/// entity came on this tick (a structure switched off and on): then it checks every structure, so standing ones cost nothing
 /// while nothing changes.
 pub(crate) fn structure_tick(world: &mut World, changed: &mut ChangedStructures) {
     let requests = world
@@ -278,8 +278,12 @@ pub(crate) fn structure_tick(world: &mut World, changed: &mut ChangedStructures)
         _ => None,
     };
     let seen = world.get_resource::<StructurePlans>().map(|p| p.bodies_seen);
+    // Something came on this tick (it may be a structure whose body went while it was off).
+    let came_on = world
+        .get_resource::<engine_core::active::OffChanges>()
+        .is_some_and(|c| c.switched.iter().any(|&(_, on)| on));
     let only: Option<Vec<Entity>> = match seen {
-        _ if !requests.is_empty() => None,
+        _ if !requests.is_empty() || came_on => None,
         // No structure loaded yet: only a new one can need the pass.
         None => Some(changed.iter(world).collect()),
         Some(n) if n == bodies => Some(changed.iter(world).collect()),

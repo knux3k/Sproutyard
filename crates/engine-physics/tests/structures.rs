@@ -357,3 +357,34 @@ fn a_thousand_standing_houses_stay_one_fixed_body_each() {
     assert_eq!(h, s.content_hash());
     assert_eq!(state(&mut s, 999).standing.len(), 21);
 }
+
+#[test]
+fn a_house_switched_off_and_on_stands_again() {
+    let mut s = sim(3);
+    s.run(1);
+    assert_eq!(engine_physics::body_count(&s.world), 2);
+    let e = {
+        let mut q = s.world.query::<(bevy_ecs::entity::Entity, &SceneId)>();
+        q.iter(&s.world).find(|(_, i)| i.0 == 2).unwrap().0
+    };
+    s.world.entity_mut(e).insert(engine_core::active::Inactive);
+    s.run(2);
+    assert_eq!(engine_physics::body_count(&s.world), 1);
+    assert!(top(&s, 0.0, -2.35).is_some_and(|h| h.0 == 1));
+    s.world.entity_mut(e).remove::<engine_core::active::Inactive>();
+    s.run(2);
+    assert_eq!(engine_physics::body_count(&s.world), 2);
+    assert_eq!(top(&s, 0.0, -2.35).unwrap().0, 2);
+}
+
+#[test]
+fn freed_pieces_in_a_saved_scene_get_their_bodies_when_it_loads() {
+    let mut s = sim(3);
+    blow_at_the_corner(&mut s);
+    s.run(30);
+    let text = s.snapshot().to_text();
+    let modules = Arc::new(vec![Box::new(PhysicsModule) as Box<dyn Module>]);
+    let b = Sim::with_modules(&text, None, 1, modules, examples()).unwrap();
+    // The ground, the house and its seven loose pieces, before any tick.
+    assert_eq!(engine_physics::body_count(&b.world), 9);
+}
