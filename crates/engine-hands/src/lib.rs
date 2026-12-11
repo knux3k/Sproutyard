@@ -311,6 +311,8 @@ impl HandFeedback {
 pub enum HandSystems {
     /// Rays, targets, grab, carry and throw (`Stage::Logic`, before physics).
     Tick,
+    /// The same for `WhilePaused` hands in a paused tick (`LivePass::Move`, decision 0357).
+    Live,
 }
 
 /// The hands module. Add it to the engine (`Engine::builder().module(HandsModule)`).
@@ -334,6 +336,13 @@ impl Module for HandsModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // Before physics, so a carry's or a throw's velocity is used by this tick's step.
         schedule.add_systems(systems::hands_tick.in_set(Stage::Logic).in_set(HandSystems::Tick));
+        // In a paused tick `WhilePaused` hands still aim, grab and carry; what they hold is
+        // placed, not pushed (decision 0357).
+        schedule.add_systems(
+            systems::hands_tick
+                .in_set(engine_core::time::LivePass::Move)
+                .in_set(HandSystems::Live),
+        );
     }
 
     fn init(&self, world: &mut World) -> engine_core::Result<()> {

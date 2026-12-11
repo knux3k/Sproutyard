@@ -572,7 +572,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let vignette = vignette::Vignette::new(&gpu.device, format);
 
     // Tick accumulator and the placements of the tick before (decision 0410).
-    let mut pace = Pacer::new();
+    // A headset's ticks may use 4 ms of a frame while fast forward is asked (0357).
+    let mut pace = Pacer::with_share(engine_core::time::SHARE_HEADSET);
     let mut last_display: Option<i64> = None;
     let mut last_inputs = BTreeMap::new();
     let mut event_buf = xr::EventDataBuffer::new();

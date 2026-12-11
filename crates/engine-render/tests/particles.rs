@@ -301,3 +301,44 @@ fn every_part_draws_and_repeats() {
         assert!(a != plain, "the part changed nothing: {extra}");
     }
 }
+
+/// Decision 0357: while the game is paused an emitter stands at the end of the last tick that
+/// ran, and one on a `WhilePaused` entity goes on with the tick counter. Extraction only.
+#[test]
+fn a_paused_game_freezes_its_emitters_but_not_live_ones() {
+    let text = std::fs::read_to_string(repo().join("examples/particles.scene.json")).unwrap();
+    let mut scene: serde_json::Value = serde_json::from_str(&text).unwrap();
+    scene["resources"]["TimeControl"] =
+        serde_json::json!({ "paused": false, "scale": 1.0, "paused_ticks": 0 });
+    let emitters: Vec<u64> = scene["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|e| e["components"].get("ParticleEmitter").is_some())
+        .map(|e| e["id"].as_u64().unwrap())
+        .collect();
+    assert!(emitters.len() >= 2, "the example has several emitters");
+    let live = emitters[0];
+    for e in scene["entities"].as_array_mut().unwrap() {
+        if e["id"].as_u64() == Some(live) {
+            e["components"]["WhilePaused"] = serde_json::json!({});
+        }
+    }
+    let mut sim = Sim::from_text(&scene.to_string(), None, default_registry(), 1).unwrap();
+    sim.run(30);
+    let frame = extract(&sim.world);
+    assert!(frame.particles.iter().all(|p| p.frozen_at.is_none()));
+    sim.world.resource_mut::<engine_core::time::TimeControl>().paused = true;
+    sim.run(45);
+    let frame = extract(&sim.world);
+    let dt = f64::from(engine_core::builtin::DEFAULT_DT);
+    for p in &frame.particles {
+        if p.entity == live {
+            assert_eq!(p.frozen_at, None);
+        } else {
+            // Ticks 0 to 29 ran; the pause holds from tick 30, so game time stands at 30 dt.
+            let at = p.frozen_at.expect("a paused emitter is frozen");
+            assert!((at - 30.0 * dt).abs() < 1e-9, "{at}");
+        }
+    }
+}
