@@ -87,8 +87,11 @@ pub struct WindowOptions {
     /// Frames the GPU may queue ahead of the display: 1 is the lowest input latency, 2 the
     /// default, 3 the smoothest under uneven load.
     pub frame_latency: u32,
-    /// Most frames per second when the present mode does not wait for the display.
+    /// Most frames per second. With vsync it only acts below the display's rate
+    /// (decision 0421).
     pub fps_cap: Option<f64>,
+    /// Automatic render scale that holds a target frame time (decision 0421); `None`: off.
+    pub auto_scale: Option<crate::frame_pacing::AutoScaleSettings>,
     /// Start in borderless fullscreen.
     pub fullscreen: bool,
     /// F11 and Alt+Enter toggle borderless fullscreen (those keys are then not passed on).
@@ -123,6 +126,7 @@ impl WindowOptions {
             present: Present::Vsync,
             frame_latency: 2,
             fps_cap: None,
+            auto_scale: None,
             fullscreen: false,
             fullscreen_keys: true,
             escape_exits: true,
@@ -324,6 +328,8 @@ struct App<'h> {
     pending_input: Option<Instant>,
     /// Earliest start of the next frame under `fps_cap`.
     next_frame: Option<Instant>,
+    /// The frame cap, the automatic render scale and the late-frame count (decision 0421).
+    pacing: crate::frame_pacing::FramePacing,
     /// New GPU devices opened after a lost one.
     rebuilds: u32,
     presented: u64,
@@ -352,6 +358,7 @@ pub fn run_windowed(
     let event_loop = EventLoop::new().map_err(|e| surface_err(format!("cannot create event loop: {e}")))?;
     // Scene changes load while frames go on (decision 0552).
     sim.hold_scene_changes(true);
+    let pacing = crate::frame_pacing::FramePacing::new(opts.fps_cap, opts.auto_scale);
     let mut app = App {
         sim,
         hooks,
@@ -378,6 +385,7 @@ pub fn run_windowed(
         last_present: None,
         pending_input: None,
         next_frame: None,
+        pacing,
         rebuilds: 0,
         presented: 0,
         stats: FrameStats::default(),
@@ -514,6 +522,7 @@ impl App<'_> {
         self.stats.present_mode = format!("{:?}", config.present_mode).to_lowercase();
         self.stats.frame_latency = config.desired_maximum_frame_latency;
         self.stats.refresh_hz = refresh;
+        self.pacing.display(vsync, refresh);
         self.stats.size = (config.width, config.height);
         self.stats.fullscreen = self.opts.fullscreen;
         let shots = crate::shots::ShotDraws::for_renderer(&renderer);
@@ -674,6 +683,7 @@ impl App<'_> {
 
         // Blended between the last two ticks under `FrameInterpolation` (decision 0410).
         let mut frame = self.pace.extract(&self.sim.world);
+        self.pacing.apply(&mut frame);
         if self.overlay {
             let numbers = crate::dev_overlay::OverlayNumbers {
                 draw_calls: self.draw_calls,
@@ -787,12 +797,8 @@ impl App<'_> {
         if let Some(p) = self.sim.profile_mut().filter(|p| p.is_on()) {
             p.frame(ms(done - start), draw_calls, ran, tick);
         }
-        if let Some(cap) = self.opts.fps_cap.filter(|c| *c > 0.0 && !r.vsync) {
-            let period = Duration::from_secs_f64(1.0 / cap);
-            // Keep a steady cadence; restart it after a long stall instead of catching up.
-            let next = self.next_frame.map_or(start + period, |n| n + period);
-            self.next_frame = Some(if next < done { done + period / 2 } else { next });
-        }
+        let counted = self.presented > WARMUP_FRAMES;
+        self.next_frame = self.pacing.presented(start, done, counted, &mut self.stats);
     }
 
     fn input_now(&mut self) {
@@ -925,6 +931,7 @@ impl App<'_> {
     fn set_hidden(&mut self, hidden: bool) {
         if hidden != self.hidden {
             self.hidden = hidden;
+            self.pacing.pause();
             if !self.opts.run_in_background {
                 // Paused while hidden: do not owe the hidden time on return.
                 self.last = None;
@@ -1134,11 +1141,16 @@ impl ApplicationHandler for App<'_> {
             }
             return;
         }
-        if let Some(next) = self.next_frame
-            && Instant::now() < next
-        {
-            event_loop.set_control_flow(ControlFlow::WaitUntil(next));
-            return;
+        if let Some(next) = self.next_frame {
+            // Sleep towards the capped frame's start and spin the last stretch (decision 0421).
+            match self.pacing.wait(Instant::now(), next) {
+                crate::frame_pacing::Wait::Go => {}
+                crate::frame_pacing::Wait::Sleep => {
+                    event_loop.set_control_flow(ControlFlow::WaitUntil(self.pacing.wake(next)));
+                    return;
+                }
+                crate::frame_pacing::Wait::Spin => crate::frame_pacing::spin_until(next),
+            }
         }
         event_loop.set_control_flow(ControlFlow::Poll);
         if let Some(r) = &self.running {
