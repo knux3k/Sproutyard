@@ -164,6 +164,11 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.set_check("Sky", crate::sky::check_sky);
     registry.register_resource::<crate::sky::TimeOfDay>();
     registry.set_check("TimeOfDay", crate::sky::check_time_of_day);
+    // Clouds, rain and snow (REN-14, decisions 0408 and 0409).
+    registry.register_resource::<crate::clouds::Clouds>();
+    registry.set_check("Clouds", crate::clouds::check_clouds);
+    registry.register_resource::<crate::clouds::Precipitation>();
+    registry.set_check("Precipitation", crate::clouds::check_precipitation);
     // Wind and blasts (PHY-7, decision 0479).
     registry.register_resource::<crate::wind::Wind>();
     registry.set_check("Wind", crate::wind::check_wind);

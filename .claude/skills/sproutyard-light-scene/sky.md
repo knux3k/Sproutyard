@@ -28,3 +28,15 @@ A sky behind the scene, a clock that moves the sun, and ambient light that follo
 Cost: the sky is one full-screen pass over the pixels nothing covers, a few `exp` each.
 Rebuilding the environment costs a fraction of a millisecond per frame while the sun moves.
 `observe_stats` reports `sky_steps` (re-filter steps this frame, at most 3).
+
+## Clouds, rain and snow (REN-14)
+
+| Resource | Fields | Use |
+| --- | --- | --- |
+| `Clouds` | `cover` 0 clear to 1 overcast, `height` of the base (m, 1500), `thickness` (m, 600), `speed` (m/s along `Wind`) | a cloud layer in the `Sky`, lit by the sun or moon, shading the ground under it |
+| `Precipitation` | `kind` "Rain" or "Snow", `rate` mm/h of water (1 light, 4 steady, 15 heavy; snow 1 steady) | streaks or flakes round each camera, slanted by `Wind`, none under what casts a shadow |
+
+- `Clouds` needs a `Sky`. With a `Weather` field, cover, drift, rain and snow come from it
+  by place; the resources then only turn the looks on.
+- Weather all round the player: `Precipitation`. A local shower or a leak: particles.
+- Shaders read how wet things look with `weather_wetness()` (docs/ai/SHADERS.md).

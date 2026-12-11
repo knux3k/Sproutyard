@@ -1,0 +1,289 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 50.0,
+              "fov_y_degrees": 60.0,
+              "near": 0.05
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 1.2
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/dialogue/demo.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"dialogue\":{\"open\":\"guard\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "dialogue"
+          ]
+        }
+      },
+      "id": 2,
+      "name": "dialogue"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/dialogue/box.prefab.json",
+          "root": 3
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "speaker",
+              "span": 3,
+              "widget": {
+                "Label": {
+                  "align": "Left",
+                  "size": 0.04,
+                  "text": ""
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "next",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "dialogue.next",
+                  "text": "NEXT"
+                }
+              }
+            },
+            {
+              "height": 0.15,
+              "id": "text",
+              "span": 4,
+              "widget": {
+                "Label": {
+                  "align": "Left",
+                  "size": 0.0,
+                  "text": ""
+                }
+              }
+            }
+          ]
+        },
+        "UiNode": {
+          "anchor": "Bottom",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": -24.0
+          },
+          "size": {
+            "x": 1080.0,
+            "y": 162.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 4,
+          "face": "Fixed",
+          "gap": 0.014,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.024,
+          "size": {
+            "x": 2.0,
+            "y": 0.3
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.036,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 3,
+      "name": "dialogue box"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/dialogue/choices.prefab.json",
+          "root": 4
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "c0",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "dialogue.choice.0",
+                  "text": ""
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "c0",
+          "links": []
+        },
+        "UiFocusTrap": {
+          "cancel_action": ""
+        },
+        "UiNode": {
+          "anchor": "Bottom",
+          "layer": 3,
+          "offset": {
+            "x": 0.0,
+            "y": -198.0
+          },
+          "size": {
+            "x": 648.0,
+            "y": 58.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 1.2,
+            "y": 0.108
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.034,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 4,
+      "name": "dialogue choices"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "InputConfig": {
+      "action_map": "kits/dialogue/dialogue.actions.json"
+    },
+    "ScreenUiScale": {
+      "match_height": 1.0,
+      "mode": "MatchWidthOrHeight",
+      "reference": {
+        "x": 1280.0,
+        "y": 720.0
+      }
+    },
+    "UiNavigation": {
+      "players": [
+        {
+          "accept": "ui.accept",
+          "cancel": "ui.cancel",
+          "down": "ui.down",
+          "left": "ui.left",
+          "next_tab": "ui.next_tab",
+          "prev_tab": "ui.prev_tab",
+          "right": "ui.right",
+          "up": "ui.up"
+        }
+      ],
+      "repeat_delay": 0.4,
+      "repeat_interval": 0.1,
+      "slider_steps": 20
+    }
+  },
+  "version": 1
+}

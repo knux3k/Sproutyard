@@ -1047,6 +1047,18 @@ type ChromaticAberration = {
   intensity: number;
 };
 
+/** A layer of cloud over the whole sky (REN-14, decision 0408). Drawn by the `Sky` pass, so it needs a `Sky`; the ground under a cloud is shaded from the first `DirectionalLight`. With a `Weather` field in the scene, its cloud cover is read per place and `cover` is used only off the field's map. */
+type Clouds = {
+  /** Share of the sky covered, 0 (clear) to 1 (overcast). */
+  cover: number;
+  /** Height of the layer's base above y = 0, metres (1,500 is usual). */
+  height: number;
+  /** How fast the layer drifts, m/s, along `Wind` (along +X without one). With a `Weather` field the drift follows the weather's wind instead. */
+  speed: number;
+  /** Depth of the layer, metres (thin wisps 100, heavy cloud 1,500). */
+  thickness: number;
+};
+
 /** The shape and surface of a body. An entity with a `Collider` but no `RigidBody` is fixed, unless its `ChildOf` chain reaches an entity with a `RigidBody` (decision 0475): then the collider is a part of that body (a compound body; Unity's child colliders), placed where the chain puts it, adding its mass by `density`. A `RigidBody` whose entity has no `Collider` of its own is allowed when at least one such part joins it. Queries, rays and collision events name the part's entity. A part follows changes of its `ChildOf` chain at the next tick: it moves, joins another body or, with no body above it any more, follows its parent as a kinematic collider, as a child without a body always has. */
 type Collider = {
   density: number;
@@ -2608,6 +2620,14 @@ type PostShader = {
   params: Array<number>;
   /** A name stored in `GameShaders`, or a `.wgsl` file relative to the scene file. */
   shader: string;
+};
+
+/** Rain or snow round every view (REN-14, decision 0409): streaks or flakes in a box that follows the camera, denser with `rate`, slanted by `Wind`, hidden under whatever casts a shadow above them (a roof, a tree). A shader can read how wet things look through `weather_wetness()` (SHADERS.md). With a `Weather` field in the scene, the kind and rate at the camera's cell are used in place of these. */
+type Precipitation = {
+  /** What falls in a [`Precipitation`]. */
+  kind: "Rain" | "Snow";
+  /** Liquid water falling, mm per hour: 1 light, 4 steady, 15 heavy, 50 a downpour. Snow counts its melted water (1 mm/h is steady snow). */
+  rate: number;
 };
 
 /** Marks a scene entity as part of a prefab copy. `prefab` is the file (relative to the scene's folder, or to the folder of the prefab file that holds this marker), `key` the entity's id in that file, `root` the scene id of the copy's root, and `overrides` the components this copy owns: `prefab_sync` leaves those alone and edit operations add to the list. The root's `Transform`, `ChildOf` and name always belong to the copy. The marker changes nothing while the game runs. */
@@ -4578,6 +4598,7 @@ interface Resources {
   Blasts: Blasts;
   Bloom: Bloom;
   ChromaticAberration: ChromaticAberration;
+  Clouds: Clouds;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
   DepthOfField: DepthOfField;
@@ -4599,6 +4620,7 @@ interface Resources {
   PhysicsSettings: PhysicsSettings;
   PixelArt: PixelArt;
   PostShader: PostShader;
+  Precipitation: Precipitation;
   PrefabSet: PrefabSet;
   RayTracing: RayTracing;
   RebindRequest: RebindRequest;

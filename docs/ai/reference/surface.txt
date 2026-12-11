@@ -3690,6 +3690,11 @@ resource Bloom.threshold: number
 resource Bloom: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
+resource Clouds.cover: number
+resource Clouds.height: number
+resource Clouds.speed: number
+resource Clouds.thickness: number
+resource Clouds: fields
 resource ColorGrading.contrast: number
 resource ColorGrading.exposure: number
 resource ColorGrading.lookup: string
@@ -3759,6 +3764,9 @@ resource PixelArt: fields
 resource PostShader.params: array of number
 resource PostShader.shader: string
 resource PostShader: fields
+resource Precipitation.kind: "Rain" | "Snow"
+resource Precipitation.rate: number
+resource Precipitation: fields
 resource PrefabSet.files: array of string
 resource PrefabSet: fields
 resource RayTracing.max_roughness: number

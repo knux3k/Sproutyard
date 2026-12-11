@@ -157,6 +157,22 @@ impl Shadows {
     }
 }
 
+impl Shadows {
+    /// The depth pipelines a caster pass draws with (plain, one-sided, cut-out, and the given
+    /// skinned one), for depth images other than the shadow maps (the roof map of REN-14).
+    pub fn depth_pipelines<'a>(
+        &'a self,
+        skinned: &'a wgpu::RenderPipeline,
+    ) -> (
+        &'a wgpu::RenderPipeline,
+        &'a wgpu::RenderPipeline,
+        &'a wgpu::RenderPipeline,
+        &'a wgpu::RenderPipeline,
+    ) {
+        (&self.pipeline, &self.one_sided, &self.masked.0, skinned)
+    }
+}
+
 /// Sizes the maps for `frame`, writes their view-projections into the view buffer and `lu`.
 /// Returns the plan and whether a map texture was replaced (group 1 must then be rebuilt).
 pub(super) fn prepare(

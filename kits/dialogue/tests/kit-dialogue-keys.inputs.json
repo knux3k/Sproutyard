@@ -1,0 +1,76 @@
+{
+  "events": [
+    {
+      "input": "key:Space",
+      "tick": 5,
+      "value": 1
+    },
+    {
+      "input": "key:Space",
+      "tick": 6,
+      "value": 0
+    },
+    {
+      "input": "key:Space",
+      "tick": 10,
+      "value": 1
+    },
+    {
+      "input": "key:Space",
+      "tick": 11,
+      "value": 0
+    },
+    {
+      "input": "key:Space",
+      "tick": 15,
+      "value": 1
+    },
+    {
+      "input": "key:Space",
+      "tick": 16,
+      "value": 0
+    },
+    {
+      "input": "key:ArrowDown",
+      "tick": 22,
+      "value": 1
+    },
+    {
+      "input": "key:ArrowDown",
+      "tick": 23,
+      "value": 0
+    },
+    {
+      "input": "key:Enter",
+      "tick": 27,
+      "value": 1
+    },
+    {
+      "input": "key:Enter",
+      "tick": 28,
+      "value": 0
+    },
+    {
+      "input": "key:Space",
+      "tick": 32,
+      "value": 1
+    },
+    {
+      "input": "key:Space",
+      "tick": 33,
+      "value": 0
+    },
+    {
+      "input": "key:Space",
+      "tick": 37,
+      "value": 1
+    },
+    {
+      "input": "key:Space",
+      "tick": 38,
+      "value": 0
+    }
+  ],
+  "format": "marionette.input-events",
+  "version": 1
+}

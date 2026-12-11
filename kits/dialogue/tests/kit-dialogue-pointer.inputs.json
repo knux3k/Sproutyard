@@ -1,0 +1,506 @@
+{
+  "events": [
+    {
+      "action": "ui.screen.node",
+      "tick": 5,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 5,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 5,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 6,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 7,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 10,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 10,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 10,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 11,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 12,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 15,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 15,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 15,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 16,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 17,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 22,
+      "value": 4
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 22,
+      "value": 0.5
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 22,
+      "value": 0.287
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 23,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 24,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 30,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 30,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 30,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 31,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 32,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 35,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 35,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 35,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 36,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 37,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 72,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 72,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 72,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 73,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 74,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 77,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 77,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 77,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 78,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 79,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 82,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 82,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 82,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 83,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 84,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 87,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 87,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 87,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 88,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 89,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 92,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 92,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 92,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 93,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 94,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 100,
+      "value": 4
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 100,
+      "value": 0.5
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 100,
+      "value": 0.287
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 101,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 102,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 106,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 106,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 106,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 107,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 108,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 114,
+      "value": 4
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 114,
+      "value": 0.5
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 114,
+      "value": 0.287
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 115,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 116,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 120,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 120,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 120,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 121,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 122,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 125,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 125,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 125,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 126,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 127,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 130,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 130,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 130,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 131,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 132,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 135,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 135,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 135,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 136,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 137,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 140,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 140,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 140,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 141,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 142,
+      "value": 0
+    },
+    {
+      "action": "ui.screen.node",
+      "tick": 145,
+      "value": 3
+    },
+    {
+      "action": "ui.screen.x",
+      "tick": 145,
+      "value": 0.8686
+    },
+    {
+      "action": "ui.screen.y",
+      "tick": 145,
+      "value": 0.2
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 146,
+      "value": 1
+    },
+    {
+      "action": "ui.screen.down",
+      "tick": 147,
+      "value": 0
+    }
+  ],
+  "format": "marionette.input-events",
+  "version": 1
+}

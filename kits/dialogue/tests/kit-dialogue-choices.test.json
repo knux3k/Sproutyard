@@ -1,0 +1,80 @@
+{
+  "scene": "scenes/kit-dialogue.scene.json",
+  "seed": 1,
+  "ticks": 20,
+  "input": "tests/kit-dialogue-keys.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "dialogue.line",
+        "tick": 10,
+        "entity": 2
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "ScriptState.data.dialogue.mode",
+        "op": "eq",
+        "value": "choices"
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "ScriptState.data.dialogue.listed",
+        "op": "eq",
+        "value": [
+          0,
+          2
+        ]
+      }
+    },
+    {
+      "field": {
+        "entity": 2,
+        "path": "ScriptState.data.dialogue.shown",
+        "op": "eq",
+        "value": 31
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "UiContent.items.0.widget.Button.text",
+        "op": "eq",
+        "value": "Pay five coins."
+      }
+    },
+    {
+      "field": {
+        "entity": 4,
+        "path": "UiContent.items.1.widget.Button.text",
+        "op": "eq",
+        "value": "Never mind."
+      }
+    },
+    {
+      "count": {
+        "with": [
+          "Inactive"
+        ],
+        "equals": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "d4a94b79f24b22832fa1afc69c448f98ed55ee835a0f05ce838ad5eb4df684eb"
+    }
+  ],
+  "image": {
+    "reference": "tests/kit-dialogue-choices.png",
+    "camera": 1,
+    "size": "640x360"
+  }
+}
