@@ -2853,6 +2853,22 @@ type ScriptTimers = {
   data: string;
 };
 
+/** How a see-through model shows what is behind it (decision 0395). - `refraction`: index of refraction, 1 (straight, the default) to 3; glass is about 1.5, water 1.33. - `thickness`: metres behind the surface where the bent ray is measured; more bends further. 0 to 100. - `blur`: 0 (clear) to 1 (frosted): how rough the transmission is. - `tint`: colour of the light passing through (alpha unused); white keeps it. - `fade`: metres over which the surface fades in from where it meets geometry behind it (water at a shore, fog cards in a floor); 0 is a hard edge. - `crossing`: draw it with the order-independent blend (decision 0396), for surfaces that cross one another, such as panes, leaves or smoke cards. Such a surface does not bend or blur what is behind it; `fade` still applies. */
+type SeeThrough = {
+  blur: number;
+  crossing: boolean;
+  fade: number;
+  refraction: number;
+  thickness: number;
+  /** Linear RGBA color, each channel 0..1. */
+  tint: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+};
+
 /** Makes this entity's `UiButton` ask for `key` = `value` when its action is pressed. */
 type SettingButton = {
   key: string;
@@ -3484,6 +3500,20 @@ type UiAnchor = {
   smoothing: number;
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   target: number;
+};
+
+/** Ties widgets of this panel to a value, both ways (decision 0529). A binding names the item by its `id` and a source `to`: `state:<key>` (a `GameState` value), `c:<entity>.<Component>.<field>` (a number or switch of a component; `<entity>` is a scene id or a name) or `setting:<key>` (a player setting, widget to setting only). The widget is a `Slider`, `Toggle`, `Progress` or `List` (its selected row). A switch is 0 or 1. The first tick takes the source's value into the widget (the widget's own value goes to the source when the source has none). Afterwards a widget the player moved writes to the source, and a source that changed moves the widget; the widget wins when both changed in one tick. `seen` and `live` are the sync's own memory and are saved and hashed with the rest. */
+type UiBind = {
+  binds: Array<{
+    /** The item's `id` in this panel's `UiContent`. */
+    item: string;
+    /** True once the first tick has synced it. Leave false. */
+    live: boolean;
+    /** The value both sides last agreed on. Leave at 0. */
+    seen: number;
+    /** The source: `state:<key>`, `c:<entity>.<Component>.<field>` or `setting:<key>`. */
+    to: string;
+  }>;
 };
 
 /** Clicking the node sets input `action` to 1 for one tick. */
@@ -4415,6 +4445,7 @@ interface Components {
   ScriptInit: ScriptInit;
   ScriptState: ScriptState;
   ScriptTimers: ScriptTimers;
+  SeeThrough: SeeThrough;
   SettingButton: SettingButton;
   ShaderMaterial: ShaderMaterial;
   SoundBus: SoundBus;
@@ -4445,6 +4476,7 @@ interface Components {
   Transform: Transform;
   Tweens: Tweens;
   UiAnchor: UiAnchor;
+  UiBind: UiBind;
   UiButton: UiButton;
   UiCanvas: UiCanvas;
   UiClip: UiClip;

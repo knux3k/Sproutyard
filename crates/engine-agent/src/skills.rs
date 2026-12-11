@@ -97,7 +97,13 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-light-scene",
         None,
-        ["decals.md", "particles.md", "post-effects.md", "sky.md"]
+        [
+            "decals.md",
+            "glass.md",
+            "particles.md",
+            "post-effects.md",
+            "sky.md"
+        ]
     ),
     skill!("sproutyard-make-game", Some("starter"), ["kits.md"]),
     skill!("sproutyard-make-vr", None, ["hands.md", "head-sound.md"]),
@@ -117,7 +123,11 @@ pub const ALL: &[Skill] = &[
     ),
     skill!("sproutyard-test-game", None, ["playtests.md"]),
     skill!("sproutyard-tune-render-cost", None, ["edges.md"]),
-    skill!("sproutyard-world-ui", Some("ui3d"), ["focus.md", "motion.md"]),
+    skill!(
+        "sproutyard-world-ui",
+        Some("ui3d"),
+        ["focus.md", "hud.md", "motion.md"]
+    ),
     skill!("sproutyard-write-job", Some("jobs-ts")),
     skill!(
         "sproutyard-write-script",

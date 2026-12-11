@@ -10,6 +10,7 @@ rust-version.workspace = true
 engine-host.workspace = true
 engine-core.workspace = true
 engine-input = { path = "../engine-input" }
+engine-settings = { path = "../engine-settings" }
 engine-assets = { path = "../engine-assets", features = ["text"] }
 bevy_ecs.workspace = true
 bevy_reflect.workspace = true

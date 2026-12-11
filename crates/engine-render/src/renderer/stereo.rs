@@ -23,6 +23,8 @@ pub(super) fn draw(
             && !plan.traced
             // Each eye needs its own occlusion image first (REN-4): two passes.
             && !plan.occlusion
+            // Reading the scene copies splits each eye's world pass (REN-9): two passes.
+            && !plan.see_through.active
             && plan.sprites.is_empty()
             && plan.ui.iter().all(Vec::is_empty)
             && plan.frame.quads.is_empty()
@@ -80,5 +82,6 @@ pub(super) fn draw(
         layers: plan.layers(0),
     };
     super::draw_world(r, plan, &mut pass, &at, stats);
+    super::draw_world_see_through(r, plan, &mut pass, &at, stats);
     true
 }
