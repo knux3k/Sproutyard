@@ -420,7 +420,7 @@ weather recipe). Air between worlds.
 
 ## PHY-16 Structures built in stages that break into pieces
 
-- Status (PHY-16): open
+- Status (PHY-16): in progress (claimed 2026-12-11)
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-4 (`ConvexParts`); PHY-11 for pieces that float.
 - Decisions: 0626, 0627.
