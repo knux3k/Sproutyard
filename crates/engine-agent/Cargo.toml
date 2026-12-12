@@ -34,6 +34,7 @@ engine-nav = { path = "../engine-nav", optional = true }
 engine-path = { path = "../engine-path", optional = true }
 engine-terrain = { path = "../engine-terrain", optional = true }
 engine-tilemap = { path = "../engine-tilemap", optional = true }
+engine-timeline = { path = "../engine-timeline", optional = true }
 engine-fluid = { path = "../engine-fluid", optional = true }
 engine-providers = { path = "../engine-providers", optional = true }
 engine-generate = { path = "../engine-generate", optional = true }
@@ -84,6 +85,7 @@ default = [
     "script",
     "starter",
     "tilemap",
+    "timeline",
     "ui3d",
     "xr",
 ]
@@ -139,6 +141,9 @@ path = ["dep:engine-path"]
 # Tile maps: a grid level as one entity, drawn per chunk, solid cells as merged boxes
 # (TileMap; tilemap_* operations; decision 0440).
 tilemap = ["physics", "dep:engine-tilemap"]
+# Timelines: cutscenes and scripted sequences from `*.timeline.json` files (Timeline;
+# timeline_check and timeline_shots operations; decisions 0463, 0464).
+timeline = ["anim", "dep:engine-timeline"]
 # Terrain: ground from a height image or noise in whole-millimetre steps, four layers,
 # edits at run time as scene state (Terrain; terrain_* operations; decision 0428). Not in
 # the default list: a game opts in.

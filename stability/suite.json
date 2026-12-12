@@ -1080,6 +1080,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "timeline-intro",
+      "description": "A 20-second cutscene from a timeline file: the CC0 knight idles, walks a road path and cheers, the camera cuts and blends between three shots (one on a rail path), a door rises, a boss comes on, sounds, events and captions fire; saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/timeline-intro.scene.json",
+      "fast_ticks": 1260,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-crowd",
       "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
       "kind": "render",
@@ -1105,6 +1114,15 @@
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
+    },
+    {
+      "name": "music-flow",
+      "description": "Music on the bar line (decision 0504) going on across scene changes (decision 0503): a town and a field change places every 600 ticks, sections and stingers asked by scripts land on the bar and beat, and the field cross-fades to a second piece.",
+      "kind": "sim",
+      "scene": "examples/music-flow/town.scene.json",
+      "fast_ticks": 1200,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
     },
     {
       "name": "vr-headset",
@@ -1793,6 +1811,7 @@
     "examples/levels/crowd.scene.json": "added and removed by the scene-add-cycle mode (decision 0349); not a scene to run alone",
     "examples/levels/hud.scene.json": "the HUD the levels mode adds to each level (decision 0349); not a scene to run alone",
     "examples/levels/level2.scene.json": "the second level, reached through a scene change in the levels mode (decision 0348)",
+    "examples/music-flow/field.scene.json": "the second scene of the music-flow mode, reached through its scene changes (decision 0503)",
     "bench/chase/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/invisible/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/place-crate/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",

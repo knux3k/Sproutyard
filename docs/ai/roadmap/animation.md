@@ -172,7 +172,9 @@ budget for 20 ragdolls recorded.
 
 ## ANI-7 Timelines: cutscenes and scripted sequences
 
-- Status (ANI-7): open
+- Status (ANI-7): done 2026-12-12, PR 404, level usable
+- Proof (ANI-7): `cargo test -p engine-cli --test timeline` (20 s `timeline-intro`: same hashes twice and pinned at 4 ticks; save at tick 600 restored into another world plays on the same; skip at tick 300 ends with play-through content hash 665cee7e; each key fires once; refusals with pointers; `timeline_shots` same sheet twice, ref `timeline-intro.png`); `-p engine-timeline`; stability `timeline-intro` 18,000 ticks p99 0.07 ms release; 0463, 0464; cloud Linux, lavapipe.
+- Unchecked (ANI-7): a real window (cuts under frame blending, captions at window size), hardware GPU, sounds heard; per-language captions; script calls beyond setting `Timeline` fields.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-7, FRM-3 (camera choice), WLD-2 (paths) for camera rails; AUD-3 for sound cues.
 - Decisions: 0463, 0464.

@@ -63,7 +63,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-animate-model",
         None,
-        ["crowd.md", "events.md", "hands-react.md", "ik.md"]
+        ["crowd.md", "events.md", "hands-react.md", "ik.md", "timeline.md"]
     ),
     skill!(
         "sproutyard-build-scene",
@@ -130,7 +130,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-synth-audio",
         None,
-        ["many-sounds.md", "sound-effects.md", "space.md"]
+        ["many-sounds.md", "music-flow.md", "sound-effects.md", "space.md"]
     ),
     skill!("sproutyard-test-game", None, ["playtests.md"]),
     skill!("sproutyard-tune-render-cost", None, ["edges.md"]),

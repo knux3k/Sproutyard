@@ -155,6 +155,8 @@ pub fn builtin() -> Vec<Key> {
         Key::new("auto_scale.max", num(1.0, 2.0), one()),
         Key::new("auto_scale.fps", num(0.0, 1000.0), Value::from(0)),
         Key::new("quality", words(&engine_core::quality::PRESETS), s("high")),
+        // Set once the first-run hardware check has picked `quality` (decision 0622).
+        Key::new("hardware.checked", Kind::Bool, Value::Bool(false)),
         Key::new("render_scale", num(0.5, 2.0), one()),
         Key::new("brightness", num(0.5, 2.0), one()),
         Key::new(

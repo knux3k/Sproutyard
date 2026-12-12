@@ -7,9 +7,9 @@ use crate::edit::{EditOutput, EditTarget, apply};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op, write_atomic};
 use engine_audio::{
-    AudioMix, AudioSource, BusLevel, MAX_VOICES, MixReport, Music, SoundCounts, SoundField, SoundOcclusion,
-    SoundSpatial, Space, analyze_mix, field_count, field_heard, hear, listener_ear, occlude, space_at,
-    wall_between,
+    AudioMix, AudioSource, BusLevel, MAX_VOICES, MixReport, Music, MusicBar, MusicCues, SoundCounts,
+    SoundField, SoundOcclusion, SoundSpatial, Space, analyze_mix, field_count, field_heard, hear,
+    listener_ear, occlude, space_at, wall_between,
 };
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors};
@@ -20,8 +20,10 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "audio_music",
-            "Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it \
-             fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`.",
+            "Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade \
+             in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity \
+             land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) \
+             on the next bar (at once without cues). Target: `scene` or `session`.",
             true,
             music,
         ),
@@ -30,7 +32,7 @@ pub(crate) fn ops() -> Vec<Op> {
             "What the listener hears now (session) or after `ticks` (scene), as numbers: per \
              AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is \
              behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; \
-             per Music layer its level and gain; per AudioMix bus its gain through \
+             per Music layer its level and gain, with MusicCues its `bars`; per AudioMix bus its gain through \
              parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many \
              would sound (real), keep time silently, and the SoundField counts.",
             false,
@@ -56,14 +58,21 @@ pub struct MusicInput {
     pub intensity: Option<f32>,
     pub playing: Option<bool>,
     pub volume: Option<f32>,
-    /// Seconds for a full layer fade.
+    /// Seconds for a full layer fade (with `crossfade_to`: both).
     pub fade: Option<f32>,
+    /// A `MusicCues` section.
+    pub section: Option<String>,
+    /// A `MusicCues` stinger.
+    pub stinger: Option<String>,
+    /// Another Music's id: this one fades out, that one in.
+    pub crossfade_to: Option<u64>,
 }
 
 fn music(agent: &mut Agent, input: MusicInput) -> Result<EditOutput, Errors> {
     let engine = agent.engine().clone();
     let registry = engine.registry();
     let id = input.id;
+    let bad = |m: String| Errors::from(Diagnostic::error(codes::BAD_INPUT, m).entity(id));
     let (target, diff) = apply(agent, &input.target, |scene, shown| {
         let e = scene.entities.iter_mut().find(|e| e.id == id).ok_or_else(|| {
             Errors::from(
@@ -77,12 +86,9 @@ fn music(agent: &mut Agent, input: MusicInput) -> Result<EditOutput, Errors> {
                     .fix("add one with component_set (layers: sound, at, mix, level 0)"),
             )
         })?;
-        let mut m: Music = registry.value_from_json("Music", v).map_err(|m| {
-            Errors::from(
-                Diagnostic::error(codes::BAD_INPUT, format!("entity {id} has an invalid Music: {m}"))
-                    .entity(id),
-            )
-        })?;
+        let mut m: Music = registry
+            .value_from_json("Music", v)
+            .map_err(|m| bad(format!("entity {id} has an invalid Music: {m}")))?;
         if let Some(x) = input.intensity {
             m.intensity = x;
         }
@@ -95,7 +101,80 @@ fn music(agent: &mut Agent, input: MusicInput) -> Result<EditOutput, Errors> {
         if let Some(x) = input.fade {
             m.fade = x.max(0.0);
         }
+        let cues: Option<MusicCues> = match e.components.get("MusicCues") {
+            Some(v) => Some(
+                registry
+                    .value_from_json("MusicCues", v)
+                    .map_err(|m| bad(format!("entity {id} has an invalid MusicCues: {m}")))?,
+            ),
+            None => None,
+        };
+        let cued = input.section.is_some() || input.stinger.is_some() || input.crossfade_to.is_some();
+        let mut crossfade_now = None;
+        match (&cues, cued) {
+            (Some(c), true) => {
+                let mut bar: MusicBar = match e.components.get("MusicBar") {
+                    Some(v) => registry
+                        .value_from_json("MusicBar", v)
+                        .map_err(|m| bad(format!("entity {id} has an invalid MusicBar: {m}")))?,
+                    None => MusicBar {
+                        intensity: m.intensity,
+                        ..MusicBar::default()
+                    },
+                };
+                if let Some(name) = &input.section {
+                    if c.section(name).is_none() {
+                        return Err(bad(format!("entity {id}'s MusicCues has no section `{name}`")));
+                    }
+                    bar.next.clone_from(name);
+                }
+                if let Some(name) = &input.stinger {
+                    if c.stinger(name).is_none() {
+                        return Err(bad(format!("entity {id}'s MusicCues has no stinger `{name}`")));
+                    }
+                    bar.stinger.clone_from(name);
+                }
+                if let Some(to) = input.crossfade_to {
+                    bar.crossfade_to = to;
+                }
+                e.components.insert("MusicBar".into(), registry.to_json(&bar));
+            }
+            (None, true) => {
+                if input.section.is_some() || input.stinger.is_some() {
+                    return Err(Errors::from(
+                        Diagnostic::error(codes::BAD_INPUT, format!("entity {id} has no MusicCues"))
+                            .entity(id)
+                            .fix("add MusicCues {bpm, beats_per_bar, sections, stingers} with component_set"),
+                    ));
+                }
+                // Without a bar clock a cross-fade starts at once.
+                m.playing = false;
+                crossfade_now = input.crossfade_to;
+            }
+            _ => {}
+        }
         e.components.insert("Music".into(), registry.to_json(&m));
+        if let Some(to) = input.crossfade_to {
+            if to == id {
+                return Err(bad("`crossfade_to` names the same entity".into()));
+            }
+            let v = scene
+                .entities
+                .iter_mut()
+                .find(|e| e.id == to)
+                .and_then(|e| e.components.get_mut("Music"))
+                .ok_or_else(|| bad(format!("`crossfade_to`: entity {to} has no Music")))?;
+            let mut other: Music = registry
+                .value_from_json("Music", v)
+                .map_err(|m| bad(format!("entity {to} has an invalid Music: {m}")))?;
+            if let Some(x) = input.fade {
+                other.fade = x.max(0.0);
+            }
+            if crossfade_now.is_some() {
+                other.playing = true;
+            }
+            *v = registry.to_json(&other);
+        }
         Ok(())
     })?;
     Ok(EditOutput { target, id, diff })
@@ -154,6 +233,52 @@ pub struct HeardLayer {
     pub gain: f32,
 }
 
+/// Where a piece with `MusicCues` is (decision 0504).
+#[derive(Serialize, JsonSchema)]
+pub struct MixBar {
+    pub id: u64,
+    pub section: String,
+    /// The intensity its layers follow now.
+    pub intensity: f32,
+    /// Bar and beat now, counted from 0 since the piece started.
+    pub bar: u64,
+    pub beat: u64,
+    /// Steps until the next bar line has played: a request waiting for it has landed then.
+    pub ticks_to_bar: u64,
+    /// Requests waiting for a line (section, stinger, cross-fade target), when any.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub next: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub stinger: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub crossfade_to: u64,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
+}
+
+/// The bar report of one piece, `dt` seconds per tick.
+fn bar_of(id: u64, cues: &MusicCues, bar: &MusicBar, dt: f64) -> MixBar {
+    let (bar_s, beat_s) = (cues.bar_seconds(), cues.beat_seconds());
+    // `tick` counts the ticks already played: the next step plays music tick `tick`.
+    let now = bar.tick as f64 * dt;
+    let ticks_to_bar = (bar.tick..bar.tick.saturating_add(200_000))
+        .find(|&t| t > 0 && engine_audio::cues::on_line(t, dt, bar_s))
+        .map_or(0, |t| t - bar.tick + 1);
+    MixBar {
+        id,
+        section: bar.section.clone(),
+        intensity: bar.intensity,
+        bar: (now / bar_s + 1e-9).floor() as u64,
+        beat: (now / beat_s + 1e-9).floor() as u64,
+        ticks_to_bar,
+        next: bar.next.clone(),
+        stinger: bar.stinger.clone(),
+        crossfade_to: bar.crossfade_to,
+    }
+}
+
 #[derive(Serialize, JsonSchema)]
 pub struct MixOutput {
     pub tick: u64,
@@ -163,6 +288,9 @@ pub struct MixOutput {
     /// Sources left out by `limit`.
     pub more: usize,
     pub music: Vec<HeardLayer>,
+    /// Pieces with `MusicCues`: section, bar, beat and waiting requests (decision 0504).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bars: Vec<MixBar>,
     /// The `AudioMix` buses (empty without one): gain through parents and the duck rule.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub buses: Vec<MixBus>,
@@ -320,6 +448,14 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
             })
             .collect();
         music.sort_by_key(|l| (l.id, l.layer));
+        let dt = f64::from(
+            world
+                .get_resource::<engine_core::builtin::FixedStep>()
+                .map_or(engine_core::builtin::DEFAULT_DT, |s| s.dt),
+        );
+        let mut bq = world.query::<(&SceneId, &MusicCues, &MusicBar)>();
+        let mut bars: Vec<MixBar> = bq.iter(world).map(|(id, c, b)| bar_of(id.0, c, b, dt)).collect();
+        bars.sort_by_key(|b| b.id);
         let buses = world.get_resource::<AudioMix>().map_or_else(Vec::new, |mix| {
             mix.buses
                 .iter()
@@ -342,6 +478,7 @@ fn mix(agent: &mut Agent, input: MixInput) -> Result<MixOutput, Errors> {
             sources,
             more,
             music,
+            bars,
             buses,
             voices,
             space,
