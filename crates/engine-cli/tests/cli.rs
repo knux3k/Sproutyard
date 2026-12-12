@@ -161,6 +161,7 @@ fn every_example_is_valid_and_canonical() {
         "knight-ik",
         "puppet-stride",
         "hand-poses",
+        "timeline-intro",
         "knight-crowd",
         "levels/level1",
         "levels/level2",

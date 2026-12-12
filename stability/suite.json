@@ -1080,6 +1080,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "timeline-intro",
+      "description": "A 20-second cutscene from a timeline file: the CC0 knight idles, walks a road path and cheers, the camera cuts and blends between three shots (one on a rail path), a door rises, a boss comes on, sounds, events and captions fire; saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/timeline-intro.scene.json",
+      "fast_ticks": 1260,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-crowd",
       "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
       "kind": "render",

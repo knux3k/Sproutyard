@@ -63,7 +63,7 @@ pub const ALL: &[Skill] = &[
     skill!(
         "sproutyard-animate-model",
         None,
-        ["crowd.md", "events.md", "hands-react.md", "ik.md"]
+        ["crowd.md", "events.md", "hands-react.md", "ik.md", "timeline.md"]
     ),
     skill!(
         "sproutyard-build-scene",
