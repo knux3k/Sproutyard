@@ -2,7 +2,8 @@
 # 0634 (TLS-3): `observe_profile`, about 4,200 bytes (1,700 lean).
 # 0553 (AST-8): `observe_stats` reports `asset_bytes`, about 170 bytes.
 # 0418 (FRM-6): `observe_frame` reports `instances_occluded` (left out when 0), about 60 bytes.
-all 45000
-all_lean 24000
-core 45000
-core_lean 24000
+# 0669 (AI-10): `observe_look` (2,300 bytes, 1,600 lean) and `observe_screenshot` `views` sheets (500).
+all 48000
+all_lean 26000
+core 48000
+core_lean 26000

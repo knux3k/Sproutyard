@@ -574,6 +574,94 @@ fn navigation_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package NAV-6 (decision 0494): navigation's share of a 64 by 64 cell dig on an area that
+/// follows the ground (`examples/nav-ground-pit.scene.json`, 0.5 m cells): a stroke of 16 m
+/// radius, its 67 by 67 cells re-read 2,048 a tick, summed over the ticks it takes, as the
+/// difference from the same terrain and digs without the area. Measured on 4 cloud cores:
+/// 0.56 ms.
+const NAV_GROUND_DIG_MS: f64 = 1.0;
+/// The same area's extra tick while the ground is still (navigation's step with no agents;
+/// nothing is read). Measured on 4 cloud cores: 0.013 ms.
+const NAV_GROUND_STILL_MS: f64 = 0.02;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn nav_ground_budgets() {
+    use engine_core::ground::{GroundAccess, GroundEdit, GroundEditMode};
+    let examples = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
+    let text = std::fs::read_to_string(examples.join("nav-ground-pit.scene.json")).unwrap();
+    let mut scene: Value = serde_json::from_str(&text).unwrap();
+    // No walkers and no script: only the ground, the area and the digs below.
+    let ents = scene["entities"].as_array_mut().unwrap();
+    ents.retain(|e| e["id"].as_u64().is_some_and(|id| id < 100));
+    for e in ents.iter_mut() {
+        if let Some(c) = e["components"].as_object_mut() {
+            c.remove("Script");
+        }
+    }
+    let with = scene.to_string();
+    for e in scene["entities"].as_array_mut().unwrap().iter_mut() {
+        if let Some(c) = e["components"].as_object_mut() {
+            c.remove("NavArea");
+            c.remove("NavGround");
+        }
+    }
+    let without = scene.to_string();
+    // (still ms a tick, dig ms summed over the 8 ticks after each stroke), means of 20 digs.
+    let measure = |text: &str| {
+        let modules = engine_agent::engine::modules();
+        let mut sim = engine_core::Sim::with_modules(text, None, 1, modules, examples.clone()).unwrap();
+        for _ in 0..120 {
+            sim.step();
+        }
+        let t = Instant::now();
+        for _ in 0..600 {
+            sim.step();
+        }
+        let still = t.elapsed().as_secs_f64() * 1000.0 / 600.0;
+        let mut dig = 0.0;
+        for k in 0..20 {
+            let mode = if k % 2 == 0 {
+                GroundEditMode::Lower
+            } else {
+                GroundEditMode::Raise
+            };
+            let edit = GroundEdit {
+                mode,
+                x: 0.0,
+                z: 0.0,
+                radius: 16.0,
+                amount: 40,
+                layer: 0,
+                height: 0,
+            };
+            let access = *sim.world.resource::<GroundAccess>();
+            (access.edit)(&mut sim.world, &edit).unwrap();
+            let t = Instant::now();
+            for _ in 0..8 {
+                sim.step();
+            }
+            dig += t.elapsed().as_secs_f64() * 1000.0;
+        }
+        (still, dig / 20.0)
+    };
+    // Warm both, then measure each twice and keep the lower (shared runners are noisy).
+    let _ = measure(&with);
+    let a = [measure(&with), measure(&with)];
+    let b = [measure(&without), measure(&without)];
+    let low = |v: [(f64, f64); 2], f: fn(&(f64, f64)) -> f64| f(&v[0]).min(f(&v[1]));
+    check(
+        "re-reading a 64 by 64 cell dig, over the ticks it takes",
+        (low(a, |m| m.1) - low(b, |m| m.1)).max(0.0),
+        NAV_GROUND_DIG_MS,
+    );
+    check(
+        "an area that follows still ground, per tick",
+        (low(a, |m| m.0) - low(b, |m| m.0)).max(0.0),
+        NAV_GROUND_STILL_MS,
+    );
+}
+
 /// Package NAV-5 (decisions 0492 and 0493): 10,000 crowd rows in four streams crossing a
 /// 1 km area to four goals (`examples/nav-crowd-10k.scene.json`). The tick from 120 to 140 s,
 /// while about 2,000 rows are in band 0 (1,541 rising to 2,541), the rest in bands 1 and 2.
@@ -1775,6 +1863,105 @@ fn scatter_budgets() {
         "render CPU of the meadow as written (thinning 45 to 110 m), two eyes, p50",
         cpu[cpu.len() / 2],
         SCATTER_THINNED_CPU_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Package WLD-17 (decision 0581): a forest of 100,489 copies with a `ScatterState` whose
+/// rules move every row to another stage on each pass (every cell changes), one pass every
+/// 600 ticks in slices of cells, the stages drawn alike and keeping the same colliders
+/// (measured 0.042 ms a tick on four cloud cores).
+const SCATTER_STAGE_TICK_MS: f64 = 0.1;
+/// The same pass when every move also takes the copy's collider away or gives it back: the
+/// 4,096 colliders a scatter may have move between the first cells as those lose and regain
+/// theirs, so the physics world removes and adds thousands of fixed bodies a pass (measured
+/// 0.46 ms).
+const SCATTER_STAGE_COLLIDERS_TICK_MS: f64 = 1.0;
+/// Taking one copy out of a cell of 1,024 and putting it back: two regroups of the cell from
+/// its kept placement and its one collider (measured 0.06 ms for both).
+const SCATTER_TAKE_PUT_MS: f64 = 1.0;
+
+fn forest_scene(colliders_change: bool) -> String {
+    let stage = if colliders_change {
+        json!({ "item": 0, "stage": 1, "asset": "primitive:capsule", "scale": 0.5, "height_m": 0, "collider": false, "prefab": "" })
+    } else {
+        json!({ "item": 0, "stage": 1, "asset": "", "scale": 1, "height_m": 0, "collider": true, "prefab": "" })
+    };
+    let place = json!({ "translation": { "x": 0, "y": 0, "z": 0 },
+        "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } });
+    let mut ground = place.clone();
+    ground["translation"] = json!({ "x": -160, "y": 0, "z": -160 });
+    json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "FixedStep": { "dt": 1.0 / 60.0 },
+            "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } },
+        "entities": [
+            { "id": 1, "name": "ground", "components": { "Transform": ground,
+                "Terrain": { "heights": "", "noise": { "kind": 1, "seed": 5, "wavelength_m": 60, "amplitude_m": 0, "octaves": 1 },
+                    "columns": 320, "rows": 320, "cell_mm": 1000, "step_mm": 10,
+                    "layers": [{ "texture": "", "color": { "r": 0.3, "g": 0.5, "b": 0.2, "a": 1 }, "roughness": 0.9, "tiling_m": 4, "numbers": [] }],
+                    "splat": "", "edits": [] } } },
+            { "id": 2, "name": "forest", "components": { "Transform": place,
+                "Scatter": { "items": [{ "asset": "primitive:cone", "weight": 1, "height_m": 4, "sway": 0, "collider_radius": 0.3,
+                        "color": { "r": 1, "g": 1, "b": 1, "a": 1 } }],
+                    "surface": "Ground", "size_x": 317, "size_z": 317, "density": 1, "spacing": 0,
+                    "min_height": -100, "max_height": 100, "max_slope_degrees": 90, "mask_m": 0, "mask_cut": 0,
+                    "turn_degrees": 360, "scale_min": 0.8, "scale_max": 1.2, "seed": 3, "reach": 20, "cell_m": 32,
+                    "far_m": 0, "thin_m": 0 },
+                "ScatterState": { "stages": [stage],
+                    "rules": [{ "item": -1, "from": 0, "to": 1, "after": 1 }, { "item": -1, "from": 1, "to": 0, "after": 1 }],
+                    "period": 600, "cells": [], "next_id": 0 } } }
+        ] })
+    .to_string()
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn scatter_state_budgets() {
+    let d = dir().join("forest");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("forest.scene.json"), forest_scene(false)).unwrap();
+    std::fs::write(d.join("felled.scene.json"), forest_scene(true)).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "forest.scene.json", "ticks": 600, "warmup": 10 }),
+    );
+    check(
+        "a tick of a stage pass over 100,489 scatter rows, every row moving",
+        r["avg_ms"].as_f64().unwrap(),
+        SCATTER_STAGE_TICK_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "felled.scene.json", "ticks": 600, "warmup": 10 }),
+    );
+    check(
+        "a tick of that pass when every move adds or removes the copy's collider",
+        r["avg_ms"].as_f64().unwrap(),
+        SCATTER_STAGE_COLLIDERS_TICK_MS,
+    );
+    let engine = engine_agent::engine::Engine::standard();
+    let mut sim = engine
+        .load_text(&forest_scene(false), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(1);
+    let access = *sim.world.resource::<engine_core::module::ScatterAccess>();
+    let mut times = Vec::new();
+    for i in 0..20u32 {
+        let at = [-150.0 + 15.0 * i as f32, 0.0, 0.0];
+        let row = (access.near)(&sim.world, 2, at, 2.0, 1, 0)[0].row;
+        let t = Instant::now();
+        let e = (access.take)(&mut sim.world, None, 2, row).unwrap();
+        (access.put)(&mut sim.world, e).unwrap();
+        times.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    times.sort_by(f64::total_cmp);
+    check(
+        "take a scatter copy out of a cell of 1,024 and put it back, p50",
+        times[times.len() / 2],
+        SCATTER_TAKE_PUT_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
 }

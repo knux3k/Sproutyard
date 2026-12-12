@@ -1,6 +1,6 @@
 ---
 name: sproutyard-handoff
-description: Start, claim and hand off work in a Sproutyard game project so the next agent, or several at once, continue without colliding. Use when starting or finishing a session in a game project, claiming work or recording a decision.
+description: Start, claim and hand off work in a game project so the next agent, or several at once, continue without colliding. Use when starting or finishing a session in a game project, claiming work or recording a decision.
 ---
 
 # Hand work on (and pick it up)

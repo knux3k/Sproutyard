@@ -220,6 +220,25 @@
     const n = o.near ?? [0, 0, 0, -1];
     return [o.goal ?? -1, o.kind ?? -1, o.tag ?? -1, n[0], n[1], n[2], n[3]].map(Number);
   };
+  // A scatter filter as [item, stage, x, z, radius, cell from, cell to]; -1 is "any".
+  const scatterFilter = (f) => {
+    const o = f ?? {};
+    const n = o.near ?? [0, 0, -1];
+    const c = o.cells ?? [0, -1];
+    return [o.item ?? -1, o.stage ?? -1, n[0], n[1], n[2], c[0], c[1]].map(Number);
+  };
+  // Scatter rows from 14 numbers each (see the host's `scatter_rows`).
+  const scatterRows = (v) => {
+    const out = [];
+    for (let i = 0; i + 13 < v.length; i += 14) {
+      out.push({
+        scatter: v[i], row: v[i + 1], item: v[i + 2], stage: v[i + 3], age: v[i + 4], data: [v[i + 5], v[i + 6]],
+        position: { x: v[i + 7], y: v[i + 8], z: v[i + 9] }, turnDegrees: v[i + 10], scale: v[i + 11],
+        cell: v[i + 12], distance: v[i + 13],
+      });
+    }
+    return out;
+  };
   const query = (q, o) => {
     const opts = o ?? {};
     const quat = opts.rotation;
@@ -437,6 +456,22 @@
     },
     crowdTake: (crowd, row) => new Entity(h.crowd_take(idOf(crowd), row)),
     crowdPut: (entity) => h.crowd_put(idOf(entity)),
+    // Scatter rows (decision 0581): copies of a Scatter with a ScatterState; a filter
+    // { item, stage, near: [x, z, r], cells: [from, to] }.
+    scatterTake: (scatter, row) => new Entity(h.scatter_take(idOf(scatter), row)),
+    scatterPut: (entity) => h.scatter_put(idOf(entity)),
+    scatterPlant: (scatter, item, at, o) =>
+      h.scatter_plant(idOf(scatter), [item, o?.stage ?? 0, ...vec(at), o?.turnDegrees ?? 0, o?.scale ?? 1].map(Number)),
+    scatterSetStage: (scatter, stage, filter, limit) => h.scatter_set_stage(idOf(scatter), scatterFilter(filter), stage, limit ?? 10000),
+    scatterSetData: (scatter, row, data) => h.scatter_set_data(idOf(scatter), row, Number(data[0]), Number(data[1])),
+    scatterCount: (scatter, filter) => h.scatter_count(idOf(scatter), scatterFilter(filter)),
+    scatterRow: (scatter, row) => scatterRows(h.scatter_row(idOf(scatter), row))[0] ?? null,
+    scatterNear: (scatter, at, radius, limit, page) => {
+      const n = Math.min(limit ?? 16, 64);
+      return scatterRows(h.scatter_near(idOf(scatter ?? 0), [...vec(at), radius].map(Number), n, n * (page ?? 0)));
+    },
+    scatterRay: (origin, dir, max, scatter) =>
+      scatterRows(h.scatter_ray(idOf(scatter ?? 0), vec(origin).map(Number), vec(dir).map(Number), max ?? 100))[0] ?? null,
     // Routes (decision 0488): over a NavArea or NavSurface; null when this tick's queries are
     // used up or the area is not baked yet.
     navPath: (surface, from, to, clearance) => {

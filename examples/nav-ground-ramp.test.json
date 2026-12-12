@@ -1,0 +1,58 @@
+{
+  "scene": "examples/nav-ground-ramp.scene.json",
+  "seed": 1,
+  "ticks": 900,
+  "assertions": [
+    {
+      "field": {
+        "entity": 100,
+        "path": "NavAgentState.status",
+        "op": "eq",
+        "value": "Arrived"
+      }
+    },
+    {
+      "field": {
+        "entity": 100,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 2.4
+      }
+    },
+    {
+      "field": {
+        "entity": 101,
+        "path": "NavAgentState.status",
+        "op": "eq",
+        "value": "Arrived"
+      }
+    },
+    {
+      "field": {
+        "entity": 101,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 2.4
+      }
+    },
+    {
+      "field": {
+        "entity": 102,
+        "path": "NavAgentState.status",
+        "op": "eq",
+        "value": "Arrived"
+      }
+    },
+    {
+      "field": {
+        "entity": 102,
+        "path": "Transform.translation.y",
+        "op": "gt",
+        "value": 2.4
+      }
+    },
+    {
+      "state_hash": "5b99238cabff54c8dd33cfd83263b361843ba8a6f1c7a6d43c1f3d10e163fb69"
+    }
+  ]
+}

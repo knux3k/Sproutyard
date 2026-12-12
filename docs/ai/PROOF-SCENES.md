@@ -73,28 +73,28 @@ Roadmap packages that close these gaps ([ROADMAP.md](ROADMAP.md)): G1 TWO-1; G2,
 SCR-1; the rest of G6 AST-9; G7 and G11 PHY-1; G9 REN-7; G10 and G14 WLD-1; G13 SCR-2; G15
 WLD-2; G21 REN-12. A package does not edit this table, because parallel packages would meet
 in neighbouring rows: look up the package's status line, and the plan refresh marks the
-rows. Some rows describe gaps that have since landed; DOC-6 brings the table up to date.
+rows. Marked up to date by DOC-6 (2026-12-12); G5 and G8 are open and no package names them.
 
 | # | Gap | Seen in | Possible fix |
 | --- | --- | --- | --- |
-| G1 | No tile map: a tile game spawns one sprite entity per wall (about 100 in Lantern Keeper). | Lantern Keeper | A `TileMap` component (text rows plus a palette) drawn as one batch. |
-| G2 | A script cannot read another entity's `self.state`: `engine.find(..).state` is empty; the only way is parsing `get("ScriptState").data`. Messages (`engine.send`) now cover writes. | Lantern Keeper, Ember Run and Cloudstep HUDs | Make `Entity.state` of other entities a read-only parsed copy. |
-| G3 | `entity.set` replaces the whole component; changing one sprite color repeats image, size and layer. | Lantern Keeper | `entity.patch(name, partial)` merging fields. |
+| G1 | Fixed by TWO-1 (decision 0440): `TileMap`; a tile game spawned one sprite entity per wall (about 100 in Lantern Keeper). | Lantern Keeper | Done. |
+| G2 | Fixed by SCR-1 (decision 0360): another entity's `state` is a read-only parsed copy; it was empty. | Lantern Keeper, Ember Run and Cloudstep HUDs | Done. |
+| G3 | Fixed by SCR-1 (decision 0360): `entity.patch(name, partial)`; `entity.set` replaced the whole component. | Lantern Keeper | Done. |
 | G4 | Fixed: `ChildOf` places a child from its parent before and after physics, so a camera on a body does not trail (decision 0272). | all 3D games | Done. |
 | G5 | `sproutyard screenshot` and `run` (window) take no `--input`; `observe_screenshot` does. | Lantern Keeper | Add `--input` to the CLI command. |
-| G6 | Fixed: every game uses its generated images or models. Generated sprites come on a padded square canvas, so each needs a hand-measured `SpriteRegion`, and each model needs a hand-measured `ModelPlacement`. | all | `generate_run` could report each sprite's opaque bounds and each model's size and facing for these components. |
-| G7 | A character standing on a moving kinematic platform is not carried; the platform slides out from under it. | Ember Run (the lift is a stepping stone) | Add the ground body's velocity to the character's movement in the controller. |
+| G6 | Fixed: every game uses its generated images or models; AST-9 measures sprite bounds and grounds and sizes models, so nothing is hand-measured (a model's facing is still given per recipe). | all | Done. |
+| G7 | Fixed by PHY-1 (and decision 0737): a character on a moving kinematic platform is carried; it slid off. | Ember Run (the lift is a stepping stone) | Done. |
 | G8 | Colors are linear; values picked by eye come out pale on screen (0.2 looks like 0.5). | all | Document it in the component description, or accept sRGB colors in `Sprite`/`Material`/`UiText` behind a flag. |
-| G9 | No shadows; in a 3D platformer it is hard to judge where a jump lands. | Cloudstep | A shadow map for the first directional light (or a blob shadow under characters). |
-| G10 | Built-in meshes are cube, sphere and plane only; the hero is a stretched sphere over a capsule collider. | Cloudstep | Add `primitive:capsule` and `primitive:cylinder` to match the collider shapes. |
-| G11 | A character carried sideways by a moving platform keeps the drift after it leaves (contact pushes it); jumps need correcting. | Cloudstep | Part of G7. |
-| G12 | A spawned entity cannot be given starting script state; its first `start` sees `{}` (Crystal Ward sends bolts their heading as a message). | Crystal Ward | An optional `state` argument to `engine.spawn`. |
-| G13 | Script files cannot `import` each other; small helpers (yaw to quaternion) are copied into each script. | Crystal Ward | Module imports between scripts in the same project. |
-| G14 | A character with a sharp `Cuboid` collider drags on flat ground (Rapier's character controller keeps hitting the ground face). `RoundCuboid` fixes it, but nothing warns about the plain box. | Dust Circuit | `scene_validate` warns when a `CharacterController` entity has a `Cuboid` collider. |
-| G15 | Curves are built from many straight boxes (48 wall segments in Dust Circuit); there is no curved or spline mesh, and the track surface is the ground. | Dust Circuit | A swept-profile mesh along a path (walls, roads, rails) built from a recipe operation. |
+| G9 | Fixed: shadows (decisions 0063, 0065, 0090) and decals for blob shadows (REN-7); a jump's landing was hard to judge. | Cloudstep | Done. |
+| G10 | Fixed by WLD-1 (decision 0425): `primitive:capsule`, `primitive:cylinder` and `primitive:cone`; the hero was a stretched sphere. | Cloudstep | Done. |
+| G11 | Fixed with G7 (PHY-1): a character carried sideways kept the drift after leaving the platform. | Cloudstep | Done. |
+| G12 | Fixed by SCR-1 (decision 0360): `engine.spawn(.., .., state)`; a spawned entity's first `start` saw `{}`. | Crystal Ward | Done. |
+| G13 | Fixed by SCR-2: script files `import` each other; helpers were copied into each script. | Crystal Ward | Done. |
+| G14 | Fixed by WLD-1 (decision 0425): a character with a sharp `Cuboid` collider gets the warning `physics.character_cuboid` (it drags on flat ground; `RoundCuboid` does not). | Dust Circuit | Done. |
+| G15 | Fixed by WLD-2 (decision 0426): meshes swept along a path; curves were many straight boxes (48 wall segments in Dust Circuit). | Dust Circuit | Done. |
 | G16 | Fixed with G4: wheels and a cabin can be children of the body (`ChildOf`); Dust Circuit's cars are still one box. | Dust Circuit | Done. |
-| G17 | The window does not lock or hide the cursor, and live gamepads are not read at all (`pad:` and stick `axis:` inputs only come from input files). Mouse look works but the cursor can leave the window. | Signal Yard | Cursor lock while a scene binds `axis:MouseX`/`axis:MouseY`; a gamepad backend (gilrs) feeding the same input names. |
-| G18 | No point or spot lights and no emissive materials: tracers, orbs and the relay beacon are only bright colors, and a night scene cannot be lit locally. | Signal Yard | `PointLight` component and an `emissive` color on `Material`. |
-| G19 | No hit feedback beyond what scripts fake: no decals, particles or screen flash. | Signal Yard | A small particle burst component (count, speed, lifetime, color) and a UI flash helper. |
+| G17 | Fixed: games lock and hide the cursor (decision 0174) and live gamepads are read through gilrs (decision 0172); both were missing in the window. | Signal Yard | Done. |
+| G18 | Fixed: `PointLight`, `SpotLight` and `Emissive` (decisions 0063 to 0065); tracers and beacons were only bright colors. | Signal Yard | Done. |
+| G19 | Fixed: particles with bursts (decisions 0282, 0403) and decals (REN-7); a screen flash is still made by the game's script. | Signal Yard | Done. |
 | G20 | Fixed: `texture.remove_background` keys out the flat background and removes the tinted fringe; the 2D sprite recipes use it. | Ember Run, Lantern Keeper | Done. |
-| G21 | `Material` overrides a whole model's colour and `Material` has no texture, so a generated model loses its own look as soon as a script tints it (hit flashes, team colours), and primitives cannot be textured. | Signal Yard, Dust Circuit (worked around: flashes use `Emissive`) | A `tint` multiplier that keeps the model's textures, and a `base_color_texture` on `Material`. |
+| G21 | Fixed by REN-12 (decision 0401): `Tint` keeps a model's textures and entities take textures; a tint replaced the model's whole look. | Signal Yard, Dust Circuit | Done. |

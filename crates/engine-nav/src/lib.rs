@@ -23,6 +23,9 @@
 //!   [`NavSize`] keeps a larger agent further from walls. Scripts ask for routes with
 //!   `engine.navPath` and `engine.navReachable`, capped per tick by [`NavSettings`] (decisions
 //!   0487, 0488).
+//! - [`NavGround`] beside a flat 3D area reads its ground from the terrain through the core
+//!   ground seam and follows digs, raised ground, painted layers and tiles loading, a capped
+//!   number of cells a tick (decision 0494, module [`ground`]).
 //!
 //! The grid and routes are plain integers and `+ - * / sqrt` floats, searched in a fixed
 //! order, so a run is the same on every platform and thread count. Routes live in the module
@@ -33,6 +36,7 @@
 pub mod crowd;
 mod debug;
 pub mod grid;
+pub mod ground;
 pub mod search;
 pub mod steer;
 
@@ -49,6 +53,7 @@ use engine_core::vmath::*;
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_jobs::Jobs;
 use grid::Grid;
+pub use ground::{NavGround, NavGroundEdge};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -320,6 +325,8 @@ enum Kind {
         two_d: bool,
         /// Several floors per cell (3D only).
         floors: Option<NavFloors>,
+        /// Ground from the ground seam (one floor, 3D only; decision 0494).
+        ground: Option<NavGround>,
     },
 }
 
@@ -354,6 +361,8 @@ struct Surface {
     pending: bool,
     /// Link edges by (from cell, to cell) (decision 0487). Empty without links.
     link_ends: BTreeMap<(u32, u32), LinkEnds>,
+    /// An area that follows the ground (decision 0494): its waiting changes and costs.
+    ground: Option<ground::GroundRt>,
 }
 
 /// A quarter turn about -X: local +Z to world +Y, local +Y to world -Z.
@@ -461,6 +470,18 @@ impl NavWorld {
     pub fn grid(&self, surface: u64) -> Option<&Grid> {
         self.surfaces.get(&surface).map(|s| &s.grid)
     }
+
+    /// Cells of an area that follows the ground (decision 0494) still waiting to be read from
+    /// the ground; `None` for any other surface.
+    pub fn ground_waiting(&self, surface: u64) -> Option<usize> {
+        let g = self.surfaces.get(&surface)?.ground.as_ref()?;
+        Some(
+            g.queue
+                .iter()
+                .map(|r| ((r[2] - r[0] + 1) * (r[3] - r[1] + 1)) as usize)
+                .sum(),
+        )
+    }
 }
 
 impl Module for NavModule {
@@ -481,6 +502,8 @@ impl Module for NavModule {
         r.register_component::<NavSize>();
         r.register_component::<NavFloors>();
         r.register_component::<NavCrossing>();
+        r.register_component::<NavGround>();
+        r.register_component::<NavGroundEdge>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -540,16 +563,33 @@ impl Module for NavModule {
                 })
                 .collect(),
         };
-        postcard::to_allocvec(&saved).ok()
+        let mut bytes = postcard::to_allocvec(&saved).ok()?;
+        // Areas that follow the ground (decision 0494) add their waiting changes and costs
+        // after the rest, so a save without them keeps its old bytes.
+        let ground: BTreeMap<u64, &ground::GroundRt> = nav
+            .surfaces
+            .iter()
+            .filter_map(|(id, s)| s.ground.as_ref().map(|g| (*id, g)))
+            .collect();
+        if !ground.is_empty() {
+            bytes.extend(postcard::to_allocvec(&ground).ok()?);
+        }
+        Some(bytes)
     }
 
     fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {
-        let saved: Saved = postcard::from_bytes(bytes).map_err(|e| {
+        let bad = |e: postcard::Error| {
             Errors::from(Diagnostic::error(
                 codes::SNAPSHOT,
                 format!("cannot restore navigation state: {e}"),
             ))
-        })?;
+        };
+        let (saved, rest): (Saved, &[u8]) = postcard::take_from_bytes(bytes).map_err(bad)?;
+        let mut grounds: BTreeMap<u64, ground::GroundRt> = if rest.is_empty() {
+            BTreeMap::new()
+        } else {
+            postcard::from_bytes(rest).map_err(bad)?
+        };
         let mut nav = world.remove_resource::<NavWorld>().unwrap_or_default();
         for (id, s) in saved.surfaces {
             if let Some(surf) = nav.surfaces.get_mut(&id)
@@ -561,6 +601,13 @@ impl Module for NavModule {
                 surf.grid.wall_mm.clear();
                 surf.grid.relink_floors(None);
                 surf.pending = false;
+                if let Some(g) = surf.ground.as_mut() {
+                    match grounds.remove(&id) {
+                        Some(saved) if saved.pct.len() == g.pct.len() => *g = saved,
+                        // Saved before the area followed the ground: read it all next tick.
+                        _ => surf.pending = true,
+                    }
+                }
                 if !surf.ledge.is_empty() {
                     surf.ledge.fill(false);
                     update_ledges(surf, None);
@@ -568,9 +615,10 @@ impl Module for NavModule {
                 }
             }
         }
-        // A snapshot is taken between ticks, when nothing is marked changed.
+        // A snapshot is taken between ticks, when nothing is marked changed but ground read
+        // in the effects stage (decision 0494), which the next tick's routes check.
         for surf in nav.surfaces.values_mut() {
-            surf.dirty = false;
+            surf.dirty = surf.ground.as_ref().is_some_and(|g| g.read);
         }
         nav.obstacles.clear();
         // Links, doors and cost boxes are placed again from their components, quietly.
@@ -597,15 +645,24 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         .collect();
     let two_d = world.get_resource::<PhysicsPlane>().is_some_and(|p| p.two_d);
     let mut areas: Vec<(u64, Kind, Transform)> = world
-        .query::<(&SceneId, &NavArea, Option<&Transform>, Option<&NavFloors>)>()
+        .query::<(
+            &SceneId,
+            &NavArea,
+            Option<&Transform>,
+            Option<&NavFloors>,
+            Option<&NavGround>,
+        )>()
         .iter(world)
-        .map(|(id, a, t, f)| {
+        .map(|(id, a, t, f, g)| {
+            let floors = f.copied().filter(|f| !two_d && f.count > 1);
             (
                 id.0,
                 Kind::Flat {
                     area: *a,
                     two_d,
-                    floors: f.copied().filter(|f| !two_d && f.count > 1),
+                    floors,
+                    // Ground from the seam: one floor in 3D (decision 0494).
+                    ground: g.copied().filter(|_| !two_d && floors.is_none()),
                 },
                 t.copied().unwrap_or_default(),
             )
@@ -637,7 +694,9 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         }
         let grid = match kind {
             Kind::Round(spec) => Grid::new(spec.resolution, spec.radius),
-            Kind::Flat { area, two_d, floors } => {
+            Kind::Flat {
+                area, two_d, floors, ..
+            } => {
                 let depth = if two_d { area.size.y } else { area.size.z };
                 let cells = |m: f32| (m / area.cell.max(1e-3)).ceil().max(1.0) as u32;
                 let (w, h) = (cells(area.size.x), cells(depth));
@@ -664,8 +723,15 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
             ledge,
             pending: false,
             link_ends: BTreeMap::new(),
+            ground: None,
         };
         match kind {
+            // The ground module may build its ground after this one starts: read after the
+            // first tick's logic (decision 0494), like a probe after the physics step.
+            Kind::Flat { ground: Some(_), .. } => {
+                s.ground = Some(ground::GroundRt::new(s.grid.cells()));
+                s.pending = true;
+            }
             // With physics, the ray casts see colliders only after the first physics step
             // (decision 0489): baked then, by `nav_bake`, like a flat area.
             Kind::Round(spec) if spec.probe > 0.0 && world.contains_resource::<PhysicsPlane>() => {
@@ -766,9 +832,27 @@ fn grade_weight(max_grade: f32, cos: f32) -> u8 {
 /// of the cell grown by the clearance; any collider touching it blocks the cell. Without
 /// physics every cell is open at height 0.
 fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
-    let Kind::Flat { area, two_d, floors } = s.kind else {
+    let Kind::Flat {
+        area,
+        two_d,
+        floors,
+        ground: g,
+    } = s.kind
+    else {
         return;
     };
+    if g.is_some() {
+        // Ground from the seam, not casts (decision 0494): the cells' rectangle.
+        let (mut i0, mut j0, mut i1, mut j1) = (u32::MAX, u32::MAX, 0, 0);
+        for &c in cells {
+            let (_, i, j) = s.grid.coords(c);
+            (i0, j0, i1, j1) = (i0.min(i), j0.min(j), i1.max(i), j1.max(j));
+        }
+        if i0 <= i1 {
+            ground::read_rect(world, s, [i0, j0, i1, j1], &mut ground::Scratch::default());
+        }
+        return;
+    }
     if let Some(f) = floors {
         let cols: BTreeSet<u32> = cells.iter().map(|&c| s.grid.column(c)).collect();
         let cols: Vec<u32> = cols.into_iter().collect();
@@ -974,9 +1058,14 @@ fn nav_bake(world: &mut World) {
     let Some(mut nav) = world.remove_resource::<NavWorld>() else {
         return;
     };
+    let mut scratch = ground::Scratch::default();
     for s in nav.surfaces.values_mut().filter(|s| s.pending) {
-        let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
-        probe_cells(world, s, &all);
+        if ground::spec(s).is_some() {
+            ground::read_all(world, s, &mut scratch);
+        } else {
+            let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
+            probe_cells(world, s, &all);
+        }
         update_ledges(s, None);
         update_walls(s, None);
         s.grid.wall_mm.clear();
@@ -984,6 +1073,7 @@ fn nav_bake(world: &mut World) {
         // Link ends and cost boxes depend on the probed floors.
         nav.stale = true;
     }
+    follow_ground(world, &mut nav, &mut scratch);
     // Placed now, so the first routes planned next tick (and scripts' queries before them)
     // already have them.
     if nav.stale {
@@ -992,6 +1082,38 @@ fn nav_bake(world: &mut World) {
         nav.stale = false;
     }
     world.insert_resource(nav);
+}
+
+/// Areas that follow the ground (decision 0494): queues the cells under this tick's changed
+/// ground (areas baked whole this tick skip it), then reads each area's waiting cells up to its
+/// cap. Costs and link ends are placed again when any cell was read.
+fn follow_ground(world: &World, nav: &mut NavWorld, scratch: &mut ground::Scratch) {
+    if !nav.surfaces.values().any(|s| s.ground.is_some()) {
+        return;
+    }
+    let Some(access) = world.get_resource::<engine_core::ground::GroundAccess>().copied() else {
+        return;
+    };
+    let mut rects = Vec::new();
+    (access.changed)(world, &mut rects);
+    for s in nav.surfaces.values_mut() {
+        if s.pending || s.ground.is_none() {
+            continue;
+        }
+        for r in &rects {
+            if let Some(c) = ground::cells_under(s, r)
+                && let Some(g) = s.ground.as_mut()
+            {
+                g.push(c);
+            }
+        }
+        if ground::read_queued(world, s, scratch) > 0 {
+            nav.stale = true;
+            if let Some(g) = s.ground.as_mut() {
+                g.read = true;
+            }
+        }
+    }
 }
 
 /// Flat 3D areas: blocks the cells within the clearance of a step higher than `step_height`
@@ -1316,10 +1438,12 @@ fn route_between(
 ) -> Option<(Vec<[f32; 3]>, bool)> {
     let a = s.grid.cell_of(s.to_local(from));
     let goal_local = s.to_local(to);
-    let b = search::nearest_open_for(&s.grid, s.grid.cell_of(goal_local), 256, clear)?;
+    let b = search::nearest_open_for(&s.grid, ground::goal_cell(s, goal_local, a), 256, clear)?;
     let r = search::astar_for(&s.grid, a, b, budget, &[], 0, clear);
     let cells = search::smooth_for(&s.grid, &r.cells, clear);
-    Some((route_points(s, &cells, goal_local, r.complete), r.complete))
+    // A goal where the ground is not (decision 0494): the route ends at the ground's edge.
+    let complete = r.complete && !ground::off_ground(s, goal_local);
+    Some((route_points(s, &cells, goal_local, complete), complete))
 }
 
 /// World points of a route's corners on the ground: cell centres, the goal last when the
@@ -1580,6 +1704,15 @@ fn sync_costs(world: &mut World, nav: &mut NavWorld, quiet: bool) {
     let mut all_placed = true;
     for (sid, s) in nav.surfaces.iter_mut() {
         let mine: Vec<&(u64, NavCost, [f32; 3])> = found.iter().filter(|f| f.1.surface.0 == *sid).collect();
+        // Costs of the ground's layers (decision 0494) lie under the boxes.
+        let under = ground::grid_costs(s);
+        if mine.is_empty() && under.is_some() {
+            if let Some(pct) = under {
+                s.grid.set_cost_pct(pct);
+            }
+            s.dirty |= !quiet;
+            continue;
+        }
         if mine.is_empty() {
             if !s.grid.cost_pct.is_empty() {
                 s.grid.set_cost_pct(Vec::new());
@@ -1591,7 +1724,7 @@ fn sync_costs(world: &mut World, nav: &mut NavWorld, quiet: bool) {
             all_placed = false;
             continue;
         }
-        let mut pct = vec![100u16; s.grid.cells()];
+        let mut pct = under.unwrap_or_else(|| vec![100u16; s.grid.cells()]);
         for (_, c, p) in mine {
             let value = (c.cost.clamp(0.1, 50.0) * 100.0).round() as u16;
             let local = s.to_local(*p);
@@ -1864,6 +1997,7 @@ fn nav_tick(world: &mut World) {
         }
     }
     let any_links = nav.surfaces.values().any(|s| !s.link_ends.is_empty());
+    let any_ground = nav.surfaces.values().any(|s| s.ground.is_some());
 
     // Cells of surfaces (decision 0379): an agent moves in its surface's cell's frame.
     let cell_m = engine_core::frame::cell_m(world);
@@ -2048,12 +2182,12 @@ fn nav_tick(world: &mut World) {
             continue;
         };
         let start = s.grid.cell_of(s.to_local(a.pos));
-        let goal_cell = s.grid.cell_of(rt.goal_local);
+        let goal_cell = ground::goal_cell(s, rt.goal_local, start);
         let Some(goal) = search::nearest_open_for(&s.grid, goal_cell, 256, a.clear) else {
             rt.partial = true;
             continue;
         };
-        rt.exact = goal == goal_cell;
+        rt.exact = goal == goal_cell && !ground::off_ground(s, rt.goal_local);
         let avoid = jams.remove(&i).unwrap_or_default();
         // Millimetres at weight 1, the searches' unit.
         let penalty = a.pass.map_or(0, |p| (p.jam_cost.max(0.0) * 1000.0) as u64);
@@ -2128,8 +2262,14 @@ fn nav_tick(world: &mut World) {
         })
     };
     for (i, route) in results.into_iter().flatten().flatten() {
+        // A goal where the ground is not (decision 0494) is never reached: the route ends at
+        // the edge of the ground.
+        let off = nav
+            .surfaces
+            .get(&nav.rts[i].surface)
+            .is_some_and(|s| s.ground.is_some() && ground::off_ground(s, nav.rts[i].goal_local));
         let rt = &mut nav.rts[i];
-        rt.partial = !route.complete;
+        rt.partial = !route.complete || off;
         rt.route = route.cells;
         // Skip the start cell: steer to the next corner.
         rt.next = if rt.route.len() > 1 { 1 } else { 0 };
@@ -2216,6 +2356,16 @@ fn nav_tick(world: &mut World) {
             continue;
         }
         let m = moved[i];
+        // A goal where a ground-following area has no ground (decision 0494).
+        let edge = match nav.surfaces.get(&a.agent.surface.0) {
+            Some(s)
+                if any_ground && matches!(aims[i].status, NavStatus::Partial | NavStatus::Unreachable) =>
+            {
+                let g = a.agent.goal;
+                ground::off_ground(s, s.to_local([g.x, g.y, g.z])).then_some(NavGroundEdge { goal: g })
+            }
+            _ => None,
+        };
         let rt = &mut nav.rts[i];
         // A passing agent pushed off its route (decision 0491) may not see its next corner
         // from the cell it walks back to: it plans again from there instead of circling.
@@ -2318,6 +2468,16 @@ fn nav_tick(world: &mut World) {
         } else if world.get::<NavCrossing>(a.entity).is_some() {
             world.entity_mut(a.entity).remove::<NavCrossing>();
         }
+        if any_ground && world.get::<NavGroundEdge>(a.entity).copied() != edge {
+            match edge {
+                Some(e) => {
+                    world.entity_mut(a.entity).insert(e);
+                }
+                None => {
+                    world.entity_mut(a.entity).remove::<NavGroundEdge>();
+                }
+            }
+        }
     }
     // Crowds (decision 0492) repair their flow fields over the surfaces that changed this tick.
     if let Some(mut crowds) = world.get_resource_mut::<crowd::CrowdWorld>() {
@@ -2325,6 +2485,9 @@ fn nav_tick(world: &mut World) {
     }
     for s in nav.surfaces.values_mut() {
         s.dirty = false;
+        if let Some(g) = s.ground.as_mut() {
+            g.read = false;
+        }
     }
     world.insert_resource(nav);
 }
