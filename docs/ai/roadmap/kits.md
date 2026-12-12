@@ -256,7 +256,7 @@ of ticks, hash pinned; a worker whose need runs out leaves its job and comes bac
 Waves of enemies in a generated arena; won by surviving the last wave.
 
 ### TPL-2 Third-person adventure
-- Status (TPL-2): open
+- Status (TPL-2): open; claimed 2026-12-12
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-6, KIT-2, KIT-4, KIT-9, ANI-2.
 A small 3D level with keys, doors and a goal; the proof walks it.
 
