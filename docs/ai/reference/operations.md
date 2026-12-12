@@ -48,8 +48,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `observe_query` | no | Find entities that have all `with` components, the `tag` (in `Tags`) if given, and match every `where` predicate (path like `Position.x`, op eq\|ne\|lt\|le\|gt\|ge\|exists). `select` picks component values to return. |
 | `observe_entity` | no | All components of one entity. |
 | `observe_text` | no | Lay out one screen `UiText` as the renderer does: lines (text and width), measured size, whether it overflows its node, characters no font has (decision 0521). |
-| `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view. |
+| `observe_screenshot` | no | Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view; `views` tiles several into one labelled sheet. |
 | `observe_frame` | no | Draw one frame with no window: draw calls, triangles, instances drawn and culled, textures and GPU bytes (largest first, paged), GPU ms per pass. |
+| `observe_look` | no | A view as numbers, not a picture: brightness, clipping, main colours, pixels and contrast per entity (paged), text size and contrast, `look.*` warnings; with `reference`, changed regions. |
 | `observe_explain` | no | Why entity `id` is or is not visible, moving, colliding, audible, clickable or animating: the deciding facts in order, the first failing one as `cause` with a `fix`. |
 | `observe_profile` | no | Where tick time goes (decision 0633): costliest systems, slowest ticks with what was slow, stage shares, allocations per tick, hitches, render passes. A session records after `start: true` (`false` stops); a `scene` records its `ticks`. `trace` writes a trace file. |
 | `observe_logs` | no | Session log entries since `cursor`; returns `next_cursor`. |
@@ -1235,7 +1236,7 @@ Output:
 
 ## `observe_screenshot`
 
-Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view.
+Render the world from a camera with no window and save a PNG; returns its path (not the pixels). `view` picks a debug view; `views` tiles several into one labelled sheet.
 
 Mutating: no.
 
@@ -1244,6 +1245,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera). |
+| `columns` | integer \| null |  |  |
 | `debug` | array of string |  | Debug layers to draw (decision 0631), e.g. `colliders`, `nav`; an unknown name lists the known ones. |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `labels` | boolean |  | Write each visible entity's id on it and return `labels` (decision 0632). |
@@ -1258,6 +1260,7 @@ Input:
 | `ticks` | integer |  |  |
 | `ui_scale` | number \| null |  | Draw screen UI at this player's scale (decision 0522), 0.75 to 2; the world keeps whatever it had afterwards. |
 | `view` | ScreenshotView |  | Debug view (decision 0420; keys in skill `sproutyard-tune-render-cost`). |
+| `views` | array of SheetTile |  | Tiles of one labelled sheet instead (at most 16; `size` each, default 320x180). |
 
 Output:
 
@@ -1272,6 +1275,7 @@ Output:
 | `sha256` | string | yes |  |
 | `state_hash` | string | yes | State hash of the world that was rendered (rendering never changes it). |
 | `tick` | integer | yes |  |
+| `tiles` | array of string | yes |  |
 | `width` | integer | yes |  |
 
 ## `observe_frame`
@@ -1316,6 +1320,45 @@ Output:
 | `tick` | integer | yes |  |
 | `triangles` | integer | yes |  |
 | `views` | integer | yes |  |
+
+## `observe_look`
+
+A view as numbers, not a picture: brightness, clipping, main colours, pixels and contrast per entity (paged), text size and contrast, `look.*` warnings; with `reference`, changed regions.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `camera` | integer \| null |  |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Entities per page (default 6). |
+| `limits` | object |  | Warning thresholds by name: black 0.95, white 0.25, flat 0.99 (shares), object_px 64, object_contrast 1.25, text_px 12, text_contrast 4.5 (contrast ratios). |
+| `msaa` | integer \| null |  | MSAA 1 or 4 (default 4, as screenshots). |
+| `offset` | integer |  | First entity of the page. |
+| `reference` | string \| null |  | PNG to compare with. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `size` | string \| null |  | `WIDTHxHEIGHT` (default 640x360). |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `brightness` | array of number | yes |  |
+| `camera` | integer | yes |  |
+| `changed` | any |  |  |
+| `clipped` | array of number | yes |  |
+| `colours` | array of any | yes |  |
+| `entities` | any | yes |  |
+| `texts` | array of any | yes |  |
+| `texts_more` | integer | yes |  |
+| `tick` | integer | yes |  |
+| `warnings` | array of any | yes |  |
+| `warnings_more` | integer | yes |  |
 
 ## `observe_explain`
 
