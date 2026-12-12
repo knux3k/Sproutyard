@@ -29,7 +29,7 @@ jobs:
         shell: bash
         run: |
           curl -fsSL -o dxc.zip https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2502/dxc_2025_02_20.zip
-          mkdir dxc && cd dxc && unzip -q ../dxc.zip && ls bin/x64
+          7z x -y -odxc dxc.zip > /dev/null && ls dxc/bin/x64
       - name: Start-up per mode, FXC then DXC
         shell: bash
         run: |
