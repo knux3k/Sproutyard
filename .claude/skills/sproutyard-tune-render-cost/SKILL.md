@@ -1,6 +1,6 @@
 ---
 name: sproutyard-tune-render-cost
-description: Lower a Sproutyard game's frame cost or raise image quality with level of detail, render scale, foveation, anti-aliasing and culling. Use when GPU wait or triangles dominate a frame, a headset misses 90 Hz, or edges look jagged.
+description: Lower a game's frame cost or raise image quality with level of detail, render scale, foveation, anti-aliasing and culling. Use when GPU wait or triangles dominate a frame, a headset misses 90 Hz, or edges look jagged.
 ---
 
 # Tune render cost

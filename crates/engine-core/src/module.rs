@@ -343,6 +343,86 @@ pub struct CrowdAccess {
     pub set_data: CrowdSetDataFn,
 }
 
+/// Scatter calls offered by the scatter module (package WLD-17, decision 0581) to code that
+/// must not depend on it (scripts' `engine.scatter*` calls, agent operations). The module
+/// inserts it when a scene has a scatter; not simulation state. Scatters and taken-out copies
+/// are named by scene entity id, rows by their lasting id; points are world space. Edits work
+/// only on a scatter with a `ScatterState`.
+#[derive(Resource, Clone, Copy)]
+pub struct ScatterAccess {
+    /// Takes a row out as an entity (the stage's prefab when it names one, which needs the
+    /// registry). Returns the entity's id.
+    pub take: fn(&mut World, Option<&Registry>, u64, u64) -> std::result::Result<u64, String>,
+    /// Makes the copy an entity stands for a row again where the entity is. Returns the row.
+    pub put: fn(&mut World, u64) -> std::result::Result<u64, String>,
+    /// Plants a new row. Returns its id.
+    pub plant: fn(&mut World, u64, ScatterPlant) -> std::result::Result<u64, String>,
+    /// Moves the rows that pass a filter to a stage, at most `limit` of them (the last
+    /// argument). Returns how many moved.
+    pub set_stage: fn(&mut World, u64, ScatterFilter, u32, u64) -> std::result::Result<u64, String>,
+    /// Sets the two numbers the game keeps on a row.
+    pub set_data: fn(&mut World, u64, u64, [i32; 2]) -> std::result::Result<(), String>,
+    /// Counts the rows that pass a filter.
+    pub count: fn(&World, u64, ScatterFilter) -> std::result::Result<u64, String>,
+    /// One row, or `None` when there is no such row.
+    pub row: fn(&World, u64, u64) -> Option<ScatterRowView>,
+    /// The rows nearest a point across the ground within a radius, nearest first, at most
+    /// `limit` after skipping `skip`: scatter (0: every scatter with a state), point, radius,
+    /// limit, skip.
+    pub near: ScatterNearFn,
+    /// The first copy along a ray (scatter 0: any), before anything solid the ray hook hits:
+    /// origin, direction, maximum distance.
+    pub ray: ScatterRayFn,
+}
+
+/// [`ScatterAccess::near`]: world, scatter, point, radius, limit, skip.
+pub type ScatterNearFn = fn(&World, u64, [f32; 3], f32, usize, usize) -> Vec<ScatterRowView>;
+/// [`ScatterAccess::ray`]: world, scatter, origin, direction, maximum distance.
+pub type ScatterRayFn = fn(&World, u64, [f32; 3], [f32; 3], f32) -> Option<ScatterRowView>;
+
+/// What [`ScatterAccess::plant`] places: an item index, a stage, a world point (the copy
+/// stands on the scatter's surface below it when there is one), a turn about +Y in degrees
+/// and a size.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ScatterPlant {
+    pub item: u32,
+    pub stage: u32,
+    pub at: [f32; 3],
+    pub turn_degrees: f32,
+    pub scale: f32,
+}
+
+/// Which scatter rows a call applies to: every condition given must hold.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ScatterFilter {
+    pub item: Option<u32>,
+    pub stage: Option<u32>,
+    /// Within a radius across the ground: world x, z and radius.
+    pub near: Option<[f32; 3]>,
+    /// Cells `from..to` by index only.
+    pub cells: Option<[u32; 2]>,
+}
+
+/// A scatter row as games see it.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct ScatterRowView {
+    pub scatter: u64,
+    pub row: u64,
+    pub item: u32,
+    pub stage: u32,
+    /// Passes the row has aged at its stage.
+    pub age: u32,
+    /// The two numbers the game keeps on the row.
+    pub data: [i32; 2],
+    /// Base point, turn about +Y in degrees, size (the stage's included).
+    pub position: [f32; 3],
+    pub turn_degrees: f32,
+    pub scale: f32,
+    pub cell: u32,
+    /// From the point or the ray's origin, in metres (0 for [`ScatterAccess::row`]).
+    pub distance: f32,
+}
+
 /// Route queries offered by the navigation module (package NAV-2, decision 0488) to code that
 /// must not depend on it (scripts' `engine.navPath` and `engine.navReachable`). The module
 /// inserts it in its `init`; not simulation state.

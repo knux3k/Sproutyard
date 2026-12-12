@@ -1,0 +1,12 @@
+{
+  "scene": "examples/scatter-forest.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "assertions": [
+    { "event": { "kind": "scatter_error", "at_most": 0 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "count": { "with": ["ScatterPiece"], "equals": 0 } },
+    { "state_hash": "42981ccd9b583486931eb6226bdcef3e8f8090981b063884baa12708f9bea329" }
+  ],
+  "image": { "reference": "examples/reference/scatter-forest.png", "camera": 1, "size": "480x270" }
+}

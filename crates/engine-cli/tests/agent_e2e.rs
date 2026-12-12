@@ -529,6 +529,52 @@ fn ops_brief_is_small_and_filters_by_group() {
 
 /// `observe_text` lays out screen text as the renderer does (decision 0521), without a GPU.
 #[test]
+fn observe_look_and_a_sheet_answer_through_the_cli() {
+    let root = init_project("observe-look");
+    for (name, input) in steps().into_iter().take(5) {
+        let (ok, v) = cli(&root, &[], name, &input);
+        assert!(ok, "{name} failed: {v}");
+    }
+    let (ok, bad) = cli(
+        &root,
+        &[],
+        "observe_look",
+        &json!({ "scene": SCENE, "limits": { "nope": 1 } }),
+    );
+    assert!(!ok && bad["diagnostics"][0]["code"] == "agent.bad_input", "{bad}");
+    let (ok, look) = cli(
+        &root,
+        &["--read-only"],
+        "observe_look",
+        &json!({ "scene": SCENE, "size": "320x180" }),
+    );
+    if !ok && no_gpu(&look) {
+        eprintln!("skipping observe_look: no GPU");
+        return;
+    }
+    assert!(ok, "{look}");
+    let r = &look["result"];
+    assert_eq!(r["entities"]["total"], 2, "{r}");
+    assert!(r["colours"].as_array().is_some_and(|c| !c.is_empty()), "{r}");
+    assert!(serde_json::to_string(r).unwrap().len() <= 2048, "{r}");
+    let (ok, sheet) = cli(
+        &root,
+        &["--read-only"],
+        "observe_screenshot",
+        &json!({ "scene": SCENE, "views": [{ "view": "lit" }, { "view": "normals" }] }),
+    );
+    assert!(ok, "{sheet}");
+    let path = root.join(sheet["result"]["path"].as_str().unwrap());
+    assert!(path.starts_with(root.join(".sproutyard")), "{}", path.display());
+    assert!(std::fs::metadata(&path).unwrap().len() > 100);
+    assert_eq!(
+        sheet["result"]["tiles"].as_array().map(Vec::len),
+        Some(2),
+        "{sheet}"
+    );
+}
+
+#[test]
 fn observe_text_reports_lines_and_overflow() {
     let root = init_project("observe-text");
     let white = json!({ "r": 1, "g": 1, "b": 1, "a": 1 });

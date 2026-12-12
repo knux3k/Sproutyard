@@ -1,6 +1,6 @@
 ---
 name: sproutyard-write-job
-description: Write a Sproutyard job, a numbers-only TypeScript hot loop compiled to WebAssembly, run in parallel over typed arrays. Use when code loops over thousands of items per tick, a script is too slow, or a job fails to compile.
+description: Write a job, a numbers-only TypeScript hot loop compiled to WebAssembly, run in parallel over typed arrays. Use when code loops over thousands of items per tick, a script is too slow, or a job fails to compile.
 ---
 
 # Write a job (hot loop)
