@@ -141,6 +141,14 @@ pub struct Scatter {
     pub thin_m: f32,
 }
 
+/// Places a [`Scatter`]'s copies only where the world recipe's scatter rule `rule` holds
+/// (package WLD-18, decision 0582): by layer, climate, height and slope as the recipe made the
+/// ground. Without a recipe that has the rule, no copy stands.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct ScatterClimate {
+    pub rule: String,
+}
+
 impl Default for Scatter {
     fn default() -> Self {
         Self {
@@ -284,6 +292,8 @@ pub(crate) struct State {
     off: bool,
     /// Whether the world had a ground seam when this was built.
     had_ground: bool,
+    /// The `ScatterClimate` rule it was built with.
+    rule: Option<String>,
     layout: Layout,
     cells: Vec<Cell>,
     /// Colliders by key: base point, half height, radius.
@@ -350,6 +360,7 @@ impl Module for ScatterModule {
 
     fn register(&self, r: &mut Registry) {
         r.register_component::<Scatter>();
+        r.register_component::<ScatterClimate>();
         r.set_check("Scatter", check_scatter);
         r.register_component::<ScatterState>();
         r.set_check("ScatterState", state::check_state);
@@ -364,7 +375,7 @@ impl Module for ScatterModule {
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["Scatter", "ScatterState"]
+        &["Scatter", "ScatterState", "ScatterClimate"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -544,8 +555,10 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
             continue;
         };
         let sstate = world.get::<ScatterState>(*e);
+        let rule = world.get::<ScatterClimate>(*e).map(|c| c.rule.as_str());
         let same = sw.scatters.get(id).is_some_and(|s| {
             s.src == *scatter
+                && s.rule.as_deref() == rule
                 && s.at == *at
                 && s.off == *off
                 && (s.had_ground || ground.is_none() || s.src.surface != ScatterSurface::Ground)
@@ -590,6 +603,7 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
                 at: *at,
                 off: *off,
                 had_ground: ground.is_some(),
+                rule: rule.map(str::to_owned), // the baseline, as `src`
                 cells: Vec::new(),
                 colliders: old.map(|s| s.colliders).unwrap_or_default(),
                 capped: false,
@@ -741,7 +755,17 @@ fn build_cell(world: &World, st: &State, c: u32, scratch: &mut Vec<Placed>) -> C
     };
     let y = st.at[1];
     let mut on_surface = |x: f64, z: f64| surface_at(world, s, y, x, z);
-    place::place_cell(s, lay, cx, cz, &mut on_surface, scratch, &mut cell.dropped);
+    // A recipe's scatter rule (WLD-18): asked through the climate seam, so this crate does
+    // not link the terrain module.
+    let rule = st.rule.as_deref();
+    let climate = world
+        .get_resource::<engine_core::climate::ClimateAccess>()
+        .map(|c| c.keep);
+    let mut by_climate = |x: f64, y: f64, z: f64| {
+        rule.is_some_and(|r| climate.and_then(|f| f(world, r, [x, y, z])).unwrap_or(false))
+    };
+    let keep: Option<place::Keep<'_>> = rule.map(|_| &mut by_climate as place::Keep<'_>);
+    place::place_cell(s, lay, cx, cz, &mut on_surface, keep, scratch, &mut cell.dropped);
     if st.rows.is_some() {
         // Kept so later state changes regroup without placing (see `Cell::base`).
         cell.base = scratch.clone();

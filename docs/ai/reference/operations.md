@@ -142,6 +142,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `terrain_store_edit` | yes | Define ground stores on a Terrain or TerrainTiles (`define`: [{name, unit, cell_mm, cap, spread, cm3_per_unit, thresholds, start}]), then apply `edits`: give, take, move (`to`), soak or spring (fluid `kind`) `amount` per cell in a circle (`x`, `z`, `radius` m). Returns the units each edit moved. |
 | `terrain_store_read` | no | Read a ground store over up to 32 x 32 samples of `cell_m` (default its cell) from `x`, `z`: amounts, sum, version. |
 | `terrain_store_info` | no | Read a ground's stores: cells, caps, ledgers, loaded sum, tiles, bytes. |
+| `world_recipe_preview` | no | Preview a world recipe (`path` to <name>.world.json) without making a tile: land share, heights, warmth, climate and layer shares, store cover, scatter cover, coarse cost. `pictures` [land, relief, climate, layers] writes small PNGs. |
+| `world_recipe_check` | no | Check a world recipe (`path`): reads it, names each stage that cannot be met (no land above the sea, a rule that covers nothing) and every `expect` range it leaves. |
 | `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
 | `scatter_take` | yes | Take copy `row` out of a session's scatter (with a ScatterState) as an entity, at its place, to carry, cut or throw. |
 | `scatter_put` | yes | Make the copy entity `put` stands for a row again where it stands, or plant a new copy of `item` at `at` (stage, turn_degrees, scale). Returns the row. |
@@ -3846,6 +3848,48 @@ Output:
 | `stores` | array of StoreRow | yes |  |
 | `tiles_loaded` | integer | yes |  |
 | `tiles_made` | integer | yes |  |
+
+## `world_recipe_preview`
+
+Preview a world recipe (`path` to <name>.world.json) without making a tile: land share, heights, warmth, climate and layer shares, store cover, scatter cover, coarse cost. `pictures` [land, relief, climate, layers] writes small PNGs.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `path` | string | yes | The recipe file, relative to the project. |
+| `pictures` | array of string |  | Stages to draw: land, relief, climate, layers. |
+| `size` | integer \| null |  | Picture side in pixels, at most 256 (default 128). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hash` | string | yes | The file's hash, as `WorldRecipe.hash` keeps it. |
+| `pictures` | array of string | yes |  |
+| `preview` | any | yes |  |
+
+## `world_recipe_check`
+
+Check a world recipe (`path`): reads it, names each stage that cannot be met (no land above the sea, a rule that covers nothing) and every `expect` range it leaves.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `path` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hash` | string | yes |  |
+| `ok` | boolean | yes |  |
+| `problems` | any | yes |  |
 
 ## `scatter_preview`
 

@@ -541,8 +541,12 @@ fn load_tile(world: &mut World, id: u64, en: &mut Entry, k: (u32, u32)) -> Resul
             changed: vec![None; en.defs.len()],
             dirty: false,
         };
+        let recipe = crate::tiles::recipe_view(tw, id);
         for d in &en.defs {
-            let base = start_cells(d, &en.shape, grid, k);
+            let base = match &recipe {
+                Some(r) if r.prepared.store_rule(&d.name).is_some() => recipe_cells(d, r, grid, k),
+                _ => start_cells(d, &en.shape, grid, k),
+            };
             rt.cells
                 .push(base.clone().unwrap_or_else(|| Cells::new(d.wide, d.cells())));
             rt.base.push(base);
@@ -651,6 +655,33 @@ fn start_cells(d: &Def, shape: &GroundShape, grid: &Grid, k: (u32, u32)) -> Opti
         }
     }
     Some(out)
+}
+
+/// The start of store `d` in tile `k` from the ground's world recipe (WLD-18), which replaces
+/// the store's own `start` when the recipe has a rule of the store's name. Each cell is a pure
+/// function of the place of the vertex nearest its centre.
+fn recipe_cells(d: &Def, r: &crate::tiles::RecipeView, grid: &Grid, k: (u32, u32)) -> Option<Cells> {
+    let rule = r.prepared.store_rule(&d.name)?;
+    let mut out = Cells::new(d.wide, d.cells());
+    let c = d.cell_mm;
+    let gc = grid.cell_mm;
+    let mut any = false;
+    for j in 0..d.n[1] {
+        for i in 0..d.n[0] {
+            let lx = (i as i64 * c + c / 2).min(grid.columns as i64 * gc);
+            let lz = (j as i64 * c + c / 2).min(grid.rows as i64 * gc);
+            let x = (((lx + gc / 2) / gc) as usize).min(grid.columns);
+            let z = (((lz + gc / 2) / gc) as usize).min(grid.rows);
+            let p = r.place(k, x, z);
+            let s = r.prepared.sample(p, r.cell_m);
+            let v = r.prepared.store_amount(rule, &s, p, d.cap);
+            if v > 0 {
+                any = true;
+                out.set(j * d.n[0] + i, v);
+            }
+        }
+    }
+    any.then_some(out)
 }
 
 /// One store's string for a tile: skip/difference pairs from the start, or `None` when the

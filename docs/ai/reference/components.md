@@ -1654,6 +1654,16 @@ Rust type: `engine_scatter::Scatter`.
 | `thin_m` | number | yes | From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. |
 | `turn_degrees` | number | yes | Random turn about +Y, 0 to 360 degrees. |
 
+### `ScatterClimate`
+
+Places a [`Scatter`]'s copies only where the world recipe's scatter rule `rule` holds (package WLD-18, decision 0582): by layer, climate, height and slope as the recipe made the ground. Without a recipe that has the rule, no copy stands.
+
+Rust type: `engine_scatter::ScatterClimate`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rule` | string | yes |  |
+
 ### `ScatterPiece`
 
 On an entity that stands for a copy taken out of a scatter (`scatter_take`): the copy is not drawn while the entity exists; `scatter_put` makes it a row again where the entity is. Destroying the entity removes the copy for good (a felled tree carried off).
@@ -2565,6 +2575,17 @@ Rust type: `engine_physics::wind::WindZone`.
 | `half_extents` | object {x, y, z} | yes | Half the size of the box in metres. |
 | `replace` | boolean | yes | Use `velocity` alone inside, instead of adding it to the scene's wind. |
 | `velocity` | object {x, y, z} | yes | The air's velocity in the zone in m/s, world space. |
+
+### `WorldRecipe`
+
+Names a world recipe file for the `TerrainTiles` on the same entity.
+
+Rust type: `engine_terrain::recipe::WorldRecipe`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | `<name>.world.json`, relative to the scene (or absolute). |
+| `hash` | string | yes | Written by the module: the hash of the file the world was made from (16 hex digits). Leave it empty. |
 
 ### `WorldTiling`
 
