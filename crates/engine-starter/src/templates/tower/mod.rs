@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 pub static DEF: TemplateDef = TemplateDef {
     name: "tower",
     describe: "Tower defence, 3D from above: buy towers, stop every wave.",
-    means: "3D from above: move a cursor, buy towers, stop waves walking a path",
+    means: "3D from above: buy towers to stop waves on a path",
     verb: "hold off every wave and earn the",
     keywords: &["tower", "towers", "defence", "defense", "creeps"],
     views: &[View::ThreeD],

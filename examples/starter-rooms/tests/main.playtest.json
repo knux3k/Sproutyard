@@ -1,0 +1,114 @@
+{
+  "actions": [
+    {
+      "action": "move_x",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "move_y",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "look_x",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "look_y",
+      "values": [
+        -1,
+        0,
+        1
+      ]
+    },
+    {
+      "action": "mouse_x",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "mouse_y",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "jump",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "run",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "crouch",
+      "values": [
+        0,
+        1
+      ]
+    },
+    {
+      "action": "interact",
+      "values": [
+        0,
+        1
+      ]
+    }
+  ],
+  "budget": 67200,
+  "deaths": [],
+  "every": 6,
+  "lose": {
+    "field": {
+      "entity": 3,
+      "op": "eq",
+      "path": "ScriptState.data.result",
+      "value": "lost"
+    }
+  },
+  "pickups": "pickup",
+  "players": [
+    {
+      "kind": "input",
+      "path": "tests/autoplay.inputs.json"
+    },
+    {
+      "kind": "explorer"
+    },
+    {
+      "kind": "random"
+    }
+  ],
+  "scene": "scenes/main.scene.json",
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "ticks": 8400,
+  "toward": "goal",
+  "track": "player",
+  "win": {
+    "event": "won"
+  }
+}

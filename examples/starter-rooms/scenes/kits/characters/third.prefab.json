@@ -1,0 +1,186 @@
+{
+  "entities": [
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 13.85,
+          "jump": "",
+          "jump_speed": 5.26,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 6.5
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.6,
+              "radius": 0.3
+            }
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "kits/characters/character.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"character\":{\"view\":\"third\"}}"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 0.91,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "third"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.55,
+            "r": 0.25
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:capsule:0.3:0.6"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 0.91,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "model"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 2,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.25,
+            "y": 0.12,
+            "z": 0.2
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.45,
+            "z": -0.28
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.1,
+            "r": 0.1
+          },
+          "metallic": 0.0,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 1.36,
+            "z": -0.28
+          }
+        }
+      },
+      "id": 3,
+      "name": "visor"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

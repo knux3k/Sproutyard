@@ -465,6 +465,10 @@ pub fn playtest_goal(template: Template, ticks: u64) -> Value {
     let def = template.def();
     let mut actions = vec![json!({"action": "move_x", "values": [-1, 0, 1]})];
     for (name, bindings) in def.actions {
+        // A template may bind `move_x` itself (it replaces the shared one): listed once.
+        if *name == "move_x" {
+            continue;
+        }
         // The values a player can make: still, and each direction a binding gives.
         let mut values: Vec<i64> = vec![0];
         for &(_, scale) in *bindings {
