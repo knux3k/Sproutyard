@@ -153,6 +153,12 @@ impl SessionFlags {
             timeout_us: (self.timeout_s * 1e6) as Micros,
             max_players: 8,
             late_join: true,
+            // A packaged variant's name: peers of another variant are refused (decision 0618).
+            build: sim
+                .world
+                .get_resource::<engine_core::variant::BuildVariant>()
+                .map(|v| v.name.clone())
+                .unwrap_or_default(),
             ..LockstepConfig::default()
         })
     }
@@ -404,6 +410,10 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                         events.push(flags.write_desync(recorder.as_ref(), &mut sim, &cfg, 0, tick));
                     }
                 }
+                SessionEvent::Refused { theirs, .. } => {
+                    // Another variant of the game asked to join (decision 0618).
+                    events.push(json!({"tick": host.next_tick(), "refused": theirs}));
+                }
                 SessionEvent::PeerLost { slot, .. } => {
                     // A goodbye and a time-out look the same here; the roster's leave follows.
                     gone += 1;
@@ -551,6 +561,13 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                     if p.desync.is_null() {
                         p.desync = json!({"tick": tick});
                     }
+                }
+                SessionEvent::Refused { theirs, .. } => {
+                    return Err(err(format!(
+                        "the host plays the `{theirs}` build of the game and this is `{}`: \
+                         both need the same variant",
+                        cfg.build
+                    )));
                 }
                 SessionEvent::HostLost if done_at.is_none() => {
                     return Err(err(format!("the host stopped answering at tick {}", sim.tick())));

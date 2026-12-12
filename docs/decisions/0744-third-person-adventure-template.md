@@ -65,7 +65,7 @@ Fixed generically on the way:
 - The tool listing grows by the template's name and one line in the `Template` choices of the
   `game_*` tools: the `game` group budget goes to 28,500 and 17,500 lean (28,226 and 17,014),
   the biggest tool (`game_brief`) to 12,100 (12,067). The make-game skill's description names
-  the genres shorter ("defence") to stay inside its 500-byte listing.
+  the genres shorter ("puzzle", "cards") to stay inside its 500-byte listing.
 - The make flow reads 7,491 bytes for an adventure (ceiling 7,600): its six kits make the
   longest list of written files.
 

@@ -41,6 +41,7 @@ members = [
     "crates/engine-synth",
     "crates/engine-terrain",
     "crates/engine-tilemap",
+    "crates/engine-timeline",
     "crates/engine-ui3d",
     "crates/engine-weather",
     "crates/engine-xr",

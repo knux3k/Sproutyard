@@ -439,6 +439,11 @@ declare const engine: {
   crowdRemove(crowd: Entity | number, row: number): number;
   /** Sends every row that passes `filter` to goal index `goal`; returns how many. */
   crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number;
+  /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
+   *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
+  crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
+  crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
   crowdCount(crowd: Entity | number, filter?: CrowdFilter): number;
   /** One row (world space), or null for an empty slot. */
@@ -912,6 +917,14 @@ type Bloom = {
   intensity: number;
   /** Brightness (linear, before exposure) where glow starts; 1.0 is a good default. */
   threshold: number;
+};
+
+/** Which variant of a game this run is (`release`, `demo`, `dev` or any name the game's `package.variants` gives). A packaged variant's host puts it in the world before the first tick, from the package's manifest; a run from the game folder has none. A script reads it with `engine.resource("BuildVariant")`. Session peers carry the name and refuse a peer of another variant. */
+type BuildVariant = {
+  /** The number the variant's `constant` gives (a level cap, a price): 0 when it gives none. */
+  constant: number;
+  /** The variant's name. */
+  name: string;
 };
 
 /** A viewpoint that can be rendered. Placement comes from `Transform` (and `LookAt`). */
@@ -2411,6 +2424,41 @@ type Music = {
   volume: number;
 };
 
+/** The playing state of a `MusicCues` piece (decision 0504), added by the engine on the first tick. A scene may give it to start in a section. Requests are names (empty: none) and an entity id (0: none); each is cleared when it lands. */
+type MusicBar = {
+  /** `SceneId` of another `Music` to cross-fade to on the next bar line: this one stops playing and that one starts, each fading over its own `fade`. */
+  crossfade_to: number;
+  /** The intensity the layers follow now; `Music::intensity` is what was asked for. */
+  intensity: number;
+  /** Section to play from the next bar line. */
+  next: string;
+  /** The section playing now (empty: none named). */
+  section: string;
+  /** Stinger to play on the next beat or bar line. */
+  stinger: string;
+  /** Ticks the piece has played since it started (0 again once it fell silent). */
+  tick: number;
+};
+
+/** Tempo and named sections for the `Music` on the same entity (decision 0504). With it, a change of section or of `Music::intensity` lands on the next bar line. */
+type MusicCues = {
+  /** Beats in a bar, 1 to 32. */
+  beats_per_bar: number;
+  /** Beats per minute, 1 to 999. */
+  bpm: number;
+  sections: Array<{
+    intensity: number;
+    name: string;
+  }>;
+  stingers: Array<{
+    mix: number;
+    name: string;
+    on_bar: boolean;
+    /** A file, `builtin:` or `bank:` sound. */
+    sound: string;
+  }>;
+};
+
 /** An agent that walks to `goal` over a `NavSurface` or a `NavArea`. */
 type NavAgent = {
   /** m/s². */
@@ -3802,6 +3850,19 @@ type TimeOfDay = {
   latitude: number;
 };
 
+/** Plays a timeline file on this entity (decision 0463). `time` is seconds into it and the whole state of play: the engine moves it on each tick while `playing`, and stops play at the end. Set `skip` (a script, an operation, a button) to jump to the end of a `skippable` timeline: tracks take their end state and events not yet fired fire, in one tick. To play again, set `time` to 0 and `playing` to true. */
+type Timeline = {
+  /** `*.timeline.json` file, relative to the scene file. */
+  file: string;
+  playing: boolean;
+  /** A request to skip to the end, cleared by the engine on the next tick. */
+  skip: boolean;
+  /** A skip is honoured; otherwise it is refused with a `timeline_skip_refused` event. */
+  skippable: boolean;
+  /** Seconds from the start. */
+  time: number;
+};
+
 /** Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing. */
 type Tint = {
   /** Linear RGBA factor. */
@@ -4786,6 +4847,50 @@ type WorldTiling = {
   metres: number;
 };
 
+/** Weather of one round world (on the entity with `RoundWorld`). See the module text. */
+type WorldWeather = {
+  /** Cells along a face side (1 to 256): six faces of `cells` by `cells`. */
+  cells: number;
+  /** Ticks one pass over every row takes (at least 1). Every world of a scene has the same. */
+  period: number;
+  /** Recipe file (`*.weather.json`, relative to the scene), or "" for the built-in one. */
+  recipe: string;
+  seed: number;
+};
+
+/** A world's weather state: scene data, saved and hashed. Written by the module. */
+type WorldWeatherState = {
+  /** Pressure centres; `x_mm` and `z_mm` are strip millimetres. */
+  centres: Array<{
+    /** Weather time it has lived, ms. */
+    age_ms: number;
+    /** Strength at its height, hundredths of a hPa (below 0: a low). */
+    hpa_c: number;
+    radius_m: number;
+    x_mm: number;
+    z_mm: number;
+  }>;
+  /** Day warmth this pass adds, hundredths of a degree C. */
+  day_c: number;
+  /** Passes finished. */
+  pass: number;
+  /** Paints waiting for the end of the pass: circles `[x, z, radius]` in strip metres, kept on the face of their centre. */
+  pending: Array<{
+    area: Array<number>;
+    mask: number;
+    /** 0 circle `[x, z, radius]`, 1 rectangle `[x0, z0, x1, z1]`, 2 line `[x0, z0, x1, z1, width]`, 3 every cell. */
+    shape: number;
+    /** Six values in grid order; only those whose bit is set in `mask` are written. */
+    values: Array<number>;
+  }>;
+  /** Rows of the pass under way already done (done again after a load). */
+  row: number;
+  /** The finished grid, one string per 16 strip rows; empty while `pass` is 0. */
+  rows: Array<string>;
+  /** Centres made so far (draws the next one from the seed). */
+  spawned: number;
+};
+
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
 type XrCharacter = {
   /** The body entity. */
@@ -5003,6 +5108,8 @@ interface Components {
   MotionSnap: MotionSnap;
   MoveIntent: MoveIntent;
   Music: Music;
+  MusicBar: MusicBar;
+  MusicCues: MusicCues;
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
   NavArea: NavArea;
@@ -5083,6 +5190,7 @@ interface Components {
   TileMap: TileMap;
   TileObject: TileObject;
   TileRules: TileRules;
+  Timeline: Timeline;
   Tint: Tint;
   Trail: Trail;
   Transform: Transform;
@@ -5121,6 +5229,8 @@ interface Components {
   WindZone: WindZone;
   WorldRecipe: WorldRecipe;
   WorldTiling: WorldTiling;
+  WorldWeather: WorldWeather;
+  WorldWeatherState: WorldWeatherState;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;
@@ -5142,6 +5252,7 @@ interface Resources {
   AutoExposure: AutoExposure;
   Blasts: Blasts;
   Bloom: Bloom;
+  BuildVariant: BuildVariant;
   ChromaticAberration: ChromaticAberration;
   Clouds: Clouds;
   ColorGrading: ColorGrading;
