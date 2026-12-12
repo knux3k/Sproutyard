@@ -98,6 +98,13 @@ export function update(self: Entity): void {
   const sent: number = engine.crowdGoal(5, 1, { goal: 0, kind: 1, near: [0, 0, 0, 10] }) + engine.crowdCount(5);
   const taken: Entity = engine.crowdTake(5, row);
   engine.log(crowdRow, sent, engine.crowdGoalRow(5, row, 1) + engine.crowdSetData(5, row, 3, [1, 2]), engine.crowdPut(taken), engine.crowdRemove(5, row));
+  const copy: ScatterRow | null = engine.scatterRay({ x: 0, y: 9, z: 0 }, { x: 0, y: -1, z: 0 }, 20, 3);
+  const nearRows: ScatterRow[] = engine.scatterNear(3, { x: 0, y: 0, z: 0 }, 5, 8, 0);
+  const cut: Entity = engine.scatterTake(3, nearRows[0].row);
+  const planted: number = engine.scatterPlant(3, 0, { x: 2, y: 0, z: 1 }, { stage: 1, turnDegrees: 90, scale: 0.5 });
+  engine.scatterSetData(3, planted, [1, 2]);
+  const grown: number = engine.scatterSetStage(3, 2, { item: 0, stage: 1, near: [0, 0, 10], cells: [0, 4] }, 100) + engine.scatterCount(3, { stage: 2 });
+  engine.log(copy, grown, engine.scatterRow(3, planted), engine.scatterPut(cut));
   const route: { corners: Vec3[]; length: number; complete: boolean } | null = engine.navPath(10, { x: 6, y: 0, z: 4 }, { x: -8, y: 3, z: 0 }, 0.5);
   const reaches: boolean | null = engine.navReachable(10, { x: 6, y: 0, z: 4 }, { x: -8, y: 3, z: 0 });
   engine.log(route?.length ?? 0, reaches);

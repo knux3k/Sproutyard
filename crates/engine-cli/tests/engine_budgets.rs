@@ -1867,6 +1867,105 @@ fn scatter_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-17 (decision 0581): a forest of 100,489 copies with a `ScatterState` whose
+/// rules move every row to another stage on each pass (every cell changes), one pass every
+/// 600 ticks in slices of cells, the stages drawn alike and keeping the same colliders
+/// (measured 0.042 ms a tick on four cloud cores).
+const SCATTER_STAGE_TICK_MS: f64 = 0.1;
+/// The same pass when every move also takes the copy's collider away or gives it back: the
+/// 4,096 colliders a scatter may have move between the first cells as those lose and regain
+/// theirs, so the physics world removes and adds thousands of fixed bodies a pass (measured
+/// 0.46 ms).
+const SCATTER_STAGE_COLLIDERS_TICK_MS: f64 = 1.0;
+/// Taking one copy out of a cell of 1,024 and putting it back: two regroups of the cell from
+/// its kept placement and its one collider (measured 0.06 ms for both).
+const SCATTER_TAKE_PUT_MS: f64 = 1.0;
+
+fn forest_scene(colliders_change: bool) -> String {
+    let stage = if colliders_change {
+        json!({ "item": 0, "stage": 1, "asset": "primitive:capsule", "scale": 0.5, "height_m": 0, "collider": false, "prefab": "" })
+    } else {
+        json!({ "item": 0, "stage": 1, "asset": "", "scale": 1, "height_m": 0, "collider": true, "prefab": "" })
+    };
+    let place = json!({ "translation": { "x": 0, "y": 0, "z": 0 },
+        "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } });
+    let mut ground = place.clone();
+    ground["translation"] = json!({ "x": -160, "y": 0, "z": -160 });
+    json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "FixedStep": { "dt": 1.0 / 60.0 },
+            "PhysicsSettings": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } },
+        "entities": [
+            { "id": 1, "name": "ground", "components": { "Transform": ground,
+                "Terrain": { "heights": "", "noise": { "kind": 1, "seed": 5, "wavelength_m": 60, "amplitude_m": 0, "octaves": 1 },
+                    "columns": 320, "rows": 320, "cell_mm": 1000, "step_mm": 10,
+                    "layers": [{ "texture": "", "color": { "r": 0.3, "g": 0.5, "b": 0.2, "a": 1 }, "roughness": 0.9, "tiling_m": 4, "numbers": [] }],
+                    "splat": "", "edits": [] } } },
+            { "id": 2, "name": "forest", "components": { "Transform": place,
+                "Scatter": { "items": [{ "asset": "primitive:cone", "weight": 1, "height_m": 4, "sway": 0, "collider_radius": 0.3,
+                        "color": { "r": 1, "g": 1, "b": 1, "a": 1 } }],
+                    "surface": "Ground", "size_x": 317, "size_z": 317, "density": 1, "spacing": 0,
+                    "min_height": -100, "max_height": 100, "max_slope_degrees": 90, "mask_m": 0, "mask_cut": 0,
+                    "turn_degrees": 360, "scale_min": 0.8, "scale_max": 1.2, "seed": 3, "reach": 20, "cell_m": 32,
+                    "far_m": 0, "thin_m": 0 },
+                "ScatterState": { "stages": [stage],
+                    "rules": [{ "item": -1, "from": 0, "to": 1, "after": 1 }, { "item": -1, "from": 1, "to": 0, "after": 1 }],
+                    "period": 600, "cells": [], "next_id": 0 } } }
+        ] })
+    .to_string()
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn scatter_state_budgets() {
+    let d = dir().join("forest");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(d.join("forest.scene.json"), forest_scene(false)).unwrap();
+    std::fs::write(d.join("felled.scene.json"), forest_scene(true)).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "forest.scene.json", "ticks": 600, "warmup": 10 }),
+    );
+    check(
+        "a tick of a stage pass over 100,489 scatter rows, every row moving",
+        r["avg_ms"].as_f64().unwrap(),
+        SCATTER_STAGE_TICK_MS,
+    );
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": "felled.scene.json", "ticks": 600, "warmup": 10 }),
+    );
+    check(
+        "a tick of that pass when every move adds or removes the copy's collider",
+        r["avg_ms"].as_f64().unwrap(),
+        SCATTER_STAGE_COLLIDERS_TICK_MS,
+    );
+    let engine = engine_agent::engine::Engine::standard();
+    let mut sim = engine
+        .load_text(&forest_scene(false), None, 1, &d)
+        .unwrap_or_else(|e| panic!("{e}"));
+    sim.run(1);
+    let access = *sim.world.resource::<engine_core::module::ScatterAccess>();
+    let mut times = Vec::new();
+    for i in 0..20u32 {
+        let at = [-150.0 + 15.0 * i as f32, 0.0, 0.0];
+        let row = (access.near)(&sim.world, 2, at, 2.0, 1, 0)[0].row;
+        let t = Instant::now();
+        let e = (access.take)(&mut sim.world, None, 2, row).unwrap();
+        (access.put)(&mut sim.world, e).unwrap();
+        times.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    times.sort_by(f64::total_cmp);
+    check(
+        "take a scatter copy out of a cell of 1,024 and put it back, p50",
+        times[times.len() / 2],
+        SCATTER_TAKE_PUT_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package WLD-2 (decisions 0426, 0427): a smooth path 2 km long through 201 points. Building
 /// its arc-length table, then 10,000 points along it (each a binary search and two Newton
 /// steps), then a 6 m road swept along it every metre. Measured 0.17, 1.05 and 0.6 ms on 4
