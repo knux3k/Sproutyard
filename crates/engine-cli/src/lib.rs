@@ -506,6 +506,9 @@ enum Command {
         /// Do not start the packaged binary for a headless check.
         #[arg(long)]
         no_smoke: bool,
+        /// Build a variant from `package.variants` (release, demo, dev...).
+        #[arg(long)]
+        variant: Option<String>,
         /// Debug build (quick to build, slow to play).
         #[arg(long)]
         debug: bool,
@@ -786,6 +789,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             out,
             no_zip,
             no_smoke,
+            variant,
             debug,
             list,
         } => match (list, game) {
@@ -796,7 +800,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 .call(
                     "package_build",
                     json!({ "game": game, "targets": targets, "out": out, "archive": !no_zip,
-                            "smoke": !no_smoke, "debug": debug }),
+                            "smoke": !no_smoke, "debug": debug, "variant": variant }),
                 )
                 .map(|v| merge("package_build", v)),
         },

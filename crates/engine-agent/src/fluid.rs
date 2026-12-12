@@ -72,6 +72,8 @@ pub struct Area {
     #[serde(default)]
     pub radius: f32,
     pub rect: Option<[f32; 4]>,
+    /// Round world: points are metres on this face (0-5).
+    pub face: Option<u32>,
 }
 
 impl Area {
@@ -241,8 +243,22 @@ fn volumes(list: Vec<(String, u64)>) -> Vec<TypeVolume> {
         .collect()
 }
 
+/// The region on the field's plane: on a round world with `face`, moved onto the strip.
+fn on_plane(
+    world: &bevy_ecs::world::World,
+    field: Option<u64>,
+    area: Area,
+    region: Region,
+) -> Result<Region, String> {
+    match area.face {
+        Some(f) => Ok(region.shifted(engine_fluid::face_offset(world, field, f)?)),
+        None => Ok(region),
+    }
+}
+
 fn fluid_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Errors> {
     let region = input.area.region()?;
+    let area = input.area;
     let cm3 = input.volume.map(|v| to_cm3(v, "volume")).transpose()?;
     let kind = input.kind.as_deref();
     let need_kind = || kind.ok_or_else(|| bad("`kind` is needed", "name a type, e.g. \"water\""));
@@ -253,11 +269,13 @@ fn fluid_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Errors>
                 cm3.ok_or_else(|| bad("`volume` is needed", "m3 to add"))?,
             );
             change(agent, &input.target, input.field, |sim, field| {
+                let region = on_plane(&sim.world, field, area, region)?;
                 engine_fluid::add(&mut sim.world, field, kind, region, cm3)
                     .map(|put| vec![(kind.to_string(), put)])
             })
         }
         Mode::Remove => change(agent, &input.target, input.field, |sim, field| {
+            let region = on_plane(&sim.world, field, area, region)?;
             engine_fluid::remove(&mut sim.world, field, kind, region, cm3)
         }),
         Mode::Fill => {
@@ -267,6 +285,7 @@ fn fluid_edit(agent: &mut Agent, input: EditInput) -> Result<EditOutput, Errors>
                 .filter(|l| l.is_finite())
                 .ok_or_else(|| bad("`fill` needs `level`", "a world height in metres"))?;
             change(agent, &input.target, input.field, |sim, field| {
+                let region = on_plane(&sim.world, field, area, region)?;
                 engine_fluid::fill_level(&mut sim.world, field, kind, region, level)
                     .map(|put| vec![(kind.to_string(), put)])
             })
@@ -416,6 +435,12 @@ fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
         let world = &sim.world;
         let s = engine_fluid::summary(world, input.field).ok_or_else(|| no_field(input.field, shown))?;
         let field = s.field;
+        let dx = match input.area.face {
+            Some(f) => engine_fluid::face_offset(world, Some(field), f)
+                .map_err(|m| bad(m, "`face` is for a field on a round world, 0 to 5"))?,
+            None => 0.0,
+        };
+        let region = region.shifted(dx);
         let list =
             engine_fluid::volume(world, Some(field), region, input.kind.as_deref()).ok_or_else(|| {
                 bad(
@@ -427,7 +452,7 @@ fn fluid_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
             .points
             .iter()
             .map(|&[x, z]| {
-                engine_fluid::sample(world, Some(field), x, z).map(|p| {
+                engine_fluid::sample(world, Some(field), x + dx, z).map(|p| {
                     // The answer owns its strings: each dissolved entry names its layer.
                     let dissolved = p
                         .layers
@@ -493,6 +518,7 @@ mod tests {
             at: Some([1.0, 2.0]),
             rect: Some([0.0, 0.0, 1.0, 1.0]),
             radius: 0.0,
+            face: None,
         };
         assert!(both.region().is_err());
         assert!(to_cm3(-1.0, "volume").is_err());

@@ -306,9 +306,49 @@ struct FieldRt {
     air_wind: Vec<[f32; 2]>,
     air_height: Vec<i64>,
     air_left: Vec<u64>,
+    /// The sphere, when the field is on a round world's faces (PHY-15, decision 0607).
+    round: Option<RoundField>,
+}
+
+/// A field on a round world (package PHY-15, decision 0607): the `FluidField` sits on the
+/// entity that has `RoundWorld`, at the planet's centre, and its cells are the face strip,
+/// six faces of `n` by `n` cells side by side along X (`cells.x = 6 * cells.z`), as terrain
+/// tiles and world cells are. Down is toward the centre: ground and surface heights are
+/// metres above the sphere. The grid joins its faces through the core edge table, so
+/// flow, sleep and the ledger hold across an edge and at a corner. Positions in the world
+/// (sources, sinks) are carried onto the strip; reads and edits take strip metres, or a face
+/// and metres on it (`fluid_read`, `fluid_edit` with `face`). Plain numbers held by value.
+#[derive(Debug, Clone, Copy)]
+struct RoundField {
+    sphere: engine_core::round::Sphere,
+    /// Cells along a face side.
+    n: usize,
+}
+
+impl RoundField {
+    /// Strip metres (X along the strip, Z along the face) of a point near the sphere,
+    /// metres from the planet's centre.
+    fn plane(&self, p: [f32; 3]) -> [f32; 2] {
+        let (f, s, t) = self.sphere.locate(p.map(f64::from));
+        [(f as f64 * self.sphere.side + s) as f32, t as f32]
+    }
 }
 
 impl FieldRt {
+    /// A world position as the field's plane coordinates: X and Z on a flat field, strip
+    /// metres on a round world.
+    fn plane(&self, p: [f32; 3]) -> [f32; 2] {
+        match &self.round {
+            Some(r) => r.plane(p),
+            None => [p[0], p[2]],
+        }
+    }
+
+    /// The face a strip column is on (0 on a flat field).
+    fn face_of_column(&self, x: usize) -> usize {
+        self.round.map_or(0, |r| x / r.n.max(1))
+    }
+
     fn cell_at(&self, x: f32, z: f32) -> Option<usize> {
         let l = self.grid.cell_mm as f32 / 1000.0;
         let fx = ((x - self.origin[0]) / l).floor();
@@ -406,6 +446,11 @@ impl FieldRt {
             Region::Circle { x, z, r } if r <= 0.0 => self.cell_at(x, z).into_iter().collect(),
             Region::Circle { x, z, r } => {
                 let mut v = Vec::new();
+                // On a round world a circle stays on the face of its centre: strip neighbours
+                // of other faces are not near it.
+                let face = self
+                    .round
+                    .map(|_| self.face_of_column(((x - self.origin[0]) / l).max(0.0) as usize));
                 for cz in 0..g.nz {
                     let dz = centre(cz, self.origin[2]) - z;
                     if dz.abs() > r {
@@ -413,6 +458,9 @@ impl FieldRt {
                     }
                     for cx in 0..g.nx {
                         let dx = centre(cx, self.origin[0]) - x;
+                        if face.is_some_and(|f| self.face_of_column(cx) != f) {
+                            continue;
+                        }
                         if dx * dx + dz * dz <= r * r {
                             v.push(cz * g.nx + cx);
                         }
@@ -595,6 +643,11 @@ impl FieldRt {
         let cells = self.grid.cells();
         self.air_wind.clear();
         self.air_wind.resize(cells, [0.0; 2]);
+        // Wind on a round world's water is not built (decision 0607): its weather and the
+        // global wind are not in the faces' frames.
+        if self.round.is_some() {
+            return false;
+        }
         let Some(src) = WindSrc::of(world) else {
             return false;
         };
@@ -891,12 +944,32 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     air_wind: Vec::new(),
                     air_height: Vec::new(),
                     air_left: Vec::new(),
+                    round: None,
                     detail: match field.ground {
                         FluidGround::Ground { detail } => Some(detail),
                         _ => None,
                     },
                     types,
                 };
+                if let Some(rw) = world.get::<engine_core::round::RoundWorld>(entity).copied() {
+                    let has_fine = world.get::<fine::FluidFine>(entity).is_some();
+                    let has_air = world.get::<air::FluidAir>(entity).is_some();
+                    match round_field(&field, &rw, origin, has_fine || has_air) {
+                        Ok(r) => {
+                            rt.grid.round = Some(Box::new(grid::RoundJoin::new(rt.grid.nx, rt.grid.nz)));
+                            rt.round = Some(r);
+                        }
+                        Err(m) => {
+                            errors.push(
+                                Diagnostic::error(codes::FIELD, format!("on a round world: {m}"))
+                                    .entity(id)
+                                    .component("FluidField")
+                                    .fix("make cells.x six times cells.z, cells.z * cell_mm a quarter of the sphere's circumference, edges Closed, the entity at the origin; no FluidFine or FluidAir"),
+                            );
+                            continue;
+                        }
+                    }
+                }
                 if rt.detail.is_some() {
                     let Some(seam) = seam_of(world) else {
                         errors.push(
@@ -909,7 +982,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     };
                     let all = [0, rt.grid.nx, 0, rt.grid.nz];
                     reground(&mut rt, Some(seam), &blocks, all);
-                } else if !blocks.is_empty() {
+                } else if !blocks.is_empty() && rt.round.is_none() {
                     // Flat or image ground: kept as it was, so a block that moves away gives
                     // it back.
                     rt.base = rt.grid.ground.clone();
@@ -1070,6 +1143,45 @@ fn make_field(
     Ok((g, types))
 }
 
+/// Checks a field on a round world (decision 0607) and returns its sphere.
+fn round_field(
+    f: &FluidField,
+    rw: &engine_core::round::RoundWorld,
+    origin: [f32; 3],
+    more: bool,
+) -> std::result::Result<RoundField, String> {
+    if origin != [0.0; 3] {
+        return Err("the field must be at the origin (the planet's centre)".into());
+    }
+    if f.cells.x != 6 * f.cells.z {
+        return Err(format!(
+            "cells.x is six faces of cells.z: {} is not 6 x {}",
+            f.cells.x, f.cells.z
+        ));
+    }
+    if f.edges != FluidEdges::Closed {
+        return Err("a round world has no edges: `edges` must be Closed".into());
+    }
+    if more {
+        return Err("fine tiles and gases are not built for round worlds".into());
+    }
+    if !(rw.radius_m.is_finite() && rw.radius_m > 0.0) {
+        return Err(format!("RoundWorld.radius_m is {}", rw.radius_m));
+    }
+    let side = f64::from(f.cells.z) * f64::from(f.cell_mm) / 1000.0;
+    let quarter = f64::from(rw.radius_m) * std::f64::consts::FRAC_PI_2;
+    if (side / quarter - 1.0).abs() > engine_core::round::SIDE_TOLERANCE {
+        return Err(format!(
+            "a face of {} cells of {} mm is {side} m; it must be within 2% of a quarter great circle ({quarter:.1} m)",
+            f.cells.z, f.cell_mm
+        ));
+    }
+    Ok(RoundField {
+        sphere: engine_core::round::Sphere::new(f64::from(rw.radius_m), side),
+        n: f.cells.z as usize,
+    })
+}
+
 /// The gases of a field from its `FluidAir`, the saved columns read in.
 fn make_air(fa: &air::FluidAir, rt: &FieldRt) -> std::result::Result<air::Air, String> {
     let kinds: Vec<usize> = if fa.gases.is_empty() {
@@ -1224,6 +1336,23 @@ fn read_blocks(
 /// flow in, a raised one's level rises and flows out. Cells under a tile keep their shadow
 /// ground; their own ground is kept for when the tile closes.
 fn reground(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cells: [usize; 4]) {
+    // On a round world the ground is read a face at a time (a read across a face edge is
+    // refused), and blocks stand on flat fields only.
+    if let Some(r) = rt.round {
+        let [x0, x1, z0, z1] = cells;
+        let mut a = x0;
+        while a < x1 {
+            let b = ((a / r.n + 1) * r.n).min(x1);
+            reground_rect(rt, seam, &[], [a, b, z0, z1]);
+            a = b;
+        }
+        return;
+    }
+    reground_rect(rt, seam, blocks, cells);
+}
+
+/// [`reground`] for a rectangle inside one face.
+fn reground_rect(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cells: [usize; 4]) {
     let [x0, x1, z0, z1] = cells;
     let d = rt.detail.unwrap_or(BLOCK_DETAIL).max(1) as usize;
     let cell = i64::from(rt.grid.cell_mm);
@@ -1352,7 +1481,8 @@ struct Flow {
     kind: String,
     rate: f32,
     radius: f32,
-    at: [f32; 2],
+    /// World position (a field carries it onto its plane with `FieldRt::plane`).
+    at3: [f32; 3],
 }
 
 fn flows<T: Component>(world: &mut World, get: impl Fn(&T) -> (u64, String, f32, f32)) -> Vec<Flow> {
@@ -1364,14 +1494,14 @@ fn flows<T: Component>(world: &mut World, get: impl Fn(&T) -> (u64, String, f32,
         .filter(|(_, _, _, off)| !off)
         .map(|(id, c, t, _)| {
             let (field, kind, rate, radius) = get(c);
-            let p = t.map_or([0.0, 0.0], |t| [t.translation.x, t.translation.z]);
+            let p = t.map_or([0.0; 3], |t| [t.translation.x, t.translation.y, t.translation.z]);
             Flow {
                 entity_id: id.0,
                 field,
                 kind,
                 rate,
                 radius,
-                at: p,
+                at3: p,
             }
         })
         .collect();
@@ -1480,11 +1610,12 @@ fn fluid_tick(
             continue;
         }
         for s in sources.iter().filter(|s| s.field == id) {
+            let at = rt.plane(s.at3);
             let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
             if let Some(g) = rt.gas(&s.kind) {
                 let cells = rt.cells_in(Region::Circle {
-                    x: s.at[0],
-                    z: s.at[1],
+                    x: at[0],
+                    z: at[1],
                     r: s.radius,
                 });
                 if let Some(a) = rt.air.as_mut() {
@@ -1496,20 +1627,21 @@ fn fluid_tick(
                 continue;
             };
             let cells = rt.places_in(Region::Circle {
-                x: s.at[0],
-                z: s.at[1],
+                x: at[0],
+                z: at[1],
                 r: s.radius,
             });
             let put = rt.spread(&cells, kind, vol);
             ledger.entry(id, &s.kind).added += put;
         }
         for s in sinks.iter().filter(|s| s.field == id) {
+            let at = rt.plane(s.at3);
             if rt.air.is_some() {
                 let vol =
                     (s.rate > 0.0).then(|| libm::round(f64::from(s.rate) * f64::from(rt.dt) * 1e6) as u64);
                 let cells = rt.cells_in(Region::Circle {
-                    x: s.at[0],
-                    z: s.at[1],
+                    x: at[0],
+                    z: at[1],
                     r: s.radius,
                 });
                 let names: Vec<(usize, String)> = match rt.gas(&s.kind) {
@@ -1536,8 +1668,8 @@ fn fluid_tick(
             };
             let vol = (s.rate > 0.0).then(|| libm::round(f64::from(s.rate) * f64::from(rt.dt) * 1e6) as u64);
             let cells = rt.places_in(Region::Circle {
-                x: s.at[0],
-                z: s.at[1],
+                x: at[0],
+                z: at[1],
                 r: s.radius,
             });
             for (k, got) in rt.drain(&cells, kind, vol) {
@@ -2044,6 +2176,38 @@ pub fn fields(world: &World) -> Vec<u64> {
         .unwrap_or_default()
 }
 
+/// Strip metres where face `face` of a round world's field begins (decision 0607): add it
+/// to X of a point given on the face. An error on a flat field or past the sixth face.
+pub fn face_offset(world: &World, field: Option<u64>, face: u32) -> std::result::Result<f32, String> {
+    let fw = world
+        .get_resource::<FluidWorld>()
+        .ok_or_else(|| "the world has no fluid field".to_string())?;
+    let (_, rt) = pick(fw, field).ok_or_else(|| "no such field".to_string())?;
+    let r = rt
+        .round
+        .ok_or_else(|| "the field is not on a round world: leave out `face`".to_string())?;
+    if face as usize >= engine_core::round::FACES {
+        return Err(format!("face {face}: a round world has faces 0 to 5"));
+    }
+    Ok((f64::from(face) * r.sphere.side) as f32)
+}
+
+impl Region {
+    /// The region moved `dx` metres along X (a face's points onto the strip).
+    pub fn shifted(self, dx: f32) -> Region {
+        match self {
+            Region::All => Region::All,
+            Region::Circle { x, z, r } => Region::Circle { x: x + dx, z, r },
+            Region::Rect { x0, z0, x1, z1 } => Region::Rect {
+                x0: x0 + dx,
+                z0,
+                x1: x1 + dx,
+                z1,
+            },
+        }
+    }
+}
+
 /// Tests and budgets: step every chunk of every field, asleep or not.
 pub fn set_always_awake(world: &mut World, on: bool) {
     if let Some(mut fw) = world.get_resource_mut::<FluidWorld>() {
@@ -2137,6 +2301,8 @@ fn surface_field(
     jobs: &Jobs,
     out: &mut Vec<(String, Option<GameMesh>)>,
 ) {
+    // A round world's surface is not drawn yet (decision 0607): the meshes lie in X and Z.
+    let look = if rt.round.is_some() { None } else { look };
     let fd = &mut rt.draw;
     fd.built = 0;
     fd.vertices = 0;

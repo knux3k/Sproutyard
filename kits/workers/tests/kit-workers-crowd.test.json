@@ -1,0 +1,24 @@
+{
+  "scene": "scenes/kit-workers-crowd.scene.json",
+  "seed": 1,
+  "ticks": 3000,
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "workers.done",
+        "tick": 2398,
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "state_hash": "acaa5b535b5ec0c3dcf558ae70906335279af27857c3885de6fdeaec8627cfbb"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "time_scale": 300.0,
+  "wind": [10.0, 0.0],
+  "centres": 0,
+  "warm_rate": 0.0,
+  "wet_rate": 0.0,
+  "condense_rate": 0.0,
+  "clear_rate": 0.0,
+  "drain_rate": 0.0,
+  "humidity_noise": 0.0,
+  "day_swing": 0.0
+}

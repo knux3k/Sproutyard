@@ -18,6 +18,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 engine-input = { path = "../engine-input" }
+engine-host = { path = "../engine-host" }
 engine-physics = { path = "../engine-physics" }
 
 [lints]
