@@ -1,6 +1,6 @@
 ---
 name: sproutyard-make-game
-description: Interview the person, then make a playable, tested Sproutyard game (maze, runner, platformer, physics, tower defence, grid puzzle, card game, arena) from an idea or brief and add art. Use when asked to make a game, or change a made game's brief or art.
+description: Interview the person, then make a playable, tested Sproutyard game (maze, runner, platformer, physics, tower defence, grid puzzle, card game, arena) and add art. Use when asked to make a game, or change a made game's brief or art.
 ---
 
 # Make a game from an idea
