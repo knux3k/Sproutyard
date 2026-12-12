@@ -232,12 +232,14 @@ pub(super) fn prepare(
     // See-through materials (decision 0280) draw after everything opaque, one instance per
     // draw, farthest from the first view first, so what is behind shows through what is in
     // front. They cast no shadows, so their shadow-only instances are dropped. Blended game
-    // shaders follow them, in group order (instance ranges stay put).
+    // shaders with `// @sorted` (REN-15, decision 0596) are sorted with them; the other
+    // blended game shaders follow them, in group order (instance ranges stay put).
     let reads = !post.capture && !frame.see_through.is_empty();
     let placed = inst.placed();
+    let sorted_game = |c: &DrawCall| c.game.is_some_and(|(g, _)| g.options.sorted);
     let (mut opaque, mut blended): (Vec<DrawCall>, Vec<DrawCall>) = std::mem::take(&mut meshes.calls)
         .into_iter()
-        .partition(|c| !c.look.blended() || c.game.is_some());
+        .partition(|c| (!c.look.blended() || c.game.is_some()) && !sorted_game(c));
     let mut sorted: Vec<(f32, u32, DrawCall)> = Vec::new();
     let mut crossing: Vec<DrawCall> = Vec::new();
     for c in blended.drain(..) {
@@ -251,7 +253,12 @@ pub(super) fn prepare(
                 // The call holds borrows and small ranges: a copy per instance is the draw.
                 ..c.clone()
             };
-            let slot = if reads { i.emissive[3].max(0.0) as u32 } else { 0 };
+            // A game-shaded copy's emissive w is its own value (decision 0402), not a slot.
+            let slot = if reads && c.game.is_none() {
+                i.emissive[3].max(0.0) as u32
+            } else {
+                0
+            };
             let settings = (slot as usize)
                 .checked_sub(1)
                 .and_then(|s| frame.see_through.get(s))
@@ -263,7 +270,8 @@ pub(super) fn prepare(
             }
         }
     }
-    // Stable: equal distances keep instance order, so frames are reproducible.
+    // Stable: equal distances keep the order the draws were made in (group, then instance),
+    // so frames are reproducible.
     sorted.sort_by(|a, b| b.0.total_cmp(&a.0));
     let game_blended = |c: &DrawCall| {
         c.game
@@ -1027,6 +1035,37 @@ fn draw_blended(
         let calls = &plan.meshes.calls[st.sorted.clone()];
         for ((call, slot), water) in calls.iter().zip(&st.slots).zip(&st.water) {
             if call.layers & at.layers == 0 || call.seen == 0 {
+                continue;
+            }
+            // A sorted blended game shader (decision 0596): its own pipeline, the standard
+            // lights group and its material's group 3.
+            if let Some((g, game_group)) = call.game {
+                let pipeline = match at.target {
+                    variants::STEREO => match g.stereo() {
+                        Some(p) => p,
+                        None => continue,
+                    },
+                    target => &g.lit[usize::from(target == variants::HDR)],
+                };
+                let lights = plan.meshes.game_lights.unwrap_or(plan.lights_group);
+                if !std::ptr::eq(current, pipeline) {
+                    pass.set_pipeline(pipeline);
+                    current = pipeline;
+                }
+                if !std::ptr::eq(bound_lights, lights) {
+                    pass.set_bind_group(1, lights, &[]);
+                    bound_lights = lights;
+                }
+                pass.set_bind_group(2, call.material, &[]);
+                pass.set_bind_group(3, game_group, &[]);
+                pass.set_vertex_buffer(0, call.part.vertices.slice(..));
+                pass.set_index_buffer(call.indices.0.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(
+                    0..call.indices.1,
+                    0,
+                    call.instances.start..call.instances.start + 1,
+                );
+                stats.draw_calls += 1;
                 continue;
             }
             let sides = sides_of(call, *water);

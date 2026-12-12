@@ -3766,6 +3766,12 @@ type Tint = {
   };
 };
 
+/** Picks the curve of `ToneMapping` (REN-15, decision 0597). Does nothing without `ToneMapping`. A curve other than filmic draws the world through the floating-point target (as bloom does), where the curve is applied once to the whole picture. */
+type ToneCurve = {
+  /** Which curve `ToneMapping` maps light with (REN-15, decision 0597). */
+  kind: "Filmic" | "Neutral" | "Off";
+};
+
 /** Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0. */
 type ToneMapping = {
   exposure: number;
@@ -5140,6 +5146,7 @@ interface Resources {
   TimeControl: TimeControl;
   TimeLimits: TimeLimits;
   TimeOfDay: TimeOfDay;
+  ToneCurve: ToneCurve;
   ToneMapping: ToneMapping;
   UiFocus: UiFocus;
   UiFontConfig: UiFontConfig;

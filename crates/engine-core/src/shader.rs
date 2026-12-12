@@ -119,6 +119,19 @@ pub struct ShaderOptions {
     /// every other opaque draw, so the depth test drops its hidden pixels before the shader
     /// runs (decision 0714). The picture is the same; only the cost changes.
     pub backdrop: bool,
+    /// `// @cut_shadows` (REN-15, decision 0596): an opaque shader whose shadow is cut where
+    /// its `surface` function discards or its alpha falls under the material's cutoff, so a
+    /// leaf casts a leaf-shaped shadow. Costs a fragment stage in shadow maps.
+    pub cut_shadows: bool,
+    /// `// @sorted` (decision 0596): a blended shader whose draws are sorted back to front by
+    /// distance from the view, one copy at a time, together with the standard see-through
+    /// draws. Without it they follow those in group order (one draw per group, cheaper).
+    pub sorted: bool,
+    /// `// @texture texN data` (decision 0596): slot N is read as numbers with `textureLoad`
+    /// (any image, 32-bit floats included); `game_samp` may not sample it.
+    pub data: [bool; MAX_SHADER_TEXTURES],
+    /// `// @texture texN layers` (decision 0596): slot N is a `texture_2d_array<f32>`.
+    pub layers: [bool; MAX_SHADER_TEXTURES],
     /// The source has a `vertex` function (found by name).
     pub has_vertex: bool,
     /// The source has a `surface` function.
@@ -145,13 +158,52 @@ impl ShaderOptions {
                 (Some("backdrop"), None) => o.backdrop = true,
                 (Some("cull"), Some("front")) => o.cull_front = true,
                 (Some("cull"), Some("back")) => o.cull_front = false,
+                (Some("cut_shadows"), None) => o.cut_shadows = true,
+                (Some("sorted"), None) => o.sorted = true,
+                (Some("texture"), Some(slot)) => {
+                    let k = ["tex0", "tex1", "tex2", "tex3"]
+                        .iter()
+                        .position(|t| *t == slot)
+                        .ok_or_else(|| {
+                            format!("line {}: `// @texture {slot}`: the slots are tex0 to tex3", n + 1)
+                        })?;
+                    let mut any = false;
+                    for word in words.by_ref() {
+                        match word {
+                            "data" => o.data[k] = true,
+                            "layers" => o.layers[k] = true,
+                            _ => {
+                                return Err(format!(
+                                    "line {}: `// @texture {slot} {word}`: use data, layers or both",
+                                    n + 1
+                                ));
+                            }
+                        }
+                        any = true;
+                    }
+                    if !any {
+                        return Err(format!(
+                            "line {}: `// @texture {slot}` needs data, layers or both",
+                            n + 1
+                        ));
+                    }
+                    continue;
+                }
                 _ => {
                     return Err(format!(
-                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop)",
+                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, texture texN data|layers)",
                         n + 1
                     ));
                 }
             }
+        }
+        if o.cut_shadows && !o.casts_shadows() {
+            return Err("`// @cut_shadows` needs an opaque shader that casts shadows".into());
+        }
+        if o.sorted && o.blend == ShaderBlend::Opaque {
+            return Err(
+                "`// @sorted` sorts blended draws: add `// @blend alpha` or `// @blend additive`".into(),
+            );
         }
         if o.cull_front && o.double_sided {
             return Err(
@@ -169,6 +221,17 @@ impl ShaderOptions {
     /// Whether the shader draws into shadow maps.
     pub fn casts_shadows(&self) -> bool {
         self.blend == ShaderBlend::Opaque && !self.no_shadows
+    }
+
+    /// The texture slots' kinds as bits: slot k's `data` is bit k, its `layers` bit k + 4.
+    /// Zero for a shader that declares none (the layout every shader had before 0596).
+    pub fn slot_bits(&self) -> u8 {
+        let mut bits = 0;
+        for k in 0..MAX_SHADER_TEXTURES {
+            bits |= u8::from(self.data[k]) << k;
+            bits |= u8::from(self.layers[k]) << (k + 4);
+        }
+        bits
     }
 }
 
@@ -215,6 +278,24 @@ mod tests {
         assert!(c.cull_front && !c.double_sided);
         assert!(ShaderOptions::parse("// @cull front\n// @double_sided\nfn vertex() {}").is_err());
         assert!(ShaderOptions::parse("// @cull sideways\nfn vertex() {}").is_err());
+        // REN-15 (decision 0596).
+        let t = ShaderOptions::parse(
+            "// @cut_shadows\n// @texture tex1 data\n// @texture tex3 data layers\nfn surface() {}",
+        )
+        .unwrap();
+        assert!(t.cut_shadows && t.data[1] && t.data[3] && t.layers[3] && !t.layers[1]);
+        assert_eq!(t.slot_bits(), 0b1000_1010);
+        assert_eq!(ShaderOptions::default().slot_bits(), 0);
+        assert!(ShaderOptions::parse("// @texture tex4 data\nfn surface() {}").is_err());
+        assert!(ShaderOptions::parse("// @texture tex0\nfn surface() {}").is_err());
+        assert!(ShaderOptions::parse("// @texture tex0 floats\nfn surface() {}").is_err());
+        assert!(ShaderOptions::parse("// @cut_shadows\n// @no_shadows\nfn surface() {}").is_err());
+        assert!(ShaderOptions::parse("// @sorted\nfn surface() {}").is_err());
+        assert!(
+            ShaderOptions::parse("// @sorted\n// @blend alpha\nfn surface() {}")
+                .unwrap()
+                .sorted
+        );
     }
 
     #[test]

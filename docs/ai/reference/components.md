@@ -3350,6 +3350,16 @@ Rust type: `engine_core::sky::TimeOfDay`.
 | `hours` | number | yes | Hour of the day, 0 to 24 (12.5 is half past noon). |
 | `latitude` | number | yes | Degrees north (positive) or south of the equator, -90 to 90. |
 
+### `ToneCurve`
+
+Picks the curve of `ToneMapping` (REN-15, decision 0597). Does nothing without `ToneMapping`. A curve other than filmic draws the world through the floating-point target (as bloom does), where the curve is applied once to the whole picture.
+
+Rust type: `engine_core::spatial::ToneCurve`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `kind` | "Filmic" \| "Neutral" \| "Off" | yes | Which curve `ToneMapping` maps light with (REN-15, decision 0597). |
+
 ### `ToneMapping`
 
 Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0.

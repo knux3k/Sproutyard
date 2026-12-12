@@ -96,6 +96,10 @@ pub(super) struct MeshCalls<'a> {
     pub game_lights: Option<&'a wgpu::BindGroup>,
     /// Empty group 1 of the cut-out shadow pipeline (decision 0280).
     pub masked_empty: &'a wgpu::BindGroup,
+    /// Group 1 of game shaders' cut shadows (REN-15, decision 0596): the lights group with
+    /// stand-in shadow maps, since a pass cannot read the map it draws. `None` while no
+    /// shader of the frame cuts its shadows.
+    pub cut_lights: Option<&'a wgpu::BindGroup>,
     /// Cut-outs draw with alpha to coverage (REN-2, decision 0384): `AntiAliasing.cutouts`
     /// on a multisampled renderer.
     pub coverage: bool,
@@ -377,12 +381,23 @@ impl MeshCalls<'_> {
                         }
                     }
                     (false, Some((g, _)), Some(plain)) if in_view => {
-                        if g.options.blend != engine_core::shader::ShaderBlend::Opaque || g.shadow.is_some() {
+                        // A shader that cuts its shadows discards: it draws its own depth.
+                        if g.options.blend != engine_core::shader::ShaderBlend::Opaque
+                            || g.shadow.is_some()
+                            || g.cut_shadow.is_some()
+                        {
                             continue;
                         }
                         plain
                     }
                     (false, Some((g, _)), _) if !g.options.casts_shadows() => continue,
+                    // Cut shadows (decision 0596): only with their lights group at hand.
+                    (false, Some((g, _)), _) if g.cut_shadow.is_some() => {
+                        match (g.cut_shadow.as_ref(), self.cut_lights) {
+                            (Some(p), Some(_)) => p,
+                            _ => continue,
+                        }
+                    }
                     (false, Some((g, _)), Some(plain)) => g.shadow.as_ref().unwrap_or(plain),
                     (_, _, Some(p)) => p,
                     (_, _, None) => continue,
@@ -410,6 +425,12 @@ impl MeshCalls<'_> {
                 }
                 if let Some((g, group)) = call.game {
                     if lights.is_none()
+                        && g.cut_shadow.is_some()
+                        && let Some(cut) = self.cut_lights
+                    {
+                        sink.group(1, cut, None);
+                        sink.group(2, call.material, None);
+                    } else if lights.is_none()
                         && g.shadow.is_some()
                         && let Some(empty) = self.empty_group
                     {

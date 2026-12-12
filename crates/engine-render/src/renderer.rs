@@ -32,6 +32,7 @@ mod debug_pass;
 mod decals;
 mod game_image;
 mod game_mesh;
+mod image_levels;
 mod images;
 mod light_lists;
 mod lights;
@@ -218,6 +219,8 @@ pub struct Renderer {
     /// This frame's game images and their GPU copies (`game:<name>`, decision 0184).
     game_images: engine_core::image::ImageMap,
     live_images: BTreeMap<String, game_image::LiveImage>,
+    /// Makes the smaller levels of game images that ask for them (REN-15); made on first use.
+    image_levels: Option<image_levels::LevelMaker>,
     /// Background model decoding while streaming (decision 0068); `None` until first used.
     loader: Option<models::ModelLoader>,
     /// Models first needed after the first prepared frame decode in the background.
@@ -506,6 +509,7 @@ impl Renderer {
             game_mesh_versions: BTreeMap::new(),
             game_images: Default::default(),
             live_images: BTreeMap::new(),
+            image_levels: None,
             loader: None,
             streaming: false,
             upload_budget: UPLOAD_BUDGET,
@@ -967,6 +971,8 @@ impl Renderer {
         let post = post_chain::prepare(self, frame, (views, ui_views, window), &mut lu);
         let occlusion = ambient_occlusion::prepare(self, frame, (views, ui_views, window), &post, &mut lu);
         lights::write(&self.shared, &lu);
+        // After every rebuild of the lights group above (REN-15).
+        self.ensure_cut_lights_group();
         // From here the draw calls borrow the model cache: the steps get the fields they use.
         let models = (
             &self.models,
@@ -1068,6 +1074,7 @@ impl Renderer {
                     empty_group: r.game.as_ref().map(|g| &g.empty_group),
                     game_lights: Some(&r.lighting.group),
                     masked_empty: &r.shadows.masked.1,
+                    cut_lights: r.lighting.cut_group.as_ref(),
                     coverage: frame.anti_aliasing.cutouts && r.sample_count > 1,
                 },
                 shadows: shadow_plan,
