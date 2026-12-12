@@ -168,6 +168,7 @@ fn every_proof_game_credits_every_asset_and_a_planted_asset_fails() {
         release: false,
         archive: false,
         smoke: false,
+        variant: None,
         sysroots: Default::default(),
     };
     let e = engine_package::package(&opts).unwrap_err();
@@ -175,4 +176,53 @@ fn every_proof_game_credits_every_asset_and_a_planted_asset_fails() {
     assert_eq!(e.0[0].code, engine_package::codes::NO_LICENSE_RECORD);
     assert_eq!(e.0[0].file.as_deref(), Some("assets/rock.png"));
     assert!(!d.join("dist").exists(), "nothing built or written");
+}
+
+/// A game with a demo variant (SHP-6, decision 0618): its own entry scene, a shorter file
+/// list and a constant; the game as it is, and an unknown variant, are unchanged or refused.
+#[test]
+fn a_demo_variant_ships_fewer_files_with_its_own_entry_and_constant() {
+    let tmp = engine_host::temp_dir("package-variant").unwrap();
+    let d = tmp.path();
+    std::fs::create_dir_all(d.join("scenes")).unwrap();
+    std::fs::create_dir_all(d.join("levels")).unwrap();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"name":"variant-game","package":{"exclude":["notes.txt"],
+            "variants":{"release":{},
+                        "demo":{"entry":"scenes/demo.scene.json","exclude":["levels/**"],"constant":3}}}}"#,
+    )
+    .unwrap();
+    for f in [
+        "scenes/main.scene.json",
+        "scenes/demo.scene.json",
+        "levels/1.json",
+        "levels/2.json",
+        "notes.txt",
+    ] {
+        std::fs::write(d.join(f), r#"{"entities":[]}"#).unwrap();
+    }
+
+    let plain = engine_package::read_game(d).unwrap();
+    let release = engine_package::read_game_as(d, Some("release")).unwrap();
+    let demo = engine_package::read_game_as(d, Some("demo")).unwrap();
+    assert!(plain.variant.is_none());
+    assert_eq!(plain.files, release.files, "an empty variant changes nothing");
+    assert_eq!(plain.entry, "scenes/main.scene.json");
+    assert_eq!(demo.entry, "scenes/demo.scene.json");
+    assert!(demo.files.len() < release.files.len());
+    assert!(release.files.contains(&"levels/2.json".to_string()));
+    assert!(
+        !demo.files.iter().any(|f| f.starts_with("levels/")),
+        "{:?}",
+        demo.files
+    );
+    assert_eq!(
+        demo.variant.as_ref().map(|(n, v)| (n.as_str(), v.constant)),
+        Some(("demo", Some(3.0)))
+    );
+
+    let e = engine_package::read_game_as(d, Some("beta")).unwrap_err();
+    assert_eq!(e.0[0].code, engine_package::codes::GAME);
+    assert!(e.0[0].message.contains("beta") && e.0[0].fix.as_deref().unwrap_or("").contains("demo"));
 }

@@ -131,6 +131,10 @@ pub struct BuildInput {
     /// Run the packaged binary headless for a few ticks when this machine can (default true).
     #[serde(default = "yes")]
     pub smoke: bool,
+    /// A build variant from `package.variants` (SHP-6): its entry scene, excludes and constant;
+    /// the package folder is named `<game>-<target>-<variant>`.
+    #[serde(default)]
+    pub variant: Option<String>,
     /// Debug build instead of release (faster to build, slow to play).
     #[serde(default)]
     pub debug: bool,
@@ -173,6 +177,7 @@ fn build(agent: &mut Agent, input: BuildInput) -> Result<BuildOutput, Errors> {
         release: !input.debug,
         archive: input.archive,
         smoke: input.smoke,
+        variant: input.variant,
         sysroots: input
             .sysroots
             .into_iter()
