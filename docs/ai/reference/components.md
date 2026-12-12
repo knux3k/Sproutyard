@@ -1219,6 +1219,27 @@ Rust type: `engine_nav::NavFloors`.
 | `count` | integer | yes | Floors per cell at most, 1 to 8. |
 | `headroom` | number | yes | Least free height over a floor, in metres: a floor with less room above it (under a table, in a crawl space) is not walkable. At least two steps. |
 
+### `NavGround`
+
+Beside a flat 3D `NavArea` (one floor, not 2D): its ground comes from the ground seam (a `Terrain` or `TerrainTiles`) instead of box casts, and follows the ground as it is dug, raised, painted, loaded and unloaded (decision 0494). Colliders standing on the ground are not seen: block them with a `NavObstacle`. The area may turn about Y only; its local height is the world height minus the entity's Y.
+
+Rust type: `engine_nav::ground::NavGround`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells_per_tick` | integer | yes | Cells re-read per tick at most, oldest change first (0: 2,048). A change is never dropped: what does not fit waits for the next tick. |
+| `cost_number` | integer | yes | Which of each ground layer's numbers is its step cost in percent (100 normal, 200 twice as dear, 0 or less not walkable); a cell's cost is the mean of its layers' by weight, and a cell whose heaviest layer is not walkable is blocked. -1: layers change nothing. |
+
+### `NavGroundEdge`
+
+Written by navigation on an agent whose goal lies where its `NavGround` area has no ground (a tile not loaded, past the terrain, outside the area): the route ends at the last reachable ground before it, the status is `Partial` on the way and `Unreachable` there. Removed once the goal is on ground again or the agent has another status.
+
+Rust type: `engine_nav::ground::NavGroundEdge`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `goal` | object {x, y, z} | yes | The goal this was written for. |
+
 ### `NavLink`
 
 A way between two points of one surface or area that the ground does not give (decision 0487): routes may take it, and agents cross it in a straight line at their own speed. Points are in world space on the ground; each end joins the open cell nearest to it.

@@ -52,3 +52,12 @@ give null while the area is not baked (the first tick) and once this tick's call
 - `nav_agents` with `ticks` set: every agent Arrived (or Unreachable when it should be).
 - A scenario test (`sproutyard-test-game`) per door or route that matters, with its state
   hash.
+
+## Ground that changes
+
+A flat `NavArea` over `Terrain` or `TerrainTiles` that is dug or streamed: add
+`NavGround` (`cells_per_tick` 2048, `cost_number` -1, or the index of the layer number
+that is its step cost in percent, 0 = not walkable). Ground comes from the terrain, not
+colliders (rocks and houses on it need `NavObstacle`); digs are re-read a few ticks later;
+cells of unloaded tiles are closed and an agent aiming past them stops at the edge with
+`NavGroundEdge`.
