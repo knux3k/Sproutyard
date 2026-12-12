@@ -1113,6 +1113,34 @@ Rust type: `engine_audio::music::Music`.
 | `playing` | boolean | yes | False fades every layer out (the player stops the stems once all are silent). |
 | `volume` | number | yes | Master gain. |
 
+### `MusicBar`
+
+The playing state of a `MusicCues` piece (decision 0504), added by the engine on the first tick. A scene may give it to start in a section. Requests are names (empty: none) and an entity id (0: none); each is cleared when it lands.
+
+Rust type: `engine_audio::cues::MusicBar`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crossfade_to` | integer | yes | `SceneId` of another `Music` to cross-fade to on the next bar line: this one stops playing and that one starts, each fading over its own `fade`. |
+| `intensity` | number | yes | The intensity the layers follow now; `Music::intensity` is what was asked for. |
+| `next` | string | yes | Section to play from the next bar line. |
+| `section` | string | yes | The section playing now (empty: none named). |
+| `stinger` | string | yes | Stinger to play on the next beat or bar line. |
+| `tick` | integer | yes | Ticks the piece has played since it started (0 again once it fell silent). |
+
+### `MusicCues`
+
+Tempo and named sections for the `Music` on the same entity (decision 0504). With it, a change of section or of `Music::intensity` lands on the next bar line.
+
+Rust type: `engine_audio::cues::MusicCues`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `beats_per_bar` | integer | yes | Beats in a bar, 1 to 32. |
+| `bpm` | number | yes | Beats per minute, 1 to 999. |
+| `sections` | array of object {intensity, name} | yes |  |
+| `stingers` | array of object {mix, name, on_bar, sound} | yes |  |
+
 ### `NavAgent`
 
 An agent that walks to `goal` over a `NavSurface` or a `NavArea`.

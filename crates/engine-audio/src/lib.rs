@@ -12,6 +12,8 @@
 //!   Doppler pitch. [`hear`] is the one formula, used by the tick (for the log) and by the
 //!   player every frame, so voices follow moving sources and a tracked head between ticks.
 //! - [`music::Music`]: stems that start together and fade in and out by an intensity value.
+//!   Decision 0504 adds [`MusicCues`] (tempo, sections and stingers on the bar line) and
+//!   decision 0503 music that goes on across a scene change (see `cues.rs`).
 //! - The player keeps a voice per playing sound and stops looping sounds whose entity or
 //!   `AudioSource` is gone.
 //!
@@ -47,6 +49,7 @@ use serde_json::json;
 use std::path::Path;
 
 mod bank;
+pub mod cues;
 mod debug;
 mod fx;
 mod head;
@@ -60,6 +63,7 @@ mod synth_host;
 mod voices;
 
 pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
+pub use cues::{MusicBar, MusicCues, MusicSection, MusicStinger};
 pub use engine_synth as synth;
 pub use head::{Cues, SoundDirection, SoundHead, cues as head_cues};
 pub use mixdown::{
@@ -308,6 +312,9 @@ impl Module for AudioModule {
         r.register_component::<SoundSpatial>();
         r.register_component::<SoundPitch>();
         r.register_component::<Music>();
+        r.register_component::<MusicCues>();
+        r.register_component::<MusicBar>();
+        r.set_check("MusicCues", cues::check_cues);
         r.register_component::<SoundBus>();
         r.register_component::<SoundVariants>();
         r.register_component::<SoundCues>();
@@ -326,6 +333,9 @@ impl Module for AudioModule {
     }
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems((play_sounds, music::advance_music).chain().in_set(Stage::Effects));
+    }
+    fn carry_over(&self, old: &mut World, new: &mut World) {
+        cues::carry(old, new);
     }
 }
 

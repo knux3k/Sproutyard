@@ -626,6 +626,18 @@ component Music.layers: array of object {at, level, mix, sound}
 component Music.playing: boolean
 component Music.volume: number
 component Music: fields
+component MusicBar.crossfade_to: integer
+component MusicBar.intensity: number
+component MusicBar.next: string
+component MusicBar.section: string
+component MusicBar.stinger: string
+component MusicBar.tick: integer
+component MusicBar: fields
+component MusicCues.beats_per_bar: integer
+component MusicCues.bpm: number
+component MusicCues.sections: array of object {intensity, name}
+component MusicCues.stingers: array of object {mix, name, on_bar, sound}
+component MusicCues: fields
 component NavAgent.acceleration: number
 component NavAgent.active: boolean
 component NavAgent.arrive_distance: number
@@ -1748,6 +1760,7 @@ op audio_mix in.scene?: string | null
 op audio_mix in.seed?: integer
 op audio_mix in.session?: string | null
 op audio_mix in.ticks?: integer
+op audio_mix out.bars: array of MixBar
 op audio_mix out.buses: array of MixBus
 op audio_mix out.listener: boolean
 op audio_mix out.more: integer
@@ -1757,12 +1770,15 @@ op audio_mix out.space: any
 op audio_mix out.tick: integer
 op audio_mix out.voices: MixVoices
 op audio_mix: read-only
+op audio_music in.crossfade_to?: integer | null
 op audio_music in.fade?: number | null
 op audio_music in.id: integer
 op audio_music in.intensity?: number | null
 op audio_music in.playing?: boolean | null
 op audio_music in.scene?: string | null
+op audio_music in.section?: string | null
 op audio_music in.session?: string | null
+op audio_music in.stinger?: string | null
 op audio_music in.volume?: number | null
 op audio_music out.diff: Diff
 op audio_music out.id: integer

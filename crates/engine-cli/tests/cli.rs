@@ -165,6 +165,8 @@ fn every_example_is_valid_and_canonical() {
         "levels/hud",
         "levels/cycle",
         "levels/crowd",
+        "music-flow/town",
+        "music-flow/field",
         "world-cells/world",
         "terrain-tiles/world",
         "round-world/world",
