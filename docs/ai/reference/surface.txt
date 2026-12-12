@@ -1348,6 +1348,12 @@ error library.not_configured
 error library.relative_path
 error light.none
 error line.line
+error look.black_frame
+error look.blown_out
+error look.flat_colour
+error look.low_contrast
+error look.text_too_small
+error look.tiny_object
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
@@ -2614,6 +2620,30 @@ op observe_logs in.session: string
 op observe_logs out.entries: array of LogEntry
 op observe_logs out.next_cursor: integer
 op observe_logs: read-only
+op observe_look in.camera?: integer | null
+op observe_look in.input?: string | null
+op observe_look in.limit?: integer | null
+op observe_look in.limits?: object
+op observe_look in.msaa?: integer | null
+op observe_look in.offset?: integer
+op observe_look in.reference?: string | null
+op observe_look in.scene?: string | null
+op observe_look in.seed?: integer
+op observe_look in.session?: string | null
+op observe_look in.size?: string | null
+op observe_look in.ticks?: integer
+op observe_look out.brightness: array of number
+op observe_look out.camera: integer
+op observe_look out.changed: any
+op observe_look out.clipped: array of number
+op observe_look out.colours: array of any
+op observe_look out.entities: any
+op observe_look out.texts: array of any
+op observe_look out.texts_more: integer
+op observe_look out.tick: integer
+op observe_look out.warnings: array of any
+op observe_look out.warnings_more: integer
+op observe_look: read-only
 op observe_overlap in.direction?: array | null
 op observe_overlap in.input?: string | null
 op observe_overlap in.layers?: integer | null
@@ -2684,6 +2714,7 @@ op observe_raycast out.hit: RaycastHit | null
 op observe_raycast out.tick: integer
 op observe_raycast: read-only
 op observe_screenshot in.camera?: integer | null
+op observe_screenshot in.columns?: integer | null
 op observe_screenshot in.debug?: array of string
 op observe_screenshot in.input?: string | null
 op observe_screenshot in.labels?: boolean
@@ -2698,6 +2729,7 @@ op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
 op observe_screenshot in.ui_scale?: number | null
 op observe_screenshot in.view?: ScreenshotView
+op observe_screenshot in.views?: array of SheetTile
 op observe_screenshot out.debug: DebugInfo | null
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
@@ -2707,6 +2739,7 @@ op observe_screenshot out.render_ms: number
 op observe_screenshot out.sha256: string
 op observe_screenshot out.state_hash: string
 op observe_screenshot out.tick: integer
+op observe_screenshot out.tiles: array of string
 op observe_screenshot out.width: integer
 op observe_screenshot: read-only
 op observe_shape_cast in.direction?: array | null
