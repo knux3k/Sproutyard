@@ -155,7 +155,7 @@ publishing are in [owner.md](owner.md), in order, with nothing left to work out.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0701.
-- Touches: `docs/ai/WORKSTREAMS.md`, `docs/ai/FOCUSES.md`,
+- Touches: `docs/history/WORKSTREAMS.md`, `docs/ai/FOCUSES.md`,
   `crates/engine-agent/src/docs.rs`, `crates/engine-cli/tests/repo_hygiene.rs`.
 
 **Build.**
