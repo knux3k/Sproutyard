@@ -60,6 +60,7 @@ pub mod nav;
 pub mod netplay;
 pub mod observe;
 pub mod observe_frame;
+pub mod observe_look;
 pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
