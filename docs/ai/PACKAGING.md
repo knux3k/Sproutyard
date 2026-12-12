@@ -75,6 +75,12 @@ window exists and before the scene loads. The manifest records the three keys. A
 splash file is refused when the game is read (`package.game`); a file that fails to decode at run
 time is logged and the default look stays.
 
+Build variants (SHP-6, decision 0618): `"variants": {"demo": {"entry": "scenes/demo.scene.json",
+"exclude": ["levels/**"], "constant": 3}}` under `package`; `sproutyard package --variant demo`
+builds `<game>-<target>-demo` with that entry, the extra excludes and `variant` in the manifest.
+The packaged game has the resource `BuildVariant {name, constant}` (a script reads it with
+`engine.resource("BuildVariant")`) and its session peers refuse peers of another variant.
+
 ## Build machine setup
 
 - Windows target: Rust (MSVC) on Windows. A Linux machine cannot build it.

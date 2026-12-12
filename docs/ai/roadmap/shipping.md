@@ -154,7 +154,9 @@ mentions it.
 
 ## SHP-6 Build variants
 
-- Status (SHP-6): open
+- Status (SHP-6): done 2026-12-12, PR 409, level usable
+- Proof (SHP-6): `cargo test -p engine-package --test package a_demo` (demo variant: own entry, fewer files, constant 3; unknown variant refused), `cargo test -p engine-net --test build_tag` (host and client refuse another variant, watchers too, same or no tag joins), `cargo test -p engine-settings variant` (manifest to `BuildVariant`); drift hash unchanged. Linux container, no GPU. Decision 0618.
+- Unchecked (SHP-6): a full `package --variant demo` build of a game (the package CI job builds no variant); a script reading `BuildVariant` in a real window.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: none.
 - Decisions: 0618.
@@ -213,7 +215,9 @@ planted asset without a record fails the build with its path.
 
 ## SHP-9 First-run hardware check
 
-- Status (SHP-9): open
+- Status (SHP-9): done 2026-12-12, PR 407, level slice, OWN-1 pending
+- Proof (SHP-9): `cargo test -p engine-settings --lib hardware` (supplied timings pick high, medium or low; none holding the target gives low; no drawing gives none; one hitch in 100 frames is ignored; runs once, kept in the file, never without a file); `cargo test -p engine-cli --lib hardware` draws the settings example at every preset and stores a preset (Linux cloud container, software Vulkan, `SPROUTYARD_REQUIRE_GPU=1`). Decision 0622.
+- Unchecked (SHP-9): the choice on real hardware (a weak and a strong GPU) and the extra first-start time in a packaged game.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: SHP-1.
 - Decisions: 0622.

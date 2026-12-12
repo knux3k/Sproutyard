@@ -526,6 +526,11 @@ declare const engine: {
   crowdRemove(crowd: Entity | number, row: number): number;
   /** Sends every row that passes `filter` to goal index `goal`; returns how many. */
   crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number;
+  /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
+   *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
+  crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
+  crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
   crowdCount(crowd: Entity | number, filter?: CrowdFilter): number;
   /** One row (world space), or null for an empty slot. */

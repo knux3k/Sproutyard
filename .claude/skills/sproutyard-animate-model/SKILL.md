@@ -66,6 +66,12 @@ chains, page `ik.md`. Fingers round held things, lean, flinch: `hands-react.md`.
 
 Events at clip moments (`onAnimEvent`) and walks that move the entity: page `events.md`.
 
+## Cutscenes and scripted sequences
+
+Clips, path moves, camera cuts and blends, sounds, events and captions over time from a
+`*.timeline.json` file played by `Timeline`, skippable, reviewed as a contact sheet
+(`timeline_check`, `timeline_shots`): page `timeline.md`.
+
 ## Crowds
 
 Thousands of animated copies drawn from a baked pose image (`anim_bake_crowd`, `CrowdDraw`):

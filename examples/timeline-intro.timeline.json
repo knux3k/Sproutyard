@@ -1,0 +1,166 @@
+{
+ "format": "sproutyard.timeline",
+ "version": 1,
+ "length": 20.0,
+ "tracks": [
+  {
+   "kind": "clip",
+   "target": "knight",
+   "keys": [
+    {
+     "at": 0,
+     "clip": "Idle"
+    },
+    {
+     "at": 3,
+     "clip": "Walking_A",
+     "fade": 0.4
+    },
+    {
+     "at": 11,
+     "clip": "Idle",
+     "fade": 0.5
+    },
+    {
+     "at": 15,
+     "clip": "Cheer",
+     "fade": 0.3,
+     "loop": false
+    }
+   ]
+  },
+  {
+   "kind": "path",
+   "target": "knight",
+   "path": "road",
+   "start": 3,
+   "end": 11,
+   "from": 0,
+   "to": 13.5,
+   "ease": "QuadInOut",
+   "face": true
+  },
+  {
+   "kind": "path",
+   "target": "shot_rail",
+   "path": "rail",
+   "start": 5,
+   "end": 11,
+   "from": 0,
+   "to": 11.39,
+   "ease": "CubicInOut"
+  },
+  {
+   "kind": "tween",
+   "target": "door",
+   "field": "Transform.translation.y",
+   "start": 9,
+   "end": 11,
+   "from": 1.25,
+   "to": 3.6,
+   "ease": "QuadOut"
+  },
+  {
+   "kind": "active",
+   "target": "boss",
+   "keys": [
+    {
+     "at": 0,
+     "on": false
+    },
+    {
+     "at": 14,
+     "on": true
+    }
+   ]
+  },
+  {
+   "kind": "camera",
+   "target": "camera",
+   "keys": [
+    {
+     "at": 0,
+     "shot": "shot_wide"
+    },
+    {
+     "at": 5,
+     "shot": "shot_rail",
+     "blend": 1.5,
+     "ease": "CubicInOut"
+    },
+    {
+     "at": 11,
+     "shot": "shot_close"
+    },
+    {
+     "at": 16,
+     "shot": "shot_wide",
+     "blend": 2.0,
+     "ease": "QuadInOut"
+    }
+   ]
+  },
+  {
+   "kind": "sound",
+   "keys": [
+    {
+     "at": 3,
+     "sound": "builtin:beep",
+     "volume": 0.5
+    },
+    {
+     "at": 9,
+     "sound": "builtin:thud",
+     "target": "door"
+    },
+    {
+     "at": 14,
+     "sound": "builtin:music_drums",
+     "target": "boss",
+     "volume": 0.8
+    }
+   ]
+  },
+  {
+   "kind": "event",
+   "keys": [
+    {
+     "at": 9,
+     "name": "gate_open"
+    },
+    {
+     "at": 14,
+     "name": "boss_appears",
+     "data": {
+      "boss": "boss"
+     }
+    },
+    {
+     "at": 20,
+     "name": "intro_done"
+    }
+   ]
+  },
+  {
+   "kind": "caption",
+   "target": "subtitle",
+   "keys": [
+    {
+     "at": 1,
+     "text": "The gate is shut.",
+     "for": 3.5
+    },
+    {
+     "at": 11.5,
+     "text": "Something stirs.",
+     "for": 3
+    },
+    {
+     "at": 16.5,
+     "text": "Onward.",
+     "for": 2.5
+    }
+   ]
+  }
+ ]
+}

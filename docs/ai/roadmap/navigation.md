@@ -165,6 +165,8 @@ animator, is past any budget.
 **Cost.** 10,000 agents, 2,000 of them in band 0: 2 ms a tick on four cores. Band 0 grows
 with agents; the far bands with occupied cells.
 
+Scripts also send one row to a goal (`engine.crowdGoalRow`) and set a row's tag and numbers (`engine.crowdSetData`), added by KIT-20 (0703).
+
 Built (decisions 0492, 0493): a changed cell starts a rebuild, in slices, of every field
 on the area (navigation reports that cells changed, not which); rows follow the old field
 until the new one is done. Kinds name the entity whose `CrowdDraw` draws them.

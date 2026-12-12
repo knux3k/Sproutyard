@@ -1009,6 +1009,9 @@ Options:
       --no-smoke
           Do not start the packaged binary for a headless check
 
+      --variant <VARIANT>
+          Build a variant from `package.variants` (release, demo, dev...)
+
       --debug
           Debug build (quick to build, slow to play)
 
