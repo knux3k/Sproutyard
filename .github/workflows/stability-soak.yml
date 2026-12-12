@@ -26,10 +26,9 @@ jobs:
           mkdir -p bins
           P=/tmp/patches; mkdir -p $P; cp tmp-timing/*.patch $P/; ls $P
           b() { s=$(date +%s); cargo build --release --locked -q -p engine-cli; echo "built $1 in $(($(date +%s) - s)) s"; cp target/release/sproutyard.exe bins/$1.exe; }
-          git checkout -q --force 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e; b fix
-          git apply "$P/nocode.patch"; b nocode; git checkout -q --force 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e
-          git apply "$P/small.patch"; b small; git checkout -q --force 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e
-          git apply "$P/nocode.patch"; git apply "$P/small.patch"; b both; git checkout -q --force 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e
+          git checkout -q --force c17937653a04af5c12792fcb1c39b6237cccc891; b fix2
+          git checkout -q --force 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e; b fix1
+          git checkout -q --force cf349942e9fb75c88bba3075763dbf30379c6cd4; b ren16
           git checkout -q --force 7769df6ecc5de6c32a1cf8c27931574d06235d6d; b pre
       - name: Interleaved runs (FXC)
         shell: bash
@@ -41,8 +40,8 @@ jobs:
             python -c "import json,sys;d=json.load(open('out.json'));r=d['result']['results'][0];f=r.get('frame') or {};print('TIMING',sys.argv[1],sys.argv[2],sys.argv[3],'s first_frame_ms',r.get('first_frame_ms'),'frame',json.dumps(f)[:120],'passed',r.get('passed'))" $1 $2 $t || { echo "TIMING $1 $2 $t s (unparsed)"; head -c 400 out.json; }
           }
           for round in 1 2; do
-            for m in render-2d render-3d render-3d-game-shaders fluid-surfaces-render round-world-render; do
-              for b in pre fix nocode small both; do one $b $m; done
+            for m in render-2d render-3d render-3d-game-shaders fluid-surfaces-render round-world-render world-recipe-render scatter-meadow-render; do
+              for b in pre ren16 fix1 fix2; do one $b $m; done
             done
           done
         env:
