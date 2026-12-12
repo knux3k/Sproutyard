@@ -19,7 +19,7 @@ hash, and no system or script reads them.
    press), `input.dead_zone` (sticks, 0 to 0.9; 0 = the binding's), `input.sensitivity`
    (sticks and mouse, 0.25 to 4), `input.swap_sticks`, `input.one_hand` (off; left: face
    buttons read the D-pad; right: D-pad reads face buttons, left stick reads right stick).
-   `game_speed` (0.25 to 2) reaches a game only when its scene has resource
+   game_speed (0.25 to 2) reaches a game only when its scene has resource
    `GameSpeedSetting {min, max}`: the host sends recorded action `time.speed`, which sets
    `TimeControl.scale` when it changes.
 2. A game's own keys go in `marionette.json`: `"settings": {"game.fov": {"type": "number",
