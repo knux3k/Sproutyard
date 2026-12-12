@@ -51,12 +51,7 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
    `crowds.md`.
 8. Ladders, jumps, doors, mud and roads, storeys and bridges, big agents, routes asked
    from scripts: `links.md`.
-9. A flat `NavArea` over `Terrain` or `TerrainTiles` that is dug or streamed: add
-   `NavGround` (`cells_per_tick` 2048, `cost_number` -1, or the index of the layer number
-   that is its step cost in percent, 0 = not walkable). Ground comes from the terrain, not
-   colliders (rocks and houses on it need `NavObstacle`); digs are re-read a few ticks later;
-   cells of unloaded tiles are closed and an agent aiming past them stops at the edge with
-   `NavGroundEdge`.
+9. A flat area over terrain that is dug or streamed: `NavGround`, in `links.md`.
 
 Surfaces with physics bake after the first physics step: agents report Waiting for one tick.
 A round wall must be taller than `probe` to block (a lower one is ground); its cells get a

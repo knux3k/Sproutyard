@@ -170,6 +170,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "nav-ground-ramp",
+      "description": "Navigation that follows the ground (package NAV-6): walkers wait below a mesa until a script lays a ramp up it, re-read through the ground seam, and climb it; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/nav-ground-ramp.scene.json",
+      "fast_ticks": 900,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "nav-crowd-10k",
       "description": "Crowd as rows: 10,000 agents in four streams cross a 1 km area round pillars and walls to four goals, by flow fields, in three bands round an anchor.",
       "kind": "sim",
