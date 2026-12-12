@@ -1,6 +1,6 @@
 ---
 name: sproutyard-light-scene
-description: Light a Sproutyard 3D scene with opt-in looks (shadows, lights, sky, HDR environment, probes, ray tracing, bloom, fog) and check a screenshot. Use when a scene looks flat, dark or washed out, or needs lamps, reflections or atmosphere.
+description: Light a 3D scene with looks (shadows, sky, HDR, probes, ray tracing, bloom, fog) and measure it. Use when a scene looks flat, dark or washed out, or needs lamps or reflections.
 ---
 
 # Light a scene
