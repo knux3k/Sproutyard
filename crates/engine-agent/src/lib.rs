@@ -120,6 +120,8 @@ pub mod ui_preview;
 pub mod upgrade;
 #[cfg(feature = "weather")]
 pub mod weather;
+#[cfg(feature = "terrain")]
+pub mod world_recipe;
 
 use engine_core::{Diagnostic, Errors, Registry};
 use engine_render::Gpu;
@@ -346,6 +348,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         terrain::ops(),
         #[cfg(feature = "terrain")]
         terrain_store::ops(),
+        #[cfg(feature = "terrain")]
+        world_recipe::ops(),
         #[cfg(feature = "scatter")]
         scatter::ops(),
         #[cfg(feature = "physics")]

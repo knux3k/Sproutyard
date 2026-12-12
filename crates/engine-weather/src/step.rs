@@ -133,6 +133,8 @@ pub struct Pass<'a> {
     pub cur: &'a [Cell],
     /// Background humidity per cell, thousandths (from seeded noise, made at load).
     pub bg: &'a [i32],
+    /// Warmth per cell above the recipe's, hundredths of a degree C (empty: none).
+    pub warm: &'a [i32],
     pub airs: Airs,
     pub recipe: &'a Recipe,
     pub nx: usize,
@@ -204,13 +206,16 @@ impl Pass<'_> {
             let cx = self.x0 + (x as f64 + 0.5) * self.cell_m;
             let (p, w) = self.airs.at(cx, cz);
             let bg = f64::from(self.bg[z * self.nx + x]);
+            // A world recipe's climate moves the warmth of this cell (none: as before).
+            let lift = self.warm.get(z * self.nx + x).map(|w| f64::from(*w));
+            let base = lift.map_or(base, |l| base + l);
             // Carried by the wind: the value that was upwind one pass ago.
             let carried = self.blend(
                 x as f64 - w[0] * per_cell,
                 z as f64 - w[1] * per_cell,
                 [bg, 0.0, base],
             );
-            *cell = local(r, &k, self.day, p, w, bg, carried);
+            *cell = local(r, &k, self.day, (p, w), (bg, lift), carried);
         }
     }
 }
@@ -241,9 +246,17 @@ impl Rates {
 
 /// One cell after its values were carried in (`[humidity, cloud, warmth]`): wetting toward
 /// its background `bg`, cloud forming where the air is low (`p`, hPa from normal), rain and
-/// clearing, warmth toward the day's under the cloud's shade. `w` is the wind it stores (m/s
-/// along the grid's two axes). The same on flat and round grids.
-pub fn local(r: &Recipe, k: &Rates, day: f64, p: f64, w: [f64; 2], bg: f64, carried: [f64; 3]) -> Cell {
+/// clearing, warmth toward the day's under the cloud's shade, moved by a world recipe's
+/// `lift` (hundredths of a degree; none on a world's own weather yet). `w` is the wind it
+/// stores (m/s along the grid's two axes). The same on flat and round grids.
+pub fn local(
+    r: &Recipe,
+    k: &Rates,
+    day: f64,
+    (p, w): (f64, [f64; 2]),
+    (bg, lift): (f64, Option<f64>),
+    carried: [f64; 3],
+) -> Cell {
     let [mut hum, mut cloud, mut temp] = carried;
     hum += (bg - hum) * k.wet;
     let threshold = r.condense - r.lift * (-p).max(0.0);
@@ -264,7 +277,10 @@ pub fn local(r: &Recipe, k: &Rates, day: f64, p: f64, w: [f64; 2], bg: f64, carr
     }
     cloud = cloud.clamp(0.0, 1000.0);
     hum = hum.clamp(0.0, 1000.0);
-    let target = (r.temperature + day - k.shade * cloud) * 100.0;
+    let mut target = (r.temperature + day - k.shade * cloud) * 100.0;
+    if let Some(l) = lift {
+        target += l;
+    }
     temp += (target - temp) * k.warm;
     [
         round(w[0] * 1000.0),

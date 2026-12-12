@@ -260,7 +260,14 @@ impl Globe {
             let from = unit(sub(turn(p, axis, back), scale(vc, self.dt / radius)));
             let carried = self.blend(from);
             let bg = f64::from(self.bg[z * w + x]);
-            *cell = step::local(r, &k, day, pressure, [dot(v, es), dot(v, et)], bg, carried);
+            *cell = step::local(
+                r,
+                &k,
+                day,
+                (pressure, [dot(v, es), dot(v, et)]),
+                (bg, None),
+                carried,
+            );
         }
     }
 }

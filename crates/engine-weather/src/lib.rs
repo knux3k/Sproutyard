@@ -177,6 +177,9 @@ pub struct WeatherGrid {
     pub next: Vec<Cell>,
     /// Background humidity per cell, thousandths.
     pub bg: Vec<i32>,
+    /// Warmth per cell above `temperature`, hundredths of a degree C, from a world recipe's
+    /// climate (WLD-18); empty without one.
+    pub warm: Vec<i32>,
     pub recipe: Recipe,
     /// Weather seconds one pass covers.
     pub dt: f64,
@@ -250,11 +253,15 @@ impl Module for WeatherModule {
             cur: vec![[0; 6]; nx * nz],
             next: Vec::new(),
             bg: background(&weather, &recipe),
+            warm: Vec::new(),
             dt: f64::from(weather.period) * tick_dt * recipe.time_scale,
             recipe,
             seed: weather.seed,
             dirty: false,
         };
+        if grid.recipe.from_world {
+            from_climate(world, &mut grid);
+        }
         if let Some(state) = world.get_resource::<WeatherState>()
             && state.centres.len() > step::MAX_CENTRES
         {
@@ -398,6 +405,32 @@ fn background(w: &Weather, r: &Recipe) -> Vec<i32> {
     bg
 }
 
+/// Background humidity and warmth from a world recipe's climate (WLD-18), cell by cell where
+/// the recipe covers the cell's centre. Without the climate seam nothing changes.
+fn from_climate(world: &World, grid: &mut WeatherGrid) {
+    let Some(access) = world
+        .get_resource::<engine_core::climate::ClimateAccess>()
+        .copied()
+    else {
+        return;
+    };
+    let cell = f64::from(grid.cell_m);
+    let base = grid.recipe.temperature;
+    let mut warm = vec![0; grid.nx * grid.nz];
+    for z in 0..grid.nz {
+        let cz = grid.origin[1] as f64 + (z as f64 + 0.5) * cell;
+        for x in 0..grid.nx {
+            let cx = grid.origin[0] as f64 + (x as f64 + 0.5) * cell;
+            if let Some(c) = (access.at)(world, [cx, 0.0, cz]) {
+                let i = z * grid.nx + x;
+                grid.bg[i] = step::round(c.wet.clamp(0.0, 1000.0));
+                warm[i] = step::round((c.warm_c - base) * 100.0);
+            }
+        }
+    }
+    grid.warm = warm;
+}
+
 /// SplitMix64: the next centre's numbers from the seed and how many came before.
 fn mix(seed: u64, n: u64) -> u64 {
     let mut z = seed ^ n.wrapping_mul(0x9E37_79B9_7F4A_7C15);
@@ -462,6 +495,9 @@ fn calm(grid: &mut WeatherGrid, centres: &[WeatherCentre]) {
             let cx = grid.origin[0] as f64 + (x as f64 + 0.5) * cell;
             let i = z * grid.nx + x;
             grid.cur[i] = step::calm(&grid.recipe, &airs, grid.bg[i], cx, cz);
+            if let Some(w) = grid.warm.get(i) {
+                grid.cur[i][TEMP] += w;
+            }
         }
     }
     grid.dirty = true;
@@ -513,6 +549,7 @@ fn rows(grid: &mut WeatherGrid, state: &WeatherState, from: usize, to: usize, jo
     let pass = Pass {
         cur: &grid.cur,
         bg: &grid.bg,
+        warm: &grid.warm,
         airs: step::Airs::new(&grid.recipe, &state.centres),
         recipe: &grid.recipe,
         nx,

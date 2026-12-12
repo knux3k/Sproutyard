@@ -169,6 +169,7 @@ fn every_example_is_valid_and_canonical() {
         "levels/crowd",
         "world-cells/world",
         "terrain-tiles/world",
+        "world-recipe/world",
         "round-world/world",
         "round-world/whole",
         "round-planets",
