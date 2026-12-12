@@ -89,6 +89,15 @@ pub(crate) struct LightsUniform {
     pub cloud_cover: [[f32; 4]; crate::clouds::CLOUD_CELLS * crate::clouds::CLOUD_CELLS / 4],
     /// Weather looks (REN-14): x = how wet surfaces look (0 to 1).
     pub weather: [f32; 4],
+    /// Far cover grid (REN-16): corner X and Z (view frame, flat ground), cell side (m),
+    /// columns (0: no grid).
+    pub cloud_far: [f32; 4],
+    /// Round world under the layer (REN-16): centre (view frame), radius (0: flat ground).
+    pub cloud_planet: [f32; 4],
+    /// Rows of the far grid, then unused.
+    pub cloud_far_size: [f32; 4],
+    /// Far cells, four to a vector: cover and rain (mm/h, negative for snow) as two halves.
+    pub cloud_far_cells: [[u32; 4]; crate::clouds::FAR_CELLS / 4],
 }
 
 /// The environment texture (prefiltered mips) and its irradiance.

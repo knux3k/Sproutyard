@@ -18,9 +18,9 @@ use bytemuck::{Pod, Zeroable};
 use engine_core::sky::SkyKind;
 use std::sync::{Arc, OnceLock};
 
-const PBR: &str = include_str!("../shaders/pbr.wgsl");
-const SKY: &str = include_str!("../shaders/sky.wgsl");
-const BUILTIN_SCENE: &str = "
+pub(super) const PBR: &str = include_str!("../shaders/pbr.wgsl");
+pub(super) const SKY: &str = include_str!("../shaders/sky.wgsl");
+pub(super) const BUILTIN_SCENE: &str = "
 fn sky_scene(d: vec3<f32>) -> vec3<f32> {
     return sky_builtin(d);
 }
@@ -63,6 +63,8 @@ const CLOUDS: &str = "fs_sky_clouds";
 /// GPU state of the sky, made when a scene first has a `Sky`.
 struct DomeGpu {
     layout: wgpu::PipelineLayout,
+    /// Group 2's layout, which the cloud shell's half-resolution layout repeats (REN-16).
+    group_layout: wgpu::BindGroupLayout,
     buffer: wgpu::Buffer,
     group: wgpu::BindGroup,
     builtin: Option<DomePipelines>,
@@ -77,6 +79,12 @@ pub(super) struct SkyDome {
 }
 
 impl SkyDome {
+    /// The pipeline layout, group 2's layout and group 2 (the sky uniform), once a scene has
+    /// a `Sky`: the cloud shell (REN-16) draws with them.
+    pub fn shell_parts(&self) -> Option<(&wgpu::PipelineLayout, &wgpu::BindGroupLayout, &wgpu::BindGroup)> {
+        self.gpu.as_ref().map(|g| (&g.layout, &g.group_layout, &g.group))
+    }
+
     /// Forgets a game sky whose file is among `changes`, so the next frame reads it again
     /// (decision 0540). Returns whether it did.
     pub fn forget_file(&mut self, changes: &engine_core::reload::AssetChanges) -> bool {
@@ -133,7 +141,12 @@ pub(super) fn draw(
             None => return,
         }
     };
-    let clouds = plan.frame.clouds.as_ref().is_some_and(|c| c.any());
+    // Round a world the cloud shell draws the whole layer (REN-16).
+    let clouds = plan
+        .frame
+        .clouds
+        .as_ref()
+        .is_some_and(|c| c.any() && c.planet.is_none());
     let pipeline = match (at.target == variants::STEREO, clouds) {
         (true, false) => pipelines.stereo.get_or_init(|| {
             let module = pipelines.stereo_module.get(&r.shared.device);
@@ -221,6 +234,7 @@ fn new_gpu(r: &Renderer) -> DomeGpu {
     });
     DomeGpu {
         layout,
+        group_layout,
         buffer,
         group,
         builtin: None,
@@ -320,7 +334,7 @@ fn build(r: &Renderer, layout: &wgpu::PipelineLayout, source: &str) -> Result<Do
     })
 }
 
-fn pipeline(
+pub(super) fn pipeline(
     r: &Renderer,
     layout: &wgpu::PipelineLayout,
     module: &wgpu::ShaderModule,

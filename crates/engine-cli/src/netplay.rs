@@ -36,6 +36,8 @@ pub const MAX_EVENTS: usize = 64;
 const MAX_CATCH_UP: u32 = 64;
 
 const CODE: &str = "cli.netplay";
+/// The host refused this player (another mod set, decision 0620).
+const REFUSED: &str = "cli.netplay_refused";
 
 fn err(message: impl Into<String>) -> Errors {
     Diagnostic::error(CODE, message).into()
@@ -84,9 +86,22 @@ pub struct SessionFlags {
     /// and a client's bundle with the `desync_compare` operation.
     #[arg(long)]
     pub desync_dir: Option<String>,
+    /// This player's settings file (decision 0611): the mods its `mods` key enables are laid
+    /// over the game, and the host refuses a peer whose set differs (decision 0620).
+    #[arg(long)]
+    pub settings: Option<String>,
 }
 
 impl SessionFlags {
+    /// Lays this player's mods over the scene's game for the session; their content id goes
+    /// in the session settings.
+    fn mods(&self, agent: &Agent, scene: &str) -> Result<Option<engine_agent::mods::RunMods>, Errors> {
+        match &self.settings {
+            Some(f) => engine_agent::mods::lay_for_scene(agent, scene, &agent.resolve(f)?).map(Some),
+            None => Ok(None),
+        }
+    }
+
     fn recorder(&self) -> Option<DesyncRecorder> {
         self.desync_dir
             .as_ref()
@@ -273,8 +288,12 @@ pub struct ServeRun<'a> {
 pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let flags = run.flags;
     let mut serve = run.serve;
+    let mut mods = flags.mods(agent, run.scene)?;
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
-    let cfg = flags.config(&sim)?;
+    let mut cfg = flags.config(&sim)?;
+    if let Some(m) = mods.as_mut() {
+        cfg.content = std::mem::take(&mut m.content);
+    }
     let (mut t, local) = open(run.bind, flags.link()?, flags.seed ^ 0x686f_7374)?;
     if let Some(file) = run.addr_file {
         // Written whole and renamed, so a reader never sees half an address.
@@ -410,9 +429,11 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                         events.push(flags.write_desync(recorder.as_ref(), &mut sim, &cfg, 0, tick));
                     }
                 }
-                SessionEvent::Refused { theirs, .. } => {
-                    // Another variant of the game asked to join (decision 0618).
-                    events.push(json!({"tick": host.next_tick(), "refused": theirs}));
+                SessionEvent::Refused { theirs, reason, .. } => {
+                    // Another variant of the game (decision 0618) or another mod set
+                    // (decision 0620) asked to join.
+                    let why = if reason.is_empty() { theirs } else { reason };
+                    events.push(json!({"tick": host.next_tick(), "refused": why}));
                 }
                 SessionEvent::PeerLost { slot, .. } => {
                     // A goodbye and a time-out look the same here; the roster's leave follows.
@@ -512,8 +533,12 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
     )?;
     // The scene is loaded once up front for the action list and the start tick; the welcome
     // decides whether it is used as is or replaced by the host's snapshot.
+    let mut mods = flags.mods(agent, run.scene)?;
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
-    let cfg = flags.config(&sim)?;
+    let mut cfg = flags.config(&sim)?;
+    if let Some(m) = mods.as_mut() {
+        cfg.content = std::mem::take(&mut m.content);
+    }
     let end = sim.tick() + flags.ticks;
     let mut client = Client::new(cfg.clone(), host_id);
     let clock = Instant::now();
@@ -562,12 +587,20 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                         p.desync = json!({"tick": tick});
                     }
                 }
-                SessionEvent::Refused { theirs, .. } => {
-                    return Err(err(format!(
-                        "the host plays the `{theirs}` build of the game and this is `{}`: \
-                         both need the same variant",
-                        cfg.build
-                    )));
+                SessionEvent::Refused { theirs, reason, .. } => {
+                    if reason.is_empty() {
+                        return Err(err(format!(
+                            "the host plays the `{theirs}` build of the game and this is `{}`: \
+                             both need the same variant",
+                            cfg.build
+                        )));
+                    }
+                    return Err(Diagnostic::error(
+                        REFUSED,
+                        format!("the host refused this player: {reason}"),
+                    )
+                    .fix("enable the same mods, in the same order, as the host (settings key `mods`)")
+                    .into());
                 }
                 SessionEvent::HostLost if done_at.is_none() => {
                     return Err(err(format!("the host stopped answering at tick {}", sim.tick())));

@@ -173,6 +173,104 @@ fn every_path_in_ai_docs_exists() {
     );
 }
 
+/// Relative markdown links `](path)` of a page, resolved against its folder, without
+/// fragments. Web links and links to a place in the same page are left out.
+fn relative_links(page: &Path) -> Vec<PathBuf> {
+    let text = std::fs::read_to_string(page).unwrap();
+    let folder = page.parent().unwrap();
+    text.split("](")
+        .skip(1)
+        .filter_map(|part| {
+            let target = part
+                .split([')', ' '])
+                .next()
+                .unwrap_or("")
+                .split('#')
+                .next()
+                .unwrap_or("");
+            (!target.is_empty() && !target.contains("://")).then(|| folder.join(target))
+        })
+        .collect()
+}
+
+/// The same file for two spellings of its path (`a/../b.md` and `b.md`).
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (a.canonicalize(), b.canonicalize()) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => false,
+    }
+}
+
+/// Every `.md` file under `dir`, in all its folders.
+fn markdown_files_below(dir: &Path) -> Vec<PathBuf> {
+    let mut found = markdown_files(dir);
+    for entry in std::fs::read_dir(dir).unwrap().flatten() {
+        if entry.path().is_dir() {
+            found.extend(markdown_files_below(&entry.path()));
+        }
+    }
+    found
+}
+
+/// Decision 0701: an agent finds every page under `docs/ai` from START-HERE.md by following
+/// at most two markdown links (START-HERE links a page, that page links the next). A page
+/// nothing reaches is either history (move it out of `docs/ai`) or missing from an index.
+#[test]
+fn every_ai_page_is_two_links_from_start_here() {
+    let root = repo();
+    let start = root.join("docs/ai/START-HERE.md");
+    let first = relative_links(&start);
+    let mut reached = vec![start];
+    for page in &first {
+        if page.extension().is_some_and(|x| x == "md") && page.is_file() {
+            reached.extend(relative_links(page));
+        }
+    }
+    reached.extend(first);
+    let lost: Vec<String> = markdown_files_below(&root.join("docs/ai"))
+        .into_iter()
+        .filter(|page| !reached.iter().any(|r| same_file(r, page)))
+        .map(|page| {
+            page.strip_prefix(&root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/")
+        })
+        .collect();
+    assert!(
+        lost.is_empty(),
+        "pages more than two links from docs/ai/START-HERE.md: {lost:?}"
+    );
+}
+
+/// The pages for people (`README.md`, the root guides and the pages directly under
+/// `docs/`) link only files that exist (decision 0701).
+#[test]
+fn links_in_pages_for_people_resolve() {
+    let root = repo();
+    let mut pages: Vec<PathBuf> = ["README.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md"]
+        .iter()
+        .map(|p| root.join(p))
+        .collect();
+    pages.extend(markdown_files(&root.join("docs")));
+    let mut broken = Vec::new();
+    for page in &pages {
+        for target in relative_links(page) {
+            if !target.exists() {
+                broken.push(format!(
+                    "{}: {}",
+                    page.strip_prefix(&root).unwrap().to_string_lossy(),
+                    target
+                        .strip_prefix(page.parent().unwrap())
+                        .unwrap_or(&target)
+                        .to_string_lossy()
+                ));
+            }
+        }
+    }
+    assert!(broken.is_empty(), "links to missing files: {broken:?}");
+}
+
 /// The roadmap's pages (decision 0330).
 const ROADMAP_DIR: &str = "docs/ai/roadmap";
 /// Roadmap pages that hold no packages: the owner's sessions and the first queue.
@@ -440,6 +538,84 @@ fn roadmap_packages_are_well_formed() {
     assert!(problems.is_empty(), "roadmap problems:\n{}", problems.join("\n"));
 }
 
+/// The package IDs that head a section in any roadmap page, the owner's sessions included.
+fn roadmap_ids(root: &Path) -> BTreeSet<String> {
+    let mut ids = BTreeSet::new();
+    for page in markdown_files(&root.join(ROADMAP_DIR)) {
+        for line in std::fs::read_to_string(&page).unwrap().lines() {
+            if (line.starts_with("## ") || line.starts_with("### "))
+                && let Some(id) = heading_id(line)
+            {
+                ids.insert(id.to_string());
+            }
+        }
+    }
+    ids
+}
+
+/// Decision 0701: every gap in FOCUSES.md names what closes it. A row that is not done, or
+/// says part of it is still open, names a roadmap package; a row closed before the roadmap
+/// may name its decision instead.
+#[test]
+fn every_focus_gap_names_what_closes_it() {
+    let root = repo();
+    let ids = roadmap_ids(&root);
+    let text = std::fs::read_to_string(root.join("docs/ai/FOCUSES.md")).unwrap();
+    let table = text
+        .split("## Gaps")
+        .nth(1)
+        .expect("FOCUSES.md has a Gaps section");
+    let mut problems = Vec::new();
+    let mut rows = 0;
+    for line in table.lines().filter(|l| l.starts_with("| ")) {
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        if cells.len() != 3 || cells[0] == "Focus" || cells[0].starts_with("---") {
+            continue;
+        }
+        rows += 1;
+        let status = cells[2];
+        let named: Vec<&str> = status
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '-'))
+            .filter(|word| ids.contains(*word))
+            .collect();
+        let open = !status.starts_with("done")
+            || status
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|word| word == "open");
+        if named.is_empty() && (open || !status.contains("decision")) {
+            problems.push(format!(
+                "`{}` names no package{}",
+                cells[1],
+                if open { "" } else { " or decision" }
+            ));
+        }
+    }
+    assert!(rows >= 10, "only {rows} gap rows found in FOCUSES.md");
+    assert!(problems.is_empty(), "FOCUSES.md gaps:\n{}", problems.join("\n"));
+}
+
+/// Decision 0701: DECISIONS.md stays written by hand (its status column is not in the
+/// records), so this keeps it true: every number it lists has a record.
+#[test]
+fn every_decision_row_has_a_record() {
+    let root = repo();
+    let records: BTreeSet<String> = markdown_files(&root.join("docs/decisions"))
+        .iter()
+        .filter_map(|p| p.file_name()?.to_str()?.get(..4).map(str::to_string))
+        .collect();
+    let index = std::fs::read_to_string(root.join("docs/ai/DECISIONS.md")).unwrap();
+    let missing: Vec<&str> = index
+        .lines()
+        .filter_map(|l| l.strip_prefix("| ")?.get(..4))
+        .filter(|n| n.bytes().all(|b| b.is_ascii_digit()) && !records.contains(*n))
+        .collect();
+    assert!(records.len() > 100, "only {} records found", records.len());
+    assert!(
+        missing.is_empty(),
+        "DECISIONS.md rows with no record in docs/decisions: {missing:?}"
+    );
+}
+
 #[test]
 fn generated_reference_docs_are_current() {
     let out = Command::new(env!("CARGO_BIN_EXE_sproutyard"))
@@ -453,6 +629,47 @@ fn generated_reference_docs_are_current() {
         String::from_utf8_lossy(&out.stdout),
         out.status,
         String::from_utf8_lossy(&out.stderr)
+    );
+}
+
+/// Decision 0701: the components reference's Cargo features table names, for the crate of
+/// every engine type, which cargo feature builds it in, so a type of a module that is off by
+/// default is not missed; and it has no row for a crate with no type.
+#[test]
+fn components_reference_names_each_types_feature() {
+    let text = std::fs::read_to_string(repo().join("docs/ai/reference/components.md")).unwrap();
+    let type_crates: BTreeSet<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("Rust type: `"))
+        .filter_map(|rest| rest.split("::").next())
+        .filter(|krate| krate.starts_with("engine_"))
+        .collect();
+    let table = text
+        .split("## Cargo features\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .unwrap_or("");
+    let row_crates: BTreeSet<&str> = table
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `"))
+        .filter_map(|rest| rest.split('`').next())
+        .collect();
+    let unnamed: Vec<&&str> = type_crates.difference(&row_crates).collect();
+    let extra: Vec<&&str> = row_crates.difference(&type_crates).collect();
+    assert!(type_crates.len() > 10, "only {} crates found", type_crates.len());
+    assert!(
+        unnamed.is_empty(),
+        "crates with types but no row in the Cargo features table of components.md (the crate \
+         is missing from the [features] or [dependencies] of crates/engine-agent/Cargo.toml): \
+         {unnamed:?}"
+    );
+    assert!(
+        extra.is_empty(),
+        "Cargo features rows for crates with no type: {extra:?}"
+    );
+    assert!(
+        table.contains("| `engine_terrain` | `terrain` | no (a game opts in) |"),
+        "a module that is off by default is listed with its feature"
     );
 }
 

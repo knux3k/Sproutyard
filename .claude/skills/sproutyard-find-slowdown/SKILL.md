@@ -1,6 +1,6 @@
 ---
 name: sproutyard-find-slowdown
-description: Measure and fix slow ticks, slow frames, hitches and memory growth in a Sproutyard game with the engine's tools. Use when a game misses its frame budget, stutters, grows in memory, or before claiming any performance number.
+description: Measure and fix slow ticks, slow frames, hitches and memory growth in a game. Use when a game misses its frame budget, stutters, grows in memory, or before claiming any performance number.
 ---
 
 # Find a slowdown

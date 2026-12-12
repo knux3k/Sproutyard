@@ -1,6 +1,6 @@
 ---
 name: sproutyard-test-game
-description: Test a Sproutyard game with scenario files (seed, ticks, input, assertions, reference image), input replays and seeded stability soaks. Use when behaviour changed, a test fails, a state hash differs between runs, or to check for crashes.
+description: Test a game with scenario files (seed, ticks, input, assertions, reference image), input replays and seeded stability soaks. Use when behaviour changed, a test fails, a state hash differs between runs, or to check for crashes.
 ---
 
 # Test a game

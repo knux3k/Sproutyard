@@ -1,0 +1,561 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666668
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "resource": "Sky",
+    "value": {
+     "kind": "Atmosphere",
+     "zenith": {
+      "r": 0.25,
+      "g": 0.45,
+      "b": 0.85,
+      "a": 1.0
+     },
+     "horizon": {
+      "r": 0.7,
+      "g": 0.78,
+      "b": 0.88,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.32,
+      "g": 0.3,
+      "b": 0.26,
+      "a": 1.0
+     },
+     "haze": 0.15,
+     "sun_size_degrees": 1.2,
+     "stars": 1.0,
+     "shader": "",
+     "intensity": 1.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "resource": "TimeOfDay",
+    "value": {
+     "hours": 10.0,
+     "day_length_seconds": 1200.0,
+     "latitude": 40.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "resource": "Environment",
+    "value": {
+     "image": "",
+     "intensity": 0.6,
+     "background": false
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 0.8
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "resource": "Clouds",
+    "value": {
+     "cover": 0.2,
+     "height": 2000.0,
+     "thickness": 1200.0,
+     "speed": 10.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "resource": "Weather",
+    "value": {
+     "cell_m": 1000,
+     "size": {
+      "x": 256,
+      "z": 256
+     },
+     "origin": {
+      "x": -128000,
+      "z": -128000
+     },
+     "recipe": "",
+     "seed": 3,
+     "period": 16
+    }
+   }
+  },
+  {
+   "op": "weather_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "cloud": 0.2,
+    "rain": 0.0,
+    "humidity": 0.5,
+    "temperature": 12.0
+   }
+  },
+  {
+   "op": "weather_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "line": [
+     -70000,
+     -128000,
+     30000,
+     128000
+    ],
+    "width": 26000,
+    "cloud": 0.9,
+    "humidity": 1.0
+   }
+  },
+  {
+   "op": "weather_set",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "line": [
+     -62000,
+     -128000,
+     38000,
+     128000
+    ],
+    "width": 9000,
+    "cloud": 1.0,
+    "rain": 8.0,
+    "humidity": 1.0
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0,
+       "g": 0,
+       "b": 0,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 400000.0,
+        "fov_y_degrees": 55.0,
+        "near": 20.0
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 0,
+       "z": 15000
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": -45000,
+       "y": 50000,
+       "z": -45000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "direction": {
+       "x": 0,
+       "y": -1,
+       "z": 0
+      },
+      "illuminance": 2.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "land",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.22,
+       "g": 0.3,
+       "b": 0.13,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 1.0
+     },
+     "Transform": {
+      "translation": {
+       "x": -75000,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 150000,
+       "y": 1,
+       "z": 300000
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "sea",
+    "components": {
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.03,
+       "g": 0.08,
+       "b": 0.14,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.3
+     },
+     "Transform": {
+      "translation": {
+       "x": 75000,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 150000,
+       "y": 1,
+       "z": 300000
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "hill 0",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.31,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": -12000,
+       "y": 0,
+       "z": -6000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 18000,
+       "y": 2400,
+       "z": 14400.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "hill 1",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.31,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": -30000,
+       "y": 0,
+       "z": 18000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 28000,
+       "y": 4000,
+       "z": 22400.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "hill 2",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.31,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": -8000,
+       "y": 0,
+       "z": 30000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 14000,
+       "y": 1800,
+       "z": 11200.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "hill 3",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.31,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": -50000,
+       "y": 0,
+       "z": -20000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 32000,
+       "y": 5200,
+       "z": 25600.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "hill 4",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.26,
+       "g": 0.31,
+       "b": 0.16,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": -22000,
+       "y": 0,
+       "z": 52000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 24000,
+       "y": 3000,
+       "z": 19200.0
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/clouds-above.scene.json",
+    "name": "island",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.3,
+       "g": 0.32,
+       "b": 0.18,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.95
+     },
+     "Transform": {
+      "translation": {
+       "x": 22000,
+       "y": 0,
+       "z": -12000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 9000,
+       "y": 800,
+       "z": 6000
+      }
+     }
+    }
+   }
+  }
+ ]
+}
