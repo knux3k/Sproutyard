@@ -2,13 +2,77 @@
 
 Date: 2026-12-12
 
-Status: draft (package DOC-6 in progress)
+Status: accepted (package DOC-6)
 
 ## Decision
 
-To be written with the package: how the earlier plan page is retired, whether the
-decisions index is generated, and which tests keep the agent pages reachable.
+1. The first plan, WORKSTREAMS.md, leaves `docs/ai/` for `docs/history/WORKSTREAMS.md`,
+   frozen, with one line saying so. START-HERE.md no longer lists it (the game starter
+   page, which nothing linked, takes its row); ROADMAP.md names the history path. Records
+   under `docs/decisions/` keep the old path: they are history, and the path test reads
+   only `docs/ai/` and the roadmap pages. Its open follow-ups were checked against the
+   roadmap pages; those that no package covers are listed under "Not done yet" for the plan
+   refresh, not turned into packages here.
+2. The components reference names, after each type's Rust path, the cargo feature of
+   `engine-agent` that builds it in and whether that feature is on by default, or says the
+   type is always built in. The map from crate to feature is a table in
+   `crates/engine-agent/src/docs.rs`; a unit test checks it against the crate's
+   `Cargo.toml`, and a repository test fails when a type in the reference names neither.
+3. The decisions index stays written by hand. A new test checks that every number it lists
+   has a record. Roadmap records stay out of it, as before: their title lines are their
+   index.
+4. Three new tests: every page under `docs/ai` (all folders) is at most two markdown links
+   from START-HERE.md; relative links in the pages for people (`README.md`,
+   `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, the pages directly under `docs/`)
+   point to files that exist; every gap row in FOCUSES.md names what closes it.
+5. The open-gap table of PROOF-SCENES.md is marked up to date; the line that maps gaps to
+   packages stays.
 
 ## Why
 
-Recorded when the work lands.
+- History in the read path costs tokens and misleads: an agent that finds the old plan
+  in `docs/ai/` may take its "next" lists as current. Moving it, rather than deleting it,
+  keeps the record a link away for a person; git keeps the rest.
+- The components reference is generated from the CLI's build, which turns on every
+  module, so a type of a module that is off by default in `engine-agent` (terrain, scatter,
+  fluid, weather; world UI was the example when the package was written and is on by
+  default since decision 0524) was listed with nothing saying a game must turn it on. A
+  table beside the generator is the smallest change: the registry does not know features,
+  and the tests keep the table true.
+- Generating DECISIONS.md was rejected for now: its status column ("accepted, proofs and
+  cost done") is written only there, not in the records, so a generated file would lose it
+  or every record would need a new line; and it is a shared file that many open pull
+  requests edit, so rewriting it whole would collide with all of them. The row test keeps
+  the hand-written index from naming records that do not exist.
+- Reachability counts only markdown links `](path)`, relative, with fragments dropped:
+  backticked paths are not links a reader can follow. Hop one is a page START-HERE.md
+  links; hop two a page that page links. The pages under `docs/ai/reference/` and
+  `docs/ai/proofs/` are reached through START-HERE.md and PROOFS.md.
+- A FOCUSES.md row passes when it names a roadmap package (any heading ID in the roadmap
+  pages, owner sessions included); a row closed before the roadmap may name its decision
+  instead. A row not done, or with a part still "open", must name a package.
+
+Focuses: tokens (2) gain: the history page leaves the read path and START-HERE.md and
+FOCUSES.md shrink (always-read set 20,666 to 20,564 bytes); the components reference grows
+by one clause per type, read by search. Modularity (1) gains: a game sees which feature
+each type needs. Performance (3) and graphics (4): no change; no engine code path changes.
+
+## Rejected
+
+- Deleting WORKSTREAMS.md outright: the package asks for the history to be kept.
+- A separate "Cargo feature" line per type: one clause on the Rust type line says the same
+  in less.
+- Counting backticked paths as links for reachability: they are not followable.
+
+## Not done yet
+
+- Follow-ups from the first plan that no roadmap package names (for the plan refresh):
+  job TypeScript speed work (an unchecked option per schedule step, loop versioning to drop
+  index checks, SIMD for simple loops, zero-copy arrays in shared WebAssembly memory) and a
+  low-poly sphere for `JobDraw`; OBJ to glTF conversion in the importer; persistent instance
+  buffers and a leaner extract (decisions 0300 to 0304 may have overtaken these; not
+  checked).
+- Two proof-game gaps stay open with no package: G5 (`screenshot` takes no `--input`) and
+  G8 (colors are linear).
+- DECISIONS.md has no rows for 0739 and 0741 (work outside the roadmap); the row test does
+  not check that direction, because a package may not edit that file.
