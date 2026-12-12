@@ -7,7 +7,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
+| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_ci` | yes | Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
 | `project_schema` | no | Component and resource types: counts per group, then a page of names; `types` for their schemas. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
@@ -113,8 +113,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
 | `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
-| `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
-| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
+| `audio_music` | yes | Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) on the next bar (at once without cues). Target: `scene` or `session`. |
+| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain, with MusicCues its `bars`; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped, occluded, rays), the reverb space and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
@@ -134,6 +134,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_import` | yes | Read a tile editor's JSON map (orthogonal, one tileset, CSV layers) into TileMap entities (Parallax, TileRules) and a named entity per object. Target `scene` or `session`; none: the entities are returned. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
+| `timeline_check` | no | Check a timeline (`*.timeline.json`): `file` (from the project root) alone, or the Timeline of entity `id` in `scene` (names bound, clips and fields checked). Lists tracks (kind, target, keys, seconds) and `problems` (at most 20). |
+| `timeline_shots` | no | Play the Timeline of `id` (or the only one) in `scene` from 0 and draw its camera at `times` (seconds, at most 16; default `count` even steps, 8) into one contact sheet PNG, `columns` wide, each frame `size` (320x180). Same input, same sheet. |
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
 | `terrain_edit` | yes | Apply strokes to a Terrain in order: `raise`/`lower` by `amount` steps, `smooth` (`amount` 0-100 %), `flatten` toward `height` steps by up to `amount`, `paint` layer `layer` by `amount` (1-255). Each stroke has a centre `x`, `z` and a `radius` in metres and falls off to its edge (`face` 0-5: `x` along that round-world face). Edits are scene state (saved, hashed); a session is edited in place. |
 | `terrain_sample` | no | Read a Terrain or TerrainTiles: its size, chunks, edited blocks and height range, and for up to 64 world points (`points`: [[x, z], ...]) the height, the surface normal and the four layer weights (`face` as in terrain_edit; heights above the sphere). Use it to place things on the ground. |
@@ -248,7 +250,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
+Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
@@ -3042,7 +3044,7 @@ Output:
 
 ## `audio_music`
 
-Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`.
+Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) on the next bar (at once without cues). Target: `scene` or `session`.
 
 Mutating: yes.
 
@@ -3050,12 +3052,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `fade` | number \| null |  | Seconds for a full layer fade. |
+| `crossfade_to` | integer \| null |  | Another Music's id: this one fades out, that one in. |
+| `fade` | number \| null |  | Seconds for a full layer fade (with `crossfade_to`: both). |
 | `id` | integer | yes |  |
 | `intensity` | number \| null |  |  |
 | `playing` | boolean \| null |  |  |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `section` | string \| null |  | A `MusicCues` section. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `stinger` | string \| null |  | A `MusicCues` stinger. |
 | `volume` | number \| null |  |  |
 
 Output:
@@ -3068,7 +3073,7 @@ Output:
 
 ## `audio_mix`
 
-What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts.
+What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain, with MusicCues its `bars`; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts.
 
 Mutating: no.
 
@@ -3087,6 +3092,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `bars` | array of MixBar | yes | Pieces with `MusicCues`: section, bar, beat and waiting requests (decision 0504). |
 | `buses` | array of MixBus | yes | The `AudioMix` buses (empty without one): gain through parents and the duck rule. |
 | `listener` | boolean | yes | False when the world has no AudioListener (sources are then heard at their volume). |
 | `more` | integer | yes | Sources left out by `limit`. |
@@ -3613,6 +3619,64 @@ Output:
 | `solid` | string | yes |  |
 | `symbols` | string | yes | Palette symbols in order, and those that are solid. |
 | `tileset` | string | yes |  |
+| `width` | integer | yes |  |
+
+## `timeline_check`
+
+Check a timeline (`*.timeline.json`): `file` (from the project root) alone, or the Timeline of entity `id` in `scene` (names bound, clips and fields checked). Lists tracks (kind, target, keys, seconds) and `problems` (at most 20).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string \| null |  | Timeline file from the project root (alone). |
+| `id` | integer \| null |  |  |
+| `scene` | string \| null |  | Scene file with the timeline entity (with `id`, or its only Timeline). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes |  |
+| `length` | number | yes |  |
+| `more` | integer | yes | Problems not listed. |
+| `more_tracks` | integer | yes | Tracks not listed. |
+| `ok` | boolean | yes | No errors (warnings allowed). |
+| `problems` | array of Problem | yes |  |
+| `tracks` | array of TrackInfo | yes |  |
+
+## `timeline_shots`
+
+Play the Timeline of `id` (or the only one) in `scene` from 0 and draw its camera at `times` (seconds, at most 16; default `count` even steps, 8) into one contact sheet PNG, `columns` wide, each frame `size` (320x180). Same input, same sheet.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `columns` | integer \| null |  | Frames per row (default 4). |
+| `count` | integer \| null |  | Even steps from the start to the end when `times` is empty (default 8). |
+| `id` | integer \| null |  | Timeline entity (default: the scene's only Timeline). |
+| `msaa` | integer \| null |  | MSAA samples, 1 or 4 (default 4). |
+| `out` | string \| null |  | Output PNG (default `.sproutyard/timeline/<scene>-shots.png`). |
+| `scene` | string | yes |  |
+| `seed` | integer |  |  |
+| `size` | string \| null |  | Each frame `WIDTHxHEIGHT` (default 320x180). |
+| `times` | array of number |  | Seconds to draw at, in order (at most 16). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `camera` | integer \| null |  | Camera entity drawn (the first camera track's target), or the scene's first camera. |
+| `height` | integer | yes |  |
+| `path` | string | yes |  |
+| `sha256` | string | yes |  |
+| `shots` | array of ShotInfo | yes |  |
+| `state_hash` | string | yes | State hash after the last frame. |
 | `width` | integer | yes |  |
 
 ## `terrain_create`
@@ -5612,6 +5676,7 @@ Input:
 | `smoke` | boolean |  | Run the packaged binary headless for a few ticks when this machine can (default true). |
 | `sysroots` | object |  | Link-time sysroots by architecture (`x86_64`, `aarch64`) for zigbuild builds (default: SPROUTYARD_SYSROOT_X86_64 / SPROUTYARD_SYSROOT_AARCH64; scripts/package-sysroots.sh makes them). |
 | `targets` | array of string |  | Targets, or `["all"]` for every target this machine can build. Default: this machine's own. |
+| `variant` | string \| null |  | A key of `package.variants`. |
 
 Output:
 

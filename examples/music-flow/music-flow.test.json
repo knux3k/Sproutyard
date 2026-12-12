@@ -1,0 +1,55 @@
+{
+  "scene": "examples/music-flow/town.scene.json",
+  "seed": 1,
+  "ticks": 1800,
+  "assertions": [
+    {
+      "event": {
+        "kind": "music_section",
+        "at_least": 5,
+        "at_most": 5
+      }
+    },
+    {
+      "event": {
+        "kind": "music_stinger",
+        "at_least": 13,
+        "at_most": 13
+      }
+    },
+    {
+      "event": {
+        "kind": "music_crossfade",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "music_cue_unknown",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "scene_change_failed",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "audio": {
+        "clipped_at_most": 0,
+        "clicks_at_most": 0
+      }
+    },
+    {
+      "state_hash": "6510eb3b4b51bfcb444180ca4bf1d8104cd34f41174203e2431df9cd73c4f271"
+    }
+  ]
+}

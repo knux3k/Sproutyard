@@ -372,6 +372,8 @@ impl Module for CrowdModule {
             row: access_row,
             take: access_take,
             put: access_put,
+            goal_row: access_goal_row,
+            set_data: access_set_data,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -1790,6 +1792,29 @@ pub fn set_goal(
     })
 }
 
+/// Sends one row to `goal` (the same change as [`set_goal`], by index, without a scan).
+pub fn set_row_goal(world: &mut World, crowd: u64, row: u32, goal: u32) -> std::result::Result<(), String> {
+    with_crowd(world, crowd, |_, c, rt, _| {
+        if goal as usize >= c.goals.len() {
+            return Err(format!("goal {goal} is past the crowd's {} goals", c.goals.len()));
+        }
+        let r = rt
+            .rows
+            .get_mut(row as usize)
+            .filter(|r| r.status != RowStatus::Free)
+            .ok_or(format!("crowd {crowd} has no row {row}"))?;
+        // A row already on its goal keeps walking, arrived or not.
+        if u32::from(r.goal) != goal {
+            r.goal = goal as u16;
+            if r.status != RowStatus::Out {
+                r.status = RowStatus::Waiting;
+                r.vel = [0.0; 3];
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Rows that pass `filter`.
 pub fn count(world: &World, crowd: u64, filter: &CrowdFilter) -> std::result::Result<u64, String> {
     let (_, rt, s) = parts(world, crowd)?;
@@ -2032,6 +2057,20 @@ fn access_goal(
     goal: u32,
 ) -> std::result::Result<u32, String> {
     set_goal(world, crowd, &[], &filter, goal)
+}
+
+fn access_goal_row(world: &mut World, crowd: u64, row: u32, goal: u32) -> std::result::Result<(), String> {
+    set_row_goal(world, crowd, row, goal)
+}
+
+fn access_set_data(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    tag: u32,
+    data: [f32; 2],
+) -> std::result::Result<(), String> {
+    set_row_data(world, crowd, row, tag, data)
 }
 
 fn access_count(world: &World, crowd: u64, filter: CrowdFilter) -> std::result::Result<u64, String> {
