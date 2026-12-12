@@ -669,6 +669,11 @@ component NavCrossing: fields
 component NavFloors.count: integer
 component NavFloors.headroom: number
 component NavFloors: fields
+component NavGround.cells_per_tick: integer
+component NavGround.cost_number: integer
+component NavGround: fields
+component NavGroundEdge.goal: object {x, y, z}
+component NavGroundEdge: fields
 component NavLink.both_ways: boolean
 component NavLink.cost: number
 component NavLink.from: object {x, y, z}

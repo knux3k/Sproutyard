@@ -13,11 +13,14 @@ Status: accepted (package DOC-6)
    only `docs/ai/` and the roadmap pages. Its open follow-ups were checked against the
    roadmap pages; those that no package covers are listed under "Not done yet" for the plan
    refresh, not turned into packages here.
-2. The components reference names, after each type's Rust path, the cargo feature of
-   `engine-agent` that builds it in and whether that feature is on by default, or says the
-   type is always built in. The generator reads the feature from `engine-agent`'s own
-   `Cargo.toml`: the first feature that lists the crate as `dep:`, or a plain dependency
-   for always built in. A repository test fails when a type in the reference names neither.
+2. The components reference has a "Cargo features" table near its top: one row per crate
+   that has a type in the registry (a type's crate is the first segment of its Rust type),
+   naming the cargo feature of `engine-agent` that builds it in and whether that feature is
+   on by default, or that the crate is always built in. The generator reads it from
+   `engine-agent`'s own `Cargo.toml`: the first feature that lists the crate as `dep:`, or
+   a plain dependency for always built in. The type entries keep their old "Rust type"
+   line unchanged. A repository test fails when an engine type's crate has no row, or a row
+   names a crate with no type.
 3. The decisions index stays written by hand. A new test checks that every number it lists
    has a record. Roadmap records stay out of it, as before: their title lines are their
    index.
@@ -40,6 +43,11 @@ Status: accepted (package DOC-6)
   registry does not know features, so the generator reads them from the manifest. A
   hand-written table beside the generator was tried first and failed on the first crate
   that landed after it (`engine-timeline`); the manifest is already updated with every crate.
+- Once per crate, not on every type line: a note on every type line made the page every
+  in-flight pull request that adds a type generates differ from the page on main, so each
+  would conflict with it and turn the generated-docs test red after this landed. The
+  table changes only when a crate is added, and costs one row per crate instead of a
+  clause per type.
 - Generating DECISIONS.md was rejected for now: its status column ("accepted, proofs and
   cost done") is written only there, not in the records, so a generated file would lose it
   or every record would need a new line; and it is a shared file that many open pull
@@ -55,14 +63,16 @@ Status: accepted (package DOC-6)
 
 Focuses: tokens (2) gain: the history page leaves the read path and START-HERE.md and
 FOCUSES.md shrink (always-read set 20,666 to 20,564 bytes); the components reference grows
-by one clause per type, read by search. Modularity (1) gains: a game sees which feature
-each type needs. Performance (3) and graphics (4): no change; no engine code path changes.
+by one table row per crate (about 1,200 bytes), where a clause on every type line would
+have cost about 9,100. Modularity (1) gains: a game sees which feature each type's crate
+needs. Performance (3) and graphics (4): no change; no engine code path changes.
 
 ## Rejected
 
 - Deleting WORKSTREAMS.md outright: the package asks for the history to be kept.
-- A separate "Cargo feature" line per type: one clause on the Rust type line says the same
-  in less.
+- The cargo feature on each type's Rust type line (the first version of this package):
+  every pull request that adds a type would conflict with the generated page, and the page
+  grows by a clause per type.
 - Counting backticked paths as links for reachability: they are not followable.
 
 ## Not done yet

@@ -632,24 +632,43 @@ fn generated_reference_docs_are_current() {
     );
 }
 
-/// Decision 0701: the components reference says, for every type, which cargo feature builds
-/// it in, so a type of a module that is off by default is not missed.
+/// Decision 0701: the components reference's Cargo features table names, for the crate of
+/// every engine type, which cargo feature builds it in, so a type of a module that is off by
+/// default is not missed; and it has no row for a crate with no type.
 #[test]
 fn components_reference_names_each_types_feature() {
     let text = std::fs::read_to_string(repo().join("docs/ai/reference/components.md")).unwrap();
-    let lines: Vec<&str> = text.lines().filter(|l| l.starts_with("Rust type: ")).collect();
-    let unnamed: Vec<&&str> = lines
-        .iter()
-        .filter(|l| !l.contains("Cargo feature: `") && !l.ends_with("Always built in."))
+    let type_crates: BTreeSet<&str> = text
+        .lines()
+        .filter_map(|l| l.strip_prefix("Rust type: `"))
+        .filter_map(|rest| rest.split("::").next())
+        .filter(|krate| krate.starts_with("engine_"))
         .collect();
-    assert!(lines.len() > 100, "only {} types found", lines.len());
+    let table = text
+        .split("## Cargo features\n")
+        .nth(1)
+        .and_then(|rest| rest.split("\n## ").next())
+        .unwrap_or("");
+    let row_crates: BTreeSet<&str> = table
+        .lines()
+        .filter_map(|l| l.strip_prefix("| `"))
+        .filter_map(|rest| rest.split('`').next())
+        .collect();
+    let unnamed: Vec<&&str> = type_crates.difference(&row_crates).collect();
+    let extra: Vec<&&str> = row_crates.difference(&type_crates).collect();
+    assert!(type_crates.len() > 10, "only {} crates found", type_crates.len());
     assert!(
         unnamed.is_empty(),
-        "types with no cargo feature (their crate is missing from the [features] of \
-         crates/engine-agent/Cargo.toml as a `dep:` entry): {unnamed:?}"
+        "crates with types but no row in the Cargo features table of components.md (the crate \
+         is missing from the [features] or [dependencies] of crates/engine-agent/Cargo.toml): \
+         {unnamed:?}"
     );
     assert!(
-        text.contains("Cargo feature: `terrain`, off by default"),
+        extra.is_empty(),
+        "Cargo features rows for crates with no type: {extra:?}"
+    );
+    assert!(
+        table.contains("| `engine_terrain` | `terrain` | no (a game opts in) |"),
         "a module that is off by default is listed with its feature"
     );
 }
