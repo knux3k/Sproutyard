@@ -1,0 +1,12 @@
+{
+  "scene": "examples/scroll-layers.scene.json",
+  "seed": 1,
+  "ticks": 30,
+  "assertions": [
+    { "event": { "kind": "tilemap_error", "at_most": 0 } },
+    { "count": { "with": ["Parallax"], "equals": 4 } },
+    { "count": { "with": ["TileMap"], "equals": 2 } },
+    { "state_hash": "69495877fd38551fbbed960b3641ac5b33117da285228b6d24f9cb1fe2a63e11" }
+  ],
+  "image": { "reference": "examples/reference/scroll-layers-far.png", "camera": 2, "size": "480x270" }
+}

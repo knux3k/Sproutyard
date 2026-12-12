@@ -125,6 +125,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::sprite::SpriteFlip>();
     registry.register_component::<crate::sprite::SpriteAnchor>();
     registry.register_component::<crate::sprite::SpriteSort>();
+    registry.register_component::<crate::sprite::Parallax>();
     registry.register_component::<crate::sprite::SpriteSlice>();
     registry.set_check("SpriteSlice", crate::sprite::check_slice);
     registry.register_resource::<crate::sprite::PixelArt>();

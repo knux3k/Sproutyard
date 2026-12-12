@@ -261,7 +261,10 @@ Waves of enemies in a generated arena; won by surviving the last wave.
 A small 3D level with keys, doors and a goal; the proof walks it.
 
 ### TPL-3 First-person explorer
-- Status (TPL-3): open; claimed 2026-12-12
+- Status (TPL-3): done 2026-12-12, PR 403, level usable, OWN-4 pending
+- Proof (TPL-3): cloud Linux, debug, llvmpipe: `cargo test -p engine-starter` (540 levels walled, floor in one piece, one way to each door); `-p engine-cli --test starter` (autopilot wins; example: 4 notes, 3 unlocks, 12 s; test 15 draws `examples/reference/starter-rooms.png`); stability `starter-rooms` and `-render`, 6 seeds, memory +0.3 MiB. Decision 0742.
+- Unchecked (TPL-3): feel by a person (OWN-4); release tick time (debug p99 3.1 to 4.1 ms, budget 2.0) and a hardware GPU; 216,000 tick run; Windows hash; open for KIT-16: its prompt follows a destroyed thing (the template works round it).
+- Decisions: 0742.
 - Size: M. Wave: 2. Needs: AI-6, KIT-9, KIT-16.
 Rooms to walk through, things to read and use, one puzzle chain.
 
@@ -299,7 +302,9 @@ Seeded obstacles at rising speed; the proof reaches a stated distance.
 Scenes, portraits and branching dialogue; the proof reaches every ending.
 
 ### TPL-9 Card or board game
-- Status (TPL-9): open
+- Status (TPL-9): done 2026-12-11, PR 402, level usable, OWN-4 pending
+- Proof (TPL-9): cloud Linux, debug: `cargo test -p engine-starter` (27 deals: same seed same deal, each searched line replayed by the Rust rules to a win); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved by the eighth genre); test 14 draws `examples/reference/starter-cards.png` (llvmpipe). Release stability `starter-cards` and `-render`, 3 seeds of 3,600 ticks, tick p99 0.58 to 1.19 ms, memory +0.2 MiB. Decision 0741.
+- Unchecked (TPL-9): play by hand with keys and a pad (OWN-4); no pointer picking; frame budget on a hardware GPU; 216,000 tick run and Windows hash of the example on main; KIT-18 and UI-8 widgets not used (0741).
 - Size: M. Wave: 2. Needs: AI-6, KIT-18, UI-8.
 A turn-based game with a hand, a board and a simple computer opponent.
 

@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 pub static DEF: TemplateDef = TemplateDef {
     name: "rooms",
     describe: "First-person explorer, 3D: walk through locked rooms, read notes, find keys and\nopen the way to the exit.",
-    means: "3D first person: read notes, find keys, open doors, reach the exit",
+    means: "3D first person: read notes, find keys, open doors",
     verb: "explore the rooms and find the",
     keywords: &[
         "explore",

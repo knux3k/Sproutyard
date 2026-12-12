@@ -1,0 +1,492 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json"
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.75,
+       "b": 0.95,
+       "a": 1.0
+      },
+      "projection": {
+       "Orthographic": {
+        "height": 12.0,
+        "near": 0.1,
+        "far": 100.0
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "camera far",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.75,
+       "b": 0.95,
+       "a": 1.0
+      },
+      "projection": {
+       "Orthographic": {
+        "height": 12.0,
+        "near": 0.1,
+        "far": 100.0
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 6.0,
+       "y": 0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "cloud 1",
+    "components": {
+     "Sprite": {
+      "image": "builtin:circle",
+      "size": {
+       "x": 4.0,
+       "y": 2.0
+      },
+      "color": {
+       "r": 0.95,
+       "g": 0.97,
+       "b": 1.0,
+       "a": 0.9
+      },
+      "layer": -3
+     },
+     "Parallax": {
+      "factor": {
+       "x": 0.8,
+       "y": 0.8
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": -7.0,
+       "y": 3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "cloud 2",
+    "components": {
+     "Sprite": {
+      "image": "builtin:circle",
+      "size": {
+       "x": 3.0,
+       "y": 1.5
+      },
+      "color": {
+       "r": 0.95,
+       "g": 0.97,
+       "b": 1.0,
+       "a": 0.9
+      },
+      "layer": -3
+     },
+     "Parallax": {
+      "factor": {
+       "x": 0.8,
+       "y": 0.8
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 2.0,
+       "y": 4.2,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "cloud 3",
+    "components": {
+     "Sprite": {
+      "image": "builtin:circle",
+      "size": {
+       "x": 5.0,
+       "y": 2.5
+      },
+      "color": {
+       "r": 0.95,
+       "g": 0.97,
+       "b": 1.0,
+       "a": 0.9
+      },
+      "layer": -3
+     },
+     "Parallax": {
+      "factor": {
+       "x": 0.8,
+       "y": 0.8
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 10.0,
+       "y": 3.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "hills",
+    "components": {
+     "TileMap": {
+      "tileset": "assets/tiles-16.png",
+      "tile_size": {
+       "width": 16,
+       "height": 16
+      },
+      "cell_size": {
+       "x": 1,
+       "y": 1
+      },
+      "depth": 0,
+      "color": {
+       "r": 0.55,
+       "g": 0.75,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "palette": [
+       {
+        "symbol": "#",
+        "tile": 15,
+        "solid": false,
+        "one_way": false,
+        "flip_x": false,
+        "flip_y": false
+       }
+      ],
+      "layers": [
+       {
+        "rows": [
+         ".....##.........",
+         "....####....##..",
+         "...######..####.",
+         "##############.."
+        ],
+        "layer": -2
+       }
+      ]
+     },
+     "TileRules": {
+      "animations": [],
+      "edges": [
+       {
+        "symbol": "#",
+        "joins": "",
+        "outside": false,
+        "tiles": [
+         0,
+         1,
+         2,
+         3,
+         4,
+         5,
+         6,
+         7,
+         8,
+         9,
+         10,
+         11,
+         12,
+         13,
+         14,
+         15
+        ]
+       }
+      ]
+     },
+     "Parallax": {
+      "factor": {
+       "x": 0.5,
+       "y": 0.5
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": -12.0,
+       "y": -1.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "ground",
+    "components": {
+     "TileMap": {
+      "tileset": "assets/tiles-16.png",
+      "tile_size": {
+       "width": 16,
+       "height": 16
+      },
+      "cell_size": {
+       "x": 1,
+       "y": 1
+      },
+      "depth": 0,
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "palette": [
+       {
+        "symbol": "#",
+        "tile": 15,
+        "solid": true,
+        "one_way": false,
+        "flip_x": false,
+        "flip_y": false
+       },
+       {
+        "symbol": "~",
+        "tile": 16,
+        "solid": false,
+        "one_way": false,
+        "flip_x": false,
+        "flip_y": false
+       }
+      ],
+      "layers": [
+       {
+        "rows": [
+         "..............................",
+         ".....###..............##......",
+         "###########~~~~~#############.",
+         "###########~~~~~##############",
+         "##############################"
+        ],
+        "layer": 0
+       }
+      ]
+     },
+     "TileRules": {
+      "animations": [
+       {
+        "symbol": "~",
+        "tiles": [
+         16,
+         17,
+         18,
+         19
+        ],
+        "ticks": 20
+       }
+      ],
+      "edges": [
+       {
+        "symbol": "#",
+        "joins": "",
+        "outside": true,
+        "tiles": [
+         0,
+         1,
+         2,
+         3,
+         4,
+         5,
+         6,
+         7,
+         8,
+         9,
+         10,
+         11,
+         12,
+         13,
+         14,
+         15
+        ]
+       }
+      ]
+     },
+     "Transform": {
+      "translation": {
+       "x": -15.0,
+       "y": -1.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/scroll-layers.scene.json",
+    "name": "walker",
+    "components": {
+     "Sprite": {
+      "image": "builtin:circle",
+      "size": {
+       "x": 1.0,
+       "y": 1.0
+      },
+      "color": {
+       "r": 0.95,
+       "g": 0.4,
+       "b": 0.25,
+       "a": 1.0
+      },
+      "layer": 1
+     },
+     "Transform": {
+      "translation": {
+       "x": -3.5,
+       "y": -0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  }
+ ]
+}

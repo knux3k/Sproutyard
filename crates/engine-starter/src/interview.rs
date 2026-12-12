@@ -604,8 +604,8 @@ mod tests {
     /// (decision 0691) twelve times today's is sixty names: 1,820 bytes, so the bound is 1,900
     /// (it was 1,536 at forty-eight). With the sixth template (decision 0690) twelve times
     /// today's is seventy-two names: 2,099 bytes, so the bound is 2,100. With the seventh
-    /// (decision 0739) it is eighty-four names: 2,251 bytes, so the bound is 2,300. With the eighth
-    /// (decision 0742) it is ninety-six names: 2,507 bytes, so the bound is 2,600.
+    /// (decision 0739) it is eighty-four names: 2,251 bytes, so the bound is 2,300. With the eighth (decision 0741) it is ninety-six names: 2,443 bytes, so the bound is 2,500. With the ninth (decision 0742) it is
+    /// one hundred and eight names: 2,675 bytes, so the bound is 2,700.
     #[test]
     fn many_templates_keep_the_genre_choices_small() {
         let today = genres();
@@ -615,7 +615,7 @@ mod tests {
             let fitted = fit_means(many);
             let bytes = serde_json::to_string(&fitted).unwrap().len();
             assert_eq!(fitted.len(), times * today.len());
-            assert!(bytes <= 2600, "{times}x: {bytes} bytes");
+            assert!(bytes <= 2700, "{times}x: {bytes} bytes");
             assert!(
                 fitted[..today.len()].iter().all(|c| !c.means.is_empty()),
                 "{fitted:?}"

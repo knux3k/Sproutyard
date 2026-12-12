@@ -148,6 +148,8 @@ pub struct QueryOptions {
     pub skip_sensors: bool,
     /// Leave out every game body.
     pub skip_bodies: bool,
+    /// With `skip_bodies`: keep the bodies of solid tiles (decision 0446).
+    pub tiles: bool,
     /// Only colliders on one of these layers (`CollisionLayers.member`); 0 = every layer.
     pub layers: u32,
 }
@@ -329,7 +331,8 @@ pub fn raycast_first(
 }
 
 // Script query hooks (decision 0360): the same queries with core's plain types, so scripts
-// never depend on this crate. Game bodies belong to Rust game modules and are left out.
+// never depend on this crate. Game bodies belong to Rust game modules and are left out, except
+// the solid tiles of tile maps (decision 0446).
 
 fn script_shape(shape: engine_core::module::QueryShape) -> ColliderShape {
     use engine_core::module::QueryShape as Q;
@@ -348,19 +351,28 @@ fn script_options(f: engine_core::module::QueryFilter) -> QueryOptions {
         exclude: f.exclude.map(Target::Entity),
         skip_sensors: f.skip_sensors,
         skip_bodies: true,
+        tiles: true,
         layers: f.layers,
     }
 }
 
-fn entity_hit(h: Hit) -> Option<engine_core::module::RayHit> {
-    let Target::Entity(entity) = h.target else {
-        return None;
+/// A script's view of a hit: a scene entity, or a solid tile as its map's entity with the
+/// cell (decision 0446). Other game bodies belong to Rust modules and are left out.
+fn script_hit(world: &World, h: Hit) -> Option<engine_core::module::RayHit> {
+    let (entity, tile) = match h.target {
+        Target::Entity(entity) => (entity, None),
+        Target::Body(key) => {
+            let resolve = world.get_resource::<engine_core::module::TileResolve>()?;
+            let cell = (resolve.0)(world, key, h.point, h.normal)?;
+            (engine_core::module::tile_key_map(key), Some(cell))
+        }
     };
     Some(engine_core::module::RayHit {
         entity,
         distance: h.distance,
         point: h.point,
         normal: h.normal,
+        tile,
     })
 }
 
@@ -377,13 +389,17 @@ pub(crate) fn script_overlap(
         pose.rotation,
         script_options(filter),
     )?;
-    Ok(found
+    // A solid tile is named by its map; the list is sorted and has each map once.
+    let mut ids: Vec<u64> = found
         .into_iter()
-        .filter_map(|t| match t {
-            Target::Entity(e) => Some(e),
-            Target::Body(_) => None,
+        .map(|t| match t {
+            Target::Entity(e) => e,
+            Target::Body(k) => engine_core::module::tile_key_map(k),
         })
-        .collect())
+        .collect();
+    ids.sort_unstable();
+    ids.dedup();
+    Ok(ids)
 }
 
 pub(crate) fn script_shape_cast(
@@ -403,7 +419,7 @@ pub(crate) fn script_shape_cast(
         max_distance,
         script_options(filter),
     )?;
-    Ok(hit.and_then(entity_hit))
+    Ok(hit.and_then(|h| script_hit(world, h)))
 }
 
 pub(crate) fn script_ray_all(
@@ -415,6 +431,17 @@ pub(crate) fn script_ray_all(
 ) -> Vec<engine_core::module::RayHit> {
     raycast_all(world, origin, direction, max_distance, script_options(filter))
         .into_iter()
-        .filter_map(entity_hit)
+        .filter_map(|h| script_hit(world, h))
         .collect()
+}
+
+pub(crate) fn script_ray_first(
+    world: &World,
+    origin: [f32; 3],
+    direction: [f32; 3],
+    max_distance: f32,
+    filter: engine_core::module::QueryFilter,
+) -> Option<engine_core::module::RayHit> {
+    let hit = raycast_first(world, origin, direction, max_distance, script_options(filter))?;
+    script_hit(world, hit)
 }

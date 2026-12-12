@@ -134,7 +134,7 @@ pub fn check(map: &TileMap) -> Result<Size, String> {
 }
 
 /// The cells of chunk `(cx, cy)` of one layer, row by row, as `(column, row, byte)`.
-fn cells<'a>(
+pub(crate) fn cells<'a>(
     rows: &'a [String],
     size: Size,
     cx: usize,
@@ -163,6 +163,23 @@ pub fn chunk_hash(rows: &[String], size: Size, cx: usize, cy: usize) -> u64 {
     for (_, _, b) in cells(rows, size, cx, cy) {
         h ^= b as u64;
         h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
+/// [`chunk_hash`] over the chunk and the ring of cells round it: a chunk whose tiles depend
+/// on their neighbours (edge rules, decision 0446) changes when a cell next to it does.
+pub fn chunk_hash_ring(rows: &[String], size: Size, cx: usize, cy: usize) -> u64 {
+    let (x0, y0) = (cx * CHUNK, cy * CHUNK);
+    let (x1, y1) = ((x0 + CHUNK).min(size.width), (y0 + CHUNK).min(size.height));
+    let (rx0, ry0) = (x0.saturating_sub(1), y0.saturating_sub(1));
+    let (rx1, ry1) = ((x1 + 1).min(size.width), (y1 + 1).min(size.height));
+    let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+    for row in rows.get(ry0..ry1).into_iter().flatten() {
+        for b in row.as_bytes().get(rx0..rx1).into_iter().flatten() {
+            h ^= u64::from(*b);
+            h = h.wrapping_mul(0x0000_0100_0000_01b3);
+        }
     }
     h
 }
@@ -311,12 +328,14 @@ impl Placement {
 
 /// Quads of the listed cells of one chunk of one layer, and the box round them (world
 /// space). Cells whose tile index is past the tileset's last tile are skipped and counted.
+#[allow(clippy::too_many_arguments)]
 pub fn chunk_quads(
     map: &TileMap,
     rows: &[String],
     look: &Lookup,
     size: Size,
     at: &Placement,
+    (rules, tick): (&crate::rules::RuleSet, u64),
     cx: usize,
     cy: usize,
 ) -> (Vec<QuadVertex>, [[f32; 3]; 2], usize) {
@@ -328,7 +347,8 @@ pub fn chunk_quads(
         let Some(kind) = look.kind(&map.palette, b) else {
             continue;
         };
-        let Some([mut u0, mut v0, mut u1, mut v1]) = at.uv(kind.tile) else {
+        let tile = rules.tile(kind.tile, b, (x, y), rows, size, tick);
+        let Some([mut u0, mut v0, mut u1, mut v1]) = at.uv(tile) else {
             missing += 1;
             continue;
         };
@@ -499,14 +519,32 @@ mod tests {
             tile: [16, 16],
             color: [1.0; 4],
         };
-        let (v, bounds, missing) = chunk_quads(&m, &m.layers[0].rows, &look, size, &at, 0, 0);
+        let (v, bounds, missing) = chunk_quads(
+            &m,
+            &m.layers[0].rows,
+            &look,
+            size,
+            &at,
+            (&crate::rules::RuleSet::none(), 0),
+            0,
+            0,
+        );
         assert_eq!((v.len(), missing), (4, 0));
         // Tile 3 is column 3 of row 0; flipped, the left edge samples its right side.
         assert!((v[0].uv[0] - 63.5 / 64.0).abs() < 1e-6, "{:?}", v[0]);
         assert_eq!(v[0].position, [10.0, -1.0, 0.0]);
         assert_eq!(bounds, [[10.0, -1.0, 0.0], [12.0, 0.0, 0.0]]);
         m.palette[0].tile = 8;
-        let (v, _, missing) = chunk_quads(&m, &m.layers[0].rows, &look, size, &at, 0, 0);
+        let (v, _, missing) = chunk_quads(
+            &m,
+            &m.layers[0].rows,
+            &look,
+            size,
+            &at,
+            (&crate::rules::RuleSet::none(), 0),
+            0,
+            0,
+        );
         assert_eq!((v.len(), missing), (0, 1));
     }
 }

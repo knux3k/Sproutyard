@@ -2,6 +2,7 @@
 # 2026-12-11 (decision 0691): the fifth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 25181 and all_lean 15187 (both were under 25000 and 15000).
 # 2026-12-11 (decision 0690): the sixth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 25986 and all_lean 15670 (both were under 25500 and 15500).
 # 2026-12-11 (decision 0739): the seventh starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 26681 and all_lean 16087.
-# 2026-12-12 (decision 0742): the eighth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 27466 and all_lean 16558.
-all 27500
-all_lean 17000
+# 2026-12-11 (decision 0741): the eighth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: game_brief 11785; the group sizes are within the new budgets.
+# 2026-12-12 (decision 0742): the ninth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 28306 and all_lean 17062 (game_brief 12099).
+all 28500
+all_lean 17500
