@@ -13,6 +13,7 @@
 //! 11. The tower defence (decision 0691): its example game draws its reference image.
 //! 12. The endless runner (decision 0690): its example game draws its reference image.
 //! 13. The grid puzzle (decision 0739): its example game draws its reference image.
+//! 14. The first-person rooms (decision 0742): its example game draws its reference image.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -48,7 +49,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 8] = [
+const PROMPTS: [(&str, &str, &str); 9] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -87,6 +88,11 @@ const PROMPTS: [(&str, &str, &str); 8] = [
     (
         "puzzle",
         "a warehouse puzzle: a little robot pushes wooden crates onto glowing marks",
+        "3d",
+    ),
+    (
+        "rooms",
+        "a first-person haunted mansion: walk through locked rooms, read notes and find keys to open the doors",
         "3d",
     ),
 ];
@@ -479,11 +485,14 @@ fn templates_make_the_same_games_as_before() {
     // the one-line meanings of genres were shortened to fit (decision 0670's 800 bytes). Nothing
     // else about the older templates' games changed (levels, scripts and tests are not touched);
     // the digest was not re-run with the template removed.
+    // Decision 0742 moved it from `259b294821a99ad2`: the interview lists an eighth genre, and
+    // two genre meaning lines were shortened to fit (the maze's and the platformer's, and the
+    // physics toy's). Levels, scripts and tests of the older templates are not touched.
     // Decision 0720 moved it from its value before: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "259b294821a99ad2", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "f855cb2721aff929", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -526,6 +535,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             "puzzle",
             PROMPTS[7].1,
             json!({"genre": "puzzle", "length": "small"}),
+        ),
+        (
+            "rooms",
+            PROMPTS[8].1,
+            json!({"genre": "rooms", "length": "small"}),
         ),
     ] {
         let mut sent = 0;
@@ -769,5 +783,44 @@ fn the_puzzle_example_matches_its_reference_image() {
     assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
     let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "starter-puzzle.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 14. The first-person rooms (decision 0742): `examples/starter-rooms`, made by `game_make`,
+///     drawn after 20 ticks (the player at the start, the first room in view) matches
+///     `examples/reference/starter-rooms.png`. Skipped without a GPU unless
+///     SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_rooms_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("rooms-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-rooms"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 20,
+                   "size": "640x360", "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-rooms.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-rooms.png: {d:?}");
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }

@@ -1,0 +1,31 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Mansion Of Locks",
+  "pitch": "Explore the rooms and find the keys, then reach the goal. From the prompt: \"a haunted mansion in first person: read the notes, find the keys and unlock every door to reach the exit\"",
+  "template": "rooms",
+  "view": "3d",
+  "style": "bright friendly cartoon, clean shapes",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 4334,
+  "words": {
+    "pickups": "keys",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#141a2e",
+    "accent": "#ffd166"
+  },
+  "assets": {
+    "goal": {
+      "describe": "a exit"
+    },
+    "pickup": {
+      "describe": "a key"
+    },
+    "wall": {
+      "describe": "a square block of mossy stone wall"
+    }
+  }
+}
