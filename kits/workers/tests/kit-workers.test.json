@@ -1,0 +1,36 @@
+{
+  "scene": "scenes/kit-workers.scene.json",
+  "seed": 1,
+  "ticks": 6000,
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "workers.done",
+        "at_least": 1,
+        "at_most": 1,
+        "tick": 3734
+      }
+    },
+    {
+      "event": {
+        "kind": "workers.need",
+        "at_least": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "workers.back",
+        "at_least": 1
+      }
+    },
+    {
+      "state_hash": "950b477ea99518f8457fce83918266a6389f62f6368415074a9b5810c57a2e35"
+    }
+  ]
+}

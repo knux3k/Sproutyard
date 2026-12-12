@@ -1,0 +1,1161 @@
+{
+ "format": "marionette.scene",
+ "version": 1,
+ "entities": [
+  {
+   "id": 1,
+   "name": "camera",
+   "components": {
+    "Camera": {
+     "clear_color": {
+      "a": 1.0,
+      "b": 0.08,
+      "g": 0.06,
+      "r": 0.05
+     },
+     "projection": {
+      "Perspective": {
+       "far": 400.0,
+       "fov_y_degrees": 55.0,
+       "near": 0.1
+      }
+     }
+    },
+    "LookAt": {
+     "target": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "up": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0,
+      "y": 115.2,
+      "z": 70.4
+     }
+    }
+   }
+  },
+  {
+   "id": 2,
+   "name": "sun",
+   "components": {
+    "DirectionalLight": {
+     "color": {
+      "a": 1.0,
+      "b": 0.9,
+      "g": 0.97,
+      "r": 1.0
+     },
+     "direction": {
+      "x": -0.4,
+      "y": -1.0,
+      "z": -0.5
+     },
+     "illuminance": 1.4
+    }
+   }
+  },
+  {
+   "id": 10,
+   "name": "nav-area",
+   "components": {
+    "NavArea": {
+     "cell": 1.0,
+     "clearance": 0.4,
+     "max_grade": 1.0,
+     "size": {
+      "x": 128,
+      "y": 4.0,
+      "z": 128
+     },
+     "step_height": 0.3
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     }
+    }
+   }
+  },
+  {
+   "id": 20,
+   "name": "floor",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.36,
+      "g": 0.34,
+      "r": 0.32
+     },
+     "metallic": 0,
+     "roughness": 0.85
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 128,
+      "y": 0.2,
+      "z": 128
+     },
+     "translation": {
+      "x": 0,
+      "y": -0.1,
+      "z": 0
+     }
+    }
+   }
+  },
+  {
+   "id": 1000,
+   "name": "board",
+   "components": {
+    "Crowd": {
+     "area": 10,
+     "arrive_distance": 3.0,
+     "capacity": 2000,
+     "goals": [
+      {
+       "x": -50,
+       "y": 0.0,
+       "z": -50
+      },
+      {
+       "x": -50,
+       "y": 0.0,
+       "z": 0
+      },
+      {
+       "x": 50,
+       "y": 0.0,
+       "z": 0
+      },
+      {
+       "x": 0,
+       "y": 0.0,
+       "z": 50
+      }
+     ],
+     "kinds": [
+      {
+       "name": "worker",
+       "speed": 6.0,
+       "radius": 0.3,
+       "draw": null,
+       "walk_clip": 0,
+       "idle_clip": 0
+      }
+     ],
+     "state": []
+    },
+    "Script": {
+     "path": "kits/workers/board_body.ts"
+    },
+    "ScriptInit": {
+     "data": "{\"workers\":{\"places\":{\"yard\":0,\"a\":1,\"b\":2,\"mess\":3},\"stores\":{\"a\":2000,\"b\":0},\"carry\":1,\"needs\":{},\"think_seconds\":1,\"match_seconds\":1,\"jobs\":[{\"kind\":\"haul\",\"from\":\"a\",\"to\":\"b\",\"amount\":2000,\"workers\":2000}]}}"
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0,
+      "y": 0,
+      "z": 0
+     }
+    }
+   }
+  },
+  {
+   "id": 1001,
+   "name": "spawn",
+   "components": {
+    "CrowdSpawn": {
+     "crowd": 1000,
+     "count": 2000,
+     "per_tick": 500,
+     "at": {
+      "x": -50,
+      "y": 0.0,
+      "z": 0
+     },
+     "spread": 10.0,
+     "goal": 0,
+     "kind": 0,
+     "tag": 0
+    }
+   }
+  },
+  {
+   "id": 100,
+   "name": "wall 0",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -20.0
+     }
+    }
+   }
+  },
+  {
+   "id": 500,
+   "name": "wall block 0",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": -20.0
+     }
+    }
+   }
+  },
+  {
+   "id": 101,
+   "name": "wall 1",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -17.0
+     }
+    }
+   }
+  },
+  {
+   "id": 501,
+   "name": "wall block 1",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": -17.0
+     }
+    }
+   }
+  },
+  {
+   "id": 102,
+   "name": "wall 2",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -14.0
+     }
+    }
+   }
+  },
+  {
+   "id": 502,
+   "name": "wall block 2",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": -14.0
+     }
+    }
+   }
+  },
+  {
+   "id": 103,
+   "name": "wall 3",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -11.0
+     }
+    }
+   }
+  },
+  {
+   "id": 503,
+   "name": "wall block 3",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": -11.0
+     }
+    }
+   }
+  },
+  {
+   "id": 104,
+   "name": "wall 4",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -8.0
+     }
+    }
+   }
+  },
+  {
+   "id": 504,
+   "name": "wall block 4",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": -8.0
+     }
+    }
+   }
+  },
+  {
+   "id": 105,
+   "name": "wall 5",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -5.0
+     }
+    }
+   }
+  },
+  {
+   "id": 505,
+   "name": "wall block 5",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": -5.0
+     }
+    }
+   }
+  },
+  {
+   "id": 106,
+   "name": "wall 6",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -2.0
+     }
+    }
+   }
+  },
+  {
+   "id": 506,
+   "name": "wall block 6",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": -2.0
+     }
+    }
+   }
+  },
+  {
+   "id": 107,
+   "name": "wall 7",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": 507,
+   "name": "wall block 7",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": 1.0
+     }
+    }
+   }
+  },
+  {
+   "id": 108,
+   "name": "wall 8",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 4.0
+     }
+    }
+   }
+  },
+  {
+   "id": 508,
+   "name": "wall block 8",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": 4.0
+     }
+    }
+   }
+  },
+  {
+   "id": 109,
+   "name": "wall 9",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 7.0
+     }
+    }
+   }
+  },
+  {
+   "id": 509,
+   "name": "wall block 9",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": 7.0
+     }
+    }
+   }
+  },
+  {
+   "id": 110,
+   "name": "wall 10",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 10.0
+     }
+    }
+   }
+  },
+  {
+   "id": 510,
+   "name": "wall block 10",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": 10.0
+     }
+    }
+   }
+  },
+  {
+   "id": 111,
+   "name": "wall 11",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 13.0
+     }
+    }
+   }
+  },
+  {
+   "id": 511,
+   "name": "wall block 11",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": 13.0
+     }
+    }
+   }
+  },
+  {
+   "id": 112,
+   "name": "wall 12",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 16.0
+     }
+    }
+   }
+  },
+  {
+   "id": 512,
+   "name": "wall block 12",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": 16.0
+     }
+    }
+   }
+  },
+  {
+   "id": 113,
+   "name": "wall 13",
+   "components": {
+    "NavObstacle": {
+     "surface": 10,
+     "radius": 1.5
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 1,
+      "y": 1,
+      "z": 1
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 19.0
+     }
+    }
+   }
+  },
+  {
+   "id": 513,
+   "name": "wall block 13",
+   "components": {
+    "Model": {
+     "asset": "primitive:cube"
+    },
+    "Material": {
+     "base_color": {
+      "a": 1,
+      "b": 0.5,
+      "g": 0.5,
+      "r": 0.5
+     },
+     "metallic": 0,
+     "roughness": 0.8
+    },
+    "Transform": {
+     "rotation": {
+      "w": 1.0,
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "scale": {
+      "x": 2.0,
+      "y": 1.0,
+      "z": 2.0
+     },
+     "translation": {
+      "x": 0.0,
+      "y": 0.5,
+      "z": 19.0
+     }
+    }
+   }
+  }
+ ],
+ "resources": {
+  "AmbientLight": {
+   "color": {
+    "a": 1.0,
+    "b": 0.85,
+    "g": 0.75,
+    "r": 0.7
+   },
+   "intensity": 0.35
+  },
+  "FixedStep": {
+   "dt": 0.016666668
+  }
+ }
+}
