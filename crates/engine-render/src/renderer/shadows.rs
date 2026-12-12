@@ -394,7 +394,7 @@ pub(crate) fn shadow_depth_state() -> wgpu::DepthStencilState {
 }
 
 /// A depth texture array of `layers` square maps of `resolution` texels.
-fn local_shadow_maps(device: &wgpu::Device, resolution: u32, layers: u32) -> LocalShadowMaps {
+pub(super) fn local_shadow_maps(device: &wgpu::Device, resolution: u32, layers: u32) -> LocalShadowMaps {
     let texture = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("local shadow maps"),
         size: wgpu::Extent3d {

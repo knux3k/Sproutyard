@@ -11,7 +11,7 @@ use std::collections::VecDeque;
 pub static DEF: TemplateDef = TemplateDef {
     name: "maze",
     describe: "Walk a maze, collect every pickup while enemies wander, then reach the goal.\n2D (top-down sprites) or 3D (models, shadows, glow).",
-    means: "move in four directions (WASD, arrows, stick), collect pickups while enemies wander, reach the goal; 2D top-down or 3D",
+    means: "2D or 3D: move in four directions, collect pickups, dodge wandering enemies, reach the goal",
     verb: "collect all the",
     keywords: &[],
     views: &[View::TwoD, View::ThreeD],

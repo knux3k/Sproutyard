@@ -1,0 +1,13 @@
+{
+  "answers": {
+    "difficulty": "normal",
+    "genre": "cards",
+    "length": "medium",
+    "pickups": "cards",
+    "player": "a cheerful card player in a waistcoat",
+    "setting": "sci-fi",
+    "title": "Neon Duel"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a card duel: a card player outplays a card shark on a board, turning their cards"
+}

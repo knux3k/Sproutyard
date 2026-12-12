@@ -63,6 +63,8 @@ pub struct FrameData {
     pub shadows: Option<Shadows>,
     /// Exposure, when tone mapping is on.
     pub exposure: Option<f32>,
+    /// The curve of tone mapping (`ToneCurve`, REN-15, decision 0597); filmic without one.
+    pub tone_curve: engine_core::spatial::ToneCurveKind,
     /// Fog color (linear RGB) and density.
     pub fog: Option<(Vec3, f32)>,
     /// Fog thinning with height and warming toward the sun (decision 0397); `None` without
@@ -798,6 +800,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
     }
     frame.shadows = world.get_resource::<Shadows>().copied();
     frame.exposure = world.get_resource::<ToneMapping>().map(|t| t.exposure);
+    frame.tone_curve = world
+        .get_resource::<engine_core::spatial::ToneCurve>()
+        .map(|c| c.kind)
+        .unwrap_or_default();
     frame.fog = world
         .get_resource::<Fog>()
         .map(|f| (rgb(f.color), f.density.max(0.0)));
@@ -1090,7 +1096,16 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             if hidden(e) {
                 continue;
             }
-            let world_m = place(world, (blend, shift), e, id.0, pl);
+            let mut world_m = place(world, (blend, shift), e, id.0, pl);
+            if let Some(p) = world.get::<engine_core::sprite::Parallax>(e) {
+                // Presentation only (decision 0446): the picture moves, the entity does not.
+                let eye = frame
+                    .cameras
+                    .first()
+                    .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
+                let o = p.offset(eye);
+                world_m.w_axis += glam::Vec4::new(o[0], o[1], o[2], 0.0);
+            }
             let look = SpriteLook {
                 flip: world.get::<SpriteFlip>(e).map_or((false, false), |f| (f.x, f.y)),
                 anchor: world.get::<SpriteAnchor>(e).map(|a| Vec2::new(a.x, a.y)),
@@ -1663,7 +1678,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 72] = [
+pub const READS: [(&str, Kind); 73] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1688,6 +1703,7 @@ pub const READS: [(&str, Kind); 72] = [
     ("Emissive", Kind::Component),
     ("Shadows", Kind::Resource),
     ("ToneMapping", Kind::Resource),
+    ("ToneCurve", Kind::Resource),
     ("Fog", Kind::Resource),
     ("FogHeight", Kind::Resource),
     ("SkyLight", Kind::Resource),

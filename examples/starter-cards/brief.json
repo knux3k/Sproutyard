@@ -1,0 +1,28 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Neon Duel",
+  "pitch": "Play as a cheerful card player in a waistcoat: outplay the computer and win the cards, avoid a grumpy wandering monster. From the prompt: \"a card duel: a card player outplays a card shark on a board, turning their cards\"",
+  "template": "cards",
+  "view": "3d",
+  "style": "bright friendly cartoon, clean shapes",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 7102,
+  "words": {
+    "pickups": "cards",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#141a2e",
+    "accent": "#ffd166"
+  },
+  "assets": {
+    "enemy": {
+      "describe": "a grumpy wandering monster"
+    },
+    "player": {
+      "describe": "a cheerful card player in a waistcoat"
+    }
+  }
+}

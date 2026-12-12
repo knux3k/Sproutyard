@@ -24,18 +24,23 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod build;
+pub mod import;
+pub mod rules;
 
 use bevy_ecs::change_detection::Tick;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use build::{Lookup, Placement, Size};
 use engine_core::active::Off;
-use engine_core::module::{EventLog, PhysicsPlane, SceneDir, Stage, TileAccess};
+use engine_core::module::{EventLog, PhysicsPlane, SceneDir, Stage, TileAccess, TileCell, TileResolve};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Color, QuadContext, SpriteBatch, SpriteDrawHooks, Transform, Vec2, Vec3};
+use engine_core::sprite::Parallax;
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_physics::components::{BodyKind, ColliderShape};
 use engine_physics::{GameBody, Physics};
+use rules::RuleSet;
+pub use rules::{EdgeRule, TileAnim, TileRules};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -52,7 +57,7 @@ pub mod codes {
 
 /// Game body keys with this bit set belong to tile maps (decision 0440). Bits 40..63 hold
 /// the map's scene id, 32..40 the layer, 16..32 the chunk, 0..16 the box number.
-pub const KEY_BIT: u64 = 1 << 63;
+pub const KEY_BIT: u64 = engine_core::module::TILE_KEY_BIT;
 /// Maps whose scene id is at or above this get no colliders (it would not fit the key).
 pub const MAX_COLLIDER_ID: u64 = 1 << 23;
 
@@ -110,6 +115,18 @@ pub struct TileLayer {
     pub layer: i32,
 }
 
+/// An object of a map editor's object layer, kept by `tilemap_import` (decision 0446): its
+/// class, the layer it was on, its size in world units and its custom properties as JSON
+/// text. The entity's name and `Transform` carry the rest. Nothing reads it but the game.
+#[derive(Component, Reflect, Debug, Clone, PartialEq)]
+pub struct TileObject {
+    pub class: String,
+    pub layer: String,
+    pub size: Vec2,
+    /// A JSON object of the editor's custom properties (`{}` for none).
+    pub properties: String,
+}
+
 pub struct TileMapModule;
 
 /// What the module built from the maps. Not simulation state.
@@ -126,18 +143,26 @@ pub struct TileWorld {
     last: Option<Tick>,
 }
 
+/// A map as the refresh reads it: entity, scene id, map, rules, placement, switched off.
+type MapRow<'w> = (Entity, u64, &'w TileMap, Option<&'w TileRules>, Transform, bool);
+
 /// Map scene id, layer index, chunk index (row-major over the map's chunks).
 type ChunkKey = (u64, u8, u16);
 
 struct MapState {
     /// Everything but the rows, as a hash: a change rebuilds every chunk of the map.
     look: u64,
+    /// Which frames the map's animated tiles show (decision 0446); 0 without animations.
+    phase: u64,
     error: Option<String>,
 }
 
 struct DrawChunk {
     hash: u64,
     look: u64,
+    /// The chunk holds animated cells and was built at this phase (decision 0446).
+    animated: bool,
+    phase: u64,
     entity: Entity,
     batch: Option<SpriteBatch>,
 }
@@ -195,6 +220,8 @@ impl Module for TileMapModule {
 
     fn register(&self, r: &mut Registry) {
         r.register_component::<TileMap>();
+        r.register_component::<TileRules>();
+        r.register_component::<TileObject>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -204,7 +231,7 @@ impl Module for TileMapModule {
 
     /// A map that cannot be built is refused when the world is built (decision 0351).
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["TileMap"]
+        &["TileMap", "TileRules"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -213,6 +240,7 @@ impl Module for TileMapModule {
             get: get_cell,
             set: set_cell,
         });
+        world.insert_resource(TileResolve(resolve_hit));
         let any = world
             .try_query::<&TileMap>()
             .is_some_and(|mut q| q.iter(world).next().is_some());
@@ -256,6 +284,7 @@ impl Module for TileMapModule {
                 get: get_cell,
                 set: set_cell,
             });
+            world.insert_resource(TileResolve(resolve_hit));
         }
         Ok(())
     }
@@ -334,13 +363,21 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
     let mut seen: Vec<u64> = Vec::new();
     let mut adds: Vec<(u64, GameBody, bool)> = Vec::new();
     let mut removes: Vec<u64> = Vec::new();
-    let mut q = world.query::<(Entity, &SceneId, &TileMap, Option<&Transform>, Has<Off>)>();
-    let mut maps: Vec<(Entity, u64, &TileMap, Transform, bool)> = q
+    let tick = engine_core::time::game_tick(world);
+    let mut q = world.query::<(
+        Entity,
+        &SceneId,
+        &TileMap,
+        Option<&TileRules>,
+        Option<&Transform>,
+        Has<Off>,
+    )>();
+    let mut maps: Vec<MapRow> = q
         .iter(world)
-        .map(|(e, id, m, t, off)| (e, id.0, m, t.copied().unwrap_or_default(), off))
+        .map(|(e, id, m, r, t, off)| (e, id.0, m, r, t.copied().unwrap_or_default(), off))
         .collect();
     maps.sort_by_key(|m| m.1);
-    for (e, id, map, t, off) in maps {
+    for (e, id, map, rules, t, off) in maps {
         seen.push(id);
         let changed = match tw.last {
             None => true,
@@ -349,18 +386,30 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
                 .get_change_ticks::<TileMap>()
                 .is_none_or(|c| c.is_changed(last, this_run)),
         };
+        let set = RuleSet::new(map, rules);
+        let phase = set.as_ref().map_or(0, |s| s.phase(tick));
         let image = image_size(&mut tw.images, &map.tileset, &dir);
-        let look = look_hash(map, &t, off, two_d, image.as_ref().ok().copied());
-        let known = tw.maps.get(&id).map(|s| s.look);
-        if !changed && known == Some(look) {
+        let look = look_hash(map, rules, &t, off, two_d, image.as_ref().ok().copied());
+        let known = tw.maps.get(&id).map(|s| (s.look, s.phase));
+        if !changed && known == Some((look, phase)) {
             continue;
         }
-        let built = build_map(&mut tw, e, id, map, &t, off, physics, two_d, look, image);
+        let built = set.and_then(|set| {
+            let frame = Frame { set, tick, phase };
+            build_map(&mut tw, e, id, map, &t, off, physics, two_d, look, image, &frame)
+        });
         match built {
             Ok(work) => {
                 adds.extend(work.adds);
                 removes.extend(work.removes);
-                tw.maps.insert(id, MapState { look, error: None });
+                tw.maps.insert(
+                    id,
+                    MapState {
+                        look,
+                        phase,
+                        error: None,
+                    },
+                );
             }
             Err(msg) => {
                 // A broken map is drawn and collided as nothing until it is fixed.
@@ -369,6 +418,7 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
                     id,
                     MapState {
                         look: 0,
+                        phase: 0,
                         error: Some(msg.clone()),
                     },
                 );
@@ -423,6 +473,13 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
     errors
 }
 
+/// What a rebuild needs of the rules: the checked set, the game tick and the animation phase.
+struct Frame<'a> {
+    set: RuleSet<'a>,
+    tick: u64,
+    phase: u64,
+}
+
 struct Work {
     /// Body key, body, one-way.
     adds: Vec<(u64, GameBody, bool)>,
@@ -442,6 +499,7 @@ fn build_map(
     two_d: bool,
     look: u64,
     image: std::result::Result<[u32; 2], String>,
+    rules: &Frame,
 ) -> std::result::Result<Work, String> {
     let size = build::check(map)?;
     let image = image?;
@@ -495,23 +553,44 @@ fn build_map(
                 let chunk = cy * nx + cx;
                 let key: ChunkKey = (id, li as u8, chunk as u16);
                 let hash = build::chunk_hash(&layer.rows, size, cx, cy);
+                // A tile that depends on its neighbours changes when one next to it does.
+                let draw_hash = if rules.set.has_edges() {
+                    build::chunk_hash_ring(&layer.rows, size, cx, cy)
+                } else {
+                    hash
+                };
                 let fresh = |h: u64, l: u64| h == hash && l == look;
-                if !tw.draws.get(&key).is_some_and(|d| fresh(d.hash, d.look)) {
-                    let (vertices, bounds, miss) =
-                        build::chunk_quads(map, &layer.rows, &look_up, size, &at, cx, cy);
+                let draw_fresh = |d: &DrawChunk| {
+                    d.hash == draw_hash && d.look == look && (!d.animated || d.phase == rules.phase)
+                };
+                if !tw.draws.get(&key).is_some_and(draw_fresh) {
+                    let animated = rules.set.chunk_animated(&layer.rows, size, cx, cy);
+                    let (vertices, bounds, miss) = build::chunk_quads(
+                        map,
+                        &layer.rows,
+                        &look_up,
+                        size,
+                        &at,
+                        (&rules.set, rules.tick),
+                        cx,
+                        cy,
+                    );
                     missing += miss;
                     let batch = (!vertices.is_empty()).then(|| SpriteBatch {
                         image: map.tileset.clone(),
                         layer: layer.layer,
                         order: id,
                         bounds,
+                        offset: [0.0; 3],
                         vertices: Arc::from(vertices),
                     });
                     tw.draws.insert(
                         key,
                         DrawChunk {
-                            hash,
+                            hash: draw_hash,
                             look,
+                            animated,
+                            phase: rules.phase,
                             entity,
                             batch,
                         },
@@ -609,7 +688,14 @@ fn image_size(
 }
 
 /// FNV-1a over every field of a map except its rows, its placement and the physics mode.
-fn look_hash(map: &TileMap, t: &Transform, off: bool, two_d: bool, image: Option<[u32; 2]>) -> u64 {
+fn look_hash(
+    map: &TileMap,
+    rules: Option<&TileRules>,
+    t: &Transform,
+    off: bool,
+    two_d: bool,
+    image: Option<[u32; 2]>,
+) -> u64 {
     let mut h = Fnv::default();
     h.bytes(map.tileset.as_bytes());
     h.u32(map.tile_size.width);
@@ -634,6 +720,23 @@ fn look_hash(map: &TileMap, t: &Transform, off: bool, two_d: bool, image: Option
         h.u32(l.layer as u32);
     }
     h.u32(map.layers.len() as u32);
+    if let Some(r) = rules {
+        for a in &r.animations {
+            h.bytes(a.symbol.as_bytes());
+            h.u32(a.ticks);
+            for t in &a.tiles {
+                h.u32(*t);
+            }
+        }
+        for e in &r.edges {
+            h.bytes(e.symbol.as_bytes());
+            h.bytes(e.joins.as_bytes());
+            h.u32(u32::from(e.outside));
+            for t in &e.tiles {
+                h.u32(*t);
+            }
+        }
+    }
     let tr = t.translation;
     let r = t.rotation;
     let s = t.scale;
@@ -673,7 +776,7 @@ impl Fnv {
 
 /// The sprite batch hook: every built chunk of maps that are not hidden. Clones only the
 /// image name and an `Arc` per chunk; the renderer culls chunks outside the views.
-fn draw(world: &World, _ctx: &QuadContext, out: &mut Vec<SpriteBatch>) {
+fn draw(world: &World, ctx: &QuadContext, out: &mut Vec<SpriteBatch>) {
     let Some(tw) = world.get_resource::<TileWorld>() else {
         return;
     };
@@ -689,9 +792,50 @@ fn draw(world: &World, _ctx: &QuadContext, out: &mut Vec<SpriteBatch>) {
             layer: batch.layer,
             order: batch.order,
             bounds: batch.bounds,
+            // Parallax moves the shared vertices at draw time (decision 0446).
+            offset: world
+                .get::<Parallax>(d.entity)
+                .map_or([0.0; 3], |p| p.offset(ctx.eye)),
             vertices: Arc::clone(&batch.vertices),
         });
     }
+}
+
+/// The cell of a tile map a physics hit landed on (decision 0446). `key` is the fixed box's
+/// game body key, `point` and `normal` the hit on its surface. The point is moved a quarter
+/// cell into the box, against the normal, so a hit on the border of two cells names the
+/// solid one; the cell is then read in the map's own frame.
+fn resolve_hit(world: &World, key: u64, point: [f32; 3], normal: [f32; 3]) -> Option<TileCell> {
+    if key & KEY_BIT == 0 {
+        return None;
+    }
+    let id = engine_core::module::tile_key_map(key);
+    let layer = ((key >> 32) & 0xff) as u8;
+    let mut q = world.try_query::<(&SceneId, &TileMap, Option<&Transform>)>()?;
+    let (_, map, t) = q.iter(world).find(|(s, _, _)| s.0 == id)?;
+    let t = t.copied().unwrap_or_default();
+    let (sx, sy) = (
+        t.scale.x.abs().max(f32::EPSILON),
+        t.scale.y.abs().max(f32::EPSILON),
+    );
+    let (cw, ch) = (map.cell_size.x, map.cell_size.y);
+    let eps = 0.25 * (cw * sx).min(ch * sy);
+    let rel = [
+        point[0] - normal[0] * eps - t.translation.x,
+        point[1] - normal[1] * eps - t.translation.y,
+        point[2] - normal[2] * eps - t.translation.z,
+    ];
+    let conj = [-t.rotation.x, -t.rotation.y, -t.rotation.z, t.rotation.w];
+    let l = engine_core::vmath::qrot(conj, rel);
+    let (w, h, _) = map_size(map)?;
+    // Clamped: a hit on the outer face of the last cell stays on the map.
+    let col = ((l[0] / sx / cw).floor() as i64).clamp(0, w as i64 - 1);
+    let row = ((-l[1] / sy / ch).floor() as i64).clamp(0, h as i64 - 1);
+    Some(TileCell {
+        layer,
+        x: col as i32,
+        y: row as i32,
+    })
 }
 
 /// The character in a cell (column `x`, row `y`, row 0 at the top) of layer `layer`, or

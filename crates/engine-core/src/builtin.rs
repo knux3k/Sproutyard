@@ -125,6 +125,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::sprite::SpriteFlip>();
     registry.register_component::<crate::sprite::SpriteAnchor>();
     registry.register_component::<crate::sprite::SpriteSort>();
+    registry.register_component::<crate::sprite::Parallax>();
     registry.register_component::<crate::sprite::SpriteSlice>();
     registry.set_check("SpriteSlice", crate::sprite::check_slice);
     registry.register_resource::<crate::sprite::PixelArt>();
@@ -156,6 +157,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.set_check("ParticleSoft", crate::particles::check_soft);
     registry.register_resource::<spatial::Shadows>();
     registry.register_resource::<spatial::ToneMapping>();
+    // Tone curve choice (REN-15, decision 0597).
+    registry.register_resource::<spatial::ToneCurve>();
     registry.register_resource::<spatial::Fog>();
     registry.register_resource::<spatial::FogHeight>();
     registry.set_check("FogHeight", spatial::check_fog_height);
