@@ -1,0 +1,57 @@
+// BEGIN GAME CONFIG
+const CONFIG: any = {
+  "art": {
+    "enemy": {
+      "color": [0.9, 0.3, 0.3],
+      "kind": "shape"
+    },
+    "player": {
+      "color": [0.3, 0.8, 1.0],
+      "kind": "shape"
+    }
+  },
+  "colors": {
+    "accent": [1.0, 0.638, 0.133],
+    "background": [0.007, 0.01, 0.027]
+  },
+  "cols": 3,
+  "difficulty": "normal",
+  "map": [
+    "*p2274",
+    "*p5296",
+    "*p1287",
+    "*p1823",
+    "*p3457",
+    "*p2569",
+    "*o4443",
+    "*o5721",
+    "*o4677",
+    "*o4368",
+    "*o2767",
+    "*o6645"
+  ],
+  "plan": [
+    [0, 0],
+    [1, 2],
+    [2, 3],
+    [3, 11],
+    [5, 5],
+    [4, 10]
+  ],
+  "policy": "greedy",
+  "rows": 4,
+  "sfx": {
+    "flip": "../assets/sfx/coin.wav",
+    "lost": "../assets/sfx/lose.wav",
+    "place": "../assets/sfx/jump.wav",
+    "won": "../assets/sfx/win.wav"
+  },
+  "title": "Neon Duel",
+  "turnTicks": 40,
+  "words": {
+    "lose": "GAME OVER",
+    "pickups": "CARDS",
+    "win": "YOU MADE IT"
+  }
+};
+// END GAME CONFIG
