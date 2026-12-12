@@ -30,6 +30,22 @@ pub enum Kind {
     Text,
     /// `WIDTHxHEIGHT` (each 1 to 8192) or empty for the game's own size.
     Size,
+    /// A list of up to [`MAX_NAMES`] different names (letters, digits, `_`, `-`, `.`), order
+    /// kept: the enabled mods (decision 0619).
+    Names,
+}
+
+/// Most names a [`Kind::Names`] value holds.
+pub const MAX_NAMES: usize = 32;
+
+/// True for a name a [`Kind::Names`] list may hold.
+fn list_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= MAX_TEXT
+        && !name.starts_with('.')
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || "_-.".contains(c))
 }
 
 /// One key: name, kind and default.
@@ -62,6 +78,22 @@ impl Key {
             (Kind::Text, Value::String(s)) if s.len() <= MAX_TEXT => Ok(value.clone()),
             (Kind::Size, Value::String(s)) if s.is_empty() || size(s).is_some() => Ok(value.clone()),
             (Kind::Size, _) => Err(format!("{value} is not WIDTHxHEIGHT (1 to 8192 each) or empty")),
+            (Kind::Names, Value::Array(list)) => {
+                if list.len() > MAX_NAMES {
+                    return Err(format!("{} names; at most {MAX_NAMES}", list.len()));
+                }
+                for (i, v) in list.iter().enumerate() {
+                    match v.as_str() {
+                        Some(n) if list_name(n) => {
+                            if list[..i].contains(v) {
+                                return Err(format!("`{n}` is listed twice"));
+                            }
+                        }
+                        _ => return Err(format!("{v} is not a name (letters, digits, `_`, `-`, `.`)")),
+                    }
+                }
+                Ok(value.clone())
+            }
             _ => Err(format!("{value} is not a {}", self.kind_name())),
         }
     }
@@ -82,17 +114,26 @@ impl Key {
                 .map(Value::Number)
                 .ok_or_else(|| format!("`{text}` is not a number"))?,
             Kind::Choice(_) | Kind::Text | Kind::Size => Value::String(text.to_string()),
+            // `a, b`: names separated by commas; empty: none.
+            Kind::Names => Value::Array(
+                text.split(',')
+                    .map(str::trim)
+                    .filter(|n| !n.is_empty())
+                    .map(|n| Value::String(n.to_string()))
+                    .collect(),
+            ),
         };
         self.check(&v)
     }
 
     /// The value as one number, as the answer event carries it: a number itself, a switch 0 or
-    /// 1, a choice its place in the list, text 0.
+    /// 1, a choice its place in the list, a list of names its length, text 0.
     pub fn number(&self, value: &Value) -> f32 {
         match (&self.kind, value) {
             (Kind::Bool, Value::Bool(b)) => f32::from(u8::from(*b)),
             (Kind::Number { .. }, Value::Number(n)) => n.as_f64().unwrap_or(0.0) as f32,
             (Kind::Choice(words), Value::String(s)) => words.iter().position(|w| w == s).unwrap_or(0) as f32,
+            (Kind::Names, Value::Array(list)) => list.len() as f32,
             _ => 0.0,
         }
     }
@@ -103,6 +144,11 @@ impl Key {
             Value::String(s) => s.clone(),
             Value::Bool(true) => "on".into(),
             Value::Bool(false) => "off".into(),
+            Value::Array(list) => list
+                .iter()
+                .map(|v| v.as_str().map_or_else(|| v.to_string(), str::to_string))
+                .collect::<Vec<_>>()
+                .join(", "),
             Value::Number(n) => match n.as_f64() {
                 // Two decimals at most, without trailing zeros: 0.5, 90, 1.25.
                 Some(x) => {
@@ -122,6 +168,7 @@ impl Key {
             Kind::Choice(_) => "choice",
             Kind::Text => "text",
             Kind::Size => "size",
+            Kind::Names => "list of names",
         }
     }
 }
@@ -170,6 +217,9 @@ pub fn builtin() -> Vec<Key> {
         Key::new("a11y.reduce_motion", Kind::Bool, Value::Bool(false)),
         // Panning, or sound round the head (decision 0508): auto = round the head in a headset.
         Key::new("audio.direction", words(&["auto", "pan", "head"]), s("auto")),
+        // The enabled mods in load order, last on top (decision 0619); read when the game
+        // starts.
+        Key::new("mods", Kind::Names, Value::Array(Vec::new())),
     ];
     for bus in ["master", "music", "effects", "voice"] {
         keys.push(volume(bus));
@@ -302,6 +352,17 @@ mod tests {
         assert_eq!(Key::label(&json!(0.5)), "0.5");
         assert_eq!(Key::label(&json!(90.0)), "90");
         assert_eq!(Key::label(&json!(true)), "on");
+        let mods = find(&keys, "mods").unwrap();
+        assert_eq!(
+            mods.parse("night-garden, b").unwrap(),
+            json!(["night-garden", "b"])
+        );
+        assert_eq!(mods.parse("").unwrap(), json!([]));
+        assert!(mods.check(&json!(["a", "a"])).is_err());
+        assert!(mods.check(&json!(["../x"])).is_err());
+        assert!(mods.check(&json!("a")).is_err());
+        assert_eq!(mods.number(&json!(["a", "b"])), 2.0);
+        assert_eq!(Key::label(&json!(["a", "b"])), "a, b");
     }
 
     #[test]
