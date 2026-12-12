@@ -261,7 +261,7 @@ Waves of enemies in a generated arena; won by surviving the last wave.
 A small 3D level with keys, doors and a goal; the proof walks it.
 
 ### TPL-3 First-person explorer
-- Status (TPL-3): open
+- Status (TPL-3): open; claimed 2026-12-12
 - Size: M. Wave: 2. Needs: AI-6, KIT-9, KIT-16.
 Rooms to walk through, things to read and use, one puzzle chain.
 
