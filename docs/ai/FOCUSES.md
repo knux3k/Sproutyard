@@ -53,7 +53,7 @@ little text loaded as possible.
 
 ## Gaps (2026-11-12 audit)
 
-Each line is one session of work; mark it done on landing.
+Each row names the package (or, before the roadmap, the decision) that closes it.
 
 | Focus | Gap | Status |
 | --- | --- | --- |
@@ -70,10 +70,8 @@ Each line is one session of work; mark it done on landing.
 | Performance | No hardware-GPU run of frame budgets yet (needs the owner's PC) | done: OWN-1 on one desktop GPU, 2026-12-06 (proofs/hardware-gpu.md); repeat per wave |
 | Performance | Saving a large scene held the tick for 50 to 70 ms at 4x (a real port's budget is 2 ms) | done: `Sim::capture`, text written off the tick (decision 0073) |
 | Modularity | Porting tools could not see Unity Burst jobs and crashed on real code | done: job role, `jobs.rs` skeletons, partial classes (decision 0072) |
-| Performance | Every instance drawn in every view; far parts drawn at full detail | done: frustum culling always on, `LevelOfDetail` (decision 0080); render scale, upscaling and foveation open |
-| Performance | Script games allocate 900 to 2,200 times per tick | open; scripts 3x faster (decision 0271) |
-| Performance | Every scene edit rewrote and checked the whole scene (1,000 creates: 89 s) | done (decision 0270); single live session edits still rebuild the world |
+| Performance | Every instance drawn in every view; far parts drawn at full detail | done: frustum culling always on, `LevelOfDetail`, render scale, foveation (decisions 0080 to 0082) |
+| Performance | Script games allocate 900 to 2,200 times per tick | done: SCR-3, now 101 to 285 a tick in the proof games (decisions 0271, 0363) |
+| Performance | Every scene edit rewrote and checked the whole scene (1,000 creates: 89 s) | done (decision 0270); single live session edits: CORE-6 |
 
 Gaps found by the 2026-12-02 plan are packages in [ROADMAP.md](ROADMAP.md), not rows here.
-The open rows above are covered by owner session OWN-1 (hardware GPU), SCR-3 (script
-allocations) and CORE-6 (single live edits).

@@ -1,0 +1,37 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "crouch": {
+      "bindings": [
+        { "input": "key:KeyC" },
+        { "input": "pad:East" }
+      ]
+    },
+    "jump": {
+      "bindings": [
+        { "input": "key:Space" },
+        { "input": "pad:South" }
+      ]
+    },
+    "use": {
+      "bindings": [
+        { "input": "key:KeyE", "hold_ticks": 15 },
+        { "input": "pad:West", "hold_ticks": 15 }
+      ]
+    },
+    "move_x": {
+      "bindings": [
+        { "input": "key:KeyD", "scale": 1 },
+        { "input": "key:KeyA", "scale": -1 },
+        { "input": "axis:LeftStickX", "dead_zone": 0.15 }
+      ]
+    },
+    "look_x": {
+      "bindings": [
+        { "input": "axis:RightStickX" },
+        { "input": "axis:MouseX" }
+      ]
+    }
+  }
+}

@@ -1,0 +1,264 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 300.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.2
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 1.5,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.5,
+            "z": 24.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.82,
+            "g": 0.94,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.45,
+            "y": -0.6,
+            "z": -0.66
+          },
+          "illuminance": 1.3
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Scatter": {
+          "cell_m": 16.0,
+          "density": 0.04,
+          "far_m": 0.0,
+          "items": [
+            {
+              "asset": "primitive:cone",
+              "collider_radius": 0.12,
+              "color": {
+                "a": 1.0,
+                "b": 0.1,
+                "g": 0.3,
+                "r": 0.08
+              },
+              "height_m": 1.0,
+              "sway": 0.0,
+              "weight": 3.0
+            },
+            {
+              "asset": "primitive:sphere",
+              "collider_radius": 0.0,
+              "color": {
+                "a": 1.0,
+                "b": 0.12,
+                "g": 0.4,
+                "r": 0.25
+              },
+              "height_m": 1.0,
+              "sway": 0.0,
+              "weight": 1.0
+            }
+          ],
+          "mask_cut": -0.3,
+          "mask_m": 20.0,
+          "max_height": 50.0,
+          "max_slope_degrees": 40.0,
+          "min_height": -50.0,
+          "reach": 30.0,
+          "scale_max": 4.5,
+          "scale_min": 2.5,
+          "seed": 17,
+          "size_x": 80.0,
+          "size_z": 80.0,
+          "spacing": 2.0,
+          "surface": "Ground",
+          "thin_m": 0.0,
+          "turn_degrees": 360.0
+        },
+        "ScatterState": {
+          "cells": [],
+          "next_id": 0,
+          "period": 600,
+          "rules": [
+            {
+              "after": 2,
+              "from": 1,
+              "item": 0,
+              "to": 0
+            },
+            {
+              "after": 3,
+              "from": 2,
+              "item": 0,
+              "to": 1
+            }
+          ],
+          "stages": [
+            {
+              "asset": "",
+              "collider": false,
+              "height_m": 0.0,
+              "item": 0,
+              "prefab": "",
+              "scale": 0.3,
+              "stage": 1
+            },
+            {
+              "asset": "primitive:cylinder",
+              "collider": true,
+              "height_m": 0.0,
+              "item": 0,
+              "prefab": "",
+              "scale": 0.25,
+              "stage": 2
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "forest"
+    },
+    {
+      "components": {
+        "Terrain": {
+          "cell_mm": 1000,
+          "columns": 100,
+          "edits": [],
+          "heights": "",
+          "layers": [
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.1,
+                "g": 0.3,
+                "r": 0.2
+              },
+              "numbers": [],
+              "roughness": 0.95,
+              "texture": "builtin:soft",
+              "tiling_m": 3.0
+            }
+          ],
+          "noise": {
+            "amplitude_m": 1.5,
+            "kind": 1,
+            "octaves": 3,
+            "seed": 5,
+            "wavelength_m": 50.0
+          },
+          "rows": 100,
+          "splat": "",
+          "step_mm": 5
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -50.0,
+            "y": 0.0,
+            "z": -50.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/woodcutter.ts"
+        }
+      },
+      "id": 5,
+      "name": "woodcutter"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

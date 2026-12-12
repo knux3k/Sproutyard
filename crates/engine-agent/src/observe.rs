@@ -42,11 +42,12 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "observe_screenshot",
             "Render the world from a camera with no window and save a PNG; returns its path (not the pixels). \
-             `view` picks a debug view.",
+             `view` picks a debug view; `views` tiles several into one labelled sheet.",
             false,
             screenshot,
         ),
         crate::observe_frame::op_frame(),
+        crate::observe_look::op_look(),
         crate::explain::op_explain(),
         crate::profile::op_profile(),
         op(
@@ -717,6 +718,22 @@ pub struct ScreenshotInput {
     pub labels_cursor: usize,
     /// Labels per page (default 12).
     pub labels_limit: Option<usize>,
+    /// Tiles of one labelled sheet instead (at most 16; `size` each, default 320x180).
+    #[serde(default)]
+    pub views: Vec<SheetTile>,
+    // Tiles per row of a sheet (default: a square). A plain comment: doc comments grow the
+    // core listing, which has a ceiling.
+    pub columns: Option<u32>,
+}
+
+// One tile of a sheet; `tick` only for a `scene` target (default: its `ticks`).
+#[derive(Deserialize, JsonSchema, Clone, Copy, Default)]
+#[serde(deny_unknown_fields)]
+pub struct SheetTile {
+    pub camera: Option<u64>,
+    #[serde(default)]
+    pub view: ScreenshotView,
+    pub tick: Option<u64>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -735,6 +752,9 @@ pub struct ScreenshotOutput {
     pub labels: Option<LabelPage>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub debug: Option<DebugInfo>,
+    // A sheet's tile labels (view, camera, tick), in order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tiles: Vec<String>,
 }
 
 /// One page of the labels a screenshot drew (`total` in all; `skipped` texts left out for overlap).
@@ -931,7 +951,7 @@ pub enum ScreenshotView {
 }
 
 impl ScreenshotView {
-    fn debug(self) -> Option<DebugView> {
+    pub(crate) fn debug(self) -> Option<DebugView> {
         match self {
             Self::Lit => None,
             Self::BaseColour => Some(DebugView::BaseColour),
@@ -974,16 +994,38 @@ pub(crate) fn render_debug(
     drawn
 }
 
-fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOutput, Errors> {
-    let size = parse_size(input.size.as_deref().unwrap_or("640x360"))?;
-    let msaa = input.msaa.unwrap_or(4);
-    let label = match (&input.target.session, &input.target.scene) {
+/// The name a picture of `target` is saved under by default: the session id, or the scene
+/// file's name without `.scene.json`.
+pub(crate) fn shot_label(target: &WorldTarget) -> String {
+    match (&target.session, &target.scene) {
         (Some(s), _) => s.clone(),
         (None, Some(scene)) => Path::new(scene)
             .file_name()
             .map_or("scene".into(), |n| n.to_string_lossy().replace(".scene.json", "")),
         _ => String::new(),
-    };
+    }
+}
+
+/// In read-only mode a picture may only be written under `.sproutyard/`.
+pub(crate) fn check_out(read_only: bool, out: &str) -> Result<(), Errors> {
+    if read_only && (Path::new(out).is_absolute() || !out.replace('\\', "/").starts_with(".sproutyard/")) {
+        return Err(Diagnostic::error(
+            crate::codes::READ_ONLY,
+            "in read-only mode screenshots may only be written under .sproutyard/",
+        )
+        .fix("omit `out` to use the default location")
+        .into());
+    }
+    Ok(())
+}
+
+fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOutput, Errors> {
+    if !input.views.is_empty() {
+        return crate::observe_look::sheet(agent, input);
+    }
+    let size = parse_size(input.size.as_deref().unwrap_or("640x360"))?;
+    let msaa = input.msaa.unwrap_or(4);
+    let label = shot_label(&input.target);
     let read_only = agent.read_only();
     // A session keeps its renderer between screenshots (decision 0540).
     let mut kept = match &input.target.session {
@@ -995,15 +1037,7 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
             .out
             .clone()
             .unwrap_or_else(|| format!(".sproutyard/screenshots/{label}-t{}.png", sim.tick()));
-        if read_only && (Path::new(&out).is_absolute() || !out.replace('\\', "/").starts_with(".sproutyard/"))
-        {
-            return Err(Diagnostic::error(
-                crate::codes::READ_ONLY,
-                "in read-only mode screenshots may only be written under .sproutyard/",
-            )
-            .fix("omit `out` to use the default location")
-            .into());
-        }
+        check_out(read_only, &out)?;
         let look = (input.camera, input.view.debug());
         let mut drawn = None;
         let wants_debug = input.labels || !input.debug.is_empty();
@@ -1055,6 +1089,7 @@ fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOut
                     dropped: r.dropped,
                     skipped: r.skipped,
                 }),
+            tiles: Vec::new(),
         })
     });
     if let Some(id) = &input.target.session

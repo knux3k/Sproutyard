@@ -1,8 +1,8 @@
 # Workstreams and roadmap
 
-Superseded for new work by [ROADMAP.md](ROADMAP.md) (decision 0330). This page is the first
-plan, kept as the history of the workstreams below; their open follow-ups are roadmap
-packages now, and new work is not added here.
+History, frozen: the first plan, superseded by [ROADMAP.md](../ai/ROADMAP.md) (decision
+0330) and moved out of `docs/ai/` by decision 0701, which checked its open follow-ups
+against the roadmap packages. Nothing here is current; new work is not added here.
 
 Each workstream is one thread of work for one fresh session. Start with START-HERE.md, then the
 docs listed. "Owns" lists what the workstream may edit; touching another workstream's files
