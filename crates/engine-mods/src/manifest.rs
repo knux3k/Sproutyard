@@ -1,5 +1,5 @@
 //! A mod's manifest, `mod.json` in the mod's folder:
-//! `{"format": "marionette.mod", "version": 1, "id": "night-garden", "title": "Night garden",
+//! `{"format": "sproutyard.mod", "version": 1, "id": "night-garden", "title": "Night garden",
 //! "mod_version": "1.0"}`. The id is the folder's name. Keys this version does not know are
 //! ignored, so a later version (SHP-11: the game versions a mod fits, the mods it needs and
 //! loads after) can add its own.
@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::path::Path;
 
 pub const MANIFEST: &str = "mod.json";
-pub const FORMAT: &str = "marionette.mod";
+pub const FORMAT: &str = "sproutyard.mod";
 /// Largest manifest read.
 const MAX_BYTES: u64 = 64 * 1024;
 /// Longest id, title or version text.
@@ -41,7 +41,7 @@ impl Manifest {
         let bad = |m: String| {
             Diagnostic::error(codes::MANIFEST, format!("mod `{id}`: {m}"))
                 .file(format!("{id}/{MANIFEST}"))
-                .fix("write {\"format\": \"marionette.mod\", \"version\": 1, \"id\": \"<folder name>\"}")
+                .fix("write {\"format\": \"sproutyard.mod\", \"version\": 1, \"id\": \"<folder name>\"}")
         };
         let file = folder.join(MANIFEST);
         match std::fs::symlink_metadata(&file) {
@@ -97,19 +97,19 @@ mod tests {
         std::fs::create_dir_all(&f).unwrap();
         let write = |t: &str| std::fs::write(f.join(MANIFEST), t).unwrap();
         write(
-            r#"{"format":"marionette.mod","version":1,"id":"one","title":"One","mod_version":"2","later":true}"#,
+            r#"{"format":"sproutyard.mod","version":1,"id":"one","title":"One","mod_version":"2","later":true}"#,
         );
         let m = Manifest::read(&f, "one").unwrap();
         assert_eq!(
             (m.id.as_str(), m.title.as_str(), m.version.as_str()),
             ("one", "One", "2")
         );
-        write(r#"{"format":"marionette.mod","version":1,"id":"one"}"#);
+        write(r#"{"format":"sproutyard.mod","version":1,"id":"one"}"#);
         assert_eq!(Manifest::read(&f, "one").unwrap().title, "one");
         for bad in [
-            r#"{"format":"marionette.mod","version":1,"id":"two"}"#,
-            r#"{"format":"marionette.mod","version":2,"id":"one"}"#,
-            r#"{"format":"marionette.mod","version":1,"id":"one","title":5}"#,
+            r#"{"format":"sproutyard.mod","version":1,"id":"two"}"#,
+            r#"{"format":"sproutyard.mod","version":2,"id":"one"}"#,
+            r#"{"format":"sproutyard.mod","version":1,"id":"one","title":5}"#,
             "not json",
         ] {
             write(bad);

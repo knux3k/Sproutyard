@@ -23,7 +23,7 @@ mod's reads inside the game. Mods as pack files wait for AST-12.
 Option 2, in a small crate `engine-mods`.
 
 - **Folder.** `<game>/mods/<id>/` or `<data>/mods/<id>/` (the player's data folder, looked
-  at first), with `mod.json`: format `marionette.mod`, version 1, `id` (equal to the folder
+  at first), with `mod.json`: format `sproutyard.mod`, version 1, `id` (equal to the folder
   name), `title`, optional `mod_version`. Unknown keys are ignored, so SHP-11 can add load
   order rules and patches.
 - **Opt-in.** A game takes mods only with a `mods` section in its `marionette.json`;

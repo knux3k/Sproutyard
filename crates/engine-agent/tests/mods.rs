@@ -124,7 +124,7 @@ fn temp_game(tag: &str, rules: Value) -> (engine_host::TempDir, PathBuf) {
 fn add_mod(game: &Path, id: &str, files: &[(&str, &[u8])]) {
     let m = game.join("mods").join(id);
     std::fs::create_dir_all(&m).unwrap();
-    let manifest = json!({"format": "marionette.mod", "version": 1, "id": id, "title": id});
+    let manifest = json!({"format": "sproutyard.mod", "version": 1, "id": id, "title": id});
     std::fs::write(m.join("mod.json"), manifest.to_string()).unwrap();
     for (name, bytes) in files {
         let p = m.join(name);

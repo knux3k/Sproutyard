@@ -371,3 +371,17 @@ fn a_frozen_verdict_still_reads() {
     assert_eq!(v.verdict, engine_agent::asset_verdict::Verdict::NeedsWork);
     assert!(engine_agent::asset_verdict::current(&asset).unwrap().stale);
 }
+
+/// A mod manifest of version 1 still reads (decision 0619).
+#[test]
+fn a_frozen_mod_manifest_still_reads() {
+    let dir = engine_host::temp_dir("frozen-mod").unwrap();
+    let folder = dir.path().join("night-garden");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join("mod.json"), bytes(&file_of("sproutyard.mod"))).unwrap();
+    let m = engine_mods::manifest::Manifest::read(&folder, "night-garden").unwrap();
+    assert_eq!(
+        (m.id.as_str(), m.title.as_str(), m.version.as_str()),
+        ("night-garden", "Night garden", "1.0")
+    );
+}
