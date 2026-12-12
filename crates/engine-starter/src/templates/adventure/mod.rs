@@ -366,9 +366,9 @@ fn try_layout(seed: u64, size: Size, difficulty: Difficulty) -> Option<Layout> {
         };
     }
     // Every tree edge is an open doorway first.
-    for b in 0..rooms {
-        if parent[b] != usize::MAX {
-            let (c, r) = doorway(rc, parent[b], b);
+    for (b, &up) in parent.iter().enumerate() {
+        if up != usize::MAX {
+            let (c, r) = doorway(rc, up, b);
             g[r][c] = b'.';
         }
     }

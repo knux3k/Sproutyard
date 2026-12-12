@@ -415,10 +415,12 @@ function placePlayer(s: any): void {
   const art = CONFIG.art.player;
   const look = engine.find("player-look");
   if (look && art.kind === "model" && look.has("AnimGraph")) {
+    // Scripts cannot take a component off, so the knight goes and the model comes in its
+    // place, turned the same way; `drive` finds no graph and leaves it still.
     const k = art.scale;
-    look.remove("AnimGraph");
-    look.set("Model", { asset: art.asset });
-    look.patch("ChildOf", { scale: { x: k, y: k, z: k } });
+    const at = look.get("ChildOf");
+    engine.destroy(look);
+    if (at) engine.spawn({ Model: { asset: art.asset }, ChildOf: { ...at, scale: { x: k, y: k, z: k } } }, "player-look");
   }
 }
 

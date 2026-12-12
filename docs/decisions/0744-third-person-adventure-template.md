@@ -58,14 +58,15 @@ third person, kits `menus`, `characters`, `locomotion`, `cameras`, `pickups`, `m
 
 Fixed generically on the way:
 
-- The genre choices keep what each template means within 800 bytes (decision 0670). Eight do not
-  fit at the old lengths: the maze's line lost 44 bytes and the platformer's 22; the adventure's
-  is 34. All eight keep theirs. The bound for twelve times today's templates (ninety-six names)
-  went from 2,300 to 2,500 bytes (2,483 now).
+- The genre choices keep what each template means within 800 bytes (decision 0670). Nine do not
+  fit at the old lengths: the maze's, the physics toy's and the arena's lines were shortened; the
+  adventure's is 34 bytes. All nine keep theirs. The bound for twelve times today's templates
+  (108 names) went from 2,500 to 2,700 bytes (2,688 now).
 - The tool listing grows by the template's name and one line in the `Template` choices of the
-  `game_*` tools: the `game` group budget goes to 27,500 and 17,000 lean, the biggest tool
-  (`game_brief`) to 11,750 (11,731).
-- The make flow reads 7,475 bytes for an adventure (ceiling 7,600): its six kits make the
+  `game_*` tools: the `game` group budget goes to 28,500 and 17,500 lean (28,226 and 17,014),
+  the biggest tool (`game_brief`) to 12,100 (12,067). The make-game skill's description names
+  the genres shorter ("defence") to stay inside its 500-byte listing.
+- The make flow reads 7,491 bytes for an adventure (ceiling 7,600): its six kits make the
   longest list of written files.
 
 ## Consequences

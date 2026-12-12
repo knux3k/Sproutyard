@@ -494,11 +494,15 @@ fn templates_make_the_same_games_as_before() {
     // Decision 0741 moved it from `259b294821a99ad2`: the interview lists an eighth genre and the
     // maze's and the platformer's meaning lines were shortened. Levels, scripts and tests of the
     // older templates are not touched.
+    // Decision 0744 moved it from `494dd40b1bf03bbc`: the interview lists a ninth genre and the
+    // maze's, physics' and arena's meaning lines were shortened. With the adventure template
+    // unregistered and those lines as they were, the old digest comes back, so no made game
+    // changed.
     // Decision 0720 moved it from its value before: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "494dd40b1bf03bbc", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "c2babb11a6dfa856", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -586,7 +590,9 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         // (decision 0691, a fifth genre choice): maze 7160, platformer 7115, physics 6420, arena
         // 6945, tower 429 sent, 5948 read (no enemy count or goal questions; its brief names the
         // tower). With the runner (decision 0690, a sixth genre choice): maze 7240, platformer
-        // 7195, physics 6500, arena 7025, tower 6028, runner 408 sent, 7023 read.
+        // 7195, physics 6500, arena 7025, tower 6028, runner 408 sent, 7023 read. With the
+        // adventure (decision 0744, a ninth genre choice): maze 7213, adventure 435 sent, 7491 read
+        // (its made files list carries six kits).
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_600, "{name}: {read} bytes read");
     }
