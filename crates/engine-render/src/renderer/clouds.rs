@@ -10,6 +10,7 @@
 //! Ownership: the `Renderer` owns one [`CloudDrift`]; `prepare` borrows it mutably.
 
 use super::lights::{FLAG_CLOUDS, LightsUniform};
+use super::shared::Shared;
 use crate::clouds::{CLOUD_CELL_M, CLOUD_CELLS, FAR_CELLS};
 use crate::extract::FrameData;
 use glam::DVec2;
@@ -26,8 +27,9 @@ pub(super) struct CloudDrift {
     offset: DVec2,
 }
 
-/// Writes the frame's cloud layer into `lu` (nothing without one) and moves the drift on.
-pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut LightsUniform) {
+/// Writes the frame's cloud layer into `lu` (nothing without one) and the far grid's cells into
+/// `shared.cloud_far_buffer`, and moves the drift on.
+pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut LightsUniform, shared: &Shared) {
     let Some(c) = frame.clouds.as_ref() else {
         drift.last = None;
         return;
@@ -54,6 +56,7 @@ pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut Lights
         return;
     }
     lu.count[2] |= FLAG_CLOUDS;
+    lu.cloud_far_size[1] = FAR_OCTAVES;
     lu.cloud = [c.height, c.thickness, at.x as f32, at.y as f32];
     lu.cloud_grid = [c.corner.x, c.corner.y, CLOUD_CELL_M as f32, CLOUD_CELLS as f32];
     for (k, v) in c.cover.iter().enumerate() {
@@ -67,11 +70,23 @@ pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut Lights
         let n = far.cells.len().min(FAR_CELLS);
         lu.cloud_far = [far.corner.x, far.corner.y, far.cell_m, far.cols as f32];
         lu.cloud_far_size[0] = far.rows as f32;
-        for (k, cell) in far.cells[..n].iter().enumerate() {
-            lu.cloud_far_cells[k / 4][k % 4] = pack_cell(*cell);
+        // 9 KB on the stack, copied into the queue's staging memory by `write_buffer`. Only the
+        // grid's own cells are sent: the shader clamps its reads to `cols * rows`.
+        let mut cells = [0u32; FAR_CELLS];
+        for (slot, cell) in cells.iter_mut().zip(&far.cells[..n]) {
+            *slot = pack_cell(*cell);
+        }
+        if n > 0 {
+            shared
+                .queue
+                .write_buffer(&shared.cloud_far_buffer, 0, bytemuck::cast_slice(&cells[..n]));
         }
     }
 }
+
+/// Octaves of the far layer's noise (`cloud_noise_lod` in `pbr.wgsl`). A uniform, not a shader
+/// constant, so shader compilers keep the loop instead of unrolling it (decision 0598, Later).
+pub(super) const FAR_OCTAVES: f32 = 4.0;
 
 /// Steps of rain in a packed far cell, mm/h (`cloud_far_cell` in `pbr.wgsl`).
 const RAIN_STEP: f32 = 0.02;
