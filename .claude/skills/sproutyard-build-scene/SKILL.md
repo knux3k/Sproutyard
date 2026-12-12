@@ -20,18 +20,18 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
    - `scene_create` (`template` `empty`, or `basic`: camera, light, ground).
    - `entity_create` with `components`, `entity_update` to set and remove several at once,
      `component_set`, `component_remove`, `entity_delete`.
-   - `entity_attach` (`id`, `parent`) makes an entity follow another without moving it: it
+   - `entity_attach` (`id`, `parent`) makes an entity follow another, in place: it
      adds `ChildOf` (parent id and local placement). Move a child by setting `ChildOf`; its
      `Transform` is written by the engine. Detach with `component_remove`.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
      (`prefabs.md`).
-   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `ground-stores.md`, `scatter.md`, `world-cells.md`.
+   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `world-recipes.md`, `ground-stores.md`, `scatter.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change the live world only,
    in place, and `session_save` writes it back.
 5. Observe: `observe_tree`, `observe_query`, `observe_entity`, `observe_events`,
-   `observe_raycast`, `observe_screenshot` (a PNG path). Lists are paged (`offset`).
+   `observe_raycast`, `observe_screenshot` (PNG). Lists are paged (`offset`).
    Why it does not show or move: `observe_explain`.
 
 Many edits: `*.ops.json` run by `batch_run` (the recipe).

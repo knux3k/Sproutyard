@@ -53,6 +53,9 @@ pub struct Recipe {
     pub drain_rate: f64,
     /// Fraction of cloud that clears per weather second where it does not rain.
     pub clear_rate: f64,
+    /// True: start from the world recipe's climate where one covers a cell (WLD-18): its
+    /// wetness is the background humidity and its warmth replaces `temperature` there.
+    pub from_world: bool,
 }
 
 impl Default for Recipe {
@@ -80,6 +83,7 @@ impl Default for Recipe {
             rain_rate: 4.0,
             drain_rate: 1.0 / 3600.0,
             clear_rate: 1.0 / 14_400.0,
+            from_world: false,
         }
     }
 }
