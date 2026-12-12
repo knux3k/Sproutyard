@@ -13,6 +13,15 @@ hash, and no system or script reads them.
    `language`, `a11y.subtitles`, a11y.reduce_motion, `volume.<bus>` (0 to 1; `master`,
    `music`, `effects`, `voice` or any `AudioMix` bus), `audio.direction` (auto, pan, head:
    sound round the head, page `head-sound.md` of the VR skill).
+   Input options (decision 0689), applied where devices become actions, so recordings
+   and hashes do not depend on them: `input.toggle` (action names, commas, or `*`: a tap
+   holds until the next tap), `input.press_for_hold` (a `hold_ticks` binding counts on the
+   press), `input.dead_zone` (sticks, 0 to 0.9; 0 = the binding's), `input.sensitivity`
+   (sticks and mouse, 0.25 to 4), `input.swap_sticks`, `input.one_hand` (off; left: face
+   buttons read the D-pad; right: D-pad reads face buttons, left stick reads right stick).
+   `game_speed` (0.25 to 2) reaches a game only when its scene has resource
+   `GameSpeedSetting {min, max}`: the host sends recorded action `time.speed`, which sets
+   `TimeControl.scale` when it changes.
 2. A game's own keys go in `marionette.json`: `"settings": {"game.fov": {"type": "number",
    "default": 90, "min": 60, "max": 110}}` (types number, bool, choice with `choices`, text;
    names start with `game.`).
