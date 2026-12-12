@@ -1071,6 +1071,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "input-options",
+      "description": "A ball on a floor with toggle, hold, stick and mouse actions and a game that allows the game speed setting, random player input (decision 0689).",
+      "kind": "sim",
+      "scene": "examples/input-options.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "animation",
       "description": "Skeletal animation: glTF clips on the fixed tick, scripted clip blending, GPU skinning and blend shapes, rendered every tick.",
       "kind": "render",

@@ -4175,6 +4175,9 @@ resource Foveation: fields
 resource FrameInterpolation.on: boolean
 resource FrameInterpolation.snap_distance: number
 resource FrameInterpolation: fields
+resource GameSpeedSetting.max: number
+resource GameSpeedSetting.min: number
+resource GameSpeedSetting: fields
 resource GameState.data: string
 resource GameState: fields
 resource GestureTemplates.templates: array of object {band, hands, name, path, shape, tolerance}

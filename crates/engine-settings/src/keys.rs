@@ -170,6 +170,19 @@ pub fn builtin() -> Vec<Key> {
         Key::new("language", Kind::Text, s("")),
         Key::new("a11y.subtitles", Kind::Bool, Value::Bool(false)),
         Key::new("a11y.reduce_motion", Kind::Bool, Value::Bool(false)),
+        // Input options (decision 0689): how devices become actions on this machine. Game
+        // speed reaches the game only when it allows it (`GameSpeedSetting`).
+        Key::new("input.toggle", Kind::Text, s("")),
+        Key::new("input.press_for_hold", Kind::Bool, Value::Bool(false)),
+        Key::new("input.dead_zone", num(0.0, 0.9), Value::from(0)),
+        Key::new("input.sensitivity", num(0.25, 4.0), one()),
+        Key::new("input.swap_sticks", Kind::Bool, Value::Bool(false)),
+        Key::new(
+            "input.one_hand",
+            words(&engine_input::options::OneHand::NAMES),
+            s("off"),
+        ),
+        Key::new("game_speed", num(0.25, 2.0), one()),
         // Panning, or sound round the head (decision 0508): auto = round the head in a headset.
         Key::new("audio.direction", words(&["auto", "pan", "head"]), s("auto")),
     ];
