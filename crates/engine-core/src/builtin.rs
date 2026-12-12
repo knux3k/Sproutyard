@@ -171,6 +171,7 @@ pub fn register_builtins(registry: &mut Registry) {
     // Clouds, rain and snow (REN-14, decisions 0408 and 0409).
     registry.register_resource::<crate::clouds::Clouds>();
     registry.set_check("Clouds", crate::clouds::check_clouds);
+    registry.register_resource::<crate::clouds::CloudQuality>();
     registry.register_resource::<crate::clouds::Precipitation>();
     registry.set_check("Precipitation", crate::clouds::check_precipitation);
     // Wind and blasts (PHY-7, decision 0479).
