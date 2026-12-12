@@ -234,7 +234,7 @@ One tuned car with drift, a chase camera and lap timing along a path. Done when:
 recorded lap ends within a pinned time.
 
 ### KIT-20 Workers: needs, jobs and hauling
-- Status (KIT-20): done 2026-12-11, PR 410, level usable
+- Status (KIT-20): done 2026-12-11, PR 416, level usable
 - Proof (KIT-20): `kits/workers/tests`: `kit-workers` (10 workers haul 100 units round a wall, rest runs down, 29 trips to the mess and 24 back, done at tick 3,734, hash pinned); `-out` (row taken out at tick 300, put back at 600, job, load and need unchanged); `-crowd` (2,000 workers empty a store round a wall, done at tick 2,398, hash pinned); `--test kits`; `engine-nav --test crowd` one_row test. Stability `kit-workers`, `kit-workers-crowd` p99 5.8 ms over 600 ticks, 3.4 ms over 12,000 (budget 10), release, 4-core cloud CPU. Decision 0703.
 - Unchecked (KIT-20): drawing the workers (no `CrowdDraw` in the scenes) and a reference image; Windows hashes (CI); feel and balance of needs by hand (OWN-4); long (216,000 tick) soak; a worker removed with a load leaks that load. Adds `engine.crowdGoalRow` and `engine.crowdSetData` to NAV-5 (0703).
 - Decisions: 0703.
@@ -302,7 +302,7 @@ Seeded obstacles at rising speed; the proof reaches a stated distance.
 Scenes, portraits and branching dialogue; the proof reaches every ending.
 
 ### TPL-9 Card or board game
-- Status (TPL-9): done 2026-12-11, PR 410, level usable, OWN-4 pending
+- Status (TPL-9): done 2026-12-11, PR 416, level usable, OWN-4 pending
 - Proof (TPL-9): cloud Linux, debug: `cargo test -p engine-starter` (27 deals: same seed same deal, each searched line replayed by the Rust rules to a win); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved by the eighth genre); test 14 draws `examples/reference/starter-cards.png` (llvmpipe). Release stability `starter-cards` and `-render`, 3 seeds of 3,600 ticks, tick p99 0.58 to 1.19 ms, memory +0.2 MiB. Decision 0741.
 - Unchecked (TPL-9): play by hand with keys and a pad (OWN-4); no pointer picking; frame budget on a hardware GPU; 216,000 tick run and Windows hash of the example on main; KIT-18 and UI-8 widgets not used (0741).
 - Size: M. Wave: 2. Needs: AI-6, KIT-18, UI-8.
