@@ -30,6 +30,8 @@ pub(super) struct PostPlan {
     /// Render scale and foveation, when active.
     pub scaled: Option<crate::scale::ScaleSettings>,
     pub exposure: Option<f32>,
+    /// The tone curve when tone mapping is on (REN-15, decision 0597).
+    pub curve: engine_core::spatial::ToneCurveKind,
     /// The effects pass replaces the bloom composite (REN-5).
     pub effects: bool,
     /// A compiled post shader runs on each view's scene light.
@@ -47,19 +49,19 @@ pub(super) struct PostPlan {
 impl PostPlan {
     /// The world goes to the floating-point target first (bloom or effects).
     pub fn hdr(&self) -> bool {
-        self.bloom.is_some() || self.effects || self.dof
+        self.bloom.is_some() || self.effects || self.dof || self.curve_in_post()
+    }
+
+    /// A tone curve other than filmic is applied once to the whole picture after the world is
+    /// drawn (decision 0597), so the world goes to the floating-point target.
+    fn curve_in_post(&self) -> bool {
+        self.exposure.is_some() && self.curve != engine_core::spatial::ToneCurveKind::Filmic
     }
 
     /// A clear or fog color as the HDR target must hold it to come out unchanged.
     fn hdr_color(&self, c: Vec3) -> Vec3 {
         match self.exposure {
-            Some(e) => {
-                Vec3::new(
-                    crate::post::untonemap(c.x),
-                    crate::post::untonemap(c.y),
-                    crate::post::untonemap(c.z),
-                ) / e.max(1e-4)
-            }
+            Some(e) => crate::post::untone(c, self.curve) / e.max(1e-4),
             None => c,
         }
     }
@@ -88,6 +90,7 @@ pub(super) fn prepare(
             .and_then(crate::scale::ScaleSettings::active)
             .filter(|_| !capture),
         exposure: frame.exposure,
+        curve: frame.tone_curve,
         effects,
         shader: effects && r.effects.as_ref().is_some_and(|f| f.shader_ready(&frame.effects)),
         adapts: Vec::new(),
@@ -241,7 +244,7 @@ pub(super) fn draw_view(
             t,
             threshold,
             intensity,
-            post.exposure,
+            (post.exposure, post.curve),
             (target.width, target.height),
         );
         let shader = t.extra.shader.as_ref().filter(|_| post.shader);

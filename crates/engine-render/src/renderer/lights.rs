@@ -120,6 +120,10 @@ pub(super) struct Lighting {
     pub decals: super::decals::DecalGpu,
     /// The decal image array (REN-7), binding 16.
     pub decal_images: super::decals::DecalImages,
+    /// Group 1 of game shaders' cut shadows (REN-15, decision 0596): this group with 1x1
+    /// stand-ins for the shadow maps, which the pass draws into and so cannot read. Made when
+    /// a frame first needs it, dropped with every rebuild of `group`.
+    pub cut_group: Option<wgpu::BindGroup>,
 }
 
 impl Lighting {
@@ -164,6 +168,7 @@ impl Lighting {
         );
         Self {
             group,
+            cut_group: None,
             environment: None,
             no_environment,
             env_sampler,
@@ -384,6 +389,7 @@ impl Renderer {
     /// Builds group 1 again after the shadow maps, environment or probe pictures it holds
     /// were replaced.
     pub(super) fn rebuild_lights_group(&mut self) {
+        self.lighting.cut_group = None;
         self.lighting.group = lights_bind_group(
             &self.shared,
             [
@@ -400,6 +406,34 @@ impl Renderer {
                 &self.lighting.decal_images.view,
             ),
         );
+    }
+}
+
+impl Renderer {
+    /// Makes the cut-shadow lights group (decision 0596) when the frame has a shader that
+    /// cuts its shadows and the group is not there yet.
+    pub(super) fn ensure_cut_lights_group(&mut self) {
+        let wanted = self.game.as_ref().is_some_and(|g| g.any_cut_shadows());
+        if !wanted || self.lighting.cut_group.is_some() {
+            return;
+        }
+        let blank = super::shadows::local_shadow_maps(&self.shared.device, 1, 1);
+        self.lighting.cut_group = Some(lights_bind_group(
+            &self.shared,
+            [
+                &blank.array,
+                &blank.array,
+                self.lighting.environment_view(),
+                &self.probes.view,
+                &self.lighting.occlusion_view,
+            ],
+            [&self.shadows.sampler, &self.lighting.env_sampler],
+            (
+                &self.lighting.lists,
+                &self.lighting.decals,
+                &self.lighting.decal_images.view,
+            ),
+        ));
     }
 }
 
