@@ -69,6 +69,7 @@ cli netplay host --jitter-ms?: value
 cli netplay host --latency-ms?: value
 cli netplay host --loss?: value
 cli netplay host --seed?: value
+cli netplay host --settings?: value
 cli netplay host --tick-us?: value
 cli netplay host --ticks?: value
 cli netplay host --timeout-s?: value
@@ -87,6 +88,7 @@ cli netplay join --jitter-ms?: value
 cli netplay join --latency-ms?: value
 cli netplay join --loss?: value
 cli netplay join --seed?: value
+cli netplay join --settings?: value
 cli netplay join --tick-us?: value
 cli netplay join --ticks?: value
 cli netplay join --timeout-s?: value
@@ -843,6 +845,20 @@ component Scatter.turn_degrees: number
 component Scatter: fields
 component ScatterClimate.rule: string
 component ScatterClimate: fields
+component ScatterPiece.a: integer
+component ScatterPiece.age: integer
+component ScatterPiece.b: integer
+component ScatterPiece.item: integer
+component ScatterPiece.row: integer
+component ScatterPiece.scatter: integer
+component ScatterPiece.stage: integer
+component ScatterPiece: fields
+component ScatterState.cells: array of object {cell, rows}
+component ScatterState.next_id: integer
+component ScatterState.period: integer
+component ScatterState.rules: array of object {after, from, item, to}
+component ScatterState.stages: array of object {asset, collider, height_m, item, prefab, scale, stage}
+component ScatterState: fields
 component Script.path: string
 component Script: fields
 component ScriptInbox.data: string
@@ -1348,9 +1364,27 @@ error library.not_configured
 error library.relative_path
 error light.none
 error line.line
+error look.black_frame
+error look.blown_out
+error look.flat_colour
+error look.low_contrast
+error look.text_too_small
+error look.tiny_object
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
+error mods.link
+error mods.list
+error mods.manifest
+error mods.missing
+error mods.native_code
+error mods.off
+error mods.outside
+error mods.replace_refused
+error mods.reserved_file
+error mods.rules
+error mods.too_big
+error mods.wasm_import
 error nav.crowd
 error nav.no_surface
 error nav.snapshot
@@ -1450,6 +1484,7 @@ error save.newer
 error save.not_found
 error save.other_game
 error scatter.scatter
+error scatter.state
 error scene.dangling_ref
 error scene.duplicate_id
 error scene.far_coordinates
@@ -2465,6 +2500,16 @@ op mesh_sweep out.target: string
 op mesh_sweep out.triangles: integer
 op mesh_sweep out.vertices: integer
 op mesh_sweep: mutating
+op mods_list in.game?: string | null
+op mods_list in.settings?: string | null
+op mods_list out.active: array of ActiveOut
+op mods_list out.content: string
+op mods_list out.installed: array of string
+op mods_list out.installed_total: integer
+op mods_list out.refused: array of any
+op mods_list out.replace: array of string
+op mods_list out.takes_mods: boolean
+op mods_list: read-only
 op nav_agents in.input?: string | null
 op nav_agents in.limit?: integer | null
 op nav_agents in.scene?: string | null
@@ -2614,6 +2659,30 @@ op observe_logs in.session: string
 op observe_logs out.entries: array of LogEntry
 op observe_logs out.next_cursor: integer
 op observe_logs: read-only
+op observe_look in.camera?: integer | null
+op observe_look in.input?: string | null
+op observe_look in.limit?: integer | null
+op observe_look in.limits?: object
+op observe_look in.msaa?: integer | null
+op observe_look in.offset?: integer
+op observe_look in.reference?: string | null
+op observe_look in.scene?: string | null
+op observe_look in.seed?: integer
+op observe_look in.session?: string | null
+op observe_look in.size?: string | null
+op observe_look in.ticks?: integer
+op observe_look out.brightness: array of number
+op observe_look out.camera: integer
+op observe_look out.changed: any
+op observe_look out.clipped: array of number
+op observe_look out.colours: array of any
+op observe_look out.entities: any
+op observe_look out.texts: array of any
+op observe_look out.texts_more: integer
+op observe_look out.tick: integer
+op observe_look out.warnings: array of any
+op observe_look out.warnings_more: integer
+op observe_look: read-only
 op observe_overlap in.direction?: array | null
 op observe_overlap in.input?: string | null
 op observe_overlap in.layers?: integer | null
@@ -2684,6 +2753,7 @@ op observe_raycast out.hit: RaycastHit | null
 op observe_raycast out.tick: integer
 op observe_raycast: read-only
 op observe_screenshot in.camera?: integer | null
+op observe_screenshot in.columns?: integer | null
 op observe_screenshot in.debug?: array of string
 op observe_screenshot in.input?: string | null
 op observe_screenshot in.labels?: boolean
@@ -2698,6 +2768,7 @@ op observe_screenshot in.size?: string | null
 op observe_screenshot in.ticks?: integer
 op observe_screenshot in.ui_scale?: number | null
 op observe_screenshot in.view?: ScreenshotView
+op observe_screenshot in.views?: array of SheetTile
 op observe_screenshot out.debug: DebugInfo | null
 op observe_screenshot out.gpu: string
 op observe_screenshot out.height: integer
@@ -2707,6 +2778,7 @@ op observe_screenshot out.render_ms: number
 op observe_screenshot out.sha256: string
 op observe_screenshot out.state_hash: string
 op observe_screenshot out.tick: integer
+op observe_screenshot out.tiles: array of string
 op observe_screenshot out.width: integer
 op observe_screenshot: read-only
 op observe_shape_cast in.direction?: array | null
@@ -3324,6 +3396,30 @@ op save_write out.tick: integer
 op save_write out.version: integer
 op save_write out.write_ms: number
 op save_write: mutating
+op scatter_count in.cells?: array | null
+op scatter_count in.from_stage?: integer | null
+op scatter_count in.input?: string | null
+op scatter_count in.item?: integer | null
+op scatter_count in.near?: array | null
+op scatter_count in.scatter: integer
+op scatter_count in.scene?: string | null
+op scatter_count in.seed?: integer
+op scatter_count in.session?: string | null
+op scatter_count in.ticks?: integer
+op scatter_count: read-only
+op scatter_find in.input?: string | null
+op scatter_find in.limit?: integer | null
+op scatter_find in.near?: array | null
+op scatter_find in.page?: integer | null
+op scatter_find in.ray?: Ray | null
+op scatter_find in.scatter?: integer | null
+op scatter_find in.scene?: string | null
+op scatter_find in.seed?: integer
+op scatter_find in.session?: string | null
+op scatter_find in.ticks?: integer
+op scatter_find out.more: boolean
+op scatter_find out.rows: array of Found
+op scatter_find: read-only
 op scatter_preview in.entity?: integer | null
 op scatter_preview in.input?: string | null
 op scatter_preview in.scene?: string | null
@@ -3333,6 +3429,30 @@ op scatter_preview in.ticks?: integer
 op scatter_preview out.more: boolean
 op scatter_preview out.scatters: array of Preview
 op scatter_preview: read-only
+op scatter_put in.plant?: PlantInput | null
+op scatter_put in.put?: integer | null
+op scatter_put in.scatter?: integer | null
+op scatter_put in.session: string
+op scatter_put out.row: integer
+op scatter_put: mutating
+op scatter_set_stage in.cells?: array | null
+op scatter_set_stage in.data?: array | null
+op scatter_set_stage in.from_stage?: integer | null
+op scatter_set_stage in.item?: integer | null
+op scatter_set_stage in.limit?: integer | null
+op scatter_set_stage in.near?: array | null
+op scatter_set_stage in.row?: integer | null
+op scatter_set_stage in.scatter: integer
+op scatter_set_stage in.session: string
+op scatter_set_stage in.stage?: integer | null
+op scatter_set_stage out.rows: integer
+op scatter_set_stage: mutating
+op scatter_take in.row: integer
+op scatter_take in.scatter: integer
+op scatter_take in.session: string
+op scatter_take out.entity: integer
+op scatter_take out.row: integer
+op scatter_take: mutating
 op scene_create in.scene: string
 op scene_create in.template?: string | null
 op scene_create out.entities: integer
@@ -4081,6 +4201,9 @@ resource Foveation: fields
 resource FrameInterpolation.on: boolean
 resource FrameInterpolation.snap_distance: number
 resource FrameInterpolation: fields
+resource GameSpeedSetting.max: number
+resource GameSpeedSetting.min: number
+resource GameSpeedSetting: fields
 resource GameState.data: string
 resource GameState: fields
 resource GestureTemplates.templates: array of object {band, hands, name, path, shape, tolerance}
@@ -4360,6 +4483,18 @@ script RayHit.entity: entity: Entity
 script RayHit.normal: normal: Vec3
 script RayHit.point: point: Vec3
 script RayHit.tile: tile?: { layer: number; x: number; y: number }
+script ScatterFilter: interface ScatterFilter { item?: number; stage?: number; near?: [number, number, number]; cells?: [number, number] }
+script ScatterRow.age: age: number
+script ScatterRow.cell: cell: number
+script ScatterRow.data: data: [number, number]
+script ScatterRow.distance: distance: number
+script ScatterRow.item: item: number
+script ScatterRow.position: position: Vec3
+script ScatterRow.row: row: number
+script ScatterRow.scale: scale: number
+script ScatterRow.scatter: scatter: number
+script ScatterRow.stage: stage: number
+script ScatterRow.turnDegrees: turnDegrees: number
 script ScreenPoint.depth: depth: number
 script ScreenPoint.inFront: inFront: boolean
 script ScreenPoint.x: x: number
@@ -4445,6 +4580,15 @@ script engine.reportProblem: reportProblem(note?: string): void
 script engine.resource: resource<K extends keyof Resources>(name: K): Resources[K] | undefined
 script engine.save: save(slot?: string, label?: string): void
 script engine.saveSlot: saveSlot(slot: string): number
+script engine.scatterCount: scatterCount(scatter: Entity | number, filter?: ScatterFilter): number
+script engine.scatterNear: scatterNear(scatter: Entity | number, at: Vec3, radius: number, limit?: number, page?: number): ScatterRow[]
+script engine.scatterPlant: scatterPlant(scatter: Entity | number, item: number, at: Vec3, options?: { stage?: number; turnDegrees?: number; scale?: number }): number
+script engine.scatterPut: scatterPut(entity: Entity | number): number
+script engine.scatterRay: scatterRay(origin: Vec3, dir: Vec3, max?: number, scatter?: Entity | number): ScatterRow | null
+script engine.scatterRow: scatterRow(scatter: Entity | number, row: number): ScatterRow | null
+script engine.scatterSetData: scatterSetData(scatter: Entity | number, row: number, data: [number, number]): void
+script engine.scatterSetStage: scatterSetStage(scatter: Entity | number, stage: number, filter?: ScatterFilter, limit?: number): number
+script engine.scatterTake: scatterTake(scatter: Entity | number, row: number): Entity
 script engine.screen: readonly screen: { readonly aspect: number }
 script engine.screenRay: screenRay(x: number, y: number, camera?: Entity | number): ScreenRay | null
 script engine.send: send(target: Entity | number, kind: string, detail?: unknown): void

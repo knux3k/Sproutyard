@@ -246,6 +246,12 @@
       "format": "sproutyard.timeline",
       "version": 1,
       "sha256": "8b45339c37ccc0f0edcec2c4f8d961ab7d9076b50896cb530b652c19647a972f"
+    },
+    {
+      "file": "mod.v1.json",
+      "format": "sproutyard.mod",
+      "version": 1,
+      "sha256": "f84b8586f2b0d9d881c610002eb9b278a96eae5575b12aee61b262451f0e80bd"
     }
   ],
   "runs": [

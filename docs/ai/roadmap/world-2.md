@@ -141,7 +141,9 @@ snow melts): the game's. Drawing a store: a game shader reads it as a data image
 
 ## WLD-17 Scatter as state: plants and rocks to take, fell and plant
 
-- Status (WLD-17): open
+- Status (WLD-17): done 2026-12-11, PR 394, level usable, OWN-1 pending
+- Proof (WLD-17): `cargo test -p engine-scatter --test state` (a tree out of 100,489 carried and planted, kept by save, load and restore, hash 1091ae9e; stage pass same on 1 and 4 threads; ten cells, ten parts), `-p engine-cli --test scatter` (`scatter-forest` hash 42981ccd and image, a camera ray names the copy at its centre, the operations; meadow unchanged); stability `scatter-forest` long; budget `scatter_state_budgets` (pass 0.042 ms a tick, take and put 0.06 ms); 4-core cloud.
+- Unchecked (WLD-17): the hand is a script using a camera ray, not an INP-6 `Hand` (a game passes `HandState`'s ray to `engine.scatterRay`); streaming with world cells; taking out as a prefab; a hardware GPU.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-4; SHP-10 for parts in a save; INP-6 for a hand's target.
 - Decisions: 0581.

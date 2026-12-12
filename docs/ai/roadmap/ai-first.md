@@ -293,7 +293,9 @@ cancels a long run; listing sizes stay inside AI-2's limits.
 
 ## AI-10 Looking with numbers
 
-- Status (AI-10): open
+- Status (AI-10): done 2026-12-12, PR 412, level usable
+- Proof (AI-10): `cargo test -p engine-agent --test observe_look` (the four fixtures raise exactly their codes; pixels per entity, paging, changed regions against a reference; a session keeps its state hash; sheet hash pinned), unit tests in `observe_look.rs` (answer under 2 KB), `agent_e2e`; drift hash unchanged. Cloud Linux, software Vulkan. Decision 0669.
+- Unchecked (AI-10): the sheet is `views` on `observe_screenshot`, not an operation `observe_sheet`, and nested answer parts are untyped in the schema: the core listing has about 500 bytes left. No hardware GPU or Windows run; the pinned hash may differ on another driver; entities past the 512 nearest are not counted.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: FRM-7, AI-3; TLS-2 for labels.
 - Decisions: 0669.

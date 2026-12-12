@@ -54,12 +54,14 @@ pub mod library;
 pub mod lint;
 pub mod listing;
 pub mod mcp;
+pub mod mods;
 #[cfg(feature = "nav")]
 pub mod nav;
 #[cfg(feature = "netplay")]
 pub mod netplay;
 pub mod observe;
 pub mod observe_frame;
+pub mod observe_look;
 pub mod orient;
 #[cfg(feature = "package")]
 pub mod package;
@@ -319,6 +321,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         bench::ops(),
         input_bind::ops(),
         settings::ops(),
+        mods::ops(),
         #[cfg(feature = "import")]
         library::ops(),
         perf::ops(),
