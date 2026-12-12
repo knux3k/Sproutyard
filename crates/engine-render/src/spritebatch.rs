@@ -42,7 +42,8 @@ pub(crate) fn build<'a>(
             if size(&b.image).is_none() || b.vertices.len() < 4 {
                 continue;
             }
-            let (lo, hi) = (Vec3::from(b.bounds[0]), Vec3::from(b.bounds[1]));
+            let off = Vec3::from(b.offset);
+            let (lo, hi) = (Vec3::from(b.bounds[0]) + off, Vec3::from(b.bounds[1]) + off);
             let sphere = Sphere {
                 center: (lo + hi) * 0.5,
                 radius: (hi - lo).length() * 0.5,
@@ -54,7 +55,15 @@ pub(crate) fn build<'a>(
             for quad in b.vertices.as_chunks::<4>().0 {
                 let base = sv.len() as u32;
                 sv.extend(quad.iter().map(|q| SpriteVertex {
-                    position: q.position,
+                    position: if b.offset == [0.0; 3] {
+                        q.position
+                    } else {
+                        [
+                            q.position[0] + off.x,
+                            q.position[1] + off.y,
+                            q.position[2] + off.z,
+                        ]
+                    },
                     uv: q.uv,
                     color: q.color,
                 }));

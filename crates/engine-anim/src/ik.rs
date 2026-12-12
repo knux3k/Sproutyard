@@ -793,6 +793,7 @@ mod tests {
             distance: t,
             point: [o[0], h, o[2]],
             normal: [0.0, 1.0, 0.0],
+            tile: None,
         })
     }
 

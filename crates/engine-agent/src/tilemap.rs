@@ -16,7 +16,7 @@ use engine_core::{Diagnostic, Errors};
 use engine_tilemap::{TileMap, set_cell};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 pub(crate) fn ops() -> Vec<Op> {
     vec![
@@ -34,6 +34,14 @@ pub(crate) fn ops() -> Vec<Op> {
              The rectangle must fit inside the map.",
             true,
             tilemap_fill,
+        ),
+        op(
+            "tilemap_import",
+            "Read a tile editor's JSON map (orthogonal, one tileset, CSV layers) into TileMap \
+             entities (Parallax, TileRules) and a named entity per object. Target `scene` or \
+             `session`; none: the entities are returned.",
+            true,
+            tilemap_import,
         ),
         op(
             "tilemap_get",
@@ -156,6 +164,108 @@ fn tilemap_fill(agent: &mut Agent, input: FillInput) -> Result<WriteOutput, Erro
         .flat_map(|dy| (0..input.width).map(move |dx| (input.x + dx, input.y + dy, *b)))
         .collect();
     write(agent, &input.target, input.entity, input.layer, &cells)
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct ImportInput {
+    /// Map JSON file.
+    pub file: String,
+    pub scene: Option<String>,
+    pub session: Option<String>,
+    /// First entity's name (default: file name).
+    pub name: Option<String>,
+    /// World units per cell (default 1, 1).
+    pub cell: Option<[f32; 2]>,
+    /// Top-left corner (default 0, 0, 0).
+    pub at: Option<[f32; 3]>,
+    /// Tileset image as the scene names it (default: as the map names it).
+    pub tileset: Option<String>,
+    /// Animation durations to ticks (default 60).
+    pub ticks_per_second: Option<f32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ImportOutput {
+    /// Entities created (none without a target).
+    pub created: Vec<u64>,
+    pub width: usize,
+    pub height: usize,
+    pub layers: usize,
+    pub objects: usize,
+    /// The entities, when nothing was created and they are small.
+    pub entities: Option<Value>,
+    pub notes: Vec<String>,
+}
+
+fn tilemap_import(agent: &mut Agent, input: ImportInput) -> Result<ImportOutput, Errors> {
+    let path = agent.resolve(&input.file)?;
+    let text = std::fs::read_to_string(&path).map_err(|e| {
+        Errors::from(
+            Diagnostic::error(codes::NOT_FOUND, format!("cannot read `{}`: {e}", input.file))
+                .fix("give the map's JSON file relative to the project root"),
+        )
+    })?;
+    let stem = std::path::Path::new(&input.file)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .map_or("map", |n| n.split('.').next().unwrap_or("map"))
+        .to_string();
+    let options = engine_tilemap::import::Options {
+        name: input.name.unwrap_or(stem),
+        cell: input.cell.unwrap_or([1.0, 1.0]),
+        at: input.at.unwrap_or([0.0; 3]),
+        tileset: input.tileset,
+        ticks_per_second: input.ticks_per_second.unwrap_or(60.0),
+    };
+    if !(options.cell[0] > 0.0 && options.cell[1] > 0.0 && options.ticks_per_second > 0.0) {
+        return Err(bad(
+            "`cell` and `ticks_per_second` must be above 0",
+            "leave them out for 1 x 1 cells and 60 ticks a second",
+        ));
+    }
+    let done = engine_tilemap::import::tiled(&text, &options).map_err(|e| {
+        bad(
+            format!("`{}` is not a map this reads: {e}", input.file),
+            "export the map as JSON from the editor (Tiled: File > Export As, JSON map files)",
+        )
+    })?;
+    let mut created = Vec::new();
+    let mut shown = None;
+    if input.scene.is_some() || input.session.is_some() {
+        for e in &done.entities {
+            let mut call = json!({ "name": e.name, "components": e.components });
+            if let Some(scene) = &input.scene {
+                call["scene"] = json!(scene);
+            }
+            if let Some(session) = &input.session {
+                call["session"] = json!(session);
+            }
+            let out = agent.call("entity_create", call)?;
+            if let Some(id) = out.get("id").and_then(Value::as_u64) {
+                created.push(id);
+            }
+        }
+    } else {
+        let all = json!(
+            done.entities
+                .iter()
+                .map(|e| json!({ "name": e.name, "components": e.components }))
+                .collect::<Vec<_>>()
+        );
+        // Answers stay near 2 KB: a large map is written to a scene instead.
+        if all.to_string().len() <= 1800 {
+            shown = Some(all);
+        }
+    }
+    Ok(ImportOutput {
+        created,
+        width: done.width,
+        height: done.height,
+        layers: done.layers,
+        objects: done.objects,
+        entities: shown,
+        notes: done.notes,
+    })
 }
 
 fn no_map(id: u64, target: &str) -> Errors {
