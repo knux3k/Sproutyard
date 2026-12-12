@@ -186,7 +186,9 @@ Breaking an item into pieces (PHY-16).
 
 ## WLD-18 World recipes: a whole world from one seed file
 
-- Status (WLD-18): open
+- Status (WLD-18): done 2026-12-11, PR 398, level slice
+- Proof (WLD-18): `engine-terrain` lib `recipe` (a tile same first or last, 1 and 4 threads; borders; two seeds in range; lee drier; round) and test `recipe` (tiles, hash, store start, climate seam, changed and bad file); cli `world_recipe` (pinned hash and `world-recipe.png`, 1 and 4 threads, weather from climate, ops under 2 KB); stability `world-recipe`; coarse 1024x1024, 16 passes: 228 ms on 4 threads, 494 ms on 1, 12 MB kept. Linux cloud container, lavapipe.
+- Unchecked (WLD-18): a round recipe only in unit tests (no round example or image); Windows; a hardware GPU; a changed recipe under a save with edited tiles.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-9, WLD-4, WLD-14, WLD-16. WLD-15 for a round world (without it a recipe makes
   flat worlds, and the round part is left pending).

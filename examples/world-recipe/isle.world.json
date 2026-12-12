@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "seed": 5,
+  "world": { "size_m": [512, 512] },
+  "coarse": 128,
+  "land": { "share": 0.45, "wavelength_m": 420, "sea_level_m": 30, "high_m": 6, "depth_m": 12 },
+  "relief": { "ranges_m": 34, "range_wavelength_m": 220, "detail_m": 0.6, "detail_wavelength_m": 18, "passes": 4, "talus_deg": 32 },
+  "climate": { "axis": "z", "warm_c": [24, 8], "lapse_c_per_km": 6.5, "wind_from": "west", "wet": 850, "rain_out": 12 },
+  "climates": [
+    { "name": "dry", "wet": [0, 380] },
+    { "name": "mild" }
+  ],
+  "layers": [
+    { "layer": 1, "where": { "height_m": [-100, 0.8] } },
+    { "layer": 3, "where": { "slope_deg": [30, 90] } },
+    { "layer": 2, "where": { "climates": ["dry"] } }
+  ],
+  "stores": [
+    { "store": "ore", "amount": 400, "wavelength_m": 40, "where": { "layers": [3] } }
+  ],
+  "scatter": [
+    { "rule": "trees", "where": { "climates": ["mild"], "layers": [0], "height_m": [1, 30] } },
+    { "rule": "rocks", "where": { "layers": [2, 3] } }
+  ],
+  "expect": { "land": [0.35, 0.55], "climates": { "dry": [0.05, 0.8], "mild": [0.1, 0.95] } }
+}

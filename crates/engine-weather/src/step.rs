@@ -133,6 +133,8 @@ pub struct Pass<'a> {
     pub cur: &'a [Cell],
     /// Background humidity per cell, thousandths (from seeded noise, made at load).
     pub bg: &'a [i32],
+    /// Warmth per cell above the recipe's, hundredths of a degree C (empty: none).
+    pub warm: &'a [i32],
     pub airs: Airs,
     pub recipe: &'a Recipe,
     pub nx: usize,
@@ -211,6 +213,9 @@ impl Pass<'_> {
             let cx = self.x0 + (x as f64 + 0.5) * self.cell_m;
             let (p, w) = self.airs.at(cx, cz);
             let bg = f64::from(self.bg[z * self.nx + x]);
+            // A world recipe's climate moves the warmth of this cell (none: as before).
+            let lift = self.warm.get(z * self.nx + x).map(|w| f64::from(*w));
+            let base = lift.map_or(base, |l| base + l);
             // Carried by the wind: the value that was upwind one pass ago.
             let [mut hum, mut cloud, mut temp] = self.blend(
                 x as f64 - w[0] * per_cell,
@@ -236,7 +241,10 @@ impl Pass<'_> {
             }
             cloud = cloud.clamp(0.0, 1000.0);
             hum = hum.clamp(0.0, 1000.0);
-            let target = (r.temperature + self.day - shade * cloud) * 100.0;
+            let mut target = (r.temperature + self.day - shade * cloud) * 100.0;
+            if let Some(l) = lift {
+                target += l;
+            }
             temp += (target - temp) * warm;
             *cell = [
                 round(w[0] * 1000.0),

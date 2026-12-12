@@ -823,6 +823,8 @@ component Scatter.surface: "Ground" | "Colliders"
 component Scatter.thin_m: number
 component Scatter.turn_degrees: number
 component Scatter: fields
+component ScatterClimate.rule: string
+component ScatterClimate: fields
 component Script.path: string
 component Script: fields
 component ScriptInbox.data: string
@@ -1129,6 +1131,9 @@ component WindZone.half_extents: object {x, y, z}
 component WindZone.replace: boolean
 component WindZone.velocity: object {x, y, z}
 component WindZone: fields
+component WorldRecipe.file: string
+component WorldRecipe.hash: string
+component WorldRecipe: fields
 component WorldTiling.metres: number
 component WorldTiling: fields
 component XrCharacter.body: integer
@@ -1463,6 +1468,7 @@ error terrain.crosses_face
 error terrain.edits
 error terrain.image
 error terrain.part
+error terrain.recipe
 error terrain.store
 error terrain.store_amounts
 error terrain.terrain
@@ -3905,6 +3911,18 @@ op world_cells_info out.per_tick: integer
 op world_cells_info out.stats: any
 op world_cells_info out.tick: integer
 op world_cells_info: read-only
+op world_recipe_check in.path: string
+op world_recipe_check out.hash: string
+op world_recipe_check out.ok: boolean
+op world_recipe_check out.problems: any
+op world_recipe_check: read-only
+op world_recipe_preview in.path: string
+op world_recipe_preview in.pictures?: array of string
+op world_recipe_preview in.size?: integer | null
+op world_recipe_preview out.hash: string
+op world_recipe_preview out.pictures: array of string
+op world_recipe_preview out.preview: any
+op world_recipe_preview: read-only
 resource ActionSets.active: array of string
 resource ActionSets: fields
 resource ActionState.previous: object
