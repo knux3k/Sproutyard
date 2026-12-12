@@ -169,7 +169,9 @@ peers of different variants refuse to connect with a clear message.
 
 ## SHP-7 Mods
 
-- Status (SHP-7): open
+- Status (SHP-7): done 2026-12-12, PR 411, level slice, pack files pending
+- Proof (SHP-7): `cargo test -p engine-agent --test mods` (night-garden adds a level, replaces keeper.png in `examples/modded-lantern`; no mods, lantern-keeper hash; native, wasm import, link, replace refused with codes; script loop hits `script.budget`, tick goes on; import and read outside refused); `-p engine-host --test mods_confined`; `-p engine-net --test content`; `-p engine-cli --test netplay_e2e a_client_with`. Decisions 0619, 0620.
+- Unchecked (SHP-7): no in-game mods menu; prebuilt `.wasm` only import-checked, never run; Windows links and paths; packaged play with mods not in a test.
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: AST-15 (file layer), SHP-1, SCR-2. Mods as pack files wait for AST-12: name that
   part in the status line.
