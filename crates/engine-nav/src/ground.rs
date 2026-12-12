@@ -1,6 +1,6 @@
 //! Navigation that follows the ground as it changes (decision 0494, package NAV-6).
 //!
-//! A flat 3D [`NavArea`] with a [`NavGround`] beside it takes its ground from the core ground
+//! A flat 3D [`crate::NavArea`] with a [`NavGround`] beside it takes its ground from the core ground
 //! seam ([`GroundAccess`], filled by the terrain module) instead of box casts: heights and
 //! layer weights of a rectangle of cells, read into one reused buffer. Each tick the seam
 //! lists the rectangles whose ground changed (a stroke, a tile loaded or unloaded); the area
@@ -10,7 +10,7 @@
 //! terrain's edge) are blocked; an agent whose goal lies there gets the closest reachable
 //! place and a [`NavGroundEdge`].
 //!
-//! Memory: the area's [`GroundRt`] (inside its `Surface`) owns the queue and one cost per cell;
+//! Memory: the area's `GroundRt` (inside its `Surface`) owns the queue and one cost per cell;
 //! a read borrows the world immutably and writes into the surface's own arrays. The queue is
 //! bounded ([`MAX_QUEUE`]); rectangles past it are merged into the newest entry.
 
@@ -31,7 +31,7 @@ pub const MAX_QUEUE: usize = 256;
 const MIN_PCT: i64 = 10;
 const MAX_PCT: i64 = 5000;
 
-/// Beside a flat 3D [`crate::NavArea`] (one floor, not 2D): its ground comes from the ground
+/// Beside a flat 3D `NavArea` (one floor, not 2D): its ground comes from the ground
 /// seam (a `Terrain` or `TerrainTiles`) instead of box casts, and follows the ground as it is
 /// dug, raised, painted, loaded and unloaded (decision 0494). Colliders standing on the ground
 /// are not seen: block them with a `NavObstacle`. The area may turn about Y only; its local
@@ -56,7 +56,7 @@ impl Default for NavGround {
     }
 }
 
-/// Written by navigation on an agent whose goal lies where its [`NavGround`] area has no
+/// Written by navigation on an agent whose goal lies where its `NavGround` area has no
 /// ground (a tile not loaded, past the terrain, outside the area): the route ends at the last
 /// reachable ground before it, the status is `Partial` on the way and `Unreachable` there.
 /// Removed once the goal is on ground again or the agent has another status.
@@ -355,10 +355,7 @@ pub(crate) fn read_queued(world: &World, s: &mut Surface, scratch: &mut Scratch)
         spec.cells_per_tick
     } as usize;
     let mut done = 0;
-    loop {
-        let Some(front) = s.ground.as_ref().and_then(|g| g.queue.front().copied()) else {
-            break;
-        };
+    while let Some(front) = s.ground.as_ref().and_then(|g| g.queue.front().copied()) {
         let width = (front[2] - front[0] + 1) as usize;
         let left = cap.saturating_sub(done);
         if left < width && done > 0 {

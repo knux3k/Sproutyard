@@ -161,6 +161,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "nav-ground",
+      "description": "Navigation that follows the ground (package NAV-6): three walkers on a terrain read through the ground seam; a script digs a trench across their way, which they go round, then fills and digs it again every 10 s for as long as it runs, each change re-read a capped number of cells per tick; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/nav-ground-pit.scene.json",
+      "fast_ticks": 2400,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "nav-crowd-10k",
       "description": "Crowd as rows: 10,000 agents in four streams cross a 1 km area round pillars and walls to four goals, by flow fields, in three bands round an anchor.",
       "kind": "sim",

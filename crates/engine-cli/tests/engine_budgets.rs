@@ -574,6 +574,94 @@ fn navigation_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package NAV-6 (decision 0494): navigation's share of a 64 by 64 cell dig on an area that
+/// follows the ground (`examples/nav-ground-pit.scene.json`, 0.5 m cells): a stroke of 16 m
+/// radius, its 67 by 67 cells re-read 2,048 a tick, summed over the ticks it takes, as the
+/// difference from the same terrain and digs without the area. Measured on 4 cloud cores:
+/// 0.56 ms.
+const NAV_GROUND_DIG_MS: f64 = 1.0;
+/// The same area's extra tick while the ground is still (navigation's step with no agents;
+/// nothing is read). Measured on 4 cloud cores: 0.013 ms.
+const NAV_GROUND_STILL_MS: f64 = 0.02;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn nav_ground_budgets() {
+    use engine_core::ground::{GroundAccess, GroundEdit, GroundEditMode};
+    let examples = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
+    let text = std::fs::read_to_string(examples.join("nav-ground-pit.scene.json")).unwrap();
+    let mut scene: Value = serde_json::from_str(&text).unwrap();
+    // No walkers and no script: only the ground, the area and the digs below.
+    let ents = scene["entities"].as_array_mut().unwrap();
+    ents.retain(|e| e["id"].as_u64().is_some_and(|id| id < 100));
+    for e in ents.iter_mut() {
+        if let Some(c) = e["components"].as_object_mut() {
+            c.remove("Script");
+        }
+    }
+    let with = scene.to_string();
+    for e in scene["entities"].as_array_mut().unwrap().iter_mut() {
+        if let Some(c) = e["components"].as_object_mut() {
+            c.remove("NavArea");
+            c.remove("NavGround");
+        }
+    }
+    let without = scene.to_string();
+    // (still ms a tick, dig ms summed over the 8 ticks after each stroke), means of 20 digs.
+    let measure = |text: &str| {
+        let modules = engine_agent::engine::modules();
+        let mut sim = engine_core::Sim::with_modules(text, None, 1, modules, examples.clone()).unwrap();
+        for _ in 0..120 {
+            sim.step();
+        }
+        let t = Instant::now();
+        for _ in 0..600 {
+            sim.step();
+        }
+        let still = t.elapsed().as_secs_f64() * 1000.0 / 600.0;
+        let mut dig = 0.0;
+        for k in 0..20 {
+            let mode = if k % 2 == 0 {
+                GroundEditMode::Lower
+            } else {
+                GroundEditMode::Raise
+            };
+            let edit = GroundEdit {
+                mode,
+                x: 0.0,
+                z: 0.0,
+                radius: 16.0,
+                amount: 40,
+                layer: 0,
+                height: 0,
+            };
+            let access = *sim.world.resource::<GroundAccess>();
+            (access.edit)(&mut sim.world, &edit).unwrap();
+            let t = Instant::now();
+            for _ in 0..8 {
+                sim.step();
+            }
+            dig += t.elapsed().as_secs_f64() * 1000.0;
+        }
+        (still, dig / 20.0)
+    };
+    // Warm both, then measure each twice and keep the lower (shared runners are noisy).
+    let _ = measure(&with);
+    let a = [measure(&with), measure(&with)];
+    let b = [measure(&without), measure(&without)];
+    let low = |v: [(f64, f64); 2], f: fn(&(f64, f64)) -> f64| f(&v[0]).min(f(&v[1]));
+    check(
+        "re-reading a 64 by 64 cell dig, over the ticks it takes",
+        (low(a, |m| m.1) - low(b, |m| m.1)).max(0.0),
+        NAV_GROUND_DIG_MS,
+    );
+    check(
+        "an area that follows still ground, per tick",
+        (low(a, |m| m.0) - low(b, |m| m.0)).max(0.0),
+        NAV_GROUND_STILL_MS,
+    );
+}
+
 /// Package NAV-5 (decisions 0492 and 0493): 10,000 crowd rows in four streams crossing a
 /// 1 km area to four goals (`examples/nav-crowd-10k.scene.json`). The tick from 120 to 140 s,
 /// while about 2,000 rows are in band 0 (1,541 rising to 2,541), the rest in bands 1 and 2.

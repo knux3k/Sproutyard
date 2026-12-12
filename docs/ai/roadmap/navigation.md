@@ -176,7 +176,9 @@ mode; a skill page.
 
 ## NAV-6 Navigation that follows the ground as it changes
 
-- Status (NAV-6): open; claimed by the pull request titled "NAV-6"
+- Status (NAV-6): done 2026-12-12, PR 408, level usable
+- Proof (NAV-6): `cargo test -p engine-nav --test ground` (seam heights; agents round a dug pit tick by tick and up a raised ramp; a 64 x 64 cell change read 1,005 cells a tick, oldest first; layer numbers as costs; cells of unloaded ground closed, `NavGroundEdge`; same hash on 1 and 4 threads and after a snapshot with changes waiting); `engine-cli --test nav_ground`: `examples/nav-ground-pit.test.json` and `nav-ground-ramp.test.json` scenario files with real terrain, hashes pinned, never in the trench, 1 = 4 threads; `engine_budgets` `nav_ground_budgets` (release): a 64 x 64 dig 0.56 ms in all, still ground 0.013 ms a tick; mode nav-ground; older nav tests and hashes unchanged. Cloud Linux, 4 cores.
+- Unchecked (NAV-6): Windows hashes and timing (CI); `TerrainTiles` with world cells loading tiles under a moving anchor (the edge is proven with the test ground, not real tiles); round-world ground (NavSurface still probes by rays); colliders on terrain need `NavObstacle`.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-3 (the ground seam); WLD-9 and WLD-11 for areas over tiles.
 - Decisions: 0494.

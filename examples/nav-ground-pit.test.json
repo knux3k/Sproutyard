@@ -1,0 +1,58 @@
+{
+  "scene": "examples/nav-ground-pit.scene.json",
+  "seed": 1,
+  "ticks": 900,
+  "assertions": [
+    {
+      "field": {
+        "entity": 100,
+        "path": "NavAgentState.status",
+        "op": "eq",
+        "value": "Arrived"
+      }
+    },
+    {
+      "field": {
+        "entity": 100,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 14.0
+      }
+    },
+    {
+      "field": {
+        "entity": 101,
+        "path": "NavAgentState.status",
+        "op": "eq",
+        "value": "Arrived"
+      }
+    },
+    {
+      "field": {
+        "entity": 101,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 14.0
+      }
+    },
+    {
+      "field": {
+        "entity": 102,
+        "path": "NavAgentState.status",
+        "op": "eq",
+        "value": "Arrived"
+      }
+    },
+    {
+      "field": {
+        "entity": 102,
+        "path": "Transform.translation.x",
+        "op": "gt",
+        "value": 14.0
+      }
+    },
+    {
+      "state_hash": "bbce19f0d8bb58dc846fbc190f2a39bad6249bfece5fcb73b33490dfe996896b"
+    }
+  ]
+}

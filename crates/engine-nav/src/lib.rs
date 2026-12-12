@@ -23,6 +23,9 @@
 //!   [`NavSize`] keeps a larger agent further from walls. Scripts ask for routes with
 //!   `engine.navPath` and `engine.navReachable`, capped per tick by [`NavSettings`] (decisions
 //!   0487, 0488).
+//! - [`NavGround`] beside a flat 3D area reads its ground from the terrain through the core
+//!   ground seam and follows digs, raised ground, painted layers and tiles loading, a capped
+//!   number of cells a tick (decision 0494, module [`ground`]).
 //!
 //! The grid and routes are plain integers and `+ - * / sqrt` floats, searched in a fixed
 //! order, so a run is the same on every platform and thread count. Routes live in the module
