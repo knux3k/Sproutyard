@@ -100,6 +100,8 @@ fn every_example_is_valid_and_canonical() {
         "fog-valley",
         "sky-day",
         "sky-shader",
+        "clouds-above",
+        "clouds-above-round",
         "game-shader",
         "materials",
         "edges",

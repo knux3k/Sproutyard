@@ -27,6 +27,8 @@ pub(super) fn draw(
             && !plan.see_through.active
             // Rain and snow fill a box round each eye (REN-14): two passes.
             && plan.frame.precipitation.is_none()
+            // Each eye needs its own half-size cloud image first (REN-16): two passes.
+            && !super::cloud_shell::needs_two_passes(r)
             && plan.sprites.is_empty()
             && plan.ui.iter().all(Vec::is_empty)
             && plan.frame.quads.is_empty()

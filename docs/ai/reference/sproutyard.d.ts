@@ -1128,6 +1128,12 @@ type ChromaticAberration = {
   intensity: number;
 };
 
+/** How the cloud layer is drawn when seen from inside or above it (REN-16, decision 0598): at full resolution (the default without this resource), or at half the width and height and stretched over the view, a quarter of the cost for a softer edge. A quality setting: presentation only, like `Clouds`. */
+type CloudQuality = {
+  /** Draw the layer, and rain and snow seen from afar, at half resolution. */
+  half_resolution: boolean;
+};
+
 /** A layer of cloud over the whole sky (REN-14, decision 0408). Drawn by the `Sky` pass, so it needs a `Sky`; the ground under a cloud is shaded from the first `DirectionalLight`. With a `Weather` field in the scene, its cloud cover is read per place and `cover` is used only off the field's map. */
 type Clouds = {
   /** Share of the sky covered, 0 (clear) to 1 (overcast). */
@@ -5381,6 +5387,7 @@ interface Resources {
   Bloom: Bloom;
   BuildVariant: BuildVariant;
   ChromaticAberration: ChromaticAberration;
+  CloudQuality: CloudQuality;
   Clouds: Clouds;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
