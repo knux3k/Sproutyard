@@ -4291,9 +4291,11 @@ script engine.clone: clone(source: Entity | number, overrides?: Partial<Componen
 script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
+script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.debug: readonly debug: {
