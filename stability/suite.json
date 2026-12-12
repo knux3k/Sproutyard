@@ -760,6 +760,28 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-clouds-above",
+      "description": "Clouds from above (REN-16, decision 0598): a weather front with rain in its core over a coast seen from 50 km up, the cloud shell, rain shafts and the far grid of the weather field, both eyes of an emulated headset.",
+      "kind": "render",
+      "scene": "examples/clouds-above.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-clouds-above-round",
+      "description": "Clouds round a world (REN-16, decision 0598): a round world with a weather field seen whole from outside, the cloud shell drawn round the planet from the face strip of the far grid.",
+      "kind": "render",
+      "scene": "examples/clouds-above-round.scene.json",
+      "views": 1,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-sky-shader",
       "description": "A game's own WGSL sky (REN-8, decision 0394): painted bands, a ringed sun and drifting clouds behind pillars and a mirror ball, lighting them through the environment.",
       "kind": "render",

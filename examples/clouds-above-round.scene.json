@@ -1,0 +1,362 @@
+{
+  "entities": [
+    {
+      "components": {
+        "RoundWorld": {
+          "face_cells": 157,
+          "radius_m": 100000.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "planet"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.16,
+            "r": 0.06
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 200000.0,
+            "y": 200000.0,
+            "z": 200000.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.01,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "projection": {
+            "Perspective": {
+              "far": 1000000.0,
+              "fov_y_degrees": 40.0,
+              "near": 1000.0
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 240000.0,
+            "y": 250000.0,
+            "z": 200000.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.9,
+            "y": -0.2,
+            "z": 0.35
+          },
+          "illuminance": 2.2
+        }
+      },
+      "id": 4,
+      "name": "sun"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 1.0,
+        "r": 1.0
+      },
+      "intensity": 0.08
+    },
+    "Clouds": {
+      "cover": 0.25,
+      "height": 3000.0,
+      "speed": 10.0,
+      "thickness": 2000.0
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "Sky": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.01,
+        "g": 0.0,
+        "r": 0.0
+      },
+      "haze": 0.0,
+      "horizon": {
+        "a": 1.0,
+        "b": 0.01,
+        "g": 0.0,
+        "r": 0.0
+      },
+      "intensity": 1.0,
+      "kind": "Gradient",
+      "shader": "",
+      "stars": 1.0,
+      "sun_size_degrees": 1.2,
+      "zenith": {
+        "a": 1.0,
+        "b": 0.01,
+        "g": 0.0,
+        "r": 0.0
+      }
+    },
+    "ToneMapping": {
+      "exposure": 0.8
+    },
+    "Weather": {
+      "cell_m": 2000,
+      "origin": {
+        "x": 0,
+        "z": 0
+      },
+      "period": 16,
+      "recipe": "",
+      "seed": 5,
+      "size": {
+        "x": 472,
+        "z": 79
+      }
+    },
+    "WeatherState": {
+      "centres": [
+        {
+          "age_ms": 0,
+          "hpa_c": -1285,
+          "radius_m": 47577,
+          "x_mm": 345284388,
+          "z_mm": 109008021
+        },
+        {
+          "age_ms": 28800000,
+          "hpa_c": -816,
+          "radius_m": 67758,
+          "x_mm": 837079661,
+          "z_mm": 141848694
+        },
+        {
+          "age_ms": 57600000,
+          "hpa_c": -1314,
+          "radius_m": 50546,
+          "x_mm": 750802143,
+          "z_mm": 94214600
+        },
+        {
+          "age_ms": 86400000,
+          "hpa_c": 1412,
+          "radius_m": 70198,
+          "x_mm": 129150726,
+          "z_mm": 127051893
+        },
+        {
+          "age_ms": 115200000,
+          "hpa_c": -1077,
+          "radius_m": 50069,
+          "x_mm": 552801185,
+          "z_mm": 133402946
+        },
+        {
+          "age_ms": 144000000,
+          "hpa_c": -912,
+          "radius_m": 68586,
+          "x_mm": 338512399,
+          "z_mm": 43721212
+        }
+      ],
+      "day_c": 0,
+      "pass": 0,
+      "pending": [],
+      "row": 0,
+      "rows": [],
+      "spawned": 6,
+      "start": [
+        {
+          "area": [],
+          "mask": 60,
+          "shape": 3,
+          "values": [
+            0,
+            0,
+            250,
+            0,
+            1200,
+            500
+          ]
+        },
+        {
+          "area": [
+            20000.0,
+            0.0,
+            140000.0,
+            157080.0,
+            30000.0
+          ],
+          "mask": 36,
+          "shape": 2,
+          "values": [
+            0,
+            0,
+            950,
+            0,
+            0,
+            1000
+          ]
+        },
+        {
+          "area": [
+            30000.0,
+            0.0,
+            150000.0,
+            157080.0,
+            10000.0
+          ],
+          "mask": 44,
+          "shape": 2,
+          "values": [
+            0,
+            0,
+            1000,
+            1667,
+            0,
+            1000
+          ]
+        },
+        {
+          "area": [
+            392700.0,
+            78540.0,
+            45000.0
+          ],
+          "mask": 44,
+          "shape": 0,
+          "values": [
+            0,
+            0,
+            1000,
+            1111,
+            0,
+            1000
+          ]
+        },
+        {
+          "area": [
+            688320.0,
+            90000.0,
+            35000.0
+          ],
+          "mask": 36,
+          "shape": 0,
+          "values": [
+            0,
+            0,
+            900,
+            0,
+            0,
+            1000
+          ]
+        },
+        {
+          "area": [
+            314160.0,
+            0.0,
+            471240.0,
+            20000.0
+          ],
+          "mask": 36,
+          "shape": 1,
+          "values": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            200
+          ]
+        }
+      ]
+    }
+  },
+  "version": 1
+}

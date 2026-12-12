@@ -4157,6 +4157,8 @@ resource BuildVariant.name: string
 resource BuildVariant: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
+resource CloudQuality.half_resolution: boolean
+resource CloudQuality: fields
 resource Clouds.cover: number
 resource Clouds.height: number
 resource Clouds.speed: number
