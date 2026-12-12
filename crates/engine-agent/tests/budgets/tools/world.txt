@@ -1,4 +1,5 @@
 # Listing bytes of the `world_*` tools per preset (decision 0725). A `#` line per raise says why.
 # WLD-15: world_cells_info takes `face` and reports live cells per face on a round world.
-all 4500
-all_lean 2000
+# WLD-18: world_recipe_preview and world_recipe_check read a world recipe file.
+all 6000
+all_lean 3500

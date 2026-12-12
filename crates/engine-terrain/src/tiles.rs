@@ -154,6 +154,8 @@ struct Spec {
     follow: bool,
     /// On the entity that has `RoundWorld`: the sphere (decision 0606).
     round: Option<crate::round::Round>,
+    /// A `WorldRecipe` beside the tiles (WLD-18): tiles without a file are made from it.
+    recipe: Option<Arc<crate::recipe::Prepared>>,
 }
 
 impl Spec {
@@ -272,6 +274,7 @@ fn check(
     dir: &Path,
     rw: Option<&engine_core::round::RoundWorld>,
     p: [f32; 3],
+    recipe: Option<Arc<crate::recipe::Prepared>>,
 ) -> Result<Spec, String> {
     if t.tiles_x == 0 || t.tiles_z == 0 || t.tiles_x > 65_536 || t.tiles_z > 65_536 {
         return Err(format!(
@@ -317,6 +320,9 @@ fn check(
         Some(rw) => Some(crate::round::check(t, rw, p)?),
         None => None,
     };
+    if let Some(r) = &recipe {
+        check_recipe(t, r, rw)?;
+    }
     if !t.follow_cells && all > MAX_ALL_TILES {
         return Err(format!(
             "{all} tiles all loaded at once; at most {MAX_ALL_TILES} without follow_cells"
@@ -342,7 +348,37 @@ fn check(
         folder,
         follow: t.follow_cells,
         round,
+        recipe,
     })
+}
+
+/// A recipe's world must be the tiles' world: flat and the same size, or round and the same
+/// radius.
+fn check_recipe(
+    t: &TerrainTiles,
+    r: &crate::recipe::Prepared,
+    rw: Option<&engine_core::round::RoundWorld>,
+) -> Result<(), String> {
+    let w = &r.recipe.world;
+    match (w.size_m, w.radius_m, rw) {
+        (Some(s), None, None) => {
+            let tile_m = f64::from(t.tile_cells) * f64::from(t.cell_mm) / 1000.0;
+            let have = [f64::from(t.tiles_x) * tile_m, f64::from(t.tiles_z) * tile_m];
+            if (have[0] - s[0]).abs() > 0.5 || (have[1] - s[1]).abs() > 0.5 {
+                return Err(format!(
+                    "the world recipe's size_m is {s:?} but the tiles cover {have:?} m; make them the same"
+                ));
+            }
+            Ok(())
+        }
+        (None, Some(radius), Some(rw)) if (f64::from(rw.radius_m) - radius).abs() <= 0.5 => Ok(()),
+        (None, Some(radius), Some(rw)) => Err(format!(
+            "the world recipe's radius_m is {radius} but RoundWorld.radius_m is {}",
+            rw.radius_m
+        )),
+        (None, Some(_), None) => Err("a round world recipe needs a RoundWorld on the entity".into()),
+        _ => Err("a flat world recipe (size_m) cannot make a round world's tiles".into()),
+    }
 }
 
 /// The file of tile `(x, z)` in a folder.
@@ -440,6 +476,34 @@ fn noise_heights(spec: &Spec, x: u32, z: u32) -> Vec<u16> {
     out
 }
 
+/// Heights and layer weights a world recipe gives one tile (WLD-18).
+fn recipe_tile(spec: &Spec, r: &crate::recipe::Prepared, key: (u32, u32)) -> (Vec<u16>, Vec<[u8; 4]>) {
+    let side = spec.tile_cells + 1;
+    let cell_m = spec.cell_mm as f64 / 1000.0;
+    match &spec.round {
+        None => {
+            let tile_m = spec.tile_mm() as f64 / 1000.0;
+            r.flat_tile(
+                f64::from(key.0) * tile_m,
+                f64::from(key.1) * tile_m,
+                cell_m,
+                side,
+                spec.step_mm,
+            )
+        }
+        Some(round) => {
+            let (f, i0, j0) = round.tile_origin(key, spec.tile_cells);
+            let mut dirs = Vec::with_capacity(side * side);
+            for j in 0..side as i64 {
+                for i in 0..side as i64 {
+                    dirs.push(round.vertex_dir(f, i0 + i, j0 + j));
+                }
+            }
+            r.round_vertices(&dirs, round.cell_m, spec.step_mm)
+        }
+    }
+}
+
 /// Everything a tile load makes off the world: the grid with its edits, the edit mirror,
 /// the chunk versions and collider grids. A pure function of the inputs, so the pool may
 /// build tiles in any order.
@@ -463,10 +527,13 @@ fn build_tile(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Built, S
             let bytes = engine_host::files::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
             decode_tile(&bytes, side).map_err(|e| format!("{}: {e}", p.display()))?
         }
-        None => (
-            noise_heights(spec, key.0, key.1),
-            vec![[255, 0, 0, 0]; side * side],
-        ),
+        None => match &spec.recipe {
+            Some(r) => recipe_tile(spec, r, key),
+            None => (
+                noise_heights(spec, key.0, key.1),
+                vec![[255, 0, 0, 0]; side * side],
+            ),
+        },
     };
     let mut grid = Grid {
         columns: spec.tile_cells,
@@ -526,8 +593,9 @@ fn new_set(
     look: u64,
     dir: &Path,
     rw: Option<&engine_core::round::RoundWorld>,
+    recipe: Option<Arc<crate::recipe::Prepared>>,
 ) -> Result<TileSet, String> {
-    let spec = check(t, id, dir, rw, p)?;
+    let spec = check(t, id, dir, rw, p, recipe)?;
     let origin_mm = [
         to_mm(f64::from(p[0])),
         to_mm(f64::from(p[1])),
@@ -777,12 +845,14 @@ pub(crate) struct Report {
 }
 
 /// A tiled entity as a refresh finds it: entity, scene id, position, off, its round world.
+/// ... and the hash of its `WorldRecipe` file name (0 without one).
 type Found = (
     Entity,
     u64,
     [f32; 3],
     bool,
     Option<engine_core::round::RoundWorld>,
+    u64,
 );
 
 /// Brings every tiled terrain up to date: builds a set again when its fields changed, loads
@@ -803,12 +873,14 @@ pub(crate) fn refresh(
         Option<&engine_core::spatial::Transform>,
         Has<engine_core::active::Off>,
         Option<&engine_core::round::RoundWorld>,
+        Option<&crate::recipe::WorldRecipe>,
     )>();
     let mut list: Vec<Found> = q
         .iter(world)
-        .map(|(e, id, _, t, off, rw)| {
+        .map(|(e, id, _, t, off, rw, wr)| {
             let p = t.map_or([0.0; 3], |t| [t.translation.x, t.translation.y, t.translation.z]);
-            (e, id.0, p, off, rw.copied())
+            let recipe = wr.map_or(0, |w| crate::recipe::hash_bytes(w.file.as_bytes()) | 4);
+            (e, id.0, p, off, rw.copied(), recipe)
         })
         .collect();
     list.sort_by_key(|t| t.1);
@@ -821,7 +893,7 @@ pub(crate) fn refresh(
     for id in gone {
         drop_set(world, tw, id);
     }
-    for (e, id, p, off, rw) in list {
+    for (e, id, p, off, rw, recipe_look) in list {
         let changed = match tw.last {
             None => true,
             Some(last) => world
@@ -831,16 +903,33 @@ pub(crate) fn refresh(
         };
         let Some(look) = world
             .get::<TerrainTiles>(e)
-            .map(|t| look_hash(t, p, off) ^ round_look(rw.as_ref()))
+            .map(|t| look_hash(t, p, off) ^ round_look(rw.as_ref()) ^ recipe_look)
         else {
             continue;
         };
         if tw.tiles.get(&id).is_none_or(|s| s.look != look) {
             drop_set(world, tw, id);
+            if tw.recipe_failed.get(&id) == Some(&look) {
+                continue;
+            }
+            tw.recipe_failed.remove(&id);
+            let recipe = match crate::recipe_of(world, tw, e, id, dir) {
+                Ok(r) => r,
+                Err(msg) => {
+                    tw.recipe_failed.insert(id, look);
+                    report.errors.push(
+                        Diagnostic::error(codes::RECIPE, msg)
+                            .entity(id)
+                            .component("WorldRecipe")
+                            .fix("`world_recipe_check` names what is wrong with the file"),
+                    );
+                    continue;
+                }
+            };
             let Some(t) = world.get::<TerrainTiles>(e) else {
                 continue;
             };
-            let made = new_set(t, id, e, p, off, look, dir, rw.as_ref()).map(|set| {
+            let made = new_set(t, id, e, p, off, look, dir, rw.as_ref(), recipe).map(|set| {
                 // At load: the tiles the component says were loaded (a restored world loads
                 // what it had), or every tile of a small world.
                 let first: BTreeSet<(u32, u32)> = if set.spec.follow {
@@ -904,6 +993,15 @@ pub(crate) fn refresh(
     }
     rebuild_dirty(world, tw, report);
     build_meshes(world, tw);
+}
+
+/// Makes every tiled ground build again at the next refresh (its recipe file changed).
+pub(crate) fn forget_looks(tw: &mut TerrainWorld) {
+    for set in tw.tiles.values_mut() {
+        set.look = 0;
+    }
+    tw.recipe_failed.clear();
+    tw.last = None;
 }
 
 /// What a `RoundWorld` beside the tiles adds to their look: 0 without one, so flat tiles
@@ -1198,6 +1296,86 @@ pub(crate) fn shape(tw: &TerrainWorld, id: u64) -> Option<crate::GroundShape> {
         face_tiles: set.spec.round.as_ref().map(|_| set.spec.tiles_z),
         off: set.off,
     })
+}
+
+/// What a tiled ground's recipe needs to find the place of a tile's vertex (WLD-18).
+pub(crate) struct RecipeView {
+    pub prepared: Arc<crate::recipe::Prepared>,
+    round: Option<crate::round::Round>,
+    tile_cells: usize,
+    pub cell_m: f64,
+}
+
+impl RecipeView {
+    /// The recipe place of vertex `(i, j)` of tile `k`.
+    pub fn place(&self, k: (u32, u32), i: usize, j: usize) -> [f64; 3] {
+        match &self.round {
+            None => [
+                (k.0 as usize * self.tile_cells + i) as f64 * self.cell_m,
+                0.0,
+                (k.1 as usize * self.tile_cells + j) as f64 * self.cell_m,
+            ],
+            Some(r) => {
+                let (f, i0, j0) = r.tile_origin(k, self.tile_cells);
+                r.vertex_dir(f, i0 + i as i64, j0 + j as i64)
+            }
+        }
+    }
+}
+
+/// The recipe of a tiled ground, when it has one.
+pub(crate) fn recipe_view(tw: &TerrainWorld, id: u64) -> Option<RecipeView> {
+    let spec = &tw.tiles.get(&id)?.spec;
+    Some(RecipeView {
+        prepared: Arc::clone(spec.recipe.as_ref()?),
+        round: spec.round,
+        tile_cells: spec.tile_cells,
+        cell_m: spec.cell_mm as f64 / 1000.0,
+    })
+}
+
+/// The first tiled ground (by scene id) whose recipe covers a world position, and the
+/// position's recipe place.
+fn recipe_at(tw: &TerrainWorld, pos: [f64; 3]) -> Option<(&TileSet, [f64; 3])> {
+    tw.tiles.values().find_map(|set| {
+        let r = set.spec.recipe.as_ref()?;
+        let o = set.origin_mm.map(|v| v as f64 / 1000.0);
+        let rel = [pos[0] - o[0], pos[1] - o[1], pos[2] - o[2]];
+        match r.recipe.world.size_m {
+            Some(s) => (rel[0] >= 0.0 && rel[2] >= 0.0 && rel[0] <= s[0] && rel[2] <= s[1])
+                .then_some((set, [rel[0], 0.0, rel[2]])),
+            None => {
+                let l = (rel[0] * rel[0] + rel[1] * rel[1] + rel[2] * rel[2]).sqrt();
+                (l > 0.0).then(|| (set, rel.map(|v| v / l)))
+            }
+        }
+    })
+}
+
+/// The climate seam's `at` (WLD-18).
+pub(crate) fn climate_at(world: &World, pos: [f64; 3]) -> Option<engine_core::climate::ClimateSample> {
+    let tw = world.get_resource::<TerrainWorld>()?;
+    let (set, p) = recipe_at(tw, pos)?;
+    let r = set.spec.recipe.as_ref()?;
+    let s = r.sample(p, set.spec.cell_mm as f64 / 1000.0);
+    Some(engine_core::climate::ClimateSample {
+        height_m: s.height_m,
+        slope_deg: s.slope_deg,
+        warm_c: s.warm_c,
+        wet: s.wet,
+        climate: s.climate,
+        layer: s.layer,
+    })
+}
+
+/// The climate seam's `keep` (WLD-18).
+pub(crate) fn climate_keep(world: &World, rule: &str, pos: [f64; 3]) -> Option<bool> {
+    let tw = world.get_resource::<TerrainWorld>()?;
+    let (set, p) = recipe_at(tw, pos)?;
+    set.spec
+        .recipe
+        .as_ref()?
+        .scatter_keeps(rule, p, set.spec.cell_mm as f64 / 1000.0)
 }
 
 /// The grid of a loaded tile.
@@ -2009,6 +2187,7 @@ mod tests {
             folder: None,
             follow: true,
             round: None,
+            recipe: None,
         }
     }
 
