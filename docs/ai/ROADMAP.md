@@ -270,5 +270,5 @@ same thing twice.
   `docs/ai/proofs/agent.md`).
 - Anyone may correct a fact in a package (a path that moved) in their own pull request.
   Changing what a package builds is an open question or a refresh.
-- WORKSTREAMS.md is the earlier plan. Its open follow-ups are covered here; DOC-6 retires
-  it.
+- The earlier plan is history in `docs/history/WORKSTREAMS.md`, outside the read path
+  (decision 0701, which lists its follow-ups that no package covered).
