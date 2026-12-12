@@ -213,7 +213,7 @@ planted asset without a record fails the build with its path.
 
 ## SHP-9 First-run hardware check
 
-- Status (SHP-9): done 2026-12-12, PR 406, level slice, OWN-1 pending
+- Status (SHP-9): done 2026-12-12, PR 407, level slice, OWN-1 pending
 - Proof (SHP-9): `cargo test -p engine-settings --lib hardware` (supplied timings pick high, medium or low; none holding the target gives low; no drawing gives none; one hitch in 100 frames is ignored; runs once, kept in the file, never without a file); `cargo test -p engine-cli --lib hardware` draws the settings example at every preset and stores a preset (Linux cloud container, software Vulkan, `SPROUTYARD_REQUIRE_GPU=1`). Decision 0622.
 - Unchecked (SHP-9): the choice on real hardware (a weak and a strong GPU) and the extra first-start time in a packaged game.
 - Tier: Sonnet. Size: S. Wave: 2.
