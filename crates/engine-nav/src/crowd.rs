@@ -509,6 +509,17 @@ fn flat_gap(a: [f32; 3], b: [f32; 3], up: [f32; 3]) -> f32 {
     len(sub(gap, scale(up, dot(gap, up))))
 }
 
+/// How far a row at `a` is from its goal `b`: along the ground on a flat area; through
+/// space on a round surface (PHY-15, decision 0608), where the far side of the world lies
+/// straight below a row and has no distance across `up`. Within an arrival distance the
+/// two differ by far less than a row's size.
+fn goal_gap(g: &Grid, a: [f32; 3], b: [f32; 3]) -> f32 {
+    match g.shape {
+        grid::Shape::Sphere { .. } => len(sub(b, a)),
+        _ => flat_gap(a, b, g.up(a)),
+    }
+}
+
 /// The neighbour of `c` the field leads to: the open one with the least cost, lower than
 /// `c`'s own (any, when `c` was not reached: a row standing on a cell that was blocked).
 /// Ties by slot order.
@@ -1054,7 +1065,7 @@ fn step_near(
                 out.pos = s.on_ground(np, 0.0);
                 out.vel = v;
                 if let Some(&g) = goals.get(row.goal as usize)
-                    && flat_gap(out.pos, g, s.grid.up(out.pos)) <= arrive
+                    && goal_gap(&s.grid, out.pos, g) <= arrive
                 {
                     out.status = RowStatus::Arrived;
                     out.vel = [0.0; 3];
@@ -1335,8 +1346,7 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
                     speed,
                 ),
             };
-            let status = if status == RowStatus::Moving && flat_gap(pos, goal_local, s.grid.up(pos)) <= arrive
-            {
+            let status = if status == RowStatus::Moving && goal_gap(&s.grid, pos, goal_local) <= arrive {
                 RowStatus::Arrived
             } else {
                 status

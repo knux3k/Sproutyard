@@ -1266,6 +1266,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "round-planets",
+      "description": "Fluids, weather and a crowd on round worlds (package PHY-15): water poured on a planet's top face spreading over its face edges, fed by a spring at an edge and drained on the far side, a weather field round the planet and another round its moon, and 200 walkers crossing face edges to the far side; headless, every volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/round-planets.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "scatter-meadow",
       "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
       "kind": "sim",

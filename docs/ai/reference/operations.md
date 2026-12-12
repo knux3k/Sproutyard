@@ -3969,6 +3969,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `at` | array \| null |  |  |
+| `face` | integer \| null |  | Round world: points are metres on this face (0-5). |
 | `field` | integer \| null |  | Field entity (default: lowest id). |
 | `kind` | string \| null |  |  |
 | `level` | number \| null |  | World height, for `fill`. |
@@ -3997,6 +3998,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `at` | array \| null |  |  |
+| `face` | integer \| null |  | Round world: points are metres on this face (0-5). |
 | `field` | integer \| null |  |  |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `kind` | string \| null |  | Volumes of one type only. |
@@ -4107,6 +4109,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `face` | integer \| null |  | With `world`: points are [s, t] metres on this face (0-5). |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
 | `points` | array of array of number |  | At most 32 [x, z]. |
 | `quantity` | string \| null |  | For `rect`; default rain. |
@@ -4115,6 +4118,7 @@ Input:
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
 | `ticks` | integer |  |  |
+| `world` | integer \| null |  | Round world's own weather (`WorldWeather`): its entity (default lowest). |
 
 Output:
 
