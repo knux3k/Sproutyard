@@ -69,12 +69,11 @@ Date: 2026-12-12. Status: accepted (package AI-10). Focuses 2 (limited context) 
   scale. A CPU blit is exact and the same on every adapter.
 - `observe_sheet` as its own operation, as the package text says: it did not fit the ceiling.
 
-## Not done yet
+## Not checked
 
-- The pinned sheet hash (`SHEET_SHA256_LAVAPIPE` in `crates/engine-agent/tests/observe_look.rs`)
-  is to be filled from a run on the software GPU; the test prints the measured value.
-- The GPU paths (id picture, text boxes, sheet) were written without a GPU at hand; CI's
-  software GPU is their first run.
+- The sheet hash (`SHEET_SHA256_LAVAPIPE` in `crates/engine-agent/tests/observe_look.rs`) and
+  the GPU tests ran on the software GPU of a cloud Linux machine only: no hardware GPU, no
+  Windows.
 - The starter projects' copies of the skill are installed snapshots and were not refreshed;
   `skills_install` refreshes a project.
-- The core listing has about 500 bytes left under its ceiling.
+- The core listing has about 500 bytes left under its ceiling: the next core tool meets it.

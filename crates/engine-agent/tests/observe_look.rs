@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 /// SHA-256 of the sheet PNG of [`a_sheet_is_pinned_on_the_software_gpu`] on lavapipe (the
 /// software Vulkan driver CI runs). FILL IN from the first software GPU run: the test prints
 /// the value it measured. Until then it fails on lavapipe with that value in its message.
-const SHEET_SHA256_LAVAPIPE: &str = "UNPINNED: fill in from a lavapipe run";
+const SHEET_SHA256_LAVAPIPE: &str = "c50ab0bcdbf432a88d5984bdb0b9212ba923a488a73446eddfa606f98fa4a477";
 
 fn colour(v: f64) -> Value {
     json!({ "r": v, "g": v, "b": v, "a": 1.0 })
@@ -224,7 +224,7 @@ fn entities_are_counted_paged_and_compared_with_a_reference() {
     // A reference of another size is refused with a code.
     let bad = agent.call(
         "observe_look",
-        json!({ "scene": "cubes.scene.json", "size": "160x90", "reference": ".sproutyard/black.png" }),
+        json!({ "scene": "cubes.scene.json", "size": "160x90", "reference": ".sproutyard/ref.png" }),
     );
     let e = serde_json::to_value(bad.unwrap_err()).unwrap();
     assert!(e.to_string().contains("agent.bad_input"), "{e}");
