@@ -115,6 +115,9 @@ interface RayHit {
   distance: number;
   point: Vec3;
   normal: Vec3;
+  /** Set when a solid cell of a tile map was hit: `entity` is the map and this names the
+   *  cell (layer, column, row from the top). */
+  tile?: { layer: number; x: number; y: number };
 }
 /** Options of `engine.debug.*`. */
 interface DebugOptions {
@@ -449,7 +452,8 @@ declare const engine: {
    *  fading out over `fade` seconds (default 0: a short ramp so it does not click). */
   stopSound(entity: Entity | number, fade?: number): void;
   /** Every solid entity overlapping the shape at `at`, in id order. Sees the physics world as
-   *  the last step left it. Throws `script.no_physics` without physics. */
+   *  the last step left it. A `TileMap` with a solid cell under the shape is listed once.
+   *  Throws `script.no_physics` without physics. */
   overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[];
   /** Pushes every dynamic body whose centre is within `radius` meters of `at` away from it in
    *  the next physics step: `impulse` newton-seconds at the centre, less toward the edge
@@ -473,7 +477,8 @@ declare const engine: {
   /** First solid collider hit by a ray from `origin` along `direction` (any length) within
  *  `maxDistance` meters (default 1000), skipping sensors and `exclude` (usually `self`).
  *  Sees the physics world as the last physics step left it. Null without a hit or without
- *  physics. 2D ignores z. */
+ *  physics. 2D ignores z. A solid tile of a `TileMap` stops the ray: the hit's `entity` is the
+ *  map and `tile` names the cell. */
   raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null;
   /** The character in a cell of a `TileMap` (column `x`, row `y`, row 0 at the top; layer
    *  default 0), or "" outside the map or without one. */

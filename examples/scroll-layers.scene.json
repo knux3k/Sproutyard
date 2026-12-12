@@ -1,0 +1,463 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.75,
+            "r": 0.55
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 12.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.95,
+            "g": 0.75,
+            "r": 0.55
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 12.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 6.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "camera far"
+    },
+    {
+      "components": {
+        "Parallax": {
+          "factor": {
+            "x": 0.8,
+            "y": 0.8
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 0.9,
+            "b": 1.0,
+            "g": 0.97,
+            "r": 0.95
+          },
+          "image": "builtin:circle",
+          "layer": -3,
+          "size": {
+            "x": 4.0,
+            "y": 2.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -7.0,
+            "y": 3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "cloud 1"
+    },
+    {
+      "components": {
+        "Parallax": {
+          "factor": {
+            "x": 0.8,
+            "y": 0.8
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 0.9,
+            "b": 1.0,
+            "g": 0.97,
+            "r": 0.95
+          },
+          "image": "builtin:circle",
+          "layer": -3,
+          "size": {
+            "x": 3.0,
+            "y": 1.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 2.0,
+            "y": 4.2,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "cloud 2"
+    },
+    {
+      "components": {
+        "Parallax": {
+          "factor": {
+            "x": 0.8,
+            "y": 0.8
+          }
+        },
+        "Sprite": {
+          "color": {
+            "a": 0.9,
+            "b": 1.0,
+            "g": 0.97,
+            "r": 0.95
+          },
+          "image": "builtin:circle",
+          "layer": -3,
+          "size": {
+            "x": 5.0,
+            "y": 2.5
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 10.0,
+            "y": 3.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "cloud 3"
+    },
+    {
+      "components": {
+        "Parallax": {
+          "factor": {
+            "x": 0.5,
+            "y": 0.5
+          }
+        },
+        "TileMap": {
+          "cell_size": {
+            "x": 1.0,
+            "y": 1.0
+          },
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.75,
+            "r": 0.55
+          },
+          "depth": 0.0,
+          "layers": [
+            {
+              "layer": -2,
+              "rows": [
+                ".....##.........",
+                "....####....##..",
+                "...######..####.",
+                "##############.."
+              ]
+            }
+          ],
+          "palette": [
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": false,
+              "symbol": "#",
+              "tile": 15
+            }
+          ],
+          "tile_size": {
+            "height": 16,
+            "width": 16
+          },
+          "tileset": "assets/tiles-16.png"
+        },
+        "TileRules": {
+          "animations": [],
+          "edges": [
+            {
+              "joins": "",
+              "outside": false,
+              "symbol": "#",
+              "tiles": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15
+              ]
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -12.0,
+            "y": -1.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "hills"
+    },
+    {
+      "components": {
+        "TileMap": {
+          "cell_size": {
+            "x": 1.0,
+            "y": 1.0
+          },
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "depth": 0.0,
+          "layers": [
+            {
+              "layer": 0,
+              "rows": [
+                "..............................",
+                ".....###..............##......",
+                "###########~~~~~#############.",
+                "###########~~~~~##############",
+                "##############################"
+              ]
+            }
+          ],
+          "palette": [
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": true,
+              "symbol": "#",
+              "tile": 15
+            },
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": false,
+              "symbol": "~",
+              "tile": 16
+            }
+          ],
+          "tile_size": {
+            "height": 16,
+            "width": 16
+          },
+          "tileset": "assets/tiles-16.png"
+        },
+        "TileRules": {
+          "animations": [
+            {
+              "symbol": "~",
+              "ticks": 20,
+              "tiles": [
+                16,
+                17,
+                18,
+                19
+              ]
+            }
+          ],
+          "edges": [
+            {
+              "joins": "",
+              "outside": true,
+              "symbol": "#",
+              "tiles": [
+                0,
+                1,
+                2,
+                3,
+                4,
+                5,
+                6,
+                7,
+                8,
+                9,
+                10,
+                11,
+                12,
+                13,
+                14,
+                15
+              ]
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -15.0,
+            "y": -1.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Sprite": {
+          "color": {
+            "a": 1.0,
+            "b": 0.25,
+            "g": 0.4,
+            "r": 0.95
+          },
+          "image": "builtin:circle",
+          "layer": 1,
+          "size": {
+            "x": 1.0,
+            "y": 1.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -3.5,
+            "y": -0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "walker"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {},
+  "version": 1
+}

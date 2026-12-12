@@ -122,6 +122,8 @@ fn every_example_is_valid_and_canonical() {
         "terrain-valley",
         "scatter-meadow",
         "sprite-walk",
+        "scroll-layers",
+        "tile-ray",
         "fluid-valley",
         "fluid-spill",
         "fluid-floats",
