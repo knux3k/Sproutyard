@@ -639,6 +639,65 @@ fn project_of(scene: &str) -> PathBuf {
         .map_or(dir.clone(), Path::to_path_buf)
 }
 
+/// Fixed size of the first-run hardware check's offscreen test (decision 0622).
+const CHECK_SIZE: (u32, u32) = (1280, 720);
+/// Frames drawn before timing starts, and the most frames and seconds timed per preset.
+const CHECK_WARMUP: u32 = 3;
+const CHECK_FRAMES: usize = 90;
+const CHECK_SECONDS: f64 = 0.6;
+
+/// Draws the game's first scene offscreen at the fixed size with the overrides of preset
+/// `name`, one frame at a time with the GPU idle between frames (so the time is the
+/// slowest of CPU and GPU, not their overlap), and returns the frame times in milliseconds.
+/// `None` when the scene or the device cannot draw: the check then waits for the next start.
+fn hardware_frames(engine: &Engine, gpu: &Gpu, path: &str, name: &str) -> Option<Vec<f32>> {
+    let overrides = engine_core::quality::QualityOverrides::preset(name)?;
+    let mut sim = load(engine, path, 0).ok()?;
+    if overrides.is_none() {
+        sim.world
+            .remove_resource::<engine_core::quality::QualityOverrides>();
+    } else {
+        sim.world.insert_resource(overrides);
+    }
+    let mut offscreen = Offscreen::new(gpu, CHECK_SIZE.0, CHECK_SIZE.1, overrides.msaa, scene_dir(path));
+    let mut draw = |sim: &mut Sim| {
+        sim.step();
+        offscreen
+            .render_eyes(gpu, &extract(&sim.world), None, 1, IPD_M)
+            .is_ok()
+    };
+    for _ in 0..CHECK_WARMUP {
+        if !draw(&mut sim) {
+            return None;
+        }
+    }
+    let start = Instant::now();
+    let mut times = Vec::with_capacity(CHECK_FRAMES);
+    while times.len() < CHECK_FRAMES && start.elapsed().as_secs_f64() < CHECK_SECONDS {
+        let frame = Instant::now();
+        if !draw(&mut sim) {
+            return None;
+        }
+        times.push(frame.elapsed().as_secs_f64() as f32 * 1000.0);
+    }
+    Some(times)
+}
+
+/// The first-run hardware check (decision 0622): once per player, only for a window with a
+/// settings file, and never when the run is bounded by `--ticks` (tests, scripted runs).
+fn first_run_check(
+    engine: &Engine,
+    settings: &mut engine_settings::HostSettings,
+    path: &str,
+    bounded: bool,
+) -> Option<&'static str> {
+    if bounded || !settings.needs_hardware_check() {
+        return None;
+    }
+    let gpu = Gpu::headless().ok()?;
+    settings.first_run_check(|name| hardware_frames(engine, &gpu, path, name))
+}
+
 pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     let WindowedRun {
         engine: o_engine,
@@ -661,6 +720,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     } = run;
     let mut settings_host =
         engine_settings::HostSettings::for_project(settings.map(PathBuf::from), &project_of(path));
+    let checked = first_run_check(o_engine, &mut settings_host, path, ticks.is_some());
     // `--ui-scale` wins over the file for this run (kept in its range, not written).
     if let Some(scale) = flags.ui_scale {
         let scale = scale.clamp(
@@ -818,6 +878,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         "state_hash": sim.state_hash(),
         "problems": live.problems,
         "frames": frames,
+        "first_run_quality": checked,
     });
     if let Some(n) = recorded {
         out["recorded_events"] = json!(n);
@@ -866,4 +927,49 @@ pub fn while_drawn<T>(f: impl FnOnce() -> T) -> T {
     engine_jobs::set_background_work(false);
     engine_host::set_background_writes(false);
     out
+}
+
+#[cfg(test)]
+mod hardware_tests {
+    use super::*;
+
+    /// The real offscreen test draws a scene at every preset and is skipped for a bounded run
+    /// and after the first run. Skipped without a GPU unless `SPROUTYARD_REQUIRE_GPU=1`.
+    #[test]
+    fn the_first_run_check_draws_once_and_stores_a_preset() -> Result<(), Box<dyn std::error::Error>> {
+        let gpu = match Gpu::headless() {
+            Ok(g) => g,
+            Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+                eprintln!("skipping GPU test: {e}");
+                return Ok(());
+            }
+            Err(e) => return Err(format!("GPU required but unavailable: {e}").into()),
+        };
+        let scene = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/settings.scene.json");
+        let path = scene.display().to_string();
+        let engine = Engine::standard();
+        for name in engine_core::quality::PRESETS {
+            let times = hardware_frames(&engine, &gpu, &path, name).ok_or("no frames")?;
+            assert!(!times.is_empty(), "{name} drew no frame");
+            assert!(times.iter().all(|t| t.is_finite() && *t > 0.0));
+        }
+        let dir = engine_host::temp_dir("first-run-check")?;
+        let file = dir.path().join(engine_settings::FILE_NAME);
+        let mut host = engine_settings::HostSettings::open(Some(file.clone()), Vec::new());
+        assert_eq!(
+            first_run_check(&engine, &mut host, &path, true),
+            None,
+            "bounded run"
+        );
+        let picked = first_run_check(&engine, &mut host, &path, false).ok_or("no preset")?;
+        assert_eq!(host.settings.text("quality"), picked);
+        assert_eq!(
+            first_run_check(&engine, &mut host, &path, false),
+            None,
+            "only once"
+        );
+        let again = engine_settings::HostSettings::open(Some(file), Vec::new());
+        assert_eq!(again.settings.text("quality"), picked);
+        Ok(())
+    }
 }
