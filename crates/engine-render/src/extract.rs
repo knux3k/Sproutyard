@@ -89,6 +89,11 @@ pub struct FrameData {
     pub sky_dome: Option<SkyDomeData>,
     /// `Clouds` with a `Sky` (REN-14, decision 0408): the layer and its cover by place.
     pub clouds: Option<crate::clouds::CloudsData>,
+    /// Cover and rain far from the camera, read from the weather field or over a round world
+    /// (REN-16, decision 0598); `None` without `clouds`, and on flat ground without a field.
+    pub cloud_far: Option<crate::clouds::CloudFarData>,
+    /// `CloudQuality::half_resolution`: the layer seen from inside or above at half size.
+    pub cloud_half: bool,
     /// `Precipitation` falling at the camera (REN-14, decision 0409); `None` at rate 0.
     pub precipitation: Option<crate::clouds::PrecipitationData>,
     /// Reduced levels of detail and hiding of small far things (decision 0080).
@@ -1678,7 +1683,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 73] = [
+pub const READS: [(&str, Kind); 75] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1710,7 +1715,9 @@ pub const READS: [(&str, Kind); 73] = [
     ("Sky", Kind::Resource),
     ("TimeOfDay", Kind::Resource),
     ("Clouds", Kind::Resource),
+    ("CloudQuality", Kind::Resource),
     ("Precipitation", Kind::Resource),
+    ("RoundWorld", Kind::Component),
     ("Wind", Kind::Resource),
     ("Bloom", Kind::Resource),
     ("ColorGrading", Kind::Resource),
