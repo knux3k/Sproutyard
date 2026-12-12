@@ -1,0 +1,7 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "wall_ref",
+  "notes": "Starter slot `wall` of \"Keys of the Old Keep\" (game_make, decision 0150).",
+  "output": "image",
+  "prompt": "a square block of grey stone brick wall, chunky fantasy cartoon, torchlight, single object, three-quarter front view, centred, whole object in frame, plain light grey background, soft even studio light, stylised low-poly game asset, clean shapes, no text"
+}

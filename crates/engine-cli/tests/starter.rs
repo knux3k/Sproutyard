@@ -14,6 +14,7 @@
 //! 12. The endless runner (decision 0690): its example game draws its reference image.
 //! 13. The grid puzzle (decision 0739): its example game draws its reference image.
 //! 14. The card game (decision 0741): its example game draws its reference image.
+//! 15. The third-person adventure (decision 0744): its example game draws its reference image.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -49,7 +50,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 9] = [
+const PROMPTS: [(&str, &str, &str); 10] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -93,6 +94,11 @@ const PROMPTS: [(&str, &str, &str); 9] = [
     (
         "cards",
         "a card duel: a card player outplays a card shark on a board, turning their cards",
+        "3d",
+    ),
+    (
+        "adventure",
+        "a third-person adventure: a little knight collects gems and finds keys that open locked doors",
         "3d",
     ),
 ];
@@ -488,11 +494,15 @@ fn templates_make_the_same_games_as_before() {
     // Decision 0741 moved it from `259b294821a99ad2`: the interview lists an eighth genre and the
     // maze's and the platformer's meaning lines were shortened. Levels, scripts and tests of the
     // older templates are not touched.
+    // Decision 0744 moved it from `494dd40b1bf03bbc`: the interview lists a ninth genre and the
+    // maze's, physics' and arena's meaning lines were shortened. With the adventure template
+    // unregistered and those lines as they were, the old digest comes back, so no made game
+    // changed.
     // Decision 0720 moved it from its value before: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "494dd40b1bf03bbc", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "c2babb11a6dfa856", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -541,6 +551,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             PROMPTS[8].1,
             json!({"genre": "cards", "length": "small"}),
         ),
+        (
+            "adventure",
+            PROMPTS[9].1,
+            json!({"genre": "adventure", "length": "small"}),
+        ),
     ] {
         let mut sent = 0;
         let mut read = 0;
@@ -575,7 +590,9 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         // (decision 0691, a fifth genre choice): maze 7160, platformer 7115, physics 6420, arena
         // 6945, tower 429 sent, 5948 read (no enemy count or goal questions; its brief names the
         // tower). With the runner (decision 0690, a sixth genre choice): maze 7240, platformer
-        // 7195, physics 6500, arena 7025, tower 6028, runner 408 sent, 7023 read.
+        // 7195, physics 6500, arena 7025, tower 6028, runner 408 sent, 7023 read. With the
+        // adventure (decision 0744, a ninth genre choice): maze 7213, adventure 435 sent, 7491 read
+        // (its made files list carries six kits).
         assert!(sent < 460, "{name}: {sent} bytes sent");
         assert!(read < 7_600, "{name}: {read} bytes read");
     }
@@ -823,5 +840,45 @@ fn the_cards_example_matches_its_reference_image() {
     assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
     let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "starter-cards.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 15. The third-person adventure (decision 0744): `examples/starter-adventure`, made by
+///     `game_make`, drawn after 10 seconds of its autopilot (the knight in a room with a plate,
+///     seen by the orbit camera) matches `examples/reference/starter-adventure.png`. Skipped without a GPU
+///     unless SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_adventure_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("adventure-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-adventure"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 600,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-adventure.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-adventure.png: {d:?}");
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }

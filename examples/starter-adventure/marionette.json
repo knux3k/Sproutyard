@@ -1,0 +1,92 @@
+{
+  "engine": "0.2.0",
+  "format": "marionette.project",
+  "kits": {
+    "cameras": {
+      "files": {
+        "scenes/kits/cameras/camera.prefab.json": "9de7cb0d07a650e0fae4a1b840b8dc28c9ad55b9df969fbbd95b09d73c3c1e6c",
+        "scenes/kits/cameras/camera.ts": "4d9d4a97f09f87a2d537472af239cbc540a788d5ccce08a6147f49293387891f",
+        "scenes/kits/cameras/cameras.actions.json": "5119aefe27b90f0ed524e0c6cb7ec5db8e894752a96baf925a1fad7d35d80359",
+        "scenes/kits/cameras/kit.json": "af099b765b408ee6e50fcdf2bab58429f016ec797fee0a19794a109780dd644d",
+        "scenes/kits/cameras/runner.ts": "46314045382cb7100dd5a65cd7fbdd7fb3791f1d5e18fa4aa2253c822c96e74a"
+      },
+      "version": 1
+    },
+    "characters": {
+      "files": {
+        "scenes/kits/characters/character.ts": "4dcaa3733c54b00e449c07c89bb0c8f2dd515b18adde961c256fe4fc355de2d9",
+        "scenes/kits/characters/characters.actions.json": "28fea1c8ad2019ab34ffd4e709ef67f08ac31ae3787be444b30be24e6f3270d0",
+        "scenes/kits/characters/first.prefab.json": "46f629604b689d8c5f5ccb8624e684c354c324b4e116b4a046595dd7d5fedfe4",
+        "scenes/kits/characters/kit.json": "3d8ef6d29bdcfbd07fe55df2b30173074cda42c670e9b82ad743dd100ccb4156",
+        "scenes/kits/characters/third.prefab.json": "8e1c8747a2c4781b5b7152a7173006f6bf5f3aa00d2919a5b50fa7bc53bc1ae7",
+        "scenes/kits/characters/usable.ts": "94fb25974abb93f46187a2815a58f498bbff1003b2bb34cf59895efee031090d"
+      },
+      "version": 1
+    },
+    "locomotion": {
+      "files": {
+        "scenes/kits/locomotion/asset.json": "8bf27bb7552f5bac8b112c6b815b4b777a3218f242bcd42b625a7ac34117d30e",
+        "scenes/kits/locomotion/character.prefab.json": "726a9ec3ab8361e1653c911a5dd08fd0d0233e9c543d263d745cc707946eeac0",
+        "scenes/kits/locomotion/demo.ts": "b3ef61202b4d32cf6be3f37f6d046a29ebf8009f3305a30677411758efc6e757",
+        "scenes/kits/locomotion/kit.json": "9a76329f35872058ab0394c5c830e1cc19f00ff3066926bc81fa5ea34bdab87a",
+        "scenes/kits/locomotion/knight.glb": "8678fcfe468dfc682812f89814aea46b68ccfe8f3c3cde9529d84f6b2dfdb4ec",
+        "scenes/kits/locomotion/locomotion.animgraph.json": "67869801dac243487247f7609af63353b85450cde81f843ee5c64090b9c220e9",
+        "scenes/kits/locomotion/locomotion.ts": "5bddcd945b7ddfc4c17663eeba900f6b6f4958b6efcd284af108aabd368ca8fa"
+      },
+      "version": 1
+    },
+    "mechanisms": {
+      "files": {
+        "scenes/kits/mechanisms/combine.ts": "d1f0f88d4c96c790c1aa22f674f157b7a3885f4cf25fd0dd4561eb7aadc84edf",
+        "scenes/kits/mechanisms/demo.ts": "fd549666216ba6f3fd44a885290b4689e324934f0b2134a802188cb6cbf4f480",
+        "scenes/kits/mechanisms/kit.json": "894d4a3d5b1dfa9c22d3a95f0b66725cdb339bc49b6f652cb37dde0dd9813c56",
+        "scenes/kits/mechanisms/mech.ts": "e7ab9b832aed75aba14c1602a0ab72dd7319ad0d50d1d36beeab39dc5f375e8c",
+        "scenes/kits/mechanisms/mover.ts": "8f8acae076f9693c830d128ba7e3832d4cb9775e0496e384f2265e07217ff6e2",
+        "scenes/kits/mechanisms/switch.ts": "38eceaaa2bb8b320bc5a93105ca4f84038491c29e1e704c76132173e0c605175"
+      },
+      "version": 1
+    },
+    "menus": {
+      "files": {
+        "scenes/kits/menus/access.prefab.json": "1d2d726e4ff74ec23ab99cfb315cc42b705d5d52c8c7cb6e7de186bf6725f432",
+        "scenes/kits/menus/confirm.prefab.json": "e45bf1dc06bed1ab0817c34eea6c9443f0bf0c87f896259cc5ecd8ff388bb9e0",
+        "scenes/kits/menus/controls.prefab.json": "4c54f75ac6058c286567c89fc514cf3cc04e3e2ac10c66a3580fa1ff624b38b3",
+        "scenes/kits/menus/credits.prefab.json": "fbd3018086362384d9b6741b8ca280207d2b8d3a5d7bff418e4ec08393bf7130",
+        "scenes/kits/menus/kit.json": "9a218b1e7f5c0ee4e4ea62b449b4e4675ddb765829f98ab635ce9ec072b07e28",
+        "scenes/kits/menus/language.prefab.json": "f4ecb415b7a8dc68bd71520a66995e517b6fac6ee0c7304bd9e2511d18ebaf2f",
+        "scenes/kits/menus/loading.prefab.json": "ab2b1126fd385486cefabab56a10fbca8317cabedcda4025e0179cf1aace0125",
+        "scenes/kits/menus/menus.actions.json": "07ab9a3bc8a411b4f4329b0bcd01d0618ae879bfb1eb171dc1e964a368c9edc0",
+        "scenes/kits/menus/menus.prefab.json": "73fd1981928aa912f083b1d1e7ef45ec1b38b9a7dbf3acb13337dd6b9ea433ec",
+        "scenes/kits/menus/menus.ts": "5076fec1401e323e56f0b9c1b52547bd2dfdfc01e19949a6c50b3b52f486d1c8",
+        "scenes/kits/menus/pause.prefab.json": "0c3037838005d77326175bb7e8057a51aac287caf52a6bb71353d23f7e541875",
+        "scenes/kits/menus/settings.prefab.json": "19020f25eeb307150bc17ef180ac30eaa2f5d2a54eda9ec31f33c9bc7c55fa04",
+        "scenes/kits/menus/slots.prefab.json": "dd9b2df6dd0a52647d169869c23ae7bf06b840d4f4649f4d924cb67474b98022",
+        "scenes/kits/menus/sound.prefab.json": "de75b4dd1be7cf5d99145e341a366aea68534b783e70f706d73fb6a8ffc963c6",
+        "scenes/kits/menus/theme.ts": "1a0889eb8284f9d22de8859799df243cf86cf31c160ef7488c3812adebe55b14",
+        "scenes/kits/menus/title.prefab.json": "411b2859ebabafa81946fa3bd1c0fe1a379f4e975c0c0746c294f6920006241c",
+        "scenes/kits/menus/video.prefab.json": "67a984c0cb6eaafea9e6d5a0cf41bb1e07cc83ee274dcc13f3f6e8f259164ead"
+      },
+      "version": 1
+    },
+    "pickups": {
+      "files": {
+        "scenes/kits/pickups/coin.prefab.json": "3bc390878cdfeaa5a2c933f16058ff3bd6ba5575e275abee3af986314c49b569",
+        "scenes/kits/pickups/collector.ts": "918d29a5e4626791ffa119eafa7f26277732fe4aabc15ccea9e6adc098477ade",
+        "scenes/kits/pickups/hud.prefab.json": "a707fbcdb1e2b7dbe53875480ebaba24f4f81c98ec309b6df81440c18e79253f",
+        "scenes/kits/pickups/hud.ts": "9957992d747fa3bc6f6e66ece6f1d4bc327b6d981f728ae32916f8943994858a",
+        "scenes/kits/pickups/inventory.ts": "6cec90e1dcbcb44ed78ffd82b1a6fb116324ee5e3d990eea8b41ad06ab71492e",
+        "scenes/kits/pickups/key.prefab.json": "4a113cd783885df62ff876149e394482947000276d83948b5f84ea392154db3c",
+        "scenes/kits/pickups/kit.json": "2fe810e1fe7431e959277d38c9f9c1553741474d39d96a55ea6521d55e089072",
+        "scenes/kits/pickups/lock.ts": "34fa17c8d6657e7bc9b94f936e92c84194e6771fde3bed56336cf35df48247fc",
+        "scenes/kits/pickups/locked_door.prefab.json": "cdb94b97c29e5691fc3c337922f4e04f9d0bd1551b7a49ea823a33d474aa7fa5",
+        "scenes/kits/pickups/pickup.ts": "83d652703c399ce3856ab24e008677f4fee9dabb608e5ff75d1ed0fe6f52457c"
+      },
+      "version": 1
+    }
+  },
+  "name": "starter-adventure",
+  "package": {
+    "entry": "scenes/title.scene.json"
+  },
+  "version": 1
+}

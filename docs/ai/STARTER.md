@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `adventure`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); runner as the platformer.
+spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); adventure player, pickup, goal, wall (models); runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -100,6 +100,17 @@ when the board is full more cards wins (a tie is a loss). The cards are screen U
 `UiText`), the table and two figures are in the world. The deal is searched: `plan` in CONFIG is a
 winning line against the computer's rule (`policy`: `first` easy, `greedy` normal and hard), which the
 autopilot plays. Keys: arrows or WASD, Q and E, Space. Example: `examples/starter-cards`.
+
+## Third-person adventure (decision 0744)
+
+Template `adventure`: 3D, third person, built from kits only (`characters`, `locomotion`, `cameras`,
+`pickups`, `mechanisms`, `menus`). A knight walks relative to the orbit camera through a tree of
+rooms (one tile is two metres): keys open the locked doors of their letter, plates lower the gate
+once all are pressed, a low wall in a doorway is jumped, and the goal (`G`) wins. Coins (`*`) are
+optional. The player and its knight are scene entities (`player`, `player-look`), because a
+model's rig and animation graph are read when a scene loads; a generated player model replaces
+the knight without clips. `route` in CONFIG (keys and plates in the order the way meets their
+doors, then the goal) is what the autopilot walks. Example: `examples/starter-adventure`.
 
 ## A made game
 
