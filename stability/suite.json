@@ -354,6 +354,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "kit-workers-out",
+      "description": "Workers kit: one worker is taken out as an entity and put back while the haul goes on.",
+      "kind": "sim",
+      "scene": "kits/workers/scenes/kit-workers-out.scene.json",
+      "fast_ticks": 700,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-workers-crowd",
       "description": "Workers kit at scale: 2,000 workers empty one store into another round a wall, matched and driven in slices.",
       "kind": "sim",
