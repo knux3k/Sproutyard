@@ -51,6 +51,7 @@ All opt-in components; set the scene's `PhysicsSettings` gravity to zero when we
    `crowds.md`.
 8. Ladders, jumps, doors, mud and roads, storeys and bridges, big agents, routes asked
    from scripts: `links.md`.
+9. A flat area over terrain that is dug or streamed: `NavGround`, in `links.md`.
 
 Surfaces with physics bake after the first physics step: agents report Waiting for one tick.
 A round wall must be taller than `probe` to block (a lower one is ground); its cells get a

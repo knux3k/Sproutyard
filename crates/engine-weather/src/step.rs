@@ -198,17 +198,10 @@ impl Pass<'_> {
     /// Row `z` of the next grid into `out` (`nx` cells).
     pub fn row(&self, z: usize, out: &mut [Cell]) {
         let r = self.recipe;
-        let dt = self.dt;
-        let frac = |rate: f64| (rate * dt).min(1.0);
-        let wet = frac(r.wet_rate);
-        let warm = frac(r.warm_rate);
-        let cond = frac(r.condense_rate);
-        let drain = frac(r.drain_rate);
-        let clear = frac(r.clear_rate);
-        let shade = r.cloud_shade * day_part(self.day, r) / 1000.0;
+        let k = Rates::new(r, self.dt, self.day);
         let base = r.temperature * 100.0;
         let cz = self.z0 + (z as f64 + 0.5) * self.cell_m;
-        let per_cell = dt / self.cell_m;
+        let per_cell = self.dt / self.cell_m;
         for (x, cell) in out.iter_mut().enumerate() {
             let cx = self.x0 + (x as f64 + 0.5) * self.cell_m;
             let (p, w) = self.airs.at(cx, cz);
@@ -217,45 +210,86 @@ impl Pass<'_> {
             let lift = self.warm.get(z * self.nx + x).map(|w| f64::from(*w));
             let base = lift.map_or(base, |l| base + l);
             // Carried by the wind: the value that was upwind one pass ago.
-            let [mut hum, mut cloud, mut temp] = self.blend(
+            let carried = self.blend(
                 x as f64 - w[0] * per_cell,
                 z as f64 - w[1] * per_cell,
                 [bg, 0.0, base],
             );
-            hum += (bg - hum) * wet;
-            let threshold = r.condense - r.lift * (-p).max(0.0);
-            if hum > threshold {
-                let c = (hum - threshold) * cond;
-                hum -= c;
-                cloud += c;
-            }
-            let mut rain = 0.0;
-            if cloud > r.rain_at {
-                let over = cloud - r.rain_at;
-                rain = over * r.rain_rate;
-                cloud -= over * drain;
-            } else {
-                let c = cloud * clear;
-                cloud -= c;
-                hum += c;
-            }
-            cloud = cloud.clamp(0.0, 1000.0);
-            hum = hum.clamp(0.0, 1000.0);
-            let mut target = (r.temperature + self.day - shade * cloud) * 100.0;
-            if let Some(l) = lift {
-                target += l;
-            }
-            temp += (target - temp) * warm;
-            *cell = [
-                round(w[0] * 1000.0),
-                round(w[1] * 1000.0),
-                round(cloud),
-                round(rain),
-                round(temp),
-                round(hum),
-            ];
+            *cell = local(r, &k, self.day, (p, w), (bg, lift), carried);
         }
     }
+}
+
+/// The fractions of a pass that each rate moves, and cloud's shade, worked out once a row.
+pub struct Rates {
+    wet: f64,
+    warm: f64,
+    cond: f64,
+    drain: f64,
+    clear: f64,
+    shade: f64,
+}
+
+impl Rates {
+    pub fn new(r: &Recipe, dt: f64, day: f64) -> Rates {
+        let frac = |rate: f64| (rate * dt).min(1.0);
+        Rates {
+            wet: frac(r.wet_rate),
+            warm: frac(r.warm_rate),
+            cond: frac(r.condense_rate),
+            drain: frac(r.drain_rate),
+            clear: frac(r.clear_rate),
+            shade: r.cloud_shade * day_part(day, r) / 1000.0,
+        }
+    }
+}
+
+/// One cell after its values were carried in (`[humidity, cloud, warmth]`): wetting toward
+/// its background `bg`, cloud forming where the air is low (`p`, hPa from normal), rain and
+/// clearing, warmth toward the day's under the cloud's shade, moved by a world recipe's
+/// `lift` (hundredths of a degree; none on a world's own weather yet). `w` is the wind it
+/// stores (m/s along the grid's two axes). The same on flat and round grids.
+pub fn local(
+    r: &Recipe,
+    k: &Rates,
+    day: f64,
+    (p, w): (f64, [f64; 2]),
+    (bg, lift): (f64, Option<f64>),
+    carried: [f64; 3],
+) -> Cell {
+    let [mut hum, mut cloud, mut temp] = carried;
+    hum += (bg - hum) * k.wet;
+    let threshold = r.condense - r.lift * (-p).max(0.0);
+    if hum > threshold {
+        let c = (hum - threshold) * k.cond;
+        hum -= c;
+        cloud += c;
+    }
+    let mut rain = 0.0;
+    if cloud > r.rain_at {
+        let over = cloud - r.rain_at;
+        rain = over * r.rain_rate;
+        cloud -= over * k.drain;
+    } else {
+        let c = cloud * k.clear;
+        cloud -= c;
+        hum += c;
+    }
+    cloud = cloud.clamp(0.0, 1000.0);
+    hum = hum.clamp(0.0, 1000.0);
+    let mut target = (r.temperature + day - k.shade * cloud) * 100.0;
+    if let Some(l) = lift {
+        target += l;
+    }
+    temp += (target - temp) * k.warm;
+    [
+        round(w[0] * 1000.0),
+        round(w[1] * 1000.0),
+        round(cloud),
+        round(rain),
+        round(temp),
+        round(hum),
+    ]
 }
 
 /// How much of the day's sun cloud can shade, 0 at night to 1 at the warmest hour.

@@ -28,6 +28,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod codec;
+pub mod globe;
 pub mod recipe;
 pub mod step;
 
@@ -210,12 +211,16 @@ impl Module for WeatherModule {
         r.register_resource::<Weather>();
         r.register_resource::<WeatherState>();
         r.register_component::<WeatherWatch>();
+        r.register_component::<globe::WorldWeather>();
+        r.register_component::<globe::WorldWeatherState>();
         r.set_check("Weather", check_weather);
+        r.set_check("WorldWeather", globe::check);
     }
 
-    /// The grid, recipe and slow system are built from `Weather` at load.
+    /// The grid, recipe and slow system are built from `Weather` (and each world's from its
+    /// `WorldWeather`) at load.
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["Weather", "WeatherState"]
+        &["Weather", "WeatherState", "WorldWeather", "WorldWeatherState"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -227,6 +232,9 @@ impl Module for WeatherModule {
             wind: access_wind,
         });
         BeforeExtract::add(world, "weather", flush);
+        // Each round world's own weather (PHY-15), beside or without the scene's.
+        BeforeExtract::add(world, "weather.worlds", globe::flush);
+        globe::init(world)?;
         let Some(weather) = world.get_resource::<Weather>().cloned() else {
             return Ok(());
         };

@@ -121,6 +121,12 @@
       "covers": "navigation cost boxes: routes round mud and along a road"
     },
     {
+      "name": "nav-ground",
+      "scene": "examples/nav-ground-pit.scene.json",
+      "seed": 1,
+      "covers": "navigation over terrain read through the ground seam, a trench dug and filled while agents walk"
+    },
+    {
       "name": "nav-crowd-10k",
       "scene": "examples/nav-crowd-10k.scene.json",
       "seed": 1,

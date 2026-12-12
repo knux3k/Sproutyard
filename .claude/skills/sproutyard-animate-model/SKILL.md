@@ -1,6 +1,6 @@
 ---
 name: sproutyard-animate-model
-description: Play, cross-fade and blend skeletal animation clips of a glTF model in a Sproutyard scene, from operations or from a script. Use when a character or prop should move (idle, walk, run), blend two clips, reach or look at a target, plant feet on uneven ground (IK), or when checking where a bone is.
+description: Play, cross-fade and blend skeletal animation clips of a glTF model, from operations or a script. Use when a character or prop should move (idle, walk, run), blend clips, reach or look at a target, plant feet on uneven ground (IK), or find where a bone is.
 ---
 
 # Animate a model
