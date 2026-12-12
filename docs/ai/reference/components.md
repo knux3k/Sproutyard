@@ -1660,7 +1660,7 @@ Rust type: `engine_scatter::Scatter`. Cargo feature: `scatter`, off by default (
 
 Places a [`Scatter`]'s copies only where the world recipe's scatter rule `rule` holds (package WLD-18, decision 0582): by layer, climate, height and slope as the recipe made the ground. Without a recipe that has the rule, no copy stands.
 
-Rust type: `engine_scatter::ScatterClimate`.
+Rust type: `engine_scatter::ScatterClimate`. Cargo feature: `scatter`, off by default (a game opts in).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -2552,7 +2552,7 @@ Rust type: `engine_physics::wind::WindZone`. Cargo feature: `physics`, on by def
 
 Names a world recipe file for the `TerrainTiles` on the same entity.
 
-Rust type: `engine_terrain::recipe::WorldRecipe`.
+Rust type: `engine_terrain::recipe::WorldRecipe`. Cargo feature: `terrain`, off by default (a game opts in).
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
