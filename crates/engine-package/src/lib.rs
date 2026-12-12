@@ -353,6 +353,23 @@ pub struct GameSettings {
     // Version text such as `1.2.0`; the default is the game's `version` as `N.0.0`.
     #[serde(default)]
     pub version_name: Option<String>,
+    // Named variants (SHP-6, decision 0618): entry, exclude and constant each. Plain comments:
+    // the tool listing counts doc comments (PACKAGING.md describes these keys).
+    #[serde(default)]
+    pub variants: BTreeMap<String, Variant>,
+}
+
+// One build variant under `package.variants`: its own entry scene, more excludes (globs) and
+// a number the game reads from `BuildVariant`.
+#[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Variant {
+    #[serde(default)]
+    pub entry: Option<String>,
+    #[serde(default)]
+    pub exclude: Vec<String>,
+    #[serde(default)]
+    pub constant: Option<f64>,
 }
 
 /// What to package.
@@ -372,6 +389,9 @@ pub struct Options {
     pub archive: bool,
     /// Start the packaged binary headless for a few ticks when this machine can run it.
     pub smoke: bool,
+    /// The variant to build (a key of `package.variants`); `None` builds the game as is. The
+    /// package folder then gets the variant's name (`<game>-<target>-<variant>`).
+    pub variant: Option<String>,
     /// Link-time sysroots per architecture (`x86_64`, `aarch64`) holding the glibc 2.31
     /// release's `libasound.so` and `alsa.pc`, used by zigbuild builds (default:
     /// `SPROUTYARD_SYSROOT_X86_64`, `SPROUTYARD_SYSROOT_AARCH64`; made by
@@ -394,10 +414,17 @@ pub struct Game {
     pub entry: String,
     /// Engine features of the default binary (empty for a game with its own binary).
     pub features: Vec<String>,
+    /// The variant these files are for: its name and settings.
+    pub variant: Option<(String, Variant)>,
 }
 
 /// Reads a game folder: name, settings, runtime files.
 pub fn read_game(dir: &Path) -> Result<Game, Errors> {
+    read_game_as(dir, None)
+}
+
+/// [`read_game`] for a build variant: its exclude list and entry scene apply (decision 0618).
+pub fn read_game_as(dir: &Path, variant: Option<&str>) -> Result<Game, Errors> {
     let project = dir.join("marionette.json");
     let text = std::fs::read_to_string(&project).map_err(|e| {
         Errors::from(
@@ -446,12 +473,36 @@ pub fn read_game(dir: &Path) -> Result<Game, Errors> {
         })?,
         None => GameSettings::default(),
     };
+    let variant = match variant {
+        None => None,
+        Some(name) => match settings.variants.get(name) {
+            Some(v) => Some((name.to_string(), v.clone())),
+            None => {
+                let known: Vec<&str> = settings.variants.keys().map(String::as_str).collect();
+                return Err(
+                    Diagnostic::error(codes::GAME, format!("unknown variant `{name}`"))
+                        .file(project.display().to_string())
+                        .fix(if known.is_empty() {
+                            "add it under `package.variants` in marionette.json".to_string()
+                        } else {
+                            format!("variants of this game: {}", known.join(", "))
+                        })
+                        .into(),
+                );
+            }
+        },
+    };
     let rust_package = if dir.join("Cargo.toml").is_file() {
         Some(cargo_package_name(dir)?)
     } else {
         None
     };
-    let mut files = files::runtime_files(dir, &settings.exclude, rust_package.is_some())?;
+    // The variant's own excludes come after the game's (a copy: the settings keep theirs).
+    let mut exclude = settings.exclude.clone();
+    if let Some((_, v)) = &variant {
+        exclude.extend(v.exclude.iter().cloned());
+    }
+    let mut files = files::runtime_files(dir, &exclude, rust_package.is_some())?;
     let left_out = if settings.keep_unreferenced {
         Vec::new()
     } else {
@@ -462,9 +513,10 @@ pub fn read_game(dir: &Path) -> Result<Game, Errors> {
         (None, Some(f)) => f.clone(),
         (None, None) => detect_features(dir, &files),
     };
-    let entry = settings
-        .entry
-        .clone()
+    let entry = variant
+        .as_ref()
+        .and_then(|(_, v)| v.entry.clone())
+        .or_else(|| settings.entry.clone())
         .unwrap_or_else(|| "scenes/main.scene.json".into());
     if !files.contains(&entry) {
         return Err(Diagnostic::error(
@@ -484,6 +536,7 @@ pub fn read_game(dir: &Path) -> Result<Game, Errors> {
         left_out,
         entry,
         features,
+        variant,
     };
     face::check(dir, &game)?;
     Ok(game)
@@ -578,7 +631,7 @@ pub fn package_with(
     opts: &Options,
     mut before: impl FnMut(usize, usize, &str) -> Result<(), Errors>,
 ) -> Result<Vec<Built>, Errors> {
-    let game = read_game(&opts.game)?;
+    let game = read_game_as(&opts.game, opts.variant.as_deref())?;
     // Before any build: an asset without a license record refuses the package (decision 0621).
     let credits = credits::collect(&opts.game, &game.files);
     credits.check()?;
@@ -784,7 +837,10 @@ fn assemble(
     target: &Target,
     binary: &Binary,
 ) -> Result<Built, Errors> {
-    let name = format!("{}-{}", game.name, target.name);
+    let name = match &game.variant {
+        Some((v, _)) => format!("{}-{}-{v}", game.name, target.name),
+        None => format!("{}-{}", game.name, target.name),
+    };
     std::fs::create_dir_all(&opts.out).map_err(|e| io(&opts.out, e))?;
     files::sweep_partials(&opts.out);
     // Assemble beside the final folder and rename at the end, so a crash never leaves a
@@ -964,6 +1020,13 @@ fn fill(
     });
     // Only the keys a game set, so a game without them gets the same manifest as before.
     if let Some(map) = manifest.as_object_mut() {
+        if let Some((name, v)) = &game.variant {
+            // Read by the packaged host (`BuildVariant`) and part of what peers compare.
+            map.insert(
+                "variant".into(),
+                json!({"name": name, "constant": v.constant.unwrap_or(0.0)}),
+            );
+        }
         for (key, value) in [
             ("icon", &s.icon),
             ("splash", &s.splash),
@@ -1218,6 +1281,7 @@ mod tests {
             ]
             .map(String::from)
             .to_vec(),
+            variant: None,
         };
         assert_eq!(
             server_features(&game),

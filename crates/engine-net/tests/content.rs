@@ -82,3 +82,63 @@ fn games_without_mods_join_as_before() {
     assert_eq!(heard, vec![Some(true); 3]);
     assert_eq!((slots, refused), (3, 0));
 }
+
+/// One client against a host, each with a build tag and content: what the client heard
+/// (`theirs`, `reason`) when refused, `None` when welcomed.
+fn tagged(host: (&str, &str), client: (&str, &str)) -> Option<(String, String)> {
+    let with = |(build, content): (&str, &str)| LockstepConfig {
+        build: build.into(),
+        ..cfg(content)
+    };
+    let net = LoopbackNet::new(5, LinkConditions::default());
+    let mut ht: Endpoint<LoopbackSocket> = Endpoint::new(net.endpoint());
+    let mut h = Host::new(with(host), ht.local(), 0, &[]);
+    let mut ct: Endpoint<LoopbackSocket> = Endpoint::new(net.endpoint());
+    let mut c = Client::new(with(client), ht.local());
+    let mut heard = None;
+    for _ in 0..60u64 {
+        net.advance(STEP);
+        let now = net.now();
+        h.poll(&mut ht, now);
+        let _ = h.next_frame();
+        h.flush(&mut ht);
+        while h.event().is_some() {}
+        c.poll(&mut ct, now);
+        c.flush(&mut ct);
+        while let Some(e) = c.event() {
+            if let SessionEvent::Refused { theirs, reason, .. } = e {
+                heard = Some((theirs, reason));
+            }
+        }
+    }
+    heard
+}
+
+/// The build tag (decision 0618) and the content share the end of a `HELLO`: each is read as
+/// itself, with or without the other.
+#[test]
+fn a_build_tag_and_a_mod_set_are_told_apart() {
+    let other = engine_net::lockstep::OTHER_CONTENT.to_string();
+    assert_eq!(tagged(("demo", "mods1:aa"), ("demo", "mods1:aa")), None);
+    assert_eq!(tagged(("", "mods1:aa"), ("", "mods1:aa")), None);
+    // Same variant, other mods: the reason says so.
+    assert_eq!(
+        tagged(("demo", "mods1:aa"), ("demo", "mods1:bb")),
+        Some(("demo".into(), other.clone()))
+    );
+    assert_eq!(
+        tagged(("demo", ""), ("demo", "mods1:bb")),
+        Some(("demo".into(), other.clone()))
+    );
+    assert_eq!(tagged(("", "mods1:aa"), ("", "")), Some((String::new(), other)));
+    // Another variant: refused for the build, whatever the mods; a mod set's id is never
+    // taken for a tag.
+    assert_eq!(
+        tagged(("demo", "mods1:aa"), ("release", "mods1:aa")),
+        Some(("demo".into(), String::new()))
+    );
+    assert_eq!(
+        tagged(("mods1:aa", ""), ("", "mods1:aa")),
+        Some(("mods1:aa".into(), String::new()))
+    );
+}

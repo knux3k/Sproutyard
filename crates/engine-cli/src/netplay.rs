@@ -168,6 +168,12 @@ impl SessionFlags {
             timeout_us: (self.timeout_s * 1e6) as Micros,
             max_players: 8,
             late_join: true,
+            // A packaged variant's name: peers of another variant are refused (decision 0618).
+            build: sim
+                .world
+                .get_resource::<engine_core::variant::BuildVariant>()
+                .map(|v| v.name.clone())
+                .unwrap_or_default(),
             ..LockstepConfig::default()
         })
     }
@@ -423,8 +429,11 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                         events.push(flags.write_desync(recorder.as_ref(), &mut sim, &cfg, 0, tick));
                     }
                 }
-                SessionEvent::Refused { reason, .. } => {
-                    events.push(json!({"tick": host.next_tick(), "refused": reason}));
+                SessionEvent::Refused { theirs, reason, .. } => {
+                    // Another variant of the game (decision 0618) or another mod set
+                    // (decision 0620) asked to join.
+                    let why = if reason.is_empty() { theirs } else { reason };
+                    events.push(json!({"tick": host.next_tick(), "refused": why}));
                 }
                 SessionEvent::PeerLost { slot, .. } => {
                     // A goodbye and a time-out look the same here; the roster's leave follows.
@@ -578,7 +587,14 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                         p.desync = json!({"tick": tick});
                     }
                 }
-                SessionEvent::Refused { reason, .. } => {
+                SessionEvent::Refused { theirs, reason, .. } => {
+                    if reason.is_empty() {
+                        return Err(err(format!(
+                            "the host plays the `{theirs}` build of the game and this is `{}`: \
+                             both need the same variant",
+                            cfg.build
+                        )));
+                    }
                     return Err(Diagnostic::error(
                         REFUSED,
                         format!("the host refused this player: {reason}"),

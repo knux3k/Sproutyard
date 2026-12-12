@@ -445,6 +445,20 @@ pub const ALL: &[Kit] = &[
             "tests/kit-weapons.test.json",
         ]
     ),
+    kit!(
+        "workers",
+        [
+            "scenes/kit-workers-crowd.scene.json",
+            "scenes/kit-workers-out.scene.json",
+            "scenes/kit-workers.scene.json",
+            "scenes/kits/workers/board_body.ts",
+            "scenes/kits/workers/taker.ts",
+            "scenes/kits/workers/workers.ts",
+            "tests/kit-workers-crowd.test.json",
+            "tests/kit-workers-out.test.json",
+            "tests/kit-workers.test.json",
+        ]
+    ),
 ];
 
 /// Suffix of the newer kit file written beside a file the game edited.

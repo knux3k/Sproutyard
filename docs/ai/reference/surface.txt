@@ -110,6 +110,7 @@ cli package --no-smoke?: switch
 cli package --no-zip?: switch
 cli package --out?: value
 cli package --target?: value
+cli package --variant?: value
 cli package <game>?: value
 cli package: command
 cli provider list: command
@@ -2807,6 +2808,7 @@ op package_build in.out?: string
 op package_build in.smoke?: boolean
 op package_build in.sysroots?: object
 op package_build in.targets?: array of string
+op package_build in.variant?: string | null
 op package_build out.packages: array of Built
 op package_build: mutating
 op package_targets in.game?: string | null
@@ -4032,6 +4034,9 @@ resource Blasts: fields
 resource Bloom.intensity: number
 resource Bloom.threshold: number
 resource Bloom: fields
+resource BuildVariant.constant: number
+resource BuildVariant.name: string
+resource BuildVariant: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
 resource Clouds.cover: number
@@ -4389,9 +4394,11 @@ script engine.clone: clone(source: Entity | number, overrides?: Partial<Componen
 script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
+script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.debug: readonly debug: {

@@ -439,6 +439,11 @@ declare const engine: {
   crowdRemove(crowd: Entity | number, row: number): number;
   /** Sends every row that passes `filter` to goal index `goal`; returns how many. */
   crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number;
+  /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
+   *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
+  crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
+  crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
   crowdCount(crowd: Entity | number, filter?: CrowdFilter): number;
   /** One row (world space), or null for an empty slot. */
@@ -912,6 +917,14 @@ type Bloom = {
   intensity: number;
   /** Brightness (linear, before exposure) where glow starts; 1.0 is a good default. */
   threshold: number;
+};
+
+/** Which variant of a game this run is (`release`, `demo`, `dev` or any name the game's `package.variants` gives). A packaged variant's host puts it in the world before the first tick, from the package's manifest; a run from the game folder has none. A script reads it with `engine.resource("BuildVariant")`. Session peers carry the name and refuse a peer of another variant. */
+type BuildVariant = {
+  /** The number the variant's `constant` gives (a level cap, a price): 0 when it gives none. */
+  constant: number;
+  /** The variant's name. */
+  name: string;
 };
 
 /** A viewpoint that can be rendered. Placement comes from `Transform` (and `LookAt`). */
@@ -5193,6 +5206,7 @@ interface Resources {
   AutoExposure: AutoExposure;
   Blasts: Blasts;
   Bloom: Bloom;
+  BuildVariant: BuildVariant;
   ChromaticAberration: ChromaticAberration;
   Clouds: Clouds;
   ColorGrading: ColorGrading;

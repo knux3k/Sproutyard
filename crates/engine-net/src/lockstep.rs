@@ -42,15 +42,18 @@
 //! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher; 2 and a token: a rejoin),
 //!   `WELCOME` (rejoin token, welcome number and, with a snapshot, the roster at the end),
 //!   `HASH`, `BYE`, `DESYNC` host to client (the tick whose hash differed, decision 0575),
-//!   `RESUME` client to its new host (slot, next tick, token). A peer of an older build
+//!   `RESUME` client to its new host (slot, next tick, token), `REFUSE` host to client (the
+//!   host's build tag, decision 0618). A `HELLO` ends with the sender's build tag (length and
+//!   bytes) when it has one; the host answers a different tag with `REFUSE` and no slot. A peer of an older build
 //!   ignores a kind it does not know and bytes after the fields it reads, so none of this
 //!   needs a version bump; an older host takes a rejoin for a plain join.
 //!
 //! Content (decision 0620): with [`LockstepConfig::content`] set (the active mod set's id),
-//! a `HELLO` carries it after its other fields (a plain join then says `0` first), and a host
-//! whose own content differs answers `REFUSE` with a reason instead of a slot; the client
-//! reports [`SessionEvent::Refused`]. Empty content sends the `HELLO` of before, so games
-//! without mods talk exactly as they did.
+//! a `HELLO` carries it after the build tag (which is then always written, empty or not, and
+//! a plain join says `0` first), and a host whose own content differs answers `REFUSE` with
+//! its build tag and a reason instead of a slot; the client reports
+//! [`SessionEvent::Refused`]. Empty content sends the `HELLO` of before, so games without
+//! mods talk exactly as they did.
 
 use crate::transport::{Delivery, MAX_UNRELIABLE, Micros, PeerId, Transport};
 use crate::wire::{Reader, Writer};
@@ -104,6 +107,10 @@ pub struct LockstepConfig {
     /// A player who drops may take its slot back within this time (microseconds); 0 frees
     /// the slot at once (decision 0577).
     pub rejoin_grace_us: Micros,
+    /// The build tag of this peer, for example a game's variant name (decision 0618). A host
+    /// refuses a peer whose tag differs from its own; empty on both sides takes everyone, as
+    /// before.
+    pub build: String,
     /// What the game is made of beyond its own files: the active mod set's id (decision
     /// 0620). Peers whose content differs are refused. Empty: no mods.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -120,6 +127,7 @@ impl Default for LockstepConfig {
             late_join: true,
             host_migration: false,
             rejoin_grace_us: 0,
+            build: String::new(),
             content: String::new(),
         }
     }
@@ -167,16 +175,43 @@ pub enum SessionEvent {
     /// Client: the host stopped answering; the session goes on with `peer` (slot `slot`) as
     /// host. Nothing to do: a snapshot follows in a `Welcomed` if this peer was ahead of it.
     HostMigrated { slot: u8, peer: PeerId },
+    /// A peer of another build (decision 0618) or with other content (another mod set,
+    /// decision 0620). Host: `peer` asked to join with the build tag `theirs` and got no
+    /// slot. Client: the host runs the build `theirs` and will not take us. `reason` is empty
+    /// for another build and says why otherwise ([`OTHER_CONTENT`]).
+    Refused {
+        peer: PeerId,
+        theirs: String,
+        reason: String,
+    },
     /// Host: a player who dropped took its slot back within the grace time (its `Join` is in
     /// the frame just made; it gets a snapshot).
     Rejoined { slot: u8, peer: PeerId },
-    /// Host: a peer said hello with other content (another mod set) and was refused.
-    /// Client: the host refused us, for `reason` (decision 0620).
-    Refused { peer: PeerId, reason: String },
 }
 
 /// Why a peer with other content is refused.
 pub const OTHER_CONTENT: &str = "another set of mods";
+
+/// A `HELLO`: `second` 0 joins, 1 watches, 2 rejoins with `token`; then the build tag and,
+/// after it, the content (the active mod set's id, decision 0620). Without a build tag and
+/// without content the bytes are what every earlier build sent; with content the tag is
+/// always written (it may be empty), so the two cannot be mistaken for each other.
+fn hello(second: u8, token: Option<u64>, build: &str, content: &str) -> Vec<u8> {
+    let mut w = Writer::with(HELLO);
+    if second != 0 || !build.is_empty() || !content.is_empty() {
+        w.u8(second);
+    }
+    if let Some(t) = token {
+        w.u64(t);
+    }
+    if !build.is_empty() || !content.is_empty() {
+        w.bytes(build.as_bytes());
+    }
+    if !content.is_empty() {
+        w.bytes(content.as_bytes());
+    }
+    w.buf
+}
 
 pub(crate) fn encode_frame(w: &mut Writer, f: &Frame) {
     w.u8(f.roster.len() as u8);
@@ -592,9 +627,21 @@ impl Host {
         }
         match (channel, kind) {
             (CH_FAST, Some(INPUTS)) => self.inputs(from, &mut r),
-            (CH_CONTROL, Some(HELLO)) => match r.u8() {
-                _ if !self.same_content(from, data) => {}
-                Some(1) => {
+            (CH_CONTROL, Some(HELLO)) => {
+                let second = r.u8();
+                let token = if second == Some(2) { r.u64() } else { None };
+                // No tag at the end: an older peer, or one without a build tag.
+                let theirs = r.bytes().unwrap_or_default();
+                if theirs != self.cfg.build.as_bytes() {
+                    self.refuse(from, theirs, "");
+                    return;
+                }
+                // No content after the tag: a peer without mods.
+                if r.bytes().unwrap_or_default() != self.cfg.content.as_bytes() {
+                    self.refuse(from, theirs, OTHER_CONTENT);
+                    return;
+                }
+                if second == Some(1) {
                     let watchers =
                         self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
                     if !self.remotes.contains_key(&from)
@@ -604,12 +651,10 @@ impl Host {
                     {
                         self.watch_joins.push(from);
                     }
-                }
-                second => {
+                } else {
                     if self.remotes.contains_key(&from) || from == self.local {
                         return;
                     }
-                    let token = if second == Some(2) { r.u64() } else { None };
                     if let Some(slot) = self.reserved_for(from, token) {
                         if !self.rejoins.iter().any(|(p, _)| *p == from) {
                             self.rejoins.push((from, slot));
@@ -618,7 +663,7 @@ impl Host {
                         self.joins.push(from);
                     }
                 }
-            },
+            }
             (CH_CONTROL, Some(HASH)) => {
                 let Some(slot) = self.remotes.get(&from).map(|r| r.slot) else {
                     return;
@@ -640,30 +685,27 @@ impl Host {
         }
     }
 
-    /// Whether the `HELLO` in `data` carries this host's content; refuses the peer when it
-    /// does not. A hello without content has none.
-    fn same_content(&mut self, from: PeerId, data: &[u8]) -> bool {
-        // Kind, second byte, a rejoin's token, then the content.
-        let mut r = Reader::new(data);
-        r.u8();
-        if r.u8() == Some(2) {
-            r.u64();
-        }
-        let content = r.bytes().unwrap_or_default();
-        if content == self.cfg.content.as_bytes() || from == self.local {
-            return true;
+    /// Tells a peer of another build tag (decision 0618) or with other content (`reason`,
+    /// decision 0620) that it gets no slot. The message is the host's build tag, then the
+    /// reason when there is one.
+    fn refuse(&mut self, from: PeerId, theirs: &[u8], reason: &str) {
+        if from == self.local {
+            return;
         }
         let mut w = Writer::with(REFUSE);
-        w.bytes(OTHER_CONTENT.as_bytes());
-        self.outbox.push((from, w.buf));
-        if self.remotes.contains_key(&from) {
-            self.drop_peer(from);
+        w.bytes(self.cfg.build.as_bytes());
+        if !reason.is_empty() {
+            w.bytes(reason.as_bytes());
+            if self.remotes.contains_key(&from) {
+                self.drop_peer(from);
+            }
         }
+        self.outbox.push((from, w.buf));
         self.events.push_back(SessionEvent::Refused {
             peer: from,
-            reason: OTHER_CONTENT.into(),
+            theirs: String::from_utf8_lossy(theirs).into_owned(),
+            reason: reason.into(),
         });
-        false
     }
 
     /// A client's input batches and progress (`INPUTS`).
@@ -972,7 +1014,9 @@ impl Client {
     /// A client of `host`. It says hello at once; a host that does not know it yet treats
     /// that as a request to join.
     pub fn new(cfg: LockstepConfig, host: PeerId) -> Self {
-        let mut c = Self {
+        // The tag and the content go into the first message and stay in cfg.
+        let first = hello(0, None, &cfg.build, &cfg.content);
+        Self {
             cfg,
             host,
             slot: None,
@@ -983,7 +1027,7 @@ impl Client {
             next_seq: 0,
             unacked: BTreeMap::new(),
             events: VecDeque::new(),
-            outbox: Vec::new(),
+            outbox: vec![first],
             last_heard: None,
             host_lost: false,
             watching: false,
@@ -994,31 +1038,7 @@ impl Client {
             early_control: Vec::new(),
             epoch: 0,
             token: 0,
-        };
-        c.outbox.push(c.hello(None));
-        c
-    }
-
-    /// `HELLO` with `second` (1 watcher, 2 and the token rejoin), then the content when
-    /// there is one (a plain join then says 0 first).
-    fn hello(&self, second: Option<(u8, Option<u64>)>) -> Vec<u8> {
-        let mut w = Writer::with(HELLO);
-        match second {
-            Some((b, token)) => {
-                w.u8(b);
-                if let Some(t) = token {
-                    w.u64(t);
-                }
-            }
-            None if !self.cfg.content.is_empty() => {
-                w.u8(0);
-            }
-            None => {}
         }
-        if !self.cfg.content.is_empty() {
-            w.bytes(self.cfg.content.as_bytes());
-        }
-        w.buf
     }
 
     /// A client that only watches `host`'s session: no slot, no inputs. The host welcomes it
@@ -1026,7 +1046,7 @@ impl Client {
     pub fn watching(cfg: LockstepConfig, host: PeerId) -> Self {
         let mut c = Self::new(cfg, host);
         c.watching = true;
-        c.outbox = vec![c.hello(Some((1, None)))];
+        c.outbox = vec![hello(1, None, &c.cfg.build, &c.cfg.content)];
         c
     }
 
@@ -1035,7 +1055,7 @@ impl Client {
     /// it gets its slot back with a snapshot (decision 0577); after it, a plain join.
     pub fn rejoin(cfg: LockstepConfig, host: PeerId, token: u64) -> Self {
         let mut c = Self::new(cfg, host);
-        c.outbox = vec![c.hello(Some((2, Some(token))))];
+        c.outbox = vec![hello(2, Some(token), &c.cfg.build, &c.cfg.content)];
         c
     }
 
@@ -1160,15 +1180,15 @@ impl Client {
                 self.outbox.clear();
                 if self.watching {
                     self.start = None;
-                    let hello = self.hello(Some((1, None)));
-                    self.outbox.push(hello);
+                    self.outbox
+                        .push(hello(1, None, &self.cfg.build, &self.cfg.content));
                 } else if let Some(s) = self.slot {
                     let mut w = Writer::with(RESUME);
                     w.u8(s).u64(self.next_tick).u64(self.token);
                     self.outbox.push(w.buf);
                 } else {
-                    let hello = self.hello(None);
-                    self.outbox.push(hello);
+                    self.outbox
+                        .push(hello(0, None, &self.cfg.build, &self.cfg.content));
                 }
                 self.events.push_back(SessionEvent::HostMigrated { slot, peer });
             }
@@ -1243,6 +1263,8 @@ impl Client {
                 }
             }
             (CH_CONTROL, Some(REFUSE)) if !self.host_lost => {
+                // The host's build tag, then the reason when it is not the tag.
+                let theirs = String::from_utf8_lossy(r.bytes().unwrap_or_default()).into_owned();
                 let reason = r.bytes().map(|b| String::from_utf8_lossy(b).into_owned());
                 // Refused: the session is over for this client; no time-out follows.
                 self.host_lost = true;
@@ -1250,6 +1272,7 @@ impl Client {
                 self.frames.clear();
                 self.events.push_back(SessionEvent::Refused {
                     peer: self.host,
+                    theirs,
                     reason: reason.unwrap_or_default(),
                 });
             }

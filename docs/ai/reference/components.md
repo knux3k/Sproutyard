@@ -2816,6 +2816,17 @@ Rust type: `engine_core::spatial::Bloom`.
 | `intensity` | number | yes | How strong the glow is; 0.05 to 0.3 is subtle to strong. |
 | `threshold` | number | yes | Brightness (linear, before exposure) where glow starts; 1.0 is a good default. |
 
+### `BuildVariant`
+
+Which variant of a game this run is (`release`, `demo`, `dev` or any name the game's `package.variants` gives). A packaged variant's host puts it in the world before the first tick, from the package's manifest; a run from the game folder has none. A script reads it with `engine.resource("BuildVariant")`. Session peers carry the name and refuse a peer of another variant.
+
+Rust type: `engine_core::variant::BuildVariant`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `constant` | number | yes | The number the variant's `constant` gives (a level cap, a price): 0 when it gives none. |
+| `name` | string | yes | The variant's name. |
+
 ### `ChromaticAberration`
 
 Splits red and blue toward the edges, like a cheap lens. Neutral: `intensity` 0.
