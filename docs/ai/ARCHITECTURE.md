@@ -27,6 +27,7 @@
 | `crates/engine-providers` | AI provider interface (language, image, model3d), offline mock, Claude, Qwen and Tripo plug-ins as HTTP-as-data, `providers.json`, spend caps and ledger, keys files, network transport behind feature `net` | core, assets, sha2, schemars, ureq (optional) | render, input, physics, audio (decisions 0019, 0045) |
 | `crates/engine-generate` | Asset generation: recipes, request-keyed cache, provenance, image approval, PNG and GLB post-processing (decision 0045) | core, assets, providers, glam, gltf | render, input, physics, audio, script |
 | `crates/engine-anim` | Skeletal animation: `Animator` layers advanced and cross-faded on the tick, deterministic clip sampling and blending into a `Pose` (decision 0028); blend spaces and masked or additive overlays (decision 0074) | core, host, assets | render, input, physics, audio, script |
+| `crates/engine-timeline` | Timelines: `*.timeline.json` files of clip, path, tween, active, camera, sound, event and caption tracks played by `Timeline`, every state a function of its time (saves, skips), names bound at load (decisions 0463, 0464; feature `timeline`, default) | core, host, anim | render, input, physics, audio, script |
 | `crates/engine-xr` | XR gameplay on the tick: rig, tracked head and hands (poses are input actions), grab and throw, snap or smooth turn, stick movement, teleport, comfort vignette value (decision 0190) | core, input, physics, hands, libm | render, wgpu, openxr |
 | `crates/engine-openxr` | Headsets through OpenXR: Vulkan device via wgpu-hal, a swapchain per eye rendered by `Renderer::render_views`, controller actions and hand tracking fed as input, haptics, vignette pass, `probe` (decision 0190) | core, render, input, xr, openxr, wgpu, ash | agent, physics |
 | `crates/engine-ui3d` | Widget panels in the world and on the screen (default build, feature `ui3d`): `UiPanel` and `UiContent`, distance-field font atlas, layout, pointer and touch hook (`UiPointers`, recorded `ui.screen.*` actions), draws through `QuadDrawHooks` and `ScreenDrawHooks` (decisions 0200, 0201, 0524, 0525) | core, host, assets, fontdue | render, input, agent |
@@ -66,7 +67,8 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
 3. `Stage::Logic`: `random_impulse`, `follow`, `integrate` (`crates/engine-core/src/builtin.rs`);
    then `nav_tick` (`crates/engine-nav/src/lib.rs`): obstacles, route searches, steering,
    moving `Direct` agents or writing `MoveIntent`; then `path_tick` (`crates/engine-path/src/lib.rs`):
-   paths and sweeps that changed are built again, `OnPath` entities move; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
+   paths and sweeps that changed are built again, `OnPath` entities move; then `timeline_tick` (`crates/engine-timeline/src/lib.rs`):
+   playing timelines step and their tracks write; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
    chunks of tile maps whose cells changed get new batches and boxes.
    With the `fluid` feature, `body_tick` (`crates/engine-fluid/src/bodies.rs`) probes the
    dynamic bodies and writes `BodyForces`, `fluid_tick` (`crates/engine-fluid/src/lib.rs`)

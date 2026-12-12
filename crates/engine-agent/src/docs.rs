@@ -135,81 +135,85 @@ pub fn operations(agent: &Agent) -> String {
     out
 }
 
-/// Crates that `engine-agent` always links: their types need no cargo feature.
-const ALWAYS_BUILT: &[&str] = &[
-    "engine_assets",
-    "engine_core",
-    "engine_host",
-    "engine_input",
-    "engine_jobs",
-    "engine_render",
-    "engine_settings",
-];
+/// This crate's manifest: the cargo feature that builds each module in is read from it.
+const MANIFEST: &str = include_str!("../Cargo.toml");
 
-/// One optional crate: the cargo feature of `engine-agent` that links it, and whether that
-/// feature is in its default list. Checked against `Cargo.toml` by a test.
-struct ModuleFeature {
-    krate: &'static str,
-    feature: &'static str,
-    default: bool,
+/// The body of one `[section]` of a manifest, up to the next section.
+fn manifest_section<'a>(manifest: &'a str, header: &str) -> &'a str {
+    manifest
+        .split(header)
+        .nth(1)
+        .and_then(|rest| rest.split("\n[").next())
+        .unwrap_or("")
 }
 
-const fn module(krate: &'static str, feature: &'static str, default: bool) -> ModuleFeature {
-    ModuleFeature {
-        krate,
-        feature,
-        default,
-    }
+/// The quoted entries of a piece of a TOML list, such as `"dep:engine-physics"`.
+fn quoted(text: &str) -> impl Iterator<Item = &str> {
+    text.split('"').skip(1).step_by(2)
 }
 
-/// Optional crates whose types can reach the registry, by Rust crate name.
-const MODULE_FEATURES: &[ModuleFeature] = &[
-    module("engine_anim", "anim", true),
-    module("engine_audio", "audio", true),
-    module("engine_cells", "cells", true),
-    module("engine_editor", "editor", true),
-    module("engine_fluid", "fluid", false),
-    module("engine_generate", "generate", true),
-    module("engine_hands", "hands", true),
-    module("engine_import", "import", true),
-    module("engine_jobs_ts", "jobs-ts", true),
-    module("engine_line", "line", true),
-    module("engine_nav", "nav", true),
-    module("engine_net", "netplay", true),
-    module("engine_package", "package", true),
-    module("engine_path", "path", true),
-    module("engine_physics", "physics", true),
-    module("engine_platform", "netplay", true),
-    module("engine_pool", "pool", true),
-    module("engine_port", "port", true),
-    module("engine_providers", "generate", true),
-    module("engine_save", "save", true),
-    module("engine_scatter", "scatter", false),
-    module("engine_script", "script", true),
-    module("engine_starter", "starter", true),
-    module("engine_synth", "audio", true),
-    module("engine_terrain", "terrain", false),
-    module("engine_tilemap", "tilemap", true),
-    module("engine_ui3d", "ui3d", true),
-    module("engine_weather", "weather", false),
-    module("engine_xr", "xr", true),
-];
+/// The features of a manifest and their lists, in file order. A list may span lines.
+struct Features<'a> {
+    lists: Vec<(&'a str, Vec<&'a str>)>,
+    dependencies: &'a str,
+}
 
-/// What the components reference says after a type's Rust path: the cargo feature that
-/// builds the type in, or that it is always there. Empty for a crate in neither list (a
-/// game's own module); a test keeps the engine's types out of that case.
-fn feature_note(rust_type: &str) -> String {
-    let krate = rust_type.split("::").next().unwrap_or("");
-    if ALWAYS_BUILT.contains(&krate) {
-        return " Always built in.".into();
+impl<'a> Features<'a> {
+    fn parse(manifest: &'a str) -> Self {
+        let mut lists: Vec<(&'a str, Vec<&'a str>)> = Vec::new();
+        for line in manifest_section(manifest, "[features]").lines() {
+            let line = line.split('#').next().unwrap_or("");
+            let starts_feature = !line.starts_with(char::is_whitespace);
+            match line.split_once('=') {
+                Some((name, rest)) if starts_feature => {
+                    lists.push((name.trim(), quoted(rest).collect()));
+                }
+                _ => {
+                    if let Some((_, list)) = lists.last_mut() {
+                        list.extend(quoted(line));
+                    }
+                }
+            }
+        }
+        Features {
+            lists,
+            dependencies: manifest_section(manifest, "[dependencies]"),
+        }
     }
-    match MODULE_FEATURES.iter().find(|m| m.krate == krate) {
-        Some(m) if m.default => format!(" Cargo feature: `{}`, on by default.", m.feature),
-        Some(m) => format!(
-            " Cargo feature: `{}`, off by default (a game opts in).",
-            m.feature
-        ),
-        None => String::new(),
+
+    /// Whether `dep` is a dependency that is always linked (not optional).
+    fn always_built(&self, dep: &str) -> bool {
+        self.dependencies.lines().any(|line| {
+            line.strip_prefix(dep)
+                .is_some_and(|rest| rest.starts_with(['.', ' ', '=']))
+                && !line.contains("optional = true")
+        })
+    }
+
+    /// What the components reference says after a type's Rust path: the first cargo feature
+    /// that links its crate, or that it is always there. Empty for a crate the manifest does
+    /// not name (a game's own module); a test keeps the engine's types out of that case.
+    fn note(&self, rust_type: &str) -> String {
+        let dep = rust_type.split("::").next().unwrap_or("").replace('_', "-");
+        let links = |list: &Vec<&str>| {
+            list.iter()
+                .any(|entry| entry.strip_prefix("dep:") == Some(dep.as_str()))
+        };
+        if let Some((feature, _)) = self.lists.iter().find(|(_, list)| links(list)) {
+            let default = self
+                .lists
+                .iter()
+                .any(|(name, list)| *name == "default" && list.contains(feature));
+            return if default {
+                format!(" Cargo feature: `{feature}`, on by default.")
+            } else {
+                format!(" Cargo feature: `{feature}`, off by default (a game opts in).")
+            };
+        }
+        if self.always_built(&dep) {
+            return " Always built in.".into();
+        }
+        String::new()
     }
 }
 
@@ -224,6 +228,7 @@ pub fn components(agent: &Agent) -> String {
          build gets the default ones and names each feature that is off by default.\n\n",
     );
     let defs = doc["$defs"].as_object().cloned().unwrap_or_default();
+    let features = Features::parse(MANIFEST);
     for kind in ["component", "resource"] {
         let _ = writeln!(
             out,
@@ -247,7 +252,7 @@ pub fn components(agent: &Agent) -> String {
             let _ = writeln!(
                 out,
                 "### `{name}`\n\n{desc}\n\nRust type: `{rust}`.{}\n",
-                feature_note(rust)
+                features.note(rust)
             );
             if s.get("x-sproutyard-experimental").and_then(Value::as_bool) == Some(true) {
                 out.push_str(EXPERIMENTAL_LINE);
@@ -631,58 +636,29 @@ pub fn surface_breaks(old: &str, new: &str, migrations: &str) -> Vec<String> {
 mod feature_tests {
     use super::*;
 
-    /// The feature names in this crate's `Cargo.toml`, and those in its `default` list.
-    fn manifest_features() -> (Vec<String>, Vec<String>) {
-        let text = include_str!("../Cargo.toml");
-        let section = text
-            .split("[features]")
-            .nth(1)
-            .and_then(|rest| rest.split("\n[").next())
-            .unwrap_or("");
-        let names = section
-            .lines()
-            .filter(|l| !l.starts_with('#') && !l.starts_with(' ') && l.contains(" = "))
-            .filter_map(|l| l.split(" = ").next())
-            .map(str::to_string)
-            .collect();
-        let defaults = section
-            .split("default = [")
-            .nth(1)
-            .and_then(|rest| rest.split(']').next())
-            .unwrap_or("")
-            .split(',')
-            .map(|s| s.trim().trim_matches('"').to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
-        (names, defaults)
-    }
-
     #[test]
-    fn module_features_match_the_manifest() {
-        let (names, defaults) = manifest_features();
-        assert!(names.len() > 20, "features not found: {names:?}");
-        for m in MODULE_FEATURES {
-            assert!(
-                names.iter().any(|n| n == m.feature),
-                "{}: no feature `{}`",
-                m.krate,
-                m.feature
-            );
-            assert_eq!(
-                defaults.iter().any(|d| d == m.feature),
-                m.default,
-                "{}: is `{}` on by default?",
-                m.krate,
-                m.feature
-            );
-        }
-        assert!(feature_note("engine_terrain::Terrain").contains("`terrain`, off by default"));
-        assert!(feature_note("engine_physics::RigidBody").contains("`physics`, on by default"));
+    fn notes_come_from_the_manifest() {
+        let features = Features::parse(MANIFEST);
+        assert!(features.lists.len() > 20, "features not found");
+        let note = |t: &str| features.note(t);
         assert_eq!(
-            feature_note("engine_core::spatial::Transform"),
-            " Always built in."
+            note("engine_terrain::Terrain"),
+            " Cargo feature: `terrain`, off by default (a game opts in)."
         );
-        assert_eq!(feature_note("my_game::Thing"), "");
+        assert_eq!(
+            note("engine_physics::RigidBody"),
+            " Cargo feature: `physics`, on by default."
+        );
+        assert_eq!(
+            note("engine_timeline::Timeline"),
+            " Cargo feature: `timeline`, on by default."
+        );
+        assert!(note("engine_synth::X").contains("`audio`, on by default"));
+        assert!(note("engine_providers::X").contains("`generate`"));
+        assert!(note("engine_platform::X").contains("`netplay`"));
+        assert_eq!(note("engine_core::spatial::Transform"), " Always built in.");
+        assert_eq!(note("engine_jobs::X"), " Always built in.");
+        assert_eq!(note("my_game::Thing"), "");
     }
 }
 

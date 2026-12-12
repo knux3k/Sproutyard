@@ -7,6 +7,7 @@
 //! loud they are at the listener; the loudest up to the limit are real kira voices, the rest
 //! keep time silently and start mid-sound when they rank in (`voices.rs`).
 
+use crate::cues::MusicBar;
 use crate::fx::{FxBuilder, FxHandle};
 use crate::head::{Cues, HeadBuilder, HeadHandle, SoundDirection, SoundHead};
 use crate::mixer::{AudioMix, BusLevel, Mixer, SoundBus};
@@ -1376,19 +1377,50 @@ impl<B: Backend> Player<B> {
     }
 
     fn update_music(&mut self, world: &mut World, problems: &mut Vec<String>) {
-        let mut q = world
-            .query_filtered::<(&SceneId, &Music, Option<&SoundBus>), Without<engine_core::active::Off>>();
+        let dt = f64::from(
+            world
+                .get_resource::<engine_core::builtin::FixedStep>()
+                .map_or(engine_core::builtin::DEFAULT_DT, |s| s.dt),
+        );
+        let mut q = world.query_filtered::<
+            (&SceneId, &Music, Option<&SoundBus>, Option<&MusicBar>),
+            Without<engine_core::active::Off>,
+        >();
         // Owned copies: the player keeps them while the world is borrowed again below.
-        let all: BTreeMap<u64, (Music, Option<String>)> = q
+        let all: BTreeMap<u64, (Music, Option<String>, Option<u64>)> = q
             .iter(world)
-            .map(|(id, m, b)| (id.0, (m.clone(), b.map(|b| b.bus.clone()))))
+            .map(|(id, m, b, bar)| (id.0, (m.clone(), b.map(|b| b.bus.clone()), bar.map(|b| b.tick))))
             .collect();
+        // A piece whose entity is gone hands its stems to a new piece with the same stems on
+        // the same bus (decision 0503: a scene change that names the same music).
+        let gone: Vec<u64> = self
+            .music
+            .keys()
+            .filter(|id| !all.contains_key(id))
+            .copied()
+            .collect();
+        for id in gone {
+            let heir = all.iter().find(|(new_id, (m, bus, _))| {
+                !self.music.contains_key(new_id)
+                    && (m.playing || m.layers.iter().any(|l| l.level > 0.0))
+                    && self.music.get(&id).is_some_and(|mv| {
+                        mv.bus == self.bus_of(bus.as_deref())
+                            && mv.sounds.len() == m.layers.len()
+                            && mv.sounds.iter().zip(&m.layers).all(|(s, l)| *s == l.sound)
+                    })
+            });
+            if let Some((new_id, _)) = heir
+                && let Some(mv) = self.music.remove(&id)
+            {
+                self.music.insert(*new_id, mv);
+            }
+        }
         // Stop music whose entity is gone, whose stems changed, or that fell silent.
         let ids: Vec<u64> = self.music.keys().copied().collect();
         for id in ids {
             let stop = match all.get(&id) {
                 None => true,
-                Some((m, _)) => {
+                Some((m, _, _)) => {
                     let sounds: Vec<&String> = m.layers.iter().map(|l| &l.sound).collect();
                     sounds != self.music[&id].sounds.iter().collect::<Vec<_>>()
                         || (!m.playing && m.layers.iter().all(|l| l.level == 0.0))
@@ -1400,7 +1432,7 @@ impl<B: Backend> Player<B> {
                 }
             }
         }
-        for (id, (m, bus)) in &all {
+        for (id, (m, bus, bar_tick)) in &all {
             if let Some(mv) = self.music.get_mut(id) {
                 for (i, s) in mv.stems.iter().enumerate() {
                     s.fx.set_gain(m.gain(i));
@@ -1410,7 +1442,11 @@ impl<B: Backend> Player<B> {
             if !m.playing || self.music.len() >= MAX_MUSIC {
                 continue;
             }
-            match self.start_music(m, bus.as_deref()) {
+            // A piece with a bar clock starts where the clock says (decision 0504): its stems
+            // keep the bar lines the simulation counts, also after a load. The tick just
+            // stepped is the one now being heard.
+            let at = bar_tick.map(|t| t.saturating_sub(1) as f64 * dt + crate::cues::CLOCK_LEAD);
+            match self.start_music(m, bus.as_deref(), at) {
                 Ok(mv) => {
                     self.music.insert(*id, mv);
                 }
@@ -1423,7 +1459,17 @@ impl<B: Backend> Player<B> {
         }
     }
 
-    fn start_music(&mut self, m: &Music, bus: Option<&str>) -> Result<MusicVoice, String> {
+    /// The bus index a music on `bus` plays through (0 without buses).
+    fn bus_of(&self, bus: Option<&str>) -> usize {
+        if self.mixer.active() {
+            self.mixer.index(bus)
+        } else {
+            0
+        }
+    }
+
+    /// Starts the stems of `m` together, `at` seconds in (each stem wraps at its own length).
+    fn start_music(&mut self, m: &Music, bus: Option<&str>, at: Option<f64>) -> Result<MusicVoice, String> {
         let mut clock = self
             .manager
             .add_clock(ClockSpeed::TicksPerSecond(100.0))
@@ -1436,7 +1482,13 @@ impl<B: Backend> Player<B> {
         let mut stems = Vec::new();
         let mut on_bus = 0;
         for (i, l) in m.layers.iter().enumerate() {
-            let data = self.data(&l.sound)?.loop_region(..).start_time(start);
+            let mut data = self.data(&l.sound)?.loop_region(..).start_time(start);
+            if let Some(at) = at {
+                let length = data.duration().as_secs_f64();
+                if length > 0.0 {
+                    data = data.start_position(at % length);
+                }
+            }
             let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
             let fx = b.add_effect(FxBuilder::voice(m.gain(i), None));
             let (mut track, at) = self

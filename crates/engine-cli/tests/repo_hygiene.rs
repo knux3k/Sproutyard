@@ -645,8 +645,8 @@ fn components_reference_names_each_types_feature() {
     assert!(lines.len() > 100, "only {} types found", lines.len());
     assert!(
         unnamed.is_empty(),
-        "types with no cargo feature (add the crate to MODULE_FEATURES in \
-         crates/engine-agent/src/docs.rs): {unnamed:?}"
+        "types with no cargo feature (their crate is missing from the [features] of \
+         crates/engine-agent/Cargo.toml as a `dep:` entry): {unnamed:?}"
     );
     assert!(
         text.contains("Cargo feature: `terrain`, off by default"),

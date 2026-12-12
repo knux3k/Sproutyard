@@ -108,6 +108,7 @@ cli package --no-smoke?: switch
 cli package --no-zip?: switch
 cli package --out?: value
 cli package --target?: value
+cli package --variant?: value
 cli package <game>?: value
 cli package: command
 cli provider list: command
@@ -626,6 +627,18 @@ component Music.layers: array of object {at, level, mix, sound}
 component Music.playing: boolean
 component Music.volume: number
 component Music: fields
+component MusicBar.crossfade_to: integer
+component MusicBar.intensity: number
+component MusicBar.next: string
+component MusicBar.section: string
+component MusicBar.stinger: string
+component MusicBar.tick: integer
+component MusicBar: fields
+component MusicCues.beats_per_bar: integer
+component MusicCues.bpm: number
+component MusicCues.sections: array of object {intensity, name}
+component MusicCues.stingers: array of object {mix, name, on_bar, sound}
+component MusicCues: fields
 component NavAgent.acceleration: number
 component NavAgent.active: boolean
 component NavAgent.arrive_distance: number
@@ -976,6 +989,12 @@ component TileObject: fields
 component TileRules.animations: array of object {symbol, ticks, tiles}
 component TileRules.edges: array of object {joins, outside, symbol, tiles}
 component TileRules: fields
+component Timeline.file: string
+component Timeline.playing: boolean
+component Timeline.skip: boolean
+component Timeline.skippable: boolean
+component Timeline.time: number
+component Timeline: fields
 component Tint.color: object {a, b, g, r}
 component Tint: fields
 component Trail.color: object {a, b, g, r}
@@ -1477,6 +1496,12 @@ error terrain.tile_unloaded
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
+error timeline.clip
+error timeline.file
+error timeline.not_loaded
+error timeline.override
+error timeline.target
+error timeline.track
 error ui.bad_state
 error ui.off_screen
 error ui.too_many_sizes
@@ -1764,6 +1789,7 @@ op audio_mix in.scene?: string | null
 op audio_mix in.seed?: integer
 op audio_mix in.session?: string | null
 op audio_mix in.ticks?: integer
+op audio_mix out.bars: array of MixBar
 op audio_mix out.buses: array of MixBus
 op audio_mix out.listener: boolean
 op audio_mix out.more: integer
@@ -1773,12 +1799,15 @@ op audio_mix out.space: any
 op audio_mix out.tick: integer
 op audio_mix out.voices: MixVoices
 op audio_mix: read-only
+op audio_music in.crossfade_to?: integer | null
 op audio_music in.fade?: number | null
 op audio_music in.id: integer
 op audio_music in.intensity?: number | null
 op audio_music in.playing?: boolean | null
 op audio_music in.scene?: string | null
+op audio_music in.section?: string | null
 op audio_music in.session?: string | null
+op audio_music in.stinger?: string | null
 op audio_music in.volume?: number | null
 op audio_music out.diff: Diff
 op audio_music out.id: integer
@@ -2755,6 +2784,7 @@ op package_build in.out?: string
 op package_build in.smoke?: boolean
 op package_build in.sysroots?: object
 op package_build in.targets?: array of string
+op package_build in.variant?: string | null
 op package_build out.packages: array of Built
 op package_build: mutating
 op package_targets in.game?: string | null
@@ -3794,6 +3824,34 @@ op time_info out.paused: boolean
 op time_info out.reached: number | null
 op time_info out.tick: integer
 op time_info: read-only
+op timeline_check in.file?: string | null
+op timeline_check in.id?: integer | null
+op timeline_check in.scene?: string | null
+op timeline_check out.file: string
+op timeline_check out.length: number
+op timeline_check out.more: integer
+op timeline_check out.more_tracks: integer
+op timeline_check out.ok: boolean
+op timeline_check out.problems: array of Problem
+op timeline_check out.tracks: array of TrackInfo
+op timeline_check: read-only
+op timeline_shots in.columns?: integer | null
+op timeline_shots in.count?: integer | null
+op timeline_shots in.id?: integer | null
+op timeline_shots in.msaa?: integer | null
+op timeline_shots in.out?: string | null
+op timeline_shots in.scene: string
+op timeline_shots in.seed?: integer
+op timeline_shots in.size?: string | null
+op timeline_shots in.times?: array of number
+op timeline_shots out.camera: integer | null
+op timeline_shots out.height: integer
+op timeline_shots out.path: string
+op timeline_shots out.sha256: string
+op timeline_shots out.shots: array of ShotInfo
+op timeline_shots out.state_hash: string
+op timeline_shots out.width: integer
+op timeline_shots: read-only
 op ui3d_panels in.input?: string | null
 op ui3d_panels in.scene?: string | null
 op ui3d_panels in.seed?: integer
@@ -3952,6 +4010,9 @@ resource Blasts: fields
 resource Bloom.intensity: number
 resource Bloom.threshold: number
 resource Bloom: fields
+resource BuildVariant.constant: number
+resource BuildVariant.name: string
+resource BuildVariant: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
 resource Clouds.cover: number
@@ -4309,9 +4370,11 @@ script engine.clone: clone(source: Entity | number, overrides?: Partial<Componen
 script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
+script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.debug: readonly debug: {

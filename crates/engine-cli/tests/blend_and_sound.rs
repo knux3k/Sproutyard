@@ -278,3 +278,120 @@ fn music_layers_fade_in_with_intensity() {
         .count();
     assert_eq!(outs, 3);
 }
+
+/// Music flow (decisions 0503, 0504, roadmap AUD-7) through the operations, on
+/// `examples/music-flow/`: `audio_music` asks for a section, a stinger and a cross-fade, which
+/// land on the next bar line or beat as `audio_mix` shows; the example's scenario covers two
+/// scene changes and a cross-fade with no click.
+#[test]
+fn music_flow_lands_on_the_bar_through_the_operations() {
+    let mut a = Agent::new(repo(), false);
+    let town = "examples/music-flow/town.scene.json";
+    // The town's own script asks for sections at ticks 100 and 300 and stingers at 45, 135...
+    let s = call(&mut a, "session_start", json!({ "scene": town, "ticks": 130 }))["session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    // Mid-bar: the section waits for the bar line at music tick 240, and the mix says how long.
+    call(
+        &mut a,
+        "audio_music",
+        json!({ "session": s, "id": 1, "section": "chase", "stinger": "hit" }),
+    );
+    let m = call(&mut a, "audio_mix", json!({ "session": s }));
+    let bar = &m["bars"][0];
+    assert_eq!(
+        (bar["next"].as_str(), bar["stinger"].as_str()),
+        (Some("chase"), Some("hit")),
+        "{m}"
+    );
+    assert_eq!(
+        (bar["section"].as_str(), bar["bar"].as_u64()),
+        (Some("calm"), Some(1)),
+        "{m}"
+    );
+    assert_eq!(bar["ticks_to_bar"].as_u64(), Some(111), "{m}");
+    call(&mut a, "session_step", json!({ "session": s, "ticks": 110 }));
+    let m = call(&mut a, "audio_mix", json!({ "session": s }));
+    assert_eq!(m["bars"][0]["section"], "calm", "{m}");
+    call(&mut a, "session_step", json!({ "session": s, "ticks": 1 }));
+    let m = call(&mut a, "audio_mix", json!({ "session": s }));
+    assert_eq!(
+        (m["bars"][0]["section"].as_str(), m["bars"][0]["bar"].as_u64()),
+        (Some("chase"), Some(2)),
+        "{m}"
+    );
+    assert_eq!(m["bars"][0]["intensity"].as_f64(), Some(3.0), "{m}");
+    // The stinger landed on the next beat line (music tick 150).
+    let stung = call(
+        &mut a,
+        "observe_events",
+        json!({ "session": s, "kind": "music_stinger" }),
+    );
+    let ticks: Vec<u64> = stung["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["tick"].as_u64().unwrap())
+        .collect();
+    assert!(ticks.contains(&150), "{stung}");
+    // Names the cues lack are refused with the entity named.
+    for bad in [
+        json!({ "section": "nope" }),
+        json!({ "stinger": "nope" }),
+        json!({ "crossfade_to": 1 }),
+    ] {
+        let mut input = json!({ "session": s, "id": 1 });
+        input
+            .as_object_mut()
+            .unwrap()
+            .extend(bad.as_object().unwrap().clone());
+        assert!(a.call("audio_music", input.clone()).is_err(), "{input}");
+    }
+    // A cross-fade in a file without cues happens at once; with cues it waits.
+    let field = "examples/music-flow/field.scene.json";
+    let f = call(&mut a, "session_start", json!({ "scene": field, "ticks": 10 }))["session"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    call(
+        &mut a,
+        "audio_music",
+        json!({ "session": f, "id": 1, "crossfade_to": 2, "fade": 0.5 }),
+    );
+    let m = call(&mut a, "audio_mix", json!({ "session": f }));
+    assert_eq!(m["bars"][0]["crossfade_to"].as_u64(), Some(2), "{m}");
+    call(&mut a, "session_step", json!({ "session": f, "ticks": 111 }));
+    let crossed = call(
+        &mut a,
+        "observe_events",
+        json!({ "session": f, "kind": "music_crossfade" }),
+    );
+    assert_eq!(crossed["events"][0]["tick"].as_u64(), Some(120), "{crossed}");
+    // Back again: the night piece has no cues, so this one happens at once.
+    call(
+        &mut a,
+        "audio_music",
+        json!({ "session": f, "id": 2, "crossfade_to": 1 }),
+    );
+    call(&mut a, "session_step", json!({ "session": f, "ticks": 60 }));
+    let m = call(&mut a, "audio_mix", json!({ "session": f }));
+    let level = |id: u64, layer: u64| {
+        m["music"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|l| l["id"] == id && l["layer"] == layer)
+            .unwrap()["level"]
+            .as_f64()
+            .unwrap()
+    };
+    assert_eq!((level(1, 0), level(2, 0), level(2, 1)), (1.0, 0.0, 0.0), "{m}");
+    // The example's scenario: sections, stingers, two scene changes, a cross-fade, no click.
+    let r = call(
+        &mut a,
+        "test_run",
+        json!({ "path": "examples/music-flow/music-flow.test.json" }),
+    );
+    assert_eq!(r["failed"], 0, "{r}");
+}

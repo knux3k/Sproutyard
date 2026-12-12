@@ -1462,6 +1462,7 @@ dependencies = [
  "engine-synth",
  "engine-terrain",
  "engine-tilemap",
+ "engine-timeline",
  "engine-ui3d",
  "engine-weather",
  "engine-xr",
@@ -1564,6 +1565,7 @@ dependencies = [
  "engine-save",
  "engine-settings",
  "engine-studio",
+ "engine-timeline",
  "engine-xr",
  "glam 0.34.3",
  "serde",
@@ -2028,6 +2030,19 @@ dependencies = [
  "engine-input",
  "engine-physics",
  "postcard",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-timeline"
+version = "0.2.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-anim",
+ "engine-core",
+ "engine-host",
  "serde",
  "serde_json",
 ]

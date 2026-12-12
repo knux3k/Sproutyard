@@ -15,9 +15,9 @@ Status: accepted (package DOC-6)
    refresh, not turned into packages here.
 2. The components reference names, after each type's Rust path, the cargo feature of
    `engine-agent` that builds it in and whether that feature is on by default, or says the
-   type is always built in. The map from crate to feature is a table in
-   `crates/engine-agent/src/docs.rs`; a unit test checks it against the crate's
-   `Cargo.toml`, and a repository test fails when a type in the reference names neither.
+   type is always built in. The generator reads the feature from `engine-agent`'s own
+   `Cargo.toml`: the first feature that lists the crate as `dep:`, or a plain dependency
+   for always built in. A repository test fails when a type in the reference names neither.
 3. The decisions index stays written by hand. A new test checks that every number it lists
    has a record. Roadmap records stay out of it, as before: their title lines are their
    index.
@@ -36,9 +36,10 @@ Status: accepted (package DOC-6)
 - The components reference is generated from the CLI's build, which turns on every
   module, so a type of a module that is off by default in `engine-agent` (terrain, scatter,
   fluid, weather; world UI was the example when the package was written and is on by
-  default since decision 0524) was listed with nothing saying a game must turn it on. A
-  table beside the generator is the smallest change: the registry does not know features,
-  and the tests keep the table true.
+  default since decision 0524) was listed with nothing saying a game must turn it on. The
+  registry does not know features, so the generator reads them from the manifest. A
+  hand-written table beside the generator was tried first and failed on the first crate
+  that landed after it (`engine-timeline`); the manifest is already updated with every crate.
 - Generating DECISIONS.md was rejected for now: its status column ("accepted, proofs and
   cost done") is written only there, not in the records, so a generated file would lose it
   or every record would need a new line; and it is a shared file that many open pull
