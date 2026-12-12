@@ -24,6 +24,7 @@
 pub mod codec;
 pub mod grid;
 pub mod mesh;
+pub mod recipe;
 mod round;
 pub mod stores;
 pub mod tiles;
@@ -69,6 +70,8 @@ pub mod codes {
     pub const STORE: &str = "terrain.store";
     /// A ground store's saved amounts cannot be read.
     pub const STORE_AMOUNTS: &str = "terrain.store_amounts";
+    /// A world recipe cannot be read, or does not fit its tiles (WLD-18).
+    pub const RECIPE: &str = "terrain.recipe";
 }
 
 /// Game body keys with this bit set belong to terrains. Bits 24..62 hold the terrain's
@@ -149,6 +152,11 @@ pub struct TerrainWorld {
     /// Ground rectangles changed since the end of the last tick.
     changed: Vec<GroundRect>,
     last: Option<Tick>,
+    /// Prepared world recipes (WLD-18), bounded.
+    recipes: recipe::RecipeCache,
+    /// Tiled grounds whose recipe failed, with the look it failed at: not read again until
+    /// the look changes.
+    recipe_failed: BTreeMap<u64, u64>,
 }
 
 struct State {
@@ -194,6 +202,7 @@ impl Module for TerrainModule {
         r.register_component::<Terrain>();
         r.register_component::<TerrainTiles>();
         r.register_component::<GroundStores>();
+        r.register_component::<recipe::WorldRecipe>();
         // Edited tiles are written as save parts (decision 0376), and so are the ground
         // stores' tiles (decision 0579).
         r.add_parts(tiles::PARTS);
@@ -208,11 +217,12 @@ impl Module for TerrainModule {
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["Terrain", "TerrainTiles", "GroundStores"]
+        &["Terrain", "TerrainTiles", "GroundStores", "WorldRecipe"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
         world.remove_resource::<TerrainWorld>();
+        world.remove_resource::<engine_core::climate::ClimateAccess>();
         if !any_terrain(world) {
             return Ok(());
         }
@@ -240,12 +250,19 @@ impl Module for TerrainModule {
                     || t.layers.iter().any(|l| changed.touches(&l.texture))
             })
         };
-        if !touched {
+        let recipe_touched = {
+            let mut q = world.query::<&recipe::WorldRecipe>();
+            q.iter(world).any(|r| changed.touches(&r.file))
+        };
+        if !touched && !recipe_touched {
             return Ok(());
         }
         if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>() {
             for s in tw.terrains.values_mut() {
                 s.look = 0;
+            }
+            if recipe_touched {
+                tiles::forget_looks(&mut tw);
             }
             tw.last = None;
         }
@@ -269,6 +286,10 @@ fn install(world: &mut World) {
         numbers: seam_numbers,
         height_at: seam_height_at,
         edit: seam_edit,
+    });
+    world.insert_resource(engine_core::climate::ClimateAccess {
+        at: tiles::climate_at,
+        keep: tiles::climate_keep,
     });
     if !world.contains_resource::<TerrainWorld>() {
         world.insert_resource(TerrainWorld::default());
@@ -865,6 +886,56 @@ pub(crate) struct GroundShape {
     /// On a round world: tiles along a face's side (faces sit side by side along X).
     pub face_tiles: Option<u32>,
     pub off: bool,
+}
+
+/// The prepared recipe of a tiled ground's `WorldRecipe` (WLD-18), or `None` without one.
+/// Writes the file's hash into the component, and logs `world_recipe_changed` when the
+/// component held another: the world is now made from a different file than the one it was
+/// saved with.
+pub(crate) fn recipe_of(
+    world: &mut World,
+    tw: &mut TerrainWorld,
+    e: Entity,
+    id: u64,
+    dir: &std::path::Path,
+) -> std::result::Result<Option<Arc<recipe::Prepared>>, String> {
+    let Some(wr) = world.get::<recipe::WorldRecipe>(e) else {
+        return Ok(None);
+    };
+    let file = std::path::Path::new(&wr.file);
+    let path = if file.is_absolute() {
+        file.to_path_buf()
+    } else {
+        dir.join(file)
+    };
+    let old = wr.hash.clone(); // compared after the world is borrowed mutably below
+    let bytes = engine_host::files::read(&path).map_err(|e| format!("world recipe {}: {e}", wr.file))?;
+    let text = String::from_utf8(bytes).map_err(|_| format!("world recipe {}: not UTF-8 text", wr.file))?;
+    let prepared = tw
+        .recipes
+        .get(&text, &engine_jobs::Jobs::shared())
+        .map_err(|m| format!("world recipe {}: {m}", wr.file))?;
+    let now = recipe::hash_text(prepared.hash);
+    if old != now {
+        if !old.is_empty() {
+            let tick = world
+                .get_resource::<engine_core::builtin::SimClock>()
+                .map_or(0, |c| c.tick);
+            if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+                log.push(
+                    tick,
+                    "world_recipe_changed",
+                    Some(id),
+                    None,
+                    serde_json::json!({ "was": old, "now": now }),
+                );
+            }
+        }
+        if let Some(mut wr) = world.get_mut::<recipe::WorldRecipe>(e) {
+            wr.hash = now;
+        }
+    }
+    Ok(Some(prepared))
 }
 
 /// The shape of the ground with scene id `id`, plain or tiled, once it is built.
