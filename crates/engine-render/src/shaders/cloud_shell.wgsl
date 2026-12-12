@@ -12,7 +12,7 @@
 
 const SHELL_RAIN: f32 = 0.00012; // light lost per metre of shaft at 1 mm/h (times rate^0.6)
 const SHELL_SNOW: f32 = 3.0;     // snow hides more than the same water as rain
-const SHELL_SHAFT_STEPS: i32 = 12; // samples along a ray's stretch under the layer
+const SHELL_SHAFT_STEPS: i32 = 8; // samples along a ray's stretch under the layer
 const SHELL_NEAR: f32 = 1500.0;  // shafts start this far from the eye (nearer: REN-14's drops)
 const SHELL_FAR: f32 = 1e30;
 
@@ -138,7 +138,9 @@ fn shell_look(e: vec3<f32>, d: vec3<f32>, pix: f32) -> ShellLook {
         // Detail by distance: octaves whose features span more than two pixels.
         let foot = max(c.x * pix, 1.0);
         let k = clamp(log2(1500.0 / foot), 0.0, 4.0);
-        let density = cloud_density_lod(p, k);
+        // One read of the field's cover serves every sample of this piece.
+        let cover = cloud_cover_any(p, true).x;
+        let density = cloud_density_cover(p, k, cover);
         let fade = exp(-max(c.x - over, 0.0) / fade_m);
         if (density > 0.0 && fade > 0.01) {
             let remain = clamp(base + depth - shell_height(p), 0.0, depth);
@@ -147,14 +149,14 @@ fn shell_look(e: vec3<f32>, d: vec3<f32>, pix: f32) -> ShellLook {
             // Without detail a cell is part cloud and part clear sky, not thin cloud all over:
             // its share of the layer covers, and that share is as opaque as cloud.
             let solid = 1.0 - exp(-cloud_ext * path);
-            let spread = cloud_share(cloud_cover_any(p).x) * (1.0 - exp(-CLOUD_SIGMA * path));
+            let spread = cloud_share(cover) * (1.0 - exp(-CLOUD_SIGMA * path));
             cloud_a = mix(spread, solid, clamp(k, 0.0, 1.0)) * fade;
             var sun = vec3<f32>(0.0);
             let cos_l = dot(l, up);
             if (cos_l > 0.0) {
                 let t = shell_tangents(up);
                 let flat_l = l - up * cos_l;
-                let toward = cloud_density_lod(p + flat_l * (0.5 * remain / max(cos_l, 0.15)), min(k, 2.0));
+                let toward = cloud_density_cover(p + flat_l * (0.5 * remain / max(cos_l, 0.15)), min(k, 1.0), cover);
                 let self_shade = exp(-toward * remain * CLOUD_SIGMA * 0.6);
                 let thick = exp(-density * remain * CLOUD_SIGMA * 0.5);
                 sun = main_light_color() * (0.2 + 0.8 * self_shade) * mix(0.3, 1.0, thick)
@@ -162,12 +164,13 @@ fn shell_look(e: vec3<f32>, d: vec3<f32>, pix: f32) -> ShellLook {
                 // The top in relief: domes as tall as half the layer where it is dense, lit
                 // by the sun's angle on them. Only where the ray enters near the top, so a
                 // climb through the layer does not jump.
-                let top_w = smoothstep(0.85, 1.0, 1.0 - remain / depth);
+                // Fades in with the second octave, so it never switches on at a distance.
+                let top_w = smoothstep(0.85, 1.0, 1.0 - remain / depth) * clamp(k - 1.0, 0.0, 1.0);
                 if (top_w > 0.0) {
                     let step = max(foot * 1.5, 150.0);
-                    let kx = max(k - 1.0, 0.0);
-                    let gx = (cloud_density_lod(p + t[0] * step, kx) - density) / step;
-                    let gz = (cloud_density_lod(p + t[1] * step, kx) - density) / step;
+                    let kx = clamp(k - 1.0, 0.0, 2.0);
+                    let gx = (cloud_density_cover(p + t[0] * step, kx, cover) - density) / step;
+                    let gz = (cloud_density_cover(p + t[1] * step, kx, cover) - density) / step;
                     let n = normalize(up - (t[0] * gx + t[1] * gz) * (0.5 * depth));
                     let lam = clamp(max(dot(n, l), 0.0) / max(cos_l, 0.1), 0.25, 1.5);
                     sun = sun * mix(1.0, lam, top_w);
@@ -181,7 +184,9 @@ fn shell_look(e: vec3<f32>, d: vec3<f32>, pix: f32) -> ShellLook {
     var shaft_a = 0.0;
     var shaft_ext = 0.0;
     var s = vec2<f32>(max(pieces[1].x, SHELL_NEAR), pieces[1].y);
-    if (s.y > s.x) {
+    // Behind cloud that hides all, no shaft is seen.
+    let hidden = c.y > c.x && c.x <= s.x && cloud_a > 0.98;
+    if (s.y > s.x && !hidden) {
         // Rain falls from cloud: the shaft follows the cloud over it, without detail. A few
         // steps over the stretch the haze leaves visible find the field's showers on it.
         let end = min(s.y, s.x + 3.0 * fade_m);
@@ -192,7 +197,7 @@ fn shell_look(e: vec3<f32>, d: vec3<f32>, pix: f32) -> ShellLook {
         for (var i = 0; i < SHELL_SHAFT_STEPS; i = i + 1) {
             let t = s.x + (f32(i) + 0.5) * step;
             let m = e + d * t;
-            let cr = cloud_cover_any(m);
+            let cr = cloud_cover_any(m, false);
             let rate = abs(cr.y);
             if (rate > 0.0) {
                 let over_it = clamp(cloud_share(cr.x) * 2.0, 0.0, 1.0);

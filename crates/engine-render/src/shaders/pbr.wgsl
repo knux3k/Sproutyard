@@ -852,16 +852,16 @@ fn cloud_far_cell(x: i32, y: i32) -> vec2<f32> {
 // seen from far off are not the grid's straight steps.
 fn cloud_warp(g: vec3<f32>) -> vec2<f32> {
     let p = g * 0.6;
-    let q = p * 2.3 + vec3<f32>(7.0, 3.0, 11.0);
-    let a = vec2<f32>(cloud_value3(p), cloud_value3(p + vec3<f32>(31.0, 17.0, 5.0)));
-    let b = vec2<f32>(cloud_value3(q), cloud_value3(q + vec3<f32>(13.0, 41.0, 23.0)));
-    return 1.4 * (a - 0.5) + 0.7 * (b - 0.5);
+    return 1.8 * (vec2<f32>(cloud_value3(p), cloud_value3(p + vec3<f32>(31.0, 17.0, 5.0))) - 0.5);
 }
 
 // Cover and rain at a place on flat ground: the cover square where it reaches (blended into
 // the far grid over its outer cells), the far grid past it; rain only from the far grid.
-fn cloud_cover_far(xz: vec2<f32>) -> vec2<f32> {
-    let g = (xz - lights.cloud_far.xy) / lights.cloud_far.z - 0.5 + cloud_warp(vec3<f32>(xz.x, 0.0, xz.y) / lights.cloud_far.z);
+fn cloud_cover_far(xz: vec2<f32>, warp: bool) -> vec2<f32> {
+    var g = (xz - lights.cloud_far.xy) / lights.cloud_far.z - 0.5;
+    if (warp) {
+        g = g + cloud_warp(vec3<f32>(xz.x, 0.0, xz.y) / lights.cloud_far.z);
+    }
     let i = floor(g);
     let f = g - i;
     let x = i32(i.x);
@@ -884,7 +884,7 @@ fn cloud_cover_far(xz: vec2<f32>) -> vec2<f32> {
 // Cover and rain over direction `q` from a round world's centre: the face it is on (the axis
 // it is longest along, as `round::face_of`), the equal-angle place on it, and the face's cells
 // in the strip, read bilinearly inside the face.
-fn cloud_cover_round(q: vec3<f32>) -> vec2<f32> {
+fn cloud_cover_round(q: vec3<f32>, warp: bool) -> vec2<f32> {
     let a = abs(q);
     var face = 0;
     var nn = q.x;
@@ -918,8 +918,10 @@ fn cloud_cover_round(q: vec3<f32>) -> vec2<f32> {
         }
     }
     let rows = lights.cloud_far_size.x;
-    let st = (vec2<f32>(atan2(u, nn), atan2(v, nn)) / (0.5 * PI) + 0.5) * rows - 0.5
-        + cloud_warp(q / max(length(q), 1.0) * rows);
+    var st = (vec2<f32>(atan2(u, nn), atan2(v, nn)) / (0.5 * PI) + 0.5) * rows - 0.5;
+    if (warp) {
+        st = st + cloud_warp(q / max(length(q), 1.0) * rows);
+    }
     let g = clamp(st, vec2<f32>(0.0), vec2<f32>(rows - 1.0));
     let i = floor(g);
     let f = g - i;
@@ -1002,13 +1004,14 @@ fn cloud_shape(c: f32, n: f32) -> f32 {
     return max(shape * smoothstep(0.0, 0.1, c), smoothstep(0.9, 1.0, c));
 }
 
-// Cover and rain at place `p` in the view's frame, flat ground or round world.
-fn cloud_cover_any(p: vec3<f32>) -> vec2<f32> {
+// Cover and rain at place `p` in the view's frame, flat ground or round world. `warp` bends
+// the far grid's edges (for the layer's look; shafts and shadows far off do without).
+fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
     if (lights.cloud_planet.w > 0.0) {
-        return cloud_cover_round(p - lights.cloud_planet.xyz);
+        return cloud_cover_round(p - lights.cloud_planet.xyz, warp);
     }
     if (lights.cloud_far.w > 0.0) {
-        return cloud_cover_far(p.xz);
+        return cloud_cover_far(p.xz, warp);
     }
     return vec2<f32>(cloud_cover_at(p.xz), 0.0);
 }
@@ -1016,7 +1019,11 @@ fn cloud_cover_any(p: vec3<f32>) -> vec2<f32> {
 // Density at place `p` with `k` octaves of detail. Without detail (seen from far off) it is the
 // share of the cell the noise would fill, so cloud fades into its field's cells, not to clear.
 fn cloud_density_lod(p: vec3<f32>, k: f32) -> f32 {
-    let c = cloud_cover_any(p).x;
+    return cloud_density_cover(p, k, cloud_cover_any(p, true).x);
+}
+
+// `cloud_density_lod` with the cover `c` already read (nearby places share a cell's cover).
+fn cloud_density_cover(p: vec3<f32>, k: f32, c: f32) -> f32 {
     if (c <= 0.0) {
         return 0.0;
     }
