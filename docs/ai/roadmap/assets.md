@@ -387,9 +387,9 @@ state hashes, screenshots and start time of the proof games are unchanged.
 
 ## AST-16 Asset bench: measure, view, compare and review a model
 
-- Status (AST-16): done 2026-12-11, PR 389, level usable, OWN-1 pending
+- Status (AST-16): done 2026-12-11, PR 389, level usable
 - Proof (AST-16): `cargo test -p engine-agent --test asset_bench` (a fixture per fault named by `asset_stats`; pinned `asset_view` sheet, a 10x model and a flipped face differ from it; `asset_compare` lists exactly each planted change; scripted Y key in the viewer read by `asset_list`; no operation writes `approved`; answers under 2 KB), `output_budget`, `skills`; Linux cloud machine, lavapipe.
-- Unchecked (AST-16): `sproutyard view` on a real screen (no display here: its window shell is untested, the `Viewer` behind it is); wireframe mode on a GPU without line drawing.
+- Unchecked (AST-16): `sproutyard view` window, key and mouse input (OWN-1 of 2026-12-11: opened, drew the lit model, closed after 400 frames on a real screen); wireframe on a GPU without line drawing.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: AST-7; AST-1 for hot reload in the window.
 - Decisions: 0564, 0628.

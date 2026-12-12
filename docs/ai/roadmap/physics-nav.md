@@ -425,7 +425,7 @@ weather recipe). Air between worlds.
 - Proof (PHY-16): decisions 0626/0627; `engine-physics --test structures` (support, caps,
   hash after save mid-fall), `engine-cli --test structures` (5 stage images), `engine-fluid
   --test structure_pieces` (plank floats); `structure_budgets`; stability `structures`.
-- Unchecked (PHY-16): GPU frame with 100 freed pieces; Windows hashes (CI).
+- Unchecked (PHY-16): Windows hashes (CI). OWN-1 of 2026-12-11: 112 freed pieces, 1080p p50 1.52 / p99 2.89 ms, headset 2.32 / 3.31 ms, 0 errors.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: PHY-4 (`ConvexParts`); PHY-11 for pieces that float.
 - Decisions: 0626, 0627.
