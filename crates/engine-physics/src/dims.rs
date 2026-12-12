@@ -20,6 +20,30 @@ pub mod d3 {
 
         pub const DIM: u32 = 3;
 
+        /// `c` with its density (or total mass) set, from the steady sums for the shapes
+        /// whose Rapier mass would go through the platform's trig (`steady_mass`).
+        pub fn weigh(c: ColliderBuilder, density: f32, mass: Option<f32>) -> ColliderBuilder {
+            let steady = match mass {
+                Some(m) => crate::steady_mass::with_mass(&c.shape, m),
+                None => crate::steady_mass::of(&c.shape, density),
+            };
+            match (steady, mass) {
+                (Some(mp), _) => c.mass_properties(mp),
+                (None, Some(m)) => c.mass(m),
+                (None, None) => c.density(density),
+            }
+        }
+
+        /// Gives `col` a new shape and weighs it again, as [`weigh`] would have.
+        pub fn reshape(col: &mut Collider, shape: SharedShape, density: f32) {
+            let steady = crate::steady_mass::of(&shape, density);
+            col.set_shape(shape);
+            match steady {
+                Some(mp) => col.set_mass_properties(mp),
+                None => col.set_density(density),
+            }
+        }
+
         /// Runs the scene's vehicles before the step (decision 0473).
         pub fn drive_vehicles(
             pw: &mut PhysicsWorld,
@@ -420,6 +444,21 @@ pub mod d2 {
         pub use rapier2d::parry::query::ShapeCastOptions;
 
         pub const DIM: u32 = 2;
+
+        /// `c` with its density (or total mass) set. 2D inertia is one number from formulas,
+        /// so Rapier's own is the same everywhere.
+        pub fn weigh(c: ColliderBuilder, density: f32, mass: Option<f32>) -> ColliderBuilder {
+            match mass {
+                Some(m) => c.mass(m),
+                None => c.density(density),
+            }
+        }
+
+        /// Gives `col` a new shape at `density`.
+        pub fn reshape(col: &mut Collider, shape: SharedShape, density: f32) {
+            col.set_shape(shape);
+            col.set_density(density);
+        }
 
         /// Vehicles are 3D only (decision 0473): a 2D scene ignores them.
         pub fn drive_vehicles(
