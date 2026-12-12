@@ -914,6 +914,14 @@ type Bloom = {
   threshold: number;
 };
 
+/** Which variant of a game this run is (`release`, `demo`, `dev` or any name the game's `package.variants` gives). A packaged variant's host puts it in the world before the first tick, from the package's manifest; a run from the game folder has none. A script reads it with `engine.resource("BuildVariant")`. Session peers carry the name and refuse a peer of another variant. */
+type BuildVariant = {
+  /** The number the variant's `constant` gives (a level cap, a price): 0 when it gives none. */
+  constant: number;
+  /** The variant's name. */
+  name: string;
+};
+
 /** A viewpoint that can be rendered. Placement comes from `Transform` (and `LookAt`). */
 type Camera = {
   /** Background color. */
@@ -5193,6 +5201,7 @@ interface Resources {
   AutoExposure: AutoExposure;
   Blasts: Blasts;
   Bloom: Bloom;
+  BuildVariant: BuildVariant;
   ChromaticAberration: ChromaticAberration;
   Clouds: Clouds;
   ColorGrading: ColorGrading;

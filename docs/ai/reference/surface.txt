@@ -108,6 +108,7 @@ cli package --no-smoke?: switch
 cli package --no-zip?: switch
 cli package --out?: value
 cli package --target?: value
+cli package --variant?: value
 cli package <game>?: value
 cli package: command
 cli provider list: command
@@ -2783,6 +2784,7 @@ op package_build in.out?: string
 op package_build in.smoke?: boolean
 op package_build in.sysroots?: object
 op package_build in.targets?: array of string
+op package_build in.variant?: string | null
 op package_build out.packages: array of Built
 op package_build: mutating
 op package_targets in.game?: string | null
@@ -4008,6 +4010,9 @@ resource Blasts: fields
 resource Bloom.intensity: number
 resource Bloom.threshold: number
 resource Bloom: fields
+resource BuildVariant.constant: number
+resource BuildVariant.name: string
+resource BuildVariant: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
 resource Clouds.cover: number

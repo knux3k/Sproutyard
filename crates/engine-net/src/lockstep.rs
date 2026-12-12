@@ -42,7 +42,9 @@
 //! - channel 1, reliable: `HELLO` (a second byte of 1: a watcher; 2 and a token: a rejoin),
 //!   `WELCOME` (rejoin token, welcome number and, with a snapshot, the roster at the end),
 //!   `HASH`, `BYE`, `DESYNC` host to client (the tick whose hash differed, decision 0575),
-//!   `RESUME` client to its new host (slot, next tick, token). A peer of an older build
+//!   `RESUME` client to its new host (slot, next tick, token), `REFUSE` host to client (the
+//!   host's build tag, decision 0618). A `HELLO` ends with the sender's build tag (length and
+//!   bytes) when it has one; the host answers a different tag with `REFUSE` and no slot. A peer of an older build
 //!   ignores a kind it does not know and bytes after the fields it reads, so none of this
 //!   needs a version bump; an older host takes a rejoin for a plain join.
 
@@ -59,6 +61,7 @@ const HASH: u8 = 5;
 const BYE: u8 = 6;
 const DESYNC: u8 = 7;
 const RESUME: u8 = 8;
+const REFUSE: u8 = 9;
 
 const CH_FAST: u8 = 0;
 const CH_CONTROL: u8 = 1;
@@ -97,6 +100,10 @@ pub struct LockstepConfig {
     /// A player who drops may take its slot back within this time (microseconds); 0 frees
     /// the slot at once (decision 0577).
     pub rejoin_grace_us: Micros,
+    /// The build tag of this peer, for example a game's variant name (decision 0618). A host
+    /// refuses a peer whose tag differs from its own; empty on both sides takes everyone, as
+    /// before.
+    pub build: String,
 }
 
 impl Default for LockstepConfig {
@@ -109,6 +116,7 @@ impl Default for LockstepConfig {
             late_join: true,
             host_migration: false,
             rejoin_grace_us: 0,
+            build: String::new(),
         }
     }
 }
@@ -155,9 +163,28 @@ pub enum SessionEvent {
     /// Client: the host stopped answering; the session goes on with `peer` (slot `slot`) as
     /// host. Nothing to do: a snapshot follows in a `Welcomed` if this peer was ahead of it.
     HostMigrated { slot: u8, peer: PeerId },
+    /// A peer of another build (decision 0618). Host: `peer` asked to join with the build tag
+    /// `theirs` and got no slot. Client: the host runs the build `theirs` and will not take us.
+    Refused { peer: PeerId, theirs: String },
     /// Host: a player who dropped took its slot back within the grace time (its `Join` is in
     /// the frame just made; it gets a snapshot).
     Rejoined { slot: u8, peer: PeerId },
+}
+
+/// A `HELLO`: `second` 0 joins, 1 watches, 2 rejoins with `token`. Without a build tag the
+/// bytes are what every earlier build sent.
+fn hello(second: u8, token: Option<u64>, build: &str) -> Vec<u8> {
+    let mut w = Writer::with(HELLO);
+    if second != 0 || !build.is_empty() {
+        w.u8(second);
+    }
+    if let Some(t) = token {
+        w.u64(t);
+    }
+    if !build.is_empty() {
+        w.bytes(build.as_bytes());
+    }
+    w.buf
 }
 
 pub(crate) fn encode_frame(w: &mut Writer, f: &Frame) {
@@ -574,8 +601,16 @@ impl Host {
         }
         match (channel, kind) {
             (CH_FAST, Some(INPUTS)) => self.inputs(from, &mut r),
-            (CH_CONTROL, Some(HELLO)) => match r.u8() {
-                Some(1) => {
+            (CH_CONTROL, Some(HELLO)) => {
+                let second = r.u8();
+                let token = if second == Some(2) { r.u64() } else { None };
+                // No tag at the end: an older peer, or one without a build tag.
+                let theirs = r.bytes().unwrap_or_default();
+                if theirs != self.cfg.build.as_bytes() {
+                    self.refuse(from, theirs);
+                    return;
+                }
+                if second == Some(1) {
                     let watchers =
                         self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
                     if !self.remotes.contains_key(&from)
@@ -585,12 +620,10 @@ impl Host {
                     {
                         self.watch_joins.push(from);
                     }
-                }
-                second => {
+                } else {
                     if self.remotes.contains_key(&from) || from == self.local {
                         return;
                     }
-                    let token = if second == Some(2) { r.u64() } else { None };
                     if let Some(slot) = self.reserved_for(from, token) {
                         if !self.rejoins.iter().any(|(p, _)| *p == from) {
                             self.rejoins.push((from, slot));
@@ -599,7 +632,7 @@ impl Host {
                         self.joins.push(from);
                     }
                 }
-            },
+            }
             (CH_CONTROL, Some(HASH)) => {
                 let Some(slot) = self.remotes.get(&from).map(|r| r.slot) else {
                     return;
@@ -619,6 +652,20 @@ impl Host {
             }
             _ => {}
         }
+    }
+
+    /// Tells a peer of another build tag that it gets no slot (decision 0618).
+    fn refuse(&mut self, from: PeerId, theirs: &[u8]) {
+        if from == self.local {
+            return;
+        }
+        let mut w = Writer::with(REFUSE);
+        w.bytes(self.cfg.build.as_bytes());
+        self.outbox.push((from, w.buf));
+        self.events.push_back(SessionEvent::Refused {
+            peer: from,
+            theirs: String::from_utf8_lossy(theirs).into_owned(),
+        });
     }
 
     /// A client's input batches and progress (`INPUTS`).
@@ -927,6 +974,7 @@ impl Client {
     /// A client of `host`. It says hello at once; a host that does not know it yet treats
     /// that as a request to join.
     pub fn new(cfg: LockstepConfig, host: PeerId) -> Self {
+        let cfg_build = cfg.build.clone(); // the tag goes into the first message and stays in cfg
         Self {
             cfg,
             host,
@@ -938,7 +986,7 @@ impl Client {
             next_seq: 0,
             unacked: BTreeMap::new(),
             events: VecDeque::new(),
-            outbox: vec![vec![HELLO]],
+            outbox: vec![hello(0, None, &cfg_build)],
             last_heard: None,
             host_lost: false,
             watching: false,
@@ -957,7 +1005,7 @@ impl Client {
     pub fn watching(cfg: LockstepConfig, host: PeerId) -> Self {
         let mut c = Self::new(cfg, host);
         c.watching = true;
-        c.outbox = vec![vec![HELLO, 1]];
+        c.outbox = vec![hello(1, None, &c.cfg.build)];
         c
     }
 
@@ -966,9 +1014,7 @@ impl Client {
     /// it gets its slot back with a snapshot (decision 0577); after it, a plain join.
     pub fn rejoin(cfg: LockstepConfig, host: PeerId, token: u64) -> Self {
         let mut c = Self::new(cfg, host);
-        let mut w = Writer::with(HELLO);
-        w.u8(2).u64(token);
-        c.outbox = vec![w.buf];
+        c.outbox = vec![hello(2, Some(token), &c.cfg.build)];
         c
     }
 
@@ -1093,13 +1139,13 @@ impl Client {
                 self.outbox.clear();
                 if self.watching {
                     self.start = None;
-                    self.outbox.push(vec![HELLO, 1]);
+                    self.outbox.push(hello(1, None, &self.cfg.build));
                 } else if let Some(s) = self.slot {
                     let mut w = Writer::with(RESUME);
                     w.u8(s).u64(self.next_tick).u64(self.token);
                     self.outbox.push(w.buf);
                 } else {
-                    self.outbox.push(vec![HELLO]);
+                    self.outbox.push(hello(0, None, &self.cfg.build));
                 }
                 self.events.push_back(SessionEvent::HostMigrated { slot, peer });
             }
@@ -1166,6 +1212,14 @@ impl Client {
                     slot,
                     start_tick: start,
                     snapshot,
+                });
+            }
+            (CH_CONTROL, Some(REFUSE)) => {
+                // Nothing more will come from this host: no time-out event after this one.
+                self.host_lost = true;
+                self.events.push_back(SessionEvent::Refused {
+                    peer: self.host,
+                    theirs: String::from_utf8_lossy(r.bytes().unwrap_or_default()).into_owned(),
                 });
             }
             (CH_CONTROL, Some(DESYNC)) => {
