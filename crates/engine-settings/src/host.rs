@@ -123,6 +123,11 @@ impl HostSettings {
         }
     }
 
+    /// True when changes are kept in a settings file (a headless run has none).
+    pub fn has_file(&self) -> bool {
+        self.path.is_some()
+    }
+
     /// The preset with the player's render scale and brightness.
     pub fn quality(&self) -> QualityOverrides {
         let s = &self.settings;
