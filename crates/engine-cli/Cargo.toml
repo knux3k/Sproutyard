@@ -102,6 +102,7 @@ engine-host.workspace = true
 engine-jobs.workspace = true
 engine-input = { path = "../engine-input" }
 engine-render = { path = "../engine-render" }
+engine-mods = { path = "../engine-mods" }
 engine-settings = { path = "../engine-settings" }
 engine-agent = { path = "../engine-agent", default-features = false }
 engine-generate = { path = "../engine-generate", optional = true }

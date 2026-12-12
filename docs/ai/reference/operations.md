@@ -82,6 +82,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
 | `settings_get` | no | Read a player settings file. |
 | `settings_set` | yes | Change a player settings file. |
+| `mods_list` | no | List a game's installed mods, the ones a settings file enables in load order, and why any is refused. |
 | `library_info` | no | Where the user's owned library is (operation input, SPROUTYARD_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
@@ -2228,6 +2229,31 @@ Output:
 | --- | --- | --- | --- |
 | `settings` | string | yes |  |
 | `values` | any | yes | The changed keys' values as stored. |
+
+## `mods_list`
+
+List a game's installed mods, the ones a settings file enables in load order, and why any is refused.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `game` | string \| null |  | A scene or folder of the game (relative to the project root); default: the project. |
+| `settings` | string \| null |  | The player's settings file: its `mods` key lists the enabled mods. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `active` | array of ActiveOut | yes | Enabled and usable, in load order (the last one wins). |
+| `content` | string | yes | The content id peers compare (empty without mods). |
+| `installed` | array of string | yes | Installed mod ids, sorted (the game's `mods` folder). |
+| `installed_total` | integer | yes |  |
+| `refused` | array of any | yes | One diagnostic per refused mod; the game starts without it. |
+| `replace` | array of string | yes | Game files mods may replace (names, or folders ending in `/`). |
+| `takes_mods` | boolean | yes | The game takes mods (a `mods` section in its marionette.json). |
 
 ## `library_info`
 

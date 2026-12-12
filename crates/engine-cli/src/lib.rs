@@ -845,24 +845,26 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             settings,
             trace,
             window,
-        } => render::windowed(render::WindowedRun {
-            trace: trace.as_deref(),
-            dev_overlay: true,
-            engine: &engine,
-            path: &scene,
-            ticks,
-            seed,
-            camera,
-            size: &size,
-            input: input.as_deref(),
-            record: record.as_deref(),
-            mute,
-            title: None,
-            saves: saves.as_deref(),
-            crash: None,
-            bindings: bindings.as_deref(),
-            settings: settings.as_deref(),
-            window,
+        } => window_mods(&agent, &scene, settings.as_deref()).and_then(|_mods| {
+            render::windowed(render::WindowedRun {
+                trace: trace.as_deref(),
+                dev_overlay: true,
+                engine: &engine,
+                path: &scene,
+                ticks,
+                seed,
+                camera,
+                size: &size,
+                input: input.as_deref(),
+                record: record.as_deref(),
+                mute,
+                title: None,
+                saves: saves.as_deref(),
+                crash: None,
+                bindings: bindings.as_deref(),
+                settings: settings.as_deref(),
+                window,
+            })
         }),
         #[cfg(feature = "editor")]
         Command::Edit {
@@ -1383,6 +1385,23 @@ fn ops(agent: &Agent, brief: bool, tools: &[String], offset: usize) -> Result<Va
         .map(|o| json!(o))
         .collect();
     Ok(json!({ "ok": true, "operations": list }))
+}
+
+/// Lays the mods a windowed run's settings file enables (decision 0619) for as long as the
+/// returned guard lives; refused mods are told on stderr.
+fn window_mods(
+    agent: &Agent,
+    scene: &str,
+    settings: Option<&str>,
+) -> Result<Option<engine_agent::mods::RunMods>, Errors> {
+    let Some(file) = settings else {
+        return Ok(None);
+    };
+    let mods = engine_agent::mods::lay_for_scene(agent, scene, &agent.resolve(file)?)?;
+    for p in &mods.problems {
+        eprintln!("{p}");
+    }
+    Ok(Some(mods))
 }
 
 fn parse_input(input: Option<&str>) -> Result<Value, Errors> {
