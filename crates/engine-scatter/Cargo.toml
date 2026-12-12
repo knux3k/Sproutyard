@@ -17,6 +17,7 @@ engine-physics = { path = "../engine-physics" }
 
 [dev-dependencies]
 engine-input = { path = "../engine-input" }
+engine-jobs.workspace = true
 engine-terrain = { path = "../engine-terrain" }
 
 [lints]

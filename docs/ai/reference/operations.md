@@ -148,6 +148,11 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `world_recipe_preview` | no | Preview a world recipe (`path` to <name>.world.json) without making a tile: land share, heights, warmth, climate and layer shares, store cover, scatter cover, coarse cost. `pictures` [land, relief, climate, layers] writes small PNGs. |
 | `world_recipe_check` | no | Check a world recipe (`path`): reads it, names each stage that cannot be met (no land above the sea, a rule that covers nothing) and every `expect` range it leaves. |
 | `scatter_preview` | no | Counts of a Scatter (or the first 4): grid points, copies per item, candidates dropped (no surface, height, slope, mask), colliders, copies per block of cells, and a hash of the placement. Counts only, never positions. |
+| `scatter_take` | yes | Take copy `row` out of a session's scatter (with a ScatterState) as an entity, at its place, to carry, cut or throw. |
+| `scatter_put` | yes | Make the copy entity `put` stands for a row again where it stands, or plant a new copy of `item` at `at` (stage, turn_degrees, scale). Returns the row. |
+| `scatter_set_stage` | yes | Move a session's scatter rows that pass the filter (`item`, `from_stage`, `near` [x, z, r], `cells`) to `stage`, at most `limit`; or set row `row`'s two numbers `data`. |
+| `scatter_find` | no | Scatter rows nearest `near` [x, y, z, r] across the ground (paged), or the first copy along `ray` {origin, direction, max}: row, item, stage, numbers, place. |
+| `scatter_count` | no | Rows of a scatter with a ScatterState that pass the filter, per item and per stage, with changed cells and planted rows. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
 | `structure_set_stage` | yes | Set a Structure's `stage` (its pieces and earlier stages' stand), or put pieces up (`add`) and take them away (`remove`) by name. |
 | `structure_break` | yes | Break a Structure's pieces loose into bodies: named `pieces`, or a blow (`at`, `radius` m, `strength` falling to 0 at the radius); support rule frees what rested on them. |
@@ -4016,6 +4021,128 @@ Output:
 | --- | --- | --- | --- |
 | `more` | boolean | yes | More scatters than were reported. |
 | `scatters` | array of Preview | yes |  |
+
+## `scatter_take`
+
+Take copy `row` out of a session's scatter (with a ScatterState) as an entity, at its place, to carry, cut or throw.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `row` | integer | yes |  |
+| `scatter` | integer | yes | The entity with the `Scatter` and `ScatterState`. |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes |  |
+| `row` | integer | yes |  |
+
+## `scatter_put`
+
+Make the copy entity `put` stands for a row again where it stands, or plant a new copy of `item` at `at` (stage, turn_degrees, scale). Returns the row.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `plant` | PlantInput \| null |  |  |
+| `put` | integer \| null |  | The entity a copy was taken out as. |
+| `scatter` | integer \| null |  | Or: plant a new copy in this scatter. |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `row` | integer | yes |  |
+
+## `scatter_set_stage`
+
+Move a session's scatter rows that pass the filter (`item`, `from_stage`, `near` [x, z, r], `cells`) to `stage`, at most `limit`; or set row `row`'s two numbers `data`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | array \| null |  | Cell indexes `from..to`. |
+| `data` | array \| null |  |  |
+| `from_stage` | integer \| null |  |  |
+| `item` | integer \| null |  |  |
+| `limit` | integer \| null |  | Most rows to move (default 10,000). |
+| `near` | array \| null |  | World x, z and radius across the ground. |
+| `row` | integer \| null |  | Or: set this row's two numbers to `data`. |
+| `scatter` | integer | yes |  |
+| `session` | string | yes |  |
+| `stage` | integer \| null |  | With `limit` and the filter: the stage to move rows to (0 to 255). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes | Rows changed. |
+
+## `scatter_find`
+
+Scatter rows nearest `near` [x, y, z, r] across the ground (paged), or the first copy along `ray` {origin, direction, max}: row, item, stage, numbers, place.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `limit` | integer \| null |  | Rows per page (default 16, at most 64) and the page (from 0). |
+| `near` | array \| null |  | World x, y, z and a radius across the ground. |
+| `page` | integer \| null |  |  |
+| `ray` | Ray \| null |  |  |
+| `scatter` | integer \| null |  | One scatter; every scatter with a state when left out. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `more` | boolean | yes | More rows on later pages. |
+| `rows` | array of Found | yes |  |
+
+## `scatter_count`
+
+Rows of a scatter with a ScatterState that pass the filter, per item and per stage, with changed cells and planted rows.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | array \| null |  | Cell indexes `from..to`. |
+| `from_stage` | integer \| null |  |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `item` | integer \| null |  |  |
+| `near` | array \| null |  | World x, z and radius across the ground. |
+| `scatter` | integer | yes |  |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+No fields.
 
 ## `physics_blast`
 
