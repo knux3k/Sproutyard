@@ -2763,6 +2763,16 @@ Rust type: `engine_core::post::ChromaticAberration`.
 | --- | --- | --- | --- |
 | `intensity` | number | yes | 0 (none) to 1 (strong: about 1% of the image width at the corners). |
 
+### `CloudQuality`
+
+How the cloud layer is drawn when seen from inside or above it (REN-16, decision 0598): at full resolution (the default without this resource), or at half the width and height and stretched over the view, a quarter of the cost for a softer edge. A quality setting: presentation only, like `Clouds`.
+
+Rust type: `engine_core::clouds::CloudQuality`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `half_resolution` | boolean | yes | Draw the layer, and rain and snow seen from afar, at half resolution. |
+
 ### `Clouds`
 
 A layer of cloud over the whole sky (REN-14, decision 0408). Drawn by the `Sky` pass, so it needs a `Sky`; the ground under a cloud is shaded from the first `DirectionalLight`. With a `Weather` field in the scene, its cloud cover is read per place and `cover` is used only off the field's map.
