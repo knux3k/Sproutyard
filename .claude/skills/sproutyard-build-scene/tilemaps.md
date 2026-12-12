@@ -23,3 +23,20 @@ sprite per wall (decision 0440). The level is text: one ASCII character per cell
 - Errors: `tilemap.map` (rows of different widths, a bad palette symbol), `tilemap.tileset`
   (unreadable image, a tile past the last one). At run time a broken map is not drawn and an
   event of kind tilemap_error says why.
+
+## Layers, animation, edges, editor maps (decisions 0446, 0449)
+
+- Parallax: `Parallax { factor: {x, y} }` on a sprite or a `TileMap` moves its picture by
+  `factor` times the camera position: 0 is the world, 1 stays on the screen, 0.5 half speed.
+  Draw only; the state hash does not change. Order layers with `layer`.
+- `TileRules` beside the map: `animations` `[{symbol, tiles: [...], ticks}]` cycle a symbol's
+  tile by game time; `edges` `[{symbol, joins, outside, tiles: [16]}]` pick a tile by which
+  neighbours join (index = 1 north + 2 east + 4 south + 8 west; `joins` empty means the
+  symbol itself; `outside` true closes the border). Rows and colliders stay as written.
+- `tilemap_import {file, scene|session, name?, cell?, at?, tileset?}` reads a tile editor's
+  JSON map (orthogonal, one embedded tileset, CSV layers) into `TileMap` entities (one per
+  run of layers with the same parallax, with `Parallax` and `TileRules`) and a named entity
+  with a `TileObject` per object. Refusals name the editor setting to change. Without a
+  target it returns the entities. `tileset` is the image path as the scene names it.
+- Script `raycast`, `raycastAll` and `shapeCast` stop at solid cells: `hit.entity` is the map
+  and `hit.tile` is `{layer, x, y}`; `overlap` lists the map once.
