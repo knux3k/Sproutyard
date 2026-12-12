@@ -471,8 +471,8 @@ from a game shader's `vertex` function.
   stereo one pass equals two, `RenderScale`); REN-14 references unchanged; stability
   `render-3d-clouds-above`. Lavapipe 1080p, MSAA 1, p50: front from 50 km +161 ms (78 ms/Mpx),
   half resolution +70 (34 ms/Mpx).
-- Unchecked (REN-16): hardware cost (OWN-1); long stability run; fronts stop at round-world
-  face edges until PHY-15; air glow round a planet (open question).
+- Unchecked (REN-16): hardware cost (OWN-1); long stability run; fronts across
+  round-world face edges, not tried with PHY-15; air glow round a planet (open question).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-14, WLD-14; WLD-12 for the view scale. WLD-15 for a round world (without it
   that image is left pending).

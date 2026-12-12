@@ -72,8 +72,8 @@ noise is spent only where a pixel can show it.
   50 km 47 ms without `Clouds`, 208 with (+161 ms, 78 ms per megapixel), 118 at half
   resolution (+70, 34 per megapixel); over the top of the layer 50, 186 and 110. A
   hardware run is listed for the owner (OWN-1).
-- Round worlds: the weather field crosses face edges as it does (PHY-15 is open), so a front
-  can stop at an edge; the face side is taken as a quarter great circle (within 2%); noise
+- Round worlds: the weather field crosses face edges as it does (not tried with PHY-15), so a
+  front can stop at an edge; the face side is taken as a quarter great circle (within 2%); noise
   does not drift with the wind there.
 - What stands inside the stretch under a shaft or the layer gets that stretch's whole haze
   (the pass cannot read the depth it tests against), so hills in rain show thin bands at the
