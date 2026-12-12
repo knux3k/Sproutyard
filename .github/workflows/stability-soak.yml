@@ -1,47 +1,51 @@
 name: Stability soak
 
-# TEMPORARY on this branch only (red-main fix): times Windows render-mode start-up on the
-# commit before REN-16, on REN-16 and on the fix, with FXC and with DXC. Reverted before review.
+# TEMPORARY on this branch only (red-main fix): Windows render-mode start-up on ONE runner,
+# before REN-16, REN-16 and the fix, interleaved, so machine differences cancel. Reverted
+# before review.
 on:
   workflow_dispatch:
 
 jobs:
   timing:
-    name: windows timing ${{ matrix.ref }}
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: [7769df6ecc5de6c32a1cf8c27931574d06235d6d, cf349942e9fb75c88bba3075763dbf30379c6cd4, 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e]
+    name: windows A/B/C timing
     runs-on: windows-latest
-    timeout-minutes: 85
+    timeout-minutes: 170
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ matrix.ref }}
+          fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
           key: release
           save-if: false
-      - name: Build
-        run: cargo build --release --locked -q -p engine-cli
-      - name: DXC 1.8.2502
+      - name: Build three
         shell: bash
         run: |
-          curl -fsSL -o dxc.zip https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2502/dxc_2025_02_20.zip
-          7z x -y -odxc dxc.zip > /dev/null && ls dxc/bin/x64
-      - name: Start-up per mode, FXC then DXC
+          mkdir -p bins
+          for pair in pre:7769df6ecc5de6c32a1cf8c27931574d06235d6d ren16:cf349942e9fb75c88bba3075763dbf30379c6cd4 fix:284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e; do
+            name=${pair%%:*}; sha=${pair#*:}
+            git checkout -q --force $sha
+            s=$(date +%s); cargo build --release --locked -q -p engine-cli; echo "built $name in $(($(date +%s) - s)) s"
+            cp target/release/sproutyard.exe bins/$name.exe
+          done
+          git checkout -q --force $sha
+      - name: Interleaved runs (FXC)
         shell: bash
         run: |
-          for comp in fxc dxc; do
-            for m in render-2d render-3d render-3d-game-shaders scatter-meadow-render round-world-render fluid-surfaces-render; do
-              if [ $comp = dxc ]; then export PATH="$PWD/dxc/bin/x64:$PATH" WGPU_DX12_COMPILER=dxc; fi
-              s=$(date +%s)
-              target/release/sproutyard.exe op stability_run "{\"modes\":[\"$m\"],\"hang_s\":600,\"enforce_timing\":false}" > out.json 2>&1 || true
-              e=$(date +%s)
-              echo "TIMING $comp $m $((e - s)) s $(grep -o '"passed":[a-z]*' out.json | head -1)"
+          one() {
+            s=$(date +%s)
+            bins/$1.exe op stability_run "{\"modes\":[\"$2\"],\"hang_s\":600,\"enforce_timing\":false}" > out.json 2>&1 || true
+            t=$(($(date +%s) - s))
+            python -c "import json,sys;d=json.load(open('out.json'));r=d.get('results',d.get('output',{}).get('results',[{}]))[0] if isinstance(d,dict) else {};f=r.get('frame') or {};print('TIMING',sys.argv[1],sys.argv[2],sys.argv[3],'s first_frame_ms',r.get('first_frame_ms'),'frame',json.dumps(f)[:120],'passed',r.get('passed'))" $1 $2 $t || { echo "TIMING $1 $2 $t s (unparsed)"; head -c 400 out.json; }
+          }
+          for round in 1 2; do
+            for m in render-2d render-3d render-3d-game-shaders fluid-surfaces-render round-world-render world-recipe-render; do
+              for b in pre ren16 fix; do one $b $m; done
             done
           done
+          for b in pre ren16 fix; do one $b scatter-meadow-render; done
         env:
           WGPU_BACKEND: dx12
           WGPU_ADAPTER_NAME: basic render
