@@ -26,18 +26,17 @@ const FRAME_BINDING: u32 = 9;
 const HOOKS_BEGIN: &str = "// @hooks-begin";
 const HOOKS_END: &str = "// @hooks-end";
 
-/// Bindings every game shader can use (group 3).
-const PRELUDE: &str = "
+/// Bindings every game shader can use (group 3); the texture slots come between
+/// `PRELUDE_HEAD` and `PRELUDE`, each a 2D texture or, under `// @texture texN layers`, an
+/// array (REN-15, decision 0596).
+const PRELUDE_HEAD: &str = "
 // ---- game shader bindings (decision 0181) ----
 struct GameU {
     params: array<vec4<f32>, 4>,
 };
 @group(3) @binding(0) var<uniform> game: GameU;
-@group(3) @binding(1) var tex0: texture_2d<f32>;
-@group(3) @binding(2) var tex1: texture_2d<f32>;
-@group(3) @binding(3) var tex2: texture_2d<f32>;
-@group(3) @binding(4) var tex3: texture_2d<f32>;
-@group(3) @binding(5) var game_samp: sampler;
+";
+const PRELUDE: &str = "@group(3) @binding(5) var game_samp: sampler;
 // Values the game sets once per frame (`GameShaderFrame`, decision 0706).
 struct GameFrameU {
     values: array<vec4<f32>, 64>,
@@ -49,6 +48,10 @@ struct GameFrameU {
 /// One compiled game shader.
 pub(crate) struct GameShaderGpu {
     pub options: ShaderOptions,
+    /// Depth pipeline of a shader with `// @cut_shadows` (REN-15, decision 0596): runs the
+    /// vertex and surface functions and keeps only what the surface keeps. Groups: view,
+    /// the shadow pass's lights group, material, game.
+    pub cut_shadow: Option<wgpu::RenderPipeline>,
     /// Lit pipelines: [final target format, HDR target].
     pub lit: [wgpu::RenderPipeline; 2],
     /// Depth pipeline that runs the shader's `vertex` function; `None` uses the standard
@@ -305,20 +308,32 @@ impl LitSpec<'_> {
 /// What a draw with a game shader needs: the shader and its material's group 3.
 pub(crate) type GameDraw<'a> = (&'a GameShaderGpu, &'a wgpu::BindGroup);
 
-pub(crate) struct GameShading {
-    game_layout: wgpu::BindGroupLayout,
-    lit_layout: wgpu::PipelineLayout,
+/// The layouts of game shaders whose texture slots are of one kind (`ShaderOptions::slot_bits`).
+struct SlotLayouts {
+    game: wgpu::BindGroupLayout,
+    lit: wgpu::PipelineLayout,
     /// Group 3 of skinned game shaders: the game bindings plus the skin buffers (decision 0185).
-    skinned_layout: wgpu::BindGroupLayout,
-    skinned_lit_layout: wgpu::PipelineLayout,
+    skinned: wgpu::BindGroupLayout,
+    skinned_lit: wgpu::PipelineLayout,
+    shadow: wgpu::PipelineLayout,
+    /// View, lights, material, game: the cut-out shadow pipelines (decision 0596).
+    cut_shadow: wgpu::PipelineLayout,
+}
+
+pub(crate) struct GameShading {
+    /// Per kind of texture slots: the layouts. Key 0 (every slot a filtered 2D image) is
+    /// made with the shading; the others when a shader first declares them (decision 0596).
+    layouts: BTreeMap<u8, SlotLayouts>,
+    empty_layout: wgpu::BindGroupLayout,
     /// The uniform buffer and images of each material group (key as in `groups`), to make the
     /// skinned groups of a frame.
     pub(super) materials: BTreeMap<String, (wgpu::Buffer, Vec<wgpu::TextureView>)>,
-    shadow_layout: wgpu::PipelineLayout,
     /// Bound at groups 1 and 2 in depth passes of shaders with a `vertex` function.
     pub empty_group: wgpu::BindGroup,
     sampler: wgpu::Sampler,
     white: wgpu::TextureView,
+    /// The same white image as a one-layer array, for empty `layers` slots (decision 0596).
+    white_array: wgpu::TextureView,
     /// `game_frame` (decision 0706): one buffer in every material group, written per frame.
     frame_values: wgpu::Buffer,
     /// The values last written to `frame_values`, so an unchanged frame writes nothing.
@@ -327,7 +342,7 @@ pub(crate) struct GameShading {
     pub(super) shaders: BTreeMap<String, (Arc<str>, Result<GameShaderGpu, String>)>,
     /// Group 3 per distinct material (key: shader, params bits, textures).
     pub(super) groups: BTreeMap<String, wgpu::BindGroup>,
-    pub(super) textures: BTreeMap<String, Result<wgpu::TextureView, String>>,
+    pub(super) textures: BTreeMap<String, Result<super::game_image::SlotImage, String>>,
     /// Per material of the current frame (`FrameData::shader_materials`, then one per bulk
     /// draw): (shader name, group key), or `None` when it cannot draw yet.
     frame: Vec<Option<(String, String)>>,
@@ -338,52 +353,57 @@ pub(crate) fn bulk_slot(frame: &FrameData, bulk: usize) -> u32 {
     (frame.shader_materials.len() + bulk) as u32
 }
 
-impl GameShading {
-    fn new(r: &Renderer) -> Self {
-        let device = &r.shared.device;
-        let tex = |binding| wgpu::BindGroupLayoutEntry {
-            binding,
+/// Group 3 entries of a game shader whose slots are of kind `bits` (decision 0596).
+fn game_entries(bits: u8) -> Vec<wgpu::BindGroupLayoutEntry> {
+    let tex = |k: u32| {
+        let data = bits & (1 << k) != 0;
+        let layers = bits & (1 << (k + 4)) != 0;
+        wgpu::BindGroupLayoutEntry {
+            binding: 1 + k,
             visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
             ty: wgpu::BindingType::Texture {
-                sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                view_dimension: wgpu::TextureViewDimension::D2,
+                sample_type: wgpu::TextureSampleType::Float { filterable: !data },
+                view_dimension: if layers {
+                    wgpu::TextureViewDimension::D2Array
+                } else {
+                    wgpu::TextureViewDimension::D2
+                },
                 multisampled: false,
             },
             count: None,
-        };
-        let game_entries = [
-            wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-            tex(1),
-            tex(2),
-            tex(3),
-            tex(4),
-            wgpu::BindGroupLayoutEntry {
-                binding: 5,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                count: None,
-            },
-            wgpu::BindGroupLayoutEntry {
-                binding: FRAME_BINDING,
-                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                ty: wgpu::BindingType::Buffer {
-                    ty: wgpu::BufferBindingType::Uniform,
-                    has_dynamic_offset: false,
-                    min_binding_size: None,
-                },
-                count: None,
-            },
-        ];
-        let game_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        }
+    };
+    let uniform = |binding| wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+        ty: wgpu::BindingType::Buffer {
+            ty: wgpu::BufferBindingType::Uniform,
+            has_dynamic_offset: false,
+            min_binding_size: None,
+        },
+        count: None,
+    };
+    vec![
+        uniform(0),
+        tex(0),
+        tex(1),
+        tex(2),
+        tex(3),
+        wgpu::BindGroupLayoutEntry {
+            binding: 5,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+            count: None,
+        },
+        uniform(FRAME_BINDING),
+    ]
+}
+
+impl SlotLayouts {
+    fn new(shared: &super::shared::Shared, empty_layout: &wgpu::BindGroupLayout, bits: u8) -> Self {
+        let device = &shared.device;
+        let game_entries = game_entries(bits);
+        let game = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("game shader"),
             entries: &game_entries,
         });
@@ -397,12 +417,38 @@ impl GameShading {
             },
             count: None,
         };
-        let mut skinned_entries = game_entries.to_vec();
+        let mut skinned_entries = game_entries;
         skinned_entries.extend([skin(6, 64), skin(7, 4), skin(8, 16)]);
-        let skinned_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let skinned = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("skinned game shader"),
             entries: &skinned_entries,
         });
+        let pipeline_layout = |label, groups: [&wgpu::BindGroupLayout; 4]| {
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some(label),
+                bind_group_layouts: &groups.map(Some),
+                immediate_size: 0,
+            })
+        };
+        let (view, lights, material) = (
+            &shared.view_layout,
+            &shared.lights_layout,
+            &shared.material_layout,
+        );
+        Self {
+            lit: pipeline_layout("game shader", [view, lights, material, &game]),
+            skinned_lit: pipeline_layout("skinned game shader", [view, lights, material, &skinned]),
+            shadow: pipeline_layout("game shader depth", [view, empty_layout, empty_layout, &game]),
+            cut_shadow: pipeline_layout("game shader cut shadow", [view, lights, material, &game]),
+            game,
+            skinned,
+        }
+    }
+}
+
+impl GameShading {
+    fn new(r: &Renderer) -> Self {
+        let device = &r.shared.device;
         let empty_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("empty"),
             entries: &[],
@@ -412,36 +458,8 @@ impl GameShading {
             layout: &empty_layout,
             entries: &[],
         });
-        let lit_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("game shader"),
-            bind_group_layouts: &[
-                Some(&r.shared.view_layout),
-                Some(&r.shared.lights_layout),
-                Some(&r.shared.material_layout),
-                Some(&game_layout),
-            ],
-            immediate_size: 0,
-        });
-        let skinned_lit_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("skinned game shader"),
-            bind_group_layouts: &[
-                Some(&r.shared.view_layout),
-                Some(&r.shared.lights_layout),
-                Some(&r.shared.material_layout),
-                Some(&skinned_layout),
-            ],
-            immediate_size: 0,
-        });
-        let shadow_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("game shader depth"),
-            bind_group_layouts: &[
-                Some(&r.shared.view_layout),
-                Some(&empty_layout),
-                Some(&empty_layout),
-                Some(&game_layout),
-            ],
-            immediate_size: 0,
-        });
+        let mut layouts = BTreeMap::new();
+        layouts.insert(0, SlotLayouts::new(&r.shared, &empty_layout, 0));
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("game shader"),
             address_mode_u: wgpu::AddressMode::Repeat,
@@ -449,13 +467,12 @@ impl GameShading {
             address_mode_w: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
+            // Between smaller levels of game images that have them (decision 0596); an image
+            // of one level reads the same as before.
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             ..Default::default()
         });
-        let white = super::create_texture_view(
-            device,
-            &r.shared.queue,
-            &crate::assets::Image::solid([255; 4], true),
-        );
+        let (white, white_array) = white_views(&r.shared);
         let frame_values = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("game shader frame values"),
             size: size_of::<[[f32; 4]; engine_core::shader::MAX_FRAME_VALUES]>() as u64,
@@ -465,20 +482,52 @@ impl GameShading {
         Self {
             frame_values,
             frame_written: None,
-            game_layout,
-            lit_layout,
-            skinned_layout,
-            skinned_lit_layout,
+            layouts,
+            empty_layout,
             materials: BTreeMap::new(),
-            shadow_layout,
             empty_group,
             sampler,
             white,
+            white_array,
             shaders: BTreeMap::new(),
             groups: BTreeMap::new(),
             textures: BTreeMap::new(),
             frame: Vec::new(),
         }
+    }
+
+    /// The layouts of slot kind `bits`, made on first use.
+    fn layouts(&mut self, shared: &super::shared::Shared, bits: u8) -> &SlotLayouts {
+        let empty = &self.empty_layout;
+        self.layouts
+            .entry(bits)
+            .or_insert_with(|| SlotLayouts::new(shared, empty, bits))
+    }
+
+    /// Keeps `built` as shader `name`, dropping the material groups made for its earlier
+    /// form (their layout may differ: decision 0596).
+    pub(super) fn replace_shader(
+        &mut self,
+        name: &str,
+        source: Arc<str>,
+        built: Result<GameShaderGpu, String>,
+    ) {
+        let of_shader = |key: &String| {
+            key.strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with('|') || rest.starts_with('#'))
+        };
+        self.groups.retain(|k, _| !of_shader(k));
+        self.materials.retain(|k, _| !of_shader(k));
+        self.shaders.insert(name.to_string(), (source, built));
+    }
+
+    /// Whether a shader of this frame casts cut shadows (decision 0596).
+    pub fn any_cut_shadows(&self) -> bool {
+        self.frame.iter().flatten().any(|(shader, _)| {
+            self.shaders
+                .get(shader)
+                .is_some_and(|(_, b)| b.as_ref().is_ok_and(|g| g.cut_shadow.is_some()))
+        })
     }
 
     /// The skinned pipelines of material slot `slot` and its group 3 over this frame's skin
@@ -492,6 +541,7 @@ impl GameShading {
         let (shader, key) = self.frame.get(slot as usize)?.as_ref()?;
         let gpu = self.shaders.get(shader)?.1.as_ref().ok()?;
         gpu.skinned.as_ref()?;
+        let layout = &self.layouts.get(&gpu.options.slot_bits())?.skinned;
         let (uniform, views) = self.materials.get(key)?;
         fn buffer(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
             wgpu::BindGroupEntry {
@@ -511,7 +561,7 @@ impl GameShading {
         entries.extend([buffer(6, palettes), buffer(7, weights), buffer(8, deltas)]);
         let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("skinned game shader material"),
-            layout: &self.skinned_layout,
+            layout,
             entries: &entries,
         });
         Some((gpu, group))
@@ -542,7 +592,20 @@ pub(crate) fn compose(source: &str, o: &ShaderOptions) -> Result<(String, usize)
         if o.has_surface { "surface(s, i);" } else { "" },
         if o.no_fog { "0.0" } else { "1.0" },
     );
-    let head = format!("{}{hooks}{}{PRELUDE}", &PBR[..begin], &PBR[end..]);
+    let mut slots = String::new();
+    for (k, layers) in o.layers.iter().enumerate() {
+        let kind = if *layers {
+            "texture_2d_array<f32>"
+        } else {
+            "texture_2d<f32>"
+        };
+        slots.push_str(&format!("@group(3) @binding({}) var tex{k}: {kind};\n", k + 1));
+    }
+    let head = format!(
+        "{}{hooks}{}{PRELUDE_HEAD}{slots}{PRELUDE}",
+        &PBR[..begin],
+        &PBR[end..]
+    );
     let line = head.lines().count() + 1;
     Ok((format!("{head}{source}\n"), line))
 }
@@ -695,7 +758,7 @@ impl Renderer {
         if let Some(source) = source {
             let built = self.build_game_shader(&source);
             if let Some(game) = self.game.as_mut() {
-                game.shaders.insert(name.to_string(), (source, built));
+                game.replace_shader(name, source, built);
             }
         }
         match self.game.as_ref().and_then(|g| g.shaders.get(name)) {
@@ -705,10 +768,22 @@ impl Renderer {
         }
     }
 
-    pub(super) fn build_game_shader(&self, source: &str) -> Result<GameShaderGpu, String> {
+    pub(super) fn build_game_shader(&mut self, source: &str) -> Result<GameShaderGpu, String> {
         let options = ShaderOptions::parse(source)?;
         let (wgsl, line) = compose(source, &options)?;
-        let game = self.game.as_ref().ok_or(NOT_SET_UP)?;
+        let shared = &self.shared;
+        let layouts = self
+            .game
+            .as_mut()
+            .ok_or(NOT_SET_UP)?
+            .layouts(shared, options.slot_bits());
+        // Handles (reference counted): the layouts stay with the shading.
+        let (lit_layout, skinned_lit_layout, shadow_layout, cut_layout) = (
+            layouts.lit.clone(),
+            layouts.skinned_lit.clone(),
+            layouts.shadow.clone(),
+            layouts.cut_shadow.clone(),
+        );
         let (device, pipes) = (&self.shared.device, &self.shared.pipes);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -718,7 +793,7 @@ impl Renderer {
         let buffers = rigid_buffers();
         let blend = blend_state(options.blend);
         let spec = LitSpec {
-            layout: &game.lit_layout,
+            layout: &lit_layout,
             options: &options,
             blend,
             samples: self.sample_count,
@@ -738,7 +813,7 @@ impl Renderer {
         let shadow = (options.has_vertex && options.casts_shadows()).then(|| {
             pipes.render(&wgpu::RenderPipelineDescriptor {
                 label: Some("game shader depth"),
-                layout: Some(&game.shadow_layout),
+                layout: Some(&shadow_layout),
                 vertex: wgpu::VertexState {
                     module: &module,
                     entry_point: Some("vs_shadow_hooked"),
@@ -753,22 +828,48 @@ impl Renderer {
                 cache: None,
             })
         });
+        // Cut shadows (decision 0596): the lit vertex stage (it moves vertices and passes what
+        // `surface` reads), then a fragment stage that keeps what the surface keeps. Both
+        // faces cast, as in the plain shadow pass.
+        let cut_shadow = options.cut_shadows.then(|| {
+            pipes.render(&wgpu::RenderPipelineDescriptor {
+                label: Some("game shader cut shadow"),
+                layout: Some(&cut_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some("vs_hooked"),
+                    compilation_options: Default::default(),
+                    buffers: &buffers,
+                },
+                primitive: wgpu::PrimitiveState::default(),
+                depth_stencil: Some(super::shadow_depth_state()),
+                multisample: wgpu::MultisampleState::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some("fs_shadow_cut"),
+                    compilation_options: Default::default(),
+                    targets: &[],
+                }),
+                multiview_mask: None,
+                cache: None,
+            })
+        });
         if let Some(err) = pollster::block_on(scope.pop()) {
             return Err(format!(
                 "{err} (the game source starts at line {line} of the composed shader)"
             ));
         }
         let skinned_wgsl = crate::skinning::skinned_game_source(&wgsl);
-        let skinned = self.build_skinned_game_shader(&options, &skinned_wgsl, blend);
+        let skinned = self.build_skinned_game_shader(&options, &skinned_wgsl, blend, &skinned_lit_layout);
         // Only devices that can draw both eyes in one pass keep what the stereo form needs
         // (decision 0710); the stereo pipelines are made the first time a stereo frame asks.
         let stereo = self.shared.multiview.then(|| StereoRecipe {
             device: device.clone(),
             pipes: pipes.clone(),
-            rigid: (game.lit_layout.clone(), super::multiview::source(&wgsl)),
+            rigid: (lit_layout.clone(), super::multiview::source(&wgsl)),
             skinned: skinned.is_some().then(|| {
                 (
-                    game.skinned_lit_layout.clone(),
+                    skinned_lit_layout.clone(),
                     super::multiview::source(&skinned_wgsl),
                 )
             }),
@@ -782,13 +883,14 @@ impl Renderer {
             (options.blend == ShaderBlend::Opaque && self.sample_count > 1).then(|| CoverageRecipe {
                 pipes: pipes.clone(),
                 module: module.clone(),
-                layout: game.lit_layout.clone(),
+                layout: lit_layout.clone(),
                 samples: self.sample_count,
                 format: self.color_format,
                 made: Default::default(),
             });
         Ok(GameShaderGpu {
             options,
+            cut_shadow,
             lit,
             shadow,
             skinned,
@@ -804,8 +906,8 @@ impl Renderer {
         options: &ShaderOptions,
         skinned_wgsl: &str,
         blend: Option<wgpu::BlendState>,
+        layout: &wgpu::PipelineLayout,
     ) -> Option<[wgpu::RenderPipeline; 2]> {
-        let game = self.game.as_ref()?;
         let (device, pipes) = (&self.shared.device, &self.shared.pipes);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -814,7 +916,7 @@ impl Renderer {
         });
         let buffers = skinned_buffers();
         let spec = LitSpec {
-            layout: &game.skinned_lit_layout,
+            layout,
             options,
             blend,
             samples: self.sample_count,
@@ -837,26 +939,43 @@ impl Renderer {
         }
         for t in m.textures.iter().take(MAX_SHADER_TEXTURES) {
             if !self.game.as_ref().is_some_and(|g| g.textures.contains_key(t)) {
-                let view = match self.game_image_view(t) {
-                    Some(found) => found.map(|(view, ..)| view),
-                    None => crate::assets::load_image(t, &self.base_dir)
-                        .map(|img| super::create_texture_view(&self.shared.device, &self.shared.queue, &img)),
+                let image = match self.game_image_tex(t) {
+                    Some(found) => found,
+                    None => {
+                        crate::assets::load_image(t, &self.base_dir).map(|img| super::game_image::SlotImage {
+                            flat: Some(super::create_texture_view(
+                                &self.shared.device,
+                                &self.shared.queue,
+                                &img,
+                            )),
+                            array: None,
+                            filterable: true,
+                        })
+                    }
                 };
                 if let Some(g) = self.game.as_mut() {
-                    g.textures.insert(t.clone(), view);
+                    g.textures.insert(t.clone(), image);
                 }
             }
         }
         let game = self.game.as_mut().ok_or(NOT_SET_UP)?;
+        // The shader compiled (the caller checked): its slots say which view each image needs.
+        let options = match game.shaders.get(&m.shader) {
+            Some((_, Ok(gpu))) => gpu.options,
+            _ => return Err(format!("game shader `{}` is not built", m.shader)),
+        };
         let mut views = Vec::with_capacity(MAX_SHADER_TEXTURES);
-        for i in 0..MAX_SHADER_TEXTURES {
-            match m.textures.get(i) {
-                Some(t) => match &game.textures[t] {
-                    Ok(v) => views.push(v),
-                    Err(msg) => return Err(format!("texture {t}: {msg}")),
-                },
-                None => views.push(&game.white),
-            }
+        for k in 0..MAX_SHADER_TEXTURES {
+            let (data, layers) = (options.data[k], options.layers[k]);
+            let Some(t) = m.textures.get(k) else {
+                views.push(if layers { &game.white_array } else { &game.white });
+                continue;
+            };
+            let image = match &game.textures[t] {
+                Ok(image) => image,
+                Err(msg) => return Err(format!("texture {t}: {msg}")),
+            };
+            views.push(slot_view(image, k, data, layers).map_err(|msg| format!("texture {t}: {msg}"))?);
         }
         let mut params = [0.0f32; MAX_SHADER_PARAMS];
         for (p, v) in params.iter_mut().zip(&m.params) {
@@ -870,9 +989,14 @@ impl Renderer {
                 contents: bytemuck::cast_slice(&params),
                 usage: wgpu::BufferUsages::UNIFORM,
             });
+        let layout = &game
+            .layouts
+            .get(&options.slot_bits())
+            .ok_or("the shader's layout was not made (an engine bug)")?
+            .game;
         let group = self.shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("game shader material"),
-            layout: &game.game_layout,
+            layout,
             entries: &[
                 wgpu::BindGroupEntry {
                     binding: 0,
@@ -892,13 +1016,82 @@ impl Renderer {
                 },
             ],
         });
-        game.groups.insert(key.to_string(), group);
         // Kept to make the skinned groups of a frame (decision 0185); views are reference
         // counted handles.
         let views = views.into_iter().cloned().collect();
+        game.groups.insert(key.to_string(), group);
         game.materials.insert(key.to_string(), (uniform, views));
         Ok(())
     }
+}
+
+/// The view of `image` that slot `k` binds (decision 0596), or why it cannot: a layered image
+/// needs a `layers` slot, and 32-bit numbers a `data` slot (no filtering sampler reads them).
+fn slot_view(
+    image: &super::game_image::SlotImage,
+    k: usize,
+    data: bool,
+    layers: bool,
+) -> Result<&wgpu::TextureView, String> {
+    if !data && !image.filterable {
+        return Err(format!(
+            "it holds 32-bit numbers: declare `// @texture tex{k} data` and read it with textureLoad"
+        ));
+    }
+    let view = if layers {
+        image.array.as_ref()
+    } else {
+        image.flat.as_ref()
+    };
+    view.ok_or_else(|| {
+        if layers {
+            format!("an image file has one layer: tex{k} is declared `layers`, so bind a game image")
+        } else {
+            format!("it has several layers: declare `// @texture tex{k} layers`")
+        }
+    })
+}
+
+/// A white pixel as a 2D image and as a one-layer array (empty slots).
+fn white_views(shared: &super::shared::Shared) -> (wgpu::TextureView, wgpu::TextureView) {
+    let texture = shared.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("game shader white"),
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    shared.queue.write_texture(
+        texture.as_image_copy(),
+        &[255; 4],
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4),
+            rows_per_image: Some(1),
+        },
+        wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+    );
+    let view = |dimension| {
+        texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(dimension),
+            ..Default::default()
+        })
+    };
+    (
+        view(wgpu::TextureViewDimension::D2),
+        view(wgpu::TextureViewDimension::D2Array),
+    )
 }
 
 fn tex(binding: u32, view: &wgpu::TextureView) -> wgpu::BindGroupEntry<'_> {

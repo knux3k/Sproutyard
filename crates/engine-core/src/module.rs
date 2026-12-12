@@ -99,11 +99,38 @@ pub struct SceneChange {
 /// A ray hit: the entity, distance along the ray, hit point and surface normal.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
 pub struct RayHit {
+    /// The entity hit; for a solid tile (see `tile`) the tile map's entity.
     pub entity: u64,
     pub distance: f32,
     pub point: [f32; 3],
     pub normal: [f32; 3],
+    /// Set when a solid cell of the tile map `entity` was hit (decision 0446).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tile: Option<TileCell>,
 }
+
+/// A cell of a tile map: layer index, column, row (row 0 is the top text row).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct TileCell {
+    pub layer: u8,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Game body keys with this bit set belong to tile maps (decision 0440): the map's scene id
+/// is in bits 40 to 62, the layer in bits 32 to 39.
+pub const TILE_KEY_BIT: u64 = 1 << 63;
+
+/// The scene id of the tile map a tile body key belongs to.
+pub fn tile_key_map(key: u64) -> u64 {
+    (key >> 40) & 0x7f_ffff
+}
+
+/// Turns a tile body's key and a hit on it into the map's cell (decision 0446), offered by
+/// the tile map module to the physics queries that must not depend on it. Arguments: world,
+/// body key, hit point, surface normal. Not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct TileResolve(pub fn(&World, u64, [f32; 3], [f32; 3]) -> Option<TileCell>);
 
 /// Which colliders a ray may hit.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
@@ -497,6 +524,12 @@ pub struct PhysicsPlane {
 #[derive(Resource, Clone, Copy)]
 pub struct RayAllQuery(pub RayAllFn);
 pub type RayAllFn = fn(&World, [f32; 3], [f32; 3], f32, QueryFilter) -> Vec<RayHit>;
+
+/// The nearest collider along a ray with the same sight as [`RayAllQuery`]: scripts' `raycast`
+/// uses it so a solid tile stops the ray (decision 0446).
+#[derive(Resource, Clone, Copy)]
+pub struct RayFirstQuery(pub RayFirstFn);
+pub type RayFirstFn = fn(&World, [f32; 3], [f32; 3], f32, QueryFilter) -> Option<RayHit>;
 
 /// Something that happened during a tick (a collision, a jump, a sound). Not simulation
 /// state: it is a record for observation and tests, and is not part of the state hash.

@@ -3,7 +3,8 @@
 // (up), then the composite adds the glow to the image and tone maps it into the final target.
 
 struct PostU {
-    // threshold, intensity / levels, exposure, tone map (1) or clamp (0)
+    // threshold, intensity / levels, exposure, tone curve: 1 filmic, 2 neutral, 3 none
+    // (decision 0597), 0 no tone mapping (a clamp)
     params: vec4<f32>,
 };
 
@@ -84,13 +85,44 @@ fn tonemap(c: vec3<f32>) -> vec3<f32> {
     return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
+// Khronos PBR Neutral (decision 0597): colours below the shoulder pass with a small offset,
+// highlights compress toward white along their own hue.
+fn neutral(c: vec3<f32>) -> vec3<f32> {
+    let start = 0.8 - 0.04;
+    let desat = 0.15;
+    let x = min(c.r, min(c.g, c.b));
+    let offset = select(0.04, x - 6.25 * x * x, x < 0.08);
+    var col = c - offset;
+    let peak = max(col.r, max(col.g, col.b));
+    if (peak < start) {
+        return col;
+    }
+    let d = 1.0 - start;
+    let new_peak = 1.0 - d * d / (peak + d - start);
+    col = col * (new_peak / peak);
+    let g = 1.0 - 1.0 / (desat * (peak - new_peak) + 1.0);
+    return mix(col, vec3<f32>(new_peak), g);
+}
+
+// The curve `post.params.w` names (decision 0597), after exposure.
+fn tone_curve(c: vec3<f32>) -> vec3<f32> {
+    let x = max(c, vec3<f32>(0.0));
+    if (post.params.w < 1.5) {
+        return tonemap(x);
+    }
+    if (post.params.w < 2.5) {
+        return neutral(x);
+    }
+    return clamp(x, vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
 @fragment
 fn fs_composite(in: FullOut) -> @location(0) vec4<f32> {
     let hdr = textureLoad(src, vec2<i32>(in.clip.xy), 0).rgb;
     let g = textureSampleLevel(glow, samp, in.uv, 0.0).rgb;
     var c = hdr + g * post.params.y;
     if (post.params.w > 0.5) {
-        c = tonemap(c * post.params.z);
+        c = tone_curve(c * post.params.z);
     }
     return vec4<f32>(clamp(c, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

@@ -82,6 +82,7 @@ fn wall_ray(
         distance: t,
         point: p,
         normal: [0.0, 0.0, -u[2].signum()],
+        tile: None,
     })
 }
 

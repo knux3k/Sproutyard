@@ -33,7 +33,7 @@ The first five are those of [world.md](world.md), unchanged.
 
 - Status (WLD-15): done 2026-12-11, PR 385, level slice
 - Proof (WLD-15): `cargo test -p engine-core --lib round`, `-p engine-cells --lib round`, `-p engine-terrain --test round` (edges bit-equal, a hole across an edge, far-side drop, walk through a corner, save parts), `-p engine-cli --test round_world` (`examples/round-world`, references `round-world`, `round-world-whole`, `-whole-far` at view scale 10,000); stability `round-world`, `round-world-render`, drift hash unchanged; cloud container, software GPU.
-- Unchecked (WLD-15): the walk closes to 4 mm (the character's 32-bit heading; within 1 mm of a smooth sphere's); crossing cost is zero (decision 0605) but no headset frame was timed; `NavSurface` from tiles; edge normals are one-sided; `world_cells_bake` is flat only.
+- Unchecked (WLD-15): OWN-1 of 2026-12-11: headset frames timed, p50 1.17 to 1.54 ms (one 8.5 ms max in `world`, likely load); the walk closes to 4 mm (the character's 32-bit heading; within 1 mm of a smooth sphere's); crossing cost is zero (decision 0605) but no headset frame was timed; `NavSurface` from tiles; edge normals are one-sided; `world_cells_bake` is flat only.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing what `CellPosition` or a tile file
   holds.
 - Needs: WLD-9, WLD-11, WLD-12. Unlocks: PHY-15, WLD-18 on a globe, a world that is walked

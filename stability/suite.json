@@ -1428,6 +1428,33 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "scroll-layers",
+      "description": "Parallax and tile rules (package TWO-4): three layers following the camera by different factors, edge tiles picked from neighbours and an animated pond; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/scroll-layers.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "scroll-layers-render",
+      "description": "The three parallax layers rendered every tick: sky shapes, tinted hills and a ground with edge tiles and animated water.",
+      "kind": "render",
+      "scene": "examples/scroll-layers.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "tile-ray",
+      "description": "A map imported from a tile editor's JSON (package TWO-4) with solid cells that script rays, sweeps and overlaps hit and name; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/tile-ray.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "proof-cloudstep",
       "description": "Proof game cloudstep: played with random input, headless.",
       "kind": "sim",
@@ -1681,6 +1708,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-cards",
+      "description": "Game starter, card game template (cards placed on a board against the computer; screen cards, no physics): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-cards/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-cards-render",
+      "description": "Game starter, card game template (cards placed on a board against the computer; screen cards, no physics): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-cards/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "proof-gearbug-garden",
       "description": "Game starter demo, maze template in 3D (models, shadows, bloom): played with random input, headless.",
       "kind": "sim",
@@ -1737,6 +1785,7 @@
     "examples/starter-arena/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-tower/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-puzzle/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-cards/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }

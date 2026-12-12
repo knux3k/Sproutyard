@@ -31,6 +31,10 @@ so the owner is asked rarely and for a short, exact thing.
 - 2026-12-06: run on one desktop GPU, results in
   [proofs/hardware-gpu.md](../proofs/hardware-gpu.md). Everything passed but REN-12's
   `surfaces` reference (1.6% of pixels over the threshold at texture edges).
+- 2026-12-11, main at `9b2176c`: FRM-5 FAIL (CPU frame 0 to 0.4% lower, target 30%), FRM-6
+  FAIL on gain (correct, no frame gain); both kept and left for a performance pass. PASS:
+  AST-16 view, PHY-16 112 pieces, REN-9, REN-14, WLD-5, WLD-15, a game built and packaged.
+  Results in [proofs/hardware-gpu.md](../proofs/hardware-gpu.md).
 
 ### OWN-2 Listening
 - What: `sproutyard audio-check`, then a two-minute scene per feature: left and right,

@@ -254,6 +254,7 @@ impl Module for PhysicsModule {
         world.insert_resource(engine_core::module::OverlapQuery(game::script_overlap));
         world.insert_resource(engine_core::module::ShapeCastQuery(game::script_shape_cast));
         world.insert_resource(engine_core::module::RayAllQuery(game::script_ray_all));
+        world.insert_resource(engine_core::module::RayFirstQuery(game::script_ray_first));
         world.insert_resource(engine_core::bodies::BodyAccess { probe: probe_bodies });
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
@@ -588,6 +589,7 @@ pub(crate) fn raycast_in(
         direction
     };
     Some(RayHit {
+        tile: None,
         entity: hit.0,
         distance: hit.1,
         point: [

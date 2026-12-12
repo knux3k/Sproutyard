@@ -703,6 +703,7 @@ pub(crate) fn surface_at(world: &World, s: &Scatter, y: f32, x: f64, z: f64) -> 
                 exclude: None,
                 skip_sensors: true,
                 skip_bodies: true,
+                tiles: false,
                 layers: 0,
             };
             engine_physics::raycast_first(

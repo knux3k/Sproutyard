@@ -19,6 +19,9 @@ Order, always the same: post shader on the scene light, depth of field, bloom, t
 aberration, exposure (`ToneMapping` times `AutoExposure` times grading), white balance,
 contrast and saturation, the tone curve, the lookup image, sharpening, vignette, grain.
 Add `ToneMapping` first: grading is judged on the tone-mapped picture.
+Its curve is filmic (rich mid-tones, bright colours drift toward white and yellow); resource
+`ToneCurve { kind: "Neutral" }` keeps hand-picked colours (no hue shift), `"Off"` only
+clamps after exposure. Either draws through the floating-point image, as bloom does.
 
 A lookup strip is N squares of N by N pixels side by side (256 by 16 or 1024 by 32), red
 across a square, green down, blue from square to square, sRGB. Make an identity strip (each

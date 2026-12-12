@@ -1526,23 +1526,25 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                   exclude: Option<f64>|
                   -> rquickjs::Result<Option<String>> {
                 in_world(&ctx, &b, |world, _| {
-                    let caster = world.get_resource::<RayCaster>().copied()?;
                     let v = |a: &[f64]| [0, 1, 2].map(|i| a.get(i).copied().unwrap_or(0.0) as f32);
-                    let filter = RayFilter {
-                        exclude: exclude.map(|e| e as u64),
-                        skip_sensors: true,
+                    let hit = if let Some(first) = world.get_resource::<engine_core::module::RayFirstQuery>()
+                    {
+                        // Physics is loaded: solid tiles stop the ray too (decision 0446).
+                        let filter = QueryFilter {
+                            exclude: exclude.map(|e| e as u64),
+                            skip_sensors: true,
+                            layers: 0,
+                        };
+                        (first.0)(world, v(&o), v(&d), max as f32, filter)?
+                    } else {
+                        let caster = world.get_resource::<RayCaster>().copied()?;
+                        let filter = RayFilter {
+                            exclude: exclude.map(|e| e as u64),
+                            skip_sensors: true,
+                        };
+                        (caster.0)(world, v(&o), v(&d), max as f32, filter)?
                     };
-                    let hit = (caster.0)(world, v(&o), v(&d), max as f32, filter)?;
-                    let p = |a: [f32; 3]| serde_json::json!({ "x": a[0], "y": a[1], "z": a[2] });
-                    Some(
-                        serde_json::json!({
-                            "entity": hit.entity,
-                            "distance": hit.distance,
-                            "point": p(hit.point),
-                            "normal": p(hit.normal),
-                        })
-                        .to_string(),
-                    )
+                    Some(hit_json(hit).to_string())
                 })
             },
         )?,
@@ -2958,12 +2960,17 @@ impl QueryArgs {
 
 fn hit_json(h: engine_core::module::RayHit) -> serde_json::Value {
     let p = |a: [f32; 3]| serde_json::json!({ "x": a[0], "y": a[1], "z": a[2] });
-    serde_json::json!({
+    let mut hit = serde_json::json!({
         "entity": h.entity,
         "distance": h.distance,
         "point": p(h.point),
         "normal": p(h.normal),
-    })
+    });
+    if let Some(t) = h.tile {
+        // `entity` is the tile map (decision 0446).
+        hit["tile"] = serde_json::json!({ "layer": t.layer, "x": t.x, "y": t.y });
+    }
+    hit
 }
 
 /// The entity a job function means: `-1` is the entity whose hook runs.

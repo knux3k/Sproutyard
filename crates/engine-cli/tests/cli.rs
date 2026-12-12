@@ -123,6 +123,8 @@ fn every_example_is_valid_and_canonical() {
         "scatter-meadow",
         "scatter-forest",
         "sprite-walk",
+        "scroll-layers",
+        "tile-ray",
         "fluid-valley",
         "fluid-spill",
         "fluid-floats",

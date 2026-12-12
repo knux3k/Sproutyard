@@ -9,7 +9,8 @@
 //!   operation), turned into `SpriteRegion` when it changes ([`resolve_frames`]).
 //!
 //! Presentation (read when a frame is drawn, never by a system): [`SpriteFlip`],
-//! [`SpriteAnchor`], [`SpriteSort`], [`SpriteSlice`] and the resource [`PixelArt`].
+//! [`SpriteAnchor`], [`SpriteSort`], [`SpriteSlice`], [`Parallax`] (decision 0446) and the
+//! resource [`PixelArt`].
 //!
 //! A world without any of these runs two empty queries per tick and draws exactly as before.
 //!
@@ -203,6 +204,24 @@ pub struct SpriteFlip {
 pub struct SpriteAnchor {
     pub x: f32,
     pub y: f32,
+}
+
+/// Makes a sprite, or a tile map's layers, follow the camera by a fraction when it is drawn
+/// (decision 0446): the picture is moved by `factor` times the first camera's position on x
+/// and y. `{0, 0}` is no change; `{1, 1}` keeps the picture fixed on the screen; `{0.5, 0.5}`
+/// moves it at half the speed of things that are not marked. The entity's own position and
+/// everything the simulation reads stay as they are: no system reads this, nothing changes
+/// in a tick, and a replay is the same with or without it. Presentation only.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct Parallax {
+    pub factor: crate::spatial::Vec2,
+}
+
+impl Parallax {
+    /// The move of a picture drawn with a camera at `eye` (world x, y, z): `[x, y, 0]`.
+    pub fn offset(&self, eye: [f32; 3]) -> [f32; 3] {
+        [eye[0] * self.factor.x, eye[1] * self.factor.y, 0.0]
+    }
 }
 
 /// Sorting for top-down games: with `by_y`, the sprite draws after the plain sprites and the

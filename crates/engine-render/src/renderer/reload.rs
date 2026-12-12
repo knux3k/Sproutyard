@@ -146,7 +146,7 @@ impl Renderer {
             match built {
                 Ok((source, gpu)) => {
                     if let Some(g) = self.game.as_mut() {
-                        g.shaders.insert(name, (source, Ok(gpu)));
+                        g.replace_shader(&name, source, Ok(gpu));
                     }
                     any = true;
                 }
@@ -163,8 +163,13 @@ impl Renderer {
             match crate::assets::load_image(&name, &self.base_dir) {
                 Ok(img) => {
                     let view = super::create_texture_view(&self.shared.device, &self.shared.queue, &img);
+                    let image = super::game_image::SlotImage {
+                        flat: Some(view),
+                        array: None,
+                        filterable: true,
+                    };
                     if let Some(g) = self.game.as_mut() {
-                        g.textures.insert(name, Ok(view));
+                        g.textures.insert(name, Ok(image));
                     }
                     images = true;
                 }

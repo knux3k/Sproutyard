@@ -299,7 +299,9 @@ Seeded obstacles at rising speed; the proof reaches a stated distance.
 Scenes, portraits and branching dialogue; the proof reaches every ending.
 
 ### TPL-9 Card or board game
-- Status (TPL-9): open
+- Status (TPL-9): done 2026-12-11, PR 402, level usable, OWN-4 pending
+- Proof (TPL-9): cloud Linux, debug: `cargo test -p engine-starter` (27 deals: same seed same deal, each searched line replayed by the Rust rules to a win); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved by the eighth genre); test 14 draws `examples/reference/starter-cards.png` (llvmpipe). Release stability `starter-cards` and `-render`, 3 seeds of 3,600 ticks, tick p99 0.58 to 1.19 ms, memory +0.2 MiB. Decision 0741.
+- Unchecked (TPL-9): play by hand with keys and a pad (OWN-4); no pointer picking; frame budget on a hardware GPU; 216,000 tick run and Windows hash of the example on main; KIT-18 and UI-8 widgets not used (0741).
 - Size: M. Wave: 2. Needs: AI-6, KIT-18, UI-8.
 A turn-based game with a hand, a board and a simple computer opponent.
 

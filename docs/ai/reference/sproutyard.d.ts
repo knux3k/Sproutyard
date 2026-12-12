@@ -28,6 +28,9 @@ interface RayHit {
   distance: number;
   point: Vec3;
   normal: Vec3;
+  /** Set when a solid cell of a tile map was hit: `entity` is the map and this names the
+   *  cell (layer, column, row from the top). */
+  tile?: { layer: number; x: number; y: number };
 }
 /** Options of `engine.debug.*`. */
 interface DebugOptions {
@@ -383,7 +386,8 @@ declare const engine: {
    *  fading out over `fade` seconds (default 0: a short ramp so it does not click). */
   stopSound(entity: Entity | number, fade?: number): void;
   /** Every solid entity overlapping the shape at `at`, in id order. Sees the physics world as
-   *  the last step left it. Throws `script.no_physics` without physics. */
+   *  the last step left it. A `TileMap` with a solid cell under the shape is listed once.
+   *  Throws `script.no_physics` without physics. */
   overlap(shape: QueryShape, at: Vec3, options?: QueryOptions): Entity[];
   /** Pushes every dynamic body whose centre is within `radius` meters of `at` away from it in
    *  the next physics step: `impulse` newton-seconds at the centre, less toward the edge
@@ -407,7 +411,8 @@ declare const engine: {
   /** First solid collider hit by a ray from `origin` along `direction` (any length) within
  *  `maxDistance` meters (default 1000), skipping sensors and `exclude` (usually `self`).
  *  Sees the physics world as the last physics step left it. Null without a hit or without
- *  physics. 2D ignores z. */
+ *  physics. 2D ignores z. A solid tile of a `TileMap` stops the ray: the hit's `entity` is the
+ *  map and `tile` names the cell. */
   raycast(origin: Vec3, direction: Vec3, maxDistance?: number, exclude?: Entity | number): RayHit | null;
   /** The character in a cell of a `TileMap` (column `x`, row `y`, row 0 at the top; layer
    *  default 0), or "" outside the map or without one. */
@@ -2656,6 +2661,14 @@ type OneWayDrop = {
   dropping: boolean;
 };
 
+/** Makes a sprite, or a tile map's layers, follow the camera by a fraction when it is drawn (decision 0446): the picture is moved by `factor` times the first camera's position on x and y. `{0, 0}` is no change; `{1, 1}` keeps the picture fixed on the screen; `{0.5, 0.5}` moves it at half the speed of things that are not marked. The entity's own position and everything the simulation reads stay as they are: no system reads this, nothing changes in a tick, and a replay is the same with or without it. Presentation only. */
+type Parallax = {
+  factor: {
+    x: number;
+    y: number;
+  };
+};
+
 /** Particles started all at once at chosen ticks, besides (or instead of) the emitter's `rate`: a splash, a spark, a puff. Each burst uses the emitter's shape, speed and look. A burst ends when its particles die; remove old bursts when convenient (only the newest [`MAX_BURSTS`] are drawn). */
 type ParticleBursts = {
   bursts: Array<{
@@ -3825,6 +3838,40 @@ type TileMap = {
   tileset: string;
 };
 
+/** An object of a map editor's object layer, kept by `tilemap_import` (decision 0446): its class, the layer it was on, its size in world units and its custom properties as JSON text. The entity's name and `Transform` carry the rest. Nothing reads it but the game. */
+type TileObject = {
+  class: string;
+  layer: string;
+  /** A JSON object of the editor's custom properties (`{}` for none). */
+  properties: string;
+  size: {
+    x: number;
+    y: number;
+  };
+};
+
+/** Animated tiles and edge rules of one map. */
+type TileRules = {
+  animations: Array<{
+    /** The palette symbol that animates (its own `tile` is shown in no frame: the frames below replace it; flips and flags stay). */
+    symbol: string;
+    /** Ticks each frame shows at game speed 1 (at least 1). */
+    ticks: number;
+    /** Tile numbers in the tileset, in order. */
+    tiles: Array<number>;
+  }>;
+  edges: Array<{
+    /** Symbols that count as joined neighbours; empty means the symbol itself only. */
+    joins: string;
+    /** Whether the outside of the map counts as joined (so a level's border draws closed). */
+    outside: boolean;
+    /** The palette symbol this rule draws. */
+    symbol: string;
+    /** Sixteen tile numbers indexed by the neighbour mask: 1 north joined, 2 east, 4 south, 8 west. Index 0 is the lone tile, 15 the one with all four neighbours. */
+    tiles: Array<number>;
+  }>;
+};
+
 /** Pause, slow motion and fast forward for the whole game (decision 0340). Opt-in: add it to the scene (`{"paused": false, "scale": 1.0, "paused_ticks": 0}`), then scripts pause with `engine.setResource("TimeControl", {...engine.resource("TimeControl"), paused: true})`. - `paused`: logic, physics and effects stop from the next tick; only scripts on [`WhilePaused`] entities (a pause menu) run. - `scale`: ticks per real second relative to normal (0.5 is half speed), 0.05 to 8, or to [`TimeLimits::max_scale`] (at most 64) with that resource. Changes how often the window loop steps, never `dt`. - `paused_ticks`: written by the engine (one per paused tick). Game time is `tick - paused_ticks`; keep it as read when writing the resource. */
 type TimeControl = {
   paused: boolean;
@@ -3856,6 +3903,12 @@ type Tint = {
     g: number;
     r: number;
   };
+};
+
+/** Picks the curve of `ToneMapping` (REN-15, decision 0597). Does nothing without `ToneMapping`. A curve other than filmic draws the world through the floating-point target (as bloom does), where the curve is applied once to the whole picture. */
+type ToneCurve = {
+  /** Which curve `ToneMapping` maps light with (REN-15, decision 0597). */
+  kind: "Filmic" | "Neutral" | "Off";
 };
 
 /** Turns on filmic tone mapping: lit colors are multiplied by `exposure`, then mapped so bright light rolls off smoothly instead of clipping at white. Without it, colors clamp at 1.0. */
@@ -5048,6 +5101,7 @@ interface Components {
   OnPath: OnPath;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
+  Parallax: Parallax;
   ParticleBursts: ParticleBursts;
   ParticleCurves: ParticleCurves;
   ParticleDensity: ParticleDensity;
@@ -5112,6 +5166,8 @@ interface Components {
   Terrain: Terrain;
   TerrainTiles: TerrainTiles;
   TileMap: TileMap;
+  TileObject: TileObject;
+  TileRules: TileRules;
   Tint: Tint;
   Trail: Trail;
   Transform: Transform;
@@ -5224,6 +5280,7 @@ interface Resources {
   TimeControl: TimeControl;
   TimeLimits: TimeLimits;
   TimeOfDay: TimeOfDay;
+  ToneCurve: ToneCurve;
   ToneMapping: ToneMapping;
   UiFocus: UiFocus;
   UiFontConfig: UiFontConfig;
