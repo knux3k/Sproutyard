@@ -38,7 +38,7 @@ jobs:
             s=$(date +%s)
             bins/$1.exe op stability_run "{\"modes\":[\"$2\"],\"hang_s\":600,\"enforce_timing\":false}" > out.json 2>&1 || true
             t=$(($(date +%s) - s))
-            python -c "import json,sys;d=json.load(open('out.json'));r=d.get('results',d.get('output',{}).get('results',[{}]))[0] if isinstance(d,dict) else {};f=r.get('frame') or {};print('TIMING',sys.argv[1],sys.argv[2],sys.argv[3],'s first_frame_ms',r.get('first_frame_ms'),'frame',json.dumps(f)[:120],'passed',r.get('passed'))" $1 $2 $t || { echo "TIMING $1 $2 $t s (unparsed)"; head -c 400 out.json; }
+            python -c "import json,sys;d=json.load(open('out.json'));r=d['result']['results'][0];f=r.get('frame') or {};print('TIMING',sys.argv[1],sys.argv[2],sys.argv[3],'s first_frame_ms',r.get('first_frame_ms'),'frame',json.dumps(f)[:120],'passed',r.get('passed'))" $1 $2 $t || { echo "TIMING $1 $2 $t s (unparsed)"; head -c 400 out.json; }
           }
           for round in 1 2; do
             for m in render-2d render-3d render-3d-game-shaders fluid-surfaces-render round-world-render world-recipe-render; do
