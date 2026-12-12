@@ -15,7 +15,7 @@ it finds every `*.scene.json` outside `crates/`, `spikes/`, `docs/` and `target/
 | Check | Failure kind | How |
 | --- | --- | --- |
 | No panic | `panic` | the run is on its own thread; a panic hook keeps the message and backtrace |
-| No hang | `hang` | no finished tick for `hang_s` (default 20 s) |
+| No hang | `hang` | no finished tick for `hang_s` (default 20 s); the first tick (load, setup, first frame's pipelines) may take up to 120 s (decision 0745) |
 | Deterministic | `nondeterminism` | a second run with the same scene, seed and input gives the same state hash |
 | Snapshots work | `snapshot` | restore the snapshot taken halfway, run to the end, same hash |
 | Time budget | `budget` | p99 tick (`tick_budget_ms`) and p99 frame (`frame_budget_ms`) x budget scale; release builds only (debug timings mean nothing); frame budgets only on a hardware GPU (a software rasterizer such as lavapipe or WARP draws on the CPU, decision 0023), shown as `frame_budget_checked` |

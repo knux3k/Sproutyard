@@ -947,6 +947,11 @@ struct Progress {
 const CUT: &str = "cut by the time limit";
 /// Seconds between the start limit and the hard deadline.
 const CUT_GRACE_S: f64 = 300.0;
+/// Seconds the first tick may take before it counts as a hang, when that is more than the
+/// mode's `hang_s` (decision 0745). The first tick holds scene load, renderer setup and the
+/// first frame's pipeline builds, which a software GPU on Windows (WARP with FXC) takes many
+/// times longer to do than lavapipe; a tick after it that stalls is still caught at `hang_s`.
+const START_S: f64 = 120.0;
 
 /// Runs a job on its own thread and watches it: a panic becomes a `panic` failure with its
 /// backtrace, no progress for `hang_s` becomes a `hang` failure (the thread is left behind;
@@ -966,6 +971,7 @@ fn supervise(job: Job) -> ModeResult {
     let partial = Arc::new(Mutex::new(job.empty_result()));
     let (tx, rx) = mpsc::channel();
     let hang = Duration::from_secs_f64(job.mode.hang_s.unwrap_or(20.0));
+    let start = hang.max(Duration::from_secs_f64(START_S));
     let worker = {
         // The worker thread owns its copy of the job (a few strings and numbers).
         let (job, progress, partial) = (job.clone(), Arc::clone(&progress), Arc::clone(&partial));
@@ -1014,9 +1020,10 @@ fn supervise(job: Job) -> ModeResult {
                             break;
                         }
                         let now = progress.ticks.load(Ordering::Relaxed);
+                        let limit = if now == 0 { start } else { hang };
                         if now != last.0 {
                             last = (now, Instant::now());
-                        } else if last.1.elapsed() >= hang {
+                        } else if last.1.elapsed() >= limit {
                             progress.cancel.store(true, Ordering::Relaxed);
                             break;
                         }
@@ -1057,7 +1064,7 @@ fn supervise(job: Job) -> ModeResult {
                 tick: Some(at),
                 message: format!(
                     "no tick finished for {:.1} s (stuck in or after tick {at}); the worker thread was abandoned",
-                    hang.as_secs_f64()
+                    if at == 0 { start } else { hang }.as_secs_f64()
                 ),
                 backtrace: None,
             });
