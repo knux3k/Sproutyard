@@ -161,6 +161,24 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "nav-ground",
+      "description": "Navigation that follows the ground (package NAV-6): three walkers on a terrain read through the ground seam; a script digs a trench across their way, which they go round, then fills and digs it again every 10 s for as long as it runs, each change re-read a capped number of cells per tick; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/nav-ground-pit.scene.json",
+      "fast_ticks": 2400,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "nav-ground-ramp",
+      "description": "Navigation that follows the ground (package NAV-6): walkers wait below a mesa until a script lays a ramp up it, re-read through the ground seam, and climb it; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/nav-ground-ramp.scene.json",
+      "fast_ticks": 900,
+      "long_ticks": 108000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "nav-crowd-10k",
       "description": "Crowd as rows: 10,000 agents in four streams cross a 1 km area round pillars and walls to four goals, by flow fields, in three bands round an anchor.",
       "kind": "sim",
@@ -343,6 +361,33 @@
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 20.0
+    },
+    {
+      "name": "kit-workers",
+      "description": "Workers kit: ten workers haul a hundred units round a wall while their rest runs down, they leave the job for the mess and come back to it.",
+      "kind": "sim",
+      "scene": "kits/workers/scenes/kit-workers.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-workers-out",
+      "description": "Workers kit: one worker is taken out as an entity and put back while the haul goes on.",
+      "kind": "sim",
+      "scene": "kits/workers/scenes/kit-workers-out.scene.json",
+      "fast_ticks": 700,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "kit-workers-crowd",
+      "description": "Workers kit at scale: 2,000 workers empty one store into another round a wall, matched and driven in slices.",
+      "kind": "sim",
+      "scene": "kits/workers/scenes/kit-workers-crowd.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 10.0
     },
     {
       "name": "kit-grid",
@@ -1102,6 +1147,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "timeline-intro",
+      "description": "A 20-second cutscene from a timeline file: the CC0 knight idles, walks a road path and cheers, the camera cuts and blends between three shots (one on a rail path), a door rises, a boss comes on, sounds, events and captions fire; saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/timeline-intro.scene.json",
+      "fast_ticks": 1260,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-crowd",
       "description": "Crowd from baked poses: 51 CC0 knights drawn from a pose image (five near blending walk into run, ten mid, 36 far on reduced meshes), shadows, offscreen frame every tick.",
       "kind": "render",
@@ -1127,6 +1181,15 @@
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
+    },
+    {
+      "name": "music-flow",
+      "description": "Music on the bar line (decision 0504) going on across scene changes (decision 0503): a town and a field change places every 600 ticks, sections and stingers asked by scripts land on the bar and beat, and the field cross-fades to a second piece.",
+      "kind": "sim",
+      "scene": "examples/music-flow/town.scene.json",
+      "fast_ticks": 1200,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
     },
     {
       "name": "vr-headset",
@@ -1304,6 +1367,15 @@
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
+    },
+    {
+      "name": "round-planets",
+      "description": "Fluids, weather and a crowd on round worlds (package PHY-15): water poured on a planet's top face spreading over its face edges, fed by a spring at an edge and drained on the far side, a weather field round the planet and another round its moon, and 200 walkers crossing face edges to the far side; headless, every volume checked by the ledger, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/round-planets.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
     },
     {
       "name": "scatter-meadow",
@@ -1806,6 +1878,7 @@
     "examples/levels/crowd.scene.json": "added and removed by the scene-add-cycle mode (decision 0349); not a scene to run alone",
     "examples/levels/hud.scene.json": "the HUD the levels mode adds to each level (decision 0349); not a scene to run alone",
     "examples/levels/level2.scene.json": "the second level, reached through a scene change in the levels mode (decision 0348)",
+    "examples/music-flow/field.scene.json": "the second scene of the music-flow mode, reached through its scene changes (decision 0503)",
     "bench/chase/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/invisible/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/place-crate/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",

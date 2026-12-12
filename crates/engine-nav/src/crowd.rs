@@ -372,6 +372,8 @@ impl Module for CrowdModule {
             row: access_row,
             take: access_take,
             put: access_put,
+            goal_row: access_goal_row,
+            set_data: access_set_data,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -507,6 +509,17 @@ fn cell_at(s: &Surface, p: [f32; 3]) -> u32 {
 fn flat_gap(a: [f32; 3], b: [f32; 3], up: [f32; 3]) -> f32 {
     let gap = sub(b, a);
     len(sub(gap, scale(up, dot(gap, up))))
+}
+
+/// How far a row at `a` is from its goal `b`: along the ground on a flat area; through
+/// space on a round surface (PHY-15, decision 0608), where the far side of the world lies
+/// straight below a row and has no distance across `up`. Within an arrival distance the
+/// two differ by far less than a row's size.
+fn goal_gap(g: &Grid, a: [f32; 3], b: [f32; 3]) -> f32 {
+    match g.shape {
+        grid::Shape::Sphere { .. } => len(sub(b, a)),
+        _ => flat_gap(a, b, g.up(a)),
+    }
 }
 
 /// The neighbour of `c` the field leads to: the open one with the least cost, lower than
@@ -1054,7 +1067,7 @@ fn step_near(
                 out.pos = s.on_ground(np, 0.0);
                 out.vel = v;
                 if let Some(&g) = goals.get(row.goal as usize)
-                    && flat_gap(out.pos, g, s.grid.up(out.pos)) <= arrive
+                    && goal_gap(&s.grid, out.pos, g) <= arrive
                 {
                     out.status = RowStatus::Arrived;
                     out.vel = [0.0; 3];
@@ -1335,8 +1348,7 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
                     speed,
                 ),
             };
-            let status = if status == RowStatus::Moving && flat_gap(pos, goal_local, s.grid.up(pos)) <= arrive
-            {
+            let status = if status == RowStatus::Moving && goal_gap(&s.grid, pos, goal_local) <= arrive {
                 RowStatus::Arrived
             } else {
                 status
@@ -1790,6 +1802,29 @@ pub fn set_goal(
     })
 }
 
+/// Sends one row to `goal` (the same change as [`set_goal`], by index, without a scan).
+pub fn set_row_goal(world: &mut World, crowd: u64, row: u32, goal: u32) -> std::result::Result<(), String> {
+    with_crowd(world, crowd, |_, c, rt, _| {
+        if goal as usize >= c.goals.len() {
+            return Err(format!("goal {goal} is past the crowd's {} goals", c.goals.len()));
+        }
+        let r = rt
+            .rows
+            .get_mut(row as usize)
+            .filter(|r| r.status != RowStatus::Free)
+            .ok_or(format!("crowd {crowd} has no row {row}"))?;
+        // A row already on its goal keeps walking, arrived or not.
+        if u32::from(r.goal) != goal {
+            r.goal = goal as u16;
+            if r.status != RowStatus::Out {
+                r.status = RowStatus::Waiting;
+                r.vel = [0.0; 3];
+            }
+        }
+        Ok(())
+    })
+}
+
 /// Rows that pass `filter`.
 pub fn count(world: &World, crowd: u64, filter: &CrowdFilter) -> std::result::Result<u64, String> {
     let (_, rt, s) = parts(world, crowd)?;
@@ -2032,6 +2067,20 @@ fn access_goal(
     goal: u32,
 ) -> std::result::Result<u32, String> {
     set_goal(world, crowd, &[], &filter, goal)
+}
+
+fn access_goal_row(world: &mut World, crowd: u64, row: u32, goal: u32) -> std::result::Result<(), String> {
+    set_row_goal(world, crowd, row, goal)
+}
+
+fn access_set_data(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    tag: u32,
+    data: [f32; 2],
+) -> std::result::Result<(), String> {
+    set_row_data(world, crowd, row, tag, data)
 }
 
 fn access_count(world: &World, crowd: u64, filter: CrowdFilter) -> std::result::Result<u64, String> {

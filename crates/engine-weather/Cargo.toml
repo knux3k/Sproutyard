@@ -10,6 +10,7 @@ rust-version.workspace = true
 engine-core.workspace = true
 engine-host.workspace = true
 engine-jobs.workspace = true
+libm = "0.2"
 bevy_ecs.workspace = true
 bevy_reflect.workspace = true
 serde.workspace = true

@@ -1,0 +1,19 @@
+[package]
+name = "engine-timeline"
+description = "Timelines: cutscenes and scripted sequences from a file of tracks over time, played, saved and skipped deterministically (decisions 0463, 0464)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-anim = { path = "../engine-anim" }
+engine-core.workspace = true
+engine-host.workspace = true
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

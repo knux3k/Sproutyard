@@ -41,6 +41,7 @@ default = [
     "studio",
     "terrain",
     "tilemap",
+    "timeline",
     "ui3d",
     "weather",
     "xr",
@@ -82,6 +83,8 @@ nav = ["engine-agent/nav"]
 path = ["engine-agent/path"]
 # Tile maps (decision 0440).
 tilemap = ["engine-agent/tilemap"]
+# Timelines: cutscenes and scripted sequences (decision 0463).
+timeline = ["engine-agent/timeline"]
 # Terrain (decision 0428): on in the CLI and Studio; a game opts in.
 terrain = ["engine-agent/terrain"]
 # Scatter, grass and wind sway (decisions 0431, 0432): on in the CLI and Studio; a game opts in.
@@ -130,6 +133,7 @@ engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
 engine-line = { path = "../engine-line" }
 engine-path = { path = "../engine-path" }
+engine-timeline = { path = "../engine-timeline" }
 engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }
 

@@ -1113,6 +1113,34 @@ Rust type: `engine_audio::music::Music`.
 | `playing` | boolean | yes | False fades every layer out (the player stops the stems once all are silent). |
 | `volume` | number | yes | Master gain. |
 
+### `MusicBar`
+
+The playing state of a `MusicCues` piece (decision 0504), added by the engine on the first tick. A scene may give it to start in a section. Requests are names (empty: none) and an entity id (0: none); each is cleared when it lands.
+
+Rust type: `engine_audio::cues::MusicBar`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crossfade_to` | integer | yes | `SceneId` of another `Music` to cross-fade to on the next bar line: this one stops playing and that one starts, each fading over its own `fade`. |
+| `intensity` | number | yes | The intensity the layers follow now; `Music::intensity` is what was asked for. |
+| `next` | string | yes | Section to play from the next bar line. |
+| `section` | string | yes | The section playing now (empty: none named). |
+| `stinger` | string | yes | Stinger to play on the next beat or bar line. |
+| `tick` | integer | yes | Ticks the piece has played since it started (0 again once it fell silent). |
+
+### `MusicCues`
+
+Tempo and named sections for the `Music` on the same entity (decision 0504). With it, a change of section or of `Music::intensity` lands on the next bar line.
+
+Rust type: `engine_audio::cues::MusicCues`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `beats_per_bar` | integer | yes | Beats in a bar, 1 to 32. |
+| `bpm` | number | yes | Beats per minute, 1 to 999. |
+| `sections` | array of object {intensity, name} | yes |  |
+| `stingers` | array of object {mix, name, on_bar, sound} | yes |  |
+
 ### `NavAgent`
 
 An agent that walks to `goal` over a `NavSurface` or a `NavArea`.
@@ -1190,6 +1218,27 @@ Rust type: `engine_nav::NavFloors`.
 | --- | --- | --- | --- |
 | `count` | integer | yes | Floors per cell at most, 1 to 8. |
 | `headroom` | number | yes | Least free height over a floor, in metres: a floor with less room above it (under a table, in a crawl space) is not walkable. At least two steps. |
+
+### `NavGround`
+
+Beside a flat 3D `NavArea` (one floor, not 2D): its ground comes from the ground seam (a `Terrain` or `TerrainTiles`) instead of box casts, and follows the ground as it is dug, raised, painted, loaded and unloaded (decision 0494). Colliders standing on the ground are not seen: block them with a `NavObstacle`. The area may turn about Y only; its local height is the world height minus the entity's Y.
+
+Rust type: `engine_nav::ground::NavGround`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells_per_tick` | integer | yes | Cells re-read per tick at most, oldest change first (0: 2,048). A change is never dropped: what does not fit waits for the next tick. |
+| `cost_number` | integer | yes | Which of each ground layer's numbers is its step cost in percent (100 normal, 200 twice as dear, 0 or less not walkable); a cell's cost is the mean of its layers' by weight, and a cell whose heaviest layer is not walkable is blocked. -1: layers change nothing. |
+
+### `NavGroundEdge`
+
+Written by navigation on an agent whose goal lies where its `NavGround` area has no ground (a tile not loaded, past the terrain, outside the area): the route ends at the last reachable ground before it, the status is `Partial` on the way and `Unreachable` there. Removed once the goal is on ground again or the agent has another status.
+
+Rust type: `engine_nav::ground::NavGroundEdge`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `goal` | object {x, y, z} | yes | The goal this was written for. |
 
 ### `NavLink`
 
@@ -2103,6 +2152,20 @@ Rust type: `engine_tilemap::rules::TileRules`.
 | `animations` | array of object {symbol, ticks, tiles} | yes |  |
 | `edges` | array of object {joins, outside, symbol, tiles} | yes |  |
 
+### `Timeline`
+
+Plays a timeline file on this entity (decision 0463). `time` is seconds into it and the whole state of play: the engine moves it on each tick while `playing`, and stops play at the end. Set `skip` (a script, an operation, a button) to jump to the end of a `skippable` timeline: tracks take their end state and events not yet fired fire, in one tick. To play again, set `time` to 0 and `playing` to true.
+
+Rust type: `engine_timeline::Timeline`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | `*.timeline.json` file, relative to the scene file. |
+| `playing` | boolean | yes |  |
+| `skip` | boolean | yes | A request to skip to the end, cleared by the engine on the next tick. |
+| `skippable` | boolean | yes | A skip is honoured; otherwise it is refused with a `timeline_skip_refused` event. |
+| `time` | number | yes | Seconds from the start. |
+
 ### `Tint`
 
 Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing.
@@ -2567,6 +2630,35 @@ Rust type: `engine_core::spatial::WorldTiling`.
 | --- | --- | --- | --- |
 | `metres` | number | yes | Size of one texture repeat in metres (greater than 0). |
 
+### `WorldWeather`
+
+Weather of one round world (on the entity with `RoundWorld`). See the module text.
+
+Rust type: `engine_weather::globe::WorldWeather`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer | yes | Cells along a face side (1 to 256): six faces of `cells` by `cells`. |
+| `period` | integer | yes | Ticks one pass over every row takes (at least 1). Every world of a scene has the same. |
+| `recipe` | string | yes | Recipe file (`*.weather.json`, relative to the scene), or "" for the built-in one. |
+| `seed` | integer | yes |  |
+
+### `WorldWeatherState`
+
+A world's weather state: scene data, saved and hashed. Written by the module.
+
+Rust type: `engine_weather::globe::WorldWeatherState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `centres` | array of object {age_ms, hpa_c, radius_m, x_mm, z_mm} | yes | Pressure centres; `x_mm` and `z_mm` are strip millimetres. |
+| `day_c` | integer | yes | Day warmth this pass adds, hundredths of a degree C. |
+| `pass` | integer | yes | Passes finished. |
+| `pending` | array of object {area, mask, shape, values} | yes | Paints waiting for the end of the pass: circles `[x, z, radius]` in strip metres, kept on the face of their centre. |
+| `row` | integer | yes | Rows of the pass under way already done (done again after a load). |
+| `rows` | array of string | yes | The finished grid, one string per 16 strip rows; empty while `pass` is 0. |
+| `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
+
 ### `XrCharacter`
 
 Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code).
@@ -2773,6 +2865,17 @@ Rust type: `engine_core::spatial::Bloom`.
 | --- | --- | --- | --- |
 | `intensity` | number | yes | How strong the glow is; 0.05 to 0.3 is subtle to strong. |
 | `threshold` | number | yes | Brightness (linear, before exposure) where glow starts; 1.0 is a good default. |
+
+### `BuildVariant`
+
+Which variant of a game this run is (`release`, `demo`, `dev` or any name the game's `package.variants` gives). A packaged variant's host puts it in the world before the first tick, from the package's manifest; a run from the game folder has none. A script reads it with `engine.resource("BuildVariant")`. Session peers carry the name and refuse a peer of another variant.
+
+Rust type: `engine_core::variant::BuildVariant`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `constant` | number | yes | The number the variant's `constant` gives (a level cap, a price): 0 when it gives none. |
+| `name` | string | yes | The variant's name. |
 
 ### `ChromaticAberration`
 

@@ -395,8 +395,8 @@ pub type GetMutFn = for<'w> fn(&'w mut World, Entity) -> Option<&'w mut dyn Refl
 pub struct ComponentAccess(pub std::collections::BTreeMap<&'static str, GetMutFn>);
 
 /// Writes `value` to the `f32` at `path` (component, then field path) on `e`. The error is a
-/// stable code.
-fn write(
+/// stable code. Also used by timelines (decision 0463).
+pub fn write(
     world: &mut World,
     access: &ComponentAccess,
     e: Entity,

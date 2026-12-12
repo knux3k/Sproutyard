@@ -154,7 +154,9 @@ mentions it.
 
 ## SHP-6 Build variants
 
-- Status (SHP-6): open
+- Status (SHP-6): done 2026-12-12, PR 409, level usable
+- Proof (SHP-6): `cargo test -p engine-package --test package a_demo` (demo variant: own entry, fewer files, constant 3; unknown variant refused), `cargo test -p engine-net --test build_tag` (host and client refuse another variant, watchers too, same or no tag joins), `cargo test -p engine-settings variant` (manifest to `BuildVariant`); drift hash unchanged. Linux container, no GPU. Decision 0618.
+- Unchecked (SHP-6): a full `package --variant demo` build of a game (the package CI job builds no variant); a script reading `BuildVariant` in a real window.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: none.
 - Decisions: 0618.

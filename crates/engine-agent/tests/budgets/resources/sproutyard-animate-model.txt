@@ -1,2 +1,3 @@
 # resources/list bytes of `sproutyard-animate-model` and its pages (decision 0725). A `#` line per raise says why.
-resources 1000
+# Page timeline.md for cutscenes (ANI-7, decision 0463): one more resource entry.
+resources 1500

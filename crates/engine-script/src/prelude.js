@@ -423,6 +423,8 @@
     crowdAdd: (crowd, at, goal, kind, tag) => h.crowd_add(idOf(crowd), vec(at).map(Number), goal, kind ?? 0, tag ?? 0),
     crowdRemove: (crowd, row) => h.crowd_remove(idOf(crowd), row),
     crowdGoal: (crowd, goal, filter) => h.crowd_goal(idOf(crowd), goal, crowdFilter(filter)),
+    crowdGoalRow: (crowd, row, goal) => h.crowd_goal_row(idOf(crowd), row, goal),
+    crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
     crowdCount: (crowd, filter) => h.crowd_count(idOf(crowd), crowdFilter(filter)),
     crowdRow: (crowd, row) => {
       const v = h.crowd_row(idOf(crowd), row);

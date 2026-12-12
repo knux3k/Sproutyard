@@ -34,8 +34,12 @@ A planet you can stand anywhere on, with terrain you can dig and a world that st
 - `terrain_tiles_info` gives `loaded_per_face`; `world_cells_info` gives `live_per_face`
   and takes `face` with `x`, `z`.
 - The ground seam answers per face: a rectangle across two faces reads nothing
-  (`terrain.crosses_face`); read each face. Fluids and weather on a round world are not
-  built yet.
+  (`terrain.crosses_face`); read each face.
+- Fluids: a `FluidField` on the planet entity over the strip (`cells` x = 6 * z, `edges`
+  Closed, face side within 2%); water flows over edges and corners. `fluid_edit` and
+  `fluid_read` take `face`. No fine tiles, gases, blocks, bodies or drawn surface there.
+- Weather: `WorldWeather` (`cells` a face side, `recipe`, `seed`, `period`) on each planet;
+  `weather_read` takes `world` (entity id) and `face`. A planet and a moon each carry their own.
 
 ## Check it
 

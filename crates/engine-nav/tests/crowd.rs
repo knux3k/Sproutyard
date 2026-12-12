@@ -34,6 +34,30 @@ fn tf(x: f32, z: f32) -> Value {
 const AREA: u64 = 10;
 const CROWD: u64 = 100;
 
+/// One row sent to a goal by index, and its tag and numbers set; others stay as they were.
+#[test]
+fn one_row_gets_a_goal_and_numbers_by_index() {
+    let mut sim = ring(5);
+    for _ in 0..10 {
+        sim.step();
+    }
+    let to_west = CrowdFilter {
+        goal: Some(1),
+        ..CrowdFilter::default()
+    };
+    let before = crowd::count(&sim.world, CROWD, &to_west).unwrap();
+    crowd::set_row_goal(&mut sim.world, CROWD, 0, 1).unwrap();
+    assert_eq!(crowd::count(&sim.world, CROWD, &to_west).unwrap(), before + 1);
+    // The same goal again changes nothing; a bad goal or an empty slot is refused.
+    crowd::set_row_goal(&mut sim.world, CROWD, 0, 1).unwrap();
+    assert_eq!(crowd::count(&sim.world, CROWD, &to_west).unwrap(), before + 1);
+    assert!(crowd::set_row_goal(&mut sim.world, CROWD, 0, 9).is_err());
+    assert!(crowd::set_row_goal(&mut sim.world, CROWD, 500, 1).is_err());
+    crowd::set_row_data(&mut sim.world, CROWD, 0, 77, [1.5, -2.0]).unwrap();
+    let v = crowd::row_view(&sim.world, CROWD, 0).unwrap();
+    assert_eq!((v.goal, v.tag, v.data), (1, 77, [1.5, -2.0]));
+}
+
 /// A 120 m square area (1 m cells) with a wall across its middle (x = 0, z from -30 to 30),
 /// `rows` rows starting in the west heading east and as many in the east heading west, and
 /// an anchor in the west: bands 0 (30 m), 1 (60 m) and 2 beyond.
