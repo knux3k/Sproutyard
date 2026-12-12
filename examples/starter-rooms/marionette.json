@@ -4,7 +4,7 @@
   "kits": {
     "characters": {
       "files": {
-        "scenes/kits/characters/character.ts": "4dcaa3733c54b00e449c07c89bb0c8f2dd515b18adde961c256fe4fc355de2d9",
+        "scenes/kits/characters/character.ts": "2c56cfe29b67b4ef4d67c5e222a80101805ce605e715b6dba792c737c6dbb4b1",
         "scenes/kits/characters/characters.actions.json": "28fea1c8ad2019ab34ffd4e709ef67f08ac31ae3787be444b30be24e6f3270d0",
         "scenes/kits/characters/first.prefab.json": "46f629604b689d8c5f5ccb8624e684c354c324b4e116b4a046595dd7d5fedfe4",
         "scenes/kits/characters/kit.json": "3d8ef6d29bdcfbd07fe55df2b30173074cda42c670e9b82ad743dd100ccb4156",

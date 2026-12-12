@@ -494,11 +494,14 @@ fn templates_make_the_same_games_as_before() {
     // Decision 0741 moved it from `259b294821a99ad2`: the interview lists an eighth genre and the
     // maze's and the platformer's meaning lines were shortened. Levels, scripts and tests of the
     // older templates are not touched.
+    // Decision 0742 moved it from `494dd40b1bf03bbc`: the interview lists a ninth genre and the
+    // tower's, the arena's and the physics toy's meaning lines were shortened. Levels, scripts
+    // and tests of the older templates are not touched.
     // Decision 0720 moved it from its value before: the text a made game carries (its README,
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "494dd40b1bf03bbc", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "3fc1fe41ae25f064", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
