@@ -199,7 +199,7 @@ clipped file and a bad loop in fixtures; the UNVERIFIED lines for OGG are remove
 
 ## AUD-7 Music flow
 
-- Status (AUD-7): open
+- Status (AUD-7): open; claimed by a thread (draft pull request)
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AUD-2, CORE-5.
 - Decisions: 0503, 0504.
