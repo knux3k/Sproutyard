@@ -964,6 +964,12 @@ component TileMap.palette: array of object {flip_x, flip_y, one_way, solid, symb
 component TileMap.tile_size: object {height, width}
 component TileMap.tileset: string
 component TileMap: fields
+component Timeline.file: string
+component Timeline.playing: boolean
+component Timeline.skip: boolean
+component Timeline.skippable: boolean
+component Timeline.time: number
+component Timeline: fields
 component Tint.color: object {a, b, g, r}
 component Tint: fields
 component Trail.color: object {a, b, g, r}
@@ -1461,6 +1467,12 @@ error terrain.tile_unloaded
 error tilemap.map
 error tilemap.snapshot
 error tilemap.tileset
+error timeline.clip
+error timeline.file
+error timeline.not_loaded
+error timeline.override
+error timeline.target
+error timeline.track
 error ui.bad_state
 error ui.off_screen
 error ui.too_many_sizes
@@ -3762,6 +3774,34 @@ op time_info out.paused: boolean
 op time_info out.reached: number | null
 op time_info out.tick: integer
 op time_info: read-only
+op timeline_check in.file?: string | null
+op timeline_check in.id?: integer | null
+op timeline_check in.scene?: string | null
+op timeline_check out.file: string
+op timeline_check out.length: number
+op timeline_check out.more: integer
+op timeline_check out.more_tracks: integer
+op timeline_check out.ok: boolean
+op timeline_check out.problems: array of Problem
+op timeline_check out.tracks: array of TrackInfo
+op timeline_check: read-only
+op timeline_shots in.columns?: integer | null
+op timeline_shots in.count?: integer | null
+op timeline_shots in.id?: integer | null
+op timeline_shots in.msaa?: integer | null
+op timeline_shots in.out?: string | null
+op timeline_shots in.scene: string
+op timeline_shots in.seed?: integer
+op timeline_shots in.size?: string | null
+op timeline_shots in.times?: array of number
+op timeline_shots out.camera: integer | null
+op timeline_shots out.height: integer
+op timeline_shots out.path: string
+op timeline_shots out.sha256: string
+op timeline_shots out.shots: array of ShotInfo
+op timeline_shots out.state_hash: string
+op timeline_shots out.width: integer
+op timeline_shots: read-only
 op ui3d_panels in.input?: string | null
 op ui3d_panels in.scene?: string | null
 op ui3d_panels in.seed?: integer

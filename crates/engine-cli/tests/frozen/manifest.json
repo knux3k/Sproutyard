@@ -256,6 +256,12 @@
       "seed": 1,
       "input": "input-events.v1.json",
       "state_hash": "0250c1207c0faffaf6d28ba5185caffde338886967b725d5a426aee4806e5ba8"
+    },
+    {
+      "file": "timeline.v1.timeline.json",
+      "format": "sproutyard.timeline",
+      "version": 1,
+      "sha256": "8b45339c37ccc0f0edcec2c4f8d961ab7d9076b50896cb530b652c19647a972f"
     }
   ],
   "exempt": [

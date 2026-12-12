@@ -2059,6 +2059,20 @@ Rust type: `engine_tilemap::TileMap`.
 | `tile_size` | object {height, width} | yes | One tile in pixels. |
 | `tileset` | string | yes | The tileset: an image (as `Sprite.image`) cut into a grid of `tile_size` tiles, numbered left to right, then top to bottom, from 0. |
 
+### `Timeline`
+
+Plays a timeline file on this entity (decision 0463). `time` is seconds into it and the whole state of play: the engine moves it on each tick while `playing`, and stops play at the end. Set `skip` (a script, an operation, a button) to jump to the end of a `skippable` timeline: tracks take their end state and events not yet fired fire, in one tick. To play again, set `time` to 0 and `playing` to true.
+
+Rust type: `engine_timeline::Timeline`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | `*.timeline.json` file, relative to the scene file. |
+| `playing` | boolean | yes |  |
+| `skip` | boolean | yes | A request to skip to the end, cleared by the engine on the next tick. |
+| `skippable` | boolean | yes | A skip is honoured; otherwise it is refused with a `timeline_skip_refused` event. |
+| `time` | number | yes | Seconds from the start. |
+
 ### `Tint`
 
 Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing.

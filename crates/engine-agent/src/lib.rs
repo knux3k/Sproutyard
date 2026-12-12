@@ -113,6 +113,8 @@ pub mod terrain_store;
 #[cfg(feature = "tilemap")]
 pub mod tilemap;
 pub mod time;
+#[cfg(feature = "timeline")]
+pub mod timeline;
 #[cfg(feature = "ui3d")]
 mod ui3d;
 pub mod ui_layout;
@@ -342,6 +344,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         path::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
+        #[cfg(feature = "timeline")]
+        timeline::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
         #[cfg(feature = "terrain")]
