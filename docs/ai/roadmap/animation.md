@@ -172,7 +172,7 @@ budget for 20 ragdolls recorded.
 
 ## ANI-7 Timelines: cutscenes and scripted sequences
 
-- Status (ANI-7): open
+- Status (ANI-7): open; claimed by PR (draft), 2026-12-12
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-7, FRM-3 (camera choice), WLD-2 (paths) for camera rails; AUD-3 for sound cues.
 - Decisions: 0463, 0464.
