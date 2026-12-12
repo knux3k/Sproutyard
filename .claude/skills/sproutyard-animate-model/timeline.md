@@ -21,8 +21,8 @@ named by their scene `name` (names a timeline uses must be unique).
     { "kind": "caption", "target": "subtitle", "keys": [ { "at": 1, "text": "The gate is shut.", "for": 3 } ] } ] }
 ```
 
-- Keys are in time order, within `0..length`. Easings are the tween names (`Linear`,
-  `QuadInOut`, ...). A clip key cross-fades from the key before over `fade` seconds.
+- Keys are in time order, within `0..length`. Easings are the tween names ("Linear",
+  "QuadInOut", ...). A clip key cross-fades from the key before over `fade` seconds.
 - A shot is any entity with a `Transform` (and `LookAt` to aim it); give it a `Camera` that
   is `Inactive` to set the lens (`fov_y_degrees`), and a shot without one keeps the lens of
   the shot before. The driven camera must not have `LookAt`. A camera rail is a `path`
@@ -41,4 +41,3 @@ named by their scene `name` (names a timeline uses must be unique).
 - `timeline_shots` with `scene` plays it from 0 and draws the camera at `times` (or `count`
   even steps) into one contact sheet PNG, captions listed per frame: review the cutscene
   from one image. The same input gives the same sheet.
-- Example: `examples/timeline-intro.scene.json`.
