@@ -113,8 +113,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
 | `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
-| `audio_music` | yes | Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`. |
-| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
+| `audio_music` | yes | Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) on the next bar (at once without cues). Target: `scene` or `session`. |
+| `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain, with MusicCues its `bars`; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped, occluded, rays), the reverb space and a hash; optionally a WAV. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
@@ -3039,7 +3039,7 @@ Output:
 
 ## `audio_music`
 
-Steer an entity's layered Music: set `intensity` (layers whose `at` is at most it fade in), `playing`, `volume` or `fade` seconds. Target: `scene` or `session`.
+Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) on the next bar (at once without cues). Target: `scene` or `session`.
 
 Mutating: yes.
 
@@ -3047,12 +3047,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `fade` | number \| null |  | Seconds for a full layer fade. |
+| `crossfade_to` | integer \| null |  | Another Music's id: this one fades out, that one in. |
+| `fade` | number \| null |  | Seconds for a full layer fade (with `crossfade_to`: both). |
 | `id` | integer | yes |  |
 | `intensity` | number \| null |  |  |
 | `playing` | boolean \| null |  |  |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `section` | string \| null |  | A `MusicCues` section. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `stinger` | string \| null |  | A `MusicCues` stinger. |
 | `volume` | number \| null |  |  |
 
 Output:
@@ -3065,7 +3068,7 @@ Output:
 
 ## `audio_mix`
 
-What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts.
+What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain, with MusicCues its `bars`; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts.
 
 Mutating: no.
 
@@ -3084,6 +3087,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `bars` | array of MixBar | yes | Pieces with `MusicCues`: section, bar, beat and waiting requests (decision 0504). |
 | `buses` | array of MixBus | yes | The `AudioMix` buses (empty without one): gain through parents and the duck rule. |
 | `listener` | boolean | yes | False when the world has no AudioListener (sources are then heard at their volume). |
 | `more` | integer | yes | Sources left out by `limit`. |

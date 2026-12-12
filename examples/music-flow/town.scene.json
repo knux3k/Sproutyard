@@ -1,0 +1,78 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Music": {
+          "fade": 1.0,
+          "intensity": 0.0,
+          "layers": [
+            {
+              "at": 0.0,
+              "level": 0.0,
+              "mix": 0.8,
+              "sound": "builtin:music_pad"
+            },
+            {
+              "at": 1.0,
+              "level": 0.0,
+              "mix": 0.9,
+              "sound": "builtin:music_bass"
+            },
+            {
+              "at": 2.0,
+              "level": 0.0,
+              "mix": 0.8,
+              "sound": "builtin:music_drums"
+            },
+            {
+              "at": 3.0,
+              "level": 0.0,
+              "mix": 0.6,
+              "sound": "builtin:music_lead"
+            }
+          ],
+          "playing": true,
+          "volume": 0.7
+        },
+        "MusicCues": {
+          "beats_per_bar": 4,
+          "bpm": 120.0,
+          "sections": [
+            {
+              "intensity": 0.0,
+              "name": "calm"
+            },
+            {
+              "intensity": 1.0,
+              "name": "walk"
+            },
+            {
+              "intensity": 3.0,
+              "name": "chase"
+            }
+          ],
+          "stingers": [
+            {
+              "mix": 0.5,
+              "name": "hit",
+              "on_bar": false,
+              "sound": "builtin:beep"
+            }
+          ]
+        },
+        "Script": {
+          "path": "scripts/town.ts"
+        }
+      },
+      "id": 1,
+      "name": "music"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    }
+  },
+  "version": 1
+}

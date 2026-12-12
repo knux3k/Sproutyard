@@ -2411,6 +2411,41 @@ type Music = {
   volume: number;
 };
 
+/** The playing state of a `MusicCues` piece (decision 0504), added by the engine on the first tick. A scene may give it to start in a section. Requests are names (empty: none) and an entity id (0: none); each is cleared when it lands. */
+type MusicBar = {
+  /** `SceneId` of another `Music` to cross-fade to on the next bar line: this one stops playing and that one starts, each fading over its own `fade`. */
+  crossfade_to: number;
+  /** The intensity the layers follow now; `Music::intensity` is what was asked for. */
+  intensity: number;
+  /** Section to play from the next bar line. */
+  next: string;
+  /** The section playing now (empty: none named). */
+  section: string;
+  /** Stinger to play on the next beat or bar line. */
+  stinger: string;
+  /** Ticks the piece has played since it started (0 again once it fell silent). */
+  tick: number;
+};
+
+/** Tempo and named sections for the `Music` on the same entity (decision 0504). With it, a change of section or of `Music::intensity` lands on the next bar line. */
+type MusicCues = {
+  /** Beats in a bar, 1 to 32. */
+  beats_per_bar: number;
+  /** Beats per minute, 1 to 999. */
+  bpm: number;
+  sections: Array<{
+    intensity: number;
+    name: string;
+  }>;
+  stingers: Array<{
+    mix: number;
+    name: string;
+    on_bar: boolean;
+    /** A file, `builtin:` or `bank:` sound. */
+    sound: string;
+  }>;
+};
+
 /** An agent that walks to `goal` over a `NavSurface` or a `NavArea`. */
 type NavAgent = {
   /** m/s². */
@@ -5016,6 +5051,8 @@ interface Components {
   MotionSnap: MotionSnap;
   MoveIntent: MoveIntent;
   Music: Music;
+  MusicBar: MusicBar;
+  MusicCues: MusicCues;
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
   NavArea: NavArea;
