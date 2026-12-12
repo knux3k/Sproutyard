@@ -4086,6 +4086,8 @@ resource TimeOfDay.day_length_seconds: number
 resource TimeOfDay.hours: number
 resource TimeOfDay.latitude: number
 resource TimeOfDay: fields
+resource ToneCurve.kind: "Filmic" | "Neutral" | "Off"
+resource ToneCurve: fields
 resource ToneMapping.exposure: number
 resource ToneMapping: fields
 resource UiFocus.players: array of object {held, held_time, hover_item, hover_panel, item, panel, returns}

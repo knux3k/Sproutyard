@@ -943,6 +943,32 @@ fn fs_coverage(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) ve
     return lit_pixel(in, front, true);
 }
 
+// Shadows of game shaders with `// @cut_shadows` (REN-15, decision 0596): the surface starts
+// from the material's tinted base colour (not lit: the pass has no shadow maps to read), the
+// game's `surface` function runs, and the texel casts only if it was kept and its alpha is not
+// under the material's cutoff. Group 0 holds the light's view, as in every shadow pass.
+@fragment
+fn fs_shadow_cut(in: VsOut, @builtin(front_facing) front: bool) {
+    let bits = u32(in.params.w + 0.5);
+    var tint = in.base_color;
+    if ((bits & PARAM_VERTEX_COLORS) != 0u) {
+        tint = tint * in.color;
+    }
+    var uv = in.uv;
+    if ((u32(material.surface.y + 0.5) & SURFACE_UV) != 0u) {
+        uv = surface_uv(in.uv, in.world_pos, in.normal);
+    }
+    var geo = normalize(in.normal);
+    if (!front) {
+        geo = -geo;
+    }
+    var s = Surface(tint * textureSample(base_tex, samp, uv), in.params.x, in.params.y, geo, vec3<f32>(0.0), 0.0);
+    surface_hook(&s, SurfaceIn(in.world_pos, geo, in.uv, in.color, view.eye.xyz, view.eye.w, in.value));
+    if (s.base_color.a < material.emissive.w) {
+        discard;
+    }
+}
+
 // Raises the GGX roughness by the normal's variance across the pixel footprint
 // (Kaplanyan and Hoffman 2016, as Filament does it), capped so flat areas keep their look.
 // `dn` holds the normal's change to the next pixel across and down.

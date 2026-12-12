@@ -75,8 +75,26 @@ Options are comment lines anywhere in the source:
 | `// @no_shadows` | an opaque shader that casts no shadow |
 | `// @no_fog` | distance fog leaves it alone (sky domes, far backdrops that paint their own horizon; decision 0182) |
 | `// @backdrop` | an opaque backdrop (sky dome, far scenery): its draws come after every other opaque draw, so its shader runs only where nothing covers it (decision 0714). Same picture, less cost |
+| `// @cut_shadows` | an opaque shader whose shadow is cut where `surface` discards or alpha falls under the material's cutoff: leaves cast leaf shapes (decision 0596). In shadow maps `Surface` starts from the tinted base colour; lighting functions see no shadow maps there |
+| `// @sorted` | a blended shader's copies are sorted back to front with the standard see-through draws, one draw per copy (decision 0596). Without it they follow those in one draw per group |
+| `// @texture texN data` | slot N (0 to 3) is read as numbers with `textureLoad`: any game image, 32-bit floats included; `game_samp` may not sample it (decision 0596) |
+| `// @texture texN layers` | slot N is a `texture_2d_array<f32>` (`textureLoad(t, p, layer, 0)`, `textureSampleLevel(t, s, uv, layer, 0.0)`); both words may follow one slot |
 
 A `vertex` function also runs in shadow passes, so moved vertices cast moved shadows.
+
+### Images of numbers, layers and smaller levels (decision 0596)
+
+`GameImages::set_layout(name, image, ImageLayout { format, layers, levels })` stores an image
+that a game shader slot binds as `game:<name>`. `format`: `Rgba8` (sRGB colour, as `set`),
+`R16Float`, `Rg16Float`, `Rgba16Float` (halves) or `R32Float`, `Rg32Float`, `Rgba32Float`:
+numbers, never sRGB, read as stored. `GameImage::from_f32(w, h, format, &values)` packs them
+(little-endian, layer after layer). `layers` 1 to 256 of one size; `levels: true` makes every
+smaller level on the GPU each time the image is stored or updated, so it does not shimmer far
+away (`game_samp` blends between levels). Limits, checked when stored: each side 1 to 2048,
+at most 256 MiB in all. A 32-bit image needs a `data` slot, a layered one a `layers` slot;
+sprites, UI and world quads take only one layer of `Rgba8`. A mistake is a `render.shader`
+diagnostic. Example: a 32-bit height image read with `textureLoad` paints a slope in
+`crates/engine-render/tests/game_shader_gaps.rs`.
 
 ## Post shaders (decision 0389)
 
@@ -131,11 +149,13 @@ scene until it compiles. Example: `examples/shaders/sky-bands.wgsl` in
 - Morphed glTF parts keep the standard shader. Skinned parts (glTF and skinned game meshes,
   decision 0185) get a skinned variant of the game shader; its `vertex` function does not run
   in shadow passes.
-- Blended draws are not sorted back to front between objects.
-- Alpha-cutout (discarding pixels) does not cut shadows. On a cut-out model (alpha mode
+- Blended draws are sorted between objects only with `// @sorted`, by distance to each copy's
+  origin, so two objects that cross may still show one wrong half.
+- Cut shadows (`// @cut_shadows`) are for rigid parts: skinned game-shaded parts cast solid
+  shadows. On a cut-out model (alpha mode
   MASK) with `AntiAliasing.cutouts` under multisampling, an opaque game shader draws with
   alpha to coverage (REN-2): the edge comes from the texture's alpha, read before `surface`
   runs. Skinned game-shaded parts and its one-pass stereo form keep the hard cut.
-- Textures are 8-bit color images. A post shader has no textures of its own and reads no `game_frame` values yet.
+- A post shader has no textures of its own and reads no `game_frame` values yet.
 - In ray-traced frames (decision 0090) game-shaded draws use the standard shadow maps, not
   ray-traced shadows, and game meshes are left out of the ray-traced scene.
