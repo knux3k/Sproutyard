@@ -80,8 +80,7 @@ struct LightsU {
     weather: vec4<f32>,                  // x = how wet surfaces look, 0 to 1 (REN-14)
     cloud_far: vec4<f32>,                // far grid corner x, z, cell side (m), columns (0: none)
     cloud_planet: vec4<f32>,             // round world centre xyz, radius (0: flat ground)
-    cloud_far_size: vec4<f32>,           // x = far grid rows
-    cloud_far_cells: array<vec4<u32>, 576>, // pack2x16float(cover, rain mm/h; < 0 snow)
+    cloud_far_size: vec4<f32>,           // x = far grid rows, y = octaves of the far noise (4)
 };
 
 // One point or spot light, from the uniform arrays or the clustered list.
@@ -135,6 +134,10 @@ struct Decal {
 @group(1) @binding(15) var<storage, read> decal_words: array<u32>;
 @group(1) @binding(16) var decal_images: texture_2d_array<f32>;
 @group(1) @binding(17) var decal_samp: sampler;
+// Far cloud cells (REN-16, decision 0598): cover in the low 16 bits, rain or snow in the high
+// 16, four cells to a vector. A storage buffer, not part of `LightsU`: 9 KB more in that
+// uniform made every shader declaring it slower to build on DX12.
+@group(1) @binding(18) var<storage, read> cloud_far_cells: array<vec4<u32>>;
 @group(2) @binding(0) var<uniform> material: MaterialU;
 @group(2) @binding(1) var base_tex: texture_2d<f32>;
 @group(2) @binding(2) var mr_tex: texture_2d<f32>;
@@ -867,7 +870,7 @@ fn cloud_far_cell(x: i32, y: i32) -> vec2<f32> {
     let cols = i32(lights.cloud_far.w);
     let rows = i32(lights.cloud_far_size.x);
     let k = u32(clamp(y, 0, rows - 1) * cols + clamp(x, 0, cols - 1));
-    let w = lights.cloud_far_cells[k / 4u][k % 4u];
+    let w = cloud_far_cells[k / 4u][k % 4u];
     return vec2<f32>(f32(w & 0xffffu) / 65535.0, f32(bitcast<i32>(w) >> 16u) * CLOUD_RAIN_STEP);
 }
 
@@ -915,7 +918,11 @@ fn cloud_noise_lod(p: vec3<f32>, k: f32) -> f32 {
     var amp = 0.5;
     var sum = 0.0;
     var total = 0.0;
-    for (var o = 0; o < 4; o = o + 1) {
+    // Four octaves, the count read from the uniform (`cloud_far_size.y`, always 4) so the
+    // compiler keeps one loop body: unrolled, the 3D and 2D noise were copied four times each,
+    // which FXC (DX12 on Windows) took seconds to build into every lit pipeline.
+    let octaves = i32(lights.cloud_far_size.y);
+    for (var o = 0; o < octaves; o = o + 1) {
         total = total + amp;
         let w = clamp(k - f32(o), 0.0, 1.0);
         var v = 0.5;

@@ -98,6 +98,7 @@ pub(super) fn trace(
                 &lighting.lists.words,
                 &lighting.decals.decals,
                 &lighting.decals.words,
+                &shared.cloud_far_buffer,
             ],
         },
     );
