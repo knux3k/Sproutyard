@@ -67,6 +67,10 @@ pub struct ReadInput {
     pub rect: Option<[i64; 5]>,
     /// For `rect`; default rain.
     pub quantity: Option<String>,
+    /// Round world's own weather (`WorldWeather`): its entity (default lowest).
+    pub world: Option<u64>,
+    /// With `world`: points are [s, t] metres on this face (0-5).
+    pub face: Option<u32>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -117,6 +121,9 @@ fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Error
             Some(WeatherRect { x, z, cell_m, nx, nz })
         }
     };
+    if input.world.is_some() || input.face.is_some() {
+        return read_globe(agent, input);
+    }
     with_world(agent, &input.target, |_, sim, shown| {
         let world = &sim.world;
         let weather = world.get_resource::<Weather>().ok_or_else(|| no_weather(shown))?;
@@ -148,6 +155,48 @@ fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Error
             ],
             points,
             values,
+        })
+    })
+}
+
+/// `weather_read` of a round world's own weather (PHY-15, decision 0608): points per face.
+fn read_globe(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors> {
+    if input.rect.is_some() {
+        return Err(bad(
+            "`rect` reads the flat weather only",
+            "read a world's weather with `points` on a `face`",
+        ));
+    }
+    let face = input.face.unwrap_or(0) as usize;
+    with_world(agent, &input.target, |_, sim, _| {
+        let world = &sim.world;
+        let (_, t, size) = engine_weather::globe::totals(world, input.world).ok_or_else(|| {
+            bad(
+                "no world weather there",
+                "put `WorldWeather` on the entity that has `RoundWorld`",
+            )
+        })?;
+        let points = input
+            .points
+            .iter()
+            .map(|&[x, z]| {
+                engine_weather::globe::sample_face(world, input.world, face, x, z).map(|s| in_units(&s))
+            })
+            .collect();
+        Ok(ReadOutput {
+            tick: world
+                .get_resource::<engine_core::builtin::SimClock>()
+                .map_or(0, |c| c.tick),
+            size: [6 * size[0] as u32, size[0] as u32, size[1] as u32],
+            pass: [size[2], size[3], size[4]],
+            totals: [
+                t[1] as f64 / 1000.0,
+                t[2] as f64 / 1e9,
+                t[3] as f64,
+                t[4] as f64 / 100.0,
+            ],
+            points,
+            values: Vec::new(),
         })
     })
 }

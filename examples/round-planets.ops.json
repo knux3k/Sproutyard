@@ -1,0 +1,264 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/round-planets.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-planets.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666668
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-planets.scene.json",
+    "id": 1,
+    "name": "planet",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "RoundWorld": {
+      "radius_m": 20.371833,
+      "face_cells": 32
+     },
+     "FluidField": {
+      "types": "",
+      "cells": {
+       "x": 192,
+       "z": 32
+      },
+      "cell_mm": 1000,
+      "layers": 1,
+      "ground": {
+       "Flat": {
+        "height": 0.0
+       }
+      },
+      "edges": "Closed",
+      "every": 2,
+      "chunks": []
+     },
+     "WorldWeather": {
+      "cells": 8,
+      "recipe": "",
+      "seed": 3,
+      "period": 16
+     },
+     "NavSurface": {
+      "radius": 20.371833,
+      "resolution": 16,
+      "max_grade": 1.0,
+      "probe": 0.0,
+      "sea_level": 0.0,
+      "clearance": 0.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-planets.scene.json",
+    "id": 2,
+    "name": "moon",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 60.0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "RoundWorld": {
+      "radius_m": 6.0,
+      "face_cells": 4
+     },
+     "WorldWeather": {
+      "cells": 4,
+      "recipe": "",
+      "seed": 9,
+      "period": 16
+     }
+    }
+   }
+  },
+  {
+   "op": "fluid_edit",
+   "input": {
+    "mode": "add",
+    "scene": "examples/round-planets.scene.json",
+    "field": 1,
+    "kind": "water",
+    "volume": 40.0,
+    "face": 2,
+    "at": [
+     16.0,
+     28.0
+    ],
+    "radius": 5.0
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-planets.scene.json",
+    "id": 3,
+    "name": "spring",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 14.7542,
+       "z": 14.0472
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "FluidSource": {
+      "field": 1,
+      "kind": "water",
+      "rate": 0.05,
+      "radius": 1.5
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-planets.scene.json",
+    "id": 4,
+    "name": "drain",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": -20.3718,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "FluidSink": {
+      "field": 1,
+      "kind": "water",
+      "rate": 0.05,
+      "radius": 1.5
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-planets.scene.json",
+    "id": 10,
+    "name": "crowd",
+    "components": {
+     "Crowd": {
+      "area": 1,
+      "capacity": 210,
+      "arrive_distance": 6.0,
+      "state": [],
+      "goals": [
+       {
+        "x": 0.0,
+        "y": -20.3718,
+        "z": 0.0
+       }
+      ],
+      "kinds": [
+       {
+        "name": "walker",
+        "speed": 2.0,
+        "radius": 0.3,
+        "draw": null,
+        "walk_clip": 0,
+        "idle_clip": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-planets.scene.json",
+    "id": 11,
+    "name": "pilgrims",
+    "components": {
+     "CrowdSpawn": {
+      "crowd": 10,
+      "count": 200,
+      "per_tick": 50,
+      "at": {
+       "x": 0.0,
+       "y": 20.3718,
+       "z": 0.0
+      },
+      "spread": 4.0,
+      "goal": 0,
+      "kind": 0,
+      "tag": 1
+     }
+    }
+   }
+  }
+ ]
+}

@@ -1155,6 +1155,19 @@ component WorldRecipe.hash: string
 component WorldRecipe: fields
 component WorldTiling.metres: number
 component WorldTiling: fields
+component WorldWeather.cells: integer
+component WorldWeather.period: integer
+component WorldWeather.recipe: string
+component WorldWeather.seed: integer
+component WorldWeather: fields
+component WorldWeatherState.centres: array of object {age_ms, hpa_c, radius_m, x_mm, z_mm}
+component WorldWeatherState.day_c: integer
+component WorldWeatherState.pass: integer
+component WorldWeatherState.pending: array of object {area, mask, shape, values}
+component WorldWeatherState.row: integer
+component WorldWeatherState.rows: array of string
+component WorldWeatherState.spawned: integer
+component WorldWeatherState: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
@@ -2075,6 +2088,7 @@ op fluid_create out.id: integer
 op fluid_create out.target: string
 op fluid_create: mutating
 op fluid_edit in.at?: array | null
+op fluid_edit in.face?: integer | null
 op fluid_edit in.field?: integer | null
 op fluid_edit in.kind?: string | null
 op fluid_edit in.level?: number | null
@@ -2088,6 +2102,7 @@ op fluid_edit out.target: string
 op fluid_edit out.types: array of TypeVolume
 op fluid_edit: mutating
 op fluid_read in.at?: array | null
+op fluid_read in.face?: integer | null
 op fluid_read in.field?: integer | null
 op fluid_read in.input?: string | null
 op fluid_read in.kind?: string | null
@@ -3900,6 +3915,7 @@ op ui_preview out.layout: UiLayoutOutput
 op ui_preview out.state_hash: string
 op ui_preview out.tick: integer
 op ui_preview: read-only
+op weather_read in.face?: integer | null
 op weather_read in.input?: string | null
 op weather_read in.points?: array of array of number
 op weather_read in.quantity?: string | null
@@ -3908,6 +3924,7 @@ op weather_read in.scene?: string | null
 op weather_read in.seed?: integer
 op weather_read in.session?: string | null
 op weather_read in.ticks?: integer
+op weather_read in.world?: integer | null
 op weather_read out.pass: array of integer
 op weather_read out.points: array of array | null
 op weather_read out.size: array of integer

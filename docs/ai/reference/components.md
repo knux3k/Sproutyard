@@ -2611,6 +2611,35 @@ Rust type: `engine_core::spatial::WorldTiling`. Always built in.
 | --- | --- | --- | --- |
 | `metres` | number | yes | Size of one texture repeat in metres (greater than 0). |
 
+### `WorldWeather`
+
+Weather of one round world (on the entity with `RoundWorld`). See the module text.
+
+Rust type: `engine_weather::globe::WorldWeather`. Cargo feature: `weather`, off by default (a game opts in).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells` | integer | yes | Cells along a face side (1 to 256): six faces of `cells` by `cells`. |
+| `period` | integer | yes | Ticks one pass over every row takes (at least 1). Every world of a scene has the same. |
+| `recipe` | string | yes | Recipe file (`*.weather.json`, relative to the scene), or "" for the built-in one. |
+| `seed` | integer | yes |  |
+
+### `WorldWeatherState`
+
+A world's weather state: scene data, saved and hashed. Written by the module.
+
+Rust type: `engine_weather::globe::WorldWeatherState`. Cargo feature: `weather`, off by default (a game opts in).
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `centres` | array of object {age_ms, hpa_c, radius_m, x_mm, z_mm} | yes | Pressure centres; `x_mm` and `z_mm` are strip millimetres. |
+| `day_c` | integer | yes | Day warmth this pass adds, hundredths of a degree C. |
+| `pass` | integer | yes | Passes finished. |
+| `pending` | array of object {area, mask, shape, values} | yes | Paints waiting for the end of the pass: circles `[x, z, radius]` in strip metres, kept on the face of their centre. |
+| `row` | integer | yes | Rows of the pass under way already done (done again after a load). |
+| `rows` | array of string | yes | The finished grid, one string per 16 strip rows; empty while `pass` is 0. |
+| `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
+
 ### `XrCharacter`
 
 Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code).

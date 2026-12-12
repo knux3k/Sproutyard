@@ -4847,6 +4847,50 @@ type WorldTiling = {
   metres: number;
 };
 
+/** Weather of one round world (on the entity with `RoundWorld`). See the module text. */
+type WorldWeather = {
+  /** Cells along a face side (1 to 256): six faces of `cells` by `cells`. */
+  cells: number;
+  /** Ticks one pass over every row takes (at least 1). Every world of a scene has the same. */
+  period: number;
+  /** Recipe file (`*.weather.json`, relative to the scene), or "" for the built-in one. */
+  recipe: string;
+  seed: number;
+};
+
+/** A world's weather state: scene data, saved and hashed. Written by the module. */
+type WorldWeatherState = {
+  /** Pressure centres; `x_mm` and `z_mm` are strip millimetres. */
+  centres: Array<{
+    /** Weather time it has lived, ms. */
+    age_ms: number;
+    /** Strength at its height, hundredths of a hPa (below 0: a low). */
+    hpa_c: number;
+    radius_m: number;
+    x_mm: number;
+    z_mm: number;
+  }>;
+  /** Day warmth this pass adds, hundredths of a degree C. */
+  day_c: number;
+  /** Passes finished. */
+  pass: number;
+  /** Paints waiting for the end of the pass: circles `[x, z, radius]` in strip metres, kept on the face of their centre. */
+  pending: Array<{
+    area: Array<number>;
+    mask: number;
+    /** 0 circle `[x, z, radius]`, 1 rectangle `[x0, z0, x1, z1]`, 2 line `[x0, z0, x1, z1, width]`, 3 every cell. */
+    shape: number;
+    /** Six values in grid order; only those whose bit is set in `mask` are written. */
+    values: Array<number>;
+  }>;
+  /** Rows of the pass under way already done (done again after a load). */
+  row: number;
+  /** The finished grid, one string per 16 strip rows; empty while `pass` is 0. */
+  rows: Array<string>;
+  /** Centres made so far (draws the next one from the seed). */
+  spawned: number;
+};
+
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
 type XrCharacter = {
   /** The body entity. */
@@ -5185,6 +5229,8 @@ interface Components {
   WindZone: WindZone;
   WorldRecipe: WorldRecipe;
   WorldTiling: WorldTiling;
+  WorldWeather: WorldWeather;
+  WorldWeatherState: WorldWeatherState;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;
