@@ -564,6 +564,7 @@ fn build_cell(
             exclude: None,
             skip_sensors: true,
             skip_bodies: true,
+            tiles: false,
             layers: 0,
         };
         engine_physics::raycast_first(

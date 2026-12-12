@@ -1096,7 +1096,16 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             if hidden(e) {
                 continue;
             }
-            let world_m = place(world, (blend, shift), e, id.0, pl);
+            let mut world_m = place(world, (blend, shift), e, id.0, pl);
+            if let Some(p) = world.get::<engine_core::sprite::Parallax>(e) {
+                // Presentation only (decision 0446): the picture moves, the entity does not.
+                let eye = frame
+                    .cameras
+                    .first()
+                    .map_or([0.0; 3], |c| c.world.w_axis.truncate().to_array());
+                let o = p.offset(eye);
+                world_m.w_axis += glam::Vec4::new(o[0], o[1], o[2], 0.0);
+            }
             let look = SpriteLook {
                 flip: world.get::<SpriteFlip>(e).map_or((false, false), |f| (f.x, f.y)),
                 anchor: world.get::<SpriteAnchor>(e).map(|a| Vec2::new(a.x, a.y)),

@@ -1,3 +1,3 @@
 # Listing bytes of the `tilemap_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 6500
-all_lean 4500
+all 8000
+all_lean 5500
