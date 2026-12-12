@@ -117,7 +117,7 @@ fn world_recipe_preview(agent: &mut Agent, input: PreviewInput) -> Result<Previe
                 continue;
             };
             let mut rgba = Vec::with_capacity(w * h * 4);
-            for px in rgb.chunks_exact(3) {
+            for px in rgb.as_chunks::<3>().0 {
                 rgba.extend_from_slice(&[px[0], px[1], px[2], 255]);
             }
             let name = format!("{rel}/{stage}.png");
