@@ -1,0 +1,4 @@
+# Listing bytes of the `mods_*` tools per preset (decision 0725). A `#` line per raise says why.
+all 2500
+all_lean 1000
+# mods_list added (SHP-7, decision 0619): a game's mod rules, installed and active mods, refusals, content id.

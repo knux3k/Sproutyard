@@ -1,0 +1,354 @@
+//! What a mod may hold (decision 0620): data, scenes, art, scripts and WebAssembly that stays
+//! in the job sandbox; never native code. A mod is read whole once, before it is laid: its
+//! files are listed, each is checked, and its names and bytes are hashed for the content id.
+//! One problem refuses the whole mod with one diagnostic that names the file.
+
+use crate::manifest::{MANIFEST, Manifest};
+use crate::{ActiveMod, GameRules, MAX_BYTES, MAX_DEPTH, MAX_FILES, RESERVED, codes, hex};
+use engine_core::Diagnostic;
+use sha2::{Digest, Sha256};
+use std::path::{Component, Path};
+
+/// File name endings of native code: libraries and programs for the machine. A file whose
+/// first bytes are those of a native program (ELF, PE, Mach-O) is refused whatever its name.
+pub const NATIVE_ENDINGS: &[&str] = &[
+    ".dll", ".so", ".dylib", ".exe", ".sys", ".bundle", ".node", ".a", ".lib", ".o", ".obj", ".com", ".scr",
+    ".msi", ".pyd", ".elf",
+];
+
+/// What a WebAssembly module in a mod may import: the job sandbox's own functions (decision
+/// 0030): `env.trap`, `env.to_int32`, and the `math` and `noise` functions. A module name with
+/// `*` allows every function of it. Nothing that reaches files, the network or the clock.
+pub const WASM_IMPORTS: &[(&str, &str)] = &[
+    ("env", "trap"),
+    ("env", "to_int32"),
+    ("math", "*"),
+    ("noise", "*"),
+];
+
+/// Whether `name` is a plain name relative to a folder: no `..`, no root, no drive, `/`
+/// separators.
+pub fn relative_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('\\')
+        && !name.contains(':')
+        && Path::new(name)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)))
+}
+
+/// Checks the mod `id` in `folder` for the game in `game`.
+pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<ActiveMod, Diagnostic> {
+    let manifest = Manifest::read(folder, id)?;
+    let refuse = |code: &'static str, file: &str, m: String| {
+        Diagnostic::error(code, format!("mod `{id}` is refused: {m}")).file(format!("{id}/{file}"))
+    };
+    let mut files: Vec<String> = Vec::new();
+    // Folders still to read: (path, name relative to the mod, depth).
+    let mut todo: Vec<(std::path::PathBuf, String, usize)> = vec![(folder.to_path_buf(), String::new(), 0)];
+    while let Some((dir, prefix, depth)) = todo.pop() {
+        let entries = std::fs::read_dir(&dir)
+            .map_err(|e| refuse(codes::MANIFEST, &prefix, format!("cannot list: {e}")))?;
+        for entry in entries {
+            let entry = entry.map_err(|e| refuse(codes::MANIFEST, &prefix, format!("cannot list: {e}")))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let rel = if prefix.is_empty() {
+                name
+            } else {
+                format!("{prefix}/{name}")
+            };
+            // Not followed: a link is refused, never read.
+            let kind = std::fs::symlink_metadata(entry.path())
+                .map_err(|e| refuse(codes::MANIFEST, &rel, format!("cannot read: {e}")))?
+                .file_type();
+            if kind.is_dir() {
+                if depth + 1 > MAX_DEPTH {
+                    return Err(refuse(
+                        codes::TOO_BIG,
+                        &rel,
+                        format!("folders deeper than {MAX_DEPTH}"),
+                    ));
+                }
+                todo.push((entry.path(), rel, depth + 1));
+            } else if kind.is_file() {
+                if files.len() >= MAX_FILES {
+                    return Err(refuse(
+                        codes::TOO_BIG,
+                        &rel,
+                        format!("more than {MAX_FILES} files"),
+                    ));
+                }
+                if rel != MANIFEST {
+                    files.push(rel);
+                }
+            } else {
+                return Err(refuse(
+                    codes::LINK,
+                    &rel,
+                    "it is a link or another kind of file; a mod holds plain files and folders".into(),
+                ));
+            }
+        }
+    }
+    files.sort();
+    let mut hash = Sha256::new();
+    let mut total: u64 = 0;
+    let mut replaces = Vec::new();
+    for rel in &files {
+        if !relative_name(rel) {
+            return Err(refuse(
+                codes::MANIFEST,
+                rel,
+                "its name is not a plain relative name".into(),
+            ));
+        }
+        if RESERVED.contains(&rel.as_str()) {
+            return Err(refuse(
+                codes::RESERVED,
+                rel,
+                "only the game holds this file".into(),
+            ));
+        }
+        let lower = rel.to_ascii_lowercase();
+        if NATIVE_ENDINGS.iter().any(|e| lower.ends_with(e)) || lower.contains(".so.") {
+            return Err(refuse(
+                codes::NATIVE_CODE,
+                rel,
+                "it holds native code (a library or program); mods hold scripts and job TypeScript only"
+                    .into(),
+            ));
+        }
+        let bytes = std::fs::read(folder.join(rel))
+            .map_err(|e| refuse(codes::MANIFEST, rel, format!("cannot read: {e}")))?;
+        total += bytes.len() as u64;
+        if total > MAX_BYTES {
+            return Err(refuse(
+                codes::TOO_BIG,
+                rel,
+                format!("more than {MAX_BYTES} bytes"),
+            ));
+        }
+        if native_magic(&bytes) {
+            return Err(refuse(
+                codes::NATIVE_CODE,
+                rel,
+                "it is a native program or library; mods hold scripts and job TypeScript only".into(),
+            ));
+        }
+        if bytes.starts_with(b"\0asm") || lower.ends_with(".wasm") {
+            wasm_imports_allowed(&bytes).map_err(|m| refuse(codes::WASM_IMPORT, rel, m))?;
+        }
+        if game.join(rel).is_file() {
+            if !rules.may_replace(rel) {
+                return Err(refuse(
+                    codes::REPLACE,
+                    rel,
+                    "it replaces a game file the game does not let mods replace".into(),
+                )
+                .fix("the game lists what mods may replace under `mods.replace` in its marionette.json"));
+            }
+            replaces.push(rel.clone());
+        }
+        hash.update(rel.as_bytes());
+        hash.update([0u8]);
+        hash.update(Sha256::digest(&bytes));
+    }
+    Ok(ActiveMod {
+        manifest,
+        folder: folder.to_path_buf(),
+        files,
+        replaces,
+        hash: hex(&hash.finalize()),
+    })
+}
+
+/// The first bytes of a native program or library: ELF, PE (`MZ`), Mach-O (both byte orders,
+/// 32 and 64 bit, and universal).
+pub fn native_magic(bytes: &[u8]) -> bool {
+    const MAGIC: &[&[u8]] = &[
+        b"\x7fELF",
+        b"MZ",
+        b"\xfe\xed\xfa\xce",
+        b"\xfe\xed\xfa\xcf",
+        b"\xce\xfa\xed\xfe",
+        b"\xcf\xfa\xed\xfe",
+        b"\xca\xfe\xba\xbe",
+    ];
+    MAGIC.iter().any(|m| bytes.starts_with(m))
+}
+
+/// Reads one LEB128 number (up to 64 bits) at `*at`.
+fn leb(bytes: &[u8], at: &mut usize) -> Option<u64> {
+    let mut value: u64 = 0;
+    for shift in (0..64).step_by(7) {
+        let b = *bytes.get(*at)?;
+        *at += 1;
+        value |= u64::from(b & 0x7f) << shift;
+        if b & 0x80 == 0 {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn name<'a>(bytes: &'a [u8], at: &mut usize) -> Option<&'a str> {
+    let len = usize::try_from(leb(bytes, at)?).ok()?;
+    let end = at.checked_add(len)?;
+    let s = std::str::from_utf8(bytes.get(*at..end)?).ok()?;
+    *at = end;
+    Some(s)
+}
+
+fn limits(bytes: &[u8], at: &mut usize) -> Option<()> {
+    let flags = *bytes.get(*at)?;
+    *at += 1;
+    leb(bytes, at)?;
+    if flags & 1 != 0 {
+        leb(bytes, at)?;
+    }
+    Some(())
+}
+
+/// Every import of a WebAssembly module: (module, name, kind: 0 function, 1 table, 2 memory,
+/// 3 global, 4 tag). `None` for bytes that are not a module this reader understands.
+pub fn wasm_imports(bytes: &[u8]) -> Option<Vec<(String, String, u8)>> {
+    if bytes.get(..4)? != b"\0asm" {
+        return None;
+    }
+    let mut at = 8;
+    let mut out = Vec::new();
+    while at < bytes.len() {
+        let id = *bytes.get(at)?;
+        at += 1;
+        let size = usize::try_from(leb(bytes, &mut at)?).ok()?;
+        let end = at.checked_add(size)?;
+        if end > bytes.len() {
+            return None;
+        }
+        if id == 2 {
+            let mut p = at;
+            for _ in 0..leb(bytes, &mut p)? {
+                let module = name(bytes, &mut p)?.to_string();
+                let field = name(bytes, &mut p)?.to_string();
+                let kind = *bytes.get(p)?;
+                p += 1;
+                match kind {
+                    0 => {
+                        leb(bytes, &mut p)?;
+                    }
+                    1 => {
+                        p += 1;
+                        limits(bytes, &mut p)?;
+                    }
+                    2 => limits(bytes, &mut p)?,
+                    3 => p += 2,
+                    4 => {
+                        p += 1;
+                        leb(bytes, &mut p)?;
+                    }
+                    _ => return None,
+                }
+                out.push((module, field, kind));
+            }
+        }
+        at = end;
+    }
+    Some(out)
+}
+
+/// `Ok` when every import of the module is in [`WASM_IMPORTS`] (functions only).
+pub fn wasm_imports_allowed(bytes: &[u8]) -> Result<(), String> {
+    let Some(imports) = wasm_imports(bytes) else {
+        return Err("it is not a WebAssembly module this engine can read".into());
+    };
+    for (module, field, kind) in imports {
+        let listed = WASM_IMPORTS
+            .iter()
+            .any(|(m, f)| *m == module && (*f == "*" || *f == field));
+        if !listed || kind != 0 {
+            return Err(format!(
+                "its WebAssembly imports `{module}.{field}`; only the job sandbox's math, noise and trap functions may be imported"
+            ));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A module importing `module.field` as a function of type 0.
+    fn module_importing(module: &str, field: &str) -> Vec<u8> {
+        let mut imports = vec![1u8];
+        for s in [module, field] {
+            imports.push(s.len() as u8);
+            imports.extend_from_slice(s.as_bytes());
+        }
+        imports.extend_from_slice(&[0, 0]);
+        let mut m = b"\0asm\x01\0\0\0".to_vec();
+        // Type section: one function type () -> ().
+        m.extend_from_slice(&[1, 4, 1, 0x60, 0, 0]);
+        m.push(2);
+        m.push(imports.len() as u8);
+        m.extend_from_slice(&imports);
+        m
+    }
+
+    #[test]
+    fn native_code_is_seen_by_its_bytes() {
+        assert!(native_magic(b"\x7fELF\x02\x01"));
+        assert!(native_magic(b"MZ\x90\0"));
+        assert!(native_magic(b"\xcf\xfa\xed\xfe"));
+        assert!(!native_magic(b"\x89PNG"));
+        assert!(!native_magic(b"{\"format\""));
+    }
+
+    #[test]
+    fn wasm_imports_are_read_and_checked() {
+        let fine = module_importing("math", "sin");
+        assert_eq!(
+            wasm_imports(&fine).unwrap(),
+            vec![("math".into(), "sin".into(), 0)]
+        );
+        assert!(wasm_imports_allowed(&fine).is_ok());
+        assert!(wasm_imports_allowed(&module_importing("env", "trap")).is_ok());
+        for (m, f) in [
+            ("wasi_snapshot_preview1", "fd_read"),
+            ("env", "open"),
+            ("net", "send"),
+        ] {
+            let e = wasm_imports_allowed(&module_importing(m, f)).unwrap_err();
+            assert!(e.contains(&format!("{m}.{f}")), "{e}");
+        }
+        assert!(
+            wasm_imports_allowed(b"\0asm\x01\0\0\0\x02\x05").is_err(),
+            "cut short"
+        );
+        assert!(wasm_imports_allowed(b"not wasm").is_err());
+    }
+
+    #[test]
+    fn job_typescript_stays_in_the_sandbox() {
+        // What the engine's own job compiler makes is always allowed.
+        let src = "export function f(a: Float32Array): void { for (let i = 0; i < a.length; i++) { a[i] = Math.sin(a[i]); } }";
+        let compiled = engine_jobs_ts::compile(src, "f.job.ts").unwrap();
+        assert!(
+            wasm_imports(&compiled.wasm)
+                .unwrap()
+                .iter()
+                .any(|(m, _, _)| m == "math")
+        );
+        wasm_imports_allowed(&compiled.wasm).unwrap();
+    }
+
+    #[test]
+    fn names_stay_relative() {
+        for good in ["a", "a/b.png", "scenes/x.scene.json"] {
+            assert!(relative_name(good), "{good}");
+        }
+        for bad in ["", "../a", "a/../../b", "/abs", "c:/x", "a\\b"] {
+            assert!(!relative_name(bad), "{bad}");
+        }
+    }
+}

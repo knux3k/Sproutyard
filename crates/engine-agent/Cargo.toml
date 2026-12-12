@@ -30,6 +30,7 @@ engine-jobs-ts = { path = "../engine-jobs-ts", optional = true }
 engine-save = { workspace = true, optional = true }
 engine-scatter = { path = "../engine-scatter", optional = true }
 engine-line = { path = "../engine-line", optional = true }
+engine-mods = { path = "../engine-mods" }
 engine-nav = { path = "../engine-nav", optional = true }
 engine-path = { path = "../engine-path", optional = true }
 engine-terrain = { path = "../engine-terrain", optional = true }

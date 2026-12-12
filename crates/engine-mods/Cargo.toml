@@ -1,0 +1,19 @@
+[package]
+name = "engine-mods"
+description = "Sproutyard mods: folders with a manifest laid over a game's files in a set order, checked for native code and confined to the game's files, with a content id for sessions."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-host.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+engine-jobs-ts = { path = "../engine-jobs-ts" }
+
+[lints]
+workspace = true

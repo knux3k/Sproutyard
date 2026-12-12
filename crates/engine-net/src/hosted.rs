@@ -5,7 +5,9 @@
 //! hands every other message to the game as a [`HostedEvent::Message`].
 //!
 //! The control messages travel on [`CONTROL`] (channel 255); games use the other channels.
-//! - `1` hello (guest to host, reliable): protocol text, player name
+//! - `1` hello (guest to host, reliable): protocol text, player name, and the content id
+//!   when there is one (decision 0620: the active mod set; a guest with other content is
+//!   refused)
 //! - `2` welcome (host to guest, reliable): host name
 //! - `3` refuse (host to guest, reliable): reason
 //! - `4` ping (either way, unreliable): keeps a quiet link alive
@@ -46,6 +48,9 @@ pub struct HostedConfig {
     pub keepalive: Micros,
     /// A peer heard from for this long is gone (and a guest gives up connecting).
     pub timeout: Micros,
+    /// What the game is made of beyond its own files: the active mod set's id (decision
+    /// 0620). Must be equal on host and guest. Empty: no mods.
+    pub content: String,
 }
 
 impl Default for HostedConfig {
@@ -56,6 +61,7 @@ impl Default for HostedConfig {
             max_guests: 7,
             keepalive: 1_000_000,
             timeout: 10_000_000,
+            content: String::new(),
         }
     }
 }
@@ -191,6 +197,8 @@ impl HostedHost {
                 let (Some(protocol), Some(name)) = (text(&mut r), text(&mut r)) else {
                     return;
                 };
+                // A guest without a content field has none.
+                let content = r.bytes().unwrap_or_default();
                 if let Some(g) = self.guests.get_mut(&p.from) {
                     // A repeated hello (the guest restarted its side): welcome again.
                     g.last_heard = self.now;
@@ -199,6 +207,10 @@ impl HostedHost {
                 }
                 if protocol != self.cfg.protocol {
                     self.refuse(t, p.from, "another game version");
+                    return;
+                }
+                if content != self.cfg.content.as_bytes() {
+                    self.refuse(t, p.from, crate::lockstep::OTHER_CONTENT);
                     return;
                 }
                 if self.guests.len() >= self.cfg.max_guests {
@@ -377,6 +389,9 @@ impl HostedGuest {
             let mut w = control(HELLO);
             w.bytes(short(&self.cfg.protocol).as_bytes())
                 .bytes(short(&self.cfg.name).as_bytes());
+            if !self.cfg.content.is_empty() {
+                w.bytes(self.cfg.content.as_bytes());
+            }
             let _ = t.send(self.host, Delivery::Reliable, CONTROL, &w.buf);
             self.state = GuestState::Connecting { since: now };
             self.last_sent = now;
@@ -617,6 +632,23 @@ mod tests {
         assert_eq!(refused, vec!["the game is full".to_string()]);
         assert_eq!([&g2, &g3, &g4].iter().filter(|g| g.is_connected()).count(), 2);
         assert_eq!(rig.host.guest_count(), 2);
+    }
+
+    #[test]
+    fn another_mod_set_is_refused() {
+        let mut rig = Rig::new(0.0);
+        let mut modded = cfg("Modded");
+        modded.content = "mods1:aa".into();
+        let (mut t1, mut g1) = rig.guest(modded);
+        let (mut t2, mut g2) = rig.guest(cfg("Plain"));
+        for _ in 0..60 {
+            rig.step(&mut [(&mut t1, &mut g1), (&mut t2, &mut g2)]);
+        }
+        assert!(
+            matches!(g1.event(), Some(HostedEvent::Refused { reason }) if reason == crate::lockstep::OTHER_CONTENT)
+        );
+        assert!(g2.is_connected());
+        assert_eq!(rig.host.guest_count(), 1);
     }
 
     #[test]

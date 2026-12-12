@@ -21,6 +21,13 @@
 //! Paths are matched by their words, not through the disk: a relative path is taken from the
 //! current folder, and `.` and `..` are folded. A path that reaches a game folder through a
 //! symbolic link is not seen as inside it.
+//!
+//! **Mods are confined** (decision 0619, roadmap package SHP-7): folders laid with [`lay_mods`]
+//! instead of [`lay_over`] confine every read through this module to the game folders that
+//! have mods laid over them, while they are laid. A name that leaves the game folder (`..`
+//! past its top, an absolute path) fails with [`std::io::ErrorKind::PermissionDenied`], and a
+//! symbolic link inside a mod folder is never followed. The host that plays a modded game
+//! lays them; nothing else in the process should read another game's files meanwhile.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
@@ -48,10 +55,14 @@ struct Layers {
     base: PathBuf,
     /// Bottom first: the last one wins.
     over: Vec<PathBuf>,
+    /// Laid with [`lay_mods`]: reads are confined to the game folders (decision 0619).
+    confined: bool,
 }
 
 /// True while any game folder has a folder laid over it: the fast path skips the table.
 static LAID: AtomicBool = AtomicBool::new(false);
+/// True while any game folder has mods laid over it ([`lay_mods`]).
+static CONFINED: AtomicBool = AtomicBool::new(false);
 
 fn table() -> &'static RwLock<Vec<Layers>> {
     static TABLE: RwLock<Vec<Layers>> = RwLock::new(Vec::new());
@@ -62,6 +73,18 @@ fn table() -> &'static RwLock<Vec<Layers>> {
 /// before; an empty list takes them all off. Each folder must exist. Other game folders keep
 /// their own lists, so tests and tools that run several games in one process do not meet.
 pub fn lay_over(base: &Path, over: &[PathBuf]) -> std::io::Result<()> {
+    lay(base, over, false)
+}
+
+/// Lays mod folders over the game folder `base` as [`lay_over`] does, and confines reads
+/// while they are laid (decision 0619): every read through this module must then name a file
+/// inside a game folder that has mods laid, and a symbolic link in a mod folder is not
+/// followed. An empty list takes them off and ends the confinement.
+pub fn lay_mods(base: &Path, over: &[PathBuf]) -> std::io::Result<()> {
+    lay(base, over, true)
+}
+
+fn lay(base: &Path, over: &[PathBuf], confined: bool) -> std::io::Result<()> {
     for dir in over {
         if !std::fs::metadata(dir)?.is_dir() {
             return Err(std::io::Error::new(
@@ -76,10 +99,16 @@ pub fn lay_over(base: &Path, over: &[PathBuf]) -> std::io::Result<()> {
     let mut all = table().write().unwrap_or_else(|e| e.into_inner());
     all.retain(|l| l.base != base);
     if !over.is_empty() {
-        all.push(Layers { base, over });
+        all.push(Layers { base, over, confined });
     }
     LAID.store(!all.is_empty(), Ordering::Release);
+    CONFINED.store(all.iter().any(|l| l.confined), Ordering::Release);
     Ok(())
+}
+
+/// Whether reads are confined now: some game folder has mods laid over it ([`lay_mods`]).
+pub fn confined() -> bool {
+    CONFINED.load(Ordering::Acquire)
 }
 
 /// The roots of a game folder, bottom first: the folder itself, then what is laid over it.
@@ -126,7 +155,13 @@ pub fn which(path: &Path) -> Origin {
     {
         for (i, dir) in l.over.iter().enumerate().rev() {
             let candidate = dir.join(rest);
-            if candidate.is_file() {
+            // A mod's file must be its own: a link is not followed (decision 0619).
+            let here = if l.confined {
+                std::fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file())
+            } else {
+                candidate.is_file()
+            };
+            if here {
                 return Origin {
                     root: i + 1,
                     path: candidate,
@@ -138,6 +173,25 @@ pub fn which(path: &Path) -> Origin {
         root: 0,
         path: path.to_path_buf(),
     }
+}
+
+/// The file `path` is read from, or why it may not be read: while mods are laid
+/// ([`lay_mods`]), a path outside every game folder that has mods is refused.
+fn resolve(path: &Path) -> std::io::Result<PathBuf> {
+    if CONFINED.load(Ordering::Acquire) {
+        let wanted = normalize(path);
+        let all = table().read().unwrap_or_else(|e| e.into_inner());
+        if !all.iter().any(|l| l.confined && wanted.starts_with(&l.base)) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!(
+                    "mods.outside: {} is outside the game's files, and mods are on",
+                    path.display()
+                ),
+            ));
+        }
+    }
+    Ok(which(path).path)
 }
 
 /// Reads a whole game file.
@@ -158,12 +212,12 @@ pub fn read_to_string(path: &Path) -> std::io::Result<String> {
 
 /// A game file's size in bytes.
 pub fn size(path: &Path) -> std::io::Result<u64> {
-    std::fs::metadata(which(path).path).map(|m| m.len())
+    std::fs::metadata(resolve(path)?).map(|m| m.len())
 }
 
-/// Whether a game file exists in any root.
+/// Whether a game file exists in any root (and, while mods are laid, may be read).
 pub fn exists(path: &Path) -> bool {
-    which(path).path.is_file()
+    resolve(path).is_ok_and(|p| p.is_file())
 }
 
 /// A game file held open, for streamed reads. Holds one of the [`MAX_OPEN`] places until it is
@@ -199,8 +253,9 @@ impl OpenFile {
 
 /// Opens a game file for streamed reading (music, long recordings).
 pub fn open(path: &Path) -> std::io::Result<OpenFile> {
+    let found = resolve(path)?;
     let place = Place::take()?;
-    let file = std::fs::File::open(which(path).path)?;
+    let file = std::fs::File::open(found)?;
     Ok(OpenFile { file, _place: place })
 }
 
