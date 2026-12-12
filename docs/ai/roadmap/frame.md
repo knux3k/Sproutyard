@@ -134,9 +134,9 @@ restore; 1,000 lines meet a stated budget.
 
 ## FRM-5 Less CPU time per frame
 
-- Status (FRM-5): done 2026-12-11, PR 353, level slice, OWN-1 pending
+- Status (FRM-5): done 2026-12-11, PR 353, level slice, gain pending
 - Proof (FRM-5): `proofs/performance.md` (FRM-5); reference images and drift hash unchanged; `draw_bundles_leave_the_image_unchanged` in `engine-render/tests/render.rs`
-- Unchecked (FRM-5): OWN-1 pending: desktop GPU before and after, with and without `SPROUTYARD_BUNDLES=1`
+- Unchecked (FRM-5): OWN-1 of 2026-12-11 (proofs/hardware-gpu.md): desktop CPU frame 0 to 0.4% lower than before FRM-5 (5.26 to 5.25 ms), not 30%; recording unchanged at 3.9 ms; bundles no gain (+0.07 ms). Kept as is, flagged for the performance pass; choices (b) to (d) open again.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: FRM-2 merged (same code paths).
 - Decisions: 0416, 0417.
@@ -165,9 +165,9 @@ bind less (fewer commands); (d) far cascades every few frames (changes images wh
 
 ## FRM-6 Not drawing what is hidden
 
-- Status (FRM-6): done 2026-12-11, PR 378, level usable, OWN-1 pending
+- Status (FRM-6): done 2026-12-11, PR 378, level usable, gain pending
 - Proof (FRM-6): `cargo test -p engine-render --test occlusion` (3 x 3 room building, 26 recorded camera frames, each pixel-equal on and off, at most 30.8% of 185 instances drawn, shadow-map draws unchanged, equal `state_hash`); `occlusion` and `cull` unit tests; ignored `measure_occlusion_cost_and_saving` in release: culling 0.09 ms a frame, frame 12.3 to 9.8 ms at 320x180, 57.2 to 52.5 ms at 720p; reference images and drift hash unchanged. Linux cloud machine, software GPU.
-- Unchecked (FRM-6): hardware GPU timing (OWN-1); dense imported models rarely occlude (over 512 triangles); shadow maps not occlusion culled (0419).
+- Unchecked (FRM-6): OWN-1 of 2026-12-11 (proofs/hardware-gpu.md): `occlusion` 3 of 3 pass on the desktop GPU, but no frame gain (320x180 0.49 ms off, 0.56 on; 1280x720 2.65 vs 2.68; culling 0.10 ms): kept, judge on a heavier scene in the performance pass; dense imported models rarely occlude (over 512 triangles); shadow maps not occlusion culled (0419).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: none.
 - Decisions: 0418, 0419.
