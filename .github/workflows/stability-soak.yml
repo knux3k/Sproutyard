@@ -1,7 +1,7 @@
 name: Stability soak
 
-# TEMPORARY on this branch only (red-main fix): times the Windows render modes that went past
-# the hang limit on main, on main's commit and on the fix. Reverted before the pull request.
+# TEMPORARY on this branch only (red-main fix): times Windows render-mode start-up on the
+# commit before REN-16, on REN-16 and on the fix, with FXC and with DXC. Reverted before review.
 on:
   workflow_dispatch:
 
@@ -11,9 +11,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: [cf349942e9fb75c88bba3075763dbf30379c6cd4, 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e]
+        ref: [7769df6ecc5de6c32a1cf8c27931574d06235d6d, cf349942e9fb75c88bba3075763dbf30379c6cd4, 284258eb4d1d2fda195b9dfbe8ee9bb2c3df556e]
     runs-on: windows-latest
-    timeout-minutes: 80
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,13 +25,23 @@ jobs:
           save-if: false
       - name: Build
         run: cargo build --release --locked -q -p engine-cli
-      - name: Render modes (fast)
+      - name: DXC 1.8.2502
         shell: bash
         run: |
-          cargo run --release --locked -q -p engine-cli -- stability --out target/stability \
-            --mode render-2d --mode render-3d --mode render-3d-game-shaders \
-            --mode round-world-render --mode scatter-meadow-render --mode fluid-surfaces-render \
-            --mode world-recipe-render --mode render-3d-clouds-above --mode render-3d-clouds-above-round || true
+          curl -fsSL -o dxc.zip https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.8.2502/dxc_2025_02_20.zip
+          mkdir dxc && cd dxc && unzip -q ../dxc.zip && ls bin/x64
+      - name: Start-up per mode, FXC then DXC
+        shell: bash
+        run: |
+          for comp in fxc dxc; do
+            for m in render-2d render-3d render-3d-game-shaders scatter-meadow-render round-world-render fluid-surfaces-render; do
+              if [ $comp = dxc ]; then export PATH="$PWD/dxc/bin/x64:$PATH" WGPU_DX12_COMPILER=dxc; fi
+              s=$(date +%s)
+              target/release/sproutyard.exe op stability_run "{\"modes\":[\"$m\"],\"hang_s\":600,\"enforce_timing\":false}" > out.json 2>&1 || true
+              e=$(date +%s)
+              echo "TIMING $comp $m $((e - s)) s $(grep -o '"passed":[a-z]*' out.json | head -1)"
+            done
+          done
         env:
           WGPU_BACKEND: dx12
           WGPU_ADAPTER_NAME: basic render
