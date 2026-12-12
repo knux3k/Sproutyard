@@ -169,9 +169,10 @@ fn each_fixture_raises_exactly_its_code() {
 #[test]
 fn entities_are_counted_paged_and_compared_with_a_reference() {
     let (_dir, mut agent) = project();
+    // Screenshots and looks both default to MSAA 4, so the reference matches edge for edge.
     let shot = agent.call(
         "observe_screenshot",
-        json!({ "scene": "cubes.scene.json", "size": "320x180", "msaa": 1, "out": ".sproutyard/ref.png" }),
+        json!({ "scene": "cubes.scene.json", "size": "320x180", "out": ".sproutyard/ref.png" }),
     );
     if no_gpu(&shot) {
         return;
@@ -204,7 +205,7 @@ fn entities_are_counted_paged_and_compared_with_a_reference() {
     agent
         .call(
             "observe_screenshot",
-            json!({ "scene": "empty.scene.json", "size": "320x180", "msaa": 1, "out": ".sproutyard/empty.png" }),
+            json!({ "scene": "empty.scene.json", "size": "320x180", "out": ".sproutyard/empty.png" }),
         )
         .unwrap();
     let diff = agent

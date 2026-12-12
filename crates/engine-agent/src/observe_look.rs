@@ -141,7 +141,7 @@ pub struct LookInput {
     pub camera: Option<u64>,
     /// `WIDTHxHEIGHT` (default 640x360).
     pub size: Option<String>,
-    /// MSAA 1 (default, exact entity pixels) or 4.
+    /// MSAA 1 or 4 (default 4, as screenshots).
     pub msaa: Option<u32>,
     /// First entity of the page.
     #[serde(default)]
@@ -831,13 +831,16 @@ fn names_of(world: &bevy_ecs::world::World, ids: &[u64]) -> BTreeMap<u64, String
 
 fn look(agent: &mut Agent, input: LookInput) -> Result<LookOutput, Errors> {
     let size = parse_size(input.size.as_deref().unwrap_or("640x360"))?;
-    let msaa = input.msaa.unwrap_or(1);
+    let msaa = input.msaa.unwrap_or(4);
     let limits = LookLimits::from_map(&input.limits)?;
     let reference = match &input.reference {
         Some(r) => Some(read_reference(agent, r, size)?),
         None => None,
     };
     let mut kept = take_kept(agent, &input.target, msaa)?;
+    // The id picture is drawn without MSAA, so no edge pixel blends two entries: with the
+    // lit picture's renderer when that has one sample, else with one of its own.
+    let mut single: Option<Offscreen> = None;
     let camera = input.camera;
     let out = with_world(agent, &input.target, |agent, sim, scene| {
         let mut texts = Vec::new();
@@ -851,21 +854,15 @@ fn look(agent: &mut Agent, input: LookInput) -> Result<LookOutput, Errors> {
         .map_err(|e| e.with_file(scene))?;
         let mut chosen = Vec::new();
         let mut uncounted = 0;
-        let (ids, _, _) = with_kept(
-            agent,
-            sim,
-            scene,
-            (size, msaa),
-            &mut kept,
-            |gpu, off, mut frame| {
-                let eye = engine_render::gpu::pick_camera(&frame, camera)?
-                    .view(size.0 as f32 / size.1 as f32)
-                    .eye;
-                (chosen, uncounted) = paint_ids(&mut frame, eye);
-                render_debug(gpu, off, frame, (camera, Some(DebugView::BaseColour)))?;
-                off.read_pixels(gpu)
-            },
-        )
+        let ids_kept = if msaa == 1 { &mut kept } else { &mut single };
+        let (ids, _, _) = with_kept(agent, sim, scene, (size, 1), ids_kept, |gpu, off, mut frame| {
+            let eye = engine_render::gpu::pick_camera(&frame, camera)?
+                .view(size.0 as f32 / size.1 as f32)
+                .eye;
+            (chosen, uncounted) = paint_ids(&mut frame, eye);
+            render_debug(gpu, off, frame, (camera, Some(DebugView::BaseColour)))?;
+            off.read_pixels(gpu)
+        })
         .map_err(|e| e.with_file(scene))?;
         let a = analyse(&lit, Some(&ids), &chosen, &texts, size, &limits);
         let limit = input.limit.unwrap_or(DEFAULT_ENTITIES).clamp(1, 50);
