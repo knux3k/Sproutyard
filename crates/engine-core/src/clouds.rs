@@ -4,6 +4,8 @@
 //!   ground under it where the sun is hidden.
 //! - [`Precipitation`] draws rain or snow round each view, slanted by `Wind` and stopped by
 //!   roofs.
+//! - [`CloudQuality`] draws the layer seen from inside or above it at half resolution
+//!   (REN-16, decision 0598).
 //!
 //! Both are presentation: no system reads them, they change no state and no hash. Where the
 //! scene has a weather field (WLD-14), the renderer reads its cloud, rain and snow there in
@@ -49,6 +51,16 @@ pub struct Precipitation {
     /// Liquid water falling, mm per hour: 1 light, 4 steady, 15 heavy, 50 a downpour. Snow
     /// counts its melted water (1 mm/h is steady snow).
     pub rate: f32,
+}
+
+/// How the cloud layer is drawn when seen from inside or above it (REN-16, decision 0598): at
+/// full resolution (the default without this resource), or at half the width and height and
+/// stretched over the view, a quarter of the cost for a softer edge. A quality setting:
+/// presentation only, like `Clouds`.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct CloudQuality {
+    /// Draw the layer, and rain and snow seen from afar, at half resolution.
+    pub half_resolution: bool,
 }
 
 /// Highest `rate` a [`Precipitation`] takes, mm/h.

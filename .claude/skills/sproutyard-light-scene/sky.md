@@ -40,3 +40,7 @@ Rebuilding the environment costs a fraction of a millisecond per frame while the
   by place; the resources then only turn the looks on.
 - Weather all round the player: `Precipitation`. A local shower or a leak: particles.
 - Shaders read how wet things look with `weather_wetness()` (docs/ai/SHADERS.md).
+- From above (REN-16): an eye over the layer, or a `RoundWorld`, sees it as a shell with its
+  shadow on the ground and rain or snow shafts where the field says. Flying through it is
+  fog, then the top. `CloudQuality { half_resolution: true }` draws it at half size (about
+  half the cost, softer). The air's glow round a planet is not drawn yet.

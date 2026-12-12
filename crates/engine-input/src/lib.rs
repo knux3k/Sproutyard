@@ -24,7 +24,9 @@
 //! and the optional resource [`ActionSets`] says which sets are active, so one key can mean
 //! `jump` while playing and `confirm` in a menu ([`sets`], decision 0516).
 //! A player's own bindings, rebinding and `{bind:<action>}` prompts: [`bindings`] and
-//! [`host`] (decision 0510).
+//! [`host`] (decision 0510). A player's input options (toggle, a hold as one press, dead zone,
+//! sensitivity, swapped sticks, one-hand presets) and the game speed setting: [`options`]
+//! (decision 0689).
 //! Input names: `key:<KeyCode>` (winit names such as `KeyW`, `Space`, `ArrowLeft`),
 //! `mouse:Left|Right|Middle`, `pad:<Button>`, `axis:<Axis>`. The window feeds mouse movement as
 //! `axis:MouseX` (right +) and `axis:MouseY` (down +): pixels moved / 100, clamped to -1..1,
@@ -56,8 +58,10 @@ use std::path::Path;
 
 pub mod bindings;
 pub mod host;
+pub mod options;
 pub mod sets;
 
+pub use options::{GAME_SPEED_ACTION, GameSpeedSetting, InputOptions};
 pub use sets::ActionSets;
 
 pub mod codes {
@@ -561,6 +565,9 @@ struct Saved {
     queue: InputQueue,
     devices: DeviceState,
     recording: InputRecording,
+    /// Toggled actions (decision 0689); left out when empty, so other saves keep their bytes.
+    #[serde(default, skip_serializing_if = "options::ToggleLatch::is_empty")]
+    toggles: options::ToggleLatch,
 }
 
 impl Module for InputModule {
@@ -574,11 +581,13 @@ impl Module for InputModule {
         r.register_resource::<RebindRequest>();
         r.register_resource::<RumbleRequest>();
         r.register_resource::<ActionSets>();
+        r.register_resource::<GameSpeedSetting>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(apply_input.in_set(Stage::Input).in_set(InputApplied));
         schedule.add_systems(log_rumble.in_set(Stage::Input).after(InputApplied));
+        schedule.add_systems(options::apply_game_speed.in_set(Stage::Input).after(InputApplied));
     }
 
     /// The action map file `InputConfig` names is read when the world is built (decision 0351).
@@ -651,6 +660,9 @@ impl Module for InputModule {
         if let Some(r) = old.remove_resource::<InputRecording>() {
             new.insert_resource(r);
         }
+        if let Some(t) = old.remove_resource::<options::ToggleLatch>() {
+            new.insert_resource(t);
+        }
         if new.contains_resource::<ActionState>()
             && let Some(a) = old.remove_resource::<ActionState>()
         {
@@ -664,6 +676,10 @@ impl Module for InputModule {
             devices: world.get_resource::<DeviceState>().cloned().unwrap_or_default(),
             recording: world
                 .get_resource::<InputRecording>()
+                .cloned()
+                .unwrap_or_default(),
+            toggles: world
+                .get_resource::<options::ToggleLatch>()
                 .cloned()
                 .unwrap_or_default(),
         };
@@ -680,6 +696,11 @@ impl Module for InputModule {
         world.insert_resource(s.queue);
         world.insert_resource(s.devices);
         world.insert_resource(s.recording);
+        if s.toggles.is_empty() {
+            world.remove_resource::<options::ToggleLatch>();
+        } else {
+            world.insert_resource(s.toggles);
+        }
         Ok(())
     }
 }
@@ -701,15 +722,21 @@ fn apply_input(world: &mut World) {
         .unwrap_or_default();
     let mut dev = world.remove_resource::<DeviceState>().unwrap_or_default();
     typed_text(world, &due);
+    // A player's input options (decision 0689); a toggle's state is taken out like the devices.
+    let mut latch = world.remove_resource::<options::ToggleLatch>();
+    let opts = world.get_resource::<InputOptions>().filter(|o| !o.is_default());
     let map = world.get_resource::<ActionMap>();
     let mut answered = false;
     for e in &due {
         match (&e.input, &e.action) {
             (Some(i), _) => {
                 let was = dev.devices.get(i).copied().unwrap_or(0.0);
+                // With inputs read from others, any press may start a hold or a double tap.
                 if was <= PRESSED
                     && e.value > PRESSED
-                    && map.is_some_and(|m| timed_input(m, split_player(i).1))
+                    && map.is_some_and(|m| {
+                        timed_input(m, split_player(i).1) || opts.is_some_and(InputOptions::remaps)
+                    })
                     && let Some(start) = dev.pressed_at.insert(i.clone(), tick)
                 {
                     dev.previous_press.insert(i.clone(), start);
@@ -729,7 +756,7 @@ fn apply_input(world: &mut World) {
             let sum: f32 = def
                 .bindings
                 .iter()
-                .map(|b| binding_value(b, &dev, tick, ""))
+                .map(|b| binding_value(b, &dev, tick, "", opts))
                 .sum();
             values.insert(name.clone(), sum.clamp(-1.0, 1.0));
         }
@@ -745,9 +772,19 @@ fn apply_input(world: &mut World) {
                     .bindings
                     .iter()
                     .filter(|b| is_pad(&b.input))
-                    .map(|b| binding_value(b, &dev, tick, &prefix))
+                    .map(|b| binding_value(b, &dev, tick, &prefix, opts))
                     .sum();
                 values.insert(format!("p{slot}.{name}"), sum.clamp(-1.0, 1.0));
+            }
+        }
+    }
+    // Toggled actions (decision 0689): a press flips them, before directly set actions, so a
+    // replay, which sets every action directly, gives the same values whatever the options.
+    if let Some(o) = opts.filter(|o| !o.toggle.is_empty()) {
+        let latch = latch.get_or_insert_with(options::ToggleLatch::default);
+        for (name, v) in values.iter_mut() {
+            if o.toggles(name) {
+                latch.apply(name, v);
             }
         }
     }
@@ -780,6 +817,9 @@ fn apply_input(world: &mut World) {
     state.previous = old;
     state.values = values;
     world.insert_resource(dev);
+    if let Some(latch) = latch {
+        world.insert_resource(latch);
+    }
     if !changes.is_empty() {
         world
             .get_resource_or_insert_with(InputRecording::default)
@@ -825,50 +865,68 @@ fn timed_input(map: &ActionMap, input: &str) -> bool {
 /// modifiers are held and its hold or double tap is met (decision 0511). With a `prefix`
 /// (`p1:`) a pad input is read from that local player's pad; keys and the rest are read as
 /// they are.
-fn binding_value(b: &Binding, dev: &DeviceState, tick: u64, prefix: &str) -> f32 {
-    let own = device_name(prefix, &b.input);
-    let raw = dev.devices.get(own.as_ref()).copied().unwrap_or(0.0);
+fn binding_value(
+    b: &Binding,
+    dev: &DeviceState,
+    tick: u64,
+    prefix: &str,
+    opts: Option<&InputOptions>,
+) -> f32 {
+    let named = device_name(prefix, &b.input);
+    // The input the player's options read for this binding (decision 0689).
+    let source = match opts.map(|o| o.source(named.as_ref())) {
+        Some(None) => return 0.0,
+        Some(Some(src)) => Some(src),
+        None => None,
+    };
+    let own: &str = source.as_deref().unwrap_or(named.as_ref());
+    let raw = dev.devices.get(own).copied().unwrap_or(0.0);
     if raw == 0.0 {
         return 0.0;
     }
     let held = |i: &String| {
-        dev.devices
-            .get(device_name(prefix, i).as_ref())
-            .copied()
-            .unwrap_or(0.0)
-            > PRESSED
+        let name = device_name(prefix, i);
+        let value = match opts {
+            Some(o) => o
+                .source(name.as_ref())
+                .and_then(|src| dev.devices.get(src.as_ref()).copied()),
+            None => dev.devices.get(name.as_ref()).copied(),
+        };
+        value.unwrap_or(0.0) > PRESSED
     };
     if !b.modifiers.iter().all(held) {
         return 0.0;
     }
-    if b.timed() {
-        let Some(start) = dev
-            .pressed_at
-            .get(own.as_ref())
-            .copied()
-            .filter(|_| raw > PRESSED)
-        else {
+    let hold_ticks = if opts.is_some_and(|o| o.press_for_hold) {
+        0
+    } else {
+        b.hold_ticks
+    };
+    if hold_ticks > 0 || b.double_tap_ticks > 0 {
+        let Some(start) = dev.pressed_at.get(own).copied().filter(|_| raw > PRESSED) else {
             return 0.0;
         };
-        if b.hold_ticks > 0 && tick.saturating_sub(start) < u64::from(b.hold_ticks) {
+        if hold_ticks > 0 && tick.saturating_sub(start) < u64::from(hold_ticks) {
             return 0.0;
         }
         if b.double_tap_ticks > 0 {
             let tapped = dev
                 .previous_press
-                .get(own.as_ref())
+                .get(own)
                 .is_some_and(|p| start.saturating_sub(*p) <= u64::from(b.double_tap_ticks));
             if !tapped {
                 return 0.0;
             }
         }
     }
-    let value = if b.shaped() {
-        let partner = stick_partner(&own).map_or(0.0, |p| dev.devices.get(&p).copied().unwrap_or(0.0));
-        shape(raw, partner, b.dead_zone, b.curve)
+    let dead_zone = opts.map_or(b.dead_zone, |o| o.dead_zone_of(own, b.dead_zone));
+    let value = if dead_zone != 0.0 || b.curve != 1.0 {
+        let partner = stick_partner(own).map_or(0.0, |p| dev.devices.get(&p).copied().unwrap_or(0.0));
+        shape(raw, partner, dead_zone, b.curve)
     } else {
         raw
     };
+    let value = opts.map_or(value, |o| o.sensitive(own, value));
     value * b.scale
 }
 

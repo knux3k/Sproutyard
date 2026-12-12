@@ -760,6 +760,28 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-clouds-above",
+      "description": "Clouds from above (REN-16, decision 0598): a weather front with rain in its core over a coast seen from 50 km up, the cloud shell, rain shafts and the far grid of the weather field, both eyes of an emulated headset.",
+      "kind": "render",
+      "scene": "examples/clouds-above.scene.json",
+      "views": 2,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-3d-clouds-above-round",
+      "description": "Clouds round a world (REN-16, decision 0598): a round world with a weather field seen whole from outside, the cloud shell drawn round the planet from the face strip of the far grid.",
+      "kind": "render",
+      "scene": "examples/clouds-above-round.scene.json",
+      "views": 1,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-sky-shader",
       "description": "A game's own WGSL sky (REN-8, decision 0394): painted bands, a ringed sun and drifting clouds behind pillars and a mirror ball, lighting them through the environment.",
       "kind": "render",
@@ -1071,6 +1093,16 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "input-options",
+      "description": "A ball on a floor with toggle, hold, stick and mouse actions and a game that allows the game speed setting, random player input (decision 0689).",
+      "kind": "sim",
+      "scene": "examples/input-options.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "animation",
       "description": "Skeletal animation: glTF clips on the fixed tick, scripted clip blending, GPU skinning and blend shapes, rendered every tick.",
       "kind": "render",
@@ -1253,6 +1285,16 @@
       "fast_ticks": 120,
       "long_ticks": 18000,
       "frame_budget_ms": 11.1
+    },
+    {
+      "name": "modded-lantern",
+      "description": "The Lantern Keeper variant that takes mods (SHP-7, decision 0619), with no mods on: random input, headless; it must run as the proof game does.",
+      "kind": "sim",
+      "scene": "examples/modded-lantern/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
     },
     {
       "name": "tile-keeper",
@@ -1886,6 +1928,7 @@
     "examples/levels/crowd.scene.json": "added and removed by the scene-add-cycle mode (decision 0349); not a scene to run alone",
     "examples/levels/hud.scene.json": "the HUD the levels mode adds to each level (decision 0349); not a scene to run alone",
     "examples/levels/level2.scene.json": "the second level, reached through a scene change in the levels mode (decision 0348)",
+    "examples/modded-lantern/mods/night-garden/scenes/garden.scene.json": "the level the sample mod adds (decision 0619); it loads only with the mod laid over its game, which crates/engine-agent/tests/mods.rs does",
     "examples/music-flow/field.scene.json": "the second scene of the music-flow mode, reached through its scene changes (decision 0503)",
     "bench/chase/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/invisible/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
