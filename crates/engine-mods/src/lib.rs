@@ -1,0 +1,429 @@
+//! Mods (decisions 0619 and 0620, roadmap package SHP-7).
+//!
+//! A mod is a folder with a manifest (`mod.json`, [`manifest`]) whose files are laid over a
+//! game's files: a file the game does not have is added (a new level, prefab, script, picture),
+//! a file it has is replaced where the game allows it. A game takes mods only when its
+//! `marionette.json` says so ([`GameRules`]); each player enables them in the settings key
+//! `mods`, whose order is the load order (bottom first, the last one wins).
+//!
+//! What a mod may hold is checked before anything is laid ([`check`]): no native code (a
+//! library or program for the machine is refused with [`codes::NATIVE_CODE`]), no links, no
+//! WebAssembly that imports anything outside the job sandbox, bounded size. Code in a mod runs
+//! only where the engine already sandboxes code: scripts (no files, no clock, a work budget
+//! per call) and job TypeScript compiled to WebAssembly (no imports but math and noise, a time
+//! limit per call). While mods are laid, the file layer confines every read to the game's own
+//! folder ([`engine_host::files::lay_mods`]), so no name in a mod reaches another file.
+//!
+//! The active set has a content id ([`ModSet::content`]): empty without mods, so sessions of
+//! unmodded games are unchanged; peers whose ids differ are refused (decision 0620).
+//!
+//! Layering is the whole loader: a mod's file is found under the game folder's name, so every
+//! loader reads it without knowing mods exist. Checks, load-order rules, data patches and the
+//! conflict report are a later package (SHP-11); [`ModSet::resolve`] is where they go.
+//!
+//! Nothing here runs per tick: all of it happens once, before the game loads.
+
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
+// Refusals are `Diagnostic`s returned by value, as in engine-jobs-ts; they happen once, before
+// the game loads, and carry what a player or agent needs, so their size does not matter.
+#![allow(clippy::result_large_err)]
+
+pub mod check;
+pub mod manifest;
+
+use engine_core::Diagnostic;
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use std::path::{Path, PathBuf};
+
+pub use manifest::{FORMAT, MANIFEST, Manifest};
+
+/// Stable error codes (never reused for another meaning).
+pub mod codes {
+    /// The game's `marionette.json` has a malformed `mods` section.
+    pub const RULES: &str = "mods.rules";
+    /// Mods are enabled, but the game takes none (no `mods` in its `marionette.json`).
+    pub const OFF: &str = "mods.off";
+    /// No installed mod has this id.
+    pub const MISSING: &str = "mods.missing";
+    /// The same mod is enabled twice, or more mods than [`super::MAX_MODS`].
+    pub const LIST: &str = "mods.list";
+    /// `mod.json` is missing, not JSON, or its id does not fit or match its folder.
+    pub const MANIFEST: &str = "mods.manifest";
+    /// The mod holds native code: a library or program for the machine.
+    pub const NATIVE_CODE: &str = "mods.native_code";
+    /// The mod holds a WebAssembly module that imports something outside the job sandbox, or
+    /// one that cannot be read.
+    pub const WASM_IMPORT: &str = "mods.wasm_import";
+    /// The mod holds a symbolic link (or another file that is not a plain file or folder).
+    pub const LINK: &str = "mods.link";
+    /// The mod is over a size bound (files, bytes, folder depth).
+    pub const TOO_BIG: &str = "mods.too_big";
+    /// The mod replaces a game file the game does not let mods replace.
+    pub const REPLACE: &str = "mods.replace_refused";
+    /// The mod holds a file only the game may hold (`marionette.json`, `game.package.json`).
+    pub const RESERVED: &str = "mods.reserved_file";
+    /// A file the mod names lies outside the game's files (the file layer's refusal while
+    /// mods are laid starts with this code).
+    pub const OUTSIDE: &str = "mods.outside";
+}
+
+/// Mods enabled at once, at most.
+pub const MAX_MODS: usize = 32;
+/// Files in one mod, at most.
+pub const MAX_FILES: usize = 4096;
+/// Bytes in one mod, at most (512 MiB).
+pub const MAX_BYTES: u64 = 512 << 20;
+/// Folder depth in one mod, at most.
+pub const MAX_DEPTH: usize = 16;
+/// The settings key that lists the enabled mods, in load order.
+pub const SETTINGS_KEY: &str = "mods";
+/// The folder, in a game folder or a player's data folder, that holds installed mods.
+pub const FOLDER: &str = "mods";
+/// Files only the game may hold: a mod that has one is refused.
+pub const RESERVED: &[&str] = &["marionette.json", "game.package.json"];
+
+/// What a game lets mods do: its `marionette.json` `mods` section,
+/// `{"replace": ["assets/", "scenes/levels/one.scene.json"]}`. Without the section the game
+/// takes no mods.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct GameRules {
+    /// The game takes mods.
+    pub on: bool,
+    /// Game files mods may replace: a name, or a folder ending in `/` for all below it.
+    /// Adding a file the game does not have is always allowed.
+    pub replace: Vec<String>,
+}
+
+impl GameRules {
+    /// The rules in a project's `marionette.json` (parsed).
+    pub fn from_project(project: &Value) -> Result<Self, Diagnostic> {
+        let Some(section) = project.get(SETTINGS_KEY) else {
+            return Ok(Self::default());
+        };
+        let bad = |m: &str| {
+            Diagnostic::error(codes::RULES, format!("marionette.json `mods`: {m}"))
+                .file("marionette.json")
+                .fix("write \"mods\": {\"replace\": [\"assets/\"]} (an empty list: mods only add files)")
+        };
+        let Some(section) = section.as_object() else {
+            return Err(bad("must be an object"));
+        };
+        let mut replace = Vec::new();
+        match section.get("replace") {
+            None => {}
+            Some(Value::Array(list)) => {
+                for v in list {
+                    let Some(s) = v.as_str().filter(|s| check::relative_name(s)) else {
+                        return Err(bad("`replace` holds names relative to the game folder"));
+                    };
+                    replace.push(s.to_string());
+                }
+            }
+            Some(_) => return Err(bad("`replace` must be a list of names")),
+        }
+        Ok(Self { on: true, replace })
+    }
+
+    /// The rules of the game in `game` (its `marionette.json`; none: no mods).
+    pub fn read(game: &Path) -> Result<Self, Diagnostic> {
+        let file = game.join("marionette.json");
+        let text = match std::fs::read_to_string(&file) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Self::default()),
+            Err(e) => {
+                return Err(
+                    Diagnostic::error(codes::RULES, format!("cannot read marionette.json: {e}"))
+                        .file("marionette.json"),
+                );
+            }
+        };
+        let v: Value = serde_json::from_str(&text).map_err(|e| {
+            Diagnostic::error(codes::RULES, format!("marionette.json is not JSON: {e}"))
+                .file("marionette.json")
+        })?;
+        Self::from_project(&v)
+    }
+
+    /// Whether a mod may replace the game file `name`.
+    pub fn may_replace(&self, name: &str) -> bool {
+        self.replace
+            .iter()
+            .any(|r| name == r || (r.ends_with('/') && name.starts_with(r.as_str())))
+    }
+}
+
+/// One active mod.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ActiveMod {
+    pub manifest: Manifest,
+    /// The mod's folder.
+    pub folder: PathBuf,
+    /// The mod's files relative to its folder (`/` separators), sorted; `mod.json` not
+    /// included.
+    pub files: Vec<String>,
+    /// Of `files`, the ones that replace a game file (the rest are added).
+    pub replaces: Vec<String>,
+    /// SHA-256 of the mod's names and bytes (hex).
+    pub hash: String,
+}
+
+/// The mods a player enabled, checked and in load order, and the ones refused.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ModSet {
+    /// The game folder they are laid over.
+    pub game: PathBuf,
+    /// Bottom first: a later mod's file wins over an earlier one's.
+    pub active: Vec<ActiveMod>,
+    /// Why each refused mod was refused (one diagnostic each); the game starts without it.
+    pub refused: Vec<Diagnostic>,
+}
+
+impl ModSet {
+    /// Checks the mods `enabled` (ids, in load order) for the game in `game`, looking for
+    /// each in the folders `search` in turn (`<folder>/<id>/mod.json`). Nothing is laid.
+    /// A mod that cannot be used is refused with one diagnostic and the rest go on.
+    pub fn resolve(game: &Path, rules: &GameRules, enabled: &[String], search: &[PathBuf]) -> Self {
+        let mut set = Self {
+            game: game.to_path_buf(),
+            ..Self::default()
+        };
+        if enabled.is_empty() {
+            return set;
+        }
+        if !rules.on {
+            set.refused.push(
+                Diagnostic::error(
+                    codes::OFF,
+                    format!("{} mods are enabled, but this game takes no mods", enabled.len()),
+                )
+                .fix("the game opts in with a `mods` section in its marionette.json"),
+            );
+            return set;
+        }
+        // The load order. SHP-11 sorts by the manifests' rules here; today it is the list.
+        let mut seen: Vec<&str> = Vec::new();
+        for id in enabled {
+            if seen.contains(&id.as_str()) {
+                set.refused.push(Diagnostic::error(
+                    codes::LIST,
+                    format!("mod `{id}` is enabled twice; the first one is used"),
+                ));
+                continue;
+            }
+            seen.push(id);
+            if set.active.len() >= MAX_MODS {
+                set.refused.push(Diagnostic::error(
+                    codes::LIST,
+                    format!("mod `{id}`: more than {MAX_MODS} mods are enabled"),
+                ));
+                continue;
+            }
+            match find(id, search) {
+                Some(folder) => match check::check(game, rules, id, &folder) {
+                    Ok(m) => set.active.push(m),
+                    Err(d) => set.refused.push(d),
+                },
+                None => set.refused.push(
+                    Diagnostic::error(codes::MISSING, format!("mod `{id}` is not installed"))
+                        .fix("put the mod's folder (with its mod.json) in a `mods` folder"),
+                ),
+            }
+        }
+        set
+    }
+
+    /// The content id peers compare (decision 0620): empty without active mods, else
+    /// `mods1:` and the SHA-256 of every active mod's id and hash in load order.
+    pub fn content(&self) -> String {
+        if self.active.is_empty() {
+            return String::new();
+        }
+        let mut h = Sha256::new();
+        for m in &self.active {
+            h.update(m.manifest.id.as_bytes());
+            h.update(b"\n");
+            h.update(m.hash.as_bytes());
+            h.update(b"\n");
+        }
+        format!("mods1:{}", hex(&h.finalize()))
+    }
+
+    /// The active mods' ids in load order.
+    pub fn ids(&self) -> Vec<&str> {
+        self.active.iter().map(|m| m.manifest.id.as_str()).collect()
+    }
+
+    /// Lays the active mods over the game folder and confines reads to it until the returned
+    /// guard is dropped. Without active mods nothing is laid and nothing is confined.
+    pub fn lay(&self) -> std::io::Result<Laid> {
+        let folders: Vec<PathBuf> = self.active.iter().map(|m| m.folder.clone()).collect();
+        if folders.is_empty() {
+            return Ok(Laid { game: None });
+        }
+        engine_host::files::lay_mods(&self.game, &folders)?;
+        Ok(Laid {
+            game: Some(self.game.clone()),
+        })
+    }
+}
+
+/// Mods laid over a game folder; dropping it takes them off (and ends the confinement).
+#[derive(Debug)]
+pub struct Laid {
+    game: Option<PathBuf>,
+}
+
+impl Laid {
+    /// Leaves the mods laid for the rest of the process (a packaged game that plays until it
+    /// exits).
+    pub fn keep(mut self) {
+        self.game = None;
+    }
+}
+
+impl Drop for Laid {
+    fn drop(&mut self) {
+        if let Some(game) = self.game.take() {
+            // Taking layers off cannot fail: an empty list checks no folder.
+            let _ = engine_host::files::lay_mods(&game, &[]);
+        }
+    }
+}
+
+/// The folder of mod `id`: the first of `search` that holds `<id>/mod.json`.
+fn find(id: &str, search: &[PathBuf]) -> Option<PathBuf> {
+    if !manifest::valid_id(id) {
+        return None;
+    }
+    search
+        .iter()
+        .map(|dir| dir.join(id))
+        .find(|dir| dir.join(MANIFEST).is_file())
+}
+
+/// Installed mods: `(id, folder)` of every `<folder>/<id>/mod.json` in `search`, the first
+/// folder's copy of an id winning, sorted by id; at most `limit`, and how many there were.
+pub fn installed(search: &[PathBuf], limit: usize) -> (Vec<(String, PathBuf)>, usize) {
+    let mut all: Vec<(String, PathBuf)> = Vec::new();
+    for dir in search {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
+        for e in entries.flatten() {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if manifest::valid_id(&name)
+                && e.path().join(MANIFEST).is_file()
+                && !all.iter().any(|(id, _)| *id == name)
+            {
+                all.push((name, e.path()));
+            }
+        }
+    }
+    all.sort();
+    let total = all.len();
+    all.truncate(limit);
+    (all, total)
+}
+
+/// Where a game's mods are installed: the player's data folder's `mods`, when there is one,
+/// then the game folder's own `mods` (mods shipped with the game).
+pub fn search_folders(game: &Path, data: Option<&Path>) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = data.map(|d| d.join(FOLDER)).into_iter().collect();
+    out.push(game.join(FOLDER));
+    out
+}
+
+/// The game folder a path belongs to: the nearest folder at or above `start` with a
+/// `marionette.json`, else `start` itself; normalized as the file layer compares paths.
+pub fn game_folder(start: &Path) -> PathBuf {
+    let start = engine_host::files::normalize(start);
+    start
+        .ancestors()
+        .find(|d| d.join("marionette.json").is_file())
+        .map_or_else(|| start.clone(), Path::to_path_buf)
+}
+
+/// The mod set of the game in `game` for one player: the game's rules, the mods `enabled` in
+/// the player's settings, looked for in [`search_folders`]. Nothing is laid.
+pub fn for_game(game: &Path, enabled: &[String], data: Option<&Path>) -> ModSet {
+    let game = engine_host::files::normalize(game);
+    if enabled.is_empty() {
+        return ModSet {
+            game,
+            ..ModSet::default()
+        };
+    }
+    match GameRules::read(&game) {
+        Ok(rules) => {
+            let search = search_folders(&game, data);
+            ModSet::resolve(&game, &rules, enabled, &search)
+        }
+        Err(d) => ModSet {
+            game,
+            active: Vec::new(),
+            refused: vec![d],
+        },
+    }
+}
+
+/// The enabled mods in a settings value (the `mods` key: a list of ids).
+pub fn enabled(value: Option<&Value>) -> Vec<String> {
+    value
+        .and_then(Value::as_array)
+        .map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_string)).collect())
+        .unwrap_or_default()
+}
+
+pub(crate) fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn rules_come_from_the_project() {
+        assert!(!GameRules::from_project(&json!({})).unwrap().on);
+        let r = GameRules::from_project(&json!({"mods": {"replace": ["assets/", "scenes/a.scene.json"]}}))
+            .unwrap();
+        assert!(r.on);
+        assert!(r.may_replace("assets/x/y.png"));
+        assert!(r.may_replace("scenes/a.scene.json"));
+        assert!(!r.may_replace("scenes/b.scene.json"));
+        assert!(!r.may_replace("assetsx.png"));
+        for bad in [
+            json!({"mods": true}),
+            json!({"mods": {"replace": "assets/"}}),
+            json!({"mods": {"replace": ["../x"]}}),
+            json!({"mods": {"replace": ["/abs"]}}),
+        ] {
+            assert_eq!(
+                GameRules::from_project(&bad).unwrap_err().code,
+                codes::RULES,
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn no_mods_means_no_content_id_and_nothing_laid() {
+        let set = ModSet::resolve(Path::new("game"), &GameRules::default(), &[], &[]);
+        assert_eq!(set.content(), "");
+        let laid = set.lay().unwrap();
+        assert!(laid.game.is_none());
+        let off = ModSet::resolve(Path::new("game"), &GameRules::default(), &["a".into()], &[]);
+        assert_eq!(off.refused[0].code, codes::OFF);
+        assert!(off.active.is_empty());
+    }
+
+    #[test]
+    fn enabled_reads_a_list() {
+        assert_eq!(enabled(Some(&json!(["a", "b"]))), vec!["a", "b"]);
+        assert!(enabled(None).is_empty());
+        assert!(enabled(Some(&json!("a"))).is_empty());
+    }
+}

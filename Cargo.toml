@@ -20,6 +20,7 @@ members = [
     "crates/engine-jobs",
     "crates/engine-jobs-ts",
     "crates/engine-line",
+    "crates/engine-mods",
     "crates/engine-nav",
     "crates/engine-path",
     "crates/engine-net",

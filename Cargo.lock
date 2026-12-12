@@ -1444,6 +1444,7 @@ dependencies = [
  "engine-jobs",
  "engine-jobs-ts",
  "engine-line",
+ "engine-mods",
  "engine-nav",
  "engine-net",
  "engine-package",
@@ -1554,6 +1555,7 @@ dependencies = [
  "engine-input",
  "engine-jobs",
  "engine-line",
+ "engine-mods",
  "engine-net",
  "engine-openxr",
  "engine-package",
@@ -1725,6 +1727,17 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "engine-core",
+]
+
+[[package]]
+name = "engine-mods"
+version = "0.2.0"
+dependencies = [
+ "engine-core",
+ "engine-host",
+ "engine-jobs-ts",
+ "serde_json",
+ "sha2 0.11.1",
 ]
 
 [[package]]
