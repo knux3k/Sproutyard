@@ -1326,7 +1326,8 @@
       "scene": "examples/world-recipe/world.scene.json",
       "fast_ticks": 120,
       "long_ticks": 18000,
-      "frame_budget_ms": 11.1
+      "frame_budget_ms": 11.1,
+      "hang_s": 90
     },
     {
       "name": "round-world",
