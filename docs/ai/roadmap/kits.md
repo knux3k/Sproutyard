@@ -256,8 +256,11 @@ of ticks, hash pinned; a worker whose need runs out leaves its job and comes bac
 Waves of enemies in a generated arena; won by surviving the last wave.
 
 ### TPL-2 Third-person adventure
-- Status (TPL-2): open; claimed 2026-12-12
+- Status (TPL-2): done 2026-12-12, PR 406, level usable, OWN-4 pending
+- Proof (TPL-2): cloud Linux, debug: `cargo test -p engine-starter` (531 levels: a key per door, the route wins, the goal shut behind blocked doors); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the eighth genre); test 14 draws `examples/reference/starter-adventure.png` (llvmpipe). Autopilot won 34 of 34 sampled levels (every size and difficulty), first seed. Debug stability `starter-adventure`, `-render` pass. Decision 0744.
+- Unchecked (TPL-2): feel with a real pad, mouse and keys by a person (OWN-4); release tick time and frame budget on a hardware GPU; long (216,000 tick) run and the Windows hash of the example on main; a generated player has no clips.
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-6, KIT-2, KIT-4, KIT-9, ANI-2.
+- Decisions: 0744.
 A small 3D level with keys, doors and a goal; the proof walks it.
 
 ### TPL-3 First-person explorer

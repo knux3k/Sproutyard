@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 pub static DEF: TemplateDef = TemplateDef {
     name: "platformer",
     describe: "Side-scrolling 2D: run and jump over gaps, spikes and walking enemies (stomp them),\ncollect pickups, reach the goal before time runs out.",
-    means: "2D side view: run and jump (A/D, Space, stick, pad South) over gaps and spikes, stomp enemies, collect pickups, reach the goal in time",
+    means: "2D side view: run and jump over gaps and spikes, stomp enemies, collect pickups, reach the goal in time",
     verb: "run, jump and grab the",
     keywords: &[
         "platform",

@@ -1,0 +1,80 @@
+// BEGIN GAME CONFIG
+const CONFIG: any = {
+  "PLAYER": {
+    "crouch_eye": 0.85,
+    "crouch_height": 1.0,
+    "eye": 1.45,
+    "height": 1.6,
+    "jump_apex_seconds": 0.38,
+    "jump_height": 1.0,
+    "look_from": "camera",
+    "run_speed": 6.5,
+    "view": "third",
+    "walk_speed": 4.0
+  },
+  "art": {
+    "goal": {
+      "color": [0.4, 1.0, 0.7],
+      "kind": "shape"
+    },
+    "pickup": {
+      "color": [1.0, 0.8, 0.25],
+      "kind": "shape"
+    },
+    "player": {
+      "color": [0.3, 0.55, 0.9],
+      "kind": "shape"
+    },
+    "wall": {
+      "color": [0.45, 0.42, 0.4],
+      "kind": "shape"
+    }
+  },
+  "colors": {
+    "accent": [1.0, 0.451, 0.063],
+    "background": [0.006, 0.004, 0.007]
+  },
+  "gateSeconds": 1.2,
+  "keyColors": {
+    "a": [1.0, 0.8, 0.2],
+    "b": [0.3, 0.6, 1.0],
+    "c": [1.0, 0.35, 0.3]
+  },
+  "map": [
+    "#############",
+    "#..*#...#...#",
+    "#..b....^...#",
+    "#o..#.*.#.*.#",
+    "######A###D##",
+    "#...#...#...#",
+    "#....*a.#...#",
+    "#..*#...#..*#",
+    "##.#######B##",
+    "#...#*.*#...#",
+    "#.@.#.G....*#",
+    "#...#...#...#",
+    "#############"
+  ],
+  "route": [
+    [6, 6],
+    [1, 3],
+    [3, 2],
+    [6, 10]
+  ],
+  "sfx": {
+    "jump": "../assets/sfx/jump.wav",
+    "key": "../assets/sfx/power-up.wav",
+    "open": "../assets/sfx/door.wav",
+    "pickup": "../assets/sfx/coin.wav",
+    "won": "../assets/sfx/win.wav"
+  },
+  "tile": 2.0,
+  "title": "Keys of the Old Keep",
+  "wallHeight": 2.2,
+  "words": {
+    "lose": "GAME OVER",
+    "pickups": "GEMS",
+    "win": "YOU MADE IT"
+  }
+};
+// END GAME CONFIG
