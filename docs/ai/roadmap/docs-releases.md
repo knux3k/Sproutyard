@@ -151,11 +151,17 @@ publishing are in [owner.md](owner.md), in order, with nothing left to work out.
 
 ## DOC-6 Docs that stay small and true
 
-- Status (DOC-6): open
+- Status (DOC-6): done 2026-12-12, PR 414, level usable
+- Proof (DOC-6): `cargo test -p engine-cli --test repo_hygiene` (two links from START-HERE,
+  links for people, FOCUSES gaps name packages, decision rows have records, each crate's
+  feature in components.md); `-p engine-agent --lib feature_tests`; `--test doc_budget`;
+  `docs --check`; each new test fails on a planted fault. Linux cloud container.
+- Unchecked (DOC-6): first-plan follow-ups no package names (decision 0701, Not done yet);
+  proof-game gaps G5 and G8 stay open.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none.
 - Decisions: 0701.
-- Touches: `docs/ai/WORKSTREAMS.md`, `docs/ai/FOCUSES.md`,
+- Touches: `docs/history/WORKSTREAMS.md`, `docs/ai/FOCUSES.md`,
   `crates/engine-agent/src/docs.rs`, `crates/engine-cli/tests/repo_hygiene.rs`.
 
 **Build.**
