@@ -1,0 +1,369 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "resource": "SkyLight",
+    "value": {
+     "sky": {
+      "r": 0.5,
+      "g": 0.62,
+      "b": 0.85,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.16,
+      "g": 0.14,
+      "b": 0.1,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "terrain_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "name": "ground",
+    "position": [
+     -20,
+     -5,
+     -20
+    ],
+    "columns": 80,
+    "rows": 80,
+    "cell_mm": 500,
+    "step_mm": 10,
+    "layers": [
+     {
+      "color": [
+       0.36,
+       0.42,
+       0.24
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "op": "terrain_edit",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "entity": 1,
+    "strokes": [
+     {
+      "mode": "flatten",
+      "x": 0,
+      "z": 0,
+      "radius": 40,
+      "amount": 65535,
+      "height": 500
+     }
+    ]
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "id": 10,
+    "name": "nav-area",
+    "components": {
+     "NavArea": {
+      "size": {
+       "x": 40,
+       "y": 20,
+       "z": 40
+      },
+      "cell": 0.5,
+      "max_grade": 1.0,
+      "step_height": 0.3,
+      "clearance": 0.3
+     },
+     "NavGround": {
+      "cells_per_tick": 2048,
+      "cost_number": -1
+     },
+     "Script": {
+      "path": "scripts/nav-ground-digger.ts"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "id": 100,
+    "name": "walker-0",
+    "components": {
+     "NavAgent": {
+      "surface": 10,
+      "goal": {
+       "x": 15,
+       "y": 0,
+       "z": -2
+      },
+      "active": true,
+      "speed": 3.0,
+      "acceleration": 8.0,
+      "radius": 0.3,
+      "height": 0.5,
+      "arrive_distance": 0.6,
+      "drive": "Direct"
+     },
+     "Model": {
+      "asset": "primitive:capsule"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.45,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Transform": {
+      "translation": {
+       "x": -15,
+       "y": 0.5,
+       "z": -2
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "id": 101,
+    "name": "walker-1",
+    "components": {
+     "NavAgent": {
+      "surface": 10,
+      "goal": {
+       "x": 15,
+       "y": 0,
+       "z": 0
+      },
+      "active": true,
+      "speed": 3.0,
+      "acceleration": 8.0,
+      "radius": 0.3,
+      "height": 0.5,
+      "arrive_distance": 0.6,
+      "drive": "Direct"
+     },
+     "Model": {
+      "asset": "primitive:capsule"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.45,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Transform": {
+      "translation": {
+       "x": -15,
+       "y": 0.5,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "id": 102,
+    "name": "walker-2",
+    "components": {
+     "NavAgent": {
+      "surface": 10,
+      "goal": {
+       "x": 15,
+       "y": 0,
+       "z": 2
+      },
+      "active": true,
+      "speed": 3.0,
+      "acceleration": 8.0,
+      "radius": 0.3,
+      "height": 0.5,
+      "arrive_distance": 0.6,
+      "drive": "Direct"
+     },
+     "Model": {
+      "asset": "primitive:capsule"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.85,
+       "g": 0.45,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.6
+     },
+     "Transform": {
+      "translation": {
+       "x": -15,
+       "y": 0.5,
+       "z": 2
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "id": 2,
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1,
+       "g": 0.97,
+       "b": 0.9,
+       "a": 1
+      },
+      "direction": {
+       "x": -0.4,
+       "y": -1,
+       "z": -0.5
+      },
+      "illuminance": 1.4
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/nav-ground-pit.scene.json",
+    "id": 3,
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.5,
+       "g": 0.62,
+       "b": 0.85,
+       "a": 1
+      },
+      "projection": {
+       "Perspective": {
+        "far": 300.0,
+        "fov_y_degrees": 55.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": -24,
+       "y": 22,
+       "z": 26
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  }
+ ]
+}

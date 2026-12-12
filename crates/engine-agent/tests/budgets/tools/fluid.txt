@@ -1,3 +1,4 @@
 # Listing bytes of the `fluid_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 8500
-all_lean 5000
+# PHY-15 (decision 0607): `face` on fluid_edit and fluid_read for a field on a round world.
+all 9000
+all_lean 5500

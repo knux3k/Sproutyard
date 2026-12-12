@@ -262,6 +262,10 @@ fn read_volumes(
 
 /// Cells of `rt` a footprint rectangle covers: `(x0, z0, x1, z1)` inclusive, clipped.
 fn cover(rt: &FieldRt, cx: f32, cz: f32, hx: f32, hz: f32, grow: i64) -> Option<(i64, i64, i64, i64)> {
+    // Bodies float on flat fields only: a round world's field is not under X and Z.
+    if rt.round.is_some() {
+        return None;
+    }
     let l = rt.grid.cell_mm as f32 / 1000.0;
     let fx = |x: f32| ((x - rt.origin[0]) / l).floor() as i64;
     let fz = |z: f32| ((z - rt.origin[2]) / l).floor() as i64;
@@ -318,7 +322,7 @@ fn column_at(
 ) -> Column {
     let mut col = Column::default();
     if let Some(fw) = fw {
-        for (id, rt) in &fw.fields {
+        for (id, rt) in fw.fields.iter().filter(|(_, rt)| rt.round.is_none()) {
             // The finest grid there (a fine tile steps every tick).
             let (g, cell, dt) = match rt.fine.as_ref().and_then(|f| f.cell_at(x, z)) {
                 Some((g, c)) => (g, c, rt.dt / rt.every as f32),
@@ -397,7 +401,7 @@ fn displace(
     cells: &mut Vec<(usize, i64)>,
 ) {
     cells.clear();
-    if rt.grid.cell_mm <= DISPLACE_CELL_MM {
+    if rt.grid.cell_mm <= DISPLACE_CELL_MM && rt.round.is_none() {
         let l = rt.grid.cell_mm as f32 / 1000.0;
         for (bi, b) in bodies.iter().enumerate() {
             let Some(level) = levels[bi * nf + fi].1 else {
