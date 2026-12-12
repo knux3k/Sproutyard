@@ -34,7 +34,7 @@ table below is for everything else.
 | Pick or do planned work | [ROADMAP.md](ROADMAP.md), "Take a package", then one page under `docs/ai/roadmap/` |
 | Rename, remove or reshape a scene field, component, operation, flag, script call or error code | [COMPATIBILITY.md](COMPATIBILITY.md) and [MIGRATIONS.md](MIGRATIONS.md) |
 | What is unchecked in an area | your area in [UNVERIFIED.md](UNVERIFIED.md), and the `Unchecked` lines in its roadmap page |
-| The first plan's workstreams (history) | [WORKSTREAMS.md](WORKSTREAMS.md) |
+| Make a game from one idea (game starter) | [STARTER.md](STARTER.md) |
 | Change engine code | [CODE-RULES.md](CODE-RULES.md), the crate map and the relevant section of [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Add a component, system, operation, crate, scene, test | the recipe in [HOWTO.md](HOWTO.md) |
 | Build, test, toolchain, durations, no GPU | [ENVIRONMENT.md](ENVIRONMENT.md) |

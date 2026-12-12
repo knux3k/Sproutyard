@@ -1,6 +1,6 @@
 ---
 name: sproutyard-build-scene
-description: Create or change a Sproutyard scene (entities, components, resources, input actions) through validated operations, then look at it. Use when adding objects, a level, a camera, physics, UI, sounds or controls, or when a scene edit is refused.
+description: Create or change a scene (entities, components, resources, input actions) through validated operations, then look at it. Use when adding objects, a level, a camera, physics, UI, sounds or controls, or when a scene edit is refused.
 ---
 
 # Build or change a scene

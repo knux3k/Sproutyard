@@ -44,6 +44,7 @@ mod shared;
 mod staging;
 // Passes, in the order the pass list runs them.
 mod ambient_occlusion;
+mod cloud_shell;
 mod clouds;
 mod depth_of_field;
 mod opaque;
@@ -170,6 +171,8 @@ pub struct Renderer {
     lighting: lights::Lighting,
     /// The `Sky` background (REN-8); made when a scene first has one.
     sky_dome: sky_dome::SkyDome,
+    /// The cloud layer from inside and above (REN-16).
+    cloud_shell: cloud_shell::CloudShell,
     /// How far the cloud layer has drifted (REN-14); the sky pass draws the layer.
     cloud_drift: clouds::CloudDrift,
     /// Rain and snow (REN-14); made when a scene first has `Precipitation`.
@@ -482,6 +485,7 @@ impl Renderer {
             game: None,
             lighting,
             sky_dome: sky_dome::SkyDome::default(),
+            cloud_shell: cloud_shell::CloudShell::default(),
             cloud_drift: clouds::CloudDrift::default(),
             precipitation: precipitation::Precipitation::default(),
             shadows,
@@ -970,6 +974,7 @@ impl Renderer {
         stats.sky_steps = self.lighting.steps;
         let post = post_chain::prepare(self, frame, (views, ui_views, window), &mut lu);
         let occlusion = ambient_occlusion::prepare(self, frame, (views, ui_views, window), &post, &mut lu);
+        cloud_shell::prepare(self, frame, (views, ui_views, window), &post);
         lights::write(&self.shared, &lu);
         // After every rebuild of the lights group above (REN-15).
         self.ensure_cut_lights_group();
@@ -1165,6 +1170,7 @@ fn draw_view_inputs(
     stats: &mut RenderStats,
 ) {
     ambient_occlusion::draw(r, plan, encoder, (offset, layers), stats);
+    cloud_shell::draw_half(r, encoder, offset, stats);
 }
 
 /// The pass list, scene light part: what turns a view's world light into the HDR image that
@@ -1189,6 +1195,7 @@ fn draw_world(r: &Renderer, plan: &FramePlan, pass: &mut wgpu::RenderPass, at: &
     crowd::draw(r, plan, pass, at, stats);
     sky::draw(r, plan, pass, at, stats);
     sky_dome::draw(r, plan, pass, at, stats);
+    cloud_shell::draw(r, plan, pass, at, stats);
 }
 
 /// The pass list, see-through part of a world pass that is not split (decision 0395): what a

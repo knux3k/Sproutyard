@@ -5,7 +5,10 @@
 //! - a bad value in the file falls back to its default with one log line;
 //! - the lowest and highest presets give the same state hash and different pictures (reference
 //!   images, skipped without a GPU unless `SPROUTYARD_REQUIRE_GPU=1`);
-//! - a settings volume lowers the offline mix.
+//! - a settings volume lowers the offline mix;
+//! - input options (decision 0689): a toggled tap is held in the recording, default options
+//!   record what no options record, every option replays to the same hash, and a slowed game
+//!   replays to the same hash.
 
 use engine_agent::{Agent, engine};
 use engine_render::assets::{decode_png, encode_png};
@@ -167,6 +170,161 @@ fn a_bad_value_in_the_file_is_replaced_by_its_default_with_one_line() {
             .unwrap_err();
         assert_eq!(e.0[0].code, code, "{values}");
     }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+const OPTIONS_SCENE: &str = "examples/input-options.scene.json";
+
+/// Device events as the window sends them: `(tick, input, value)`.
+fn devices(list: &[(u64, &str, f64)]) -> Value {
+    let e: Vec<Value> = list
+        .iter()
+        .map(|(t, i, v)| json!({ "tick": t, "input": i, "value": v }))
+        .collect();
+    json!({ "format": "marionette.input-events", "version": 1, "events": e })
+}
+
+/// Every input option on (decision 0689).
+fn every_option() -> Value {
+    json!({ "input.toggle": "*", "input.press_for_hold": true, "input.dead_zone": 0.5,
+            "input.sensitivity": 3, "input.swap_sticks": true, "input.one_hand": "left" })
+}
+
+#[test]
+fn with_toggle_one_tap_holds_and_every_option_replays_to_the_same_hash() {
+    let dir = tmp("toggle");
+    let (toggle, all) = (dir.join("toggle.json"), dir.join("all.json"));
+    let (input, rec) = (dir.join("taps.inputs.json"), dir.join("rec.inputs.json"));
+    std::fs::write(
+        &input,
+        devices(&[(2, "key:KeyC", 1.0), (4, "key:KeyC", 0.0), (6, "key:KeyD", 1.0)]).to_string(),
+    )
+    .unwrap();
+    let mut a = Agent::new(repo(), false);
+    call(
+        &mut a,
+        "settings_set",
+        json!({ "settings": s(&toggle), "values": { "input.toggle": "crouch" } }),
+    );
+    call(
+        &mut a,
+        "settings_set",
+        json!({ "settings": s(&all), "values": every_option() }),
+    );
+    let run = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": OPTIONS_SCENE, "ticks": 30, "input": s(&input), "record": s(&rec), "settings": s(&toggle) }),
+    );
+    // One tap: pressed at tick 2 and still held in the recording after the key came up.
+    assert_eq!(changes(&rec, "crouch", 1.0), [2]);
+    assert!(changes(&rec, "crouch", 0.0).is_empty(), "never released");
+    assert_eq!(changes(&rec, "move_x", 1.0), [6]);
+    // The options are not in the hash: the recording replays to the same hash with no
+    // settings and with every option on.
+    for settings in [None, Some(&all)] {
+        let mut replay = json!({ "scene": OPTIONS_SCENE, "ticks": 30, "input": s(&rec) });
+        if let Some(f) = settings {
+            replay["settings"] = json!(s(f));
+        }
+        let replay = call(&mut a, "scene_run", replay);
+        assert_eq!(replay["state_hash"], run["state_hash"], "{settings:?}");
+    }
+    // With no device input, every option on hashes as no options at all.
+    let plain = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": OPTIONS_SCENE, "ticks": 30 }),
+    );
+    let options = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": OPTIONS_SCENE, "ticks": 30, "settings": s(&all) }),
+    );
+    assert_eq!(options["state_hash"], plain["state_hash"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn default_input_options_give_the_recordings_of_today() {
+    let dir = tmp("defaults");
+    let file = dir.join("settings.json");
+    let input = dir.join("play.inputs.json");
+    std::fs::write(
+        &input,
+        devices(&[
+            (1, "key:KeyC", 1.0),
+            (3, "key:KeyC", 0.0),
+            (4, "key:KeyE", 1.0),
+            (5, "axis:LeftStickX", 0.1),
+            (6, "axis:LeftStickX", 0.7),
+            (7, "axis:MouseX", 0.4),
+            (8, "axis:MouseX", 0.0),
+            (25, "key:KeyE", 0.0),
+        ])
+        .to_string(),
+    )
+    .unwrap();
+    let mut a = Agent::new(repo(), false);
+    // Every input key written at its default.
+    call(
+        &mut a,
+        "settings_set",
+        json!({ "settings": s(&file), "values": { "input.toggle": "", "input.press_for_hold": false,
+            "input.dead_zone": 0, "input.sensitivity": 1, "input.swap_sticks": false,
+            "input.one_hand": "off", "game_speed": 1 } }),
+    );
+    let mut texts = Vec::new();
+    for settings in [None, Some(&file)] {
+        let rec = dir.join(format!("rec-{}.inputs.json", texts.len()));
+        let mut run = json!({ "scene": OPTIONS_SCENE, "ticks": 30, "input": s(&input), "record": s(&rec) });
+        if let Some(f) = settings {
+            run["settings"] = json!(s(f));
+        }
+        let out = call(&mut a, "scene_run", run);
+        texts.push((std::fs::read_to_string(&rec).unwrap(), out["state_hash"].clone()));
+    }
+    assert_eq!(texts[0], texts[1]);
+    assert_eq!(changes(&dir.join("rec-0.inputs.json"), "use", 1.0), [19]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_slowed_game_replays_to_the_same_hash() {
+    let dir = tmp("speed");
+    let file = dir.join("settings.json");
+    let rec = dir.join("rec.inputs.json");
+    let mut a = Agent::new(repo(), false);
+    call(
+        &mut a,
+        "settings_set",
+        json!({ "settings": s(&file), "values": { "game_speed": 0.5 } }),
+    );
+    let run = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": OPTIONS_SCENE, "ticks": 60, "record": s(&rec), "settings": s(&file) }),
+    );
+    // The speed entered as recorded input on the first tick and drove CORE-1's scale.
+    assert_eq!(changes(&rec, "time.speed", 0.5), [0]);
+    let mut sim = a.load_sim(OPTIONS_SCENE, 0).unwrap();
+    engine::feed_file(&mut sim, &rec, "rec").unwrap();
+    sim.run(60);
+    assert_eq!(sim.world.resource::<engine_core::time::TimeControl>().scale, 0.5);
+    let replay = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": OPTIONS_SCENE, "ticks": 60, "input": s(&rec) }),
+    );
+    assert_eq!(replay["state_hash"], run["state_hash"]);
+    // A game that does not allow it gets no speed: nothing is recorded.
+    let other = dir.join("other.inputs.json");
+    call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": SCENE, "ticks": 5, "record": s(&other), "settings": s(&file) }),
+    );
+    assert!(changes(&other, "time.speed", 0.5).is_empty());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

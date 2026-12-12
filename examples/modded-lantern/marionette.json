@@ -1,0 +1,8 @@
+{
+  "format": "marionette.project",
+  "name": "modded-lantern",
+  "version": 1,
+  "mods": {
+    "replace": ["assets/generated/keeper.png"]
+  }
+}

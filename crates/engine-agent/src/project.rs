@@ -588,6 +588,15 @@ pub(crate) fn load_sim(agent: &Agent, scene: &str, seed: u64) -> Result<Sim, Err
 }
 
 fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
+    // The mods the settings file enables are laid for this run only (decision 0619).
+    let mut mods = match &input.settings {
+        Some(f) => Some(crate::mods::lay_for_scene(
+            agent,
+            &input.scene,
+            &agent.resolve(f)?,
+        )?),
+        None => None,
+    };
     let mut sim = load_sim(agent, &input.scene, input.seed)?;
     let mut rebind = None;
     let mut problems = Vec::new();
@@ -641,6 +650,9 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     };
     if let (Some(out), Some(p)) = (&input.trace, sim.profile()) {
         crate::profile::write_trace(agent, out, p)?;
+    }
+    if let Some(m) = mods.as_mut() {
+        problems.append(&mut m.problems);
     }
     let (state_hash, content_hash) = sim.hashes();
     let warnings = sim.load_warnings().to_vec();
