@@ -12,7 +12,8 @@ use engine_core::Errors;
 use engine_core::quality::QualityOverrides;
 use engine_core::tokens::SettingLabels;
 use engine_core::ui::UiPlayerScale;
-use engine_input::InputEvent;
+use engine_input::options::OneHand;
+use engine_input::{GAME_SPEED_ACTION, GameSpeedSetting, InputEvent, InputOptions};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 
@@ -64,6 +65,8 @@ pub struct HostSettings {
     answered: bool,
     /// Bumped on every applied change, for hosts that follow values (the sound player).
     pub generation: u64,
+    /// The game speed last sent to a game that allows it (decision 0689); 1 sends nothing.
+    speed_sent: f32,
     pub problems: Vec<String>,
     pub last: Option<Change>,
 }
@@ -99,6 +102,7 @@ impl HostSettings {
             settings,
             answered: false,
             generation: 0,
+            speed_sent: 1.0,
             problems,
             last: None,
         }
@@ -144,6 +148,26 @@ impl HostSettings {
             .collect()
     }
 
+    /// The player's input options (`input.*`, decision 0689).
+    pub fn input_options(&self) -> InputOptions {
+        let s = &self.settings;
+        let on = |k: &str| s.get(k) == Some(Value::Bool(true));
+        InputOptions {
+            toggle: s
+                .text("input.toggle")
+                .split(',')
+                .map(str::trim)
+                .filter(|a| !a.is_empty())
+                .map(str::to_string)
+                .collect(),
+            press_for_hold: on("input.press_for_hold"),
+            dead_zone: s.number("input.dead_zone", 0.0) as f32,
+            sensitivity: s.number("input.sensitivity", 1.0) as f32,
+            swap_sticks: on("input.swap_sticks"),
+            one_hand: OneHand::parse(s.text("input.one_hand")),
+        }
+    }
+
     /// How sound is placed (`audio.direction`: `auto`, `pan` or `head`; decision 0508).
     pub fn sound_direction(&self) -> &str {
         self.settings.text("audio.direction")
@@ -183,9 +207,30 @@ impl HostSettings {
         } else {
             world.insert_resource(UiPlayerScale { scale: ui });
         }
+        let input = self.input_options();
+        if input.is_default() {
+            world.remove_resource::<InputOptions>();
+        } else {
+            world.insert_resource(input);
+        }
         world.insert_resource(SettingLabels {
             labels: self.settings.labels(),
         });
+    }
+
+    /// The player's game speed as the direct action `time.speed` at `tick`, when the game
+    /// allows it and the speed differs from the one sent last (decision 0689). Recorded like
+    /// any input, so a replay needs no settings.
+    fn game_speed(&mut self, world: &World, tick: u64) -> Option<InputEvent> {
+        if !world.contains_resource::<GameSpeedSetting>() {
+            return None;
+        }
+        let want = self.settings.number("game_speed", 1.0) as f32;
+        if want == self.speed_sent {
+            return None;
+        }
+        self.speed_sent = want;
+        Some(event(tick, GAME_SPEED_ACTION, want))
     }
 
     /// Before a tick: lays the settings over a newly loaded scene (a scene change drops the
@@ -195,6 +240,7 @@ impl HostSettings {
         if !world.contains_resource::<SettingLabels>() {
             self.attach(world);
         }
+        let mut events: Vec<InputEvent> = self.game_speed(world, tick).into_iter().collect();
         // A copy of the (small) request, so the world can be changed while acting on it.
         let request = world
             .get_resource::<SettingsRequest>()
@@ -202,20 +248,18 @@ impl HostSettings {
             .cloned();
         let Some(request) = request else {
             self.answered = false;
-            return Vec::new();
+            return events;
         };
         if self.answered {
-            return Vec::new();
+            return events;
         }
         self.answered = true;
         let (code, number) = self.change(&request.key, &request.value);
         if code == answer::APPLIED || code == answer::NOT_SAVED {
             self.attach(world);
         }
-        let mut events = vec![
-            event(tick, ANSWER_ACTION, code),
-            event(tick + 1, ANSWER_ACTION, 0.0),
-        ];
+        events.push(event(tick, ANSWER_ACTION, code));
+        events.push(event(tick + 1, ANSWER_ACTION, 0.0));
         if let Some(n) = number {
             events.push(event(tick, VALUE_ACTION, n));
         }
