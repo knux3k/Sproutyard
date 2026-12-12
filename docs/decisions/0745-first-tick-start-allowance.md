@@ -1,4 +1,4 @@
-# Decision 0745: the first tick of a stability run may take up to 120 s
+# 0745: The first tick of a stability run may take up to 120 s
 
 Date: 2026-12-12. Status: accepted.
 
