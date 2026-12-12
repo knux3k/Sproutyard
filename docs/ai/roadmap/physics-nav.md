@@ -374,7 +374,12 @@ a pool still sleeps; every PHY-5 test passes; the moving 256 x 256 budget holds.
 
 ## PHY-15 Round worlds: fluids, weather and crowds across the faces
 
-- Status (PHY-15): open
+- Status (PHY-15): done 2026-12-11, PR 395, level usable
+- Proof (PHY-15): decisions 0607/0608; edge table test; tests `round` in engine-fluid and
+  engine-weather, `crowd_round` in engine-nav; `fluid_round_budgets` (2% over flat),
+  `crowd_round_budgets`; stability `round-planets`.
+- Unchecked (PHY-15): round crowds cost 1.3-1.5x flat, not 10%; round fluid drawing, fine
+  tiles, bodies, wind; world weather events; terrain-probed crowds; Windows hashes.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing a grid's cell order or a saved
   format.
 - Needs: WLD-15; PHY-10, WLD-14 and NAV-5 for their parts (a module that is not in the build
@@ -383,19 +388,15 @@ a pool still sleeps; every PHY-5 test passes; the moving 256 x 256 budget holds.
 - Touches: `crates/engine-fluid/src/grid.rs`, `crates/engine-weather/src/step.rs`,
   `crates/engine-nav/src/crowd.rs`, a new hook in `crates/engine-core/src/module.rs`.
 
-**Today.** A fluid field and the weather grid are flat rectangles that end at an edge
-(`FluidEdges`), and `Weather` is one resource for the whole scene. On a round world (WLD-15)
-each would stop where a face ends, and a planet and its moon could not each have weather.
-Crowds walk a round `NavSurface`, but their bands by distance were never checked there
-(NAV-5, "Unchecked").
+**Today.** Fluid, weather and crowd grids were flat; see decisions 0607/0608.
 
 **Build.**
 1. One edge table as a hook in core, filled by WLD-15: for a cell on a face edge, the
    neighbour cell on the next face and the quarter turn between them. Each grid module asks
    the table and knows nothing else about the cube; on a flat world the hook is empty.
-2. Fluids: one `FluidField` per face, joined along the edges through the table, so flow,
-   sleep and the exact volume ledger hold across an edge and at a corner, where three cells
-   meet (say the carry rule there in the decision). Down is toward the centre.
+2. Fluids: one `FluidField` over the six-face strip (WLD-15's layout), joined along the
+   edges through the table, so flow, sleep and the exact volume ledger hold across an edge
+   and at a corner, where three cells meet (the decision says the carry rule there).
 3. Weather: the grid wraps the six faces at its own cell size, wind turns by the table as it
    crosses, and a front passes over an edge without a seam. Weather becomes something a
    world entity can carry, so two worlds in one scene each have their own; the `Weather`

@@ -259,6 +259,88 @@ pub fn canonical_vertex(face: usize, i: i64, j: i64, n: i64) -> (usize, i64, i64
         .unwrap_or((face, i, j))
 }
 
+/// Steps of a face grid by direction: +s, -s, +t, -t (the fluid grid's order).
+pub const STEPS: [(i64, i64); 4] = [(1, 0), (-1, 0), (0, 1), (0, -1)];
+
+/// One side of a face in an [`EdgeTable`]: the face beyond it, the direction on that face
+/// that looks back across the edge, and the cell beyond for the edge cell at place `k` along
+/// the side: `(i0 + di * k, j0 + dj * k)`. Plain integers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct EdgeLink {
+    pub face: usize,
+    pub back: usize,
+    pub i0: i64,
+    pub di: i64,
+    pub j0: i64,
+    pub dj: i64,
+}
+
+/// The edge table of a grid of `n` by `n` cells a face (package PHY-15, decision 0607): for
+/// each face and each of its four sides, where a step off that side lands. Built once from
+/// [`across_cell`] (exact integers) and then a lookup, so a grid module pays one table read
+/// for a cell on an edge and nothing for one inside a face. Grids that wrap the faces
+/// (fluids, weather) ask it and know nothing else about the cube. Held by value (a few
+/// hundred bytes).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct EdgeTable {
+    pub n: i64,
+    pub links: [[EdgeLink; 4]; FACES],
+}
+
+impl EdgeTable {
+    /// The table for faces of `n` cells a side (`n` at least 1).
+    pub fn new(n: i64) -> EdgeTable {
+        let n = n.max(1);
+        let mut links = [[EdgeLink::default(); 4]; FACES];
+        for (f, sides) in links.iter_mut().enumerate() {
+            for (d, link) in sides.iter_mut().enumerate() {
+                let edge = |k: i64| -> (i64, i64) {
+                    match d {
+                        0 => (n - 1, k),
+                        1 => (0, k),
+                        2 => (k, n - 1),
+                        _ => (k, 0),
+                    }
+                };
+                let beyond = |k: i64| {
+                    let (i, j) = edge(k);
+                    across_cell(f, i + STEPS[d].0, j + STEPS[d].1, n)
+                };
+                let (g, i0, j0) = beyond(0);
+                let (_, i1, j1) = beyond(n - 1);
+                let span = (n - 1).max(1);
+                let (e0i, e0j) = edge(0);
+                // The direction on face `g` whose step from the cell beyond comes back.
+                let back = (0..4)
+                    .find(|&b| across_cell(g, i0 + STEPS[b].0, j0 + STEPS[b].1, n) == (f, e0i, e0j))
+                    .unwrap_or(0);
+                *link = EdgeLink {
+                    face: g,
+                    back,
+                    i0,
+                    di: (i1 - i0) / span,
+                    j0,
+                    dj: (j1 - j0) / span,
+                };
+            }
+        }
+        EdgeTable { n, links }
+    }
+
+    /// Cell `(i, j)` of face `f` stepped in direction `d`: the face, cell and the direction
+    /// there that looks back. Inside a face the back direction is the opposite of `d`.
+    #[inline]
+    pub fn step(&self, f: usize, i: i64, j: i64, d: usize) -> (usize, i64, i64, usize) {
+        let (ni, nj) = (i + STEPS[d].0, j + STEPS[d].1);
+        if ni >= 0 && nj >= 0 && ni < self.n && nj < self.n {
+            return (f, ni, nj, d ^ 1);
+        }
+        let l = self.links[f % FACES][d];
+        let k = if d < 2 { j } else { i };
+        (l.face, l.i0 + l.di * k, l.j0 + l.dj * k, l.back)
+    }
+}
+
 /// The face strip: face `f`'s column `i` is strip column `f * n + i`.
 pub fn strip_column(face: usize, i: i64, n: i64) -> i64 {
     face as i64 * n + i
@@ -466,6 +548,28 @@ mod tests {
         assert_eq!(check(&r, 10.0), None);
         assert!(check(&RoundWorld { face_cells: 100, ..r }, 10.0).is_some());
         assert!(check(&RoundWorld { radius_m: 0.0, ..r }, 10.0).is_some());
+    }
+
+    #[test]
+    fn the_edge_table_matches_the_cell_rule_and_comes_back() {
+        for n in [1i64, 2, 3, 8, 33] {
+            let t = EdgeTable::new(n);
+            for f in 0..FACES {
+                for i in 0..n {
+                    for j in 0..n {
+                        for (d, (di, dj)) in STEPS.into_iter().enumerate() {
+                            let (g, a, b, back) = t.step(f, i, j, d);
+                            let want = across_cell(f, i + di, j + dj, n);
+                            assert_eq!((g, a, b), want, "n {n} face {f} ({i},{j}) d {d}");
+                            // Stepping back from there arrives where it started.
+                            let (h, x, y, again) = t.step(g, a, b, back);
+                            assert_eq!((h, x, y), (f, i, j), "n {n} back from {g} ({a},{b})");
+                            assert_eq!(again, d);
+                        }
+                    }
+                }
+            }
+        }
     }
 
     #[test]
