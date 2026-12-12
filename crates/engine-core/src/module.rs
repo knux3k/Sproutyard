@@ -337,6 +337,10 @@ pub struct CrowdAccess {
     pub take: fn(&mut World, u64, u32) -> std::result::Result<u64, String>,
     /// Puts the row an entity stands for back where it is. Returns the row.
     pub put: fn(&mut World, u64) -> std::result::Result<u32, String>,
+    /// Sends one row to a goal: crowd, row, goal.
+    pub goal_row: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
+    /// Sets one row's tag and its two numbers: crowd, row, tag, numbers.
+    pub set_data: CrowdSetDataFn,
 }
 
 /// Route queries offered by the navigation module (package NAV-2, decision 0488) to code that
@@ -360,6 +364,9 @@ pub struct NavRoute {
     pub corners: Vec<[f32; 3]>,
     pub complete: bool,
 }
+
+/// [`CrowdAccess::set_data`]: world, crowd, row, tag, the row's two numbers.
+pub type CrowdSetDataFn = fn(&mut World, u64, u32, u32, [f32; 2]) -> std::result::Result<(), String>;
 
 /// [`CrowdAccess::add`]: world, crowd, point, goal, kind, tag.
 pub type CrowdAddFn = fn(&mut World, u64, [f32; 3], u32, u32, u32) -> std::result::Result<u32, String>;

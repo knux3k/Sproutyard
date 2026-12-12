@@ -1,0 +1,20 @@
+{
+  "format": "marionette.kit",
+  "name": "workers",
+  "version": 1,
+  "purpose": "Many workers as Crowd rows: needs that run down, a job board (haul, fetch, carry, build, tend) with priorities, a sliced matcher.",
+  "parameters": {
+    "workers": { "places": "{name: crowd goal}", "stores": "{place: units}", "carry": 1, "think_seconds": 1, "match_seconds": 1, "needs": "{name: {max: 100, drain: 1, low: 20, place, refill: 20}}", "jobs": "[{kind: haul, from, to, amount, workers, priority}]" }
+  },
+  "set_parameters": "in the Crowd entity's ScriptInit: {\"data\":\"{\\\"workers\\\":{\\\"places\\\":{\\\"a\\\":1,\\\"b\\\":2},\\\"stores\\\":{\\\"a\\\":9},\\\"jobs\\\":[...]}}\"}",
+  "files": {
+    "workers.ts": "import into your script: init, post, cancel, onMessage, think, match",
+    "board_body.ts": "whole script for the Crowd entity",
+    "taker.ts": "test stand-in"
+  },
+  "messages": { "in": ["workers.post {kind, from, to, at, amount, workers, priority}", "workers.cancel {job}"], "out": [] },
+  "events": ["workers.posted", "workers.matched", "workers.need", "workers.back", "workers.built", "workers.tended", "workers.done"],
+  "needs": { "components": ["Crowd", "NavArea", "Script", "ScriptInit"], "actions": [], "kits": [] },
+  "example": "a Crowd with goals for stores and a mess, CrowdSpawn rows, Script {path: kits/workers/board_body.ts}; a row's `data` is [phase, job]",
+  "cost": "2,000 workers hauling 2,000 units round a wall: stability mode kit-workers-crowd"
+}

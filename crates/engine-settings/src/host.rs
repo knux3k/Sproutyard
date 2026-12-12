@@ -12,6 +12,7 @@ use engine_core::Errors;
 use engine_core::quality::QualityOverrides;
 use engine_core::tokens::SettingLabels;
 use engine_core::ui::UiPlayerScale;
+use engine_core::variant::BuildVariant;
 use engine_input::options::OneHand;
 use engine_input::{GAME_SPEED_ACTION, GameSpeedSetting, InputEvent, InputOptions};
 use serde_json::Value;
@@ -69,6 +70,19 @@ pub struct HostSettings {
     speed_sent: f32,
     pub problems: Vec<String>,
     pub last: Option<Change>,
+    /// The variant a packaged game was built as (SHP-6); `None` outside a package.
+    variant: Option<BuildVariant>,
+}
+
+/// The variant named in the `game.package.json` in `dir`, if there is one (decision 0618).
+pub fn variant_in(dir: &Path) -> Option<BuildVariant> {
+    let text = std::fs::read_to_string(dir.join("game.package.json")).ok()?;
+    let v: Value = serde_json::from_str(&text).ok()?;
+    let v = v.get("variant")?;
+    Some(BuildVariant {
+        name: v.get("name")?.as_str()?.to_string(),
+        constant: v.get("constant").and_then(Value::as_f64).unwrap_or(0.0),
+    })
 }
 
 /// The keys a game declares in the `marionette.json` in `dir` (none when it has no such file).
@@ -105,26 +119,34 @@ impl HostSettings {
             speed_sent: 1.0,
             problems,
             last: None,
+            variant: None,
         }
     }
 
     /// [`HostSettings::open`] with the keys of the game in `project` (its `marionette.json`).
     /// A malformed game key is reported and the game's keys are left out.
     pub fn for_project(path: Option<PathBuf>, project: &Path) -> Self {
-        match game_keys_in(project) {
+        let mut host = match game_keys_in(project) {
             Ok(game) => Self::open(path, game),
             Err(e) => {
                 let mut host = Self::open(path, Vec::new());
                 host.note(e.to_string());
                 host
             }
-        }
+        };
+        host.variant = variant_in(project);
+        host
     }
 
     fn note(&mut self, m: String) {
         if self.problems.len() < MAX_PROBLEMS {
             self.problems.push(m);
         }
+    }
+
+    /// True when changes are kept in a settings file (a headless run has none).
+    pub fn has_file(&self) -> bool {
+        self.path.is_some()
     }
 
     /// The preset with the player's render scale and brightness.
@@ -216,6 +238,10 @@ impl HostSettings {
         world.insert_resource(SettingLabels {
             labels: self.settings.labels(),
         });
+        // A packaged variant: its name and constant, before the first tick (SHP-6).
+        if let Some(v) = &self.variant {
+            world.insert_resource(v.clone());
+        }
     }
 
     /// The player's game speed as the direct action `time.speed` at `tick`, when the game
@@ -338,6 +364,33 @@ fn event(tick: u64, action: &str, value: f32) -> InputEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_packaged_variant_is_put_in_the_world_and_a_game_folder_has_none() {
+        let dir = std::env::temp_dir().join(format!("sproutyard-variant-host-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // A folder run: no manifest, no variant, nothing added to the world.
+        let mut w = World::new();
+        HostSettings::for_project(None, &dir).attach(&mut w);
+        assert!(w.get_resource::<BuildVariant>().is_none());
+        std::fs::write(
+            dir.join("game.package.json"),
+            r#"{"format":"marionette.package","variant":{"name":"demo","constant":3}}"#,
+        )
+        .unwrap();
+        HostSettings::for_project(None, &dir).attach(&mut w);
+        let v = w.resource::<BuildVariant>();
+        assert_eq!((v.name.as_str(), v.constant), ("demo", 3.0));
+        // A manifest of a game without variants adds none.
+        std::fs::write(
+            dir.join("game.package.json"),
+            r#"{"format":"marionette.package"}"#,
+        )
+        .unwrap();
+        assert!(variant_in(&dir).is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     fn ask(w: &mut World, key: &str, value: &str) {
         w.insert_resource(SettingsRequest {

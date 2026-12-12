@@ -1,0 +1,36 @@
+{
+  "scene": "scenes/kit-workers-out.scene.json",
+  "seed": 1,
+  "ticks": 6000,
+  "assertions": [
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "workers.kept",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "workers.lost",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "workers.done",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "state_hash": "4fa8c2fb1ff0ca713686e71d240c420a97b76d003c52df03cbb863d77895fd01"
+    }
+  ]
+}
