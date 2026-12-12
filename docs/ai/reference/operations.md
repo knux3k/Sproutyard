@@ -5441,7 +5441,7 @@ Input:
 | `smoke` | boolean |  | Run the packaged binary headless for a few ticks when this machine can (default true). |
 | `sysroots` | object |  | Link-time sysroots by architecture (`x86_64`, `aarch64`) for zigbuild builds (default: SPROUTYARD_SYSROOT_X86_64 / SPROUTYARD_SYSROOT_AARCH64; scripts/package-sysroots.sh makes them). |
 | `targets` | array of string |  | Targets, or `["all"]` for every target this machine can build. Default: this machine's own. |
-| `variant` | string \| null |  | A build variant from `package.variants` (SHP-6): its entry scene, excludes and constant; the package folder is named `<game>-<target>-<variant>`. |
+| `variant` | string \| null |  | A key of `package.variants`. |
 
 Output:
 

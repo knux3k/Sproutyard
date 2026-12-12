@@ -131,8 +131,7 @@ pub struct BuildInput {
     /// Run the packaged binary headless for a few ticks when this machine can (default true).
     #[serde(default = "yes")]
     pub smoke: bool,
-    /// A build variant from `package.variants` (SHP-6): its entry scene, excludes and constant;
-    /// the package folder is named `<game>-<target>-<variant>`.
+    /// A key of `package.variants`.
     #[serde(default)]
     pub variant: Option<String>,
     /// Debug build instead of release (faster to build, slow to play).

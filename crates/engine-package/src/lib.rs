@@ -353,24 +353,21 @@ pub struct GameSettings {
     // Version text such as `1.2.0`; the default is the game's `version` as `N.0.0`.
     #[serde(default)]
     pub version_name: Option<String>,
-    /// Named variants (SHP-6, `release`, `demo`, `dev`...): a variant may set its own entry
-    /// scene, more files to leave out and a number the game reads. Chosen with `variant`
-    /// when packaging; a game without them packages as before.
+    // Named variants (SHP-6, decision 0618): entry, exclude and constant each. Plain comments:
+    // the tool listing counts doc comments (PACKAGING.md describes these keys).
     #[serde(default)]
     pub variants: BTreeMap<String, Variant>,
 }
 
-/// One build variant under `package.variants` (decision 0618).
+// One build variant under `package.variants`: its own entry scene, more excludes (globs) and
+// a number the game reads from `BuildVariant`.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Variant {
-    /// Entry scene of this variant (default: the game's).
     #[serde(default)]
     pub entry: Option<String>,
-    /// More paths to leave out, as globs, on top of `package.exclude`.
     #[serde(default)]
     pub exclude: Vec<String>,
-    /// A number the game reads from the `BuildVariant` resource (default 0).
     #[serde(default)]
     pub constant: Option<f64>,
 }
