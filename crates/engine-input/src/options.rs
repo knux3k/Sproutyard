@@ -223,11 +223,14 @@ impl ToggleLatch {
 }
 
 /// A game allows the player's game speed setting (decision 0689). Simulation state: with it,
-/// a change of the direct action [`GAME_SPEED_ACTION`] sets `TimeControl.scale`, clamped to
-/// `min`..`max` (and to 0.05..8). Absent: the action changes nothing.
+/// a change of the direct action `time.speed` (the player's `game_speed` setting, sent by the
+/// host and recorded) sets `TimeControl.scale`, clamped to `min`..`max` (and to 0.05..8).
+/// Absent: the action changes nothing.
 #[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct GameSpeedSetting {
+    /// Slowest speed the game allows (0.25 is a quarter of normal speed).
     pub min: f32,
+    /// Fastest speed the game allows (1 keeps the game from running faster than normal).
     pub max: f32,
 }
 

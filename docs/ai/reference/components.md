@@ -2901,6 +2901,17 @@ Rust type: `engine_core::spatial::FrameInterpolation`.
 | `on` | boolean | yes |  |
 | `snap_distance` | number | yes |  |
 
+### `GameSpeedSetting`
+
+A game allows the player's game speed setting (decision 0689). Simulation state: with it, a change of the direct action `time.speed` (the player's `game_speed` setting, sent by the host and recorded) sets `TimeControl.scale`, clamped to `min`..`max` (and to 0.05..8). Absent: the action changes nothing.
+
+Rust type: `engine_input::options::GameSpeedSetting`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `max` | number | yes | Fastest speed the game allows (1 keeps the game from running faster than normal). |
+| `min` | number | yes | Slowest speed the game allows (0.25 is a quarter of normal speed). |
+
 ### `GameState`
 
 Values a game keeps across scene changes (decision 0348): `data` is the text of one JSON object, e.g. `{"level":2,"score":120}`. Kept in one canonical form (keys sorted, no spaces) by its value rule, so equal values hash the same. Scripts use `engine.game.get(key)` and `engine.game.set(key, value)`; Rust code [`GameState::get`] and [`GameState::set`]. A scene change keeps the running world's value; a new file's own value is used only when the world had none.
