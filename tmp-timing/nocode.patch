@@ -1,0 +1,13 @@
+diff --git a/crates/engine-render/src/shaders/pbr.wgsl b/crates/engine-render/src/shaders/pbr.wgsl
+index 479f3ce..1fdce71 100644
+--- a/crates/engine-render/src/shaders/pbr.wgsl
++++ b/crates/engine-render/src/shaders/pbr.wgsl
+@@ -1051,7 +1051,7 @@ fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
+ // Density at place `p` with `k` octaves of detail. Without detail (seen from far off) it is the
+ // share of the cell the noise would fill, so cloud fades into its field's cells, not to clear.
+ fn cloud_density_lod(p: vec3<f32>, k: f32) -> f32 {
+-    return cloud_density_cover(p, k, cloud_cover_any(p, true).x);
++    return cloud_density(p.xz, 2);
+ }
+ 
+ // `cloud_density_lod` with the cover `c` already read (nearby places share a cell's cover).
