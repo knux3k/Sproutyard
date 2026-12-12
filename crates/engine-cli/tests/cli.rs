@@ -118,6 +118,8 @@ fn every_example_is_valid_and_canonical() {
         "nav-floors-door",
         "nav-floors-query",
         "nav-costs",
+        "nav-ground-pit",
+        "nav-ground-ramp",
         "tile-keeper",
         "terrain-valley",
         "scatter-meadow",
