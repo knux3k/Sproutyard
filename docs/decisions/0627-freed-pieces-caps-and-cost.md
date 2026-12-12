@@ -33,3 +33,15 @@ headset frame.
 - A freed piece can be picked up, scripted or saved like any entity; deleting it does not
   give it back to the structure.
 - Not checked: a headset frame with 100 freed pieces drawn (no GPU run).
+
+## Addendum 2026-12-12: the same hashes on Windows
+
+The broken house's hash differed on Windows from tick 301, in a freed post's spin. Rapier
+turns an inertia matrix into principal axes with glamx's closed-form solver, which calls the
+C library's `acos` and `cos`; glibc and the Windows runtime round those differently now and
+then. Cuboids, balls, capsules and cylinders never reach it (their inertia is diagonal by
+formula), but convex hulls, triangle meshes and compounds do. `engine-physics`
+`steady_mass.rs` now works out those shapes' mass, centre and principal axes itself, with
+sums in `f64` and Jacobi rotations (`+ - * /` and `sqrt` only), and every collider of those
+shapes is weighed through it (`conv::weigh`, `conv::reshape` on a reload). Only the
+broken-house scenario's hash moved; the determinism hash set now includes `structures`.

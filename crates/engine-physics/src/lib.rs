@@ -17,6 +17,7 @@ pub mod game;
 pub mod groups;
 pub mod planet;
 mod shapes;
+mod steady_mass;
 pub mod structure;
 pub mod structure_plan;
 pub mod vehicle;

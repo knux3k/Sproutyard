@@ -663,7 +663,7 @@ macro_rules! backend {
                 ) {
                     Ok(b) => {
                         if let Some(col) = state.world.colliders.get_mut(h.collider) {
-                            col.set_shape(b.shape);
+                            conv::reshape(col, b.shape, c.density);
                             changed = true;
                         }
                     }
@@ -713,7 +713,7 @@ macro_rules! backend {
                 match conv::shape(&c.shape, [t.scale.x, t.scale.y, t.scale.z], scene_dir, None) {
                     Ok(b) => {
                         if let Some(col) = state.world.colliders.get_mut(h.collider) {
-                            col.set_shape(b.shape);
+                            conv::reshape(col, b.shape, c.density);
                             done = true;
                         }
                     }
@@ -1013,10 +1013,9 @@ macro_rules! backend {
 
         /// The collider builder with the `Collider`'s surface, events, one-way and layers.
         fn surface(shape: ColliderBuilder, collider: &ColliderComp, world: &World, e: Entity, id: u64) -> ColliderBuilder {
-                let mut c = shape
+                let mut c = conv::weigh(shape, collider.density, None)
                     .friction(collider.friction)
                     .restitution(collider.restitution)
-                    .density(collider.density)
                     .sensor(collider.sensor)
                     .active_events(ActiveEvents::COLLISION_EVENTS)
                     .user_data(id as u128);
@@ -1867,11 +1866,7 @@ macro_rules! backend {
                 .sensor(d.sensor)
                 .active_events(ActiveEvents::COLLISION_EVENTS)
                 .user_data(GAME_BIT | key as u128);
-            c = if d.mass > 0.0 {
-                c.mass(d.mass)
-            } else {
-                c.density(d.density)
-            };
+            c = conv::weigh(c, d.density, (d.mass > 0.0).then_some(d.mass));
             c = c.collision_groups(groups(d.layers.unwrap_or(DEFAULT_LAYERS)));
             let (body, collider) = state.world.insert(b, c);
             state.extra.game.insert(
