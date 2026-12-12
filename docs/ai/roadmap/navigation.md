@@ -176,7 +176,7 @@ mode; a skill page.
 
 ## NAV-6 Navigation that follows the ground as it changes
 
-- Status (NAV-6): open
+- Status (NAV-6): open; claimed by the pull request titled "NAV-6"
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-3 (the ground seam); WLD-9 and WLD-11 for areas over tiles.
 - Decisions: 0494.
