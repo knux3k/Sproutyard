@@ -948,12 +948,10 @@ pub(crate) fn sheet(agent: &mut Agent, input: ScreenshotInput) -> Result<Screens
         Some(id) => crate::session::get_mut(agent, id)?.view.take(),
         None => None,
     };
+    let wanted = input.out;
     let out = with_world(agent, &input.target, |agent, sim, scene| {
         let start = sim.tick();
-        let out = input
-            .out
-            .clone()
-            .unwrap_or_else(|| format!(".sproutyard/sheets/{name}-t{start}.png"));
+        let out = wanted.unwrap_or_else(|| format!(".sproutyard/sheets/{name}-t{start}.png"));
         crate::observe::check_out(read_only, &out)?;
         let mut order: Vec<usize> = (0..views.len()).collect();
         order.sort_by_key(|&i| (views[i].tick.unwrap_or(start), i));
