@@ -604,8 +604,7 @@ mod tests {
     /// (decision 0691) twelve times today's is sixty names: 1,820 bytes, so the bound is 1,900
     /// (it was 1,536 at forty-eight). With the sixth template (decision 0690) twelve times
     /// today's is seventy-two names: 2,099 bytes, so the bound is 2,100. With the seventh
-    /// (decision 0739) it is eighty-four names: 2,251 bytes, so the bound is 2,300. With the
-    /// eighth (decision 0744) it is ninety-six names: 2,483 bytes, so the bound is 2,500.
+    /// (decision 0739) it is eighty-four names: 2,251 bytes, so the bound is 2,300. With the eighth (decision 0741) it is ninety-six names: 2,443 bytes, so the bound is 2,500.
     #[test]
     fn many_templates_keep_the_genre_choices_small() {
         let today = genres();

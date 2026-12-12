@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `arena` | `adventure`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `adventure`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); arena player, enemy, pickup, wall (models); adventure player, pickup, goal, wall (models); runner as the platformer.
+spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); adventure player, pickup, goal, wall (models); runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -91,6 +91,15 @@ targets (`t`) on a walled board, one tile a move, no pulling, Z undoes. The leve
 backwards from the solved board (random pulls) and then solved by a push search, so every level is
 proven winnable; `solution` in CONFIG is its move list (`u d l r`) and `par` its length, which the
 autopilot plays. Example: `examples/starter-puzzle`.
+
+## Card game (decision 0741)
+
+Template `cards`: a board game against the computer. Both sides hold a hand of cards with a number on
+each edge; you place one card a turn, every enemy card next to it with a lower facing edge turns, and
+when the board is full more cards wins (a tie is a loss). The cards are screen UI (`UiNode`, `UiRect`,
+`UiText`), the table and two figures are in the world. The deal is searched: `plan` in CONFIG is a
+winning line against the computer's rule (`policy`: `first` easy, `greedy` normal and hard), which the
+autopilot plays. Keys: arrows or WASD, Q and E, Space. Example: `examples/starter-cards`.
 
 ## Third-person adventure (decision 0744)
 

@@ -25,7 +25,7 @@ page reached the size limit (decision 0333). Decision numbers: TWO 0440 to 0449 
 
 - Status (TWO-1): done 2026-12-02, PR 145, level usable
 - Proof (TWO-1): `cargo test -p engine-tilemap` (merging, 2D and 3D collision, an edit rebuilds one chunk, snapshot after edits); `--test tilemaps` in engine-cli runs `examples/tile-keeper.test.json` (proof game 1 with one TileMap: same scripted win, 99 fewer sprites, hash and image pinned) and the operations; `engine_budgets` `tilemap_budgets` (256 x 256: load 17 ms, tick 0.24 ms, edit tick 1.1 ms); modes tile-keeper and tile-keeper-render. Cloud Linux, 4 cores, lavapipe. One-way cells collide since PR 170 (PHY-2; tilemap test `one_way_cells_are_passed_from_below_and_landed_on`).
-- Unchecked (TWO-1): 2D navigation and script shape queries do not see tile boxes (core queries return entities only).
+- Unchecked (TWO-1): 2D navigation does not see tile boxes. Script queries do since TWO-4.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: WLD-7, NAV-1 (2D grid), AI-6 templates.
 - Decisions: 0440, 0441.
@@ -111,10 +111,12 @@ a stated budget; scenes without the resource are unchanged.
 
 ## TWO-4 2D scene helpers
 
-- Status (TWO-4): open
+- Status (TWO-4): done 2026-12-11, PR 397, level usable
+- Proof (TWO-4): `cargo test -p engine-tilemap` (`--test rules`: animation redraws only animated chunks, an edit by a chunk border redraws the neighbour, parallax offsets shared batches, bad rules named); `-p engine-cli --test scene_helpers` (`examples/scroll-layers*.test.json`: three layers at two cameras, one hash, images; parallax removed before or after a run gives the same hash; `tilemap_import` into a file and a session; `examples/tile-ray.test.json`: ray, sweep, raycastAll and overlap name map 1, cell 8, 3); modes scroll-layers, scroll-layers-render, tile-ray. Cloud Linux, 4 cores, lavapipe.
+- Unchecked (TWO-4): hardware GPU frame time; hex, isometric, infinite and multi-tileset imports; overlap names maps, not cells; navigation still ignores tiles.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: TWO-1, TWO-2.
-- Decisions: 0446.
+- Decisions: 0446, 0449.
 - Touches: the tile map crate, core components, extraction.
 
 **Build.**

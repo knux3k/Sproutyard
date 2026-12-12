@@ -1,0 +1,12 @@
+{
+  "format": "marionette.recipe/1",
+  "from": "enemy_ref",
+  "model": {
+    "height_m": 1.2,
+    "max_texture_px": 512,
+    "max_triangles": 6000
+  },
+  "name": "enemy",
+  "notes": "Starter slot `enemy` of \"Neon Duel\" (game_make, decision 0150).",
+  "output": "model"
+}

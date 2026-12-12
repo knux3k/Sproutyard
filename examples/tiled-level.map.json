@@ -1,0 +1,184 @@
+{
+ "type": "map",
+ "version": "1.10",
+ "orientation": "orthogonal",
+ "renderorder": "right-down",
+ "infinite": false,
+ "width": 12,
+ "height": 6,
+ "tilewidth": 16,
+ "tileheight": 16,
+ "tilesets": [
+  {
+   "firstgid": 1,
+   "name": "tiles-16",
+   "image": "tiles-16.png",
+   "imagewidth": 64,
+   "imageheight": 80,
+   "tilewidth": 16,
+   "tileheight": 16,
+   "margin": 0,
+   "spacing": 0,
+   "columns": 4,
+   "tilecount": 20,
+   "tiles": [
+    {
+     "id": 15,
+     "properties": [
+      {
+       "name": "solid",
+       "type": "bool",
+       "value": true
+      }
+     ]
+    },
+    {
+     "id": 16,
+     "animation": [
+      {
+       "tileid": 16,
+       "duration": 300
+      },
+      {
+       "tileid": 17,
+       "duration": 300
+      },
+      {
+       "tileid": 18,
+       "duration": 300
+      },
+      {
+       "tileid": 19,
+       "duration": 300
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "layers": [
+  {
+   "type": "tilelayer",
+   "name": "ground",
+   "id": 1,
+   "width": 12,
+   "height": 6,
+   "x": 0,
+   "y": 0,
+   "visible": true,
+   "opacity": 1,
+   "data": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    16,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    17,
+    17,
+    0,
+    0,
+    0,
+    16,
+    0,
+    0,
+    0,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16
+   ]
+  },
+  {
+   "type": "objectgroup",
+   "name": "markers",
+   "id": 2,
+   "visible": true,
+   "objects": [
+    {
+     "id": 1,
+     "name": "shooter",
+     "type": "spawn",
+     "x": 24,
+     "y": 56,
+     "width": 0,
+     "height": 0,
+     "point": true,
+     "rotation": 0,
+     "visible": true,
+     "properties": [
+      {
+       "name": "reach",
+       "type": "int",
+       "value": 50
+      }
+     ]
+    },
+    {
+     "id": 2,
+     "name": "flag",
+     "type": "goal",
+     "x": 160,
+     "y": 32,
+     "width": 16,
+     "height": 32,
+     "rotation": 0,
+     "visible": true
+    }
+   ]
+  }
+ ]
+}

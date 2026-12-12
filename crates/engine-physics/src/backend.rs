@@ -2015,7 +2015,14 @@ macro_rules! backend {
         fn keep(o: QueryOptions) -> impl Fn(ColliderHandle, &Collider) -> bool {
             move |_, c| {
                 let t = crate::game::target(c.user_data);
-                !(o.skip_bodies && matches!(t, Target::Body(_))) && o.exclude != Some(t)
+                // Solid tiles stay in sight of a query that skips bodies and asks for them
+                // (scripts, decision 0446).
+                let hidden = o.skip_bodies
+                    && match t {
+                        Target::Body(k) => !(o.tiles && k & engine_core::module::TILE_KEY_BIT != 0),
+                        Target::Entity(_) => false,
+                    };
+                !hidden && o.exclude != Some(t)
             }
         }
 
