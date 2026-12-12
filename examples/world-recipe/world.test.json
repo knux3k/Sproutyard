@@ -1,0 +1,14 @@
+{
+  "scene": "examples/world-recipe/world.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "assertions": [
+    { "event": { "kind": "terrain_error", "at_most": 0 } },
+    { "event": { "kind": "scatter_error", "at_most": 0 } },
+    { "event": { "kind": "world_recipe_changed", "at_most": 0 } },
+    { "count": { "with": ["WorldRecipe"], "equals": 1 } },
+    { "count": { "with": ["ScatterClimate"], "equals": 2 } },
+    { "state_hash": "61c40e402116e08fc9513df782ebe7ebf05328d496e6eacb611cf5c7e85d19e6" }
+  ],
+  "image": { "reference": "examples/reference/world-recipe.png", "camera": 1, "size": "480x270" }
+}

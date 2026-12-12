@@ -36,7 +36,7 @@ fn all(s: &Scatter) -> Vec<Placed> {
     let mut surface = flat;
     for cz in 0..lay.cells_z {
         for cx in 0..lay.cells_x {
-            place_cell(s, &lay, cx, cz, &mut surface, &mut cell, &mut dropped);
+            place_cell(s, &lay, cx, cz, &mut surface, None, &mut cell, &mut dropped);
             out.extend_from_slice(&cell);
         }
     }
@@ -119,7 +119,7 @@ fn limits_and_the_mask_drop_candidates() {
     };
     for cz in 0..lay.cells_z {
         for cx in 0..lay.cells_x {
-            place_cell(&s, &lay, cx, cz, &mut surface, &mut cell, &mut dropped);
+            place_cell(&s, &lay, cx, cz, &mut surface, None, &mut cell, &mut dropped);
             kept += cell.len();
             assert!(cell.iter().all(|p| p.pos[0] >= 0.0 && p.pos[2] <= 10.0));
         }
@@ -140,7 +140,7 @@ fn ranks_sort_each_cell_so_thinning_takes_a_prefix() {
     let lay = Layout::of(&s, [0.0, 0.0]);
     let mut cell = Vec::new();
     let mut d = Dropped::default();
-    place_cell(&s, &lay, 1, 1, &mut flat, &mut cell, &mut d);
+    place_cell(&s, &lay, 1, 1, &mut flat, None, &mut cell, &mut d);
     assert!(cell.windows(2).all(|w| w[0].rank <= w[1].rank));
     assert_eq!(keep_share(5.0, 10.0, 50.0), 1.0);
     assert_eq!(keep_share(30.0, 10.0, 50.0), 0.5);
