@@ -272,6 +272,7 @@ pub fn simulate_each(
             (0, Some(_)) => 30_000_000,
             (ms, _) => ms.saturating_mul(1000),
         },
+        content: String::new(),
     };
     let net = LoopbackNet::new(opts.seed ^ 0x6e65_7473_696d, opts.link);
     let mut host_t = Endpoint::new(net.endpoint());
