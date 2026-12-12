@@ -1192,6 +1192,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "modded-lantern",
+      "description": "The Lantern Keeper variant that takes mods (SHP-7, decision 0619), with no mods on: random input, headless; it must run as the proof game does.",
+      "kind": "sim",
+      "scene": "examples/modded-lantern/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "tile-keeper",
       "description": "Lantern Keeper with its maze in one TileMap (package TWO-1): random input, headless; script reads and sets cells.",
       "kind": "sim",
@@ -1766,6 +1776,7 @@
     "examples/levels/crowd.scene.json": "added and removed by the scene-add-cycle mode (decision 0349); not a scene to run alone",
     "examples/levels/hud.scene.json": "the HUD the levels mode adds to each level (decision 0349); not a scene to run alone",
     "examples/levels/level2.scene.json": "the second level, reached through a scene change in the levels mode (decision 0348)",
+    "examples/modded-lantern/mods/night-garden/scenes/garden.scene.json": "the level the sample mod adds (decision 0619); it loads only with the mod laid over its game, which crates/engine-agent/tests/mods.rs does",
     "bench/chase/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/invisible/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
     "bench/place-crate/project/scenes/main.scene.json": "an agent benchmark task's starting project (bench/README.md, decision 0655): deliberately unfinished, broken or slow; agent_bench runs it",
