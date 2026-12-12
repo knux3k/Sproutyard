@@ -1607,6 +1607,7 @@ dependencies = [
  "bevy_reflect",
  "engine-assets",
  "engine-core",
+ "engine-host",
  "engine-input",
  "engine-jobs",
  "engine-physics",
@@ -2076,6 +2077,7 @@ dependencies = [
  "engine-core",
  "engine-host",
  "engine-jobs",
+ "libm",
  "serde",
  "serde_json",
 ]

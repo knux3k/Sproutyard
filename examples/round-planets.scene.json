@@ -1,0 +1,229 @@
+{
+  "entities": [
+    {
+      "components": {
+        "FluidField": {
+          "cell_mm": 1000,
+          "cells": {
+            "x": 192,
+            "z": 32
+          },
+          "chunks": [
+            "2:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAEA7I8gAAAAAAAAAAABAOyPIAAAAAAAAAAAAQDsjyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQDrjyAAAAAAAAAAAAEA648gAAAAAAAAAAABAOuPIAAAAAAAAAAAAQDrjyAAAAAAAAAAAAEA648gAAAAAAAAAAABAOuPIAAAAAAAAAAAAQDrjyAAAAAAAAAAAAEA648gAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAOuPIAAAAAAAAAAAAQDrjyAAAAAAAAAAAAEA648gAAAAAAAAAAABAOuPIAAAAAAAAAAAAQDrjyAAAAAAAAAAAAEA648gAAAAAAAAAAABAOuPIAAAAAAAAAAAAQDrjyAAAAAAAAAAAAAAAAAAAAAAAAAAAA=="
+          ],
+          "edges": "Closed",
+          "every": 2,
+          "ground": {
+            "Flat": {
+              "height": 0.0
+            }
+          },
+          "layers": 1,
+          "types": ""
+        },
+        "NavSurface": {
+          "clearance": 0.0,
+          "max_grade": 1.0,
+          "probe": 0.0,
+          "radius": 20.371834,
+          "resolution": 16,
+          "sea_level": 0.0
+        },
+        "RoundWorld": {
+          "face_cells": 32,
+          "radius_m": 20.371834
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "WorldWeather": {
+          "cells": 8,
+          "period": 16,
+          "recipe": "",
+          "seed": 3
+        }
+      },
+      "id": 1,
+      "name": "planet"
+    },
+    {
+      "components": {
+        "RoundWorld": {
+          "face_cells": 4,
+          "radius_m": 6.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 60.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        },
+        "WorldWeather": {
+          "cells": 4,
+          "period": 16,
+          "recipe": "",
+          "seed": 9
+        }
+      },
+      "id": 2,
+      "name": "moon"
+    },
+    {
+      "components": {
+        "FluidSource": {
+          "field": 1,
+          "kind": "water",
+          "radius": 1.5,
+          "rate": 0.05
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 14.7542,
+            "z": 14.0472
+          }
+        }
+      },
+      "id": 3,
+      "name": "spring"
+    },
+    {
+      "components": {
+        "FluidSink": {
+          "field": 1,
+          "kind": "water",
+          "radius": 1.5,
+          "rate": 0.05
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -20.3718,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "drain"
+    },
+    {
+      "components": {
+        "Crowd": {
+          "area": 1,
+          "arrive_distance": 6.0,
+          "capacity": 210,
+          "goals": [
+            {
+              "x": 0.0,
+              "y": -20.3718,
+              "z": 0.0
+            }
+          ],
+          "kinds": [
+            {
+              "draw": null,
+              "idle_clip": 0,
+              "name": "walker",
+              "radius": 0.3,
+              "speed": 2.0,
+              "walk_clip": 0
+            }
+          ],
+          "state": []
+        }
+      },
+      "id": 10,
+      "name": "crowd"
+    },
+    {
+      "components": {
+        "CrowdSpawn": {
+          "at": {
+            "x": 0.0,
+            "y": 20.3718,
+            "z": 0.0
+          },
+          "count": 200,
+          "crowd": 10,
+          "goal": 0,
+          "kind": 0,
+          "per_tick": 50,
+          "spread": 4.0,
+          "tag": 1
+        }
+      },
+      "id": 11,
+      "name": "pilgrims"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "FluidLedger": {
+      "fields": [
+        {
+          "field": 1,
+          "types": [
+            {
+              "added": 40000000,
+              "kind": "water",
+              "removed": 0
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "version": 1
+}

@@ -8,7 +8,8 @@
 //! owes, so a slow flow moves its exact share over several steps. Slots of a cell are kept densest first.
 //!
 //! A step has two passes that each read only the state before the step, so they run on
-//! `Jobs` by bands of 32 cell rows in any order and give the same bytes on any thread
+//! `Jobs` by bands of 32 cell rows (cut at chunk edges along X when there are few bands)
+//! in any order and give the same bytes on any thread
 //! count:
 //! - A: each slot's outflow per face grows with the head difference, is damped by the type's
 //!   viscosity and cut so the slot never sends more than it holds;
@@ -138,6 +139,95 @@ pub struct Grid {
     k_q40: i64,
     /// Head differences up to this count as level (see [`STILL_UM`]).
     pub still_um: i64,
+    /// A round world's faces (PHY-15, decision 0607): `None` on a flat field.
+    pub round: Option<Box<RoundJoin>>,
+}
+
+/// How a field on a round world joins its faces (package PHY-15, decision 0607). The grid is
+/// the face strip (six faces of `n` by `n` cells side by side along X); a step off a face's
+/// side goes through the core edge table to the cell beyond and arrives there through the
+/// face that looks back, which is not the opposite one where the quarter turn between two
+/// faces is not zero. Owned by the grid (one heap block for the chunk links).
+#[derive(Clone, Debug)]
+pub struct RoundJoin {
+    pub table: engine_core::round::EdgeTable,
+    pub n: usize,
+    /// Per chunk, the chunks across a face edge from its cells (empty inside faces), sorted:
+    /// waking spreads through them as through strip neighbours.
+    links: Vec<Vec<usize>>,
+    /// Per strip column, whether it is a face's first or last column: a cell off those
+    /// columns and off the first and last rows steps inside its face, as on a flat grid.
+    edge_col: Vec<bool>,
+}
+
+impl RoundJoin {
+    /// The join of a strip grid of `nx` (six times `nz`) by `nz` cells.
+    pub fn new(nx: usize, nz: usize) -> RoundJoin {
+        let n = nz.max(1);
+        let table = engine_core::round::EdgeTable::new(n as i64);
+        let ncx = nx.div_ceil(CHUNK);
+        let mut links = vec![Vec::new(); ncx * nz.div_ceil(CHUNK)];
+        let join = RoundJoin {
+            table,
+            n,
+            links: Vec::new(),
+            edge_col: (0..nx).map(|x| x % n == 0 || x % n + 1 == n).collect(),
+        };
+        for z in 0..nz {
+            for x in 0..nx.min(6 * n) {
+                let i = x % n;
+                if i != 0 && i + 1 != n && z != 0 && z + 1 != n {
+                    continue;
+                }
+                let from = (z / CHUNK) * ncx + x / CHUNK;
+                for d in 0..4 {
+                    let (to, _) = join.step(x, z, d, nx);
+                    let c = ((to / nx) / CHUNK) * ncx + (to % nx) / CHUNK;
+                    if c != from && !links[from].contains(&c) {
+                        links[from].push(c);
+                    }
+                }
+            }
+        }
+        for l in &mut links {
+            l.sort_unstable();
+        }
+        RoundJoin { links, ..join }
+    }
+
+    /// The cell a step from strip cell `(x, z)` in direction `d` reaches, and the direction
+    /// there that looks back.
+    #[inline]
+    pub fn step(&self, x: usize, z: usize, d: usize, nx: usize) -> (usize, usize) {
+        let n = self.n;
+        let (f, i) = (x / n, x % n);
+        let (g, a, b, back) = self.table.step(f, i as i64, z as i64, d);
+        (b as usize * nx + g * n + a as usize, back)
+    }
+}
+
+/// A field with fewer bands of chunk rows than this has its bands cut along X too, into
+/// about [`SPLIT_PIECES`] pieces (see [`Grid::pieces`]); a field with more is cut by bands
+/// only, as before.
+const MIN_BANDS: usize = 8;
+const SPLIT_PIECES: usize = 16;
+
+/// A part of a step one job runs: band `bz` of chunk rows, chunk columns `cx0..cx1`.
+pub(crate) struct Piece {
+    bz: usize,
+    cx0: usize,
+    cx1: usize,
+}
+
+/// Puts a piece's copy (see [`Grid::gather`]) back into the grid's array, row after row.
+fn scatter<T: Copy>(dst: &mut [T], src: &[T], p: &Piece, nx: usize, nz: usize, layers: usize) {
+    let (z0, z1) = (p.bz * CHUNK, ((p.bz + 1) * CHUNK).min(nz));
+    let (x0, x1) = (p.cx0 * CHUNK, (p.cx1 * CHUNK).min(nx));
+    let row = (x1 - x0) * layers;
+    for (k, z) in (z0..z1).enumerate() {
+        let at = (z * nx + x0) * layers;
+        dst[at..at + row].copy_from_slice(&src[k * row..(k + 1) * row]);
+    }
 }
 
 /// A step between its halves (see [`Grid::step_a`]).
@@ -214,6 +304,7 @@ impl Grid {
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
             still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
+            round: None,
         }
     }
 
@@ -575,10 +666,8 @@ impl Grid {
         } else {
             self.awake.clone()
         };
-        let set_a = dilate(&awake, ncx, ncz);
-        let set_b = dilate(&set_a, ncx, ncz);
-        let band = CHUNK * self.nx;
-        let cells = self.cells();
+        let set_a = self.spread(&awake, ncx, ncz);
+        let set_b = self.spread(&set_a, ncx, ncz);
         let mut report = StepReport {
             chunks: set_a.iter().filter(|a| **a).count(),
             ..StepReport::default()
@@ -586,26 +675,25 @@ impl Grid {
         if report.chunks == 0 {
             return None;
         }
-        // Pass A: outflows of the cells of chunks in set A, band by band, from the old state.
+        // Pass A: outflows of the cells of chunks in set A, piece by piece, from the old state.
         let me = &*self;
-        let bands_a: Vec<Option<(Vec<[u64; 4]>, bool)>> = jobs.map_chunks(cells, band, |range| {
-            let bz = range.start / band;
-            if !(0..ncx).any(|cx| set_a[bz * ncx + cx]) {
+        let pieces = self.pieces();
+        let parts_a: Vec<Option<(Vec<[u64; 4]>, bool)>> = self.run_pieces(jobs, &pieces, |p| {
+            if !(p.cx0..p.cx1).any(|cx| set_a[p.bz * ncx + cx]) {
                 return None;
             }
-            let mut outs = me.out[range.start * me.layers..range.end * me.layers].to_vec();
+            let mut outs = me.gather(&me.out, p);
             let mut new_kind = false;
-            me.each_cell(&range, bz, &set_a, |cell, x, z| {
-                let local = (cell - range.start) * me.layers;
+            me.each_cell(p, &set_a, |cell, x, z, local| {
+                let local = local * me.layers;
                 new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + me.layers]);
             });
             Some((outs, new_kind))
         });
         let mut new_kind = false;
-        for (bz, b) in bands_a.into_iter().enumerate() {
-            if let Some((outs, nk)) = b {
-                let start = bz * band * self.layers;
-                self.out[start..start + outs.len()].copy_from_slice(&outs);
+        for (p, part) in pieces.iter().zip(parts_a) {
+            if let Some((outs, nk)) = part {
+                scatter(&mut self.out, &outs, p, self.nx, self.nz, self.layers);
                 new_kind |= nk;
             }
         }
@@ -636,10 +724,8 @@ impl Grid {
         } = pending;
         let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
-        let band = CHUNK * self.nx;
-        let cells = self.cells();
         let me = &*self;
-        type Band = (
+        type Part = (
             Vec<Slot>,
             Vec<[u64; 4]>,
             Vec<[u32; 4]>,
@@ -647,28 +733,23 @@ impl Grid {
             Vec<[u32; MAX_SOLUTES]>,
             Vec<bool>,
         );
-        let bands_b: Vec<Option<Band>> = jobs.map_chunks(cells, band, |range| {
-            let bz = range.start / band;
-            if !(0..ncx).any(|cx| set_b[bz * ncx + cx]) {
+        let pieces = self.pieces();
+        let parts_b: Vec<Option<Part>> = self.run_pieces(jobs, &pieces, |p| {
+            if !(p.cx0..p.cx1).any(|cx| set_b[p.bz * ncx + cx]) {
                 return None;
             }
-            let n = range.len() * me.layers;
-            let start = range.start * me.layers;
-            let mut slots = me.slots[start..start + n].to_vec();
-            let mut outs = me.out[start..start + n].to_vec();
-            let mut cars = me.carry[start..start + n].to_vec();
+            let mut slots = me.gather(&me.slots, p);
+            let mut outs = me.gather(&me.out, p);
+            let mut cars = me.gather(&me.carry, p);
             // Without a carrier type nothing is ever dissolved: no copies, empty slices.
             let (mut dis, mut drem) = if mixing {
-                (
-                    me.dis[start..start + n].to_vec(),
-                    me.drem[start..start + n].to_vec(),
-                )
+                (me.gather(&me.dis, p), me.gather(&me.drem, p))
             } else {
                 (Vec::new(), Vec::new())
             };
             let mut busy = vec![false; ncx];
-            me.each_cell(&range, bz, &set_b, |cell, x, z| {
-                let r = (cell - range.start) * me.layers..(cell - range.start + 1) * me.layers;
+            me.each_cell(p, &set_b, |cell, x, z, local| {
+                let r = local * me.layers..(local + 1) * me.layers;
                 let d = if mixing { r.clone() } else { 0..0 };
                 let mut c = CellMut {
                     cs: &mut slots[r.clone()],
@@ -684,21 +765,22 @@ impl Grid {
             Some((slots, outs, cars, dis, drem, busy))
         });
         let mut next_awake = vec![false; awake.len()];
-        for (bz, b) in bands_b.into_iter().enumerate() {
-            if let Some((slots, outs, cars, dis, drem, busy)) = b {
-                let start = bz * band * self.layers;
-                self.slots[start..start + slots.len()].copy_from_slice(&slots);
-                self.out[start..start + outs.len()].copy_from_slice(&outs);
-                self.carry[start..start + cars.len()].copy_from_slice(&cars);
+        let (nx, nz, layers) = (self.nx, self.nz, self.layers);
+        for (p, part) in pieces.iter().zip(parts_b) {
+            if let Some((slots, outs, cars, dis, drem, busy)) = part {
+                scatter(&mut self.slots, &slots, p, nx, nz, layers);
+                scatter(&mut self.out, &outs, p, nx, nz, layers);
+                scatter(&mut self.carry, &cars, p, nx, nz, layers);
                 if mixing {
-                    self.dis[start..start + dis.len()].copy_from_slice(&dis);
-                    self.drem[start..start + drem.len()].copy_from_slice(&drem);
+                    scatter(&mut self.dis, &dis, p, nx, nz, layers);
+                    scatter(&mut self.drem, &drem, p, nx, nz, layers);
                 }
                 for (cx, b) in busy.into_iter().enumerate() {
                     if b {
-                        next_awake[bz * ncx + cx] = true;
-                        self.dirty[bz * ncx + cx] = true;
-                        self.redraw[bz * ncx + cx] = true;
+                        let k = p.bz * ncx + cx;
+                        next_awake[k] = true;
+                        self.dirty[k] = true;
+                        self.redraw[k] = true;
                     }
                 }
             }
@@ -777,28 +859,89 @@ impl Grid {
         }
     }
 
-    /// Calls `f(cell, x, z)` for every cell of the band of rows `range` (band `bz`) whose
-    /// chunk is in `set`, row by row; sleeping chunks are skipped a chunk at a time.
-    fn each_cell(
-        &self,
-        range: &std::ops::Range<usize>,
-        bz: usize,
-        set: &[bool],
-        mut f: impl FnMut(usize, usize, usize),
-    ) {
+    /// Calls `f(cell, x, z, local)` for every cell of piece `p` whose chunk is in `set`, row by
+    /// row (`local` is its index in the piece's copies); sleeping chunks are skipped a chunk
+    /// at a time.
+    fn each_cell(&self, p: &Piece, set: &[bool], mut f: impl FnMut(usize, usize, usize, usize)) {
         let ncx = self.chunks_x();
-        let (z0, z1) = (range.start / self.nx, range.end / self.nx);
+        let (z0, z1, x0, x1) = self.piece_cells(p);
+        let w = x1 - x0;
         // A halo ring is read, never stepped.
         let ring = usize::from(self.halo);
         for z in z0.max(ring)..z1.min(self.nz - ring) {
-            for cx in 0..ncx {
-                if !set[bz * ncx + cx] {
+            for cx in p.cx0..p.cx1 {
+                if !set[p.bz * ncx + cx] {
                     continue;
                 }
                 for x in (cx * CHUNK).max(ring)..((cx + 1) * CHUNK).min(self.nx - ring) {
-                    f(z * self.nx + x, x, z);
+                    f(z * self.nx + x, x, z, (z - z0) * w + (x - x0));
                 }
             }
+        }
+    }
+
+    /// The pieces a step is split into for the job pool: a band of 32 cell rows each, and
+    /// when the field has fewer than [`MIN_BANDS`] bands (a round world's strip is six faces
+    /// wide and one face tall) each band cut along X at chunk edges, so the cores share the
+    /// work evenly. A cell's result never depends on its piece.
+    fn pieces(&self) -> Vec<Piece> {
+        let ncx = self.chunks_x().max(1);
+        let ncz = self.nz.div_ceil(CHUNK);
+        let per = if ncz >= MIN_BANDS {
+            1
+        } else {
+            SPLIT_PIECES.div_ceil(ncz.max(1)).min(ncx)
+        };
+        let w = ncx.div_ceil(per);
+        let mut out = Vec::with_capacity(ncz * per);
+        for bz in 0..ncz {
+            let mut cx = 0;
+            while cx < ncx {
+                out.push(Piece {
+                    bz,
+                    cx0: cx,
+                    cx1: (cx + w).min(ncx),
+                });
+                cx += w;
+            }
+        }
+        out
+    }
+
+    /// Rows `z0..z1` and columns `x0..x1` of a piece.
+    fn piece_cells(&self, p: &Piece) -> (usize, usize, usize, usize) {
+        (
+            p.bz * CHUNK,
+            ((p.bz + 1) * CHUNK).min(self.nz),
+            p.cx0 * CHUNK,
+            (p.cx1 * CHUNK).min(self.nx),
+        )
+    }
+
+    /// A piece's copy of a per-slot array, row after row: the job writes its copy and the
+    /// step puts it back, so no two jobs share a slice.
+    fn gather<T: Copy>(&self, src: &[T], p: &Piece) -> Vec<T> {
+        let (z0, z1, x0, x1) = self.piece_cells(p);
+        let l = self.layers;
+        let mut out = Vec::with_capacity((z1 - z0) * (x1 - x0) * l);
+        for z in z0..z1 {
+            out.extend_from_slice(&src[(z * self.nx + x0) * l..(z * self.nx + x1) * l]);
+        }
+        out
+    }
+
+    /// Runs `f` on every piece: on the pool for a field of [`engine_jobs::PARALLEL_MIN_LEN`]
+    /// cells or more, else in order on this thread. Results come in piece order.
+    fn run_pieces<R: Send>(
+        &self,
+        jobs: &Jobs,
+        pieces: &[Piece],
+        f: impl Fn(&Piece) -> R + Sync + Send,
+    ) -> Vec<R> {
+        if self.cells() >= engine_jobs::PARALLEL_MIN_LEN {
+            jobs.map_chunks_heavy(pieces.len(), 1, |r| f(&pieces[r.start]))
+        } else {
+            pieces.iter().map(f).collect()
         }
     }
 
@@ -833,8 +976,51 @@ impl Grid {
         self.drem[a..a + n].fill([0; MAX_SOLUTES]);
     }
 
-    fn neighbour(&self, cell: usize, d: usize) -> Option<usize> {
-        self.nb(cell, cell % self.nx, cell / self.nx, d)
+    /// The neighbour through face `d` of `cell` and the face of the neighbour that looks
+    /// back (the opposite one, except across a round world's face edge).
+    fn neighbour(&self, cell: usize, d: usize) -> Option<(usize, usize)> {
+        self.nbk(cell, cell % self.nx, cell / self.nx, d)
+    }
+
+    /// [`Grid::nb`] with the face that looks back. A flat grid pays one test of `round`.
+    #[inline]
+    fn nbk(&self, cell: usize, x: usize, z: usize, d: usize) -> Option<(usize, usize)> {
+        match &self.round {
+            None => self.nb(cell, x, z, d).map(|n| (n, BACK[d])),
+            // Inner cells (most of them) step as on a flat strip: no division, no table.
+            Some(r) if !r.edge_col[x] && z != 0 && z + 1 != self.nz => {
+                self.nb(cell, x, z, d).map(|n| (n, BACK[d]))
+            }
+            Some(r) => Some(r.step(x, z, d, self.nx)),
+        }
+    }
+
+    /// The four neighbours of `cell` ([`Grid::nbk`] for each face), worked out once per cell:
+    /// on a round world only a cell on a face's edge looks in the table.
+    #[inline]
+    fn neighbours(&self, cell: usize, x: usize, z: usize) -> [Option<(usize, usize)>; 4] {
+        match &self.round {
+            Some(r) if r.edge_col[x] || z == 0 || z + 1 == self.nz => {
+                [0, 1, 2, 3].map(|d| Some(r.step(x, z, d, self.nx)))
+            }
+            _ => [0, 1, 2, 3].map(|d| self.nb(cell, x, z, d).map(|n| (n, BACK[d]))),
+        }
+    }
+
+    /// Chunks `set` and their neighbours: around each in the strip and, on a round world,
+    /// across the face edges it touches.
+    fn spread(&self, set: &[bool], ncx: usize, ncz: usize) -> Vec<bool> {
+        let mut out = dilate(set, ncx, ncz);
+        if let Some(r) = &self.round {
+            for (c, on) in set.iter().enumerate() {
+                if *on {
+                    for &l in &r.links[c] {
+                        out[l] = true;
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// The neighbour through face `d` of `cell`, which is at column `x`, row `z`. The hot
@@ -853,6 +1039,7 @@ impl Grid {
     /// Returns whether some flow goes to a cell that has no slot of its type yet.
     fn outflow(&self, cell: usize, x: usize, z: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
         let mut new_kind = false;
+        let nbs = self.neighbours(cell, x, z);
         // The wind pushes the top layer only (the lightest type present).
         let wind = self.wind.get(cell).copied().unwrap_or([0; 2]);
         let top = if wind == [0; 2] {
@@ -891,7 +1078,7 @@ impl Grid {
             let mut o = outs[si];
             let mine = !self.owned.is_empty() && self.owned[cell];
             for d in 0..4 {
-                let there = match self.nb(cell, x, z, d) {
+                let there = match nbs[d].map(|(n, _)| n) {
                     Some(n) if mine && self.owned[n] => {
                         o[d] = 0;
                         continue;
@@ -918,7 +1105,7 @@ impl Grid {
                 // pushed by its whole depth, and water carried uphill by its momentum is held
                 // back by its own weight rather than by the dry cell above it (PHY-13).
                 let old = o[d];
-                let face = match self.nb(cell, x, z, d) {
+                let face = match nbs[d].map(|(n, _)| n) {
                     Some(_) if here >= there || old > 0 => depth,
                     Some(n) => self.depth_um(self.vol_in(n, s.kind)),
                     None => depth,
@@ -971,13 +1158,13 @@ impl Grid {
             // Incoming types this cell does not hold, lowest id first.
             let mut incoming: Vec<u8> = Vec::new();
             for d in 0..4 {
-                let Some(n) = self.neighbour(cell, d) else {
+                let Some((n, bk)) = self.neighbour(cell, d) else {
                     continue;
                 };
                 for (si, s) in self.cell_slots(n).iter().enumerate() {
                     let k = n * self.layers + si;
                     if s.kind != EMPTY
-                        && moved(self.out[k][BACK[d]], self.carry[k][BACK[d]]) > 0
+                        && moved(self.out[k][bk], self.carry[k][bk]) > 0
                         && !self.cell_slots(cell).iter().any(|x| x.kind == s.kind)
                         && !incoming.contains(&s.kind)
                     {
@@ -991,13 +1178,13 @@ impl Grid {
             incoming.sort_unstable();
             let refused = incoming.split_off(free);
             for d in 0..4 {
-                let Some(n) = self.neighbour(cell, d) else {
+                let Some((n, bk)) = self.neighbour(cell, d) else {
                     continue;
                 };
                 for si in 0..self.layers {
                     let k = self.slots[n * self.layers + si].kind;
                     if refused.contains(&k) {
-                        self.out[n * self.layers + si][BACK[d]] = 0;
+                        self.out[n * self.layers + si][bk] = 0;
                     }
                 }
             }
@@ -1051,6 +1238,7 @@ impl Grid {
     /// Pass B for one cell: its slots after sending and receiving. Returns whether anything
     /// in it changed or still flows (it stays awake).
     fn settle(&self, cell: usize, (x, z): (usize, usize), consts: &[Consts], c: &mut CellMut) -> bool {
+        let nbs = self.neighbours(cell, x, z);
         // Copies on the stack (at most four slots): this runs for every awake cell.
         let mut before = [Slot::NONE; MAX_LAYERS];
         before[..c.cs.len()].copy_from_slice(c.cs);
@@ -1091,7 +1279,8 @@ impl Grid {
             c.cs[i].vol -= sent.min(s.vol);
         }
         for d in 0..4 {
-            let Some(n) = self.nb(cell, x, z, d) else {
+            // `bk`: the neighbour's face toward this cell (its own frame across a face edge).
+            let Some((n, bk)) = nbs[d] else {
                 continue;
             };
             for (si, s) in self.cell_slots(n).iter().enumerate() {
@@ -1100,7 +1289,7 @@ impl Grid {
                 }
                 let k = n * self.layers + si;
                 let (o, r) = (self.out[k], self.carry[k]);
-                let back = o[BACK[d]];
+                let back = o[bk];
                 if back == 0 {
                     continue;
                 }
@@ -1112,7 +1301,7 @@ impl Grid {
                     let own = self.out[cell * self.layers + j][d];
                     c.os[j][d] -= own.min(back).min(c.os[j][d]);
                 }
-                let got = moved(back, r[BACK[d]]);
+                let got = moved(back, r[bk]);
                 if got == 0 {
                     continue;
                 }
@@ -1136,7 +1325,7 @@ impl Grid {
                     let m: [u64; 4] = std::array::from_fn(|f| moved(o[f], r[f]));
                     let sh = shares(s.vol, m, nd, self.drem[k]).0;
                     for p in 0..MAX_SOLUTES {
-                        c.ds[i][p] += sh[BACK[d]][p];
+                        c.ds[i][p] += sh[bk][p];
                     }
                 }
             }

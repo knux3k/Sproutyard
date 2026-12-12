@@ -1,3 +1,4 @@
 # Listing bytes of the `weather_*` tools per preset (decision 0725). A `#` line per raise says why.
+# PHY-15 (decision 0608): `world` and `face` on weather_read for a world's own weather.
 all 4500
-all_lean 3000
+all_lean 3500
