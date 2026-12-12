@@ -650,7 +650,7 @@ pub(crate) fn compose(
 /// `eye` gets the flat colour of its entry (the rest are black and still hide what is behind
 /// them); what could change a colour is taken off. Returns the entity of each entry and how
 /// many entities got none.
-fn paint_ids(frame: &mut FrameData, eye: glam::Vec3) -> (Vec<u64>, usize) {
+fn paint_ids(frame: &mut FrameData, eye: [f32; 3]) -> (Vec<u64>, usize) {
     let mut nearest: BTreeMap<u64, f32> = BTreeMap::new();
     let places = frame
         .meshes
@@ -663,7 +663,8 @@ fn paint_ids(frame: &mut FrameData, eye: glam::Vec3) -> (Vec<u64>, usize) {
                 .map(|s| (s.entity, s.world.w_axis.truncate())),
         );
     for (id, at) in places {
-        let d = (at - eye).length();
+        let at = at.to_array();
+        let d = (0..3).map(|k| (at[k] - eye[k]).powi(2)).sum::<f32>().sqrt();
         let e = nearest.entry(id).or_insert(d);
         *e = e.min(d);
     }
@@ -696,7 +697,7 @@ fn paint_ids(frame: &mut FrameData, eye: glam::Vec3) -> (Vec<u64>, usize) {
         m.tint = None;
         m.surface = None;
         m.shader = None;
-        m.emissive = glam::Vec3::ZERO;
+        m.emissive = Default::default();
     }
     for s in &mut frame.sprites {
         let c = colour_of(s.entity);
@@ -858,7 +859,8 @@ fn look(agent: &mut Agent, input: LookInput) -> Result<LookOutput, Errors> {
         let (ids, _, _) = with_kept(agent, sim, scene, (size, 1), ids_kept, |gpu, off, mut frame| {
             let eye = engine_render::gpu::pick_camera(&frame, camera)?
                 .view(size.0 as f32 / size.1 as f32)
-                .eye;
+                .eye
+                .to_array();
             (chosen, uncounted) = paint_ids(&mut frame, eye);
             render_debug(gpu, off, frame, (camera, Some(DebugView::BaseColour)))?;
             off.read_pixels(gpu)
