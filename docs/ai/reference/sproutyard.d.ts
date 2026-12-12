@@ -2411,6 +2411,41 @@ type Music = {
   volume: number;
 };
 
+/** The playing state of a `MusicCues` piece (decision 0504), added by the engine on the first tick. A scene may give it to start in a section. Requests are names (empty: none) and an entity id (0: none); each is cleared when it lands. */
+type MusicBar = {
+  /** `SceneId` of another `Music` to cross-fade to on the next bar line: this one stops playing and that one starts, each fading over its own `fade`. */
+  crossfade_to: number;
+  /** The intensity the layers follow now; `Music::intensity` is what was asked for. */
+  intensity: number;
+  /** Section to play from the next bar line. */
+  next: string;
+  /** The section playing now (empty: none named). */
+  section: string;
+  /** Stinger to play on the next beat or bar line. */
+  stinger: string;
+  /** Ticks the piece has played since it started (0 again once it fell silent). */
+  tick: number;
+};
+
+/** Tempo and named sections for the `Music` on the same entity (decision 0504). With it, a change of section or of `Music::intensity` lands on the next bar line. */
+type MusicCues = {
+  /** Beats in a bar, 1 to 32. */
+  beats_per_bar: number;
+  /** Beats per minute, 1 to 999. */
+  bpm: number;
+  sections: Array<{
+    intensity: number;
+    name: string;
+  }>;
+  stingers: Array<{
+    mix: number;
+    name: string;
+    on_bar: boolean;
+    /** A file, `builtin:` or `bank:` sound. */
+    sound: string;
+  }>;
+};
+
 /** An agent that walks to `goal` over a `NavSurface` or a `NavArea`. */
 type NavAgent = {
   /** m/s². */
@@ -3095,6 +3130,11 @@ type Scatter = {
   thin_m: number;
   /** Random turn about +Y, 0 to 360 degrees. */
   turn_degrees: number;
+};
+
+/** Places a [`Scatter`]'s copies only where the world recipe's scatter rule `rule` holds (package WLD-18, decision 0582): by layer, climate, height and slope as the recipe made the ground. Without a recipe that has the rule, no copy stands. */
+type ScatterClimate = {
+  rule: string;
 };
 
 /** A game's request to add scenes to the running one (decision 0349), honoured in order right after the tick that leaves it, then emptied. Resources in an added file are ignored (one `scene_add_resources_ignored` event names them). Scripts: `engine.addScene(path, tag)`. */
@@ -3795,6 +3835,19 @@ type TimeOfDay = {
   hours: number;
   /** Degrees north (positive) or south of the equator, -90 to 90. */
   latitude: number;
+};
+
+/** Plays a timeline file on this entity (decision 0463). `time` is seconds into it and the whole state of play: the engine moves it on each tick while `playing`, and stops play at the end. Set `skip` (a script, an operation, a button) to jump to the end of a `skippable` timeline: tracks take their end state and events not yet fired fire, in one tick. To play again, set `time` to 0 and `playing` to true. */
+type Timeline = {
+  /** `*.timeline.json` file, relative to the scene file. */
+  file: string;
+  playing: boolean;
+  /** A request to skip to the end, cleared by the engine on the next tick. */
+  skip: boolean;
+  /** A skip is honoured; otherwise it is refused with a `timeline_skip_refused` event. */
+  skippable: boolean;
+  /** Seconds from the start. */
+  time: number;
 };
 
 /** Multiplies the base color of a `Model` (every part) by `color` and keeps the model's own textures, unlike `Material`, which replaces its whole look (decision 0401). With `Material` the tint multiplies that color. Alpha below 1 draws the model see-through. White changes nothing. */
@@ -4767,6 +4820,14 @@ type WorldCells = {
   per_tick: number;
 };
 
+/** Names a world recipe file for the `TerrainTiles` on the same entity. */
+type WorldRecipe = {
+  /** `<name>.world.json`, relative to the scene (or absolute). */
+  file: string;
+  /** Written by the module: the hash of the file the world was made from (16 hex digits). Leave it empty. */
+  hash: string;
+};
+
 /** Textures repeat by world size instead of the mesh's texture coordinates: one repeat every `metres` along the surface, projected along the world axis the surface faces most (decision 0401). A stretched blockout box keeps square bricks. Works with the model's own textures and with `MaterialTextures` (whose `tiling` and `offset` apply on top). */
 type WorldTiling = {
   /** Size of one texture repeat in metres (greater than 0). */
@@ -4990,6 +5051,8 @@ interface Components {
   MotionSnap: MotionSnap;
   MoveIntent: MoveIntent;
   Music: Music;
+  MusicBar: MusicBar;
+  MusicCues: MusicCues;
   NavAgent: NavAgent;
   NavAgentState: NavAgentState;
   NavArea: NavArea;
@@ -5033,6 +5096,7 @@ interface Components {
   RootMotion: RootMotion;
   RoundWorld: RoundWorld;
   Scatter: Scatter;
+  ScatterClimate: ScatterClimate;
   Script: Script;
   ScriptInbox: ScriptInbox;
   ScriptInit: ScriptInit;
@@ -5069,6 +5133,7 @@ interface Components {
   TileMap: TileMap;
   TileObject: TileObject;
   TileRules: TileRules;
+  Timeline: Timeline;
   Tint: Tint;
   Trail: Trail;
   Transform: Transform;
@@ -5105,6 +5170,7 @@ interface Components {
   WeatherWatch: WeatherWatch;
   WhilePaused: WhilePaused;
   WindZone: WindZone;
+  WorldRecipe: WorldRecipe;
   WorldTiling: WorldTiling;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;

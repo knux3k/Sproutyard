@@ -199,7 +199,9 @@ clipped file and a bad loop in fixtures; the UNVERIFIED lines for OGG are remove
 
 ## AUD-7 Music flow
 
-- Status (AUD-7): open
+- Status (AUD-7): done 2026-12-12, PR 405, level usable, OWN-2 pending
+- Proof (AUD-7): `cargo test -p engine-audio --test music_flow`: a mixdown across a scene change is byte-identical to music that never left (cued and plain), other stems restart; a section asked mid-bar is heard from the bar line's frame, a stinger from its beat's, a cross-fade lands on the bar; a late player plays the same samples. `engine-cli --test blend_and_sound music_flow` (operations, `examples/music-flow` scenario, no clicks); stability `music-flow` long: tick p99 0.09 ms. Linux cloud x86.
+- Unchecked (AUD-7): nobody has listened (OWN-2); Windows (CI after merge); a windowed run's frame-paced player; sections as other stems (horizontal) are not built.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AUD-2, CORE-5.
 - Decisions: 0503, 0504.

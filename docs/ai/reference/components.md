@@ -1113,6 +1113,34 @@ Rust type: `engine_audio::music::Music`.
 | `playing` | boolean | yes | False fades every layer out (the player stops the stems once all are silent). |
 | `volume` | number | yes | Master gain. |
 
+### `MusicBar`
+
+The playing state of a `MusicCues` piece (decision 0504), added by the engine on the first tick. A scene may give it to start in a section. Requests are names (empty: none) and an entity id (0: none); each is cleared when it lands.
+
+Rust type: `engine_audio::cues::MusicBar`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crossfade_to` | integer | yes | `SceneId` of another `Music` to cross-fade to on the next bar line: this one stops playing and that one starts, each fading over its own `fade`. |
+| `intensity` | number | yes | The intensity the layers follow now; `Music::intensity` is what was asked for. |
+| `next` | string | yes | Section to play from the next bar line. |
+| `section` | string | yes | The section playing now (empty: none named). |
+| `stinger` | string | yes | Stinger to play on the next beat or bar line. |
+| `tick` | integer | yes | Ticks the piece has played since it started (0 again once it fell silent). |
+
+### `MusicCues`
+
+Tempo and named sections for the `Music` on the same entity (decision 0504). With it, a change of section or of `Music::intensity` lands on the next bar line.
+
+Rust type: `engine_audio::cues::MusicCues`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `beats_per_bar` | integer | yes | Beats in a bar, 1 to 32. |
+| `bpm` | number | yes | Beats per minute, 1 to 999. |
+| `sections` | array of object {intensity, name} | yes |  |
+| `stingers` | array of object {mix, name, on_bar, sound} | yes |  |
+
 ### `NavAgent`
 
 An agent that walks to `goal` over a `NavSurface` or a `NavArea`.
@@ -1654,6 +1682,16 @@ Rust type: `engine_scatter::Scatter`.
 | `thin_m` | number | yes | From this distance a cell draws a falling share of its copies, none at `far_m`; 0 never thins. |
 | `turn_degrees` | number | yes | Random turn about +Y, 0 to 360 degrees. |
 
+### `ScatterClimate`
+
+Places a [`Scatter`]'s copies only where the world recipe's scatter rule `rule` holds (package WLD-18, decision 0582): by layer, climate, height and slope as the recipe made the ground. Without a recipe that has the rule, no copy stands.
+
+Rust type: `engine_scatter::ScatterClimate`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rule` | string | yes |  |
+
 ### `Script`
 
 Runs a TypeScript file every tick. `path` is relative to the scene file. The module must export `function update(self: Entity): void` (see the generated `sproutyard.d.ts`).
@@ -2092,6 +2130,20 @@ Rust type: `engine_tilemap::rules::TileRules`.
 | --- | --- | --- | --- |
 | `animations` | array of object {symbol, ticks, tiles} | yes |  |
 | `edges` | array of object {joins, outside, symbol, tiles} | yes |  |
+
+### `Timeline`
+
+Plays a timeline file on this entity (decision 0463). `time` is seconds into it and the whole state of play: the engine moves it on each tick while `playing`, and stops play at the end. Set `skip` (a script, an operation, a button) to jump to the end of a `skippable` timeline: tracks take their end state and events not yet fired fire, in one tick. To play again, set `time` to 0 and `playing` to true.
+
+Rust type: `engine_timeline::Timeline`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | `*.timeline.json` file, relative to the scene file. |
+| `playing` | boolean | yes |  |
+| `skip` | boolean | yes | A request to skip to the end, cleared by the engine on the next tick. |
+| `skippable` | boolean | yes | A skip is honoured; otherwise it is refused with a `timeline_skip_refused` event. |
+| `time` | number | yes | Seconds from the start. |
 
 ### `Tint`
 
@@ -2535,6 +2587,17 @@ Rust type: `engine_physics::wind::WindZone`.
 | `half_extents` | object {x, y, z} | yes | Half the size of the box in metres. |
 | `replace` | boolean | yes | Use `velocity` alone inside, instead of adding it to the scene's wind. |
 | `velocity` | object {x, y, z} | yes | The air's velocity in the zone in m/s, world space. |
+
+### `WorldRecipe`
+
+Names a world recipe file for the `TerrainTiles` on the same entity.
+
+Rust type: `engine_terrain::recipe::WorldRecipe`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes | `<name>.world.json`, relative to the scene (or absolute). |
+| `hash` | string | yes | Written by the module: the hash of the file the world was made from (16 hex digits). Leave it empty. |
 
 ### `WorldTiling`
 

@@ -80,7 +80,8 @@ impl Music {
     }
 }
 
-/// Tick system: moves layer levels and logs `music_layer` events (`in` / `out`).
+/// Tick system: runs the bar clock of pieces with `MusicCues` (decision 0504), moves layer
+/// levels and logs `music_layer` events (`in` / `out`).
 pub(crate) fn advance_music(world: &mut World) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
@@ -91,15 +92,25 @@ pub(crate) fn advance_music(world: &mut World) {
         return;
     }
     all.sort_by_key(|(id, _)| *id);
-    let mut events = Vec::new();
+    let mut events: Vec<crate::cues::Event> = Vec::new();
+    crate::cues::step(world, &all, dt, &mut events);
     for (id, e) in all {
         let Some(mut m) = world.get::<Music>(e).cloned() else {
             continue;
         };
+        // With cues the layers follow the intensity that landed on the last bar line.
+        let asked = m.intensity;
+        if world.get::<crate::cues::MusicCues>(e).is_some()
+            && let Some(bar) = world.get::<crate::cues::MusicBar>(e)
+        {
+            m.intensity = bar.intensity;
+        }
         let changed = m.advance(dt);
+        m.intensity = asked;
         for (i, came_in) in changed {
             events.push((
-                id,
+                "music_layer",
+                Some(id),
                 json!({ "layer": i, "sound": m.layers[i].sound, "state": if came_in { "in" } else { "out" } }),
             ));
         }
@@ -108,8 +119,8 @@ pub(crate) fn advance_music(world: &mut World) {
         }
     }
     if let Some(mut log) = world.get_resource_mut::<EventLog>() {
-        for (id, detail) in events {
-            log.push(tick, "music_layer", Some(id), None, detail);
+        for (kind, id, detail) in events {
+            log.push(tick, kind, id, None, detail);
         }
     }
 }

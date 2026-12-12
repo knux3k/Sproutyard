@@ -92,6 +92,13 @@ pub struct Dropped {
     pub height: u64,
     pub slope: u64,
     pub mask: u64,
+    /// Refused by the world recipe's scatter rule (WLD-18); left out of answers while 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub climate: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }
 
 impl Dropped {
@@ -100,11 +107,16 @@ impl Dropped {
         self.height += o.height;
         self.slope += o.slope;
         self.mask += o.mask;
+        self.climate += o.climate;
     }
 }
 
 /// What a surface answers for a point: height in metres and the unit normal.
 pub type Surface<'a> = &'a mut dyn FnMut(f64, f64) -> Option<(f64, [f64; 3])>;
+
+/// Whether a copy may stand at a world point, after every other test (a world recipe's
+/// scatter rule).
+pub type Keep<'a> = &'a mut dyn FnMut(f64, f64, f64) -> bool;
 
 /// 64-bit mix (splitmix64 finaliser) of the seed and a candidate's grid coordinates.
 pub fn hash(seed: u32, ix: u32, iz: u32) -> u64 {
@@ -127,12 +139,14 @@ fn unit(h: u64, shift: u32) -> f64 {
 
 /// Places the copies of cell `(cx, cz)` into `out` (cleared first), sorted by rank, and counts
 /// dropped candidates into `dropped`.
+#[allow(clippy::too_many_arguments)]
 pub fn place_cell(
     s: &Scatter,
     lay: &Layout,
     cx: u32,
     cz: u32,
     surface: Surface<'_>,
+    mut keep: Option<Keep<'_>>,
     out: &mut Vec<Placed>,
     dropped: &mut Dropped,
 ) {
@@ -189,6 +203,12 @@ pub fn place_cell(
             }
             if n[1] < slope_cos - 1e-9 {
                 dropped.slope += 1;
+                continue;
+            }
+            if let Some(k) = keep.as_mut()
+                && !k(x, y, z)
+            {
+                dropped.climate += 1;
                 continue;
             }
             let h2 = hash(s.seed ^ 0xA5A5_A5A5, ix, iz);

@@ -1,0 +1,4 @@
+# Listing bytes of the `timeline_*` tools per preset (decision 0725). A `#` line per raise says why.
+# New with `timeline_check` and `timeline_shots` (ANI-7, decisions 0463 and 0464).
+all 4500
+all_lean 2500

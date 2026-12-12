@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_validate",
-            "Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
+            "Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
             false,
             validate_all,
         ),
@@ -312,6 +312,26 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
             .unwrap_or_default();
         let found = engine_anim::events::check_file(&name, &dir);
         let diagnostics = Errors(found.into_iter().map(|d| d.file(shown.as_str())).collect());
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    // Timelines (decision 0463): each file's shape on its own; names are bound when a scene
+    // that plays it loads, or by `timeline_check` with the scene.
+    #[cfg(feature = "timeline")]
+    for p in find_files(&root, engine_timeline::file::EXT) {
+        let shown = rel(agent, &p);
+        let dir = p.parent().map(Path::to_path_buf).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let diagnostics = match engine_timeline::file::load(&name, &dir) {
+            Ok(_) => Errors(Vec::new()),
+            Err(e) => Errors(e.into_iter().map(|d| d.file(shown.as_str())).collect()),
+        };
         files.push(FileReport {
             ok: !diagnostics.has_errors(),
             path: shown,

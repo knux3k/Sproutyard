@@ -114,6 +114,8 @@ pub mod terrain_store;
 #[cfg(feature = "tilemap")]
 pub mod tilemap;
 pub mod time;
+#[cfg(feature = "timeline")]
+pub mod timeline;
 #[cfg(feature = "ui3d")]
 mod ui3d;
 pub mod ui_layout;
@@ -121,6 +123,8 @@ pub mod ui_preview;
 pub mod upgrade;
 #[cfg(feature = "weather")]
 pub mod weather;
+#[cfg(feature = "terrain")]
+pub mod world_recipe;
 
 use engine_core::{Diagnostic, Errors, Registry};
 use engine_render::Gpu;
@@ -344,10 +348,14 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         path::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
+        #[cfg(feature = "timeline")]
+        timeline::ops(),
         #[cfg(feature = "terrain")]
         terrain::ops(),
         #[cfg(feature = "terrain")]
         terrain_store::ops(),
+        #[cfg(feature = "terrain")]
+        world_recipe::ops(),
         #[cfg(feature = "scatter")]
         scatter::ops(),
         #[cfg(feature = "physics")]

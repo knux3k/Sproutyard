@@ -6,6 +6,7 @@
 //!   `marionette.json` ([`keys`]).
 //! - [`host`]: what a window, a headless run with `settings` or an operation does between
 //!   ticks: apply a game's [`SettingsRequest`], write the file, answer with recorded input.
+//! - [`hardware`]: the first-run check that picks a quality preset (decision 0622).
 //! - [`SettingsModule`]: the simulation side. A game asks through [`SettingsRequest`] or a
 //!   button bound with [`SettingButton`]; the answer arrives as the direct actions
 //!   [`ANSWER_ACTION`] and [`VALUE_ACTION`] for one tick, so recordings replay without a host.
@@ -18,6 +19,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod file;
+pub mod hardware;
 pub mod host;
 pub mod keys;
 
