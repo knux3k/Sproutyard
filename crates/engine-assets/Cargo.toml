@@ -16,13 +16,27 @@ png = "0.18.1"
 exr = { version = "1.74", default-features = false, optional = true }
 intel_tex_2 = { version = "0.5", optional = true }
 sha2 = { workspace = true, optional = true }
+# JPEG, WebP and KTX2 decoders (decision 0550): all safe-Rust parsers except zune-jpeg, which
+# the `gltf` crate's own image decoder already pulls in (SIMD paths inside it use `unsafe`).
+zune-jpeg = { version = "0.5.15", optional = true }
+image-webp = { version = "0.2.5", optional = true }
+ktx2 = { version = "0.5", optional = true }
+texture2ddecoder = { version = "0.1.2", optional = true }
 fontdue = { version = "0.9", optional = true }
 ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "no-std-float"], optional = true }
 
 [features]
-default = ["exr", "text"]
+default = ["exr", "text", "jpeg", "webp", "ktx2", "quantized"]
 # OpenEXR environment images (decision 0091); `.hdr` files need no feature.
 exr = ["dep:exr"]
+# JPEG images by content (decision 0550). Without it a `.jpg` fails with a sentence naming this.
+jpeg = ["dep:zune-jpeg"]
+# WebP images (lossy, lossless, alpha; the first frame of an animation).
+webp = ["dep:image-webp"]
+# KTX2 containers: 8-bit RGBA/RGB/RG/R and block formats BC1, BC3, BC7, read into RGBA8.
+ktx2 = ["dep:ktx2", "dep:texture2ddecoder"]
+# glTF `KHR_mesh_quantization`: 8 and 16-bit integer positions, normals and texture coordinates.
+quantized = []
 # Text from font files (decision 0520): distance-field glyph atlases, layout, two embedded
 # fonts. Without it only the 5x7 bitmap font exists.
 text = ["dep:fontdue", "dep:ttf-parser", "dep:sha2"]

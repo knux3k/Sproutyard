@@ -11,6 +11,7 @@ pub mod compress;
 pub mod crowd;
 pub mod file_scene;
 pub mod font;
+pub mod formats;
 pub mod glb_clips;
 mod gltf_file;
 pub mod hdr;
@@ -19,6 +20,7 @@ pub mod inspect;
 pub mod mips;
 pub mod model_detail;
 pub mod piece;
+mod quant;
 pub mod rig;
 #[cfg(feature = "text")]
 pub mod sdf;
@@ -288,10 +290,8 @@ fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), Str
                 if prim.mode() != gltf::mesh::Mode::Triangles {
                     continue;
                 }
-                let reader = prim.reader(|b| buffers.get(b.index()).map(|d| &d.0[..]));
-                reader
-                    .read_positions()
-                    .ok_or("primitive has no positions")?
+                quant::positions(&prim, &buffers)?
+                    .into_iter()
                     .for_each(|p| grow(world * root, p));
             }
             stack.extend(node.children().map(|c| (c, world)));
@@ -625,25 +625,22 @@ fn load_gltf_plain(path: &Path) -> Result<ModelData, String> {
                     continue;
                 }
                 let reader = prim.reader(|b| buffers.get(b.index()).map(|d| &d.0[..]));
-                let positions: Vec<[f32; 3]> = reader
-                    .read_positions()
-                    .ok_or("primitive has no positions")?
-                    .collect();
+                let positions = quant::positions(&prim, &buffers)?;
                 let indices: Vec<u32> = match reader.read_indices() {
                     Some(i) => i.into_u32().collect(),
                     None => (0..positions.len() as u32).collect(),
                 };
-                let normals = match reader.read_normals() {
-                    Some(n) => n.collect(),
-                    None => flat_normals(&positions, &indices),
+                let normals = match quant::normals(&prim, &buffers)? {
+                    Some(n) if n.len() == positions.len() => n,
+                    _ => flat_normals(&positions, &indices),
                 };
                 let set = prim
                     .material()
                     .index()
                     .and_then(|m| uv_sets.get(m).copied())
                     .unwrap_or(0);
-                let uvs = match reader.read_tex_coords(set) {
-                    Some(t) => t.into_f32().collect(),
+                let uvs = match quant::tex_coords(&prim, set, &buffers)? {
+                    Some(t) => t,
                     None => {
                         if set > 0 {
                             notes.push(format!("a mesh has no TEXCOORD_{set} for its material"));
@@ -928,7 +925,8 @@ pub fn load_image(name: &str, base_dir: &Path) -> Result<Image, String> {
     let path = base_dir.join(name);
     let bytes =
         engine_host::files::read(&path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
-    let mut img = decode_png(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))?;
+    let mut img =
+        formats::decode_image(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))?;
     // The sidecar `<file>.import.json` (decision 0551).
     let settings = import_settings::load_for(&path)?;
     if let Some(space) = settings.colour_space {

@@ -185,8 +185,7 @@ fn bounds_checked(path: &Path, piece: Piece, file: &str) -> Result<(Vec3, Vec3),
             if prim.mode() != gltf::mesh::Mode::Triangles {
                 continue;
             }
-            let reader = prim.reader(|b| buffers.get(b.index()).map(|d| &d.0[..]));
-            for p in reader.read_positions().ok_or("primitive has no positions")? {
+            for p in crate::quant::positions(&prim, &buffers)? {
                 let v = m.transform_point3(Vec3::from(p));
                 lo = lo.min(v);
                 hi = hi.max(v);

@@ -26,6 +26,8 @@
 | `tiles-16.png` | Made for this project by `tools/make_tiles_png.py`: sixteen ground tiles (one per neighbour mask, grass rims) and four water frames, 16 x 16 pixels each (TWO-4, decision 0446) | CC0 1.0 (public domain) |
 | `dungeon-16.png`, `crate-16.png`, `crate-16-normal.png` (and its `.import.json`), `lantern-16.png` | Made for this project by `tools/make_lantern_png.py`: a floor and a brick wall tile, a crate with its normal map, and a lantern, 16 x 16 pixels each (TWO-3, decisions 0444 and 0445) | CC0 1.0 (public domain) |
 
+| `formats/*` | Made for this project by `tools/make_format_fixtures.py`: a 16 x 16 picture of four flat squares as JPEG, WebP (lossy, and lossless with alpha) and KTX2 (RGBA8, RGB8, BC1), and a triangle in `KHR_mesh_quantization` form plus the same file asking for Draco (AST-6, decision 0550) | CC0 1.0 (public domain) |
+
 FBX test fixtures in `crates/engine-import/tests/fixtures/fbx/` (`*.fbx`, `*.glb`,
 `checker.png`) were made for this project with Blender and Assimp by `make_fixtures.py` in that
 folder (geometry, rig, animation and texture defined in the script); CC0 1.0.
