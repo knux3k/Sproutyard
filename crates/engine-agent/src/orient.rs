@@ -45,8 +45,8 @@ pub(crate) fn ops() -> Vec<Op> {
         #[cfg(feature = "editor")]
         op(
             "observe_describe",
-            "What a camera shows now: visible entities with screen rectangle, distance and how much \
-             is hidden behind others, screen texts, and what lies just outside. Numbers, no picture.",
+            "What a camera shows now: visible entities with screen rectangle, distance and share \
+             hidden by others, screen texts, and what lies just outside. Numbers, no picture.",
             false,
             describe::describe,
         ),
@@ -621,12 +621,17 @@ mod describe {
     pub struct DescribeInput {
         #[serde(flatten)]
         pub target: WorldTarget,
-        /// Camera entity id (default: the lowest-id camera).
+        /// Camera entity id (default: lowest id).
         pub camera: Option<u64>,
-        /// Image size `WIDTHxHEIGHT` the rectangles are given in (default 1280x720).
+        /// Image size `WIDTHxHEIGHT` of the rectangles (default 1280x720).
         pub size: Option<String>,
-        /// Most visible entities to list (default 10, at most 30), nearest first.
+        /// Most visible entities listed (default 10, at most 30), nearest first.
         pub limit: Option<usize>,
+        // Shows the sound captions (decision 0687) as a player with them on would see them
+        // now: drawn into `texts` and listed in the answer's `captions`. Not `///`: the
+        // tool listing is held to a ceiling (decision 0725).
+        #[serde(default)]
+        pub captions: bool,
     }
 
     #[derive(Serialize, JsonSchema)]
@@ -638,8 +643,7 @@ mod describe {
         pub rect: [i32; 4],
         /// Meters from the camera to the middle of its box.
         pub dist: f64,
-        /// Share (0 to 1) of its box that other entities cover; absent when it could not be
-        /// measured (the box covers no sample).
+        /// Share (0 to 1) of its box that others cover; absent when not measurable.
         #[serde(skip_serializing_if = "Option::is_none")]
         pub hidden: Option<f64>,
         /// The entity that covers it most, when something does.
@@ -680,6 +684,8 @@ mod describe {
         /// Entities with a box that are neither on screen nor within that margin.
         pub far_outside: usize,
         pub texts: Vec<ScreenText>,
+        #[serde(skip_serializing_if = "Vec::is_empty")]
+        pub captions: Vec<String>,
     }
 
     /// Model-space box of a model asset (rest pose), `None` when it cannot be loaded.
@@ -717,6 +723,26 @@ mod describe {
                 .parent()
                 .map(Path::to_path_buf)
                 .unwrap_or_default();
+            let captions = if input.captions {
+                let tick = sim.tick();
+                let opts = engine_core::captions::CaptionOptions {
+                    on: true,
+                    ..Default::default()
+                };
+                engine_core::captions::update(&mut sim.world, tick, &opts);
+                let labels = engine_core::tokens::TextLabels::of(&sim.world);
+                sim.world
+                    .get_resource::<engine_core::captions::CaptionBoard>()
+                    .map(|b| {
+                        b.lines
+                            .iter()
+                            .map(|l| labels.resolve(&l.template).chars().take(60).collect::<String>())
+                            .collect()
+                    })
+                    .unwrap_or_default()
+            } else {
+                Vec::new()
+            };
             let frame = extract(&sim.world);
             let cam = match input.camera {
                 Some(id) => frame.cameras.iter().find(|c| c.entity == id),
@@ -853,6 +879,7 @@ mod describe {
                 outside,
                 far_outside: far,
                 texts,
+                captions,
             })
         })
     }

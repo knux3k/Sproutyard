@@ -474,6 +474,12 @@ declare const engine: {
    *  linear gain, `pitch` a playback rate (0 to 8). The player may drop it when too many voices
    *  play (`audio_render` counts them). Throws `script.bad_value` or `script.no_entity`. */
   playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void;
+  /** Posts a caption with no sound for players who cannot hear (decision 0687). `key` is a
+   *  string-table key; `text` shows when the game has no tables. `speaker` names who speaks,
+   *  `importance` is 0 to 3 (longer and kept longer), `seconds` how long it shows (0 to 30),
+   *  `pan` -1 (left) to 1 (right) for a direction mark. Shown only when the player has captions
+   *  on and the scene draws `{captions}`; never changes the game. Throws `script.bad_value`. */
+  caption(key: string, options?: { text?: string; speaker?: string; importance?: number; seconds?: number; pan?: number }): void;
   /** Stops the sounds playing from an entity (its `AudioSource` or `playSound` with `follow`),
    *  fading out over `fade` seconds (default 0: a short ramp so it does not click). */
   stopSound(entity: Entity | number, fade?: number): void;

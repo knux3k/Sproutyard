@@ -54,6 +54,10 @@ the player's settings file keeps it. Headless: `scene_run` with `settings` (a fi
    provider (a person sets it up; the spend cap applies). Drafts with wrong placeholders are
    refused. Have a person read drafts, then remove `draft`.
 
+## Captions
+
+Sounds as text for players who cannot hear: page `access.md`.
+
 ## Fonts
 
 `builtin:sans` has Latin, Greek and Cyrillic (page `fonts.md`). Right-to-left and joined

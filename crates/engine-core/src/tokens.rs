@@ -11,6 +11,8 @@
 //! of a component (see [`crate::fields`]). Either takes a number format after `|`:
 //! `{state:score|000000}` pads to six digits, `{c:7.Health.value|0.0}` shows one decimal.
 //!
+//! `{captions}` draws the caption lines that show now (decision 0687, [`crate::captions`]).
+//!
 //! `{t:<key>}` draws the player's language's text for a key (decision 0680, [`crate::strings`]).
 //! It is resolved first, so a translation may hold the other tokens and its arguments may too:
 //! `{t:hud.coins|n={state:coins}}`.
@@ -50,6 +52,8 @@ pub struct TextLabels<'w> {
     pub saves: Option<&'w SaveLabels>,
     /// The player's language's texts for `{t:..}`.
     pub strings: Option<&'w Translations>,
+    /// The lines of `{captions}` (decision 0687).
+    pub captions: Option<&'w crate::captions::CaptionBoard>,
 }
 
 impl<'w> TextLabels<'w> {
@@ -60,6 +64,7 @@ impl<'w> TextLabels<'w> {
             settings: world.get_resource::<SettingLabels>(),
             saves: world.get_resource::<SaveLabels>(),
             strings: world.get_resource::<Translations>(),
+            captions: world.get_resource::<crate::captions::CaptionBoard>(),
         }
     }
 
@@ -69,6 +74,11 @@ impl<'w> TextLabels<'w> {
     pub fn resolve<'a>(&self, text: &'a str) -> Cow<'a, str> {
         if !text.contains('{') {
             return Cow::Borrowed(text);
+        }
+        // The caption lines first: they hold `{t:..}` keys of their own.
+        if text.contains("{captions}") {
+            let text = crate::captions::expand(text, self.captions).into_owned();
+            return Cow::Owned(self.resolve(&text).into_owned());
         }
         let translated = self
             .strings

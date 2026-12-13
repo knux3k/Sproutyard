@@ -22,6 +22,7 @@ pub mod bodies;
 #[allow(missing_docs)]
 pub mod brand;
 pub mod builtin;
+pub mod captions;
 #[allow(missing_docs)]
 pub mod cells;
 #[allow(missing_docs)]

@@ -76,7 +76,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `project_overview` | no | The project in one answer: scenes with entity counts, scripts, assets by kind and size, input actions, tests, settings and open problems. Read-only; call it first. |
 | `scene_summary` | no | One scene in counts: entities by set of components, named entities, cameras, lights, position bounds, scripts in use and resources. Bounded; use scene_find for details. |
 | `scene_find` | no | Find entities by `name` pattern (`*` matches any text, case ignored), `component`, `script` path or `region` box; one line each, paged. Needs at least one filter. |
-| `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture. |
+| `observe_describe` | no | What a camera shows now: visible entities with screen rectangle, distance and share hidden by others, screen texts, and what lies just outside. Numbers, no picture. |
 | `editor_view` | no | The scene editor's view without a window: render it (panels, selection box, grid) to a PNG, list the entities under given pixels nearest first, and return the inspector's components for `select`. Camera: `eye` and `look_at`, else the scene's first camera; `frame` fits the selection (or the scene). |
 | `test_run` | no | Run scenario tests: every *.test.json under `path` (default `tests`), or one inline `scenario`. Returns pass/fail per assertion as data. |
 | `playtest_run` | no | Plays a goal file (`tests/*.playtest.json`, skill page `playtests.md`) for seeds times players (explorer, random, bot script, input file): win rate, ticks to win, deaths, stalls, dead ends and pickups never reached, by position. Optional heat-map PNG. |
@@ -2126,7 +2126,7 @@ Output:
 
 ## `observe_describe`
 
-What a camera shows now: visible entities with screen rectangle, distance and how much is hidden behind others, screen texts, and what lies just outside. Numbers, no picture.
+What a camera shows now: visible entities with screen rectangle, distance and share hidden by others, screen texts, and what lies just outside. Numbers, no picture.
 
 Mutating: no.
 
@@ -2134,13 +2134,14 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `camera` | integer \| null |  | Camera entity id (default: the lowest-id camera). |
+| `camera` | integer \| null |  | Camera entity id (default: lowest id). |
+| `captions` | boolean |  |  |
 | `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
-| `limit` | integer \| null |  | Most visible entities to list (default 10, at most 30), nearest first. |
+| `limit` | integer \| null |  | Most visible entities listed (default 10, at most 30), nearest first. |
 | `scene` | string \| null |  |  |
 | `seed` | integer |  |  |
 | `session` | string \| null |  |  |
-| `size` | string \| null |  | Image size `WIDTHxHEIGHT` the rectangles are given in (default 1280x720). |
+| `size` | string \| null |  | Image size `WIDTHxHEIGHT` of the rectangles (default 1280x720). |
 | `ticks` | integer |  |  |
 
 Output:
@@ -2148,6 +2149,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `camera` | integer | yes |  |
+| `captions` | array of string | yes |  |
 | `far_outside` | integer | yes | Entities with a box that are neither on screen nor within that margin. |
 | `in_view` | integer | yes | Entities that have a box on screen, including fully covered ones. |
 | `more` | integer | yes |  |

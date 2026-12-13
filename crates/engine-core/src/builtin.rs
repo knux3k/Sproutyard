@@ -267,6 +267,8 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiImage>();
     registry.register_component::<ui::UiButton>();
     registry.register_component::<ui::UiClip>();
+    registry.register_component::<crate::captions::CaptionBox>();
+    registry.register_resource::<crate::captions::SoundCaptions>();
     registry.register_component::<ui::UiRotate>();
     registry.register_component::<crate::ui_motion::UiTransition>();
     registry.register_component::<crate::ui_motion::UiFollow>();
