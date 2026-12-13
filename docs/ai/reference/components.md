@@ -263,7 +263,7 @@ Rust type: `engine_physics::components::CharacterGround`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `entity` | integer | yes |  |
-| `velocity` | object {x, y, z} | yes |  |
+| `velocity` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `CharacterInput`
 
@@ -323,8 +323,8 @@ Rust type: `engine_core::hierarchy::ChildOf`.
 | --- | --- | --- | --- |
 | `parent` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
-| `scale` | object {x, y, z} | yes |  |
-| `translation` | object {x, y, z} | yes |  |
+| `scale` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `translation` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `Collider`
 
@@ -349,7 +349,7 @@ Rust type: `engine_physics::components::ColliderOffset`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
-| `translation` | object {x, y, z} | yes |  |
+| `translation` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `CollisionLayers`
 
@@ -430,7 +430,7 @@ Rust type: `engine_nav::crowd::CrowdSpawn`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `at` | object {x, y, z} | yes |  |
+| `at` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `count` | integer | yes | Rows still to add. |
 | `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `goal` | integer | yes |  |
@@ -451,7 +451,7 @@ Rust type: `engine_core::decal::Decal`.
 | `fade_seconds` | number | yes |  |
 | `image` | string | yes |  |
 | `opacity` | number | yes |  |
-| `size` | object {x, y} | yes |  |
+| `size` | object {x, y} | yes | A 2D vector (`x`, `y`). |
 | `start_tick` | integer | yes |  |
 
 ### `DecalSurface`
@@ -484,7 +484,7 @@ Rust type: `engine_core::spatial::DirectionalLight`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
-| `direction` | object {x, y, z} | yes |  |
+| `direction` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `illuminance` | number | yes | Brightness multiplier (1.0 = a bright, unclipped sun on a white surface). |
 
 ### `Emissive`
@@ -516,8 +516,8 @@ Rust type: `engine_physics::components::ExternalForce`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `force` | object {x, y, z} | yes |  |
-| `torque` | object {x, y, z} | yes |  |
+| `force` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `torque` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `ExternalImpulse`
 
@@ -527,8 +527,8 @@ Rust type: `engine_physics::components::ExternalImpulse`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `angular` | object {x, y, z} | yes |  |
-| `linear` | object {x, y, z} | yes |  |
+| `angular` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `linear` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `FluidAir`
 
@@ -549,7 +549,7 @@ Rust type: `engine_fluid::FluidBlock`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `size` | object {x, y, z} | yes |  |
+| `size` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `FluidField`
 
@@ -664,8 +664,8 @@ Rust type: `engine_fluid::bodies::FluidVolume`.
 | --- | --- | --- | --- |
 | `density` | number | yes | kg per cubic metre (water 1000). |
 | `drag` | number | yes | Drag as `BODY_DRAG` is for fields. |
-| `flow` | object {x, y, z} | yes |  |
-| `size` | object {x, y, z} | yes |  |
+| `flow` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `size` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `Follow`
 
@@ -675,8 +675,8 @@ Rust type: `engine_core::builtin::Follow`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `gain` | number | yes |  |
-| `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
+| `gain` | number | yes | Acceleration per meter of offset, per second squared. |
+| `target` | integer | yes | The entity followed. |
 
 ### `FromScene`
 
@@ -916,7 +916,7 @@ Rust type: `engine_hands::HandState`.
 | `positions` | array of object {x, y, z} | yes | Recent hand positions, oldest first, at most [`MOTION_TICKS`]. |
 | `pull` | number | yes | Metres back from that surface towards the viewer (lowered by the `depth` action). |
 | `ray_direction` | object {x, y, z} | yes | Length 1. |
-| `ray_origin` | object {x, y, z} | yes |  |
+| `ray_origin` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
 | `straining` | boolean | yes | The held object is further than [`STRAIN_DISTANCE`] from where the hand wants it. |
 | `touching` | integer | yes | Scene id of the grabbable entity last touched (reported once per touch), 0 for none. |
@@ -935,8 +935,8 @@ Rust type: `engine_hands::HandTarget`.
 | `entity` | integer | yes | Scene id of the entity hit, 0 for none. |
 | `grabbable` | boolean | yes | The entity has [`Grabbable`] and is within reach. |
 | `kind` | "Nothing" \| "Body" \| "Ground" \| "Agent" \| "Fluid" | yes | What a hand points at. Written by the hands module every tick. |
-| `normal` | object {x, y, z} | yes |  |
-| `point` | object {x, y, z} | yes |  |
+| `normal` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `point` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `Held`
 
@@ -960,7 +960,7 @@ Rust type: `engine_hands::HeldSecond`.
 | --- | --- | --- | --- |
 | `hand` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `offset_rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
-| `offset_translation` | object {x, y, z} | yes |  |
+| `offset_translation` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `Hidden`
 
@@ -1099,8 +1099,8 @@ Rust type: `engine_core::spatial::LookAt`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `target` | object {x, y, z} | yes |  |
-| `up` | object {x, y, z} | yes |  |
+| `target` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `up` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `Material`
 
@@ -1148,9 +1148,9 @@ Rust type: `engine_core::spatial::ModelPlacement`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `offset` | object {x, y, z} | yes |  |
+| `offset` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
-| `scale` | object {x, y, z} | yes |  |
+| `scale` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `MotionSnap`
 
@@ -1170,8 +1170,8 @@ Rust type: `engine_core::builtin::MoveIntent`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `jump` | boolean | yes |  |
-| `velocity` | object {x, y, z} | yes |  |
+| `jump` | boolean | yes | One jump is asked for; the reader clears it. |
+| `velocity` | object {x, y, z} | yes | Wanted velocity in meters per second, world space. |
 
 ### `Music`
 
@@ -1324,11 +1324,11 @@ Rust type: `engine_nav::NavLink`.
 | --- | --- | --- | --- |
 | `both_ways` | boolean | yes | Also from `to` to `from`. |
 | `cost` | number | yes | Metres added to the straight length when routes weigh it (a slow ladder: more). |
-| `from` | object {x, y, z} | yes |  |
+| `from` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `kind` | "Jump" \| "Drop" \| "Ladder" \| "Door" | yes | What a [`NavLink`] is (decision 0487). |
 | `open` | boolean | yes | False closes it: routes stop using it, and agents whose route took it plan again (a closed door blocks its doorway). |
 | `surface` | integer | yes | The entity with the `NavSurface` or `NavArea`. |
-| `to` | object {x, y, z} | yes |  |
+| `to` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `NavObstacle`
 
@@ -1410,7 +1410,7 @@ Rust type: `engine_physics::components::OneWay`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `direction` | object {x, y, z} | yes |  |
+| `direction` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `OneWayDrop`
 
@@ -1432,7 +1432,7 @@ Rust type: `engine_core::sprite::Parallax`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `factor` | object {x, y} | yes |  |
+| `factor` | object {x, y} | yes | A 2D vector (`x`, `y`). |
 
 ### `ParticleBursts`
 
@@ -1654,9 +1654,9 @@ Rust type: `engine_core::builtin::Position`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `x` | number | yes |  |
-| `y` | number | yes |  |
-| `z` | number | yes |  |
+| `x` | number | yes | Meters along x. |
+| `y` | number | yes | Meters along y. |
+| `z` | number | yes | Meters along z. |
 
 ### `PrefabLink`
 
@@ -1702,7 +1702,7 @@ Rust type: `engine_core::builtin::RandomImpulse`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `strength` | number | yes |  |
+| `strength` | number | yes | Largest velocity change per axis per tick, in meters per second. |
 
 ### `ReflectionProbe`
 
@@ -2052,7 +2052,7 @@ Rust type: `engine_core::spatial::SpotLight`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
-| `direction` | object {x, y, z} | yes |  |
+| `direction` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `inner_angle_degrees` | number | yes |  |
 | `intensity` | number | yes | Brightness at 1 m on the axis. |
 | `outer_angle_degrees` | number | yes |  |
@@ -2308,7 +2308,7 @@ Rust type: `engine_tilemap::TileObject`.
 | `class` | string | yes |  |
 | `layer` | string | yes |  |
 | `properties` | string | yes | A JSON object of the editor's custom properties (`{}` for none). |
-| `size` | object {x, y} | yes |  |
+| `size` | object {x, y} | yes | A 2D vector (`x`, `y`). |
 
 ### `TileRules`
 
@@ -2368,8 +2368,8 @@ Rust type: `engine_core::spatial::Transform`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `rotation` | object {w, x, y, z} | yes | Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). |
-| `scale` | object {x, y, z} | yes |  |
-| `translation` | object {x, y, z} | yes |  |
+| `scale` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `translation` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `Tweens`
 
@@ -2389,7 +2389,7 @@ Rust type: `engine_ui3d::components::UiAnchor`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `offset` | object {x, y, z} | yes |  |
+| `offset` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `relative` | boolean | yes |  |
 | `smoothing` | number | yes |  |
 | `target` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
@@ -2436,8 +2436,8 @@ Rust type: `engine_core::ui::UiClip`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `anchor` | "TopLeft" \| "Top" \| "TopRight" \| "Left" \| "Center" \| "Right" \| "BottomLeft" \| "Bottom" \| "BottomRight" | yes | The screen point a node is placed relative to. |
-| `offset` | object {x, y} | yes |  |
-| `size` | object {x, y} | yes |  |
+| `offset` | object {x, y} | yes | A 2D vector (`x`, `y`). |
+| `size` | object {x, y} | yes | A 2D vector (`x`, `y`). |
 
 ### `UiContent`
 
@@ -2457,7 +2457,7 @@ Rust type: `engine_ui3d::components::UiFaceAxis`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `axis` | object {x, y, z} | yes |  |
+| `axis` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `from` | integer | yes | Scene id of the entity `axis` is relative to; 0 for the world. |
 
 ### `UiFocusLinks`
@@ -2514,8 +2514,8 @@ Rust type: `engine_core::ui::UiNode`.
 | --- | --- | --- | --- |
 | `anchor` | "TopLeft" \| "Top" \| "TopRight" \| "Left" \| "Center" \| "Right" \| "BottomLeft" \| "Bottom" \| "BottomRight" | yes | The screen point a node is placed relative to. |
 | `layer` | integer | yes |  |
-| `offset` | object {x, y} | yes |  |
-| `size` | object {x, y} | yes |  |
+| `offset` | object {x, y} | yes | A 2D vector (`x`, `y`). |
+| `size` | object {x, y} | yes | A 2D vector (`x`, `y`). |
 
 ### `UiOnCanvas`
 
@@ -2580,7 +2580,7 @@ Rust type: `engine_core::ui::UiRotate`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `degrees` | number | yes |  |
-| `pivot` | object {x, y} | yes |  |
+| `pivot` | object {x, y} | yes | A 2D vector (`x`, `y`). |
 
 ### `UiText`
 
@@ -2713,9 +2713,9 @@ Rust type: `engine_core::builtin::Velocity`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `x` | number | yes |  |
-| `y` | number | yes |  |
-| `z` | number | yes |  |
+| `x` | number | yes | Meters per second along x. |
+| `y` | number | yes | Meters per second along y. |
+| `z` | number | yes | Meters per second along z. |
 
 ### `ViewScale`
 
@@ -2848,10 +2848,10 @@ Rust type: `engine_xr::XrCharacterState`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `body_before` | object {x, y, z} | yes | The body's centre and up when the move was asked for. |
-| `head_step` | object {x, y, z} | yes |  |
+| `head_step` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `placed` | boolean | yes | The rig has been placed on the body once. |
 | `stick_step` | object {x, y, z} | yes | The asked stick step and room-scale step (metres along the ground this tick). |
-| `up_before` | object {x, y, z} | yes |  |
+| `up_before` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 
 ### `XrHand`
 
@@ -3174,7 +3174,7 @@ Rust type: `engine_core::builtin::FixedStep`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `dt` | number | yes |  |
+| `dt` | number | yes | Seconds per tick (1/60 by default). |
 
 ### `FluidLedger`
 
@@ -3650,7 +3650,7 @@ Rust type: `engine_core::copy::SpawnIds`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `next` | integer | yes |  |
+| `next` | integer | yes | The id the next spawned entity takes (at least one past the largest live id). |
 
 ### `StructureLimits`
 

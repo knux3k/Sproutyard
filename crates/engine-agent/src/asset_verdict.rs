@@ -3,7 +3,7 @@
 //! (its SHA-256), a note, and whether a person or an agent gave it, never a name.
 //!
 //! Approval is a person's act: only `sproutyard view` writes it, when a person presses its key
-//! ([`write_by_person`]). Operations read verdicts and write the other two ([`asset_verdict`]
+//! ([`write_by_person`]). Operations read verdicts and write the other two (`asset_verdict`
 //! takes no `approved`), and the engine's write helper refuses any verdict file that says
 //! `approved` (`engine_core::person_only::refuse_content`). An agent's verdict does not replace
 //! a person's on the same version. A verdict for an older version of the file is `stale`:

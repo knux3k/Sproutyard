@@ -13,7 +13,7 @@
 //! file named by [`CALL_LOG_ENV`] (one JSON line per call, bounded by [`CALL_LOG_MAX_BYTES`]),
 //! which is how the report counts calls, errors by code and bytes returned.
 //!
-//! Ownership, for readers from C: [`run_bench`] owns every loaded [`Task`] (heap strings and
+//! Ownership, for readers from C: `run_bench` owns every loaded [`Task`] (heap strings and
 //! vectors) and lends `&Task` to the per-task steps; each task's temporary folder is a
 //! [`engine_host::TempDir`] owned by that step and removed when it returns. The checks run
 //! on their own [`Agent`] rooted in the agent's folder, so nothing the agent left running

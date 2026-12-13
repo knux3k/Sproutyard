@@ -91,7 +91,9 @@ through `project_upgrade` unchanged.
 
 ## DOC-3 Documented Rust surface for game modules
 
-- Status (DOC-3): open
+- Status (DOC-3): done 2026-12-13, PR 448, level usable
+- Proof (DOC-3): `cargo test -p engine-sdk` (surface, exports and surface.txt equal; three doc tests), `cargo test -p sproutyard-example-rust-module`, `RUSTDOCFLAGS="-D warnings" cargo doc --no-deps -p engine-sdk -p engine-core -p engine-agent` (CI checks job); Linux container.
+- Unchecked (DOC-3): docs are required for 9 of core's modules and the engine/root of the agent; the rest stay `allow(missing_docs)` until offered (decision 0698); other `pub` items are not narrowed.
 - Tier: Sonnet. Size: M. Wave: 2. Escalate the choice of what is public.
 - Needs: DOC-1.
 - Decisions: 0698.
