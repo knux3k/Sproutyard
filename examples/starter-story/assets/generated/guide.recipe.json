@@ -1,0 +1,14 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "guide",
+  "notes": "Starter slot `guide` of \"The Lamp Keeper\" (game_make, decision 0150).",
+  "output": "texture",
+  "prompt": "a wise old keeper with a lantern, bright friendly cartoon, clean shapes, single game sprite front view, head and shoulders, centred, flat plain magenta background (#ff00ff), crisp edges, bold readable silhouette, no text",
+  "texture": {
+    "remove_background": true,
+    "resize": [
+      256,
+      256
+    ]
+  }
+}
