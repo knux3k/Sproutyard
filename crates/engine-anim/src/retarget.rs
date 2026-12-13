@@ -12,6 +12,7 @@
 //!   clip made on a T pose;
 //! - the target's model-space rotation is `B D conj(B) * C * R_t`, written as a local
 //!   rotation under whatever the target's parent is at that frame.
+//!
 //! The hips also move: the source's travel from its rest, turned by `B` and scaled by the
 //! ratio of leg lengths (root motion and bounce shrink or grow with the body).
 //!
@@ -114,10 +115,10 @@ impl Map {
             _ => None,
         };
         let mut roles: Vec<Row> = Vec::new();
-        for r in 0..ROLE_COUNT {
+        for (r, first) in NEXT.iter().enumerate().take(ROLE_COUNT) {
             let Some((s, d)) = both(r) else { continue };
             // Direction toward the next joint both rigs fill along the limb.
-            let mut next = NEXT[r];
+            let mut next = *first;
             let mut toward = None;
             while let Some(n) = next {
                 if let Some(pair) = both(n) {
@@ -403,8 +404,9 @@ fn slide(frames: &[([f32; 3], [f32; 3])], map: &Map) -> f32 {
         .collect();
     let mut worst = 0.0f32;
     let mut start = None;
+    // One step past the end closes a run still open on the last frame.
     for i in 0..=frames.len() {
-        let on = i < frames.len() && planted[i];
+        let on = planted.get(i).copied().unwrap_or(false);
         match (on, start) {
             (true, None) => start = Some(i),
             (false, Some(a)) => {

@@ -541,7 +541,15 @@ fn check_main(kind: PoolKind, path: &Path, shown: &str) -> Result<(), String> {
             let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
             engine_assets::text::check_font(&bytes)
         }
-        PoolKind::Model => engine_assets::load_gltf(path).map(|_| ()),
+        // A skeleton with clips and no mesh (a clip library, decision 0460) is a model too:
+        // retargeting reads it, nothing draws it.
+        PoolKind::Model => engine_assets::load_gltf(path).map(|_| ()).or_else(|drawn| {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            match engine_assets::rig::rig_from_glb(&bytes) {
+                Ok(rig) if !rig.skins.is_empty() && !rig.clips.is_empty() => Ok(()),
+                _ => Err(drawn),
+            }
+        }),
         PoolKind::Sound => {
             let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
             if bytes.starts_with(b"RIFF") && bytes.get(8..12) == Some(b"WAVE") || bytes.starts_with(b"OggS") {

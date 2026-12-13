@@ -1284,10 +1284,13 @@ error anim.graph_file
 error anim.graph_never_fires
 error anim.graph_unreachable
 error anim.hand_pose
+error anim.humanoid
+error anim.humanoid_file
 error anim.ik_chain
 error anim.no_model
 error anim.ragdoll
 error anim.react
+error anim.retarget
 error anim.root_bone
 error anim.spring_bones
 error anim.unknown_clip
@@ -1339,6 +1342,7 @@ error fluid.types
 error generate.approval_needs_person
 error generate.bad_recipe
 error generate.cache
+error generate.clips
 error generate.not_approved
 error generate.not_cached
 error generate.not_found
@@ -1692,6 +1696,18 @@ op anim_graph_state out.layers: array of GraphLayerNow
 op anim_graph_state out.params: object
 op anim_graph_state out.tick: integer
 op anim_graph_state: read-only
+op anim_humanoid in.asset: string
+op anim_humanoid in.write?: boolean
+op anim_humanoid out.arm: number
+op anim_humanoid out.asset: string
+op anim_humanoid out.bones: object
+op anim_humanoid out.file: string | null
+op anim_humanoid out.forward: array of number
+op anim_humanoid out.leg: number
+op anim_humanoid out.missing: array of string
+op anim_humanoid out.problems: array of any
+op anim_humanoid out.up: array of number
+op anim_humanoid: read-only
 op anim_overlay in.additive?: boolean | null
 op anim_overlay in.clip?: string | null
 op anim_overlay in.fade?: number | null
@@ -1729,6 +1745,23 @@ op anim_pose in.ticks?: integer
 op anim_pose out.nodes: array of NodePose
 op anim_pose out.tick: integer
 op anim_pose: read-only
+op anim_retarget in.clips?: array of string
+op anim_retarget in.fps?: number | null
+op anim_retarget in.keep?: boolean | null
+op anim_retarget in.out?: string | null
+op anim_retarget in.plant_feet?: boolean | null
+op anim_retarget in.rename?: object
+op anim_retarget in.source: string
+op anim_retarget in.target: string
+op anim_retarget out.bytes: integer
+op anim_retarget out.clips: array of RetargetedClip
+op anim_retarget out.more: integer
+op anim_retarget out.out: string
+op anim_retarget out.problems: array of any
+op anim_retarget out.scale: number
+op anim_retarget out.sha256: string
+op anim_retarget out.unmatched: array of string
+op anim_retarget: mutating
 op anim_space in.id: integer
 op anim_space in.name: string
 op anim_space in.points?: array | null

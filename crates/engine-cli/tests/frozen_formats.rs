@@ -235,6 +235,8 @@ fn project_files_of_every_version_load_and_pass() {
     put(&file_of("marionette.animgraph"), "scenes/frozen.animgraph.json");
     put(&file_of("sproutyard.animevents"), "scenes/frozen.animevents.json");
     put(&file_of("sproutyard.timeline"), "scenes/frozen.timeline.json");
+    // A humanoid file (decision 0458) beside no model: it parses, and the check only warns.
+    put(&file_of("sproutyard.humanoid"), "scenes/frozen.humanoid.json");
     let mut agent = Agent::new(&d, false);
     let v = agent.call("project_validate", json!({})).unwrap();
     assert_eq!(v["ok"], json!(true), "{v}");

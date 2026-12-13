@@ -224,6 +224,12 @@
       "sha256": "91132570ec31681a0651f93eae2b1b4f580dfc4963333b33a153b0ba30deda48"
     },
     {
+      "file": "humanoid.v1.humanoid.json",
+      "format": "sproutyard.humanoid",
+      "version": 1,
+      "sha256": "4dcc6fa20096908c1afbc68afefce901fccbf88cab536fe83167c6c9251ab030"
+    },
+    {
       "file": "replay.v1.json",
       "format": "sproutyard.replay",
       "version": 1,

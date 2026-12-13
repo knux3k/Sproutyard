@@ -86,14 +86,14 @@ fn the_same_skeleton_gets_the_same_motion() {
             sample_clip(clip, t, &mut a);
             let mut b = LocalPose::rest(&minion);
             sample_clip(&out, t, &mut b);
-            for role in 0..ROLES.len() {
+            for (role, role_name) in ROLES.iter().enumerate() {
                 let (Some(s), Some(d)) = (lh.bone(role), mh.bone(role)) else {
                     continue;
                 };
                 let (p, q) = (pos(&lib, &a, s), pos(&minion, &b, d));
                 let err = (0..3).map(|k| (p[k] - q[k]).abs()).fold(0.0, f32::max);
                 // Keys fall on the source's 30 fps frames, so only rounding is left.
-                assert!(err < 1e-3, "{} {t} {}: {p:?} vs {q:?}", clip.name, ROLES[role]);
+                assert!(err < 1e-3, "{} {t} {}: {p:?} vs {q:?}", clip.name, role_name);
             }
         }
     }
