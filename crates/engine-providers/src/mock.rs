@@ -11,6 +11,8 @@
 //! - 3D: a GLB box; proportions and color come from the digest. A model whose name starts
 //!   with `mock-figure` makes a body that floats above its origin, off center, with a nose on
 //!   its +X side, the shape 3D providers give before measuring and placing (decision 0554).
+//!   A request for a rig gets a skinned humanoid box figure instead ([`crate::rigged`],
+//!   decision 0459).
 
 use crate::{Ctx, Generated, Kind, Output, Provider, ProviderInfo, Request, Usage, glb, sha256, sha256_hex};
 use engine_core::Errors;
@@ -29,7 +31,7 @@ static INFO: ProviderInfo = ProviderInfo {
         (Kind::Model3d, "mock-model"),
     ],
     verified: true,
-    rigging: false,
+    rigging: true,
     notes: "Default for every kind. Free, needs no key or network; any model name is accepted and changes the output.",
 };
 
@@ -159,7 +161,22 @@ impl Provider for Mock {
                     text.push_str("\nimage:");
                     text.push_str(&sha256_hex(png));
                 }
+                if m.rig {
+                    // Only present when a rig is asked for, so other requests keep their
+                    // pinned output.
+                    text.push_str("\nrig");
+                }
                 let d = digest(model, Kind::Model3d, &text);
+                if m.rig {
+                    let color = [d[3] as f32 / 255.0, d[4] as f32 / 255.0, d[5] as f32 / 255.0, 1.0];
+                    let name = format!("mock-{}", &sha256_hex(text.as_bytes())[..8]);
+                    let leg = 0.85 + f32::from(d[9]) * (0.3 / 255.0);
+                    return Ok(Generated {
+                        output: Output::Model(crate::rigged::rigged_glb(leg, color, &name)),
+                        cost_usd: 0.0,
+                        usage: None,
+                    });
+                }
                 if model.starts_with("mock-figure") {
                     let color = [d[3] as f32 / 255.0, d[4] as f32 / 255.0, d[5] as f32 / 255.0, 1.0];
                     let name = format!("mock-{}", &sha256_hex(text.as_bytes())[..8]);

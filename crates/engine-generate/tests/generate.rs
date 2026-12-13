@@ -1063,12 +1063,13 @@ fn the_style_line_joins_every_prompt_unless_a_recipe_opts_out() {
 }
 
 #[test]
-fn a_rig_is_refused_while_no_provider_can_rig() {
+fn a_rig_is_refused_by_a_provider_that_cannot_rig() {
     let root = temp_project("rig");
     write(
         &root,
         &Recipe {
             prompt: Some("a fox".into()),
+            provider: pin("tripo"),
             model: Some(ModelOptions {
                 rig: true,
                 ..ModelOptions::default()

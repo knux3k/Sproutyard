@@ -7,7 +7,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
+| `project_validate` | no | Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_ci` | yes | Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
 | `project_schema` | no | Component and resource types: counts per group, then a page of names; `types` for their schemas. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
@@ -122,6 +122,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
+| `anim_humanoid` | no | Which bone of model `asset` plays each humanoid role (hips, spine, chest, neck, head, shoulders, arms, hands, legs, feet, toes), found by name and checked by shape, with its up, forward and leg length. `write: true` saves the found names to `<model>.humanoid.json` to correct by hand. |
+| `anim_retarget` | yes | Copy clips from humanoid model `source` (e.g. the clip library) into humanoid model `target`, fitted to its skeleton (rest pose, limb lengths, root motion scale, feet kept planted), written into `out` (default: the target, a .glb). `clips` picks (default all), `rename` maps names (walk -> Walking_A). Same input, same bytes. |
 | `ragdoll_build` | yes | Give humanoid entity `id` a ragdoll: a body per main bone (hips, spine, chest, head, arms, legs; found by name or given in `bones` by role) with limited joints, and a Ragdoll. Set `Ragdoll.physics` true to fall, false to blend back over `blend_time`. |
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
 | `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
@@ -269,7 +271,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
+Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
@@ -3326,6 +3328,65 @@ Output:
 | --- | --- | --- | --- |
 | `nodes` | array of NodePose | yes |  |
 | `tick` | integer | yes |  |
+
+## `anim_humanoid`
+
+Which bone of model `asset` plays each humanoid role (hips, spine, chest, neck, head, shoulders, arms, hands, legs, feet, toes), found by name and checked by shape, with its up, forward and leg length. `write: true` saves the found names to `<model>.humanoid.json` to correct by hand.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `asset` | string | yes | glTF file relative to the project root. |
+| `write` | boolean |  | Write `<model>.humanoid.json` with the bones found (refused when one exists). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `arm` | number | yes |  |
+| `asset` | string | yes |  |
+| `bones` | object | yes | Role -> bone name, for the roles filled. |
+| `file` | string \| null |  | The description file read (or written). |
+| `forward` | array of number | yes |  |
+| `leg` | number | yes | Hips above the ankles, and shoulder to wrist, in model units. |
+| `missing` | array of string | yes | Roles with no bone. |
+| `problems` | array of any | yes | Errors stop retargeting; warnings do not. |
+| `up` | array of number | yes | Model-space unit vectors at rest. |
+
+## `anim_retarget`
+
+Copy clips from humanoid model `source` (e.g. the clip library) into humanoid model `target`, fitted to its skeleton (rest pose, limb lengths, root motion scale, feet kept planted), written into `out` (default: the target, a .glb). `clips` picks (default all), `rename` maps names (walk -> Walking_A). Same input, same bytes.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `clips` | array of string |  | Source clips to copy, by name. Default: all. |
+| `fps` | number \| null |  | Keys per second. Default 30. |
+| `keep` | boolean \| null |  | Keep the target's other clips. Default true (same-named ones are replaced). |
+| `out` | string \| null |  | File written: the target with the clips. Default: the target itself. |
+| `plant_feet` | boolean \| null |  | Reach each leg so the feet land where the source's land, scaled. Default true. |
+| `rename` | object |  | New names in the target, source name -> target name. |
+| `source` | string | yes | Humanoid model whose clips are copied (glTF, from the project root). |
+| `target` | string | yes | Humanoid model that receives them (a .glb). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes |  |
+| `clips` | array of RetargetedClip | yes |  |
+| `more` | integer | yes |  |
+| `out` | string | yes |  |
+| `problems` | array of any | yes | Warnings from either description. |
+| `scale` | number | yes | Target size over source size (leg lengths): root motion and travel speed scale by it. |
+| `sha256` | string | yes |  |
+| `unmatched` | array of string | yes | Roles only one of the two models fills (they keep the target's rest pose). |
 
 ## `ragdoll_build`
 

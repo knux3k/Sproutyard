@@ -30,7 +30,9 @@ Generation is the last step of the asset order. Run skill `sproutyard-find-asset
 Also: `"model": {"facing": "+x"}` turns a model whose front is +X to face -Z (forward);
 `"collider": "box"` gives it a collider; `output` `environment` (2:1 sky) and `texture_set`
 (colour, normal, roughness that tile); `style.txt` in the recipe folder is one line every
-prompt gets.
+prompt gets. A character that should move: `"model": {"rig": true, "clips": {"library":
+"../anim/humanoid-clips.glb"}}` gives the rigged model a clip library's clips (skill
+`sproutyard-animate-model`, page `retarget.md`).
 
 Everything works on the free `mock` provider, so write recipes and wire them into scenes
 first; real outputs later replace the mock files under the same names.
@@ -54,7 +56,8 @@ first; real outputs later replace the mock files under the same names.
 | `generate.not_approved` | the image waits for the owner's approval |
 | `generate.not_cached` | offline run with no cached output |
 | `generate.bad_recipe` | fix the recipe as the diagnostic says |
-| `generate.rig_unsupported` | no provider can rig yet; drop `model.rig` |
+| `generate.rig_unsupported` | the provider cannot rig; drop `model.rig` or pin one whose `rigging` is true |
+| `generate.clips` | `model.clips` failed: read the library path and the humanoid problems |
 
 ## Checks
 

@@ -1,0 +1,9 @@
+{
+  "format": "sproutyard.humanoid",
+  "version": 1,
+  "bones": {
+    "chest": "",
+    "hand_l": "handslot.l",
+    "hips": "hips"
+  }
+}

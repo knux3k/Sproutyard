@@ -19,6 +19,7 @@
 
 pub mod approval;
 pub mod cache;
+pub mod clips;
 pub mod model;
 pub mod place;
 pub mod provenance;
@@ -59,6 +60,9 @@ pub mod codes {
     pub const WAITS_FOR_IMAGE: &str = "generate.waits_for_image";
     /// A recipe asks for a rigged model and its 3D provider cannot rig.
     pub const RIG_UNSUPPORTED: &str = "generate.rig_unsupported";
+    /// The clips step of a rigged model failed: the library cannot be read or is not a
+    /// humanoid, a named clip is missing, or the model is not a humanoid it fits.
+    pub const CLIPS: &str = "generate.clips";
     /// A built asset cannot be placed as asked (`generate_run`'s `place`).
     pub const PLACE: &str = "generate.place";
 }
@@ -352,6 +356,7 @@ fn prepare(
                 prompt: prompt.map(String::from),
                 image_url: None,
                 image_png: image.map(|(_, b)| b.to_vec()),
+                rig: r.model.as_ref().is_some_and(|m| m.rig),
             }),
             None,
         ),
@@ -363,6 +368,7 @@ fn prepare(
         prompt,
         size,
         image_sha256: image_sha.as_deref(),
+        rig: r.model.as_ref().is_some_and(|m| m.rig),
     });
     Ok(Prepared {
         provider,
@@ -434,7 +440,19 @@ fn up_to_date(dir: &Path, l: &Loaded, key: &str) -> bool {
         .extra_files
         .iter()
         .all(|x| std::fs::read(dir.join(&x.file)).is_ok_and(|b| sha256_hex(&b) == x.sha256));
-    p.sha256 == sha256_hex(&bytes) && p.recipe_sha256 == l.sha256 && p.source.cache_key == key && extras_match
+    // A model given clips is stale when its library changed (the note names its hash).
+    let library_match = r.model.as_ref().and_then(|m| m.clips.as_ref()).is_none_or(|c| {
+        let mark = clips::library_mark(dir, c);
+        p.postprocess
+            .get("notes")
+            .and_then(serde_json::Value::as_array)
+            .is_some_and(|n| n.iter().any(|x| x.as_str().is_some_and(|x| x.contains(&mark))))
+    });
+    p.sha256 == sha256_hex(&bytes)
+        && p.recipe_sha256 == l.sha256
+        && p.source.cache_key == key
+        && extras_match
+        && library_match
 }
 
 /// A post-processed asset: its bytes, the report, and extra files (name, bytes) written
@@ -446,10 +464,15 @@ struct Post {
 }
 
 /// Post-processes provider bytes for a recipe.
-fn postprocess(r: &Recipe, raw: &[u8]) -> Result<Post, Errors> {
+fn postprocess(r: &Recipe, raw: &[u8], dir: &Path) -> Result<Post, Errors> {
     Ok(match r.output {
         OutputKind::Model => {
-            let p = model::process(raw, r.model.as_ref(), &r.name)?;
+            let mut p = model::process(raw, r.model.as_ref(), &r.name)?;
+            if let Some(step) = r.model.as_ref().and_then(|m| m.clips.as_ref()) {
+                let (glb, notes) = clips::apply(&p.glb, step, dir, &r.name)?;
+                p.glb = glb;
+                p.report.notes.extend(notes);
+            }
             Post {
                 asset: p.glb,
                 report: serde_json::to_value(p.report).unwrap_or_default(),
@@ -692,7 +715,7 @@ pub fn plan(target: &Target, env: &Env) -> Result<Plan, Errors> {
         if r.output != OutputKind::Model {
             let processed = match (&cached, step.status) {
                 (_, StepStatus::UpToDate) => std::fs::read(dir.join(r.output_file_name())).ok(),
-                (Some((raw, _)), _) => postprocess(r, raw).ok().map(|p| p.asset),
+                (Some((raw, _)), _) => postprocess(r, raw, &dir).ok().map(|p| p.asset),
                 _ => None,
             };
             images.insert(r.name.clone(), processed);
@@ -878,6 +901,7 @@ fn leak(code: &str) -> &'static str {
         codes::POSTPROCESS,
         codes::WAITS_FOR_IMAGE,
         codes::RIG_UNSUPPORTED,
+        codes::CLIPS,
         providers::codes::UNKNOWN_PROVIDER,
         providers::codes::KIND_UNSUPPORTED,
         providers::codes::KEY_MISSING,
@@ -1011,7 +1035,7 @@ fn build_one(
         asset,
         report: post,
         extras,
-    } = postprocess(r, &raw).map_err(|e| Problem::from(&e))?;
+    } = postprocess(r, &raw, dir).map_err(|e| Problem::from(&e))?;
     let measured = Measured::from_report(r.output, &post);
     let notes: Vec<String> = post
         .get("notes")

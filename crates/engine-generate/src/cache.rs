@@ -27,10 +27,12 @@ pub struct KeyInput<'a> {
     pub size: Option<[u32; 2]>,
     /// SHA-256 of the reference image, for a model made from an image.
     pub image_sha256: Option<&'a str>,
+    /// A rigged model was asked for (decision 0459).
+    pub rig: bool,
 }
 
 pub fn key(k: &KeyInput) -> String {
-    let v = json!({
+    let mut v = json!({
         "format": KEY_FORMAT,
         "provider": k.provider,
         "model": k.model,
@@ -39,6 +41,10 @@ pub fn key(k: &KeyInput) -> String {
         "size": k.size,
         "image_sha256": k.image_sha256,
     });
+    // Only present for a rig, so every other key stays as it was.
+    if k.rig {
+        v["rig"] = json!(true);
+    }
     crate::sha256_hex(serde_json::to_string(&v).unwrap_or_default().as_bytes())
 }
 

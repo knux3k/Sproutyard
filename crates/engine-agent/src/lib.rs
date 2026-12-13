@@ -160,6 +160,9 @@ pub mod replay;
 #[cfg(feature = "save")]
 #[allow(missing_docs)]
 pub mod replay_seek;
+#[cfg(feature = "anim")]
+#[allow(missing_docs)]
+pub mod retarget;
 #[cfg(feature = "save")]
 #[allow(missing_docs)]
 pub mod save;
@@ -451,6 +454,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         providers::ops(),
         #[cfg(feature = "anim")]
         anim::ops(),
+        #[cfg(feature = "anim")]
+        retarget::ops(),
         #[cfg(all(feature = "anim", feature = "physics"))]
         ragdoll::ops(),
         #[cfg(feature = "ui3d")]

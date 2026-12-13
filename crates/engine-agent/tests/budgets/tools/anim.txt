@@ -1,4 +1,5 @@
 # Listing bytes of the `anim_*` tools per preset (decision 0725). A `#` line per raise says why.
 # ANI-10 (decision 0469): anim_bake_crowd reports its card atlas (`cards`).
-all 22500
-all_lean 11500
+# ANI-5 (decisions 0458, 0459): anim_humanoid and anim_retarget, two new tools.
+all 27000
+all_lean 14000

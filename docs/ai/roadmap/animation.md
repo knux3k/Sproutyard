@@ -124,12 +124,14 @@ are respected in a pinned test; cost for 100 characters recorded.
 
 ## ANI-5 Retargeting and a shared clip library
 
-- Status (ANI-5): open
+- Status (ANI-5): done 2026-12-13, PR 443, level usable
+- Proof (ANI-5): `cargo test -p engine-anim --test retarget` (names on three rigs, same skeleton same motion, longer body keeps feet); `-p engine-cli --test retarget` (library onto pool minion, puppet and a mock-generated rigged model: pinned bytes, slide 3 cm at most, cached rerun, stale on a new library; pinned poses keep elbows and feet on their side and out of the body; kit locomotion graph on all three; refusals; ref `retarget.png`); pool `humanoid-clips`; 0458-0460; cloud Linux, lavapipe.
+- Unchecked (ANI-5): hardware GPU; a real provider's rig (Tripo rigging not wired, mock only); bodies far from human proportions; finger bones.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: ANI-1, ANI-2; AST-9 for rigging generated models.
 - Decisions: 0458, 0459, 0460.
-- Touches: `crates/engine-assets/src/rig.rs`, a new offline operation, the generation
-  recipes.
+- Touches: `crates/engine-anim` (humanoid, retarget), `crates/engine-assets/src/glb_clips.rs`,
+  operations `anim_humanoid` and `anim_retarget`, the generation recipes (`model.clips`).
 
 **Why.** This is where an AI-first engine can be clearly better than a hand-first one: a
 prompt becomes a character that walks, runs and jumps, with no animator. It needs clips that

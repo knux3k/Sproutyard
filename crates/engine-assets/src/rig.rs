@@ -192,6 +192,24 @@ pub fn load_rig(asset: &str, base_dir: &Path) -> Result<Rig, String> {
     crate::gltf_file::guarded(&path, || load_rig_checked(&path))
 }
 
+/// The rig of a self-contained binary glTF held in memory (a model about to be written, such
+/// as a generated one). Buffers stored in other files are refused.
+pub fn rig_from_glb(bytes: &[u8]) -> Result<Rig, String> {
+    let parsed = std::panic::catch_unwind(|| gltf::Gltf::from_slice(bytes))
+        .map_err(|_| "the file names something that is not in it".to_string())?;
+    let gltf::Gltf { document, mut blob } = parsed.map_err(|e| format!("not a valid glTF: {e}"))?;
+    let mut buffers = Vec::with_capacity(document.buffers().len());
+    for buffer in document.buffers() {
+        match buffer.source() {
+            gltf::buffer::Source::Bin => buffers.push(gltf::buffer::Data(blob.take().unwrap_or_default())),
+            gltf::buffer::Source::Uri(_) => {
+                return Err("a buffer is in another file; use a self-contained .glb".into());
+            }
+        }
+    }
+    crate::gltf_file::guarded(Path::new("model.glb"), || rig_from(&document, &buffers))
+}
+
 fn load_rig_checked(path: &Path) -> Result<Rig, String> {
     let (document, buffers) = crate::gltf_file::open(path)?;
     rig_from(&document, &buffers)
