@@ -389,7 +389,7 @@ Rust type: `engine_nav::crowd::Crowd`.
 
 ### `CrowdDraw`
 
-Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it.
+Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest are image cards (decision 0469; the far mesh with [`CrowdFarMesh`] or when the bake's atlas does not fit). The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it.
 
 Rust type: `engine_core::spatial::CrowdDraw`.
 
@@ -398,9 +398,18 @@ Rust type: `engine_core::spatial::CrowdDraw`.
 | `bake` | string | yes | Bake file made by `anim_bake_crowd`, relative to the scene file. It names its model. |
 | `copies` | array of object {blend, blend_clip, clip, phase, position, scale, speed, tint, yaw_degrees} | yes | Copies written in the scene; keep this short and add large crowds from code. |
 | `far` | number | yes | Metres from the camera past which copies are not drawn (0: no limit). |
-| `mid` | number | yes | Metres from the camera within which copies use the mid mesh; past it, the far mesh. |
+| `mid` | number | yes | Metres from the camera within which copies use the mid mesh; past it, image cards. |
 | `near` | number | yes | Metres from the camera within which copies blend two clips on the full mesh. |
 | `shadows` | boolean | yes | Near and mid copies cast shadows (far ones never do). |
+
+### `CrowdFarMesh`
+
+Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`.
+
+Rust type: `engine_core::spatial::CrowdFarMesh`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
 
 ### `CrowdMember`
 

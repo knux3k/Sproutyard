@@ -336,6 +336,7 @@ component CrowdDraw.mid: number
 component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
+component CrowdFarMesh: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
@@ -1600,6 +1601,7 @@ op anim_bake_crowd in.fps?: number | null
 op anim_bake_crowd in.mid?: number | null
 op anim_bake_crowd in.out?: string | null
 op anim_bake_crowd out.bytes: integer
+op anim_bake_crowd out.cards: CardAtlasInfo | null
 op anim_bake_crowd out.clips: array of BakedClipInfo
 op anim_bake_crowd out.file: string
 op anim_bake_crowd out.fps: number

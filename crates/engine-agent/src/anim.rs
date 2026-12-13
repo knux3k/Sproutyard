@@ -67,7 +67,7 @@ pub(crate) fn ops() -> Vec<Op> {
             "Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF \
              from the project root), `out` (default: the asset with `.crowd`), `clips` (order = \
              copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` \
-             (0.12). Lists clips by number, joints, frames and bytes.",
+             (0.12). Lists clips by number, joints, frames, bytes and the card atlas.",
             true,
             bake_crowd,
         ),
@@ -725,6 +725,18 @@ pub struct BakeCrowdOutput {
     pub clips: Vec<BakedClipInfo>,
     #[serde(skip_serializing_if = "is_zero")]
     pub more: usize,
+    /// Far-copy card atlas (absent: does not fit, far mesh kept).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cards: Option<CardAtlasInfo>,
+}
+
+/// A bake's card atlas (decision 0469): cells, cell and atlas pixels, GPU bytes.
+#[derive(Serialize, JsonSchema)]
+pub struct CardAtlasInfo {
+    pub cells: u32,
+    pub cell: [u32; 2],
+    pub size: [u32; 2],
+    pub bytes: u64,
 }
 
 /// Most clips listed by `anim_bake_crowd` (output stays bounded).
@@ -766,6 +778,12 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
     })?;
     let bytes = bake.to_bytes();
     crate::write_atomic(&out_path, &out, &bytes)?;
+    let cards = engine_assets::crowd::card_atlas(&bake, &data.parts).map(|a| CardAtlasInfo {
+        cells: a.cells(),
+        cell: a.cell,
+        size: a.size,
+        bytes: a.bytes(),
+    });
     let more = bake.clips.len().saturating_sub(MAX_BAKED_CLIPS);
     Ok(BakeCrowdOutput {
         clips: bake
@@ -787,6 +805,7 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
         fps: bake.fps,
         bytes: bytes.len(),
         model: bake.model,
+        cards,
     })
 }
 

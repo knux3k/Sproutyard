@@ -8,7 +8,10 @@
 //! joint matrices. Copies are sorted by distance from the camera into three levels: near (full
 //! mesh, two clips), mid (reduced mesh, one clip) and far (a more reduced mesh, one clip). The
 //! two reduced meshes are index lists over the model's own vertices, built with the
-//! renderer's simplifier when the bake is first drawn.
+//! renderer's simplifier when the bake is first drawn. Past the mid edge copies are image
+//! cards (decision 0469, `crowd_atlas.rs`): two triangles each from an atlas drawn from the bake
+//! on its first frame, cross-faded with the mid mesh over [`CARD_FADE`] past `mid`. A crowd
+//! with `CrowdFarMesh`, or whose atlas does not fit, keeps the far mesh.
 //!
 //! Ownership: `Crowds` (a field of the `Renderer`) owns every buffer here, the bakes by file
 //! name and the instance buffer of the frame. Draws borrow the model cache only while they are
@@ -38,6 +41,8 @@ pub struct CrowdFrame {
     pub mid: f32,
     pub far: f32,
     pub shadows: bool,
+    /// Far copies are image cards (no `CrowdFarMesh`).
+    pub cards: bool,
     pub copies: Vec<CrowdCopy>,
 }
 
@@ -52,12 +57,13 @@ pub(crate) fn extract(
 ) {
     use engine_core::active::Off;
     use engine_core::scene::SceneId;
-    use engine_core::spatial::Hidden;
+    use engine_core::spatial::{CrowdFarMesh, Hidden};
     let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &CrowdDraw)>() else {
         return;
     };
     let hides = world.components().component_id::<Hidden>().is_some();
     let offs = world.components().component_id::<Off>().is_some();
+    let far_meshes = world.components().component_id::<CrowdFarMesh>().is_some();
     for (e, id, draw) in q.iter(world) {
         if (hides && world.get::<Hidden>(e).is_some()) || (offs && world.get::<Off>(e).is_some()) {
             continue;
@@ -69,6 +75,7 @@ pub(crate) fn extract(
             mid: draw.mid,
             far: draw.far,
             shadows: draw.shadows,
+            cards: !(far_meshes && world.get::<CrowdFarMesh>(e).is_some()),
             // A scene's own list is short (large crowds come from hooks), so copying it is cheap.
             copies: draw.copies.clone(),
         });
@@ -105,15 +112,20 @@ pub(crate) fn extract(
 #[derive(Clone, Copy, Pod, Zeroable, Default)]
 pub(crate) struct CrowdInstance {
     /// Position x, y, z and uniform scale.
-    place: [f32; 4],
-    /// Yaw in radians, A's frame blend, B's frame blend, B's weight.
-    motion: [f32; 4],
-    frames: [u32; 4],
-    /// Tint as 8-bit unsigned normalized red, green, blue (alpha unused).
-    tint: [u8; 4],
+    pub(super) place: [f32; 4],
+    /// Yaw in radians, A's frame blend, B's frame blend, B's weight. A card: yaw, frame blend,
+    /// unused, how much of the card shows.
+    pub(super) motion: [f32; 4],
+    /// Pose image first slots (A before, A after, B before, B after). A card: the atlas cells
+    /// of its two frames from direction 0. An atlas cell being drawn: A's two, then the cell's
+    /// top-left pixel.
+    pub(super) frames: [u32; 4],
+    /// Tint as 8-bit unsigned normalized red, green, blue; alpha is how much of a mid copy
+    /// shows while it cross-fades into its card (255: all).
+    pub(super) tint: [u8; 4],
 }
 
-const CROWD_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
+pub(super) const CROWD_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
     3 => Float32x4, 4 => Float32x4, 9 => Uint32x4, 7 => Unorm8x4
 ];
 
@@ -127,7 +139,11 @@ struct PartUniform {
 }
 
 /// Bytes between two parts' uniforms: the dynamic offset alignment every device accepts.
-const PART_STRIDE: u64 = 256;
+pub(super) const PART_STRIDE: u64 = 256;
+
+/// Share of `mid` past it over which a mid copy cross-fades into its image card (decision
+/// 0469): a copy at `mid * (1 + CARD_FADE)` or farther is only a card.
+pub(crate) const CARD_FADE: f32 = 0.1;
 
 /// Share of a mesh's size the simplifier may move the mid mesh's surface.
 const MID_ERROR: f32 = 0.03;
@@ -135,10 +151,10 @@ const MID_ERROR: f32 = 0.03;
 const FAR_ERROR: f32 = 0.08;
 
 /// How one mesh part of a crowd model is drawn.
-struct CrowdPart {
+pub(super) struct CrowdPart {
     /// First pose image slot of the part: its skin's first joint, or its rigid node's slot.
     /// `None`: the bake does not move it (a rigid part on a node the bake left out), not drawn.
-    slot: Option<u32>,
+    pub(super) slot: Option<u32>,
     /// Skin attributes of a rigid part (every vertex fully on slot offset 0); skinned parts
     /// use their own from the model cache.
     rigid_skin: Option<wgpu::Buffer>,
@@ -147,22 +163,28 @@ struct CrowdPart {
 }
 
 /// A bake on the GPU.
-struct GpuBake {
+pub(super) struct GpuBake {
     /// The bake's clip table, rate and slots; its pose image is dropped once uploaded.
-    bake: CrowdBake,
+    pub(super) bake: CrowdBake,
     /// The model's name in the model cache: the bake file's folder joined with its model.
     model: String,
     /// The pose image and the part uniforms (one `PART_STRIDE` entry per part).
-    group: wgpu::BindGroup,
+    pub(super) group: wgpu::BindGroup,
     part_uniforms: wgpu::Buffer,
-    parts: Vec<CrowdPart>,
+    pub(super) parts: Vec<CrowdPart>,
+    /// Where its image cards lie (`None`: they do not fit, far copies keep the far mesh), and
+    /// the atlas once drawn (on the first frame its model is loaded).
+    pub(super) plan: Option<engine_assets::crowd::CardAtlas>,
+    pub(super) cards: Option<super::crowd_atlas::GpuCards>,
 }
 
 /// The pipelines, built on the first frame that has a crowd.
-struct CrowdPass {
-    layout: wgpu::BindGroupLayout,
+pub(super) struct CrowdPass {
+    pub(super) layout: wgpu::BindGroupLayout,
     lit: variants::VariantPipelines,
     shadow: wgpu::RenderPipeline,
+    /// The crowd shader (pbr.wgsl with crowd.wgsl), kept for the atlas pipeline.
+    pub(super) shader: wgpu::ShaderModule,
 }
 
 /// What a frame draws: crowd `crowd` of the frame, part `part` of its model, at `level`
@@ -180,15 +202,24 @@ struct CrowdCall {
 pub(crate) struct Crowds {
     bakes: BTreeMap<String, Result<GpuBake, String>>,
     pass: Option<CrowdPass>,
+    /// The atlas and card pipelines (decision 0469), built when a bake's atlas is first drawn.
+    cards: Option<super::crowd_atlas::CardPass>,
     instances: Option<wgpu::Buffer>,
     calls: Vec<CrowdCall>,
+    /// Per crowd of the frame with cards: its index and its cards' instances.
+    card_calls: Vec<(usize, std::ops::Range<u32>)>,
     /// Bake file of each crowd of the frame (calls name crowds by index).
     frame_bakes: Vec<String>,
     // Scratch kept between frames so a steady crowd allocates nothing.
     built: Vec<CrowdInstance>,
-    levels: [Vec<u32>; 3],
+    levels: Levels,
     clocks: Vec<ClipClock>,
 }
+
+/// Copies of one crowd by level: near, mid, far mesh, card. Each entry is a copy's index and
+/// how much of it shows, 0 to 255: a mid copy fading out keeps that share, and its card in
+/// the card list (the same copy) carries the same number and shows the rest.
+type Levels = [Vec<(u32, u8)>; 4];
 
 /// The model cache name of a bake's model: `model` seen from the bake file's folder.
 fn model_key(bake_file: &str, model: &str) -> String {
@@ -328,6 +359,9 @@ impl Crowds {
                 },
             ],
         });
+        // The card atlas's layout needs every posed vertex, so it is worked out before the
+        // pose image is dropped; it is drawn once the model is on the GPU.
+        let plan = engine_assets::crowd::card_atlas(&bake, &data.parts);
         // The GPU has it now; the clip table is all the frames need.
         bake.poses = Vec::new();
         Ok(GpuBake {
@@ -336,6 +370,8 @@ impl Crowds {
             group,
             part_uniforms,
             parts,
+            plan,
+            cards: None,
         })
     }
 }
@@ -373,6 +409,7 @@ impl Renderer {
         for m in models {
             self.ensure_model(&m, stream);
         }
+        self.ensure_cards(frame);
         for c in &frame.crowds {
             let msg = match self.crowds.bakes.get(&c.bake) {
                 Some(Err(msg)) => msg.clone(),
@@ -463,7 +500,40 @@ impl Renderer {
             multisample,
         );
         let shadow = shadow_pipeline(&shared.pipes, &shader, [&shared.view_layout, &layout]);
-        self.crowds.pass = Some(CrowdPass { layout, lit, shadow });
+        self.crowds.pass = Some(CrowdPass {
+            layout,
+            lit,
+            shadow,
+            shader,
+        });
+    }
+
+    /// Draws the card atlas of every bake `frame` shows with cards whose model is loaded and
+    /// whose atlas is not drawn yet (once per bake).
+    fn ensure_cards(&mut self, frame: &FrameData) {
+        for c in frame.crowds.iter().filter(|c| c.cards) {
+            let ready = match self.crowds.bakes.get(&c.bake) {
+                Some(Ok(b)) => {
+                    b.plan.is_some() && b.cards.is_none() && matches!(self.models.get(&b.model), Some(Ok(_)))
+                }
+                _ => false,
+            };
+            if !ready {
+                continue;
+            }
+            let (Some(pass), Some(Ok(bake))) =
+                (self.crowds.pass.as_ref(), self.crowds.bakes.get_mut(&c.bake))
+            else {
+                continue;
+            };
+            let Some(Ok(model)) = self.models.get(&bake.model) else {
+                continue;
+            };
+            let cards = self.crowds.cards.get_or_insert_with(|| {
+                super::crowd_atlas::CardPass::new(&self.shared, pass, self.color_format, self.sample_count)
+            });
+            bake.cards = super::crowd_atlas::draw_atlas(&self.shared, cards, bake, model);
+        }
     }
 
     /// Frees bakes `frame` does not draw (they load again when a later frame needs them).
@@ -474,8 +544,29 @@ impl Renderer {
     }
 }
 
+/// The part uniforms of `bake` drawn with `model`'s materials, one [`PART_STRIDE`] entry per part.
+pub(super) fn part_uniforms(bake: &GpuBake, model: &super::GpuModel) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bake.parts.len() * PART_STRIDE as usize);
+    for (pi, (part, cp)) in model.parts.iter().zip(&bake.parts).enumerate() {
+        let (base_color, params) = super::instance_material(model, part, None, None);
+        let u = PartUniform {
+            base_color,
+            params,
+            slot: [cp.slot.unwrap_or(0), 0, 0, 0],
+        };
+        out.extend_from_slice(bytemuck::bytes_of(&u));
+        out.resize((pi + 1) * PART_STRIDE as usize, 0);
+    }
+    out
+}
+
+/// Writes `bake`'s part uniforms (`part_uniforms`).
+pub(super) fn write_part_uniforms(queue: &wgpu::Queue, bake: &GpuBake, model: &super::GpuModel) {
+    queue.write_buffer(&bake.part_uniforms, 0, &part_uniforms(bake, model));
+}
+
 /// Writes this frame's crowd instances: per crowd, copies sorted into levels by distance from
-/// the first camera, then per part and level one run of instances.
+/// the first camera, then per part and level one run of instances, and one run of cards.
 pub(super) fn prepare(
     crowds: &mut Crowds,
     shared: &super::shared::Shared,
@@ -483,118 +574,138 @@ pub(super) fn prepare(
     frame: &FrameData,
     stats: &mut RenderStats,
 ) {
-    {
-        crowds.calls.clear();
-        crowds.built.clear();
-        crowds.frame_bakes.clear();
-        if frame.crowds.is_empty() {
-            return;
+    crowds.calls.clear();
+    crowds.card_calls.clear();
+    crowds.built.clear();
+    crowds.frame_bakes.clear();
+    if frame.crowds.is_empty() {
+        return;
+    }
+    let eye = frame.cameras.first().map(|c| c.world.w_axis.truncate());
+    for (ci, c) in frame.crowds.iter().enumerate() {
+        crowds.frame_bakes.push(c.bake.clone());
+        let Some(Ok(bake)) = crowds.bakes.get(&c.bake) else {
+            continue;
+        };
+        let Some(Ok(model)) = models.get(&bake.model) else {
+            continue;
+        };
+        if model.parts.len() != bake.parts.len() {
+            continue; // a reloaded model that no longer matches: drawn again once rebaked
         }
-        let eye = frame.cameras.first().map(|c| c.world.w_axis.truncate());
-        for (ci, c) in frame.crowds.iter().enumerate() {
-            crowds.frame_bakes.push(c.bake.clone());
-            let Some(Ok(bake)) = crowds.bakes.get(&c.bake) else {
-                continue;
-            };
-            let Some(Ok(model)) = models.get(&bake.model) else {
-                continue;
-            };
-            if model.parts.len() != bake.parts.len() {
-                continue; // a reloaded model that no longer matches: drawn again once rebaked
+        // Cards only once the atlas is drawn; until then (and without one) the far mesh.
+        let cards = match (&bake.plan, &bake.cards) {
+            (Some(plan), Some(_)) if c.cards => Some(plan),
+            _ => None,
+        };
+        sort_levels(c, eye, cards.is_some(), &mut crowds.levels);
+        clip_clocks(&bake.bake, frame.time_f64, &mut crowds.clocks);
+        let slots = bake.bake.slots();
+        // The crowd's copies in level order: near, mid, far, cards.
+        let first = crowds.built.len() as u32;
+        let mut ranges = [0..0u32, 0..0, 0..0, 0..0];
+        for (level, list) in crowds.levels.iter().enumerate() {
+            let start = crowds.built.len() as u32;
+            match (level, cards) {
+                (3, Some(plan)) => crowds.built.extend(list.iter().map(|&(i, shown)| {
+                    card_instance(&crowds.clocks, plan, &c.copies[i as usize], frame.time_f64, shown)
+                })),
+                (3, None) => {}
+                _ => crowds.built.extend(list.iter().map(|&(i, shown)| {
+                    instance(
+                        &crowds.clocks,
+                        slots,
+                        &c.copies[i as usize],
+                        frame.time_f64,
+                        level,
+                        shown,
+                    )
+                })),
             }
-            sort_levels(c, eye, &mut crowds.levels);
-            clip_clocks(&bake.bake, frame.time_f64, &mut crowds.clocks);
-            let slots = bake.bake.slots();
-            // The crowd's copies in level order: near, mid, far.
-            let first = crowds.built.len() as u32;
-            let mut ranges = [0..0u32, 0..0, 0..0];
-            for (level, list) in crowds.levels.iter().enumerate() {
-                let start = crowds.built.len() as u32;
-                push_copies(
-                    &crowds.clocks,
-                    slots,
-                    c,
-                    frame.time_f64,
-                    level,
-                    list,
-                    &mut crowds.built,
-                );
-                ranges[level] = start..crowds.built.len() as u32;
-            }
-            if crowds.built.len() as u32 == first {
+            ranges[level] = start..crowds.built.len() as u32;
+        }
+        if crowds.built.len() as u32 == first {
+            continue;
+        }
+        if !ranges[3].is_empty() {
+            stats.instances += ranges[3].len() as u32;
+            stats.triangles += 2 * ranges[3].len() as u64;
+            crowds.card_calls.push((ci, ranges[3].clone()));
+        }
+        for (pi, (part, cp)) in model.parts.iter().zip(&bake.parts).enumerate() {
+            if cp.slot.is_none() {
                 continue;
             }
-            let mut uniforms = Vec::with_capacity(bake.parts.len() * PART_STRIDE as usize);
-            for (pi, (part, cp)) in model.parts.iter().zip(&bake.parts).enumerate() {
-                let (base_color, params) = super::instance_material(model, part, None, None);
-                let u = PartUniform {
-                    base_color,
-                    params,
-                    slot: [cp.slot.unwrap_or(0), 0, 0, 0],
-                };
-                uniforms.extend_from_slice(bytemuck::bytes_of(&u));
-                uniforms.resize((pi + 1) * PART_STRIDE as usize, 0);
-                if cp.slot.is_none() {
+            for (level, range) in ranges.iter().take(3).enumerate() {
+                let n = range.end - range.start;
+                if n == 0 {
                     continue;
                 }
-                for (level, range) in ranges.iter().enumerate() {
-                    let n = range.end - range.start;
-                    if n == 0 {
-                        continue;
-                    }
-                    let count = match (level, &cp.levels) {
-                        (1, [Some((_, k)), _]) | (2, [_, Some((_, k))]) => *k,
-                        _ => part.index_count,
-                    };
-                    stats.instances += n;
-                    stats.triangles += u64::from(count / 3) * u64::from(n);
-                    crowds.calls.push(CrowdCall {
-                        crowd: ci,
-                        part: pi,
-                        level,
-                        instances: range.clone(),
-                        shadow: c.shadows && level < 2,
-                    });
-                }
+                let count = match (level, &cp.levels) {
+                    (1, [Some((_, k)), _]) | (2, [_, Some((_, k))]) => *k,
+                    _ => part.index_count,
+                };
+                stats.instances += n;
+                stats.triangles += u64::from(count / 3) * u64::from(n);
+                crowds.calls.push(CrowdCall {
+                    crowd: ci,
+                    part: pi,
+                    level,
+                    instances: range.clone(),
+                    shadow: c.shadows && level < 2,
+                });
             }
-            shared.queue.write_buffer(&bake.part_uniforms, 0, &uniforms);
         }
-        if !crowds.built.is_empty() {
-            super::write_growable(
-                &shared.device,
-                &shared.queue,
-                &mut crowds.instances,
-                &crowds.built,
-                wgpu::BufferUsages::VERTEX,
-            );
-        }
+        write_part_uniforms(&shared.queue, bake, model);
+    }
+    if !crowds.built.is_empty() {
+        super::write_growable(
+            &shared.device,
+            &shared.queue,
+            &mut crowds.instances,
+            &crowds.built,
+            wgpu::BufferUsages::VERTEX,
+        );
     }
 }
 
-/// Copy indices of `c` by level: nearer than `near`, nearer than `mid`, nearer than `far`
-/// (or any distance when `far` is 0). Without a camera every copy is near.
-fn sort_levels(c: &CrowdFrame, eye: Option<glam::Vec3>, levels: &mut [Vec<u32>; 3]) {
+/// Copies of `c` by level (see [`Levels`]): nearer than `near`, nearer than `mid`, then with
+/// `cards` cards (and, within [`CARD_FADE`] past `mid`, also the mid mesh fading out), or
+/// without the far mesh; none past `far` (when not 0). Without a camera every copy is near.
+fn sort_levels(c: &CrowdFrame, eye: Option<glam::Vec3>, cards: bool, levels: &mut Levels) {
     for l in levels.iter_mut() {
         l.clear();
     }
     let near2 = c.near * c.near;
     let mid2 = c.mid * c.mid;
+    let fade_end = c.mid * (1.0 + CARD_FADE);
+    let fade2 = fade_end * fade_end;
     let far2 = if c.far > 0.0 { c.far * c.far } else { f32::INFINITY };
     for (i, copy) in c.copies.iter().enumerate() {
+        let i = i as u32;
         let d2 = eye.map_or(0.0, |e| {
             let p = copy.position;
             glam::Vec3::new(p.x, p.y, p.z).distance_squared(e)
         });
-        let level = if d2 < near2 {
-            0
+        if d2 < near2 {
+            levels[0].push((i, 255));
         } else if d2 < mid2 {
-            1
-        } else if d2 < far2 {
-            2
-        } else {
+            levels[1].push((i, 255));
+        } else if d2 >= far2 {
             continue;
-        };
-        levels[level].push(i as u32);
+        } else if !cards {
+            levels[2].push((i, 255));
+        } else if d2 < fade2 && fade_end > c.mid {
+            // Shares in 255ths, so the mid copy and its card split each pixel exactly.
+            let t = (d2.sqrt() - c.mid) / (fade_end - c.mid);
+            let mesh = ((1.0 - t).clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            if mesh > 0 {
+                levels[1].push((i, mesh));
+            }
+            levels[3].push((i, mesh));
+        } else {
+            levels[3].push((i, 0));
+        }
     }
 }
 
@@ -635,27 +746,10 @@ fn clip_clocks(bake: &CrowdBake, time: f64, out: &mut Vec<ClipClock>) {
     }));
 }
 
-/// Appends the instances of `c`'s copies `list`, all at `level`.
-fn push_copies(
-    clocks: &[ClipClock],
-    slots: u32,
-    c: &CrowdFrame,
-    time: f64,
-    level: usize,
-    list: &[u32],
-    out: &mut Vec<CrowdInstance>,
-) {
-    out.extend(
-        list.iter()
-            .map(|&i| instance(clocks, slots, &c.copies[i as usize], time, level)),
-    );
-}
-
-/// The two pose image rows (first slots) around a copy's time in clip `clip` and the blend
-/// between them: `CrowdBake::clip_time` then `frames_at`, from the frame's clocks.
-fn clip_frames(clocks: &[ClipClock], slots: u32, clip: u32, copy: &CrowdCopy, time: f64) -> (u32, u32, f32) {
+/// How far through its loop clip `clip` of `copy` is (0 to 1), from the frame's clocks.
+fn clip_share(clocks: &[ClipClock], clip: u32, copy: &CrowdCopy, time: f64) -> f32 {
     let Some(k) = clocks.get(clip as usize) else {
-        return (0, 0, 0.0);
+        return 0.0;
     };
     let share = if copy.speed == 1.0 {
         k.share + copy.phase
@@ -664,14 +758,31 @@ fn clip_frames(clocks: &[ClipClock], slots: u32, clip: u32, copy: &CrowdCopy, ti
         let s = time * f64::from(copy.speed) * k.per_second;
         (s - s.floor()) as f32 + copy.phase
     };
-    let x = ((share - share.floor()) * k.span).clamp(0.0, k.last as f32);
+    share - share.floor()
+}
+
+/// The two pose image rows (first slots) around a copy's time in clip `clip` and the blend
+/// between them: `CrowdBake::clip_time` then `frames_at`, from the frame's clocks.
+fn clip_frames(clocks: &[ClipClock], slots: u32, clip: u32, copy: &CrowdCopy, time: f64) -> (u32, u32, f32) {
+    let Some(k) = clocks.get(clip as usize) else {
+        return (0, 0, 0.0);
+    };
+    let x = (clip_share(clocks, clip, copy, time) * k.span).clamp(0.0, k.last as f32);
     let f0 = (x as u32).min(k.last);
     let f1 = (f0 + 1).min(k.last);
     ((k.first + f0) * slots, (k.first + f1) * slots, x - f0 as f32)
 }
 
-/// One copy's instance at `level`: place, tint and pose image frames (without a part's slot).
-fn instance(clocks: &[ClipClock], slots: u32, copy: &CrowdCopy, time: f64, level: usize) -> CrowdInstance {
+/// One copy's instance at `level`: place, tint and pose image frames (without a part's slot);
+/// `shown` is how much of a mid copy is left as it fades into its card (255: all).
+fn instance(
+    clocks: &[ClipClock],
+    slots: u32,
+    copy: &CrowdCopy,
+    time: f64,
+    level: usize,
+    shown: u8,
+) -> CrowdInstance {
     let blend = copy.blend.clamp(0.0, 1.0);
     let has_b = (copy.blend_clip as usize) < clocks.len() && blend > 0.0;
     // Near copies blend both clips; the others play whichever weighs more.
@@ -697,6 +808,53 @@ fn instance(clocks: &[ClipClock], slots: u32, copy: &CrowdCopy, time: f64, level
         place: [p.x, p.y, p.z, copy.scale],
         motion: [copy.yaw_degrees.to_radians(), ka, kb, wb],
         frames: [a0, a1, b0, b1],
+        tint: [unorm(t.r), unorm(t.g), unorm(t.b), shown],
+    }
+}
+
+/// The clip a mid or far copy plays: whichever of its two weighs more.
+fn single_clip(copy: &CrowdCopy, clips: usize) -> u32 {
+    let has_b = (copy.blend_clip as usize) < clips && copy.blend.clamp(0.0, 1.0) > 0.5;
+    if has_b { copy.blend_clip } else { copy.clip }
+}
+
+/// One copy's card: place, tint, the atlas cells of the two atlas frames around its clip time
+/// and the blend between them; `mesh` is the share its mid copy still shows (the card shows
+/// the rest).
+fn card_instance(
+    clocks: &[ClipClock],
+    plan: &engine_assets::crowd::CardAtlas,
+    copy: &CrowdCopy,
+    time: f64,
+    mesh: u8,
+) -> CrowdInstance {
+    let clip = single_clip(copy, clocks.len()) as usize;
+    let (first, frames) = match (
+        plan.clip_first.get(clip),
+        plan.clip_frames.get(clip),
+        clocks.get(clip),
+    ) {
+        (Some(&f), Some(&n), Some(_)) => (f, n.max(1)),
+        _ => (0, 1),
+    };
+    let share = clip_share(clocks, clip as u32, copy, time);
+    // Atlas frames are evenly spread over the loop, so the last blends back into the first.
+    let x = share * frames as f32;
+    let f0 = (x as u32).min(frames - 1);
+    let f1 = (f0 + 1) % frames;
+    let d = plan.directions;
+    let p = copy.position;
+    let t = copy.tint;
+    let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+    CrowdInstance {
+        place: [p.x, p.y, p.z, copy.scale],
+        motion: [
+            copy.yaw_degrees.to_radians(),
+            x - f0 as f32,
+            0.0,
+            1.0 - f32::from(mesh) / 255.0,
+        ],
+        frames: [(first + f0) * d, (first + f1) * d, 0, 0],
         tint: [unorm(t.r), unorm(t.g), unorm(t.b), 255],
     }
 }
@@ -725,6 +883,12 @@ fn lit_pipelines(
     variants::VariantPipelines::new(Box::new(move |variant, target| {
         let (cull_mode, blend, depth) = variants::state(variant, &depth);
         let (fragment_entry, multisample) = variants::fragment(variant, multisample);
+        // Mid copies cross-fading into their cards drop pixels (decision 0469).
+        let fragment_entry = if fragment_entry == "fs_main" {
+            "fs_crowd"
+        } else {
+            fragment_entry
+        };
         let module = if target == variants::STEREO {
             stereo.get(&dev.device)
         } else {
@@ -763,7 +927,7 @@ fn lit_pipelines(
 }
 
 /// Vertex buffers of a crowd draw: mesh vertices, instances, skin attributes.
-fn buffers(mesh_attrs: &[wgpu::VertexAttribute]) -> [Option<wgpu::VertexBufferLayout<'_>>; 3] {
+pub(super) fn buffers(mesh_attrs: &[wgpu::VertexAttribute]) -> [Option<wgpu::VertexBufferLayout<'_>>; 3] {
     [
         Some(wgpu::VertexBufferLayout {
             array_stride: super::MESH_VERTEX_STRIDE,
@@ -816,13 +980,13 @@ fn shadow_pipeline(
 }
 
 /// The buffers and counts one call draws with, when its bake and model are loaded.
-struct Bound<'a> {
-    part: &'a super::GpuPart,
-    material: &'a wgpu::BindGroup,
+pub(super) struct Bound<'a> {
+    pub(super) part: &'a super::GpuPart,
+    pub(super) material: &'a wgpu::BindGroup,
     double_sided: bool,
-    group: &'a wgpu::BindGroup,
-    skin: &'a wgpu::Buffer,
-    indices: (&'a wgpu::Buffer, u32),
+    pub(super) group: &'a wgpu::BindGroup,
+    pub(super) skin: &'a wgpu::Buffer,
+    pub(super) indices: (&'a wgpu::Buffer, u32),
 }
 
 fn bind<'a>(crowds: &'a Crowds, models: &'a ModelCache, call: &CrowdCall) -> Option<Bound<'a>> {
@@ -833,14 +997,24 @@ fn bind<'a>(crowds: &'a Crowds, models: &'a ModelCache, call: &CrowdCall) -> Opt
     let Some(Ok(model)) = models.get(&bake.model) else {
         return None;
     };
-    let part = model.parts.get(call.part)?;
-    let cp = bake.parts.get(call.part)?;
+    bind_part(bake, model, call.part, call.level)
+}
+
+/// The buffers part `pi` of `bake` draws with at `level`.
+pub(super) fn bind_part<'a>(
+    bake: &'a GpuBake,
+    model: &'a super::GpuModel,
+    pi: usize,
+    level: usize,
+) -> Option<Bound<'a>> {
+    let part = model.parts.get(pi)?;
+    let cp = bake.parts.get(pi)?;
     let skin = match (&cp.rigid_skin, &part.deform) {
         (Some(b), _) => b,
         (None, Some(d)) => &d.skin_vertices,
         (None, None) => return None,
     };
-    let indices = match (call.level, &cp.levels) {
+    let indices = match (level, &cp.levels) {
         (1, [Some((b, n)), _]) | (2, [_, Some((b, n))]) => (b, *n),
         _ => (&part.indices, part.index_count),
     };
@@ -867,7 +1041,9 @@ pub(super) fn draw(
     let (Some(gpu), Some(ib)) = (crowds.pass.as_ref(), crowds.instances.as_ref()) else {
         return;
     };
-    if crowds.calls.is_empty() || at.layers & RenderLayers::MODEL_DEFAULT == 0 {
+    if (crowds.calls.is_empty() && crowds.card_calls.is_empty())
+        || at.layers & RenderLayers::MODEL_DEFAULT == 0
+    {
         return;
     }
     pass.set_bind_group(0, at.group, &[at.offset]);
@@ -888,6 +1064,22 @@ pub(super) fn draw(
         pass.draw_indexed(0..b.indices.1, 0, call.instances.clone());
         stats.draw_calls += 1;
     }
+    if let Some(cards) = crowds.cards.as_ref() {
+        super::crowd_atlas::draw_cards(r, cards, pass, at.target, ib, stats);
+    }
+}
+
+/// The card atlas of each crowd of the frame drawn with cards, with its instances.
+pub(super) fn card_runs(
+    crowds: &Crowds,
+) -> impl Iterator<Item = (&super::crowd_atlas::GpuCards, std::ops::Range<u32>)> {
+    crowds.card_calls.iter().filter_map(|(ci, range)| {
+        let file = crowds.frame_bakes.get(*ci)?;
+        let Some(Ok(bake)) = crowds.bakes.get(file) else {
+            return None;
+        };
+        Some((bake.cards.as_ref()?, range.clone()))
+    })
 }
 
 /// Near and mid copies of crowds with `shadows` into a shadow map.
@@ -948,10 +1140,33 @@ mod tests {
             copies: vec![at(5.0), at(20.0), at(60.0), at(200.0), at(-9.0)],
             ..CrowdFrame::default()
         };
-        let mut levels: [Vec<u32>; 3] = Default::default();
-        sort_levels(&c, Some(glam::Vec3::ZERO), &mut levels);
-        assert_eq!(levels, [vec![0, 4], vec![1], vec![2]]);
-        sort_levels(&c, None, &mut levels);
+        let mut levels: Levels = Default::default();
+        sort_levels(&c, Some(glam::Vec3::ZERO), false, &mut levels);
+        let solid = |v: &[u32]| v.iter().map(|&i| (i, 255)).collect::<Vec<_>>();
+        assert_eq!(levels, [solid(&[0, 4]), solid(&[1]), solid(&[2]), vec![]]);
+        sort_levels(&c, None, false, &mut levels);
         assert_eq!(levels[0].len(), 5);
+    }
+
+    #[test]
+    fn mid_copies_cross_fade_into_cards_just_past_the_mid_edge() {
+        let at = |z: f32| CrowdCopy {
+            position: engine_core::spatial::Vec3::new(0.0, 0.0, z),
+            ..CrowdCopy::default()
+        };
+        // Fade from 40 to 44 m: at 41 a quarter is card, at 43 three quarters.
+        let c = CrowdFrame {
+            near: 10.0,
+            mid: 40.0,
+            far: 100.0,
+            cards: true,
+            copies: vec![at(39.0), at(41.0), at(43.0), at(45.0), at(150.0)],
+            ..CrowdFrame::default()
+        };
+        let mut levels: Levels = Default::default();
+        sort_levels(&c, Some(glam::Vec3::ZERO), true, &mut levels);
+        assert_eq!(levels[1], vec![(0, 255), (1, 191), (2, 64)]);
+        assert!(levels[2].is_empty());
+        assert_eq!(levels[3], vec![(1, 191), (2, 64), (3, 0)]);
     }
 }
