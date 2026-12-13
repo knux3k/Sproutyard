@@ -228,7 +228,7 @@ reports; a skill explains the goal file.
 
 ## TLS-8 Hostile input: property tests and fuzzing
 
-- Status (TLS-8): done 2026-12-13, PR 0, level usable
+- Status (TLS-8): done 2026-12-13, PR 429, level usable
 - Proof (TLS-8): `cargo test -p <crate> --test hostile` (8 crates; cloud Linux, debug): 10,000 cases each; a planted off-by-one is found; 5 glTF panics and a lockstep overflow fixed. Nightly `hostile-input.yml`. Decision 0642.
 - Unchecked (TLS-8): sound, font, rig readers; operations that run programs; the nightly run; a coverage-guided fuzzer (owner).
 - Tier: Sonnet. Size: M. Wave: 1.
