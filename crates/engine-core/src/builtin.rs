@@ -129,6 +129,14 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::sprite::SpriteSlice>();
     registry.set_check("SpriteSlice", crate::sprite::check_slice);
     registry.register_resource::<crate::sprite::PixelArt>();
+    // Lights and shadows in 2D (TWO-3, decisions 0444 and 0445).
+    registry.register_resource::<crate::light2d::Darkness2d>();
+    registry.set_check("Darkness2d", crate::light2d::check_darkness);
+    registry.register_component::<crate::light2d::Light2d>();
+    registry.set_check("Light2d", crate::light2d::check_light);
+    registry.register_component::<crate::light2d::Occluder2d>();
+    registry.set_check("Occluder2d", crate::light2d::check_occluder);
+    registry.register_component::<crate::light2d::SpriteNormal>();
     // Ghost tracks (decision 0573): record or replay one entity's placement.
     registry.register_component::<crate::ghost::GhostTrack>();
     registry.set_check("GhostTrack", crate::ghost::check_track);

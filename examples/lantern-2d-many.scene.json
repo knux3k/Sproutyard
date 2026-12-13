@@ -1,0 +1,2464 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 36.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "TileMap": {
+          "cell_size": {
+            "x": 1.0,
+            "y": 1.0
+          },
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "depth": 0.0,
+          "layers": [
+            {
+              "layer": 0,
+              "rows": [
+                "################################################################",
+                "#..............................................................#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..............................................................#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..##......##......##......##......##......##......##......##..#",
+                "#..............................................................#",
+                "################################################################"
+              ]
+            }
+          ],
+          "palette": [
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": false,
+              "symbol": ".",
+              "tile": 0
+            },
+            {
+              "flip_x": false,
+              "flip_y": false,
+              "one_way": false,
+              "solid": true,
+              "symbol": "#",
+              "tile": 1
+            }
+          ],
+          "tile_size": {
+            "height": 16,
+            "width": 16
+          },
+          "tileset": "assets/dungeon-16.png"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -32.0,
+            "y": 18.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "hall"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "light 0"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "light 1"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "light 2"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "light 3"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "light 4"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "light 5"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "light 6"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": 16.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "light 7"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "light 8"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "light 9"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "light 10"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 14,
+      "name": "light 11"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 15,
+      "name": "light 12"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 16,
+      "name": "light 13"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 17,
+      "name": "light 14"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": 12.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 18,
+      "name": "light 15"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 19,
+      "name": "light 16"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 20,
+      "name": "light 17"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 21,
+      "name": "light 18"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 22,
+      "name": "light 19"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 23,
+      "name": "light 20"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 24,
+      "name": "light 21"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 25,
+      "name": "light 22"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": 8.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 26,
+      "name": "light 23"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 27,
+      "name": "light 24"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 28,
+      "name": "light 25"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 29,
+      "name": "light 26"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 30,
+      "name": "light 27"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 31,
+      "name": "light 28"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 32,
+      "name": "light 29"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 33,
+      "name": "light 30"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": 4.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 34,
+      "name": "light 31"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 35,
+      "name": "light 32"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 36,
+      "name": "light 33"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 37,
+      "name": "light 34"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 38,
+      "name": "light 35"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 39,
+      "name": "light 36"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 40,
+      "name": "light 37"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 41,
+      "name": "light 38"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": 0.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 42,
+      "name": "light 39"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 43,
+      "name": "light 40"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 44,
+      "name": "light 41"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 45,
+      "name": "light 42"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 46,
+      "name": "light 43"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 47,
+      "name": "light 44"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 48,
+      "name": "light 45"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 49,
+      "name": "light 46"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": -3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 50,
+      "name": "light 47"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 51,
+      "name": "light 48"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 52,
+      "name": "light 49"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 53,
+      "name": "light 50"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 54,
+      "name": "light 51"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 55,
+      "name": "light 52"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 56,
+      "name": "light 53"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 57,
+      "name": "light 54"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": -7.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 58,
+      "name": "light 55"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -30.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 59,
+      "name": "light 56"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -22.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 60,
+      "name": "light 57"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 61,
+      "name": "light 58"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -6.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 62,
+      "name": "light 59"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.7,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 1.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 63,
+      "name": "light 60"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.7,
+            "r": 0.5
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 9.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 64,
+      "name": "light 61"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 1.0,
+            "r": 0.6
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 17.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 65,
+      "name": "light 62"
+    },
+    {
+      "components": {
+        "Light2d": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.5,
+            "r": 1.0
+          },
+          "falloff": 1.5,
+          "intensity": 0.8,
+          "radius": 7.0,
+          "shadows": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 25.5,
+            "y": -11.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 66,
+      "name": "light 63"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "Darkness2d": {
+      "ambient": {
+        "a": 1.0,
+        "b": 0.05,
+        "g": 0.03,
+        "r": 0.03
+      },
+      "edge_light": 0.35,
+      "top_layer": 10
+    }
+  },
+  "version": 1
+}

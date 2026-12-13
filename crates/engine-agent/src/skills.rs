@@ -103,6 +103,7 @@ pub const ALL: &[Skill] = &[
         [
             "decals.md",
             "glass.md",
+            "lights-2d.md",
             "particles.md",
             "post-effects.md",
             "sky.md"

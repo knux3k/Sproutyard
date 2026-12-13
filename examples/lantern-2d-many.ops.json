@@ -1,0 +1,2679 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "resource": "Darkness2d",
+    "value": {
+     "ambient": {
+      "r": 0.03,
+      "g": 0.03,
+      "b": 0.05,
+      "a": 1.0
+     },
+     "top_layer": 10,
+     "edge_light": 0.35
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0,
+       "g": 0,
+       "b": 0,
+       "a": 1.0
+      },
+      "projection": {
+       "Orthographic": {
+        "height": 36.0,
+        "near": 0.1,
+        "far": 100.0
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "hall",
+    "components": {
+     "TileMap": {
+      "tileset": "assets/dungeon-16.png",
+      "tile_size": {
+       "width": 16,
+       "height": 16
+      },
+      "cell_size": {
+       "x": 1.0,
+       "y": 1.0
+      },
+      "depth": 0.0,
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "palette": [
+       {
+        "symbol": ".",
+        "tile": 0,
+        "solid": false,
+        "one_way": false,
+        "flip_x": false,
+        "flip_y": false
+       },
+       {
+        "symbol": "#",
+        "tile": 1,
+        "solid": true,
+        "one_way": false,
+        "flip_x": false,
+        "flip_y": false
+       }
+      ],
+      "layers": [
+       {
+        "rows": [
+         "################################################################",
+         "#..............................................................#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..............................................................#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..##......##......##......##......##......##......##......##..#",
+         "#..............................................................#",
+         "################################################################"
+        ],
+        "layer": 0
+       }
+      ]
+     },
+     "Transform": {
+      "translation": {
+       "x": -32,
+       "y": 18,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 0",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 1",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 2",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 3",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 4",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 5",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 6",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 7",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": 16.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 8",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 9",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 10",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 11",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 12",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 13",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 14",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 15",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": 12.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 16",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 17",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 18",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 19",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 20",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 21",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 22",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 23",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": 8.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 24",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 25",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 26",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 27",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 28",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 29",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 30",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 31",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 32",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 33",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 34",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 35",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 36",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 37",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 38",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 39",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 40",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 41",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 42",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 43",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 44",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 45",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 46",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 47",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": -3.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 48",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 49",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 50",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 51",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 52",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 53",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 54",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 55",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": -7.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 56",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -30.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 57",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -22.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 58",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -14.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 59",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -6.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 60",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.7,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 61",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.5,
+       "g": 0.7,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 9.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 62",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.6,
+       "g": 1.0,
+       "b": 0.6,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 17.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json",
+    "name": "light 63",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.5,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "intensity": 0.8,
+      "radius": 7.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 25.5,
+       "y": -11.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "scene_validate",
+   "input": {
+    "scene": "examples/lantern-2d-many.scene.json"
+   }
+  }
+ ]
+}

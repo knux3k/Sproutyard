@@ -1362,6 +1362,21 @@ type CrowdSpawn = {
   tag: number;
 };
 
+/** Turns on 2D lighting of the sprite pass (decision 0444). Presentation only. */
+type Darkness2d = {
+  /** Light every lit sprite gets where no `Light2d` reaches (linear RGB; `a` is unused). `{0, 0, 0}` is full darkness, `{1, 1, 1}` the plain look before lights are added. */
+  ambient: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** How far, in world units, light goes into an occluder past the edge it first meets, so the lit face of a wall shows; 0 leaves every occluder dark inside. */
+  edge_light: number;
+  /** Sprites and sprite batches on layers above this one are drawn plain (a world-space sign, a cursor). Use a large number to light every layer. */
+  top_layer: number;
+};
+
 /** A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then. */
 type Decal = {
   depth: number;
@@ -2300,6 +2315,23 @@ type LevelOfDetail = {
   medium_below: number;
 };
 
+/** A round 2D light at the entity's position (decision 0444). It adds `color * intensity` times `(1 - d / radius) ^ falloff` at distance `d` in the XY plane, and nothing from `radius` on. With `shadows`, solid tiles and `Occluder2d` outlines block it. Presentation only. */
+type Light2d = {
+  /** Linear RGBA color, each channel 0..1. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** 1 fades in a straight line, 2 softer near the edge; above 0. */
+  falloff: number;
+  intensity: number;
+  /** World units; above 0. */
+  radius: number;
+  shadows: boolean;
+};
+
 /** A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing. */
 type Line = {
   /** The last point joins the first. */
@@ -2699,6 +2731,15 @@ type NavSurface = {
 type NetPlayers = {
   /** Occupied slots, ascending. */
   slots: Array<number>;
+};
+
+/** An outline that blocks [`Light2d`]s with shadows on (decision 0445): points in the entity's local XY plane, joined in order; with `closed` the last point joins the first. Two points make a single wall segment. Presentation only. */
+type Occluder2d = {
+  closed: boolean;
+  points: Array<{
+    x: number;
+    y: number;
+  }>;
 };
 
 /** Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64. */
@@ -3679,6 +3720,11 @@ type SpriteFlip = {
 type SpriteFrame = {
   atlas: string;
   name: string;
+};
+
+/** A normal map for the sprite's image (decision 0444): the same size and layout as the image (so atlas regions and animation frames match), green up. Read only under [`Darkness2d`]. Presentation only. */
+type SpriteNormal = {
+  image: string;
 };
 
 /** Uses only part of a sprite's image (a texture atlas cell), in pixels from the top-left. */
@@ -5227,6 +5273,7 @@ interface Components {
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;
   Joint: Joint;
+  Light2d: Light2d;
   Line: Line;
   LineBetween: LineBetween;
   LookAt: LookAt;
@@ -5252,6 +5299,7 @@ interface Components {
   NavPassing: NavPassing;
   NavSize: NavSize;
   NavSurface: NavSurface;
+  Occluder2d: Occluder2d;
   OnPath: OnPath;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
@@ -5310,6 +5358,7 @@ interface Components {
   SpriteAnim: SpriteAnim;
   SpriteFlip: SpriteFlip;
   SpriteFrame: SpriteFrame;
+  SpriteNormal: SpriteNormal;
   SpriteRegion: SpriteRegion;
   SpriteSlice: SpriteSlice;
   SpriteSort: SpriteSort;
@@ -5391,6 +5440,7 @@ interface Resources {
   Clouds: Clouds;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
+  Darkness2d: Darkness2d;
   DepthOfField: DepthOfField;
   Environment: Environment;
   FilmGrain: FilmGrain;

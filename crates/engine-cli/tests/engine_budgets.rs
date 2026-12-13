@@ -1561,6 +1561,42 @@ fn tilemap_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package TWO-3 (decisions 0444, 0445): the CPU part of a frame of 64 2D lights, all with
+/// shadows, over a 64 by 36 hall of pillars (`examples/lantern-2d-many.scene.json`):
+/// extracting the frame (lights, sprites, tile batches and occluder edges) and building the
+/// lights' shadow rows and grid.
+const LIGHTS_2D_64_MS: f64 = 1.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn lights_2d_budgets() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let text = std::fs::read_to_string(root.join("lantern-2d-many.scene.json")).unwrap();
+    let engine = engine_agent::engine::Engine::standard();
+    let sim = engine
+        .load_text(&text, None, 1, &root)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut gpu = engine_render::light2d::Light2dGpu::default();
+    let mut rows = 0;
+    // Warm: the first build sizes the vectors that later frames reuse.
+    for _ in 0..10 {
+        let frame = engine_render::extract::extract(&sim.world);
+        gpu.build(frame.light2d.as_ref().unwrap());
+    }
+    let started = Instant::now();
+    for _ in 0..100 {
+        let frame = engine_render::extract::extract(&sim.world);
+        gpu.build(frame.light2d.as_ref().unwrap());
+        rows = gpu.shadow_rows();
+    }
+    assert_eq!(rows, 64);
+    check(
+        "extracting and building a frame of 64 2D lights with shadows",
+        started.elapsed().as_secs_f64() * 1000.0 / 100.0,
+        LIGHTS_2D_64_MS,
+    );
+}
+
 /// Package WLD-16 (decisions 0579, 0580): a tick of a 1 km terrain whose ground store of
 /// 256 by 256 cells (4 m) spreads, a sixteenth of its rows a tick; the package asks under
 /// 0.1 ms for the spreading. Measured 0.13 ms on a cloud container with the terrain's own still
