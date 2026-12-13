@@ -82,6 +82,20 @@ pub struct InitInput {
 pub struct InitOutput {
     pub path: String,
     pub files: Vec<String>,
+    /// Run once per clone.
+    pub merge_driver: String,
+}
+
+/// The git attribute that sends scene files to the scene merge driver (decision 0659).
+pub(crate) fn merge_attribute() -> String {
+    format!("*.scene.json merge={}-scene", engine_core::brand::SLUG)
+}
+
+/// The one command that switches the driver on in a clone (git keeps drivers in its own
+/// configuration, which is never committed).
+pub(crate) fn merge_driver_command() -> String {
+    let slug = engine_core::brand::SLUG;
+    format!("git config merge.{slug}-scene.driver \"{slug} scene merge %O %A %B\"")
 }
 
 fn transform(x: f32, y: f32, z: f32, s: f32) -> Value {
@@ -185,6 +199,7 @@ fn init(agent: &mut Agent, input: InitInput) -> Result<InitOutput, Errors> {
         ("CLAUDE.md", AGENTS_TEMPLATE.to_string()),
         ("scenes/main.scene.json", canonical(agent, &main)?),
         ("tests/main.test.json", crate::json_text(&test)?),
+        (".gitattributes", format!("{}\n", merge_attribute())),
     ];
     for (rel, text) in &files {
         let shown = format!("{}/{rel}", input.path);
@@ -199,6 +214,7 @@ fn init(agent: &mut Agent, input: InitInput) -> Result<InitOutput, Errors> {
     Ok(InitOutput {
         path: input.path,
         files,
+        merge_driver: merge_driver_command(),
     })
 }
 

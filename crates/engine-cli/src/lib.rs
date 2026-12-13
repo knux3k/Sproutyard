@@ -622,6 +622,16 @@ enum SceneCommand {
         #[arg(long)]
         check: bool,
     },
+    /// Three-way merge of a scene by entity, component and field: the git merge driver
+    /// (`%O %A %B`). Writes the result over OURS; exits 1 with each conflict when not clean.
+    Merge {
+        /// The common ancestor (`%O`).
+        base: String,
+        /// This branch's file (`%A`), overwritten with the result.
+        ours: String,
+        /// The other branch's file (`%B`).
+        theirs: String,
+    },
 }
 
 /// The command line definition (commands and flags), for tools and tests that check text
@@ -1179,6 +1189,23 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     .file(&scene)
                     .fix(format!("run `sproutyard scene fmt {scene}`"))
                     .into())
+                }
+            }),
+        Command::Scene {
+            command: SceneCommand::Merge { base, ours, theirs },
+        } => agent
+            .call(
+                "merge_scene",
+                json!({ "base": base, "ours": ours, "theirs": theirs, "keep_ours": true }),
+            )
+            .and_then(|v| {
+                let out: engine_agent::merge::MergeOutput = serde_json::from_value(v.clone())
+                    .map_err(|e| Diagnostic::error(engine_agent::codes::INTERNAL, e.to_string()))?;
+                let errs = engine_agent::merge::report(&out);
+                if errs.0.is_empty() {
+                    Ok(merge("merge", v))
+                } else {
+                    Err(errs)
                 }
             }),
     };

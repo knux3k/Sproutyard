@@ -1,5 +1,5 @@
 # resources/list bytes of `sproutyard-build-scene` and its pages (decision 0725). A `#` line per raise says why.
 # 2026-12-10 PHY-3: page vehicles.md (Vehicle, VehicleInput, drawn wheels; decision 0473).
 # 2026-12-11 PHY-16: page structures.md (buildings in stages that break; decision 0626), beside WLD-16's ground-stores.md.
-# 2026-12-13 A11Y-1: page captions.md (sound captions; decision 0687), beside L10N-1's languages.md.
+# 2026-12-13 A11Y-2: page access.md (checks and colour filters; decision 0688).
 resources 4000

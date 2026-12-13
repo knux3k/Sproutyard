@@ -53,7 +53,7 @@ Date: 2026-12-13. Status: accepted (A11Y-1). Focuses 1 (modularity), 2 (limited 
 
 - Modularity: one new file in the core (`captions.rs`), one call in the settings host, one
   hook in extraction. The audio crate is untouched.
-- Context: one skill page (`captions.md`); the settings page names the three keys.
+- Context: a section of the skill page `access.md`; the settings page names the three keys.
 - Performance: nothing runs with captions off (the board is absent). On, the host reads only
   the events since its last read, a table lookup per sound event (at most 256 entries) and
   at most four lines; extraction does one component lookup per UI node.

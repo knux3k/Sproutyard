@@ -1,0 +1,4 @@
+# Listing bytes of the `a11y_*` tools per preset (decision 0725). A `#` line per raise says why.
+# a11y_check and a11y_view added (A11Y-2, decision 0688).
+all 5000
+all_lean 3000

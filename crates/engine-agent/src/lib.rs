@@ -8,6 +8,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod a11y;
 #[cfg(feature = "anim")]
 pub mod anim;
 pub mod asset_bench;
@@ -57,6 +58,7 @@ pub mod library;
 pub mod lint;
 pub mod listing;
 pub mod mcp;
+pub mod merge;
 pub mod mods;
 #[cfg(feature = "nav")]
 pub mod nav;
@@ -308,6 +310,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         project::ops(),
         upgrade::ops(),
         edit::ops(),
+        merge::ops(),
         blockout::ops(),
         budget::ops(),
         session::ops(),
@@ -316,6 +319,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         replay_seek::ops(),
         observe::ops(),
         ui_layout::ops(),
+        a11y::ops(),
         ui_preview::ops(),
         assets_reload::ops(),
         asset_list::ops(),

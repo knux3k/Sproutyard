@@ -56,7 +56,7 @@ the player's settings file keeps it. Headless: `scene_run` with `settings` (a fi
 
 ## Captions
 
-Sounds as text for players who cannot hear: page `captions.md`.
+Sounds as text for players who cannot hear: page `access.md`.
 
 ## Fonts
 

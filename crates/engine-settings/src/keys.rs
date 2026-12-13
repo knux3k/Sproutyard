@@ -229,6 +229,15 @@ pub fn builtin() -> Vec<Key> {
             one(),
         ),
         Key::new("a11y.caption_background", num(0.0, 1.0), Value::from(0.6)),
+        // Colour filter, high-contrast widgets and shares of shake and flashes (decision 0688).
+        Key::new(
+            "a11y.color_filter",
+            words(&engine_core::access::FILTER_NAMES),
+            s("off"),
+        ),
+        Key::new("a11y.high_contrast", Kind::Bool, Value::Bool(false)),
+        Key::new("a11y.shake", num(0.0, 1.0), one()),
+        Key::new("a11y.flashes", num(0.0, 1.0), one()),
         // Input options (decision 0689): how devices become actions on this machine. Game
         // speed reaches the game only when it allows it (`GameSpeedSetting`).
         Key::new("input.toggle", Kind::Text, s("")),

@@ -119,11 +119,14 @@ view, out of view, behind a wall); the skill `sproutyard-inspect-scene` starts w
 
 ## AI-4 Many agents, one project
 
-- Status (AI-4): open
+- Status (AI-4): done 2026-12-13, PR 446, level usable
+- Proof (AI-4): `cargo test -p engine-cli --test many_agents` (three agents in three clones claim, see each other's claims after a fetch, add entities with one id and merge through the driver: ids renumbered, parent moved, scene validates and runs twice the same; a field changed two ways stops git with both values); `cargo test -p engine-agent --lib merge::` (7 pinned cases). Cloud Linux, debug.
+- Unchecked (AI-4): Windows (CI only); real agents; ids kept outside `SceneRef` fields; game types without a registry entry.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: CORE-4 (prefab links are references to keep).
 - Decisions: 0659, 0660.
-- Touches: `crates/engine-agent/src/edit.rs`, `crates/engine-agent/src/handoff.rs`.
+- Touches: `crates/engine-agent/src/merge.rs` (new), `crates/engine-agent/src/handoff.rs`,
+  `crates/engine-core/src/copy.rs`, the CLI's `scene merge`.
 
 **Today.** Scenes are canonical JSON, so text merges often work. New entities take the next
 id (`crates/engine-agent/src/edit.rs`), so two branches that each add one produce the
@@ -131,7 +134,7 @@ same id. Claims are files (decision 0161) that another branch cannot see until m
 UNVERIFIED.md says no game has been worked on by several real agents.
 
 **Build.**
-1. `scene_merge`: a three-way merge by entity id, component and field. Both sides adding
+1. `merge_scene`: a three-way merge by entity id, component and field. Both sides adding
    the same id is solved by renumbering one side and fixing references to it (parents,
    prefab links, ids held in component fields). A field changed two ways is a conflict
    reported with both values, never chosen silently.
