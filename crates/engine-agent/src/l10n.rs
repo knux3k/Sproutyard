@@ -33,7 +33,7 @@ const MAX_ROWS: usize = 24;
 const MAX_SCENES: usize = 64;
 
 pub(crate) fn ops() -> Vec<Op> {
-    let mut v = vec![
+    let v = vec![
         op(
             "l10n_extract",
             "Find every {t:key} in the game's scenes, prefabs, scripts, dialogue and kit files: keys used but missing from the base string table, keys in it no file uses; `write` adds the missing ones with empty text (0681).",
@@ -53,13 +53,18 @@ pub(crate) fn ops() -> Vec<Op> {
             pseudo_op,
         ),
     ];
+    // Drafting needs the provider layer, which a lean build leaves out.
     #[cfg(feature = "generate")]
-    v.push(op(
-        "l10n_translate",
-        "Draft a language's missing texts through the project's language provider (spend cap applies), each marked as a machine draft; drafts with wrong placeholders are refused (0681).",
-        true,
-        translate_op,
-    ));
+    let v = {
+        let mut v = v;
+        v.push(op(
+            "l10n_translate",
+            "Draft a language's missing texts through the project's language provider (spend cap applies), each marked as a machine draft; drafts with wrong placeholders are refused (0681).",
+            true,
+            translate_op,
+        ));
+        v
+    };
     v
 }
 
