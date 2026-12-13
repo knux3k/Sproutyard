@@ -96,7 +96,7 @@ roadmap is about four fifths done. Feature levels are in `docs/ai/STATUS.md`.
   helpers: parallax, tile rules, editor import, tile hits (TWO-4); containers, more widgets and
   themes (UI-8); hand gestures from any device (INP-7); input options (A11Y-3).
 - Game shaders: the gaps a real game meets (REN-15).
-- Shipping: mods (SHP-7), build variants (SHP-6), a first-run hardware check (SHP-9).
+- Shipping: the game's own icon, version and splash (SHP-3), mods (SHP-7), build variants (SHP-6), a first-run hardware check (SHP-9).
 - New starter templates: twin-stick arena shooter, physics toy, tower defence, endless
   runner (TPL-1, TPL-11, TPL-5, TPL-7); kits for checkpoints, spawners, scoreboard, weapons,
   enemies, platformer and top-down movement, menus, cameras, arcade cars, grid games, quests and
