@@ -313,7 +313,7 @@ Scenes, portraits and branching dialogue; the proof reaches every ending.
 A turn-based game with a hand, a board and a simple computer opponent.
 
 ### TPL-10 Tile-map role-playing game
-- Status (TPL-10): open
+- Status (TPL-10): open; claimed 2026-12-13
 - Size: M. Wave: 2. Needs: AI-6, TWO-1, KIT-2, KIT-12, KIT-13.
 A top-down town and field on tile maps, talk, fetch and return.
 
