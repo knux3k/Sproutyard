@@ -1,0 +1,33 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": { "Cuboid": { "half_extents": { "x": 0.5, "y": 0.5, "z": 0.5 } } }
+        },
+        "Material": {
+          "base_color": { "a": 1.0, "b": 0.2, "g": 0.4, "r": 0.65 },
+          "metallic": 0.0,
+          "roughness": 0.7
+        },
+        "Model": { "asset": "primitive:cube" },
+        "Script": { "path": "kits/interact/usable.ts" },
+        "ScriptInit": { "data": "{\"usable\":{\"verb\":\"open\",\"once\":true}}" },
+        "Tags": { "tags": ["usable"] },
+        "Transform": {
+          "rotation": { "w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0 },
+          "scale": { "x": 0.8, "y": 0.8, "z": 0.8 },
+          "translation": { "x": 0.0, "y": 0.4, "z": 0.0 }
+        }
+      },
+      "id": 1,
+      "name": "usable"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

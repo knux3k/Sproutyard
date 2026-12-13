@@ -1,0 +1,28 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Emissive": {
+          "color": { "a": 1.0, "b": 0.2, "g": 0.85, "r": 1.0 },
+          "intensity": 1.5
+        },
+        "Inactive": {},
+        "Material": {
+          "base_color": { "a": 1.0, "b": 0.2, "g": 0.85, "r": 1.0 },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": { "asset": "primitive:cylinder" },
+        "Transform": {
+          "rotation": { "w": 1.0, "x": 0.0, "y": 0.0, "z": 0.0 },
+          "scale": { "x": 1.4, "y": 0.04, "z": 1.4 },
+          "translation": { "x": 0.0, "y": 0.0, "z": 0.0 }
+        }
+      },
+      "id": 1,
+      "name": "interact_highlight"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

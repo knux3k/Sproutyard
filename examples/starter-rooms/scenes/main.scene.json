@@ -1,0 +1,2061 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.027,
+            "g": 0.01,
+            "r": 0.007
+          },
+          "projection": {
+            "Perspective": {
+              "far": 120.0,
+              "fov_y_degrees": 72.0,
+              "near": 0.05
+            }
+          }
+        },
+        "ChildOf": {
+          "parent": 7,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.75,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.0,
+            "y": 1.67,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "eye"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.3,
+            "y": -1.0,
+            "z": -0.4
+          },
+          "illuminance": 1.2
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/game.ts"
+        }
+      },
+      "id": 3,
+      "name": "game"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 700.0,
+            "y": 18.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.133,
+            "g": 0.638,
+            "r": 1.0
+          },
+          "size": 18.0,
+          "text": ""
+        }
+      },
+      "id": 4,
+      "name": "hud"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": -60.0
+          },
+          "size": {
+            "x": 700.0,
+            "y": 32.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.133,
+            "g": 0.638,
+            "r": 1.0
+          },
+          "size": 32.0,
+          "text": ""
+        }
+      },
+      "id": 5,
+      "name": "banner"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.7,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.107,
+            "g": 0.149,
+            "r": 0.183
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 33.0,
+            "y": 0.2,
+            "z": 9.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "floor"
+    },
+    {
+      "components": {
+        "CharacterController": {
+          "gravity": 13.85,
+          "jump": "",
+          "jump_speed": 5.26,
+          "mass": 70.0,
+          "move_forward": "",
+          "move_x": "",
+          "speed": 6.0
+        },
+        "CharacterInput": {
+          "jump": false,
+          "move_forward": 0.0,
+          "move_x": 0.0
+        },
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.6,
+              "radius": 0.3
+            }
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.0,
+          "gravity_scale": 1.0,
+          "kind": "Kinematic",
+          "linear_damping": 0.0,
+          "lock_rotations": true
+        },
+        "Script": {
+          "path": "scripts/game.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"role\":\"player\"}"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.70711,
+            "x": 0.0,
+            "y": -0.70711,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -14.0,
+            "y": 0.92,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "player"
+    },
+    {
+      "components": {
+        "UiFollow": {
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "target": 1,
+          "world_offset": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 320.0,
+            "y": 24.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "size": 20.0,
+          "text": ""
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 0.0,
+          "outline": {
+            "color": {
+              "a": 1.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 2.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 8,
+      "name": "interact_prompt"
+    },
+    {
+      "components": {
+        "Emissive": {
+          "color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 1.5
+        },
+        "Inactive": {},
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cylinder"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.4,
+            "y": 0.04,
+            "z": 1.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "interact_highlight"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 6.0,
+          "range": 9.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -12.0,
+            "y": 2.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 6.0,
+          "range": 9.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -4.0,
+            "y": 2.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 11,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 6.0,
+          "range": 9.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 4.0,
+            "y": 2.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 12,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "PointLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.6,
+            "g": 0.85,
+            "r": 1.0
+          },
+          "intensity": 6.0,
+          "range": 9.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 12.0,
+            "y": 2.6,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 13,
+      "name": "lamp"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/menus/menus.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"menus\":{\"languages\":[\"en\",\"fr\",\"de\",\"es\"],\"play\":\"main.scene.json\",\"start\":\"play\",\"title\":\"Mansion Of Locks\",\"title_scene\":\"title.scene.json\"}}"
+        },
+        "WhilePaused": {}
+      },
+      "id": 14,
+      "name": "menus"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/pause.prefab.json",
+          "root": 15
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "PAUSED"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "resume",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.resume",
+                  "text": "RESUME"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "slots",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.slots",
+                  "text": "SAVE / LOAD"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "settings",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.settings",
+                  "text": "SETTINGS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "title_screen",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.title",
+                  "text": "TITLE SCREEN"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "quit",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.quit",
+                  "text": "QUIT"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "resume",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 284.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.525
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 15,
+      "name": "menu pause"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/slots.prefab.json",
+          "root": 16
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "SAVE / LOAD"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "load1",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.load.slot-1",
+                  "text": "{save:slot-1}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "save1",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.save.slot-1",
+                  "text": "SAVE"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "load2",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.load.slot-2",
+                  "text": "{save:slot-2}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "save2",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.save.slot-2",
+                  "text": "SAVE"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "load3",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.load.slot-3",
+                  "text": "{save:slot-3}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "save3",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.save.slot-3",
+                  "text": "SAVE"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 2,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "load1",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 239.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 2,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.443
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 16,
+      "name": "menu slots"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/settings.prefab.json",
+          "root": 17
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "SETTINGS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "video",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.page.video",
+                  "text": "VIDEO"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "sound",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.page.sound",
+                  "text": "SOUND"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "controls",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.page.controls",
+                  "text": "CONTROLS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "language",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.page.language",
+                  "text": "LANGUAGE"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "access",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.page.access",
+                  "text": "ACCESSIBILITY"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "video",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 328.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.607
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 17,
+      "name": "menu settings"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/video.prefab.json",
+          "root": 18
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "VIDEO"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "quality",
+              "span": 1,
+              "widget": {
+                "List": {
+                  "rows": [
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH"
+                  ],
+                  "scroll": 0.0,
+                  "selected": 2,
+                  "visible": 3
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "fullscreen",
+              "span": 1,
+              "widget": {
+                "Toggle": {
+                  "on": false,
+                  "text": "FULLSCREEN"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "brightness",
+              "span": 1,
+              "widget": {
+                "Slider": {
+                  "max": 2.0,
+                  "min": 0.5,
+                  "text": "BRIGHTNESS",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "quality",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 313.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.58
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 18,
+      "name": "menu video"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/sound.prefab.json",
+          "root": 19
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "SOUND"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "master",
+              "span": 1,
+              "widget": {
+                "Slider": {
+                  "max": 1.0,
+                  "min": 0.0,
+                  "text": "MASTER",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "music",
+              "span": 1,
+              "widget": {
+                "Slider": {
+                  "max": 1.0,
+                  "min": 0.0,
+                  "text": "MUSIC",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "effects",
+              "span": 1,
+              "widget": {
+                "Slider": {
+                  "max": 1.0,
+                  "min": 0.0,
+                  "text": "EFFECTS",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "voice",
+              "span": 1,
+              "widget": {
+                "Slider": {
+                  "max": 1.0,
+                  "min": 0.0,
+                  "text": "VOICE",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "master",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 312.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.577
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 19,
+      "name": "menu sound"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/controls.prefab.json",
+          "root": 20
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "CONTROLS"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_look_x",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.look_x",
+                  "text": "LOOK_X  {bind:look_x}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_look_y",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.look_y",
+                  "text": "LOOK_Y  {bind:look_y}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_mouse_x",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.mouse_x",
+                  "text": "MOUSE_X  {bind:mouse_x}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_mouse_y",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.mouse_y",
+                  "text": "MOUSE_Y  {bind:mouse_y}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_jump",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.jump",
+                  "text": "JUMP  {bind:jump}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_run",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.run",
+                  "text": "RUN  {bind:run}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_crouch",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.crouch",
+                  "text": "CROUCH  {bind:crouch}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_interact",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.interact",
+                  "text": "INTERACT  {bind:interact}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_restart",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.restart",
+                  "text": "RESTART  {bind:restart}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "rebind_menu.pause",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind.menu.pause",
+                  "text": "PAUSE  {bind:menu.pause}"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "reset",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.rebind_reset",
+                  "text": "RESET ALL"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "rebind_look_x",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 615.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 1.138
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 20,
+      "name": "menu controls"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/language.prefab.json",
+          "root": 21
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "LANGUAGE"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "language",
+              "span": 1,
+              "widget": {
+                "List": {
+                  "rows": [
+                    "ENGLISH",
+                    "FRANCAIS",
+                    "DEUTSCH",
+                    "ESPANOL"
+                  ],
+                  "scroll": 0.0,
+                  "selected": 0,
+                  "visible": 4
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "language",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 251.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.465
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 21,
+      "name": "menu language"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/access.prefab.json",
+          "root": 22
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "ACCESSIBILITY"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "subtitles",
+              "span": 1,
+              "widget": {
+                "Toggle": {
+                  "on": false,
+                  "text": "SUBTITLES"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "reduce_motion",
+              "span": 1,
+              "widget": {
+                "Toggle": {
+                  "on": false,
+                  "text": "REDUCE MOTION"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "ui_scale",
+              "span": 1,
+              "widget": {
+                "Slider": {
+                  "max": 2.0,
+                  "min": 0.75,
+                  "text": "TEXT SIZE",
+                  "value": 1.0
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "back",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.back",
+                  "text": "BACK"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "subtitles",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 0,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 246.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.456
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 22,
+      "name": "menu access"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/confirm.prefab.json",
+          "root": 23
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "ask",
+              "span": 2,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "ARE YOU SURE?"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "yes",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.yes",
+                  "text": "YES"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "no",
+              "span": 1,
+              "widget": {
+                "Button": {
+                  "action": "menu.no",
+                  "text": "NO"
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "no",
+          "links": []
+        },
+        "UiFocusTrap": {
+          "cancel_action": "menu.no"
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 139.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 2,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.257
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 23,
+      "name": "menu confirm"
+    },
+    {
+      "components": {
+        "Inactive": {},
+        "PrefabLink": {
+          "key": 1,
+          "overrides": [],
+          "prefab": "kits/menus/loading.prefab.json",
+          "root": 24
+        },
+        "UiContent": {
+          "items": [
+            {
+              "height": 0.0,
+              "id": "title",
+              "span": 1,
+              "widget": {
+                "Label": {
+                  "align": "Center",
+                  "size": 0.04,
+                  "text": "LOADING"
+                }
+              }
+            },
+            {
+              "height": 0.0,
+              "id": "bar",
+              "span": 1,
+              "widget": {
+                "Progress": {
+                  "text": "",
+                  "value": 0.0
+                }
+              }
+            }
+          ]
+        },
+        "UiFocusLinks": {
+          "first": "",
+          "links": []
+        },
+        "UiNode": {
+          "anchor": "Center",
+          "layer": 3,
+          "offset": {
+            "x": 0.0,
+            "y": 0.0
+          },
+          "size": {
+            "x": 270.0,
+            "y": 94.0
+          }
+        },
+        "UiPanel": {
+          "accent": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.72,
+            "r": 1.0
+          },
+          "background": {
+            "a": 0.92,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          },
+          "columns": 1,
+          "face": "Fixed",
+          "gap": 0.012,
+          "hover": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.3,
+            "r": 0.2
+          },
+          "interactive": true,
+          "max_distance": 0.0,
+          "padding": 0.02,
+          "size": {
+            "x": 0.5,
+            "y": 0.175
+          },
+          "text_color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.95,
+            "r": 0.92
+          },
+          "text_size": 0.03,
+          "widget": {
+            "a": 1.0,
+            "b": 0.24,
+            "g": 0.17,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 24,
+      "name": "menu loading"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.364,
+        "g": 0.305,
+        "r": 0.303
+      },
+      "intensity": 0.2
+    },
+    "Bloom": {
+      "intensity": 0.12,
+      "threshold": 1.0
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "FrameInterpolation": {
+      "on": true,
+      "snap_distance": 5.0
+    },
+    "InputConfig": {
+      "action_map": "main.actions.json"
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    },
+    "SaveFormat": {
+      "autosave_every": 0,
+      "autosave_slots": 3,
+      "game": "mansion-of-locks",
+      "migrations": "",
+      "version": 1
+    },
+    "ScreenUiScale": {
+      "match_height": 1.0,
+      "mode": "MatchWidthOrHeight",
+      "reference": {
+        "x": 1280.0,
+        "y": 720.0
+      }
+    },
+    "Shadows": {
+      "distance": 30.0,
+      "resolution": 2048,
+      "softness": 1.5
+    },
+    "SkyLight": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.057,
+        "g": 0.05,
+        "r": 0.057
+      },
+      "intensity": 0.5,
+      "sky": {
+        "a": 1.0,
+        "b": 0.364,
+        "g": 0.305,
+        "r": 0.303
+      }
+    },
+    "TimeControl": {
+      "paused": false,
+      "paused_ticks": 0,
+      "scale": 1.0
+    },
+    "ToneMapping": {
+      "exposure": 1.0
+    },
+    "UiNavigation": {
+      "players": [
+        {
+          "accept": "ui.accept",
+          "cancel": "ui.cancel",
+          "down": "ui.down",
+          "left": "ui.left",
+          "next_tab": "ui.next_tab",
+          "prev_tab": "ui.prev_tab",
+          "right": "ui.right",
+          "up": "ui.up"
+        }
+      ],
+      "repeat_delay": 0.4,
+      "repeat_interval": 0.1,
+      "slider_steps": 20
+    }
+  },
+  "version": 1
+}

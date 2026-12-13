@@ -1,0 +1,17 @@
+# Test runner settings for CI (decision 0746). `cargo test` keeps working as before; CI runs
+# the tests with cargo-nextest so they can be cut across several runners.
+
+[profile.ci]
+# One test at a time, as `cargo test -- --test-threads=1` did: software rasterizers (WARP)
+# crash with several GPU devices at once, and timing tests expect a quiet machine.
+test-threads = 1
+# A red run names every failing test (decision 0260, "a red run names everything").
+fail-fast = false
+# No retries: a flaky test should be seen, not hidden.
+retries = 0
+# Name tests still running after two minutes in the log, so a slow test is visible.
+slow-timeout = { period = "120s" }
+failure-output = "immediate-final"
+success-output = "never"
+status-level = "pass"
+final-status-level = "slow"
