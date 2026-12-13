@@ -1,2 +1,3 @@
 # resources/list bytes of `sproutyard-find-slowdown` and its pages (decision 0725). A `#` line per raise says why.
-resources 500
+# 0478 (PHY-6): page `physics.md` in the entry's listing (+96 bytes).
+resources 1000
