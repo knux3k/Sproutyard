@@ -120,7 +120,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `audio_music` | yes | Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) on the next bar (at once without cues). Target: `scene` or `session`. |
 | `audio_mix` | no | What the listener hears now (session) or after `ticks` (scene), as numbers: per AudioSource its gain, pan (-1 left .. 1 right), low-pass hertz, whether it is behind and (with SoundOcclusion) behind a wall; the listener's ReverbZone space; per Music layer its level and gain, with MusicCues its `bars`; per AudioMix bus its gain through parents and duck rule. Sorted loudest first, paged by `limit`. `voices`: how many would sound (real), keep time silently, and the SoundField counts. |
 | `audio_render` | no | Render `ticks` of a scene (or ahead of a session, left unchanged) through the sound player into memory; report peak and RMS per channel, band RMS, clipping, clicks, onsets (tick, level), mixer bus gains and ducking, voice limit counts (started, stolen, dropped, occluded, rays), the reverb space and a hash; optionally a WAV. |
-| `audio_check` | no | Measure a sound file (WAV, OGG, FLAC, MP3) or every one under a folder: peak and clipped samples, integrated loudness (LUFS, BS.1770), silence at the ends, the jump where a loop meets itself, sample rate, and a suggested gain in dB toward `target_lufs` that keeps the peak under -1 dBFS. `flags` name problems: clipped, peak_hot, silent, silence_lead, silence_tail, and with `looping` loop_click and short_loop. Files with flags come first; paged by `limit`. |
+| `audio_check` | no | Measure a sound file or folder (WAV, OGG, FLAC, MP3): peak, clipped samples, loudness (LUFS), silence at the ends, a click where a loop meets itself, a suggested gain. `flags` name problems; flagged files come first. |
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
@@ -3262,7 +3262,7 @@ Output:
 
 ## `audio_check`
 
-Measure a sound file (WAV, OGG, FLAC, MP3) or every one under a folder: peak and clipped samples, integrated loudness (LUFS, BS.1770), silence at the ends, the jump where a loop meets itself, sample rate, and a suggested gain in dB toward `target_lufs` that keeps the peak under -1 dBFS. `flags` name problems: clipped, peak_hot, silent, silence_lead, silence_tail, and with `looping` loop_click and short_loop. Files with flags come first; paged by `limit`.
+Measure a sound file or folder (WAV, OGG, FLAC, MP3): peak, clipped samples, loudness (LUFS), silence at the ends, a click where a loop meets itself, a suggested gain. `flags` name problems; flagged files come first.
 
 Mutating: no.
 
@@ -3270,10 +3270,10 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `limit` | integer \| null |  | Files listed, flagged ones first (default 8, at most 50). |
-| `looping` | boolean \| null |  | The sound repeats (music bed, ambience): a click at its seam is a problem. |
-| `path` | string | yes | A file or folder, relative to the project. |
-| `target_lufs` | number \| null |  | Loudness the suggested gain aims at, LUFS (default -16). |
+| `limit` | integer \| null |  | Files listed (8, at most 50). |
+| `looping` | boolean \| null |  | It loops: check its seam. |
+| `path` | string | yes | File or folder. |
+| `target_lufs` | number \| null |  | Gain aims here, LUFS (-16). |
 
 Output:
 

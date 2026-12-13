@@ -21,12 +21,9 @@ const EXTENSIONS: [&str; 5] = ["wav", "ogg", "flac", "mp3", "oga"];
 pub(crate) fn ops() -> Vec<Op> {
     vec![op(
         "audio_check",
-        "Measure a sound file (WAV, OGG, FLAC, MP3) or every one under a folder: peak and clipped \
-         samples, integrated loudness (LUFS, BS.1770), silence at the ends, the jump where a loop \
-         meets itself, sample rate, and a suggested gain in dB toward `target_lufs` that keeps \
-         the peak under -1 dBFS. `flags` name problems: clipped, peak_hot, silent, silence_lead, \
-         silence_tail, and with `looping` loop_click and short_loop. Files with flags come first; \
-         paged by `limit`.",
+        "Measure a sound file or folder (WAV, OGG, FLAC, MP3): peak, clipped samples, loudness \
+         (LUFS), silence at the ends, a click where a loop meets itself, a suggested gain. \
+         `flags` name problems; flagged files come first.",
         false,
         check,
     )]
@@ -35,13 +32,13 @@ pub(crate) fn ops() -> Vec<Op> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct CheckInput {
-    /// A file or folder, relative to the project.
+    /// File or folder.
     pub path: String,
-    /// The sound repeats (music bed, ambience): a click at its seam is a problem.
+    /// It loops: check its seam.
     pub looping: Option<bool>,
-    /// Loudness the suggested gain aims at, LUFS (default -16).
+    /// Gain aims here, LUFS (-16).
     pub target_lufs: Option<f64>,
-    /// Files listed, flagged ones first (default 8, at most 50).
+    /// Files listed (8, at most 50).
     pub limit: Option<usize>,
 }
 

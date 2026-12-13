@@ -1,5 +1,6 @@
 # Listing bytes of the `audio_*` tools per preset (decision 0725). A `#` line per raise says why.
 # AUD-4: audio_mix and audio_render name occlusion and the reverb space.
 # AUD-7: audio_music asks for sections, stingers and cross-fades; audio_mix reports bars.
-all 11500
-all_lean 4500
+# AUD-6: the new audio_check tool (path, looping, target_lufs, limit and a flags list).
+all 13500
+all_lean 5500
