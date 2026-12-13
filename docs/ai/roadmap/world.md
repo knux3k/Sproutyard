@@ -281,7 +281,9 @@ that recipe; the skill `sproutyard-build-scene` names them; reference docs regen
 
 ## WLD-7 Grid maps in 3D
 
-- Status (WLD-7): open
+- Status (WLD-7): done 2026-12-13, PR 434, level usable
+- Proof (WLD-7): `cargo test -p engine-tilemap --test grid` (8 dropped and rolled balls within 0.1 mm of one box entity per cell, 156 rays; an edit rebuilds 1 chunk); `-p engine-cli --test grid_maps` (`examples/grid-dungeon.test.json`: 64x64x4, one entity, 297 boxes, hash and image pinned; ops); `gridmap_budgets` (load 32 ms, edit tick 0.16 ms, extract 0.07 ms). Cloud Linux, 4 cores, lavapipe.
+- Unchecked (WLD-7): no script calls for cells; prefab hot reload; 2D physics gets no grid colliders; a fast ball rolled across seams can end cm apart from separate boxes (their inner edges, decision 0436).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: TWO-1 (same palette and text-row format), CORE-4.
 - Decisions: 0436, 0437.

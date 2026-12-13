@@ -1762,6 +1762,77 @@ fn tilemap_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package WLD-7 (decisions 0436, 0437): the 64 by 64 by 4 grid map dungeon
+/// (`examples/grid-dungeon.scene.json`, one entity, 16 chunks, about 6,500 copies and 300
+/// boxes): loading it, a tick with four balls on it, a tick that also sets one cell (one
+/// chunk's copies and boxes rebuilt), and extracting a frame (the chunks' bulk draws copied
+/// into it). Measured on 4 cloud cores: load 32 ms, tick 0.03 ms, edit tick 0.16 ms, extraction
+/// 0.07 ms.
+const GRIDMAP_LOAD_MS: f64 = 100.0;
+const GRIDMAP_TICK_MS: f64 = 0.5;
+const GRIDMAP_EDIT_TICK_MS: f64 = 1.0;
+const GRIDMAP_EXTRACT_MS: f64 = 0.5;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn gridmap_budgets() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let text = std::fs::read_to_string(root.join("grid-dungeon.scene.json")).unwrap();
+    let engine = engine_agent::engine::Engine::standard();
+    let started = Instant::now();
+    let mut sim = engine
+        .load_text(&text, None, 1, &root)
+        .unwrap_or_else(|e| panic!("{e}"));
+    check(
+        "loading a 64 by 64 by 4 grid map (copies and boxes)",
+        started.elapsed().as_secs_f64() * 1000.0,
+        GRIDMAP_LOAD_MS,
+    );
+    let info = engine_tilemap::grid::info(&mut sim.world, 3).unwrap();
+    assert_eq!((info.chunks, info.boxes), (16, 297), "{info:?}");
+    sim.run(60);
+    let started = Instant::now();
+    sim.run(300);
+    check(
+        "a tick of four balls on a 64 by 64 by 4 grid map",
+        started.elapsed().as_secs_f64() * 1000.0 / 300.0,
+        GRIDMAP_TICK_MS,
+    );
+    let map = {
+        let mut q = sim
+            .world
+            .query::<(bevy_ecs::entity::Entity, &engine_core::scene::SceneId)>();
+        q.iter(&sim.world).find(|(_, s)| s.0 == 3).unwrap().0
+    };
+    let before = engine_tilemap::grid::rebuilds(&sim.world);
+    let started = Instant::now();
+    for i in 0..300 {
+        // A wall cell in the middle of a chunk, opened and closed again.
+        let c = if i % 2 == 0 { '.' } else { 'W' };
+        engine_tilemap::grid::set_cell(&mut sim.world, map, 1, 40, 37, c).unwrap();
+        sim.step();
+    }
+    check(
+        "the same tick with one cell set",
+        started.elapsed().as_secs_f64() * 1000.0 / 300.0,
+        GRIDMAP_EDIT_TICK_MS,
+    );
+    let after = engine_tilemap::grid::rebuilds(&sim.world);
+    assert_eq!([after[0] - before[0], after[1] - before[1]], [300, 300]);
+    let started = Instant::now();
+    let mut copies = 0;
+    for _ in 0..100 {
+        let frame = engine_render::extract::extract(&sim.world);
+        copies = frame.bulk.iter().map(|b| b.transforms.len()).sum::<usize>();
+    }
+    assert!(copies >= info.copies, "{copies} copies drawn");
+    check(
+        "extracting a frame of a 64 by 64 by 4 grid map",
+        started.elapsed().as_secs_f64() * 1000.0 / 100.0,
+        GRIDMAP_EXTRACT_MS,
+    );
+}
+
 /// Package TWO-3 (decisions 0444, 0445): the CPU part of a frame of 64 2D lights, all with
 /// shadows, over a 64 by 36 hall of pillars (`examples/lantern-2d-many.scene.json`):
 /// extracting the frame (lights, sprites, tile batches and occluder edges) and building the

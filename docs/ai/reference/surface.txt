@@ -444,6 +444,10 @@ component GravityWell: fields
 component GravityZone.gravity: object {x, y, z}
 component GravityZone.radius: number
 component GravityZone: fields
+component GridMap.cell_size: object {x, y, z}
+component GridMap.layers: array of {rows: array of string}
+component GridMap.palette: array of object {block, color, model, offset, prefab, scale, solid, symbol, turn}
+component GridMap: fields
 component GroundStores.ledgers: array of object {given, started, store, taken}
 component GroundStores.stores: array of object {cap, cell_mm, cm3_per_unit, name, spread, start, thresholds, unit}
 component GroundStores.tiles: array of object {amounts, x, z}
@@ -1345,6 +1349,8 @@ error generate.waits_for_image
 error ghost.file
 error ghost.recorders
 error ghost.value
+error gridmap.map
+error gridmap.snapshot
 error import.bad_archive
 error import.bad_declaration
 error import.bad_path
@@ -2322,6 +2328,52 @@ op gltf_instantiate out.root: integer | null
 op gltf_instantiate out.scene: string
 op gltf_instantiate out.synced: array | null
 op gltf_instantiate: mutating
+op gridmap_fill in.depth: integer
+op gridmap_fill in.entity: integer
+op gridmap_fill in.layer?: integer
+op gridmap_fill in.layers?: integer
+op gridmap_fill in.scene?: string | null
+op gridmap_fill in.session?: string | null
+op gridmap_fill in.symbol: string
+op gridmap_fill in.width: integer
+op gridmap_fill in.x?: integer
+op gridmap_fill in.z?: integer
+op gridmap_fill out.changed: integer
+op gridmap_fill out.target: string
+op gridmap_fill: mutating
+op gridmap_get in.count?: integer | null
+op gridmap_get in.entity: integer
+op gridmap_get in.input?: string | null
+op gridmap_get in.layer?: integer
+op gridmap_get in.scene?: string | null
+op gridmap_get in.seed?: integer
+op gridmap_get in.session?: string | null
+op gridmap_get in.ticks?: integer
+op gridmap_get in.width?: integer | null
+op gridmap_get in.x?: integer
+op gridmap_get in.z?: integer
+op gridmap_get out.boxes: integer | null
+op gridmap_get out.copies: integer | null
+op gridmap_get out.depth: integer
+op gridmap_get out.draws: integer | null
+op gridmap_get out.error: string | null
+op gridmap_get out.layers: integer
+op gridmap_get out.next_z: integer | null
+op gridmap_get out.rows: array of string
+op gridmap_get out.solid: string
+op gridmap_get out.symbols: string
+op gridmap_get out.width: integer
+op gridmap_get: read-only
+op gridmap_set in.entity: integer
+op gridmap_set in.layer?: integer
+op gridmap_set in.rows: array of string
+op gridmap_set in.scene?: string | null
+op gridmap_set in.session?: string | null
+op gridmap_set in.x?: integer
+op gridmap_set in.z?: integer
+op gridmap_set out.changed: integer
+op gridmap_set out.target: string
+op gridmap_set: mutating
 op hand_grab in.entity: integer
 op hand_grab in.hand: integer
 op hand_grab in.session: string

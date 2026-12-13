@@ -18,12 +18,17 @@
 //! saved like any other change. What is built from it (batches, game bodies) is derived; the
 //! module snapshot records which game bodies exist so a restore removes exactly those.
 //!
+//! Grid maps in 3D (decisions 0436 and 0437, package WLD-7) use the same text rows for levels
+//! of models and prefabs with merged box colliders: [`grid`].
+//!
 //! Ownership: rows live only in the component. The module's [`TileWorld`] resource owns the
 //! built batches (shared `Arc`s handed to each frame) and the list of body keys per chunk.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod build;
+pub mod grid;
+pub mod grid_build;
 pub mod import;
 pub mod rules;
 
@@ -40,6 +45,7 @@ use engine_core::sprite::Parallax;
 use engine_core::{Diagnostic, Errors, Module, Registry, Result};
 use engine_physics::components::{BodyKind, ColliderShape};
 use engine_physics::{GameBody, Physics};
+pub use grid::{GridKind, GridLayer, GridMap, GridMapModule};
 use rules::RuleSet;
 pub use rules::{EdgeRule, TileAnim, TileRules};
 use serde::{Deserialize, Serialize};
@@ -805,7 +811,7 @@ fn look_hash(
     h.0 | 1
 }
 
-struct Fnv(u64);
+pub(crate) struct Fnv(pub(crate) u64);
 
 impl Default for Fnv {
     fn default() -> Self {
@@ -814,7 +820,7 @@ impl Default for Fnv {
 }
 
 impl Fnv {
-    fn bytes(&mut self, b: &[u8]) {
+    pub(crate) fn bytes(&mut self, b: &[u8]) {
         for x in b {
             self.0 ^= *x as u64;
             self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
@@ -823,7 +829,7 @@ impl Fnv {
         self.0 ^= 0xff;
         self.0 = self.0.wrapping_mul(0x0000_0100_0000_01b3);
     }
-    fn u32(&mut self, v: u32) {
+    pub(crate) fn u32(&mut self, v: u32) {
         self.bytes(&v.to_le_bytes());
     }
 }

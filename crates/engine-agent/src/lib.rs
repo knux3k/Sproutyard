@@ -41,6 +41,8 @@ pub mod fluid;
 #[cfg(feature = "generate")]
 pub mod generate;
 pub mod gltf_scene;
+#[cfg(feature = "tilemap")]
+pub mod gridmap;
 pub mod handoff;
 #[cfg(feature = "hands")]
 pub mod hands;
@@ -357,6 +359,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         path::ops(),
         #[cfg(feature = "tilemap")]
         tilemap::ops(),
+        #[cfg(feature = "tilemap")]
+        gridmap::ops(),
         #[cfg(feature = "timeline")]
         timeline::ops(),
         #[cfg(feature = "terrain")]

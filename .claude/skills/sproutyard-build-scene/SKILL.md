@@ -6,7 +6,7 @@ description: Create or change a scene (entities, components, resources, input ac
 # Build or change a scene
 
 Never hand-edit `*.scene.json`: operations check every edit against the schema, write
-canonical JSON and return a diff. A refused edit changes nothing and returns diagnostics
+canonical JSON. A refused edit changes nothing and returns diagnostics
 (code, JSON pointer, entity, fix): apply the fix and retry.
 
 Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
@@ -26,7 +26,7 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
    - `resource_set` for scene-wide settings (`FixedStep`, `PhysicsSettings`, `AmbientLight`).
    - Repeated things are prefabs: `prefab_create`, then `prefab_instantiate` with `file`
      (`prefabs.md`).
-   - Levels: `levels.md`, `tilemaps.md`, `terrain.md`, `terrain-tiles.md`, `world-recipes.md`, `ground-stores.md`, `scatter.md`, `world-cells.md`.
+   - Levels: `levels.md`, `tilemaps.md`, `grid-maps.md`, `terrain.md`, `terrain-tiles.md`, `world-recipes.md`, `ground-stores.md`, `scatter.md`, `world-cells.md`.
 4. Run: `scene_run` gives a state hash for scene, seed and ticks. To look again and again,
    `session_start`, then `session_step`; edits with `session` change the live world only,
    in place, and `session_save` writes it back.

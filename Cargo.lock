@@ -1572,6 +1572,7 @@ dependencies = [
  "engine-save",
  "engine-settings",
  "engine-studio",
+ "engine-tilemap",
  "engine-timeline",
  "engine-xr",
  "glam 0.34.3",
