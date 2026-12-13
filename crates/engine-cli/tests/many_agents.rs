@@ -26,9 +26,9 @@ fn git_try(dir: &Path, args: &[&str]) -> (bool, String) {
         .current_dir(dir)
         .args(args)
         .env("GIT_AUTHOR_NAME", "agent")
-        .env("GIT_AUTHOR_EMAIL", "agent@example.invalid")
+        .env("GIT_AUTHOR_EMAIL", "none")
         .env("GIT_COMMITTER_NAME", "agent")
-        .env("GIT_COMMITTER_EMAIL", "agent@example.invalid")
+        .env("GIT_COMMITTER_EMAIL", "none")
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .unwrap();
