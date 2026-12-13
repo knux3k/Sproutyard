@@ -301,7 +301,9 @@ A generated track from a path, laps, rivals that follow the racing line.
 Seeded obstacles at rising speed; the proof reaches a stated distance.
 
 ### TPL-8 Story game
-- Status (TPL-8): open
+- Status (TPL-8): done 2026-12-13, PR 438, level usable, OWN-4 pending
+- Proof (TPL-8): cloud Linux, debug, llvmpipe: `cargo test -p engine-starter` (351 stories: each reads, each of the 4 endings has a route); `-p engine-cli --test starter` (every_autopilot_key_plays_to_its_own_ending: F1 wins, F2 to F4 reach the other endings, at 3 sizes; image `examples/reference/starter-story.png`; digest moved by the eleventh genre). Stability `starter-story` 3 seeds x 20,000 ticks p99 3.0 ms (debug), `-render` 300 ticks. Decision 0747.
+- Unchecked (TPL-8): reading and choosing by a person with keys, pad and mouse (OWN-4); art for the portraits; release stability and 216,000 tick run; Windows hash of the example on main.
 - Size: S. Wave: 2. Needs: AI-6, KIT-12.
 Scenes, portraits and branching dialogue; the proof reaches every ending.
 

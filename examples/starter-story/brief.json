@@ -1,0 +1,31 @@
+{
+  "format": "marionette.brief/1",
+  "title": "The Lamp Keeper",
+  "pitch": "Follow the story to its true ending and find the ending, then reach the goal. From the prompt: \"a branching story about a traveller and an old lighthouse keeper: read the dialogue, choose how to act and find every ending\"",
+  "template": "story",
+  "view": "2d",
+  "style": "bright friendly cartoon, clean shapes",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 1515,
+  "words": {
+    "pickups": "ending",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#141a2e",
+    "accent": "#ffd166"
+  },
+  "assets": {
+    "background": {
+      "describe": "rolling hills under a bright sky"
+    },
+    "guide": {
+      "describe": "a wise old keeper with a lantern"
+    },
+    "player": {
+      "describe": "a small brave explorer"
+    }
+  }
+}
