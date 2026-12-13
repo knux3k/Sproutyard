@@ -19,9 +19,13 @@ use std::sync::Arc;
 /// A copy of a simulation's whole state taken by [`Sim::capture_state`]. `Send`: turn it
 /// into a [`SimSnapshot`] on any thread.
 pub struct StateCapture {
+    /// The entities, components and resources.
     pub capture: scene::Capture,
+    /// The tick the copy was taken at.
     pub tick: u64,
+    /// The random generator's state.
     pub rng: u64,
+    /// Each module's own saved bytes, by module name.
     pub modules: std::collections::BTreeMap<&'static str, Vec<u8>>,
 }
 
@@ -50,6 +54,7 @@ pub struct Checkpoint {
 
 impl Checkpoint {
     /// The tick the checkpoint was taken at (the state before running it).
+    /// Ticks run so far.
     pub fn tick(&self) -> u64 {
         self.tick
     }
@@ -79,7 +84,12 @@ enum Reload {
     Change,
 }
 
+/// A running simulation: the ECS world, the systems of every module and the tick loop.
+/// Load one with `Engine::load_file` or `Engine::load_text` (`engine-sdk`), then call
+/// [`Sim::step`] or [`Sim::run`]. Same scene, seed and input give the same
+/// [`Sim::state_hash`] on every machine.
 pub struct Sim {
+    /// The ECS world. Read it with queries; change it from systems, not from outside a tick.
     pub world: World,
     schedule: Schedule,
     pub(crate) registry: Registry,
@@ -434,14 +444,17 @@ impl Sim {
         problems
     }
 
+    /// The type registry this simulation was built with.
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
 
+    /// The modules in the order they run.
     pub fn modules(&self) -> &Modules {
         &self.modules
     }
 
+    /// Runs one fixed tick: every system of every module in stage order.
     pub fn step(&mut self) {
         // A change a host left waiting is finished first (reading its file here), so a caller
         // that never finishes it still gets every tick in the same order.
@@ -629,12 +642,14 @@ impl Sim {
         }
     }
 
+    /// Runs `ticks` ticks.
     pub fn run(&mut self, ticks: u64) {
         for _ in 0..ticks {
             self.step();
         }
     }
 
+    /// Ticks run so far.
     pub fn tick(&self) -> u64 {
         self.world.resource::<SimClock>().tick
     }

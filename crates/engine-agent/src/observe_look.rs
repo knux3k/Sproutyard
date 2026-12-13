@@ -9,7 +9,7 @@
 //! `changed`, `compose`), tested with no GPU.
 //!
 //! Pixels per entity come from an id picture: the same frame drawn a second time in the
-//! unlit base colour view, every model and sprite given one flat colour from [`id_colour`]
+//! unlit base colour view, every model and sprite given one flat colour from `id_colour`
 //! (textures, tints, game shaders, decals and post effects taken off), then each pixel read
 //! back to its entity. Screen UI, particles, crowds, water and module sprite batches are left
 //! out of that picture, so an entity behind the HUD still counts its pixels.

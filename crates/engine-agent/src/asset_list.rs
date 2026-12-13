@@ -2,7 +2,7 @@
 //!
 //! `asset_list` pages the project's textures, models, sounds and fonts; `asset_info` goes deep
 //! on one; `asset_check` reports problems under stable codes ([`codes`]). `project_validate`
-//! runs the cheap checks ([`cheap_findings`]: file facts only, no decoding of models or
+//! runs the cheap checks (`cheap_findings`: file facts only, no decoding of models or
 //! sounds). Per-asset import options live in `<file>.import.json` beside the asset
 //! (`engine_assets::import_settings`).
 //!

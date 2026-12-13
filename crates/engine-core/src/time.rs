@@ -262,7 +262,7 @@ impl FrameShare {
     }
 
     /// Records a frame: `real` seconds passed since the last, `ticks` ran of `dt` each. Every
-    /// [`SPEED_WINDOW`] writes [`TimeSpeed`] (simulated seconds per real second).
+    /// `SPEED_WINDOW` writes [`TimeSpeed`] (simulated seconds per real second).
     pub fn note(&mut self, world: &mut World, real: f64, ticks: u32, dt: f64) {
         self.real += real.max(0.0);
         self.simulated += f64::from(ticks) * dt;
