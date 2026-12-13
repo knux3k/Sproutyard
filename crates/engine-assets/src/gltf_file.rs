@@ -55,6 +55,52 @@ fn check_images(document: &gltf::Document) -> Result<(), String> {
     Ok(())
 }
 
+/// Extensions a file may require that the engine reads in no build: compressed meshes and
+/// textures, each with why (decision 0550). A file that requires one cannot be drawn right, so
+/// it is refused with its name here instead of the `gltf` crate's bare "Unsupported extension".
+const NOT_READ: &[(&str, &str)] = &[
+    (
+        "KHR_draco_mesh_compression",
+        "Draco compressed meshes have no safe-Rust decoder here; export the model without mesh compression",
+    ),
+    (
+        "EXT_meshopt_compression",
+        "meshopt compressed buffers have no safe-Rust decoder here; export the model without meshopt compression",
+    ),
+    (
+        "KHR_texture_basisu",
+        "Basis Universal textures are not read; export PNG, JPEG or WebP textures, or a KTX2 file without supercompression",
+    ),
+    (
+        "EXT_texture_webp",
+        "WebP textures inside glTF files are not read; export PNG or JPEG textures",
+    ),
+];
+
+/// Checks the extensions a file requires, then validates the document. `KHR_mesh_quantization`
+/// is read by this crate (feature `quantized`), not by the `gltf` crate, so it is taken off the
+/// list the `gltf` crate checks.
+fn check_required(document: gltf::Document) -> Result<gltf::Document, String> {
+    let mut root = document.into_json();
+    let mut ours = false;
+    for name in &root.extensions_required {
+        if let Some((_, why)) = NOT_READ.iter().find(|(n, _)| n == name) {
+            return Err(format!("the file requires {name}: {why}"));
+        }
+        ours |= name == "KHR_mesh_quantization";
+    }
+    if ours {
+        if !cfg!(feature = "quantized") {
+            return Err(
+                "the file requires KHR_mesh_quantization; this build of engine-assets has no cargo feature `quantized`"
+                    .into(),
+            );
+        }
+        root.extensions_required.retain(|n| n != "KHR_mesh_quantization");
+    }
+    gltf::Document::from_json(root).map_err(|e| e.to_string())
+}
+
 /// The document and its buffers, without images (bounds, rigs).
 pub(crate) fn open(path: &Path) -> Result<(gltf::Document, Vec<gltf::buffer::Data>), String> {
     let bytes =
@@ -63,7 +109,13 @@ pub(crate) fn open(path: &Path) -> Result<(gltf::Document, Vec<gltf::buffer::Dat
     // primitive naming an accessor that is not there panics inside `from_slice`), found by
     // the hostile-input test (TLS-8). A panic there is an unreadable file, so it is caught
     // and reported as one; `bytes` is only read, nothing is left half changed.
-    let parsed = std::panic::catch_unwind(|| gltf::Gltf::from_slice(&bytes)).map_err(|_| {
+    let parsed = std::panic::catch_unwind(|| {
+        let gltf = gltf::Gltf::from_slice_without_validation(&bytes).map_err(|e| e.to_string())?;
+        let gltf::Gltf { document, blob } = gltf;
+        let document = check_required(document)?;
+        Ok::<_, String>(gltf::Gltf { document, blob })
+    })
+    .map_err(|_| {
         format!(
             "cannot load glTF {}: the file names something that is not in it",
             path.display()

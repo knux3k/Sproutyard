@@ -92,7 +92,7 @@ impl AssetKind {
     fn of(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?.to_ascii_lowercase();
         Some(match ext.as_str() {
-            "png" | "hdr" | "exr" => Self::Texture,
+            "png" | "jpg" | "jpeg" | "webp" | "ktx2" | "hdr" | "exr" => Self::Texture,
             "glb" | "gltf" => Self::Model,
             "wav" | "ogg" => Self::Sound,
             "ttf" | "otf" => Self::Font,
@@ -505,7 +505,7 @@ fn findings(agent: &Agent, opts: &Opts) -> (Vec<Diagnostic>, bool) {
         }
         match e.kind {
             AssetKind::Texture => {
-                if let Some((w, h)) = engine_assets::inspect::png_size(&e.path) {
+                if let Some((w, h)) = engine_assets::inspect::image_size(&e.path) {
                     if w.max(h) > opts.max_texture && settings.max_size.is_none_or(|m| m > opts.max_texture) {
                         out.push(
                             Diagnostic::warning(
@@ -657,7 +657,7 @@ pub struct ListOutput {
 
 fn size_of(e: &Entry) -> Option<String> {
     match e.kind {
-        AssetKind::Texture => engine_assets::inspect::png_size(&e.path).map(|(w, h)| format!("{w}x{h}")),
+        AssetKind::Texture => engine_assets::inspect::image_size(&e.path).map(|(w, h)| format!("{w}x{h}")),
         AssetKind::Model => engine_assets::inspect::inspect_model(&e.path)
             .ok()
             .map(|s| format!("{} tris", s.triangles)),
@@ -744,7 +744,7 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
     let mut facts = BTreeMap::new();
     match e.kind {
         AssetKind::Texture => {
-            if let Some((w, h)) = engine_assets::inspect::png_size(&e.path) {
+            if let Some((w, h)) = engine_assets::inspect::image_size(&e.path) {
                 facts.insert("width".to_string(), u64::from(w));
                 facts.insert("height".to_string(), u64::from(h));
             }
