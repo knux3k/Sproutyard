@@ -186,7 +186,7 @@ function facing(self: Entity): number {
 }
 
 // A capsule collider shape `h` metres tall.
-const capsule = (P: Params, h: number): QueryShape => ({ Capsule: { half_height: Math.max(0, h / 2 - P.radius), radius: P.radius } });
+const capsule = (P: Params, h: number): { Capsule: { half_height: number; radius: number } } => ({ Capsule: { half_height: Math.max(0, h / 2 - P.radius), radius: P.radius } });
 
 // The body's height now, from its capsule collider.
 function bodyHeight(self: Entity, P: Params): number {
