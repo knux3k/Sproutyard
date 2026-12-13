@@ -386,7 +386,9 @@ fn recolor_asset(agent: &mut Agent, input: RecolorInput) -> Result<RecolorOutput
             })?;
             let changed = img
                 .rgba
-                .chunks_exact_mut(4)
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
                 .filter(|px| px[3] != 0)
                 .map(|px| plan.pixel(px))
                 .filter(|c| *c)
