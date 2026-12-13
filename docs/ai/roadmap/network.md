@@ -47,7 +47,7 @@ logs are bounded; UNVERIFIED.md is narrowed to "two machines" and "a store clien
 
 ## NET-2 Rollback play for fast action
 
-- Status (NET-2): open
+- Status (NET-2): open; claimed by PR "NET-2: Rollback play for fast action"
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: TLS-12 (the determinism matrix), SCR-2 (the module state warning).
 - Decisions: 0566, 0567, 0568.
