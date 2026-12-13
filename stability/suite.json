@@ -815,6 +815,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-languages",
+      "description": "A menu drawn from string tables (L10N-1, decisions 0680, 0681): {t:key} texts with plural forms and language buttons, random player input.",
+      "kind": "render",
+      "scene": "examples/l10n/scenes/menu.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-raytracing",
       "description": "3D rendering with ray-traced shadows and reflections where the GPU has ray queries, else shadow cascades, a reflection probe and the rest of the fallback; HDR environment file (decisions 0090 to 0093), both eyes of an emulated headset.",
       "kind": "render",
@@ -1963,6 +1973,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-village",
+      "description": "Game starter, tile-map village template (two tile maps, a conversation, a quest of three steps): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-village/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-village-render",
+      "description": "Game starter, tile-map village template (two tile maps, a conversation, a quest of three steps): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-village/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "starter-story",
       "description": "Game starter, story template (the dialogue kit: lines, choices, four endings, two portraits): played with random input, headless.",
       "kind": "sim",
@@ -2045,6 +2076,7 @@
     "examples/starter-puzzle/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-cards/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-adventure/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-village/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-story/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"

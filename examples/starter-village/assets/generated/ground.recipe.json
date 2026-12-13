@@ -1,0 +1,14 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "ground",
+  "notes": "Starter slot `ground` of \"The Elders Garden\" (game_make, decision 0150).",
+  "output": "texture",
+  "prompt": "a dusty stone floor, bright friendly cartoon, clean shapes, seamless tileable game texture seen from directly above, even flat light, no text",
+  "texture": {
+    "resize": [
+      256,
+      256
+    ],
+    "tileable": true
+  }
+}

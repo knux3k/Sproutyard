@@ -1,0 +1,10 @@
+{
+  "answers": {
+    "genre": "village",
+    "pickups": "herbs",
+    "player": "a young traveller",
+    "title": "The Elders Garden"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a role-playing village: talk to the elder, fetch herbs from the field and bring them back"
+}

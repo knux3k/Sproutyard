@@ -40,6 +40,7 @@ engine-fluid = { path = "../engine-fluid", optional = true }
 engine-providers = { path = "../engine-providers", optional = true }
 engine-generate = { path = "../engine-generate", optional = true }
 engine-script = { path = "../engine-script", optional = true }
+engine-l10n = { path = "../engine-l10n" }
 engine-settings = { path = "../engine-settings" }
 engine-port = { path = "../engine-port", optional = true }
 engine-package = { path = "../engine-package", optional = true }

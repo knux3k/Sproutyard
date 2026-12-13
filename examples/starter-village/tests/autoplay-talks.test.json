@@ -1,0 +1,59 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 605,
+  "input": "tests/autoplay.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "dialogue.opened",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.choice",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.closed",
+        "at_least": 2,
+        "at_most": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "quest.step",
+        "at_least": 3,
+        "at_most": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "quest.done",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "won",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "e1886f99d103fd4ae41fbf06db5796e159d765f28b301056c4dafc08bbbb9c09"
+    }
+  ]
+}

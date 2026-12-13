@@ -1,7 +1,7 @@
 # 0747: The story game template
 
 Date: 2026-12-13. Status: accepted (package TPL-8). Focuses 1 (modularity), 2 (limited
-context), 3 (performance), 4 (graphics). The number is the first free one after 0746; the kits
+context), 3 (performance), 4 (graphics). The number was the first free one when the work began (the village template took 0748 beside it); the kits
 page's AI spare is used up.
 
 ## Context
@@ -41,12 +41,12 @@ Option 2. The template is `story` (`crates/engine-starter/src/templates/story/`)
   first line waits for a press).
 - The kit's two panels are spawned by the script (`PrefabSet` lists them): a scene operation that
   places a prefab takes the next free ids, which are the shared game, HUD and banner entities'.
-- The genre choices of the interview keep their 850 bytes by shortening five other templates'
-  meaning lines (the maze's, platformer's, physics toy's, tower's and arena's); the bound for twelve
-  times today's templates goes from 3,000 to 3,200 bytes (3,133). The tool listing grows by the name
-  and a line: the `game` group budget goes to 30,000 (lean 18,000) and the biggest tool
-  (`game_brief`) to 13,000 (12,707 measured with a longer line than the one kept). The make-game skill's description
-  names "story" and drops "grid" from "grid puzzle" to stay inside its 500-byte listing.
+- The genre choices of the interview keep their 850 bytes by shortening five more means lines (the
+  maze's, platformer's, physics toy's, card game's and runner's; the village's merge had shortened
+  seven); the bound for twelve times today's templates (144 names) goes to 3,400 bytes (3,330). The
+  tool listing grows by the name and a line: the `game` group budget goes to 31,000 and the biggest
+  tool (`game_brief`) to 13,500 (12,999). The make-game skill's description names "story" and
+  says "tower" for "tower defence" to stay inside its 500-byte listing.
 
 ## Consequences
 
@@ -54,4 +54,4 @@ A made story has no per-tick work beyond the kit's typing and one patch when the
 changes; its stability modes (`starter-story`, `starter-story-render`) are random input. The
 portraits are placeholder shapes until art is generated. Games made before keep their files; the
 starter digest moves only because the interview lists an eleventh genre and five lines were
-shortened (with the template unregistered and those lines as they were, the old digest comes back).
+shortened (with the template unregistered and those lines as they were, the old digest comes back; checked).

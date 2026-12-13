@@ -260,9 +260,9 @@ const RESOURCES_CEILING: usize = 17_000;
 /// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`
 /// lists the templates in its input and its answer, 10,631 bytes with it. Then 10,900 with the
 /// fifth (decision 0691): 10,849. Then 11,250 with the sixth (decision 0690): 11,171. Then 11,500 with the seventh (decision 0739): 11,449. Then 11,800 with the eighth (decision 0741): 11,785. Then 12,200 with the ninth (decision 0742): 12,099.
-/// Then 12,500 with the tenth (decision 0744): 12,381. Then 13,000 with the eleventh (decision 0747): under 12,707.
+/// Then 12,500 with the tenth (decision 0744): 12,381. Then 12,800 with the eleventh (decision 0748): 12,729. Then 13,500 with the twelfth (decision 0747): 12,999.
 const DESCRIPTION_LIMIT: usize = 700;
-const TOOL_LIMIT: usize = 13_000;
+const TOOL_LIMIT: usize = 13_500;
 
 /// One budget file: its `#` lines as written, then `<key> <bytes>` lines.
 struct Budget {

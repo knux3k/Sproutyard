@@ -330,3 +330,56 @@ fn generate(agent: &mut Agent, input: GenerateInput) -> Result<GenerateOutput, E
         spent_usd: generation.spent_usd,
     })
 }
+
+/// One language reply through the project's provider, with the same spend cap, ledger and
+/// keys as `provider_generate` (for operations that draft text, such as `l10n_translate`).
+pub(crate) struct TextReply {
+    pub text: String,
+    pub cost_usd: f64,
+    /// The ledger total after the call.
+    pub spent_usd: f64,
+}
+
+pub(crate) fn ask_text(
+    root: &std::path::Path,
+    system: &str,
+    prompt: &str,
+    max_tokens: u32,
+) -> Result<TextReply, Errors> {
+    let env_var = crate::env_lookup(root);
+    let request = Request::Text(TextRequest {
+        system: Some(system.to_string()),
+        prompt: prompt.to_string(),
+        max_tokens,
+    });
+    let (cfg, _) = ProvidersConfig::load(root)?;
+    let cfg = providers::endpoints::apply_models(cfg, &env_var);
+    let ledger = spend::ledger_file(root);
+    let wait = |_: u32| std::thread::sleep(std::time::Duration::from_secs(3));
+    let transport = transport();
+    let env = Env {
+        var: &env_var,
+        transport: transport.as_ref(),
+        ledger: &ledger,
+        cap: spend::resolve_cap(&env_var)?,
+        provider_caps: &spend::resolve_provider_caps(&env_var)?,
+        max_polls: 200,
+        wait: &wait,
+    };
+    let generation = providers::generate(&cfg, &env, &request)?;
+    let text = match generation.generated.output {
+        Output::Text(t) => t,
+        _ => {
+            return Err(Diagnostic::error(
+                providers::codes::BAD_RESPONSE,
+                "the language provider returned no text",
+            )
+            .into());
+        }
+    };
+    Ok(TextReply {
+        text,
+        cost_usd: generation.generated.cost_usd,
+        spent_usd: generation.spent_usd,
+    })
+}

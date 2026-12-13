@@ -1,0 +1,29 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "fr",
+  "strings": {
+    "hud.coins": {
+      "count": "n",
+      "forms": {
+        "one": "{n} pièce",
+        "other": "{n} pièces"
+      }
+    },
+    "hud.lives": {
+      "count": "n",
+      "forms": {
+        "one": "{n} vie restante",
+        "other": "{n} vies restantes"
+      }
+    },
+    "lang.en": "English",
+    "lang.fr": "Français",
+    "lang.ru": "Русский",
+    "menu.continue": "Continuer",
+    "menu.hint": "Allumez chaque lanterne avant la fin de la nuit.",
+    "menu.quit": "Quitter",
+    "menu.start": "Commencer",
+    "menu.title": "Tour des lanternes"
+  }
+}

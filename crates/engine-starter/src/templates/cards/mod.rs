@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 pub static DEF: TemplateDef = TemplateDef {
     name: "cards",
     describe: "Card game on a board, against the computer: place cards, turn the ones you outrank, hold more when the board is full.",
-    means: "cards on a board: place a card, flip lower ones",
+    means: "cards: place on a board, flip lower ones",
     verb: "outplay the computer and win the",
     keywords: &["card", "cards", "board game", "boardgame", "tabletop", "deck", "duel", "triad"],
     views: &[View::ThreeD],

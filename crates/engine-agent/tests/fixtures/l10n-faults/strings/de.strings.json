@@ -1,0 +1,10 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "de",
+  "strings": {
+    "hud.score": "Punkte {punkte}",
+    "menu.start": "Ein neues Spiel beginnen und weiterspielen",
+    "menu.title": "Garten ༀ"
+  }
+}
