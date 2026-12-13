@@ -331,6 +331,7 @@
     // string and refuses an explicit undefined).
     listen: (kind) => h.listen(String(kind), true),
     unlisten: (kind) => h.listen(String(kind), false),
+    command: (name, help) => h.command(String(name), help === undefined ? "" : String(help)),
     emit: (kind, detail) => (detail === undefined ? h.emit(String(kind)) : h.emit(String(kind), JSON.stringify(detail))),
     // Requests are events the save host reads after the tick (decision 0370); no detail
     // keys are sent for missing arguments, so `save()` stays an autosave.

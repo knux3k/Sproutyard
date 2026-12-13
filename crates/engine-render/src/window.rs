@@ -730,6 +730,12 @@ impl App<'_> {
             Ok(c) => c,
             Err(e) => return self.fail(event_loop, e),
         };
+        crate::console_layers::apply(
+            &mut frame,
+            &self.sim.world,
+            &cam,
+            (r.config.width, r.config.height),
+        );
         // Camera shots (decision 0286): finished read-backs go to the game, new ones are drawn
         // after the screen's views in the same frame.
         r.shots.collect(&r.gpu.device, &mut self.sim.world);

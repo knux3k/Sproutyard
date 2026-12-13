@@ -1,0 +1,20 @@
+[package]
+name = "engine-console"
+description = "Sproutyard development console: a drop-down line of commands over the running game, typed as recorded input."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-input = { path = "../engine-input" }
+engine-ui3d = { path = "../engine-ui3d" }
+bevy_ecs.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+engine-agent = { path = "../engine-agent", default-features = false, features = ["script"] }
+
+[lints]
+workspace = true

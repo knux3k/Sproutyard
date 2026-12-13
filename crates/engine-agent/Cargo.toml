@@ -14,6 +14,7 @@ engine-input = { path = "../engine-input" }
 engine-physics = { path = "../engine-physics", optional = true }
 engine-audio = { path = "../engine-audio", optional = true }
 engine-cells = { path = "../engine-cells", optional = true }
+engine-console = { path = "../engine-console", optional = true }
 engine-synth = { path = "../engine-synth", optional = true }
 engine-import = { path = "../engine-import", optional = true }
 engine-anim = { path = "../engine-anim", optional = true }
@@ -69,6 +70,7 @@ default = [
     "anim",
     "audio",
     "cells",
+    "console",
     "editor",
     "generate",
     "hands",
@@ -97,6 +99,11 @@ audio = ["dep:engine-audio", "dep:engine-synth"]
 # World cells: a large world loaded and unloaded by the positions of anchors, with detail
 # bands (WorldCells, StreamAnchor; world_cells_* operations; decision 0377).
 cells = ["dep:engine-cells"]
+# The development console: a drop-down line of commands over the running game, typed as
+# recorded input (decision 0638). In the default list for development builds only: a
+# packaged game builds with the features its files use and never gets it unless a variant
+# opts in.
+console = ["script", "ui3d", "dep:engine-console"]
 # Skeletal animation: clips, cross-fades, blend spaces (anim_* operations).
 anim = ["dep:engine-anim"]
 # XR gameplay: poses as recorded input, hands, grab and throw (needs physics).

@@ -381,6 +381,11 @@ declare const engine: {
   listen(kind: string): void;
   /** Stops hearing `kind`. */
   unlisten(kind: string): void;
+  /** Adds a command to the development console (`sproutyard run --window`, key `` ` ``) and
+   *  makes this entity hear it: typing `name args` there gives this entity an `onEvent` with
+   *  kind `console_command` and `detail` `{ name, args }`, one tick later. Call it in
+   *  `start`. A release package has no console, so the command is never typed. */
+  command(name: string, help?: string): void;
   /** Asks the host to save after this tick (`save_request`); no slot: an autosave. */
   save(slot?: string, label?: string): void;
   /** Asks the host to load a slot after this tick (`load_request`); no slot: the newest

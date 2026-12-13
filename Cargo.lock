@@ -1433,6 +1433,7 @@ dependencies = [
  "engine-assets",
  "engine-audio",
  "engine-cells",
+ "engine-console",
  "engine-core",
  "engine-editor",
  "engine-fluid",
@@ -1576,6 +1577,18 @@ dependencies = [
  "serde_json",
  "windows-sys 0.61.2",
  "winit",
+]
+
+[[package]]
+name = "engine-console"
+version = "0.8.0"
+dependencies = [
+ "bevy_ecs",
+ "engine-agent",
+ "engine-core",
+ "engine-input",
+ "engine-ui3d",
+ "serde_json",
 ]
 
 [[package]]

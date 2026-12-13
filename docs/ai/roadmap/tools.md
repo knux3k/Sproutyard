@@ -183,7 +183,7 @@ differs" part of `sproutyard-test-game` uses it.
 
 ## TLS-6 Development console
 
-- Status (TLS-6): open
+- Status (TLS-6): open; claimed 2026-12-13
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: INP-3 (text entry), UI-3, CORE-1, CORE-6.
 - Decisions: 0638.

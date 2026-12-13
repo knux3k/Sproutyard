@@ -17,6 +17,7 @@ pub mod climate;
 pub mod clouds;
 pub mod compat;
 pub mod compose;
+pub mod console;
 pub mod copy;
 pub mod debug;
 pub mod decal;
