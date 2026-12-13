@@ -1,0 +1,33 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "ru",
+  "strings": {
+    "hud.coins": {
+      "count": "n",
+      "forms": {
+        "one": "{n} монета",
+        "few": "{n} монеты",
+        "many": "{n} монет",
+        "other": "{n} монеты"
+      }
+    },
+    "hud.lives": {
+      "count": "n",
+      "forms": {
+        "one": "Осталась {n} жизнь",
+        "few": "Осталось {n} жизни",
+        "many": "Осталось {n} жизней",
+        "other": "Осталось {n} жизни"
+      }
+    },
+    "lang.en": "English",
+    "lang.fr": "Français",
+    "lang.ru": "Русский",
+    "menu.continue": "Продолжить",
+    "menu.hint": "Зажгите все фонари, пока не кончилась ночь.",
+    "menu.quit": "Выйти",
+    "menu.start": "Начать",
+    "menu.title": "Башня фонарей"
+  }
+}

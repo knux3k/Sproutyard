@@ -49,6 +49,7 @@ pub mod input_bind;
 pub mod jobs_ts;
 #[cfg(feature = "script")]
 pub mod kits;
+pub mod l10n;
 #[cfg(feature = "import")]
 pub mod library;
 pub mod lint;
@@ -323,6 +324,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         bench::ops(),
         input_bind::ops(),
         settings::ops(),
+        l10n::ops(),
         mods::ops(),
         #[cfg(feature = "import")]
         library::ops(),

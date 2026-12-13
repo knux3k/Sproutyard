@@ -1,0 +1,16 @@
+[package]
+name = "engine-l10n"
+description = "Sproutyard string tables: one file per language with plural forms and translator notes, resolved at draw time for the player's language, with checks, key extraction, a pseudo language and machine drafts."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-host.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

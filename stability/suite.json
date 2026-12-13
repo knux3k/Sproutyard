@@ -815,6 +815,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-languages",
+      "description": "A menu drawn from string tables (L10N-1, decisions 0680, 0681): {t:key} texts with plural forms and language buttons, random player input.",
+      "kind": "render",
+      "scene": "examples/l10n/scenes/menu.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-raytracing",
       "description": "3D rendering with ray-traced shadows and reflections where the GPU has ray queries, else shadow cascades, a reflection probe and the rest of the fallback; HDR environment file (decisions 0090 to 0093), both eyes of an emulated headset.",
       "kind": "render",

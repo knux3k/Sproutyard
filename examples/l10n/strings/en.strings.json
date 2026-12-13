@@ -1,0 +1,49 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "en",
+  "strings": {
+    "hud.coins": {
+      "count": "n",
+      "forms": {
+        "one": "{n} coin",
+        "other": "{n} coins"
+      },
+      "note": "coins held, top left"
+    },
+    "hud.lives": {
+      "count": "n",
+      "forms": {
+        "one": "{n} life left",
+        "other": "{n} lives left"
+      }
+    },
+    "lang.en": "English",
+    "lang.fr": "Français",
+    "lang.ru": "Русский",
+    "menu.continue": {
+      "text": "Continue",
+      "note": "button: load the last save",
+      "max_chars": 16
+    },
+    "menu.hint": {
+      "text": "Light every lantern before the night ends.",
+      "note": "line under the title"
+    },
+    "menu.quit": {
+      "text": "Quit",
+      "note": "button: close the game",
+      "max_chars": 16
+    },
+    "menu.start": {
+      "text": "Start",
+      "note": "button: begin a new game",
+      "max_chars": 16
+    },
+    "menu.title": {
+      "text": "Lantern Tower",
+      "note": "game title on the main menu",
+      "max_chars": 24
+    }
+  }
+}

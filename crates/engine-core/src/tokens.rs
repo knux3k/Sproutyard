@@ -10,8 +10,13 @@
 //! 0528): `{state:<key>}` is a [`GameState`] value and `{c:<entity>.<Component>.<field>}` a number
 //! of a component (see [`crate::fields`]). Either takes a number format after `|`:
 //! `{state:score|000000}` pads to six digits, `{c:7.Health.value|0.0}` shows one decimal.
+//!
+//! `{t:<key>}` draws the player's language's text for a key (decision 0680, [`crate::strings`]).
+//! It is resolved first, so a translation may hold the other tokens and its arguments may too:
+//! `{t:hud.coins|n={state:coins}}`.
 
 use crate::compose::GameState;
+use crate::strings::Translations;
 use bevy_ecs::prelude::*;
 use std::borrow::Cow;
 use std::collections::BTreeMap;
@@ -43,6 +48,8 @@ pub struct TextLabels<'w> {
     pub bind: Option<&'w BindingLabels>,
     pub settings: Option<&'w SettingLabels>,
     pub saves: Option<&'w SaveLabels>,
+    /// The player's language's texts for `{t:..}`.
+    pub strings: Option<&'w Translations>,
 }
 
 impl<'w> TextLabels<'w> {
@@ -52,12 +59,28 @@ impl<'w> TextLabels<'w> {
             bind: world.get_resource::<BindingLabels>(),
             settings: world.get_resource::<SettingLabels>(),
             saves: world.get_resource::<SaveLabels>(),
+            strings: world.get_resource::<Translations>(),
         }
     }
 
-    /// [`resolve_all`], then every `{save:<slot>}` and `{save:<slot>.<field>}`, then the
-    /// simulation's `{state:..}` and `{c:..}`. Borrows when `text` has no token at all.
+    /// Every `{t:..}` (its arguments resolved by the passes below), then [`resolve_all`], then
+    /// every `{save:<slot>}` and `{save:<slot>.<field>}`, then the simulation's `{state:..}` and
+    /// `{c:..}`. Borrows when `text` has no token at all.
     pub fn resolve<'a>(&self, text: &'a str) -> Cow<'a, str> {
+        if !text.contains('{') {
+            return Cow::Borrowed(text);
+        }
+        let translated = self
+            .strings
+            .and_then(|s| s.resolve(text, |v| self.resolve_rest(v).into_owned()));
+        match translated {
+            Some(t) => Cow::Owned(self.resolve_rest(&t).into_owned()),
+            None => self.resolve_rest(text),
+        }
+    }
+
+    /// [`TextLabels::resolve`] without `{t:..}`.
+    fn resolve_rest<'a>(&self, text: &'a str) -> Cow<'a, str> {
         if !text.contains('{') {
             return Cow::Borrowed(text);
         }
@@ -250,6 +273,31 @@ mod tests {
             "Gate at 600 {save:slot-2}"
         );
         assert!(matches!(l.resolve("plain"), Cow::Borrowed(_)));
+    }
+
+    #[test]
+    fn translated_text_is_resolved_first_and_its_tokens_after() {
+        use crate::strings::Message;
+        let mut w = World::new();
+        let mut g = GameState::default();
+        g.set("coins", serde_json::json!(3)).unwrap();
+        w.insert_resource(g);
+        let mut b = BindingLabels::default();
+        b.labels.insert("jump".into(), "SPACE".into());
+        w.insert_resource(b);
+        assert_eq!(
+            TextLabels::of(&w).resolve("{t:hint}"),
+            "{t:hint}",
+            "no tables: as written"
+        );
+        let mut t = Translations::default();
+        t.messages
+            .insert("hint".into(), Message::plain("Appuyez sur {bind:jump} ({n})"));
+        w.insert_resource(t);
+        assert_eq!(
+            TextLabels::of(&w).resolve("{t:hint|n={state:coins|00}}!"),
+            "Appuyez sur SPACE (03)!"
+        );
     }
 
     #[test]

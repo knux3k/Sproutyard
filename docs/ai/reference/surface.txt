@@ -1367,6 +1367,8 @@ error jobts.unknown_name
 error jobts.unsupported
 error kit.no_project
 error kit.unknown
+error l10n.bad_config
+error l10n.bad_file
 error library.bad_record
 error library.inside_engine
 error library.inside_project
@@ -2449,6 +2451,47 @@ op kit_status in.name?: string | null
 op kit_status in.path?: string | null
 op kit_status out.kits: array of KitStatus
 op kit_status: read-only
+op l10n_check in.languages?: array of string
+op l10n_check in.scenes?: array of string
+op l10n_check in.ticks?: integer | null
+op l10n_check out.base: string
+op l10n_check out.error_count: integer
+op l10n_check out.keys: integer
+op l10n_check out.languages: array of string
+op l10n_check out.problems: array of Row
+op l10n_check out.scenes: integer
+op l10n_check out.warning_count: integer
+op l10n_check: read-only
+op l10n_extract in.write?: boolean
+op l10n_extract out.added: integer
+op l10n_extract out.base: string
+op l10n_extract out.file: string | null
+op l10n_extract out.files_read: integer
+op l10n_extract out.keys_used: integer
+op l10n_extract out.missing: array of KeyUse
+op l10n_extract out.missing_count: integer
+op l10n_extract out.unused: array of string
+op l10n_extract out.unused_count: integer
+op l10n_extract: mutating
+op l10n_pseudo in.scenes?: array of string
+op l10n_pseudo out.cut: array of Row
+op l10n_pseudo out.cut_count: integer
+op l10n_pseudo out.direct: array of Row
+op l10n_pseudo out.direct_count: integer
+op l10n_pseudo out.entries: integer
+op l10n_pseudo out.file: string
+op l10n_pseudo: mutating
+op l10n_translate in.language: string
+op l10n_translate in.limit?: integer | null
+op l10n_translate out.cost_usd: number
+op l10n_translate out.drafted: integer
+op l10n_translate out.file: string
+op l10n_translate out.language: string
+op l10n_translate out.refused: array of Refused
+op l10n_translate out.refused_count: integer
+op l10n_translate out.requests: integer
+op l10n_translate out.spent_usd: number
+op l10n_translate: mutating
 op library_get in.id: string
 op library_get in.library?: string | null
 op library_get out.engine_ready: boolean
