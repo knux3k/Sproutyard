@@ -509,6 +509,7 @@ fn patches_change_rows_fit_the_tables_shape_and_follow_the_rules() {
     drop(laid);
 }
 
+#[cfg(feature = "save")]
 #[test]
 fn a_save_made_with_a_pack_names_it_when_loaded_without_it() {
     let _one = lock();
