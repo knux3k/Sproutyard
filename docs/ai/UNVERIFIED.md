@@ -93,10 +93,12 @@ Read your area before building on it.
   exporter is untested (the fixture is Blender writing Unreal's convention: +Z up,
   centimeters). Next check: a dry run over a project the owner has, with their permission.
   (OWN-7)
-- FBX conversion has only seen files written by Blender and Assimp (and ASCII made from
-  them). FBX from Maya, 3ds Max, MotionBuilder or Unity's own exporter (pivots,
-  pre-rotation, cubic curves, `InheritType` other than RSrs) is untested; a real Asset
-  Store pack is the next check. (AST-2, OWN-7)
+- FBX conversion: the nightly corpus (AST-2, decision 0542) imports about 1,000 public FBX
+  files from Maya, 3ds Max, MotionBuilder, Blender (2.7x to 4.x), ZBrush, Revit and Marvelous
+  Designer writers (binary and text, 7.0 to 8.0). Not covered: FBX 6.x and older (refused with
+  a sentence), big-endian binary, Unity's own exporter, FBX from Unreal's exporter, a real
+  Asset Store pack. Passing means no panic and sane numbers, not that a model looks right.
+  (OWN-7)
 - The pasted-license phrase list catches common wording only; it never grants permission.
 - Porting tools against real projects: one real Unity slice (a factory game's Burst jobs,
   kept private, decision 0072) scanned and scaffolded; otherwise small hand-written samples

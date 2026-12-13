@@ -368,16 +368,41 @@ impl<'a> Scene<'a> {
         let node_of: HashMap<i64, usize> = models.iter().enumerate().map(|(i, &id)| (id, i)).collect();
 
         // Nodes and hierarchy.
+        let mut parent_of: Vec<Option<usize>> = models
+            .iter()
+            .enumerate()
+            .map(|(i, &id)| {
+                self.parents_of(id, "Model")
+                    .first()
+                    .and_then(|(p, _)| node_of.get(p).copied())
+                    .filter(|&p| p != i)
+            })
+            .collect();
+        // A parent chain that loops back on itself would leave its nodes out of the scene
+        // (nothing is a root): the first node of each loop is cut loose and becomes one.
+        for i in 0..parent_of.len() {
+            let (mut at, mut hops) = (parent_of[i], 0);
+            while let Some(p) = at {
+                if p == i {
+                    parent_of[i] = None;
+                    self.notes
+                        .borrow_mut()
+                        .add("the node hierarchy loops back on itself; one link was cut");
+                    break;
+                }
+                hops += 1;
+                if hops > parent_of.len() {
+                    break;
+                }
+                at = parent_of[p];
+            }
+        }
         let mut children: Vec<Vec<usize>> = vec![Vec::new(); models.len()];
         let mut roots = Vec::new();
-        for (i, &id) in models.iter().enumerate() {
-            let parent = self
-                .parents_of(id, "Model")
-                .first()
-                .and_then(|(p, _)| node_of.get(p).copied());
+        for (i, parent) in parent_of.iter().enumerate() {
             match parent {
-                Some(p) if p != i => children[p].push(i),
-                _ => roots.push(i),
+                Some(p) => children[*p].push(i),
+                None => roots.push(i),
             }
         }
         let mut nodes: Vec<Value> = Vec::new();
@@ -709,7 +734,16 @@ impl<'a> Scene<'a> {
             }
             match vnode.value("Content") {
                 Some(Prop::Raw(b)) if !b.is_empty() => req.embedded = Some(b.clone()),
-                Some(Prop::Str(s)) if !s.is_empty() => req.embedded = base64_decode(s),
+                Some(Prop::Str(_)) => {
+                    // ASCII writers may split the base64 text into several strings.
+                    let joined: String = vnode
+                        .child("Content")
+                        .map(|c| c.props.iter().filter_map(Prop::as_str).collect())
+                        .unwrap_or_default();
+                    if !joined.is_empty() {
+                        req.embedded = base64_decode(&joined);
+                    }
+                }
                 _ => {}
             }
         }
@@ -878,6 +912,7 @@ impl<'a> Scene<'a> {
             linear: DMat3::from_mat4(full),
             ..Default::default()
         };
+        let bad_position = std::cell::Cell::new(false);
         let mut dedupe: HashMap<(u32, [u32; 3], [u32; 2]), u32> = HashMap::new();
         let mut prims: BTreeMap<Option<usize>, Vec<u32>> = BTreeMap::new();
         let mut poly: Vec<u32> = Vec::new();
@@ -908,7 +943,17 @@ impl<'a> Scene<'a> {
             );
             let idx = *dedupe.entry(key).or_insert_with(|| {
                 let w = full.transform_point3(p);
-                out.positions.push([w.x as f32, w.y as f32, w.z as f32]);
+                // A NaN or an infinity (or a value too large for f32) would give the model
+                // infinite bounds: the vertex goes to the origin and the notes say so.
+                let fin = |v: f64| {
+                    if (v as f32).is_finite() {
+                        v as f32
+                    } else {
+                        bad_position.set(true);
+                        0.0
+                    }
+                };
+                out.positions.push([fin(w.x), fin(w.y), fin(w.z)]);
                 out.cps.push(cp as u32);
                 if let Some(n) = nf {
                     out.normals.push(n);
@@ -953,6 +998,11 @@ impl<'a> Scene<'a> {
             self.notes
                 .borrow_mut()
                 .add("polygons with fewer than three corners (points and lines) are left out");
+        }
+        if bad_position.get() {
+            self.notes
+                .borrow_mut()
+                .add("vertex positions that were not finite numbers were set to the origin");
         }
         out.prims = prims.into_iter().filter(|(_, v)| !v.is_empty()).collect();
         if out.prims.is_empty() {
