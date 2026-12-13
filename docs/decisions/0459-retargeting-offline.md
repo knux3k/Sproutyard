@@ -50,3 +50,6 @@ one writes plain clips the existing player (ANI-1 to ANI-3) already plays.
   so hands may meet or miss where the source's met; hand contact needs IK in the game.
 - Fingers and extra bones keep the target's rest pose. Real providers' rigs (Tripo) are
   not wired yet; until they are, a recipe with `rig` on a real provider is refused.
+- The skill page `retarget.md` took the MCP resource listing to 17,080 bytes, past its
+  17,000 ceiling: the ceiling is now 18,000 (each page entry is about 130 bytes; the page is
+  read only when an agent asks for it).

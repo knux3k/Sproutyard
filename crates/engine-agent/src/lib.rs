@@ -161,6 +161,7 @@ pub mod replay;
 #[allow(missing_docs)]
 pub mod replay_seek;
 #[cfg(feature = "anim")]
+#[allow(missing_docs)]
 pub mod retarget;
 #[cfg(feature = "save")]
 #[allow(missing_docs)]
