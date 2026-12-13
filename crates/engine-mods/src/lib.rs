@@ -18,8 +18,11 @@
 //! unmodded games are unchanged; peers whose ids differ are refused (decision 0620).
 //!
 //! Layering is the whole loader: a mod's file is found under the game folder's name, so every
-//! loader reads it without knowing mods exist. Checks, load-order rules, data patches and the
-//! conflict report are a later package (SHP-11); [`ModSet::resolve`] is where they go.
+//! loader reads it without knowing mods exist. Decision 0625 (SHP-11) adds to it: the load
+//! order is computed from the manifests' rules and ids, never from the player's list
+//! ([`order`]); a pack may patch single fields of the game's data files ([`patch`]), which
+//! are then checked against the game's shapes ([`schema`]) and laid as one more folder on top;
+//! and [`ModSet::conflicts`] names every field or file two packs both change and which wins.
 //!
 //! Nothing here runs per tick: all of it happens once, before the game loads.
 
@@ -31,10 +34,14 @@
 
 pub mod check;
 pub mod manifest;
+pub mod order;
+pub mod patch;
+pub mod schema;
 
 use engine_core::Diagnostic;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub use manifest::{FORMAT, MANIFEST, Manifest};
@@ -67,6 +74,17 @@ pub mod codes {
     /// A file the mod names lies outside the game's files (the file layer's refusal while
     /// mods are laid starts with this code).
     pub const OUTSIDE: &str = "mods.outside";
+    /// A pack another active pack needs is not active (not enabled, missing or refused).
+    pub const NEEDS: &str = "mods.needs";
+    /// Packs whose `needs` and `after` rules form a loop (or wait on one).
+    pub const CYCLE: &str = "mods.cycle";
+    /// The pack does not fit this game's version (its `game_versions`).
+    pub const GAME_VERSION: &str = "mods.game_version";
+    /// A patch file that does not read, targets a file the game does not let packs patch,
+    /// does not fit the file, or leaves it outside the game's shape for it.
+    pub const PATCH: &str = "mods.patch";
+    /// A scene, prefab or other JSON file of the pack that does not read as one.
+    pub const BAD_FILE: &str = "mods.bad_file";
 }
 
 /// Mods enabled at once, at most.
@@ -81,12 +99,15 @@ pub const MAX_DEPTH: usize = 16;
 pub const SETTINGS_KEY: &str = "mods";
 /// The folder, in a game folder or a player's data folder, that holds installed mods.
 pub const FOLDER: &str = "mods";
+/// A pack's notes for people, at its top: hashed with its files, but never counted as
+/// replacing a game file or as a conflict between packs (decision 0625).
+pub const NOTES: &[&str] = &["LICENSE.md", "README.md"];
 /// Files only the game may hold: a mod that has one is refused.
 pub const RESERVED: &[&str] = &["marionette.json", "game.package.json"];
 
 /// What a game lets mods do: its `marionette.json` `mods` section,
-/// `{"replace": ["assets/", "scenes/levels/one.scene.json"]}`. Without the section the game
-/// takes no mods.
+/// `{"replace": ["assets/", "scenes/levels/one.scene.json"], "tables": ["data/"]}`. Without
+/// the section the game takes no mods.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct GameRules {
     /// The game takes mods.
@@ -94,6 +115,17 @@ pub struct GameRules {
     /// Game files mods may replace: a name, or a folder ending in `/` for all below it.
     /// Adding a file the game does not have is always allowed.
     pub replace: Vec<String>,
+    /// Game JSON files packs may patch field by field (decision 0625), named the same way.
+    pub tables: Vec<String>,
+    /// The game's version text that `game_versions` is matched against: `package.version_name`,
+    /// else the project's `version` as `N.0.0` (as packaging names it).
+    pub version: String,
+}
+
+/// Whether `name` is one of `list`: equal to an entry, or below one that ends in `/`.
+fn listed(list: &[String], name: &str) -> bool {
+    list.iter()
+        .any(|r| name == r || (r.ends_with('/') && name.starts_with(r.as_str())))
 }
 
 impl GameRules {
@@ -110,20 +142,36 @@ impl GameRules {
         let Some(section) = section.as_object() else {
             return Err(bad("must be an object"));
         };
-        let mut replace = Vec::new();
-        match section.get("replace") {
-            None => {}
-            Some(Value::Array(list)) => {
-                for v in list {
-                    let Some(s) = v.as_str().filter(|s| check::relative_name(s)) else {
-                        return Err(bad("`replace` holds names relative to the game folder"));
-                    };
-                    replace.push(s.to_string());
+        let names = |key: &str| -> Result<Vec<String>, Diagnostic> {
+            let mut out = Vec::new();
+            match section.get(key) {
+                None => {}
+                Some(Value::Array(list)) => {
+                    for v in list {
+                        let Some(s) = v.as_str().filter(|s| check::relative_name(s)) else {
+                            return Err(bad(&format!("`{key}` holds names relative to the game folder")));
+                        };
+                        out.push(s.to_string());
+                    }
                 }
+                Some(_) => return Err(bad(&format!("`{key}` must be a list of names"))),
             }
-            Some(_) => return Err(bad("`replace` must be a list of names")),
-        }
-        Ok(Self { on: true, replace })
+            Ok(out)
+        };
+        let version = match (
+            project["package"]["version_name"].as_str(),
+            project["version"].as_u64(),
+        ) {
+            (Some(name), _) => name.to_string(),
+            (None, Some(n)) => format!("{n}.0.0"),
+            (None, None) => String::new(),
+        };
+        Ok(Self {
+            on: true,
+            replace: names("replace")?,
+            tables: names("tables")?,
+            version,
+        })
     }
 
     /// The rules of the game in `game` (its `marionette.json`; none: no mods).
@@ -148,9 +196,12 @@ impl GameRules {
 
     /// Whether a mod may replace the game file `name`.
     pub fn may_replace(&self, name: &str) -> bool {
-        self.replace
-            .iter()
-            .any(|r| name == r || (r.ends_with('/') && name.starts_with(r.as_str())))
+        listed(&self.replace, name)
+    }
+
+    /// Whether a pack may patch the game file `name` (decision 0625).
+    pub fn may_patch(&self, name: &str) -> bool {
+        listed(&self.tables, name)
     }
 }
 
@@ -163,10 +214,40 @@ pub struct ActiveMod {
     /// The mod's files relative to its folder (`/` separators), sorted; `mod.json` not
     /// included.
     pub files: Vec<String>,
-    /// Of `files`, the ones that replace a game file (the rest are added).
+    /// Of `files`, the ones that replace a game file (the rest are added, or are patches).
     pub replaces: Vec<String>,
+    /// Its patch files (`patches/...`, sorted by name) and what each says.
+    pub patches: Vec<(String, patch::Patch)>,
     /// SHA-256 of the mod's names and bytes (hex).
     pub hash: String,
+}
+
+/// Two or more active packs change the same game file or the same field of one; the last in
+/// load order wins (decision 0625).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Conflict {
+    /// The game file, relative to the game folder.
+    pub file: String,
+    /// The field, as the patches wrote its path; empty when packs hold the whole file.
+    pub path: String,
+    /// The packs, in load order: the last one wins.
+    pub packs: Vec<String>,
+}
+
+impl Conflict {
+    /// The pack whose change is used.
+    pub fn winner(&self) -> &str {
+        self.packs.last().map_or("", String::as_str)
+    }
+}
+
+/// A game file as the packs' patches left it, laid over everything else.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Table {
+    /// Relative to the game folder.
+    pub file: String,
+    /// The file's new text (JSON).
+    pub bytes: Vec<u8>,
 }
 
 /// The mods a player enabled, checked and in load order, and the ones refused.
@@ -178,12 +259,17 @@ pub struct ModSet {
     pub active: Vec<ActiveMod>,
     /// Why each refused mod was refused (one diagnostic each); the game starts without it.
     pub refused: Vec<Diagnostic>,
+    /// Files and fields more than one active pack changes, and which pack wins.
+    pub conflicts: Vec<Conflict>,
+    /// Game files the active packs patched, as they end up.
+    pub tables: Vec<Table>,
 }
 
 impl ModSet {
-    /// Checks the mods `enabled` (ids, in load order) for the game in `game`, looking for
-    /// each in the folders `search` in turn (`<folder>/<id>/mod.json`). Nothing is laid.
-    /// A mod that cannot be used is refused with one diagnostic and the rest go on.
+    /// Checks the mods `enabled` (ids) for the game in `game`, looking for each in the folders
+    /// `search` in turn (`<folder>/<id>/mod.json`), puts them in load order ([`order`]) and
+    /// applies their patches. Nothing is laid. A mod that cannot be used is refused with one
+    /// diagnostic and the rest go on.
     pub fn resolve(game: &Path, rules: &GameRules, enabled: &[String], search: &[PathBuf]) -> Self {
         let mut set = Self {
             game: game.to_path_buf(),
@@ -202,7 +288,7 @@ impl ModSet {
             );
             return set;
         }
-        // The load order. SHP-11 sorts by the manifests' rules here; today it is the list.
+        let mut found: Vec<ActiveMod> = Vec::new();
         let mut seen: Vec<&str> = Vec::new();
         for id in enabled {
             if seen.contains(&id.as_str()) {
@@ -213,7 +299,7 @@ impl ModSet {
                 continue;
             }
             seen.push(id);
-            if set.active.len() >= MAX_MODS {
+            if found.len() >= MAX_MODS {
                 set.refused.push(Diagnostic::error(
                     codes::LIST,
                     format!("mod `{id}`: more than {MAX_MODS} mods are enabled"),
@@ -222,7 +308,7 @@ impl ModSet {
             }
             match find(id, search) {
                 Some(folder) => match check::check(game, rules, id, &folder) {
-                    Ok(m) => set.active.push(m),
+                    Ok(m) => found.push(m),
                     Err(d) => set.refused.push(d),
                 },
                 None => set.refused.push(
@@ -231,6 +317,31 @@ impl ModSet {
                 ),
             }
         }
+        found.retain(|m| {
+            let fits = m.manifest.game_versions.is_empty()
+                || m.manifest
+                    .game_versions
+                    .iter()
+                    .any(|v| manifest::version_fits(&rules.version, v));
+            if !fits {
+                set.refused.push(
+                    Diagnostic::error(
+                        codes::GAME_VERSION,
+                        format!(
+                            "pack `{}` is refused: it fits game versions {}, this game is `{}`",
+                            m.manifest.id,
+                            m.manifest.game_versions.join(", "),
+                            rules.version
+                        ),
+                    )
+                    .file(format!("{}/{MANIFEST}", m.manifest.id))
+                    .fix("use a version of the pack made for this game version"),
+                );
+            }
+            fits
+        });
+        let ordered = order::order(found, &mut set.refused);
+        apply_packs(&mut set, ordered);
         set
     }
 
@@ -255,17 +366,108 @@ impl ModSet {
         self.active.iter().map(|m| m.manifest.id.as_str()).collect()
     }
 
-    /// Lays the active mods over the game folder and confines reads to it until the returned
-    /// guard is dropped. Without active mods nothing is laid and nothing is confined.
+    /// The active packs as a save records them (decision 0625): `id@version`, or `id` for a
+    /// pack without a version, in load order.
+    pub fn pack_entries(&self) -> Vec<String> {
+        self.active
+            .iter()
+            .map(|m| {
+                if m.manifest.version.is_empty() {
+                    m.manifest.id.clone()
+                } else {
+                    format!("{}@{}", m.manifest.id, m.manifest.version)
+                }
+            })
+            .collect()
+    }
+
+    /// The report for the player's settings screen, as `{setting:<key>}` labels:
+    /// `mods.active`, `mods.conflicts`, `mods.refused` (each `none` when empty).
+    pub fn report_labels(&self) -> Vec<(String, String)> {
+        let join = |items: Vec<String>| {
+            let total = items.len();
+            let mut text = items.into_iter().take(REPORT_ROWS).collect::<Vec<_>>().join("; ");
+            if total > REPORT_ROWS {
+                text.push_str(&format!("; and {} more", total - REPORT_ROWS));
+            }
+            if text.is_empty() { "none".to_string() } else { text }
+        };
+        let active = self
+            .active
+            .iter()
+            .map(|m| {
+                if m.manifest.version.is_empty() {
+                    m.manifest.title.clone()
+                } else {
+                    format!("{} {}", m.manifest.title, m.manifest.version)
+                }
+            })
+            .collect();
+        let conflicts = self.conflicts.iter().map(Conflict::line).collect();
+        let refused = self
+            .refused
+            .iter()
+            .map(|d| format!("{} ({})", d.message, d.code))
+            .collect();
+        vec![
+            ("mods.active".to_string(), join(active)),
+            ("mods.conflicts".to_string(), join(conflicts)),
+            ("mods.refused".to_string(), join(refused)),
+        ]
+    }
+
+    /// Lays the active mods over the game folder, then the tables their patches changed, and
+    /// confines reads to the game folder until the returned guard is dropped. Records the set
+    /// for saves and the settings screen ([`engine_host::packs`]). Without active mods nothing
+    /// is laid and nothing is confined.
     pub fn lay(&self) -> std::io::Result<Laid> {
-        let folders: Vec<PathBuf> = self.active.iter().map(|m| m.folder.clone()).collect();
+        let mut folders: Vec<PathBuf> = self.active.iter().map(|m| m.folder.clone()).collect();
         if folders.is_empty() {
-            return Ok(Laid { game: None });
+            engine_host::packs::set(Vec::new(), Vec::new());
+            return Ok(Laid {
+                game: None,
+                patched: None,
+            });
         }
+        let patched = if self.tables.is_empty() {
+            None
+        } else {
+            let dir = engine_host::temp_dir("mods-patched")?;
+            for t in &self.tables {
+                let to = dir.path().join(&t.file);
+                if let Some(parent) = to.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(&to, &t.bytes)?;
+            }
+            folders.push(dir.path().to_path_buf());
+            Some(dir)
+        };
         engine_host::files::lay_mods(&self.game, &folders)?;
+        engine_host::packs::set(self.pack_entries(), self.report_labels());
         Ok(Laid {
             game: Some(self.game.clone()),
+            patched,
         })
+    }
+}
+
+/// Lines of each list in the settings screen's report, at most.
+const REPORT_ROWS: usize = 8;
+
+impl Conflict {
+    /// One line for people: `scenes/main.scene.json /entities/id=5/x: b wins over a`.
+    pub fn line(&self) -> String {
+        let losers: Vec<&str> = self.packs[..self.packs.len().saturating_sub(1)]
+            .iter()
+            .map(String::as_str)
+            .collect();
+        let place = if self.path.is_empty() {
+            self.file.clone()
+        } else {
+            format!("{} {}", self.file, self.path)
+        };
+        format!("{place}: {} wins over {}", self.winner(), losers.join(", "))
     }
 }
 
@@ -273,6 +475,8 @@ impl ModSet {
 #[derive(Debug)]
 pub struct Laid {
     game: Option<PathBuf>,
+    /// The folder of patched tables, removed when the mods are taken off.
+    patched: Option<engine_host::TempDir>,
 }
 
 impl Laid {
@@ -280,6 +484,11 @@ impl Laid {
     /// exits).
     pub fn keep(mut self) {
         self.game = None;
+        if let Some(dir) = self.patched.take() {
+            // The patched tables must outlive this guard. The folder is in the process's run
+            // folder, which `engine_host::shutdown` (or the next start's sweep) removes.
+            std::mem::forget(dir);
+        }
     }
 }
 
@@ -288,8 +497,166 @@ impl Drop for Laid {
         if let Some(game) = self.game.take() {
             // Taking layers off cannot fail: an empty list checks no folder.
             let _ = engine_host::files::lay_mods(&game, &[]);
+            engine_host::packs::set(Vec::new(), Vec::new());
         }
     }
+}
+
+/// Builds the patched tables in load order and keeps the packs whose patches fit (decision
+/// 0625). For each pack in turn: a table it holds as a whole file starts over from its file;
+/// then its patches apply to the tables as the packs before it left them; then each table it
+/// changed must still read as what it is (scene, prefab) or fit the game's shape for it. A
+/// pack that fails is refused, the tables stay as they were, and so is every later pack that
+/// needs it. Then the conflicts are named.
+fn apply_packs(set: &mut ModSet, ordered: Vec<ActiveMod>) {
+    let mut tables: BTreeMap<String, Value> = BTreeMap::new();
+    // (file, field) -> packs that changed it, in load order.
+    let mut touched: BTreeMap<(String, String), Vec<String>> = BTreeMap::new();
+    for m in ordered {
+        let id = m.manifest.id.clone();
+        if let Some(need) = m
+            .manifest
+            .needs
+            .iter()
+            .find(|n| !set.active.iter().any(|a| a.manifest.id == **n))
+        {
+            set.refused.push(order::needs_refusal(&id, need));
+            continue;
+        }
+        match patch_one(&set.game, &set.active, &tables, &m) {
+            Ok((work, keys)) => {
+                for (file, value) in work {
+                    tables.insert(file, value);
+                }
+                for key in keys {
+                    let packs = touched.entry(key).or_default();
+                    if packs.last() != Some(&id) {
+                        packs.push(id.clone());
+                    }
+                }
+                set.active.push(m);
+            }
+            Err(d) => set.refused.push(d),
+        }
+    }
+    // Whole files held by more than one pack.
+    let mut holders: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    for m in &set.active {
+        for f in m
+            .files
+            .iter()
+            .filter(|f| !f.starts_with(patch::FOLDER) && !NOTES.contains(&f.as_str()))
+        {
+            holders.entry(f.as_str()).or_default().push(m.manifest.id.clone());
+        }
+    }
+    for (file, packs) in holders {
+        touched
+            .entry((file.to_string(), String::new()))
+            .or_default()
+            .extend(packs);
+    }
+    set.conflicts = touched
+        .into_iter()
+        .filter(|(_, packs)| packs.len() > 1)
+        .map(|((file, path), mut packs)| {
+            // Load order, so the last one is the winner.
+            packs.sort_by_key(|p| set.active.iter().position(|a| a.manifest.id == *p));
+            packs.dedup();
+            Conflict { file, path, packs }
+        })
+        .filter(|c| c.packs.len() > 1)
+        .collect();
+    set.tables = tables
+        .into_iter()
+        .filter_map(|(file, value)| {
+            serde_json::to_vec_pretty(&value)
+                .ok()
+                .map(|bytes| Table { file, bytes })
+        })
+        .collect();
+}
+
+/// The tables one pack changes (new values, by file) and the (file, field) keys it touched;
+/// or why it is refused.
+type PackChanges = (BTreeMap<String, Value>, Vec<(String, String)>);
+
+/// Applies one pack's files and patches to copies of the tables it touches.
+fn patch_one(
+    game: &Path,
+    below: &[ActiveMod],
+    tables: &BTreeMap<String, Value>,
+    m: &ActiveMod,
+) -> Result<PackChanges, Diagnostic> {
+    let id = &m.manifest.id;
+    let refuse = |file: &str, msg: String| {
+        Diagnostic::error(codes::PATCH, format!("pack `{id}` is refused: {msg}")).file(format!("{id}/{file}"))
+    };
+    // Copies: a pack that fails half way must leave the tables as they were.
+    let mut work: BTreeMap<String, Value> = BTreeMap::new();
+    let mut keys: Vec<(String, String)> = Vec::new();
+    for f in m.files.iter().filter(|f| tables.contains_key(*f)) {
+        let v = read_json(&m.folder.join(f)).map_err(|e| refuse(f, e))?;
+        work.insert(f.clone(), v);
+        keys.push((f.clone(), String::new()));
+    }
+    for (file, p) in &m.patches {
+        if !work.contains_key(&p.file) {
+            let base = match tables.get(&p.file) {
+                // A copy, as above.
+                Some(v) => v.clone(),
+                None => base_of(game, below, &p.file).map_err(|e| refuse(file, e))?,
+            };
+            work.insert(p.file.clone(), base);
+        }
+        let Some(doc) = work.get_mut(&p.file) else {
+            continue;
+        };
+        for op in &p.ops {
+            match patch::apply(doc, op) {
+                Ok(Some(key)) => keys.push((p.file.clone(), key)),
+                Ok(None) => {}
+                Err(e) => return Err(refuse(file, format!("{} in `{}`", e, p.file))),
+            }
+        }
+    }
+    for (file, value) in &work {
+        fits(game, file, value).map_err(|e| refuse(file, format!("`{file}` after its patches: {e}")))?;
+    }
+    Ok((work, keys))
+}
+
+fn read_json(path: &Path) -> Result<Value, String> {
+    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("{} is not JSON: {e}", path.display()))
+}
+
+/// A table as it is before any patch: the file of the last pack below that holds it, else the
+/// game's own.
+fn base_of(game: &Path, below: &[ActiveMod], file: &str) -> Result<Value, String> {
+    let from = below
+        .iter()
+        .rev()
+        .find(|m| m.files.iter().any(|f| f == file))
+        .map_or_else(|| game.join(file), |m| m.folder.join(file));
+    if !from.is_file() {
+        return Err(format!("it patches `{file}`, which the game does not have"));
+    }
+    read_json(&from)
+}
+
+/// Whether a patched table is still what it was: a scene, a prefab, or a table that fits the
+/// game's shape for it ([`schema`]); a table without a shape only has to be JSON.
+fn fits(game: &Path, file: &str, value: &Value) -> Result<(), String> {
+    if file.ends_with(".scene.json") || file.ends_with(engine_core::prefab::EXT) {
+        return check::well_formed(file, value.to_string().as_bytes());
+    }
+    let shape = game.join(schema::file_for(file));
+    if !shape.is_file() {
+        return Ok(());
+    }
+    let s = read_json(&shape)?;
+    schema::check(value, &s)
 }
 
 /// The folder of mod `id`: the first of `search` that holds `<id>/mod.json`.
@@ -362,8 +729,8 @@ pub fn for_game(game: &Path, enabled: &[String], data: Option<&Path>) -> ModSet 
         }
         Err(d) => ModSet {
             game,
-            active: Vec::new(),
             refused: vec![d],
+            ..ModSet::default()
         },
     }
 }
@@ -415,6 +782,7 @@ mod tests {
         assert_eq!(set.content(), "");
         let laid = set.lay().unwrap();
         assert!(laid.game.is_none());
+        assert!(laid.patched.is_none());
         let off = ModSet::resolve(Path::new("game"), &GameRules::default(), &["a".into()], &[]);
         assert_eq!(off.refused[0].code, codes::OFF);
         assert!(off.active.is_empty());

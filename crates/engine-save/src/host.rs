@@ -54,6 +54,8 @@ pub mod answer {
     pub const OTHER_GAME: f32 = -4.0;
     pub const BAD_SLOT: f32 = -5.0;
     pub const MIGRATION: f32 = -6.0;
+    /// The save needs packs (mods) that are not active (`save.packs`, decision 0625).
+    pub const PACKS: f32 = -8.0;
     /// Any other refusal (the scene in the save does not load in this build).
     pub const OTHER: f32 = -7.0;
 }
@@ -114,6 +116,7 @@ pub fn answer_for(e: &Errors) -> f32 {
         Some(codes::OTHER_GAME) => answer::OTHER_GAME,
         Some(codes::BAD_SLOT) => answer::BAD_SLOT,
         Some(codes::MIGRATION) => answer::MIGRATION,
+        Some(codes::PACKS) => answer::PACKS,
         _ => answer::OTHER,
     }
 }
@@ -426,7 +429,10 @@ fn slot_entry(i: &SlotInfo, format: &SaveFormat) -> SaveSlot {
                     h.version, format.version
                 ))
             } else {
-                None
+                // Packs the save needs (decision 0625): the menu says which before a load.
+                crate::check_packs(&h.packs, &engine_host::packs::packs())
+                    .err()
+                    .and_then(|e| e.0.first().map(|d| d.message.clone()))
             };
             SaveSlot {
                 slot: i.slot.clone(),
@@ -536,6 +542,7 @@ mod tests {
             (codes::BAD_SLOT, -5.0),
             (codes::MIGRATION, -6.0),
             (codes::META, -7.0),
+            (codes::PACKS, -8.0),
         ];
         for (code, want) in cases {
             assert_eq!(answer_for(&err(code)), want, "{code}");

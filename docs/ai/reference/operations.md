@@ -84,6 +84,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `settings_get` | no | Read a player settings file. |
 | `settings_set` | yes | Change a player settings file. |
 | `mods_list` | no | List a game's installed mods, the ones a settings file enables in load order, and why any is refused. |
+| `mods_order` | no | Load order of a game's packs (mods) from their needs, after and ids, and the ones refused. |
+| `mods_check` | no | Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins. |
 | `library_info` | no | Where the user's owned library is (operation input, SPROUTYARD_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
@@ -2306,6 +2308,55 @@ Output:
 | `refused` | array of any | yes | One diagnostic per refused mod; the game starts without it. |
 | `replace` | array of string | yes | Game files mods may replace (names, or folders ending in `/`). |
 | `takes_mods` | boolean | yes | The game takes mods (a `mods` section in its marionette.json). |
+
+## `mods_order`
+
+Load order of a game's packs (mods) from their needs, after and ids, and the ones refused.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `game` | string \| null |  | A scene or folder of the game; default: the project. |
+| `mods` | array \| null |  | The packs to take, by id. Default: the settings file's `mods`, else every installed pack. |
+| `settings` | string \| null |  | A player's settings file whose `mods` key lists the packs. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `content` | string | yes |  |
+| `order` | array of OrderRow | yes | Bottom first: a later pack wins. |
+| `refused` | array of any | yes |  |
+
+## `mods_check`
+
+Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `game` | string \| null |  | A scene or folder of the game; default: the project. |
+| `mods` | array \| null |  | The packs to take, by id. Default: the settings file's `mods`, else every installed pack. |
+| `settings` | string \| null |  | A player's settings file whose `mods` key lists the packs. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `conflicts` | array of ConflictOut | yes |  |
+| `conflicts_total` | integer | yes |  |
+| `content` | string | yes |  |
+| `files` | array of FileOut | yes | Pack files with problems. |
+| `files_total` | integer | yes |  |
+| `ok` | boolean | yes | No pack is refused and no file has an error. |
+| `order` | array of string | yes | Active packs, load order. |
+| `refused` | array of any | yes |  |
 
 ## `library_info`
 

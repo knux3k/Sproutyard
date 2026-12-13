@@ -1373,13 +1373,18 @@ error look.tiny_object
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
+error mods.bad_file
+error mods.cycle
+error mods.game_version
 error mods.link
 error mods.list
 error mods.manifest
 error mods.missing
 error mods.native_code
+error mods.needs
 error mods.off
 error mods.outside
+error mods.patch
 error mods.replace_refused
 error mods.reserved_file
 error mods.rules
@@ -1483,6 +1488,7 @@ error save.migration
 error save.newer
 error save.not_found
 error save.other_game
+error save.packs
 error scatter.scatter
 error scatter.state
 error scene.dangling_ref
@@ -2500,6 +2506,18 @@ op mesh_sweep out.target: string
 op mesh_sweep out.triangles: integer
 op mesh_sweep out.vertices: integer
 op mesh_sweep: mutating
+op mods_check in.game?: string | null
+op mods_check in.mods?: array | null
+op mods_check in.settings?: string | null
+op mods_check out.conflicts: array of ConflictOut
+op mods_check out.conflicts_total: integer
+op mods_check out.content: string
+op mods_check out.files: array of FileOut
+op mods_check out.files_total: integer
+op mods_check out.ok: boolean
+op mods_check out.order: array of string
+op mods_check out.refused: array of any
+op mods_check: read-only
 op mods_list in.game?: string | null
 op mods_list in.settings?: string | null
 op mods_list out.active: array of ActiveOut
@@ -2510,6 +2528,13 @@ op mods_list out.refused: array of any
 op mods_list out.replace: array of string
 op mods_list out.takes_mods: boolean
 op mods_list: read-only
+op mods_order in.game?: string | null
+op mods_order in.mods?: array | null
+op mods_order in.settings?: string | null
+op mods_order out.content: string
+op mods_order out.order: array of OrderRow
+op mods_order out.refused: array of any
+op mods_order: read-only
 op nav_agents in.input?: string | null
 op nav_agents in.limit?: integer | null
 op nav_agents in.scene?: string | null

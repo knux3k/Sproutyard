@@ -1,7 +1,11 @@
-//! Mods (decisions 0619 and 0620, roadmap package SHP-7): the sample mod adds a level and
-//! replaces a texture in a proof game variant, a game without mods runs as before, refused
-//! mods say why with a code, and a mod's script can neither read outside the game nor stall a
-//! tick. Mods are laid process-wide, so this binary holds one lock around every test.
+//! Mods (decisions 0619, 0620 and 0625; roadmap packages SHP-7 and SHP-11): the sample mod
+//! adds a level and replaces a texture in a proof game variant, a game without mods runs as
+//! before, refused mods say why with a code, and a mod's script can neither read outside the
+//! game nor stall a tick. Three sample packs load in one pinned order whatever order they are
+//! listed in, patch single fields, and the conflict report names the field and the winner; a
+//! bad pack is refused with its file and code while the game starts; a save made with a pack
+//! names the pack when it is loaded without it. Mods are laid process-wide, so this binary
+//! holds one lock around every test.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -48,7 +52,10 @@ fn the_sample_mod_adds_a_level_and_replaces_a_texture() {
 
     let off = call(&mut agent, "mods_list", json!({ "game": GAME }));
     assert_eq!(off["takes_mods"], true);
-    assert_eq!(off["installed"], json!(["night-garden"]));
+    assert_eq!(
+        off["installed"],
+        json!(["cool-hud", "night-garden", "warm-floor"])
+    );
     assert_eq!(off["active"], json!([]));
     assert_eq!(off["content"], "");
     let list = call(&mut agent, "mods_list", json!({ "game": GAME, "settings": on }));
@@ -136,7 +143,7 @@ fn add_mod(game: &Path, id: &str, files: &[(&str, &[u8])]) {
 #[test]
 fn mods_with_native_code_or_outside_the_rules_are_refused_with_a_code() {
     let _one = lock();
-    let (_d, game) = temp_game("mods-refused", json!({ "replace": ["art/"] }));
+    let (d, game) = temp_game("mods-refused", json!({ "replace": ["art/"] }));
     let elf = b"\x7fELFsomething";
     add_mod(&game, "native", &[("lib/helper.so", b"x")]);
     add_mod(&game, "hidden", &[("data/blob.dat", elf)]);
@@ -173,6 +180,21 @@ fn mods_with_native_code_or_outside_the_rules_are_refused_with_a_code() {
         want.push(engine_mods::codes::LINK);
     }
     assert_eq!(codes(&set), want);
+    // `mods_check` refuses them with the same codes.
+    let mut agent = Agent::new(d.path().to_path_buf(), false);
+    let check = call(
+        &mut agent,
+        "mods_check",
+        json!({ "game": "game", "mods": enabled }),
+    );
+    assert_eq!(check["ok"], false);
+    let seen: Vec<&str> = check["refused"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|r| r["code"].as_str())
+        .collect();
+    assert_eq!(seen, want);
 
     // A game that says nothing about mods takes none.
     let (_d2, plain) = temp_game("mods-off", Value::Null);
@@ -249,4 +271,265 @@ fn a_mod_script_cannot_read_outside_the_game_or_stall_a_tick() {
     assert!(engine_host::files::read(&game.join("secret.txt")).is_ok());
     drop(laid);
     assert!(engine_host::files::read(&outside).is_ok());
+}
+
+/// The load order of the three sample packs, the same on every machine.
+const PINNED: [&str; 3] = ["night-garden", "cool-hud", "warm-floor"];
+const HUD: &str = "/entities/id=5/components/UiText/color";
+
+/// Entity `id`'s component `c` in a scene's JSON.
+fn component<'a>(scene: &'a Value, id: u64, c: &str) -> &'a Value {
+    scene["entities"]
+        .as_array()
+        .and_then(|l| l.iter().find(|e| e["id"] == id))
+        .map(|e| &e["components"][c])
+        .unwrap()
+}
+
+#[test]
+fn three_sample_packs_load_in_the_pinned_order_and_name_the_conflict() {
+    let _one = lock();
+    let game = repo().join(GAME);
+    let mut content = None;
+    for list in [
+        ["warm-floor", "cool-hud", "night-garden"],
+        ["night-garden", "cool-hud", "warm-floor"],
+        ["cool-hud", "warm-floor", "night-garden"],
+    ] {
+        let ids: Vec<String> = list.iter().map(|s| s.to_string()).collect();
+        let set = engine_mods::for_game(&game, &ids, None);
+        assert!(set.refused.is_empty(), "{:?}", set.refused);
+        assert_eq!(set.ids(), PINNED);
+        let c = set.content();
+        assert_eq!(*content.get_or_insert_with(|| c.clone()), c, "one content id");
+    }
+
+    // The check of every installed pack: all fit, one field is set by two packs.
+    let mut agent = Agent::new(repo(), false);
+    let check = call(&mut agent, "mods_check", json!({ "game": GAME }));
+    assert_eq!(check["ok"], true, "{check}");
+    assert_eq!(check["order"], json!(PINNED));
+    assert_eq!(
+        check["conflicts"],
+        json!([{"file": "scenes/main.scene.json", "path": HUD,
+                "packs": ["cool-hud", "warm-floor"], "winner": "warm-floor"}])
+    );
+    assert_eq!(check["content"].as_str(), content.as_deref());
+    let order = call(
+        &mut agent,
+        "mods_order",
+        json!({ "game": GAME, "mods": ["warm-floor", "cool-hud"] }),
+    );
+    assert_eq!(order["order"][0]["id"], "warm-floor");
+    assert_eq!(order["order"].as_array().map(Vec::len), Some(1));
+    assert_eq!(order["refused"][0]["code"], engine_mods::codes::NEEDS);
+
+    // Laid: the winner's colour is the scene's, the floor patch applies too, and the set is
+    // recorded for saves and the settings screen.
+    let ids: Vec<String> = PINNED.iter().map(|s| s.to_string()).collect();
+    let set = engine_mods::for_game(&game, &ids, None);
+    let main = game.join("scenes/main.scene.json");
+    let before: Value = serde_json::from_str(&engine_host::files::read_to_string(&main).unwrap()).unwrap();
+    let laid = set.lay().unwrap();
+    let after: Value = serde_json::from_str(&engine_host::files::read_to_string(&main).unwrap()).unwrap();
+    assert_eq!(
+        component(&after, 5, "UiText")["color"],
+        json!({"r": 1.0, "g": 0.7, "b": 0.3, "a": 1.0})
+    );
+    assert_eq!(component(&after, 2, "Sprite")["color"]["r"], json!(0.09));
+    assert_eq!(component(&after, 4, "Sprite"), component(&before, 4, "Sprite"));
+    assert_eq!(
+        engine_host::packs::packs(),
+        vec!["night-garden@1.0", "cool-hud@1.0", "warm-floor@1.0"]
+    );
+    let labels: std::collections::BTreeMap<String, String> =
+        engine_host::packs::labels().into_iter().collect();
+    assert_eq!(
+        labels["mods.conflicts"],
+        format!("scenes/main.scene.json {HUD}: warm-floor wins over cool-hud")
+    );
+    assert_eq!(labels["mods.refused"], "none");
+    let engine = engine_agent::Engine::standard();
+    let mut sim = engine.load_file(&main, "scenes/main.scene.json", 1).unwrap();
+    sim.run(10);
+    assert_eq!(sim.tick(), 10);
+    drop(laid);
+    assert!(engine_host::packs::packs().is_empty());
+    let again: Value = serde_json::from_str(&engine_host::files::read_to_string(&main).unwrap()).unwrap();
+    assert_eq!(again, before);
+}
+
+#[test]
+fn a_bad_pack_is_refused_with_its_file_and_code_and_the_game_starts() {
+    let _one = lock();
+    let (dir, game) = temp_game("mods-bad-scene", json!({ "replace": ["art/"] }));
+    std::fs::write(game.join("main.scene.json"), script_free_scene()).unwrap();
+    add_mod(
+        &game,
+        "broken",
+        &[(
+            "levels/bad.scene.json",
+            br#"{"format": "marionette.scene", "entities": 5}"#,
+        )],
+    );
+    add_mod(
+        &game,
+        "fine",
+        &[("levels/new.scene.json", script_free_scene().as_bytes())],
+    );
+    // Reads as a scene, but names a component the game does not have: only the full check
+    // with the game's types finds it.
+    let odd = script_free_scene().replace("\"Transform\"", "\"NoSuchThing\"");
+    add_mod(&game, "odd", &[("levels/odd.scene.json", odd.as_bytes())]);
+    let ids: Vec<String> = ["broken", "fine", "odd"].map(String::from).to_vec();
+    let set = engine_mods::for_game(&game, &ids, None);
+    assert_eq!(set.ids(), vec!["fine", "odd"]);
+    assert_eq!(codes(&set), vec![engine_mods::codes::BAD_FILE]);
+    assert_eq!(
+        set.refused[0].file.as_deref(),
+        Some("broken/levels/bad.scene.json")
+    );
+    let laid = set.lay().unwrap();
+    let engine = engine_agent::Engine::standard();
+    let mut sim = engine
+        .load_file(&game.join("main.scene.json"), "main.scene.json", 1)
+        .unwrap();
+    sim.run(2);
+    assert!(
+        engine
+            .load_file(&game.join("levels/new.scene.json"), "levels/new.scene.json", 1)
+            .is_ok()
+    );
+    drop(laid);
+
+    let mut agent = Agent::new(dir.path().to_path_buf(), false);
+    let check = call(&mut agent, "mods_check", json!({ "game": "game" }));
+    assert_eq!(check["ok"], false);
+    assert_eq!(check["refused"][0]["code"], engine_mods::codes::BAD_FILE);
+    assert_eq!(check["files"][0]["pack"], "odd");
+    assert_eq!(check["files"][0]["file"], "levels/odd.scene.json");
+}
+
+fn script_free_scene() -> String {
+    json!({"format": "marionette.scene", "version": 1, "entities": [
+        {"id": 1, "name": "box", "components": {"Transform": {
+            "translation": {"x": 0.0, "y": 0.0, "z": 0.0},
+            "rotation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0},
+            "scale": {"x": 1.0, "y": 1.0, "z": 1.0}}}}
+    ]})
+    .to_string()
+}
+
+fn manifest_with(game: &Path, id: &str, rules: Value) {
+    let mut m = json!({"format": "sproutyard.mod", "version": 1, "id": id});
+    if let (Some(m), Some(r)) = (m.as_object_mut(), rules.as_object()) {
+        m.extend(r.clone());
+    }
+    std::fs::write(game.join("mods").join(id).join("mod.json"), m.to_string()).unwrap();
+}
+
+fn patch(file: &str, ops: Value) -> Vec<u8> {
+    json!({"format": "sproutyard.patch", "version": 1, "file": file, "ops": ops})
+        .to_string()
+        .into_bytes()
+}
+
+#[test]
+fn patches_change_rows_fit_the_tables_shape_and_follow_the_rules() {
+    let _one = lock();
+    let (_d, game) = temp_game("mods-patches", json!({ "tables": ["data/"] }));
+    std::fs::create_dir_all(game.join("data")).unwrap();
+    let items = json!({"rows": [{"id": "lamp", "cost": 3}, {"id": "rope", "cost": 1}]});
+    std::fs::write(game.join("data/items.json"), items.to_string()).unwrap();
+    let shape = json!({"type": "object", "properties": {"rows": {"type": "array", "items": {
+        "type": "object", "required": ["id", "cost"],
+        "properties": {"id": {"type": "string"}, "cost": {"type": "integer", "minimum": 0}}}}}});
+    std::fs::write(game.join("data/items.schema.json"), shape.to_string()).unwrap();
+    let set_lamp = patch(
+        "data/items.json",
+        json!([{"op": "set", "path": "/rows/id=lamp/cost", "value": 5}]),
+    );
+    let rope_torch = patch(
+        "data/items.json",
+        json!([{"op": "set", "path": "/rows/id=rope/cost", "value": 2},
+               {"op": "add", "path": "/rows/-", "value": {"id": "torch", "cost": 4}}]),
+    );
+    let free = patch(
+        "data/items.json",
+        json!([{"op": "set", "path": "/rows/id=lamp/cost", "value": "free"}]),
+    );
+    let secret = patch("secret.txt", json!([{"op": "set", "path": "/a", "value": 1}]));
+    add_mod(&game, "lamps", &[("patches/lamp.json", &set_lamp)]);
+    add_mod(&game, "ropes", &[("patches/rope.json", &rope_torch)]);
+    add_mod(&game, "free", &[("patches/free.json", &free)]);
+    add_mod(&game, "after-free", &[]);
+    manifest_with(&game, "after-free", json!({"needs": ["free"]}));
+    add_mod(&game, "future", &[]);
+    manifest_with(&game, "future", json!({"game_versions": ["2"]}));
+    add_mod(&game, "sneaky", &[("patches/s.json", &secret)]);
+    add_mod(&game, "loop-a", &[]);
+    manifest_with(&game, "loop-a", json!({"after": ["loop-b"]}));
+    add_mod(&game, "loop-b", &[]);
+    manifest_with(&game, "loop-b", json!({"needs": ["loop-a"]}));
+    let ids: Vec<String> = [
+        "ropes",
+        "lamps",
+        "free",
+        "after-free",
+        "future",
+        "sneaky",
+        "loop-a",
+        "loop-b",
+    ]
+    .map(String::from)
+    .to_vec();
+    let set = engine_mods::for_game(&game, &ids, None);
+    assert_eq!(set.ids(), vec!["lamps", "ropes"]);
+    let mut got = codes(&set);
+    got.sort_unstable();
+    let mut want = vec![
+        engine_mods::codes::PATCH,
+        engine_mods::codes::GAME_VERSION,
+        engine_mods::codes::CYCLE,
+        engine_mods::codes::CYCLE,
+        engine_mods::codes::PATCH,
+        engine_mods::codes::NEEDS,
+    ];
+    want.sort_unstable();
+    assert_eq!(got, want, "{:?}", set.refused);
+    assert!(set.conflicts.is_empty(), "{:?}", set.conflicts);
+    let laid = set.lay().unwrap();
+    let table: Value =
+        serde_json::from_str(&engine_host::files::read_to_string(&game.join("data/items.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        table,
+        json!({"rows": [{"id": "lamp", "cost": 5}, {"id": "rope", "cost": 2}, {"id": "torch", "cost": 4}]})
+    );
+    drop(laid);
+}
+
+#[test]
+fn a_save_made_with_a_pack_names_it_when_loaded_without_it() {
+    let _one = lock();
+    let game = repo().join(GAME);
+    let main = game.join("scenes/main.scene.json");
+    let engine = engine_agent::Engine::standard();
+    let set = engine_mods::for_game(&game, &["warm-floor".into()], None);
+    let laid = set.lay().unwrap();
+    let mut sim = engine.load_file(&main, "scenes/main.scene.json", 1).unwrap();
+    sim.run(3);
+    let file = engine_save::Pending::capture(&mut sim, engine_save::SaveInfo::default())
+        .into_file(sim.registry(), 0)
+        .unwrap();
+    assert_eq!(file.header.packs, vec!["warm-floor@1.0"]);
+    engine_save::restore(&mut sim, file.clone()).unwrap();
+    drop(laid);
+    let err = engine_save::restore(&mut sim, file).unwrap_err();
+    assert_eq!(err.0[0].code, engine_save::codes::PACKS);
+    assert!(
+        err.0[0].message.ends_with("warm-floor@1.0"),
+        "{}",
+        err.0[0].message
+    );
 }
