@@ -24,6 +24,8 @@ both eyes.
    stage shares, allocations per tick and hitches; `trace` writes a file for Perfetto. Fields,
    names like `physics:physics#2`, `--trace` and the F3 overlay: page `profiles.md`.
    `observe_stats` with `"scripts": true` gives time per script file.
+   Physics is the cost: `observe_physics` (bodies awake, islands, contacts, the ten costliest
+   bodies, physics ms) and the tuning knobs `PhysicsTuning`: page `physics.md`.
 4. One frame's GPU work: `observe_frame` (draw calls, triangles, instances drawn and culled,
    texture bytes, GPU ms per pass); `observe_screenshot` with `view` `overdraw`,
    `light_count` or `lod` shows where.

@@ -2385,6 +2385,91 @@ fn fluid_body_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package PHY-6 (decision 0478): a whole physics tick with 1,000 and with 5,000 dynamic cubes
+/// in towers (10 high, 1.02 m apart sideways, so towers touch nothing but their own cubes
+/// and the floor). "Awake" has the sleep numbers off through `PhysicsTuning`, the worst case
+/// of a pile that never settles; "settled" runs the default numbers, so the pile sleeps.
+/// Measured on 4 cloud cores, release: 4.2 ms (1,000 awake), 22.4 ms (5,000 awake) and 5.3 ms
+/// (5,000 asleep: the sleeping bodies still cost 1 microsecond each a tick in the per-entity
+/// sync and write-back, which is the next thing to look at). Budgets are about twice that.
+const PHYSICS_1000_AWAKE_MS: f64 = 8.0;
+const PHYSICS_5000_AWAKE_MS: f64 = 45.0;
+const PHYSICS_5000_SETTLED_MS: f64 = 10.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn physics_budgets() {
+    let d = dir().join("physics-bodies");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let mut tick = |count: u32, awake: bool| {
+        let scene = format!("pile{count}{}.scene.json", if awake { "a" } else { "s" });
+        let mut ops = vec![
+            json!({ "op": "scene_create", "input": { "scene": scene } }),
+            json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+                "value": { "mode": "Dim3", "gravity": { "x": 0, "y": -9.81, "z": 0 } } } }),
+            json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+                "Transform": { "translation": { "x": 0, "y": -0.5, "z": 0 },
+                    "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+                "RigidBody": { "kind": "Fixed", "linear_damping": 0.0, "angular_damping": 0.0,
+                    "gravity_scale": 1.0, "lock_rotations": false },
+                "Collider": { "shape": { "Cuboid": { "half_extents": { "x": 100, "y": 0.5, "z": 100 } } },
+                    "friction": 0.6, "restitution": 0.0, "density": 1.0, "sensor": false } } } }),
+        ];
+        if awake {
+            ops.push(
+                json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsTuning",
+                "value": { "substeps": 4, "pgs_iterations": 1, "sleep_speed": 0.0, "sleep_spin": 0.0,
+                           "sleep_time": 1.0e6 } } }),
+            );
+        }
+        let columns = if count == 1000 { 10 } else { 25 };
+        for i in 0..count {
+            let (x, z, y) = (i % columns, (i / columns) % columns, i / (columns * columns));
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+                "Transform": { "translation": { "x": x as f32 * 1.02, "y": 0.5 + y as f32 * 1.01, "z": z as f32 * 1.02 },
+                    "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+                "RigidBody": { "kind": "Dynamic", "linear_damping": 0.0, "angular_damping": 0.0,
+                    "gravity_scale": 1.0, "lock_rotations": false },
+                "Collider": { "shape": { "Cuboid": { "half_extents": { "x": 0.5, "y": 0.5, "z": 0.5 } } },
+                    "friction": 0.6, "restitution": 0.0, "density": 1.0, "sensor": false } } } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 120, "warmup": 600 }),
+        );
+        let seen = call(
+            &mut agent,
+            "observe_physics",
+            json!({ "scene": scene, "ticks": 720 }),
+        );
+        println!(
+            "{count} cubes {}: {:.3} ms a tick, awake {}, islands {}, pairs {}",
+            if awake { "awake" } else { "settled" },
+            r["avg_ms"].as_f64().unwrap(),
+            seen["awake"],
+            seen["islands"],
+            seen["pairs"]
+        );
+        r["avg_ms"].as_f64().unwrap()
+    };
+    let (a1, a5, s5) = (tick(1000, true), tick(5000, true), tick(5000, false));
+    check(
+        "a tick with 1,000 cubes that never sleep",
+        a1,
+        PHYSICS_1000_AWAKE_MS,
+    );
+    check(
+        "a tick with 5,000 cubes that never sleep",
+        a5,
+        PHYSICS_5000_AWAKE_MS,
+    );
+    check("a tick with 5,000 cubes asleep", s5, PHYSICS_5000_SETTLED_MS);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package WLD-14 (decision 0423): a 256 by 256 weather field of 1 km cells, 16 rows a tick,
 /// with six pressure centres (the built-in recipe), a whole tick. Measured 0.28 ms on 4 cloud
 /// cores (0.18 ms without centres); the plan estimated 0.2 ms. Allocations per tick are those

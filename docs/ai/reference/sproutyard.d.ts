@@ -2941,6 +2941,20 @@ type PhysicsSettings = {
   mode: "Dim3" | "Dim2";
 };
 
+/** Solver and sleep tuning (package PHY-6, decision 0478). Without it physics runs on Rapier's own numbers, which are the defaults below; with it, more `substeps` hold stacks and joints stiffer for more time, and lower sleep numbers let bodies sleep sooner. It is a separate resource, not fields of [`PhysicsSettings`], so every scene without it keeps its hash. Changing it takes effect on the next step and is the same on every machine. */
+type PhysicsTuning = {
+  /** Gauss-Seidel passes inside each substep, 1 to 8; default 1. */
+  pgs_iterations: number;
+  /** A dynamic body slower than this many m/s (its fastest point, spin included) can fall asleep; 0 or more, default 0.05. */
+  sleep_speed: number;
+  /** For a body without a collider: radians per second below which it can sleep; default 0.5. */
+  sleep_spin: number;
+  /** Seconds a body stays below the sleep numbers before it sleeps; default 0.5. */
+  sleep_time: number;
+  /** Solver substeps per tick (Rapier's `num_solver_iterations`), 1 to 16; default 4. */
+  substeps: number;
+};
+
 /** Pixel art (decision 0443): with `on`, sprites and UI images are sampled nearest (no blur), atlas regions use their exact edges, and each sprite is moved by less than a pixel so its corner sits on a whole pixel of the first view. Presentation only. */
 type PixelArt = {
   on: boolean;
@@ -5410,6 +5424,7 @@ interface Resources {
   NetPlayers: NetPlayers;
   OcclusionCulling: OcclusionCulling;
   PhysicsSettings: PhysicsSettings;
+  PhysicsTuning: PhysicsTuning;
   PixelArt: PixelArt;
   PostShader: PostShader;
   Precipitation: Precipitation;
