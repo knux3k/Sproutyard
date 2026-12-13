@@ -582,10 +582,11 @@ component JobSchedule.steps: array of object {args, chunk, function, path}
 component JobSchedule: fields
 component Joint.anchor: object {x, y, z}
 component Joint.collide_connected: boolean
-component Joint.kind: "Fixed" | "Ball" | {Hinge: object {axis, max, min, motor_force, motor_speed}} | {Slider: object {axis, max, min, motor_force, motor_speed}} | {Rope: {max_length: number}} | {Spring: object {damping, rest_length, stiffness}}
+component Joint.kind: "Fixed" | "Ball" | {Hinge: object {axis, max, min, motor_force, motor_speed}} | {Slider: object {axis, max, min, motor_force, motor_speed}} | {Rope: {max_length: number}} | {Spring: object {damping, rest_length, stiffness}} | {Cone: object {axis, swing, twist_max, twist_min}}
 component Joint.other: integer
 component Joint.other_anchor: object {x, y, z}
 component Joint: fields
+component KinematicHold: fields
 component Light2d.color: object {a, b, g, r}
 component Light2d.falloff: number
 component Light2d.intensity: number
@@ -808,6 +809,13 @@ component PrefabLink.overrides: array of string
 component PrefabLink.prefab: string
 component PrefabLink.root: integer
 component PrefabLink: fields
+component Ragdoll.blend: number
+component Ragdoll.blend_time: number
+component Ragdoll.parts: array of object {body, bone}
+component Ragdoll.physics: boolean
+component Ragdoll: fields
+component RagdollState.held: array of object {position, rotation}
+component RagdollState: fields
 component RandomImpulse.strength: number
 component RandomImpulse: fields
 component ReflectionProbe.extent: object {x, y, z}
@@ -932,6 +940,11 @@ component SpotLight.intensity: number
 component SpotLight.outer_angle_degrees: number
 component SpotLight.range: number
 component SpotLight: fields
+component SpringBones.chains: array of object {bones, damping, gravity, stiffness}
+component SpringBones: fields
+component SpringBonesState.speeds: array of object {x, y, z}
+component SpringBonesState.tips: array of object {x, y, z}
+component SpringBonesState: fields
 component Sprite.color: object {a, b, g, r}
 component Sprite.image: string
 component Sprite.layer: integer
@@ -1269,8 +1282,10 @@ error anim.graph_unreachable
 error anim.hand_pose
 error anim.ik_chain
 error anim.no_model
+error anim.ragdoll
 error anim.react
 error anim.root_bone
+error anim.spring_bones
 error anim.unknown_clip
 error anim.unknown_param
 error asset.bad_import
@@ -3359,6 +3374,21 @@ op provider_use out.previous: Choice
 op provider_use out.provider: string
 op provider_use out.readiness: Readiness
 op provider_use: mutating
+op ragdoll_build in.blend_time?: number | null
+op ragdoll_build in.bones?: object
+op ragdoll_build in.forward?: array | null
+op ragdoll_build in.id: integer
+op ragdoll_build in.layers?: array | null
+op ragdoll_build in.mass?: number | null
+op ragdoll_build in.physics?: boolean
+op ragdoll_build in.scene?: string | null
+op ragdoll_build in.session?: string | null
+op ragdoll_build out.id: integer
+op ragdoll_build out.mass: number
+op ragdoll_build out.parts: array of PartRow
+op ragdoll_build out.replaced: array of integer
+op ragdoll_build out.target: string
+op ragdoll_build: mutating
 op replay_play in.path: string
 op replay_play out.expected_hash: string
 op replay_play out.inputs: integer
