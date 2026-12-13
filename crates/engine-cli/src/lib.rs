@@ -853,25 +853,25 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             let scene = in_project(&cli.project, scene);
             let input = input.map(|i| in_project(&cli.project, i));
             window_mods(&agent, &scene, settings.as_deref()).and_then(|_mods| {
-            render::windowed(render::WindowedRun {
-                trace: trace.as_deref(),
-                dev_overlay: true,
-                engine: &engine,
-                path: &scene,
-                ticks,
-                seed,
-                camera,
-                size: &size,
-                input: input.as_deref(),
-                record: record.as_deref(),
-                mute,
-                title: None,
-                saves: saves.as_deref(),
-                crash: None,
-                bindings: bindings.as_deref(),
-                settings: settings.as_deref(),
-                window,
-            })
+                render::windowed(render::WindowedRun {
+                    trace: trace.as_deref(),
+                    dev_overlay: true,
+                    engine: &engine,
+                    path: &scene,
+                    ticks,
+                    seed,
+                    camera,
+                    size: &size,
+                    input: input.as_deref(),
+                    record: record.as_deref(),
+                    mute,
+                    title: None,
+                    saves: saves.as_deref(),
+                    crash: None,
+                    bindings: bindings.as_deref(),
+                    settings: settings.as_deref(),
+                    window,
+                })
             })
         }
         #[cfg(feature = "editor")]
@@ -1893,7 +1893,10 @@ mod in_project_tests {
     fn a_path_is_found_in_the_project_first() {
         let root = env!("CARGO_MANIFEST_DIR");
         let found = in_project(root, "Cargo.toml".into());
-        assert_eq!(std::path::Path::new(&found), std::path::Path::new(root).join("Cargo.toml"));
+        assert_eq!(
+            std::path::Path::new(&found),
+            std::path::Path::new(root).join("Cargo.toml")
+        );
         assert_eq!(in_project(root, "no-such.json".into()), "no-such.json");
         assert_eq!(in_project(".", "Cargo.toml".into()), "Cargo.toml");
     }
