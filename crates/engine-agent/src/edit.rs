@@ -317,6 +317,13 @@ impl SceneCache {
         Some(self.entries.remove(at))
     }
 
+    /// Drops the indexed copy of a scene that was just written another way (a merge), so the
+    /// next edit reads the file again. A pending copy would overwrite that write: callers flush
+    /// first.
+    pub(crate) fn forget(&mut self, path: &Path) {
+        self.take(path);
+    }
+
     /// Writes every scene whose text is pending.
     pub(crate) fn flush(&mut self) -> Result<(), Errors> {
         let mut result = Ok(());

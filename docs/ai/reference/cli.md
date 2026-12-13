@@ -743,8 +743,9 @@ Scene file tools
 Usage: scene [OPTIONS] <COMMAND>
 
 Commands:
-  fmt   Rewrite a scene file in canonical form
-  help  Print this message or the help of the given subcommand(s)
+  fmt    Rewrite a scene file in canonical form
+  merge  Three-way merge of a scene by entity, component and field: the git merge driver (`%O %A %B`). Writes the result over OURS; exits 1 with each conflict when not clean
+  help   Print this message or the help of the given subcommand(s)
 
 Options:
       --json

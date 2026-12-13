@@ -57,6 +57,7 @@ pub mod library;
 pub mod lint;
 pub mod listing;
 pub mod mcp;
+pub mod merge;
 pub mod mods;
 #[cfg(feature = "nav")]
 pub mod nav;
@@ -308,6 +309,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         project::ops(),
         upgrade::ops(),
         edit::ops(),
+        merge::ops(),
         blockout::ops(),
         budget::ops(),
         session::ops(),
