@@ -197,7 +197,7 @@ Numbers (decision 0330):
 | 0734 | Reference images made mostly of texture and alpha-test edges (`edges-*`, `surfaces`) are compared softened, same 1% limit | accepted |
 | 0735 | Quests kit (KIT-13): quests are plain data in the log's `ScriptInit`, progress is one `report(key, n)` call or `quest` message, ordered quests ignore early progress, all state in script state so a save keeps it | accepted |
 | 0740 | The headset fast-forward test asserts more than one tick per frame, not a count against speed 1 (runner speed decides how many fit the 4 ms share; the share is unit-tested); display-rate assertion and budgets unchanged | accepted |
-| 0738 | Release 0.2.0: version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
+| 0738 | Release 0.8.0 (not 0.2.0): version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
 | 0737 | Kinematic floors at rest (and the ground a rider rides) are fixed for each character move, so characters walk on child and kinematic floors as on fixed ones (Rapier's controller dropped its slide push on kinematic surfaces) | accepted |
 | 0736 | Mechanisms kit (KIT-4): switches, combiners and movers talk on named level channels sent as `signal` messages to entities tagged `mech`; a mover's pose is a pure function of its saved progress so riders are carried and saves continue | accepted |
 | 0745 | The first tick of a stability run may take up to 120 s before it counts as a hang (load, setup and the first frame's pipeline builds; WARP with FXC on Windows runners); later ticks keep `hang_s` | accepted |
