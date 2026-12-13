@@ -1,5 +1,5 @@
 //! Copying entities with fresh scene ids (decision 0345): the one helper prefabs use, at edit
-//! time on a [`Scene`] and at play time in a [`World`], and that scene composition (CORE-5)
+//! time on a `Scene` and at play time in a [`World`], and that scene composition (CORE-5)
 //! reuses. Every [`SceneRef`] inside a copied value is found through reflection and moved to
 //! the copy's id, so a copy never points back into the original.
 //!
@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 /// kept in game state can never point at a newer entity.
 #[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct SpawnIds {
+    /// The id the next spawned entity takes (at least one past the largest live id).
     pub next: u64,
 }
 
@@ -225,6 +226,44 @@ pub fn refs_of(registry: &Registry, name: &str, value: &Value, owner: u64) -> Re
     let mut out = Vec::new();
     crate::scene::collect_refs(boxed.as_partial_reflect(), &mut out);
     Ok(out)
+}
+
+/// `value`, a component or resource named `name`, with every reference that `moved` names
+/// moved to its new id; other references stay as they are (decision 0659: a scene merge
+/// renumbers one side's new entities). `Ok(None)` when no reference moves, so the value is
+/// kept byte for byte, or when `name` is not a type the registry knows (its references cannot
+/// be found; the caller says so). A moved value comes back in canonical form.
+pub fn renumber_value(
+    registry: &Registry,
+    name: &str,
+    value: &Value,
+    moved: &BTreeMap<u64, u64>,
+) -> Result<Option<Value>> {
+    let Some(entry) = registry.get(name) else {
+        return Ok(None);
+    };
+    let mut boxed = registry.from_json(entry, value).map_err(|e| {
+        Errors::from(
+            Diagnostic::error(
+                codes::SCENE_FIELD_TYPE,
+                format!("`{name}` has a wrong value: {e}"),
+            )
+            .component(name),
+        )
+    })?;
+    let mut refs = Vec::new();
+    crate::scene::collect_refs(boxed.as_partial_reflect(), &mut refs);
+    if !refs.iter().any(|r| moved.contains_key(r)) {
+        return Ok(None);
+    }
+    // `remap_reflect` wants an entry for every reference: the ones that stay map to themselves.
+    let full: BTreeMap<u64, u64> = refs
+        .iter()
+        .map(|r| (*r, moved.get(r).copied().unwrap_or(*r)))
+        .collect();
+    // Every reference found is in `full`, so the walk cannot stop early.
+    remap_reflect(boxed.as_partial_reflect_mut(), &full).map_err(|id| outside(name, 0, id))?;
+    Ok(Some(registry.to_json(boxed.as_partial_reflect())))
 }
 
 /// The ids `first_id`, `first_id + 1`, ... given to `entities` in order.

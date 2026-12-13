@@ -1,0 +1,59 @@
+[package]
+name = "engine-sdk"
+description = "The supported Rust surface of Sproutyard for a game's own modules and operations (decision 0698)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-host.workspace = true
+engine-agent = { path = "../engine-agent", default-features = false }
+engine-cli = { path = "../engine-cli", default-features = false }
+
+[dev-dependencies]
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+schemars = "1.2"
+serde_json.workspace = true
+
+# The optional engine parts of decision 0062, under the same names as `engine-cli` has them.
+# None is on by default: a game lists what it uses.
+[features]
+default = []
+physics = ["engine-cli/physics"]
+audio = ["engine-cli/audio"]
+anim = ["engine-cli/anim"]
+hands = ["engine-cli/hands"]
+script = ["engine-cli/script"]
+console = ["engine-cli/console"]
+import = ["engine-cli/import"]
+pool = ["engine-cli/pool"]
+generate = ["engine-cli/generate"]
+port = ["engine-cli/port"]
+jobs-ts = ["engine-cli/jobs-ts"]
+package = ["engine-cli/package"]
+save = ["engine-cli/save"]
+xr = ["engine-cli/xr"]
+gamepad = ["engine-cli/gamepad"]
+netplay = ["engine-cli/netplay"]
+starter = ["engine-cli/starter"]
+ui3d = ["engine-cli/ui3d"]
+editor = ["engine-cli/editor"]
+studio = ["engine-cli/studio"]
+line = ["engine-cli/line"]
+nav = ["engine-cli/nav"]
+path = ["engine-cli/path"]
+tilemap = ["engine-cli/tilemap"]
+timeline = ["engine-cli/timeline"]
+terrain = ["engine-cli/terrain"]
+scatter = ["engine-cli/scatter"]
+fluid = ["engine-cli/fluid"]
+cells = ["engine-cli/cells"]
+weather = ["engine-cli/weather"]
+net = ["engine-cli/net"]
+
+[lints]
+workspace = true

@@ -1019,7 +1019,7 @@ pub(crate) fn check_out(read_only: bool, out: &str) -> Result<(), Errors> {
     Ok(())
 }
 
-fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOutput, Errors> {
+pub(crate) fn screenshot(agent: &mut Agent, input: ScreenshotInput) -> Result<ScreenshotOutput, Errors> {
     if !input.views.is_empty() {
         return crate::observe_look::sheet(agent, input);
     }

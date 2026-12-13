@@ -1,6 +1,6 @@
 //! `sfx_make` (decision 0501): writes sound effects from the synth's recipes as WAV files into
 //! the project, with a licence record the packager reads, and reports each one as numbers.
-//! `game_make` uses [`write_one`] for the sounds of a starter game.
+//! `game_make` uses `write_one` for the sounds of a starter game.
 
 use crate::{Agent, Op, op};
 use engine_core::{Diagnostic, Errors};

@@ -1,0 +1,86 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "ui.up": {
+      "bindings": [
+        {
+          "input": "key:ArrowUp"
+        },
+        {
+          "input": "pad:DPadUp"
+        }
+      ]
+    },
+    "ui.down": {
+      "bindings": [
+        {
+          "input": "key:ArrowDown"
+        },
+        {
+          "input": "pad:DPadDown"
+        }
+      ]
+    },
+    "ui.left": {
+      "bindings": [
+        {
+          "input": "key:ArrowLeft"
+        },
+        {
+          "input": "pad:DPadLeft"
+        }
+      ]
+    },
+    "ui.right": {
+      "bindings": [
+        {
+          "input": "key:ArrowRight"
+        },
+        {
+          "input": "pad:DPadRight"
+        }
+      ]
+    },
+    "ui.accept": {
+      "bindings": [
+        {
+          "input": "key:Enter"
+        },
+        {
+          "input": "pad:South"
+        }
+      ]
+    },
+    "ui.cancel": {
+      "bindings": [
+        {
+          "input": "key:Escape"
+        },
+        {
+          "input": "pad:East"
+        }
+      ]
+    },
+    "ui.next_tab": {
+      "bindings": [
+        {
+          "input": "key:PageDown"
+        },
+        {
+          "input": "pad:RightTrigger"
+        }
+      ]
+    },
+    "ui.prev_tab": {
+      "bindings": [
+        {
+          "input": "key:PageUp"
+        },
+        {
+          "input": "pad:LeftTrigger"
+        }
+      ]
+    }
+  }
+}

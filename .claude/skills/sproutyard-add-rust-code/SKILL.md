@@ -13,8 +13,9 @@ the data needs structs, 64-bit integers, or the last factor of speed.
 
 ## Steps
 
-1. Make a crate that depends on `engine-core`, `engine-agent` and `engine-cli`
-   with `default-features = false` and only the features the game uses: `physics`, `audio`,
+1. Make a crate that depends on `engine-sdk` (the supported Rust surface, one dependency;
+   `cargo doc -p engine-sdk` lists it) plus `bevy_ecs`, `bevy_reflect`, `serde` and
+   `schemars`, with only the features the game uses: `physics`, `audio`,
    `anim`, `xr`, `script`, `import`, `pool`, `generate`, `port`, `jobs-ts`, `save`, `nav`.
 2. Components and resources: derive `Component` or `Resource`, plus `Reflect`, `Debug`,
    `Clone`, `PartialEq`, with a doc comment (it becomes the schema description). All fields
@@ -29,7 +30,7 @@ the data needs structs, 64-bit integers, or the last factor of speed.
    Handlers get `&mut Agent` and return diagnostics with stable codes, never panic on input.
 5. Build the engine and the binary:
    `Engine::builder().module(M).ops(ops()).build()?`, then in `main.rs`
-   `engine_cli::main_with(engine)` and the global allocator line from the template.
+   `engine_sdk::run(engine)` and the global allocator line from the template.
    The game's binary now has every `sproutyard` command plus its own operations, over the
    command line and MCP alike.
 6. Run `skills_install` from the game's binary so agents working on the game get these

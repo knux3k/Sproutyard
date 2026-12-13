@@ -10,20 +10,31 @@
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 
+/// A 2D vector (`x`, `y`).
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Default)]
+#[deny(missing_docs)]
 pub struct Vec2 {
+    #[allow(missing_docs)]
     pub x: f32,
+    #[allow(missing_docs)]
     pub y: f32,
 }
 
+/// A 3D vector (`x`, `y`, `z`).
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Default)]
+#[deny(missing_docs)]
 pub struct Vec3 {
+    #[allow(missing_docs)]
     pub x: f32,
+    #[allow(missing_docs)]
     pub y: f32,
+    #[allow(missing_docs)]
     pub z: f32,
 }
 
+#[deny(missing_docs)]
 impl Vec3 {
+    /// The vector (`x`, `y`, `z`).
     pub const fn new(x: f32, y: f32, z: f32) -> Self {
         Self { x, y, z }
     }
@@ -31,10 +42,15 @@ impl Vec3 {
 
 /// Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1).
 #[derive(Reflect, Debug, Clone, Copy, PartialEq)]
+#[deny(missing_docs)]
 pub struct Quat {
+    #[allow(missing_docs)]
     pub x: f32,
+    #[allow(missing_docs)]
     pub y: f32,
+    #[allow(missing_docs)]
     pub z: f32,
+    #[allow(missing_docs)]
     pub w: f32,
 }
 

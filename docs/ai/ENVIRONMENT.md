@@ -16,7 +16,7 @@
 
 | Purpose | Command | Rough duration |
 | --- | --- | --- |
-| Build (debug) | `cargo build` | several minutes from clean; seconds when warm |
+| Build (debug) | `cargo build` | several minutes from clean (about 10 on one eight-core desktop with Windows); seconds when warm |
 | All tests | `cargo test` | about 30 s warm (includes GPU tests) |
 | Lint | `cargo clippy --all-targets -- -D warnings` | about 1 min warm |
 | Format check | `cargo fmt --all -- --check` | seconds |

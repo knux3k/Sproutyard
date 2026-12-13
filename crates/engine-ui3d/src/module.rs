@@ -723,7 +723,15 @@ fn ui_step(world: &mut World) {
     let Some(mut rt) = world.remove_resource::<UiRuntime>() else {
         return;
     };
-    rt.set_theme(world.get_resource::<UiTheme>());
+    // The player's high-contrast option lays its colours over the scene's theme (A11Y-2).
+    let high = world
+        .get_resource::<engine_core::access::AccessOptions>()
+        .is_some_and(|a| a.high_contrast);
+    if high {
+        rt.set_theme(Some(&UiTheme::high_contrast(world.get_resource::<UiTheme>())));
+    } else {
+        rt.set_theme(world.get_resource::<UiTheme>());
+    }
     rt.retain(&live);
     let mut out = TickOut::default();
     let boards = canvases(world);

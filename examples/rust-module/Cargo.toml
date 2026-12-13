@@ -12,18 +12,19 @@ name = "spring-game"
 path = "src/main.rs"
 
 [dependencies]
-engine-core.workspace = true
-engine-host.workspace = true
-# Only the parts this game uses: no asset import, pool, generation, porting or job
-# TypeScript. Scripts stay on; drop "script" too for a pure Rust game.
-engine-agent = { path = "../../crates/engine-agent", default-features = false, features = ["script"] }
-engine-cli = { path = "../../crates/engine-cli", default-features = false, features = ["script"] }
+# The supported surface only (decision 0698): no asset import, pool, generation, porting or
+# job TypeScript. Scripts stay on; drop "script" too for a pure Rust game. The derive macros
+# for components name these crates, so a game depends on them itself.
+engine-sdk = { path = "../../crates/engine-sdk", features = ["script"] }
 bevy_ecs.workspace = true
 bevy_reflect.workspace = true
 serde.workspace = true
 schemars = "1.2"
 
 [dev-dependencies]
+# Tests may reach below the surface (session plumbing, the schema); the game itself does not.
+engine-core.workspace = true
+engine-agent = { path = "../../crates/engine-agent", default-features = false, features = ["script"] }
 serde_json.workspace = true
 
 [lints]

@@ -1,5 +1,6 @@
 # Listing bytes of the `handoff_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 7500
+# 0660 (AI-4): `remote_claims` and `found_on` of `handoff_status`.
+all 8000
 all_lean 4000
-core 7500
+core 8000
 core_lean 4000
