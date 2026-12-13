@@ -1,6 +1,6 @@
 ---
 name: sproutyard-multiplayer
-description: Co-op lockstep with hash checks, rollback for fast action, lobbies, late join, Steam, achievements, cloud saves. Use when a task mentions multiplayer, co-op, netcode, rollback, lobby, desync, Steam, achievements or cloud saves.
+description: Co-op lockstep with hash checks, rollback, lobbies, late join, Steam, achievements, cloud saves. Use when a task mentions multiplayer, co-op, netcode, rollback, lobby, desync, Steam, achievements or cloud saves.
 ---
 
 # Co-op, Steam, achievements, cloud saves
