@@ -2918,23 +2918,28 @@ fn line_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+#[cfg(feature = "script")]
 /// Rollback snapshots (decision 0567, roadmap NET-2) of a 1,000-entity scene (999 falling
 /// physics cubes on a floor, one script): one checkpoint ([`engine_core::Sim::checkpoint`],
 /// taken every tick a rollback game runs), median.
 const ROLLBACK_CAPTURE_1K_MS: f64 = 1.0;
+#[cfg(feature = "script")]
 /// Restoring that snapshot ([`engine_core::Sim::rewind`]: the world, physics and
 /// scripts built again from copies), median.
 const ROLLBACK_RESTORE_1K_MS: f64 = 8.0;
 
+#[cfg(feature = "script")]
 fn rigid_body(kind: &str) -> Value {
     json!({ "kind": kind, "linear_damping": 0.0, "angular_damping": 0.0, "gravity_scale": 1.0, "lock_rotations": false })
 }
 
+#[cfg(feature = "script")]
 fn collider(half: f64, half_y: f64) -> Value {
     json!({ "density": 1.0, "friction": 0.6, "restitution": 0.0, "sensor": false,
         "shape": { "Cuboid": { "half_extents": { "x": half, "y": half_y, "z": half } } } })
 }
 
+#[cfg(feature = "script")]
 /// The scene of [`rollback_budgets`]: a floor and `n - 2` dynamic cubes in a grid above it,
 /// and one entity with a script.
 fn rollback_scene(n: u32) -> String {
@@ -2960,6 +2965,7 @@ fn rollback_scene(n: u32) -> String {
     json!({ "format": "marionette.scene", "version": 1, "entities": entities, "resources": {} }).to_string()
 }
 
+#[cfg(feature = "script")]
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v[v.len() / 2]
