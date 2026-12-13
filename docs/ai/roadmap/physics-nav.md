@@ -188,7 +188,7 @@ a build without the feature and scenes without a field keep every pinned hash.
 
 ## PHY-6 Tuning and seeing physics
 
-- Status (PHY-6): done 2026-12-13, PR 423, level usable
+- Status (PHY-6): done 2026-12-13, PR 430, level usable
 - Proof (PHY-6): decision 0478; `cargo test -p engine-physics --test tuning`, `-p engine-agent --test physics_observe --test output_budget`; `engine_budgets physics_budgets` (release, 4 cloud cores): 1,000 cubes 4.2 ms, 5,000 cubes 22.4 ms, 5,000 asleep 5.3 ms.
 - Unchecked (PHY-6): 2D and cell-group worlds; sleepers still cost about 1 us a tick each; no hardware numbers.
 - Tier: Sonnet. Size: M. Wave: 2.
