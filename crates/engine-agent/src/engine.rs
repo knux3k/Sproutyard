@@ -35,6 +35,10 @@ enum Part {
     Module(Box<dyn Module>),
     #[cfg(feature = "script")]
     Script,
+    /// The development console needs the finished registry too (`res` and `set` reach every
+    /// resource by name).
+    #[cfg(feature = "console")]
+    Console,
 }
 
 /// Collects modules and operations for an [`Engine`]. Modules run in the order added, after
@@ -67,6 +71,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_hands::HandsModule)),
                 #[cfg(feature = "ui3d")]
                 Part::Module(Box::new(engine_ui3d::Ui3dModule)),
+                #[cfg(feature = "console")]
+                Part::Console,
                 #[cfg(feature = "jobs-ts")]
                 Part::Module(Box::new(engine_jobs_ts::JobsModule)),
                 #[cfg(feature = "save")]
@@ -193,6 +199,14 @@ impl EngineBuilder {
                 .into_iter()
                 .map(|part| match part {
                     Part::Module(m) => m,
+                    #[cfg(feature = "console")]
+                    Part::Console => {
+                        // A weak handle, for the same reason as the script module's.
+                        let weak = std::sync::Weak::clone(_weak);
+                        Box::new(engine_console::ConsoleModule::new(move || {
+                            weak.upgrade().map(|m| registry_with(&m)).unwrap_or_default()
+                        })) as Box<dyn Module>
+                    }
                     #[cfg(feature = "script")]
                     Part::Script => {
                         // A weak handle: the module list owns the script module, so a strong
@@ -371,5 +385,13 @@ mod tests {
     fn built_in_names_are_unique() {
         let problems = EngineBuilder::standard().problems();
         assert!(problems.is_empty(), "{problems:?}");
+    }
+
+    /// TLS-6 (decision 0638): the console module is in the build exactly when the feature is,
+    /// so a package built without it has none.
+    #[test]
+    fn the_console_module_follows_its_feature() {
+        let has = super::modules().iter().any(|m| m.name() == "console");
+        assert_eq!(has, cfg!(feature = "console"));
     }
 }

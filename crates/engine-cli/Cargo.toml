@@ -19,6 +19,7 @@ default = [
     "anim",
     "audio",
     "cells",
+    "console",
     "editor",
     "fluid",
     "gamepad",
@@ -53,6 +54,8 @@ anim = ["engine-agent/anim"]
 # Hands with a mouse, a pad or a tracked hand (decision 0517).
 hands = ["engine-agent/hands"]
 script = ["engine-agent/script"]
+# The development console in windowed play (decision 0638).
+console = ["engine-agent/console"]
 import = ["engine-agent/import"]
 pool = ["engine-agent/pool"]
 generate = ["engine-agent/generate", "dep:engine-generate"]

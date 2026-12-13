@@ -8,6 +8,7 @@ members = [
     "crates/engine-audio",
     "crates/engine-cells",
     "crates/engine-cli",
+    "crates/engine-console",
     "crates/engine-core",
     "crates/engine-editor",
     "crates/engine-fluid",

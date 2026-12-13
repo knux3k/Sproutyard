@@ -94,7 +94,7 @@ as places come free, top first.
 | AUD-5 sound effects without assets | Sonnet | [audio.md](audio.md) | a game has sound with no asset search; KIT-15 waits for it | none |
 | PHY-4 more collider shapes | Opus | [physics-nav.md](physics-nav.md) | terrain, glTF scenes and ragdolls wait for it | the physics crate: one thread at a time |
 | NET-1 two processes, real sockets | Sonnet | [network.md](network.md) | networking has only been tested inside one process | adds a CI job: start when TLS-12 has merged |
-| TLS-16 nightly alarms | Sonnet | [tools.md](tools.md) | the nightly issue says red after a green night | the two nightly workflow files only |
+| TLS-16 nightly alarms | Sonnet | [tools-2.md](tools-2.md) | the nightly issue says red after a green night | the two nightly workflow files only |
 | TLS-3 profiles as data | Sonnet | [tools.md](tools.md) | an agent reads where a tick's time goes | start when CORE-5 and TLS-4 have merged (`sim.rs`, `observe.rs`) |
 | DOC-2 migrations | Opus | [docs-releases.md](docs-releases.md) | 0.1.0 is approved: projects made with it must open in what follows | TLS-9's fixtures are its test data |
 | AST-10, then AST-7 | Sonnet | [assets.md](assets.md) | pad glyphs and icons in the pool; a list of a project's assets with checks | one thread; AST-10 writes to the assets repository |

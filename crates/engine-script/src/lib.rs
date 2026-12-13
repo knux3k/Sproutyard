@@ -1386,6 +1386,29 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             })
         })?,
     )?;
+    // `engine.command` (TLS-6, decision 0638): adds a command to the development console and
+    // makes this entity hear the event the console sends when it is typed. Without a console
+    // (a release package) the list is never read, so it is harmless.
+    let b = Arc::clone(bridge);
+    h.set(
+        "command",
+        Function::new(ctx.clone(), move |ctx: Ctx<'_>, name: String, help: String| {
+            try_world(&ctx, &b, |world, br| {
+                let Some(&e) = br.ids.get(&br.current) else {
+                    return Err(throw(
+                        &ctx,
+                        "script.no_entity: command is called from a script's own turn".into(),
+                    ));
+                };
+                let mut list =
+                    world.get_resource_or_insert_with(engine_core::console::ConsoleCommands::default);
+                list.add(&name, &help)
+                    .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                listen::set(world, e, engine_core::console::COMMAND_EVENT, true)
+                    .map_err(|msg| throw(&ctx, msg))
+            })
+        })?,
+    )?;
     // `engine.debug.*` (TLS-2, decision 0631): write-only shapes for `observe_screenshot`
     // `debug: ["script"]`. Without the `DebugShapes` resource (a packaged game) it does nothing.
     let b = Arc::clone(bridge);

@@ -10,6 +10,7 @@ pub use engine_assets as assets;
 pub mod camera_views;
 pub mod clouds;
 pub mod compare;
+pub mod console_layers;
 pub mod cull;
 pub mod debug_draw;
 pub mod debug_view;

@@ -19,6 +19,7 @@ use crate::gpu::{Gpu, pick_camera};
 use crate::pace::Pacer;
 use crate::renderer::{self, DEPTH_FORMAT, RenderStats, Renderer, Target};
 use engine_core::builtin::{DEFAULT_DT, FixedStep};
+use engine_core::console::ConsoleLayers;
 use engine_core::scene::SceneId;
 use engine_core::ui::{UiButton, UiClip, UiNode, UiOnCanvas, UiRotate, WindowControl, hit_turned};
 use engine_core::{Diagnostic, Errors, Sim};
@@ -730,6 +731,12 @@ impl App<'_> {
             Ok(c) => c,
             Err(e) => return self.fail(event_loop, e),
         };
+        crate::console_layers::apply(
+            &mut frame,
+            &self.sim.world,
+            &cam,
+            (r.config.width, r.config.height),
+        );
         // Camera shots (decision 0286): finished read-backs go to the game, new ones are drawn
         // after the screen's views in the same frame.
         r.shots.collect(&r.gpu.device, &mut self.sim.world);
@@ -1053,6 +1060,24 @@ impl ApplicationHandler for App<'_> {
                 if !event.repeat
                     && let Some(name) = key_name(event.physical_key)
                 {
+                    // The development console (decision 0638) opens on an action the window
+                    // sets, so a recording replays it; Backquote is then not a game key.
+                    if self.sim.world.contains_resource::<ConsoleLayers>() {
+                        let action = match name.as_str() {
+                            "key:Backquote" => Some("console"),
+                            "key:Escape" => Some("console_close"),
+                            _ => None,
+                        };
+                        if let Some(action) = action {
+                            let tick = self.sim.tick();
+                            self.hooks
+                                .action(&mut self.sim, tick, action, if pressed { 1.0 } else { 0.0 });
+                            self.input_now();
+                            if action == "console" {
+                                return;
+                            }
+                        }
+                    }
                     self.device(&name, pressed);
                 }
             }

@@ -35,6 +35,11 @@ const TOUCH_PRESS: f32 = 0.01;
 
 pub struct Ui3dModule;
 
+/// The pointer, click, focus and text systems of `Stage::Input`. A system that reads this
+/// tick's `UiEvents` runs `.after(UiInputSet)` (the development console does, decision 0638).
+#[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct UiInputSet;
+
 impl Module for Ui3dModule {
     fn name(&self) -> &'static str {
         "ui3d"
@@ -72,6 +77,7 @@ impl Module for Ui3dModule {
         schedule.add_systems(
             (ui_rays, canvas_taps, ui_step, crate::bind::ui_bind)
                 .chain()
+                .in_set(UiInputSet)
                 .in_set(Stage::Input)
                 .after(engine_input::InputApplied),
         );

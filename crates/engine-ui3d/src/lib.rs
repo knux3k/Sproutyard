@@ -30,5 +30,5 @@ pub mod screen;
 pub mod text_field;
 
 pub use components::*;
-pub use module::Ui3dModule;
+pub use module::{Ui3dModule, UiInputSet};
 pub use runtime::{PointerKind, UiEvent, UiEventKind, UiEvents, UiPointer, UiPointers, UiRuntime};

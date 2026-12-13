@@ -1,0 +1,91 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PrefabSet": {
+      "files": [
+        "prefabs/crate.prefab.json"
+      ]
+    },
+    "UiFontConfig": {
+      "font": "builtin:sans"
+    }
+  },
+  "entities": [
+    {
+      "id": 1,
+      "name": "camera",
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "r": 0.05,
+            "g": 0.06,
+            "b": 0.09,
+            "a": 1
+          },
+          "projection": {
+            "Perspective": {
+              "fov_y_degrees": 60,
+              "near": 0.05,
+              "far": 50
+            }
+          }
+        },
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 1,
+            "z": 6
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "player",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "commands",
+      "components": {
+        "Script": {
+          "path": "scripts/commands.ts"
+        }
+      }
+    }
+  ]
+}

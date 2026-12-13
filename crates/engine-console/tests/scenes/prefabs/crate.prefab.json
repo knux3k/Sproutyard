@@ -1,0 +1,33 @@
+{
+  "format": "marionette.prefab",
+  "version": 1,
+  "entities": [
+    {
+      "id": 1,
+      "name": "crate",
+      "components": {
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0,
+            "y": 0,
+            "z": 0,
+            "w": 1
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      }
+    }
+  ]
+}

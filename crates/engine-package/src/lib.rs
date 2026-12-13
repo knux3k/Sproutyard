@@ -1260,6 +1260,25 @@ mod tests {
         assert_eq!(glibc_required(b"no versions"), None);
     }
 
+    /// TLS-6 (decision 0638): a release package holds no development console. Its binary is
+    /// built with `--no-default-features` and the features its files use, and neither the
+    /// detection nor the server list ever names `console`, whatever the game's files say.
+    #[test]
+    fn a_release_package_has_no_console_in_its_feature_list() {
+        let dir = std::env::temp_dir().join(format!("sproutyard-nocon-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.ts"),
+            "export function start(self: Entity): void { engine.command(\"god\", \"\"); }\nexport function update(self: Entity): void {}\n",
+        )
+        .unwrap();
+        let features = detect_features(&dir, &["a.ts".to_string()]);
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(features.contains(&"script".to_string()), "{features:?}");
+        assert!(!features.iter().any(|f| f == "console"), "{features:?}");
+        assert!(!SERVER_FEATURES.contains(&"console"));
+    }
+
     /// NET-5 (decision 0572): the server target is its own name, `all` never picks it, and its
     /// binary gets `netplay` plus only the features a server can use.
     #[test]
