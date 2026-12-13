@@ -54,12 +54,11 @@ Read your area before building on it.
 ## Audio (AUD)
 
 - Synth and streamed audio (decision 0220): checked as numbers; played through a real
-  device twice (proofs/play.md); nobody has listened. The device buffer size cannot be
-  set yet. (OWN-2)
+  device twice (proofs/play.md); nobody has listened. The device buffer size is the setting
+  `audio.buffer`; no real device has been asked for one. (OWN-2)
 - 3D sound and music layers (decision 0075): the `hear` numbers and music levels are
   tested; kira voices, glides, the rear low-pass, Doppler, synced stem start and
   `Player::set_head` have never played through a real audio device or a headset. (OWN-2)
-- OGG: decoding is enabled and no OGG file has been decoded or streamed (WAV has).
 
 ## Input, window and UI (INP, UI)
 

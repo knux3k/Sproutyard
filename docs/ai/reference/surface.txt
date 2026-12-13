@@ -1855,6 +1855,16 @@ op atlas_pack out.atlas: string
 op atlas_pack out.count: integer
 op atlas_pack out.regions_file: string
 op atlas_pack: mutating
+op audio_check in.limit?: integer | null
+op audio_check in.looping?: boolean | null
+op audio_check in.path: string
+op audio_check in.target_lufs?: number | null
+op audio_check out.files: array of Checked
+op audio_check out.flagged: integer
+op audio_check out.found: integer
+op audio_check out.more: integer
+op audio_check out.truncated: boolean
+op audio_check: read-only
 op audio_mix in.input?: string | null
 op audio_mix in.limit?: integer | null
 op audio_mix in.scene?: string | null

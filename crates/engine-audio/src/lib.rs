@@ -49,6 +49,7 @@ use serde_json::json;
 use std::path::Path;
 
 mod bank;
+pub mod check;
 pub mod cues;
 mod debug;
 mod fx;
@@ -63,6 +64,7 @@ mod synth_host;
 mod voices;
 
 pub use bank::{BANK_SAMPLES, BankSound, OUTBOX, SoundBank, SynthOutbox};
+pub use check::{SoundCheck, SoundFormat, check_sound};
 pub use cues::{MusicBar, MusicCues, MusicSection, MusicStinger};
 pub use engine_synth as synth;
 pub use head::{Cues, SoundDirection, SoundHead, cues as head_cues};

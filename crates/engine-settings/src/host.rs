@@ -195,6 +195,11 @@ impl HostSettings {
         self.settings.text("audio.direction")
     }
 
+    /// The sound device buffer in frames (`audio.buffer`; `None` for `auto`, decision 0502).
+    pub fn sound_buffer(&self) -> Option<u32> {
+        self.settings.text("audio.buffer").parse().ok()
+    }
+
     /// The window the settings ask for.
     pub fn window(&self) -> WindowChoice {
         let s = &self.settings;

@@ -4,7 +4,7 @@
 //!   [`Generator`]s for a game's own sample code) and a [`SynthHandle`] (the game's side). They
 //!   talk through a lock-free queue; nothing in `Synth::render` allocates, locks or blocks.
 //! - Commands carry the frame they run at, so notes start and stop sample accurately.
-//! - [`stream::open_stream`] plays long WAV/OGG files from disk through a fixed ring.
+//! - [`stream::open_stream`] plays long WAV, OGG, FLAC and MP3 files from disk through a fixed ring.
 //! - [`score::render_score`] renders a [`Score`] to a buffer with the same code, and
 //!   [`analyze`] reports level, clipping, clicks, pitch and spectrum as numbers.
 //!
