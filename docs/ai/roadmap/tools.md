@@ -229,24 +229,20 @@ reports; a skill explains the goal file.
 ## TLS-8 Hostile input: property tests and fuzzing
 
 - Status (TLS-8): done 2026-12-13, PR 0, level usable
-- Proof (TLS-8): `cargo test -p <crate> --test hostile` for engine-core, -save, -input, -net, -assets, -script, -jobs-ts, -agent (cloud Linux, debug): 10,000 cases per reader in seconds; the planted off-by-one is found; the run found 5 gltf panics and a lockstep client overflow, fixed, with fixtures and a regression test. Nightly `hostile-input.yml`. Decision 0642.
-- Unchecked (TLS-8): model readers beyond glb/png/hdr/crowd (sound, font, rig), operations that run programs or generate, the nightly run itself, a coverage-guided fuzzer (owner), per-allocation memory bounds.
+- Proof (TLS-8): `cargo test -p <crate> --test hostile` (8 crates; cloud Linux, debug): 10,000 cases each; a planted off-by-one is found; 5 glTF panics and a lockstep overflow fixed. Nightly `hostile-input.yml`. Decision 0642.
+- Unchecked (TLS-8): sound, font, rig readers; operations that run programs; the nightly run; a coverage-guided fuzzer (owner).
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: TLS-13 if a development dependency is added.
 - Decisions: 0642.
 - Touches: test folders of the core, save, input, script, assets, net and agent crates.
 
-**Build.** For every reader of outside bytes (scenes, saves, recordings, input maps, the
-script stripper, the job compiler's front end, model, image and sound loaders, network
-frames, operation input): never panic, stay inside stated memory and time, and round-trip
-where there is a writer. Prefer property tests and a seeded mutation loop in safe Rust:
-they run under `cargo test`, and a failure is a seed. A coverage-guided fuzzer finds deeper
-bugs but its harness is `unsafe` glue: bring it to the owner ([owner.md](owner.md)) instead
-of adding it. Every failure found becomes a fixture.
+**Build.** Every reader of outside bytes never panics, stays inside stated memory and time,
+and round-trips where there is a writer: a seeded mutation loop in safe Rust
+(`tools/hostile/`). A coverage-guided fuzzer needs `unsafe` glue: owner ([owner.md](owner.md)).
+Every failure found becomes a fixture.
 
-**Done when.** Each reader has a target that runs 10,000 cases in the gate within a stated
-time and longer at night; a planted off-by-one in a test decoder is found; everything found
-on the way is fixed or listed with its seed.
+**Done when.** Each reader runs 10,000 cases in the gate, more at night; a planted
+off-by-one is found; what is found is fixed or listed with its seed.
 
 ## TLS-9 Old files keep loading
 
