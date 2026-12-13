@@ -126,6 +126,25 @@ pub struct ModelOptions {
     /// Rig it (needs a provider that rigs).
     #[serde(default, skip_serializing_if = "is_false")]
     pub rig: bool,
+    /// Give the rigged model clips from a humanoid clip library (decision 0459). Needs `rig`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clips: Option<ClipsStep>,
+}
+
+/// The clips step of a rigged model: retarget a library's clips into it.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ClipsStep {
+    /// Humanoid model whose clips are copied (a .glb or .gltf), relative to the recipe's
+    /// folder: the pool's `humanoid-clips` library, or any humanoid with clips.
+    pub library: String,
+    /// Library clips to copy. Default: all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub only: Vec<String>,
+    /// New names, library name -> name in the model (e.g. `walk` -> `Walking_A` for a graph
+    /// written for other names).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub rename: std::collections::BTreeMap<String, String>,
 }
 
 /// An axis in the model's space.
@@ -378,6 +397,24 @@ impl Recipe {
                         format!("model.height_m {h} is outside (0, {MAX_HEIGHT_M}]"),
                         "give a height in meters",
                     ));
+                }
+                if let Some(m) = &self.model
+                    && let Some(c) = &m.clips
+                {
+                    if !m.rig {
+                        return Err(bad(
+                            file,
+                            "`model.clips` gives clips to a rigged model, and `model.rig` is not set",
+                            "set \"rig\": true",
+                        ));
+                    }
+                    if c.library.trim().is_empty() {
+                        return Err(bad(
+                            file,
+                            "`model.clips.library` is empty",
+                            "name a humanoid .glb relative to the recipe folder",
+                        ));
+                    }
                 }
             }
         }

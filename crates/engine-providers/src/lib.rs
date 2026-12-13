@@ -24,6 +24,7 @@ pub mod http;
 pub mod keys;
 pub mod mock;
 pub mod qwen;
+pub mod rigged;
 pub mod spend;
 pub mod tripo;
 
@@ -118,6 +119,9 @@ pub struct ModelRequest {
     /// A local reference image (PNG bytes). Network providers upload it first; it wins over
     /// `image_url` when both are given.
     pub image_png: Option<Vec<u8>>,
+    /// Ask for a rigged model (a skeleton and skin weights); only for a provider whose
+    /// `rigging` is true.
+    pub rig: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -256,7 +260,7 @@ pub struct ProviderInfo {
     /// means they were written from documentation and tested only against recorded shapes.
     pub verified: bool,
     /// Can rig a generated model (add a skeleton and skin weights) so it can be animated.
-    /// No provider can yet; a recipe that asks for a rig is refused until one can.
+    /// Only the mock can yet (decision 0459); a recipe that asks another for a rig is refused.
     pub rigging: bool,
     pub notes: &'static str,
 }

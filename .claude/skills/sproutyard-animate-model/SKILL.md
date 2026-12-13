@@ -82,5 +82,5 @@ page `crowd.md`.
 
 - Take `observe_screenshot` at two different `ticks` values: the pose differs.
 - A scenario with a state hash holds the animation steady (skill `sproutyard-test-game`).
-- A model with no clips needs rigging outside the engine first; say so instead of faking it
-  with transforms.
+- A humanoid with no clips gets them from the clip library (`retarget.md`). No skeleton:
+  say so, do not fake it with transforms.

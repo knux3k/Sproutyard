@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "about": "Public model files the importer tests (AST-2, decision 0542). Fetched by fetch.py at the pinned commit, never committed. Every source below publishes its files as CC0, public domain, MIT or CC-BY; licence_ids lists what a glTF Sample Assets folder may declare for its model files.",
+  "max_file_bytes": 15000000,
+  "licence_ids": [
+    "CC0-1.0",
+    "CC-BY-4.0",
+    "MIT",
+    "Apache-2.0",
+    "Unlicense"
+  ],
+  "sources": [
+    {
+      "name": "ufbx",
+      "url": "https://github.com/ufbx/ufbx",
+      "commit": "29903ab594e6c569e41ec1bf683aff23a5356116",
+      "licence": "MIT or public domain (the repository's LICENSE, data included)",
+      "paths": [
+        "data"
+      ],
+      "extensions": [
+        "fbx"
+      ],
+      "exporters": "Blender 2.7x to 4.x, Maya, 3ds Max, MotionBuilder, Unity, Godot and hand-edited ASCII, binary and 6.1 files"
+    },
+    {
+      "name": "assimp",
+      "url": "https://github.com/assimp/assimp",
+      "commit": "e1380658ea0b47a549c8326d48ee86e3d07cf0c3",
+      "licence": "BSD-3-Clause (the repository's LICENSE, test models included)",
+      "paths": [
+        "test/models/FBX"
+      ],
+      "extensions": [
+        "fbx"
+      ],
+      "exporters": "Maya, 3ds Max, Blender and test writers"
+    },
+    {
+      "name": "gltf-sample-assets",
+      "url": "https://github.com/KhronosGroup/glTF-Sample-Assets",
+      "commit": "e124e8d8d7330a5372bc2b4d00d39a4a9d7997ea",
+      "licence": "per model folder (LICENSE.md); only folders whose model files are all in licence_ids",
+      "paths": [
+        "Models"
+      ],
+      "extensions": [
+        "glb",
+        "gltf"
+      ],
+      "per_model_licence": true,
+      "exporters": "Blender, Substance, Sketchfab authors, Khronos test generators"
+    },
+    {
+      "name": "kenney-starter-kits",
+      "url": "https://github.com/KenneyNL/Starter-Kit-3D-Platformer",
+      "commit": "3fa8a04b1c01ab23db43123d4ce814a34c3fc7f0",
+      "licence": "MIT repository, CC0 Kenney models",
+      "paths": [
+        "models"
+      ],
+      "extensions": [
+        "glb"
+      ],
+      "exporters": "Kenney's pipeline"
+    },
+    {
+      "name": "kenney-city-builder",
+      "url": "https://github.com/KenneyNL/Starter-Kit-City-Builder",
+      "commit": "4535092b740b378b700efd9df9e27a631815b84a",
+      "licence": "MIT repository, CC0 Kenney models",
+      "paths": [
+        "models"
+      ],
+      "extensions": [
+        "glb"
+      ],
+      "exporters": "Kenney's pipeline"
+    },
+    {
+      "name": "kenney-racing",
+      "url": "https://github.com/KenneyNL/Starter-Kit-Racing",
+      "commit": "2f2e5f2646dda89cb21d4e8539bab60c6e955dc8",
+      "licence": "MIT repository, CC0 Kenney models",
+      "paths": [
+        "models"
+      ],
+      "extensions": [
+        "glb",
+        "fbx"
+      ],
+      "exporters": "Kenney's pipeline"
+    },
+    {
+      "name": "godot-demo-projects",
+      "url": "https://github.com/godotengine/godot-demo-projects",
+      "commit": "64e8cd6dd1495acf1dfa1461d632b9b18abeab0e",
+      "licence": "MIT repository (the demos' own models)",
+      "paths": [
+        "3d",
+        "viewport",
+        "xr"
+      ],
+      "extensions": [
+        "glb",
+        "gltf"
+      ],
+      "exporters": "Blender and Godot"
+    }
+  ]
+}

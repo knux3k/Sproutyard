@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 engine-core.workspace = true
+engine-anim = { path = "../engine-anim" }
 engine-assets = { path = "../engine-assets" }
 engine-providers = { path = "../engine-providers" }
 serde.workspace = true

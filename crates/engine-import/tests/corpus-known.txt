@@ -1,0 +1,86 @@
+# Files of the corpus (tools/corpus) that the importers refuse with a sentence, with why.
+# FBX older than 2011 and the fuzzer folder are not listed: the test knows them. A file that
+# now imports, or one that is gone, fails the test: delete its line. Format: path | reason.
+assimp/test/models/FBX/transparentTest.fbx | binary FBX whose header bytes were damaged by a text conversion
+gltf-sample-assets/Models/AnimatedColorsCube/glTF-Binary/AnimatedColorsCube.glb | glTF animation pointer (KHR_animation_pointer): the gltf crate cannot read channels without a node
+gltf-sample-assets/Models/AnimationPointerUVs/glTF-Binary/AnimationPointerUVs.glb | glTF animation pointer (KHR_animation_pointer): the gltf crate cannot read channels without a node
+gltf-sample-assets/Models/ClearCoatCarPaint/glTF-Binary/ClearCoatCarPaint.glb | glTF requires KHR_materials_clearcoat: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/CommercialRefrigerator/glTF-Binary/CommercialRefrigerator.glb | glTF requires KHR_materials_transmission: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/CubeVisibility/glTF-Binary/CubeVisibility.glb | glTF animation pointer (KHR_animation_pointer): the gltf crate cannot read channels without a node
+gltf-sample-assets/Models/DiffuseTransmissionTest/glTF-Binary/DiffuseTransmissionTest.glb | glTF requires KHR_lights_punctual: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/DirectionalLight/glTF-Binary/DirectionalLight.glb | glTF requires KHR_lights_punctual: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/IridescenceSuzanne/glTF-Binary/IridescenceSuzanne.glb | glTF requires KHR_materials_iridescence: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/LightVisibility/glTF-Binary/LightVisibility.glb | glTF animation pointer (KHR_animation_pointer): the gltf crate cannot read channels without a node
+gltf-sample-assets/Models/PotOfCoalsAnimationPointer/glTF-Binary/PotOfCoalsAnimationPointer.glb | glTF animation pointer (KHR_animation_pointer): the gltf crate cannot read channels without a node
+gltf-sample-assets/Models/ScatterAnemone/glTF-Binary/ScatterAnemone.glb | glTF requires KHR_materials_transmission, KHR_materials_volume, KHR_lights_punctual: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/SheenTestGrid/glTF-Binary/SheenTestGrid.glb | glTF requires KHR_materials_sheen: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/SheenWoodLeatherSofa/glTF-Binary/SheenWoodLeatherSofa.glb | glTF requires EXT_texture_webp, which the loader does not read
+gltf-sample-assets/Models/SpecGlossVsMetalRough/glTF-Binary/SpecGlossVsMetalRough.glb | glTF requires KHR_materials_pbrSpecularGlossiness: refused by design (a required extension is never skipped)
+gltf-sample-assets/Models/SpecularSilkPouf/glTF-Binary/SpecularSilkPouf.glb | glTF requires KHR_materials_specular, KHR_materials_sheen: refused by design (a required extension is never skipped)
+godot-demo-projects/3d/truck_town/town/model/town_model.gltf | glTF requires EXT_texture_webp, which the loader does not read
+ufbx/data/blender_279_bone_radius_7400_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/blender_279_edge_vertex_7400_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/blender_279_empty_cube_7400_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/blender_292_circle_7300_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/blender_292_circle_7400_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/blender_402_ortho_scale_local_7400_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/blender_402_ortho_scale_unit_7400_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/casegen_bad_path_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/casegen_bad_path_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/casegen_inf_nurbs_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/casegen_inf_nurbs_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/max_curve_line_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/max_curve_line_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/max_nurbs_curve_rational_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/max_nurbs_curve_rational_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/max_nurbs_to_line_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/max_nurbs_to_line_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_anim_light_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_anim_light_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_anim_no_inherit_scale_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_bone_radius_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_camera_light_axes_y_up_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_camera_light_axes_y_up_7700_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_character_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_character_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_constraint_multi_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_constraint_zoo_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_constraint_zoo_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_cube_big_endian_6100_binary.fbx | big-endian binary FBX is not read
+ufbx/data/maya_cube_big_endian_7100_binary.fbx | big-endian binary FBX is not read
+ufbx/data/maya_cube_big_endian_7400_binary.fbx | big-endian binary FBX is not read
+ufbx/data/maya_cube_big_endian_7500_binary.fbx | big-endian binary FBX is not read
+ufbx/data/maya_double_parent_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_human_ik_7400_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_human_ik_7400_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_curve_form_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_curve_form_7700_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_curve_multiplicity_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_curve_multiplicity_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_low_sphere_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_surface_plane_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_surface_plane_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_nurbs_surface_sphere_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_ortho_camera_size_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_scale_no_inherit_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_scale_no_inherit_step_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/maya_static_no_inherit_scale_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/motionbuilder7_cube_6000_ascii.fbx | FBX 6.0 text with quoted node names: older than FBX 2011, not read
+ufbx/data/motionbuilder_actor_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/motionbuilder_actor_7700_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_bad_inf_nan_7700_ascii.fbx | deliberately malformed test file: refused with a sentence
+ufbx/data/synthetic_bad_inf_nan_fail_7500_ascii.fbx | deliberately malformed test file: refused with a sentence
+ufbx/data/synthetic_bad_inf_nan_fail_7700_ascii.fbx | deliberately malformed test file: refused with a sentence
+ufbx/data/synthetic_base64_parse_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_geometry_transform_camera_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_node_depth_fail_7400_binary.fbx | deliberately malformed test file: refused with a sentence
+ufbx/data/synthetic_node_depth_fail_7500_ascii.fbx | deliberately malformed test file: refused with a sentence
+ufbx/data/synthetic_nurbs_dimension_overflow_fail_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_nurbs_invalid_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_nurbs_order_overflow_fail_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_nurbs_surface_no_material_7500_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_nurbs_truncated_7700_ascii.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_truncated_compressed_fail_7400_binary.fbx | deliberately malformed test file: refused with a sentence
+ufbx/data/synthetic_truncated_quot_fail_7500_ascii.fbx | deliberately malformed test file: refused with a sentence
+ufbx/data/synthetic_unicode_7500_binary.fbx | no geometry: the file holds a skeleton, curves, a light, a camera or NURBS only
+ufbx/data/synthetic_unsupported_cube_fail_8000_ascii.fbx | deliberately malformed test file: refused with a sentence

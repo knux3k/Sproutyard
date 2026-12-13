@@ -69,6 +69,7 @@ pub const ALL: &[Skill] = &[
             "hands-react.md",
             "ik.md",
             "ragdoll.md",
+            "retarget.md",
             "timeline.md"
         ]
     ),

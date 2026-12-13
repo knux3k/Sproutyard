@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_validate",
-            "Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
+            "Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
             false,
             validate_all,
         ),
@@ -327,6 +327,23 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let found = engine_anim::events::check_file(&name, &dir);
+        let diagnostics = Errors(found.into_iter().map(|d| d.file(shown.as_str())).collect());
+        files.push(FileReport {
+            ok: !diagnostics.has_errors(),
+            path: shown,
+            diagnostics,
+        });
+    }
+    // Humanoid files (decision 0458): each against the model beside it.
+    #[cfg(feature = "anim")]
+    for p in find_files(&root, engine_anim::humanoid::EXT) {
+        let shown = rel(agent, &p);
+        let dir = p.parent().map(Path::to_path_buf).unwrap_or_default();
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let found = engine_anim::humanoid::check_file(&name, &dir);
         let diagnostics = Errors(found.into_iter().map(|d| d.file(shown.as_str())).collect());
         files.push(FileReport {
             ok: !diagnostics.has_errors(),
