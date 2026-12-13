@@ -1,17 +1,18 @@
 # Changelog
 
-Notable changes to Sproutyard (called Marionette before 0.2.0), newest first. The format follows
+Notable changes to Sproutyard (called Marionette before 0.8.0), newest first. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/). Before 1.0, a minor version (0.x) may break scenes,
 operations or the Rust API; such changes are listed under **Changed** with what to do.
 
 ## [Unreleased]
 
-## [0.2.0] - 2026-12-11
+## [0.8.0] - 2026-12-13
 
 The engine is now called Sproutyard, and most of the work since 0.1.0 adds optional world
-modules (fluids, terrain, water, weather, crowds), more starter games and kits, and a network
-layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`.
+modules (fluids, terrain, water, weather, clouds, crowds), more starter games and kits, and a
+network layer that can run a dedicated server. The number jumps from 0.1 to 0.8 because the
+roadmap is about four fifths done. Feature levels are in `docs/ai/STATUS.md`.
 
 ### Changed
 
@@ -39,6 +40,12 @@ layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`
 
 #### World modules
 
+- Round worlds: terrain and cells on six faces, and fluids, weather and crowds across the faces
+  (WLD-15, PHY-15); whole worlds from one seed file (WLD-18); ground stores with named amounts
+  (WLD-16); scatter as state, with plants and rocks to take, fell and plant (WLD-17); navigation
+  that follows the ground as it changes (NAV-6).
+- Clouds and weather seen from above (REN-16); structures built in stages that break into
+  pieces (PHY-16).
 - Fluids as an optional module: a fluid simulation core at two scales, mixing and dissolved
   fluids, fluid over changing ground, fluid fronts that keep their momentum, bodies floating in
   fluid, wind on water and gases carried by the wind, with surfaces you can see (PHY-5 to PHY-14,
@@ -84,6 +91,12 @@ layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`
 
 #### Making games
 
+- Card game starter and grid puzzle starter (TPL-9, TPL-4); workers with needs, jobs and hauling
+  (KIT-20); music flow (AUD-7); timelines for cutscenes and scripted sequences (ANI-7); 2D scene
+  helpers: parallax, tile rules, editor import, tile hits (TWO-4); containers, more widgets and
+  themes (UI-8); hand gestures from any device (INP-7); input options (A11Y-3).
+- Game shaders: the gaps a real game meets (REN-15).
+- Shipping: mods (SHP-7), build variants (SHP-6), a first-run hardware check (SHP-9).
 - New starter templates: twin-stick arena shooter, physics toy, tower defence, endless
   runner (TPL-1, TPL-11, TPL-5, TPL-7); kits for checkpoints, spawners, scoreboard, weapons,
   enemies, platformer and top-down movement, menus, cameras, arcade cars, grid games, quests and
@@ -104,6 +117,8 @@ layer that can run a dedicated server. Feature levels are in `docs/ai/STATUS.md`
 
 #### Tools
 
+- Looking with numbers (AI-10), an asset bench to measure, view, compare and review a model
+  (AST-16), docs that stay small and true (DOC-6).
 - Fourteen scene lints with stable codes, `observe_explain` for why an entity does not show,
   move or sound, MCP resources, prompts, progress and cancel (TLS-4, AI-9).
 - Automatic playtests, profiles as data, performance history, a weekly mutation run, determinism
@@ -174,5 +189,5 @@ First public release. Feature levels (slice, usable, proven) are in `docs/ai/STA
 - VR, networking, ray tracing, the Unreal importer and world-space UI are first slices.
 - "AI while playing" is not built yet.
 
-[0.2.0]: https://github.com/knux3k/sproutyard/releases/tag/v0.2.0
+[0.8.0]: https://github.com/knux3k/sproutyard/releases/tag/v0.8.0
 [0.1.0]: https://github.com/knux3k/marionette/releases/tag/v0.1.0

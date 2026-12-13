@@ -1425,7 +1425,7 @@ dependencies = [
 
 [[package]]
 name = "engine-agent"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1479,7 +1479,7 @@ dependencies = [
 
 [[package]]
 name = "engine-anim"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1493,7 +1493,7 @@ dependencies = [
 
 [[package]]
 name = "engine-assets"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-host",
  "exr",
@@ -1510,7 +1510,7 @@ dependencies = [
 
 [[package]]
 name = "engine-audio"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1525,7 +1525,7 @@ dependencies = [
 
 [[package]]
 name = "engine-cells"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1539,7 +1539,7 @@ dependencies = [
 
 [[package]]
 name = "engine-cli"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1578,7 +1578,7 @@ dependencies = [
 
 [[package]]
 name = "engine-core"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1591,7 +1591,7 @@ dependencies = [
 
 [[package]]
 name = "engine-editor"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "engine-core",
@@ -1603,7 +1603,7 @@ dependencies = [
 
 [[package]]
 name = "engine-fluid"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1620,14 +1620,14 @@ dependencies = [
 
 [[package]]
 name = "engine-gamepad"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "gilrs",
 ]
 
 [[package]]
 name = "engine-generate"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-assets",
  "engine-core",
@@ -1644,7 +1644,7 @@ dependencies = [
 
 [[package]]
 name = "engine-hands"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1658,7 +1658,7 @@ dependencies = [
 
 [[package]]
 name = "engine-host"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
@@ -1666,7 +1666,7 @@ dependencies = [
 
 [[package]]
 name = "engine-import"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-assets",
  "engine-core",
@@ -1683,7 +1683,7 @@ dependencies = [
 
 [[package]]
 name = "engine-input"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1696,7 +1696,7 @@ dependencies = [
 
 [[package]]
 name = "engine-jobs"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "rayon",
@@ -1704,7 +1704,7 @@ dependencies = [
 
 [[package]]
 name = "engine-jobs-ts"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1725,7 +1725,7 @@ dependencies = [
 
 [[package]]
 name = "engine-line"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1734,7 +1734,7 @@ dependencies = [
 
 [[package]]
 name = "engine-mods"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-core",
  "engine-host",
@@ -1745,7 +1745,7 @@ dependencies = [
 
 [[package]]
 name = "engine-nav"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1761,7 +1761,7 @@ dependencies = [
 
 [[package]]
 name = "engine-net"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1774,7 +1774,7 @@ dependencies = [
 
 [[package]]
 name = "engine-openxr"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "ash",
  "bevy_ecs",
@@ -1790,7 +1790,7 @@ dependencies = [
 
 [[package]]
 name = "engine-package"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "editpe",
  "engine-core",
@@ -1804,7 +1804,7 @@ dependencies = [
 
 [[package]]
 name = "engine-path"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "engine-physics"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1832,7 +1832,7 @@ dependencies = [
 
 [[package]]
 name = "engine-platform"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "schemars",
  "serde",
@@ -1842,7 +1842,7 @@ dependencies = [
 
 [[package]]
 name = "engine-pool"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-assets",
  "engine-core",
@@ -1860,7 +1860,7 @@ dependencies = [
 
 [[package]]
 name = "engine-port"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-core",
  "schemars",
@@ -1870,7 +1870,7 @@ dependencies = [
 
 [[package]]
 name = "engine-providers"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-assets",
  "engine-core",
@@ -1883,7 +1883,7 @@ dependencies = [
 
 [[package]]
 name = "engine-render"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "arboard",
  "bevy_ecs",
@@ -1907,7 +1907,7 @@ dependencies = [
 
 [[package]]
 name = "engine-save"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1921,7 +1921,7 @@ dependencies = [
 
 [[package]]
 name = "engine-scatter"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1937,7 +1937,7 @@ dependencies = [
 
 [[package]]
 name = "engine-script"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1954,7 +1954,7 @@ dependencies = [
 
 [[package]]
 name = "engine-settings"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -1966,7 +1966,7 @@ dependencies = [
 
 [[package]]
 name = "engine-starter"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-core",
  "image",
@@ -1977,7 +1977,7 @@ dependencies = [
 
 [[package]]
 name = "engine-steam"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-net",
  "engine-platform",
@@ -1986,7 +1986,7 @@ dependencies = [
 
 [[package]]
 name = "engine-studio"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "egui",
@@ -2006,7 +2006,7 @@ dependencies = [
 
 [[package]]
 name = "engine-synth"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "engine-host",
  "rtrb",
@@ -2017,7 +2017,7 @@ dependencies = [
 
 [[package]]
 name = "engine-terrain"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -2036,7 +2036,7 @@ dependencies = [
 
 [[package]]
 name = "engine-tilemap"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -2051,7 +2051,7 @@ dependencies = [
 
 [[package]]
 name = "engine-timeline"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -2064,7 +2064,7 @@ dependencies = [
 
 [[package]]
 name = "engine-ui3d"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -2083,7 +2083,7 @@ dependencies = [
 
 [[package]]
 name = "engine-weather"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -2097,7 +2097,7 @@ dependencies = [
 
 [[package]]
 name = "engine-xr"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -5626,7 +5626,7 @@ dependencies = [
 
 [[package]]
 name = "sproutyard-example-factory"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
@@ -5643,7 +5643,7 @@ dependencies = [
 
 [[package]]
 name = "sproutyard-example-rust-module"
-version = "0.2.0"
+version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
