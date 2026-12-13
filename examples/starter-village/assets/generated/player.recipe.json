@@ -1,0 +1,14 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "player",
+  "notes": "Starter slot `player` of \"The Elders Garden\" (game_make, decision 0150).",
+  "output": "texture",
+  "prompt": "a young traveller, bright friendly cartoon, clean shapes, single game sprite seen from directly above, centred, flat plain magenta background (#ff00ff), crisp edges, bold readable silhouette, no text",
+  "texture": {
+    "remove_background": true,
+    "resize": [
+      256,
+      256
+    ]
+  }
+}

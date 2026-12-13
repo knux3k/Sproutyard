@@ -1,0 +1,37 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/quests/tracker.ts"
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 110.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "size": 14.0,
+          "text": ""
+        }
+      },
+      "id": 1,
+      "name": "tracker"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}
