@@ -180,7 +180,7 @@ lists the recipes.
 
 ## AUD-6 More formats and a loudness check
 
-- Status (AUD-6): open
+- Status (AUD-6): open; claimed 2026-12-13
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: TLS-13 if a new dependency's licence is in doubt.
 - Decisions: 0502.
