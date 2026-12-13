@@ -3550,6 +3550,19 @@ op ragdoll_build out.parts: array of PartRow
 op ragdoll_build out.replaced: array of integer
 op ragdoll_build out.target: string
 op ragdoll_build: mutating
+op recolor_asset in.colorize?: string | null
+op recolor_asset in.hue?: number | null
+op recolor_asset in.out: string
+op recolor_asset in.path: string
+op recolor_asset in.saturation?: number | null
+op recolor_asset in.swap?: array of Swap
+op recolor_asset in.value?: number | null
+op recolor_asset out.changed: integer
+op recolor_asset out.kind: string
+op recolor_asset out.note: string | null
+op recolor_asset out.out: string
+op recolor_asset out.textured_materials: integer
+op recolor_asset: mutating
 op replay_play in.path: string
 op replay_play out.expected_hash: string
 op replay_play out.inputs: integer

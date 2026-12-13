@@ -25,6 +25,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `resource_set` | yes | Add or replace one scene resource (e.g. `PhysicsSettings`, `InputConfig`, `AmbientLight`, `FixedStep`). |
 | `resource_remove` | yes | Remove one scene resource. |
 | `merge_scene` | yes | Three-way merge of one scene: `base`, `ours`, `theirs` (git's %O %A %B) by entity, component and field. Ids added on both sides are renumbered on theirs with references moved. Conflicts list both values and are never chosen: pass `resolve` to choose. Writes `out` (default ours) only when clean, or always with `keep_ours`. |
+| `recolor_asset` | yes | Recolor a PNG, .gltf or .glb at no cost (no generation): shift `hue` (degrees), scale `saturation` and `value`, `colorize` to one color keeping light and dark, or `swap` exact colors (placeholder dots to a palette). Writes `out`. A glTF's colors come from its material factors; recolor its texture PNGs too. |
 | `blockout_add` | yes | Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything. |
 | `entity_array` | yes | Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only. |
 | `entity_align` | yes | Place entities: `Ground` drops each straight down onto the highest fixed collider under its footprint (centre and corners), resting its bottom on it, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
@@ -702,6 +703,34 @@ Output:
 | `problems_total` | integer | yes |  |
 | `renumbered` | array of Renumbered | yes |  |
 | `written` | boolean | yes | False when conflicts or problems are left and `keep_ours` is off: nothing changed. |
+
+## `recolor_asset`
+
+Recolor a PNG, .gltf or .glb at no cost (no generation): shift `hue` (degrees), scale `saturation` and `value`, `colorize` to one color keeping light and dark, or `swap` exact colors (placeholder dots to a palette). Writes `out`. A glTF's colors come from its material factors; recolor its texture PNGs too.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `colorize` | string \| null |  | `#rrggbb`: take this hue and saturation, keep each pixel's brightness. Applied before `hue`, `saturation` and `value`. |
+| `hue` | number \| null |  | Degrees to rotate every hue (-360 to 360). |
+| `out` | string | yes | File to write, same kind as `path`; may equal `path` to change it in place. |
+| `path` | string | yes | A `.png`, `.gltf` or `.glb` of the project. |
+| `saturation` | number \| null |  | Saturation scale (0 grey, 1 same, above 1 stronger). Default 1. |
+| `swap` | array of Swap |  | Exact color swaps, tried first; a swapped pixel skips the other changes. |
+| `value` | number \| null |  | Brightness scale (0 black, 1 same). Default 1. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | PNG: pixels changed. glTF: colors changed (base color and emissive factors). |
+| `kind` | string | yes | `png`, `gltf` or `glb`. |
+| `note` | string \| null |  | What to do next, when something was left alone. |
+| `out` | string | yes | The file written. |
+| `textured_materials` | integer | yes | glTF: materials that also use a color texture, which this call did not touch. |
 
 ## `blockout_add`
 
