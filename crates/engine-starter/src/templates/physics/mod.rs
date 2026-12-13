@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 pub static DEF: TemplateDef = TemplateDef {
     name: "physics",
     describe: "Physics toy, 2D side view: roll a ball through a course of ramps, hinged seesaws and\nflaps and spring pads to the goal before time runs out.",
-    means: "2D physics: roll a ball over ramps to the goal",
+    means: "2D physics: roll a ball to the goal",
     verb: "roll down the course and grab the",
     keywords: &[
         "physics",

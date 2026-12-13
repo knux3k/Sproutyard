@@ -1,0 +1,225 @@
+// BEGIN GAME CONFIG
+const CONFIG: any = {
+  "acts": 4,
+  "art": {
+    "guide": {
+      "color": [0.95, 0.7, 0.35],
+      "kind": "shape"
+    },
+    "player": {
+      "color": [0.35, 0.7, 0.95],
+      "kind": "shape"
+    }
+  },
+  "auto": 0.2,
+  "choiceTicks": 24,
+  "colors": {
+    "accent": [1.0, 0.638, 0.133],
+    "background": [0.007, 0.01, 0.027]
+  },
+  "cps": 90,
+  "difficulty": "normal",
+  "endings": [
+    {
+      "id": "kind",
+      "title": "THE OPEN DOOR"
+    },
+    {
+      "id": "bold",
+      "title": "THE LONG ROAD"
+    },
+    {
+      "id": "wary",
+      "title": "THE QUIET LAMP"
+    },
+    {
+      "id": "mixed",
+      "title": "THE CROSSROADS"
+    }
+  ],
+  "map": [
+    "# The story, in the dialogue kit's format (see the header of kits/dialogue/dialogue.ts).",
+    "# true ending: kind",
+    "== start",
+    "~ set kind = 0",
+    "~ set bold = 0",
+    "~ set wary = 0",
+    "~ set ending = none",
+    "~ set scene = 0",
+    ": The festival starts at dusk and the town bell has gone missing.",
+    "Tamsin: Welcome. Walk the path with me, and choose as you like.",
+    "Tamsin: Lately I trust the ones who think of others first.",
+    "-> act1",
+    "== act1",
+    "~ set scene = 1",
+    ": At the east gate. A stranger stops you and asks which way you are headed.",
+    "* Ask who they are first. -> act1_wary",
+    "* Say you have no time. -> act1_bold",
+    "* Walk with them for a while. -> act1_kind",
+    "== act1_kind",
+    "~ add kind 1",
+    "You: I am going that way anyway. Come along.",
+    "Tamsin: Walking with another. I noticed that.",
+    "-> act2",
+    "== act1_bold",
+    "~ add bold 1",
+    "You: I cannot stop. Keep up if you can.",
+    "Tamsin: Quick on your feet. Hard to follow, though.",
+    "-> act2",
+    "== act1_wary",
+    "~ add wary 1",
+    "You: Who are you, and where do you come from?",
+    "Tamsin: A careful question. Good manners, in a way.",
+    "-> act2",
+    "== act2",
+    "~ set scene = 2",
+    ": At the market square. Someone has left a small bundle on the path.",
+    "* Open it at once. -> act2_bold",
+    "* Look for its owner. -> act2_kind",
+    "* Leave it where it lies. -> act2_wary",
+    "== act2_kind",
+    "~ add kind 1",
+    "You: Somebody must be missing this.",
+    "Tamsin: You gave up time for a stranger's thing.",
+    "-> act3",
+    "== act2_bold",
+    "~ add bold 1",
+    "You: Let us see what is inside.",
+    "Tamsin: Curious hands. They find things.",
+    "-> act3",
+    "== act2_wary",
+    "~ add wary 1",
+    "You: It is not mine. Best not to touch it.",
+    "Tamsin: You let it be. Some would call that wise.",
+    "-> act3",
+    "== act3",
+    "~ set scene = 3",
+    ": At the well court. Two travellers are arguing over one map.",
+    "* Pick the road for them. -> act3_bold",
+    "* Stay out of it. -> act3_wary",
+    "* Offer to share your own map. -> act3_kind",
+    "== act3_kind",
+    "~ add kind 1",
+    "You: Take mine. There is room for both of you.",
+    "Tamsin: A kind gift, and it cost you something.",
+    "-> act4",
+    "== act3_bold",
+    "~ add bold 1",
+    "You: That way. No more talk about it.",
+    "Tamsin: The argument ended, at least.",
+    "-> act4",
+    "== act3_wary",
+    "~ add wary 1",
+    "You: This is between the two of you.",
+    "Tamsin: You kept your own counsel. That is a skill.",
+    "-> act4",
+    "== act4",
+    "~ set scene = 4",
+    ": At the hill gate. The last gate is shut, and the guard looks tired.",
+    "* Wait for the guard to decide. -> act4_wary",
+    "* Ask them to open it, now. -> act4_bold",
+    "* Offer to hold the lamp while they rest. -> act4_kind",
+    "== act4_kind",
+    "~ add kind 1",
+    "You: Sit down a while. I will hold the lamp.",
+    "Tamsin: You gave away your hands to help.",
+    "-> finale",
+    "== act4_bold",
+    "~ add bold 1",
+    "You: Open it. I have come a long way.",
+    "Tamsin: You asked plainly, and plainly you were heard.",
+    "-> finale",
+    "== act4_wary",
+    "~ add wary 1",
+    "You: I can wait until you are ready.",
+    "Tamsin: Patience. It is rarer than courage.",
+    "-> finale",
+    "== finale",
+    "Tamsin: Then it is decided. Here is where the path ends.",
+    "[kind >= 3] -> end_kind",
+    "[bold >= 3] -> end_bold",
+    "[wary >= 3] -> end_wary",
+    "-> end_mixed",
+    "== end_kind",
+    "~ set ending = kind",
+    ": THE OPEN DOOR at the hill gate.",
+    "Tamsin: Every door you passed stays open behind you, and people leave a light on.",
+    "-> END",
+    "== end_bold",
+    "~ set ending = bold",
+    ": THE LONG ROAD at the hill gate.",
+    "Tamsin: The road is yours, and it is long, and you walk it fast.",
+    "-> END",
+    "== end_wary",
+    "~ set ending = wary",
+    ": THE QUIET LAMP at the hill gate.",
+    "Tamsin: You keep the lamp lit and the watch, and no trouble finds the place.",
+    "-> END",
+    "== end_mixed",
+    "~ set ending = mixed",
+    ": THE CROSSROADS at the hill gate.",
+    "Tamsin: You stand where the roads meet, and every one of them is still possible.",
+    "-> END"
+  ],
+  "places": [
+    "the east gate",
+    "the market square",
+    "the well court",
+    "the hill gate"
+  ],
+  "routes": [
+    {
+      "ending": "kind",
+      "nodes": [
+        "act1_wary",
+        "act2_kind",
+        "act3_kind",
+        "act4_kind"
+      ],
+      "title": "THE OPEN DOOR"
+    },
+    {
+      "ending": "bold",
+      "nodes": [
+        "act1_wary",
+        "act2_bold",
+        "act3_bold",
+        "act4_bold"
+      ],
+      "title": "THE LONG ROAD"
+    },
+    {
+      "ending": "wary",
+      "nodes": [
+        "act1_wary",
+        "act2_bold",
+        "act3_wary",
+        "act4_wary"
+      ],
+      "title": "THE QUIET LAMP"
+    },
+    {
+      "ending": "mixed",
+      "nodes": [
+        "act1_wary",
+        "act2_bold",
+        "act3_bold",
+        "act4_wary"
+      ],
+      "title": "THE CROSSROADS"
+    }
+  ],
+  "sfx": {
+    "choice": "../assets/sfx/coin.wav",
+    "ending": "../assets/sfx/power-up.wav",
+    "won": "../assets/sfx/win.wav"
+  },
+  "title": "The Lamp Keeper",
+  "trueEnding": "kind",
+  "words": {
+    "lose": "GAME OVER",
+    "pickups": "ENDING",
+    "win": "YOU MADE IT"
+  }
+};
+// END GAME CONFIG
