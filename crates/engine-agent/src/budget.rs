@@ -7,7 +7,7 @@
 //! operation, so a person or the agent benchmark can see what cost the most).
 //!
 //! Ownership, for readers from C: [`CallStats`] is owned by the [`Agent`] (one heap map keyed
-//! by operation name; its size is bounded by the operation table and [`MAX_CODES`] codes per
+//! by operation name; its size is bounded by the operation table and `MAX_CODES` codes per
 //! operation, never by the number of calls). Handlers borrow the agent; nothing is shared.
 
 use crate::{Agent, Op, codes, op};
@@ -55,7 +55,7 @@ pub(crate) fn ops() -> Vec<Op> {
 
 /// `errors` as an agent should read them: unchanged when they fit in [`ERROR_BYTES`] (plus a
 /// little), else the first diagnostics that fit, each with its `message` and `fix` cut to
-/// [`TEXT_CHARS`], and one `agent.errors_truncated` warning that counts the rest.
+/// `TEXT_CHARS`, and one `agent.errors_truncated` warning that counts the rest.
 pub fn cap_errors(errors: Errors) -> Errors {
     let size = |d: &Diagnostic| serde_json::to_string(d).map_or(0, |s| s.len() + 1);
     let total: usize = errors.0.iter().map(size).sum();

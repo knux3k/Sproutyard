@@ -6,7 +6,7 @@
 //! reload, and only the touched chunks are rebuilt.
 //!
 //! Ownership: the rows of a file edit are changed inside the `Scene` value that
-//! [`crate::edit::apply`] owns; a session edit borrows the session's world.
+//! `crate::edit::apply` owns; a session edit borrows the session's world.
 
 use crate::edit::{EditTarget, apply, load_pending};
 use crate::observe::{WorldTarget, with_world};

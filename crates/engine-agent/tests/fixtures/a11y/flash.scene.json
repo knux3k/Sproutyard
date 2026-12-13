@@ -1,0 +1,74 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.04,
+            "g": 0.02,
+            "r": 0.02
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/strobe.ts"
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 5,
+          "offset": {
+            "x": 0,
+            "y": 0
+          },
+          "size": {
+            "x": 1280,
+            "y": 800
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0,
+            "g": 0,
+            "r": 0
+          }
+        }
+      },
+      "id": 11,
+      "name": "strobe"
+    }
+  ],
+  "format": "marionette.scene",
+  "version": 1
+}

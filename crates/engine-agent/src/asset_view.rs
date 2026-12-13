@@ -38,7 +38,7 @@ const FOV_DEG: f32 = 35.0;
 pub const TURNTABLE: usize = 8;
 /// Pitch of the turntable frames, degrees.
 const TURNTABLE_PITCH: f32 = 20.0;
-/// Scene id of the studio camera; the model's entities start at [`FIRST_MODEL`].
+/// Scene id of the studio camera; the model's entities start at `FIRST_MODEL`.
 pub const CAMERA_ID: u64 = 1;
 const FIRST_MODEL: u64 = 10;
 /// Largest tile side in a sheet or strip, pixels.

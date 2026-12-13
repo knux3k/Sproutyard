@@ -155,6 +155,10 @@ cli run: command
 cli scene fmt --check?: switch
 cli scene fmt <scene>: value
 cli scene fmt: command
+cli scene merge <base>: value
+cli scene merge <ours>: value
+cli scene merge <theirs>: value
+cli scene merge: command
 cli scene: command
 cli schema: command
 cli screenshot --camera?: value
@@ -1617,6 +1621,37 @@ format save.parts: 2
 format save: 1
 format scene: 1
 jobs i32: type i32 = number
+op a11y_check in.input?: string | null
+op a11y_check in.run_ticks?: integer
+op a11y_check in.scene?: string | null
+op a11y_check in.seed?: integer
+op a11y_check in.session?: string | null
+op a11y_check in.sizes?: array of string
+op a11y_check in.ticks?: integer
+op a11y_check out.checked: Checked
+op a11y_check out.flashes_per_second: integer | null
+op a11y_check out.sizes: array of string
+op a11y_check out.tick: integer
+op a11y_check out.warning_count: integer
+op a11y_check out.warnings: array of A11yWarning
+op a11y_check: read-only
+op a11y_view in.camera?: integer | null
+op a11y_view in.filter: string
+op a11y_view in.input?: string | null
+op a11y_view in.out?: string | null
+op a11y_view in.scene?: string | null
+op a11y_view in.seed?: integer
+op a11y_view in.session?: string | null
+op a11y_view in.size?: string | null
+op a11y_view in.ticks?: integer
+op a11y_view out.filter: string
+op a11y_view out.height: integer
+op a11y_view out.path: string
+op a11y_view out.sha256: string
+op a11y_view out.state_hash: string
+op a11y_view out.tick: integer
+op a11y_view out.width: integer
+op a11y_view: read-only
 op achievements_check in.file: string
 op achievements_check out.achievements: array of string
 op achievements_check out.stat_driven: integer
@@ -2409,6 +2444,7 @@ op handoff_claim out.areas: array of string
 op handoff_claim out.branch: string | null
 op handoff_claim out.date: string
 op handoff_claim out.decisions: array | null
+op handoff_claim out.found_on: array of string
 op handoff_claim out.summary: string
 op handoff_claim out.topic: string
 op handoff_claim: mutating
@@ -2435,6 +2471,7 @@ op handoff_status out.latest_sessions: array of string
 op handoff_status out.next_decision: integer
 op handoff_status out.problems: array of string
 op handoff_status out.read_first: array of string
+op handoff_status out.remote_claims: array of Claim
 op handoff_status out.sessions: integer
 op handoff_status: read-only
 op input_bindings in.actions?: array of string
@@ -2617,6 +2654,21 @@ op license_check_text in.text: string
 op license_check_text out.limits_to_one_engine: boolean
 op license_check_text out.matches: array of EngineLimit
 op license_check_text: read-only
+op merge_scene in.base: string
+op merge_scene in.keep_ours?: boolean
+op merge_scene in.ours: string
+op merge_scene in.out?: string | null
+op merge_scene in.resolve?: array of Resolve
+op merge_scene in.theirs: string
+op merge_scene out.conflicts: array of Conflict
+op merge_scene out.conflicts_total: integer
+op merge_scene out.entities: integer
+op merge_scene out.out: string
+op merge_scene out.problems: array of string
+op merge_scene out.problems_total: integer
+op merge_scene out.renumbered: array of Renumbered
+op merge_scene out.written: boolean
+op merge_scene: mutating
 op mesh_sweep in.banks?: array of number
 op mesh_sweep in.caps?: boolean
 op mesh_sweep in.closed?: boolean
@@ -3398,6 +3450,7 @@ op project_ci: mutating
 op project_init in.name?: string | null
 op project_init in.path: string
 op project_init out.files: array of string
+op project_init out.merge_driver: string
 op project_init out.path: string
 op project_init: mutating
 op project_overview out.assets: object
@@ -4636,6 +4689,38 @@ resource WorldCells.folder: string
 resource WorldCells.lead: integer
 resource WorldCells.per_tick: integer
 resource WorldCells: fields
+rust engine_sdk::Agent: struct
+rust engine_sdk::Counting: struct
+rust engine_sdk::Diagnostic: struct
+rust engine_sdk::Engine: struct
+rust engine_sdk::EngineBuilder: struct
+rust engine_sdk::EngineEvent: struct
+rust engine_sdk::Errors: struct
+rust engine_sdk::EventLog: struct
+rust engine_sdk::FEATURES: const
+rust engine_sdk::FixedStep: struct
+rust engine_sdk::Kind: enum
+rust engine_sdk::Module: trait
+rust engine_sdk::Op: struct
+rust engine_sdk::OpInfo: struct
+rust engine_sdk::Position: struct
+rust engine_sdk::Quat: struct
+rust engine_sdk::Registry: struct
+rust engine_sdk::Scene: struct
+rust engine_sdk::SceneId: struct
+rust engine_sdk::SceneRef: struct
+rust engine_sdk::Severity: enum
+rust engine_sdk::Sim: struct
+rust engine_sdk::SimRng: struct
+rust engine_sdk::SimSnapshot: struct
+rust engine_sdk::Stage: enum
+rust engine_sdk::Vec2: struct
+rust engine_sdk::Vec3: struct
+rust engine_sdk::Velocity: struct
+rust engine_sdk::codes: module
+rust engine_sdk::core_codes: module
+rust engine_sdk::op: fn
+rust engine_sdk::spawn_scene_entity: fn
 script AnimEvent.clip: clip: string
 script AnimEvent.entity: entity: number
 script AnimEvent.name: name: string

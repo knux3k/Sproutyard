@@ -1986,6 +1986,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-sdk"
+version = "0.8.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-agent",
+ "engine-cli",
+ "engine-core",
+ "engine-host",
+ "schemars",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine-settings"
 version = "0.8.0"
 dependencies = [
@@ -5713,9 +5728,8 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "engine-agent",
- "engine-cli",
  "engine-core",
- "engine-host",
+ "engine-sdk",
  "schemars",
  "serde",
  "serde_json",

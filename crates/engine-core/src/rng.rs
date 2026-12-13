@@ -6,12 +6,15 @@
 
 use bevy_ecs::resource::Resource;
 
+/// The simulation's one random number generator (a resource). Draw from it in systems and
+/// nowhere else, so a seed gives the same run everywhere.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Resource)]
 pub struct SimRng {
     state: u64,
 }
 
 impl SimRng {
+    /// A generator that starts from `seed`.
     pub fn new(seed: u64) -> Self {
         Self { state: seed }
     }
@@ -21,6 +24,7 @@ impl SimRng {
         self.state
     }
 
+    /// The next 64 random bits.
     pub fn next_u64(&mut self) -> u64 {
         self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.state;

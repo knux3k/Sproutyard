@@ -7,133 +7,225 @@
 //! and produce them.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
+// The supported Rust surface (decision 0698, `engine-sdk`) is documented and the lint keeps it
+// so. Operation modules are reached through the operation table, not by name from Rust, and
+// carry `#[allow(missing_docs)]`.
+#![deny(missing_docs)]
 
+#[allow(missing_docs)]
+pub mod a11y;
 #[cfg(feature = "anim")]
+#[allow(missing_docs)]
 pub mod anim;
+#[allow(missing_docs)]
 pub mod asset_bench;
+#[allow(missing_docs)]
 pub mod asset_list;
+#[allow(missing_docs)]
 pub mod asset_verdict;
+#[allow(missing_docs)]
 pub mod asset_view;
+#[allow(missing_docs)]
 pub mod assets_reload;
 #[cfg(feature = "audio")]
+#[allow(missing_docs)]
 pub mod audio;
+#[allow(missing_docs)]
 pub mod batch;
+#[allow(missing_docs)]
 pub mod bench;
 #[cfg(feature = "physics")]
+#[allow(missing_docs)]
 pub mod blast;
+#[allow(missing_docs)]
 pub mod blockout;
+#[allow(missing_docs)]
 pub mod budget;
 #[cfg(feature = "cells")]
+#[allow(missing_docs)]
 pub mod cells;
 #[cfg(feature = "save")]
+#[allow(missing_docs)]
 pub mod crash;
 #[cfg(feature = "nav")]
+#[allow(missing_docs)]
 pub mod crowd;
 mod determinism;
+#[allow(missing_docs)]
 pub mod docs;
+#[allow(missing_docs)]
 pub mod edit;
 #[cfg(feature = "editor")]
+#[allow(missing_docs)]
 pub mod editor;
 pub mod engine;
+#[allow(missing_docs)]
 pub mod explain;
 #[cfg(feature = "fluid")]
+#[allow(missing_docs)]
 pub mod fluid;
 #[cfg(feature = "generate")]
+#[allow(missing_docs)]
 pub mod generate;
+#[allow(missing_docs)]
 pub mod gltf_scene;
 #[cfg(feature = "tilemap")]
+#[allow(missing_docs)]
 pub mod gridmap;
+#[allow(missing_docs)]
 pub mod handoff;
 #[cfg(feature = "hands")]
+#[allow(missing_docs)]
 pub mod hands;
+#[allow(missing_docs)]
 pub mod input_bind;
 #[cfg(feature = "jobs-ts")]
+#[allow(missing_docs)]
 pub mod jobs_ts;
 #[cfg(feature = "script")]
+#[allow(missing_docs)]
 pub mod kits;
+#[allow(missing_docs)]
 pub mod l10n;
 #[cfg(feature = "import")]
+#[allow(missing_docs)]
 pub mod library;
+#[allow(missing_docs)]
 pub mod lint;
+#[allow(missing_docs)]
 pub mod listing;
+#[allow(missing_docs)]
 pub mod mcp;
+#[allow(missing_docs)]
+pub mod merge;
+#[allow(missing_docs)]
 pub mod mods;
 #[cfg(feature = "nav")]
+#[allow(missing_docs)]
 pub mod nav;
 #[cfg(feature = "netplay")]
+#[allow(missing_docs)]
 pub mod netplay;
+#[allow(missing_docs)]
 pub mod observe;
+#[allow(missing_docs)]
 pub mod observe_frame;
+#[allow(missing_docs)]
 pub mod observe_look;
+#[allow(missing_docs)]
 pub mod orient;
 #[cfg(feature = "package")]
+#[allow(missing_docs)]
 pub mod package;
 #[cfg(feature = "path")]
+#[allow(missing_docs)]
 pub mod path;
+#[allow(missing_docs)]
 pub mod perf;
+#[allow(missing_docs)]
 pub mod perf_history;
+#[allow(missing_docs)]
 pub mod perf_realistic;
+#[allow(missing_docs)]
 pub mod perf_suite;
 #[cfg(feature = "physics")]
+#[allow(missing_docs)]
 pub mod physics_observe;
+#[allow(missing_docs)]
 pub mod playtest;
 #[cfg(feature = "pool")]
+#[allow(missing_docs)]
 pub mod pool;
 #[cfg(feature = "port")]
+#[allow(missing_docs)]
 pub mod port;
+#[allow(missing_docs)]
 pub mod prefab;
+#[allow(missing_docs)]
 pub mod profile;
+#[allow(missing_docs)]
 pub mod progress;
+#[allow(missing_docs)]
 pub mod project;
+#[allow(missing_docs)]
 pub mod project_ci;
 #[cfg(feature = "generate")]
+#[allow(missing_docs)]
 pub mod providers;
 #[cfg(all(feature = "anim", feature = "physics"))]
+#[allow(missing_docs)]
 pub mod ragdoll;
+#[allow(missing_docs)]
 pub mod replay;
 #[cfg(feature = "save")]
+#[allow(missing_docs)]
 pub mod replay_seek;
 #[cfg(feature = "save")]
+#[allow(missing_docs)]
 pub mod save;
 mod save_host;
 #[cfg(feature = "scatter")]
+#[allow(missing_docs)]
 pub mod scatter;
+#[allow(missing_docs)]
 pub mod scenario;
 #[cfg(feature = "script")]
+#[allow(missing_docs)]
 pub mod script;
+#[allow(missing_docs)]
 pub mod session;
+#[allow(missing_docs)]
 pub mod settings;
 #[cfg(any(feature = "audio", feature = "starter"))]
+#[allow(missing_docs)]
 pub mod sfx;
+#[allow(missing_docs)]
 pub mod skills;
 #[cfg(feature = "audio")]
+#[allow(missing_docs)]
 pub mod sound_check;
+#[allow(missing_docs)]
 pub mod sprite;
+#[allow(missing_docs)]
 pub mod stability;
 #[cfg(feature = "starter")]
+#[allow(missing_docs)]
 pub mod starter;
+#[allow(missing_docs)]
 pub mod state;
 #[cfg(feature = "physics")]
+#[allow(missing_docs)]
 pub mod structure;
 #[cfg(feature = "audio")]
+#[allow(missing_docs)]
 pub mod synth;
 #[cfg(feature = "terrain")]
+#[allow(missing_docs)]
 pub mod terrain;
 #[cfg(feature = "terrain")]
+#[allow(missing_docs)]
 pub mod terrain_store;
 #[cfg(feature = "tilemap")]
+#[allow(missing_docs)]
 pub mod tilemap;
+#[allow(missing_docs)]
 pub mod time;
 #[cfg(feature = "timeline")]
+#[allow(missing_docs)]
 pub mod timeline;
 #[cfg(feature = "ui3d")]
 mod ui3d;
+#[allow(missing_docs)]
 pub mod ui_layout;
+#[allow(missing_docs)]
 pub mod ui_preview;
+#[allow(missing_docs)]
 pub mod upgrade;
 #[cfg(feature = "weather")]
+#[allow(missing_docs)]
 pub mod weather;
 #[cfg(feature = "terrain")]
+#[allow(missing_docs)]
 pub mod world_recipe;
 
 use engine_core::{Diagnostic, Errors, Registry};
@@ -150,14 +242,23 @@ pub use session::Session;
 
 /// Stable error codes added by this crate.
 pub mod codes {
+    /// Stable error code `agent.bad_input`.
     pub const BAD_INPUT: &str = "agent.bad_input";
+    /// Stable error code `agent.unknown_operation`.
     pub const UNKNOWN_OPERATION: &str = "agent.unknown_operation";
+    /// Stable error code `agent.read_only`.
     pub const READ_ONLY: &str = "agent.read_only";
+    /// Stable error code `agent.path`.
     pub const PATH: &str = "agent.path";
+    /// Stable error code `agent.exists`.
     pub const EXISTS: &str = "agent.exists";
+    /// Stable error code `agent.not_found`.
     pub const NOT_FOUND: &str = "agent.not_found";
+    /// Stable error code `agent.no_session`.
     pub const NO_SESSION: &str = "agent.no_session";
+    /// Stable error code `agent.no_entity`.
     pub const NO_ENTITY: &str = "agent.no_entity";
+    /// Stable error code `agent.target`.
     pub const TARGET: &str = "agent.target";
     /// An operation hit an engine bug (a Rust panic). The process keeps serving; a live
     /// session the operation named is closed, because its state may be half-updated.
@@ -187,11 +288,15 @@ type Handler = Box<dyn Fn(&mut Agent, Value) -> Result<Value, Errors> + Send + S
 /// Public description of one operation (for `sproutyard ops` and MCP `tools/list`).
 #[derive(Debug, Clone, Serialize)]
 pub struct OpInfo {
+    /// The operation's name, `group_verb`.
     pub name: &'static str,
+    /// What it does, in one or two sentences.
     pub description: &'static str,
     /// Changes files or live sessions. Refused in read-only mode.
     pub mutating: bool,
+    /// JSON Schema of the input object, made from the input type.
     pub input_schema: Value,
+    /// JSON Schema of the output object, made from the output type.
     pub output_schema: Value,
 }
 
@@ -308,6 +413,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         project::ops(),
         upgrade::ops(),
         edit::ops(),
+        merge::ops(),
         blockout::ops(),
         budget::ops(),
         session::ops(),
@@ -316,6 +422,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         replay_seek::ops(),
         observe::ops(),
         ui_layout::ops(),
+        a11y::ops(),
         ui_preview::ops(),
         assets_reload::ops(),
         asset_list::ops(),
@@ -424,7 +531,9 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
     groups.into_iter().flatten().collect()
 }
 
-/// Holds the project root, live sessions and (lazily) the GPU between calls.
+/// Holds the project root, live sessions and (lazily) the GPU between calls. Every operation
+/// handler gets `&mut Agent`: use [`Agent::session_sim`] to reach a live simulation and
+/// [`Agent::load_sim`] to load a scene file.
 pub struct Agent {
     root: PathBuf,
     read_only: bool,
@@ -449,7 +558,9 @@ pub struct Agent {
 /// The registry a file is checked with ([`Agent::registry_for`]): the engine's own, or a
 /// copy that also knows the game's declared components.
 pub enum GameRegistry<'a> {
+    /// The engine's own registry.
     Engine(&'a Registry),
+    /// The engine's registry plus the game's declared components.
     Game(Box<Registry>),
 }
 
@@ -488,14 +599,17 @@ impl Agent {
         }
     }
 
+    /// The engine this agent runs: its modules, registry and operation table.
     pub fn engine(&self) -> &Engine {
         &self.engine
     }
 
+    /// True when operations that change files or sessions are refused.
     pub fn read_only(&self) -> bool {
         self.read_only
     }
 
+    /// The project folder; relative paths in operations resolve against it.
     pub fn root(&self) -> &Path {
         &self.root
     }
@@ -506,6 +620,7 @@ impl Agent {
         self.scenes.off = true;
     }
 
+    /// The engine's type registry.
     pub fn registry(&self) -> &Registry {
         self.engine.registry()
     }

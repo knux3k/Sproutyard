@@ -1,7 +1,7 @@
 //! The host side of player settings (decision 0611): what a window, a headless run asked with
 //! `settings`, or an operation does between ticks. [`HostSettings`] owns the player's
 //! [`Settings`] and the file they live in. It writes only unregistered resources
-//! ([`QualityOverrides`], `UiPlayerScale`, [`SettingLabels`], the player's language's
+//! ([`QualityOverrides`], `AccessOptions`, `UiPlayerScale`, [`SettingLabels`], the player's language's
 //! `Translations`); everything the simulation sees
 //! goes back as queued input events, so recordings replay without it.
 
@@ -10,6 +10,7 @@ use crate::keys::{self, Key};
 use crate::{ANSWER_ACTION, SettingsRequest, VALUE_ACTION, answer};
 use bevy_ecs::world::World;
 use engine_core::Errors;
+use engine_core::access::{AccessOptions, ColorFilter};
 use engine_core::quality::QualityOverrides;
 use engine_core::tokens::SettingLabels;
 use engine_core::ui::UiPlayerScale;
@@ -204,6 +205,19 @@ impl HostSettings {
         }
     }
 
+    /// The player's accessibility options (`a11y.*`, decision 0688).
+    pub fn access_options(&self) -> AccessOptions {
+        let s = &self.settings;
+        AccessOptions {
+            filter: ColorFilter::from_name(s.text("a11y.color_filter")).unwrap_or_default(),
+            simulate: false,
+            high_contrast: s.get("a11y.high_contrast") == Some(Value::Bool(true)),
+            shake: s.number("a11y.shake", 1.0) as f32,
+            flashes: s.number("a11y.flashes", 1.0) as f32,
+            reduce_motion: s.get("a11y.reduce_motion") == Some(Value::Bool(true)),
+        }
+    }
+
     /// How sound is placed (`audio.direction`: `auto`, `pan` or `head`; decision 0508).
     pub fn sound_direction(&self) -> &str {
         self.settings.text("audio.direction")
@@ -253,6 +267,12 @@ impl HostSettings {
             world.remove_resource::<InputOptions>();
         } else {
             world.insert_resource(input);
+        }
+        let access = self.access_options();
+        if access.is_default() {
+            world.remove_resource::<AccessOptions>();
+        } else {
+            world.insert_resource(access);
         }
         let mut labels = self.settings.labels();
         // The laid packs' report (decision 0625): `{setting:mods.active}`, `mods.conflicts`,
@@ -470,6 +490,26 @@ mod tests {
         assert_eq!(again.settings.number("volume.music", 1.0), 0.5);
         assert_eq!(again.window().msaa, 1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn access_options_reach_the_world_and_defaults_leave_it_alone() {
+        let mut host = HostSettings::open(None, Vec::new());
+        let mut w = World::new();
+        host.poll(&mut w, 0);
+        assert!(w.get_resource::<AccessOptions>().is_none());
+        ask(&mut w, "a11y.color_filter", "deuteranopia");
+        host.poll(&mut w, 1);
+        assert_eq!(w.resource::<AccessOptions>().filter, ColorFilter::Deuteranopia);
+        w.resource_mut::<SettingsRequest>().key.clear();
+        host.poll(&mut w, 2);
+        ask(&mut w, "a11y.shake", "0.25");
+        host.poll(&mut w, 3);
+        assert_eq!(w.resource::<AccessOptions>().shake, 0.25);
+        w.resource_mut::<SettingsRequest>().key.clear();
+        host.poll(&mut w, 4);
+        ask(&mut w, "a11y.color_filter", "sepia");
+        assert_eq!(host.poll(&mut w, 5)[0].value, answer::BAD_VALUE);
     }
 
     #[test]
