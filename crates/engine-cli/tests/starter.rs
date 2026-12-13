@@ -16,6 +16,8 @@
 //! 14. The card game (decision 0741): its example game draws its reference image.
 //! 15. The first-person rooms (decision 0742): its example game draws its reference image.
 //! 16. The third-person adventure (decision 0744): its example game draws its reference image.
+//! 17. The story game (decision 0747): its example game draws its reference image.
+//! 18. The story game: each autopilot key plays to its own ending, the first to the true one.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -51,7 +53,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 11] = [
+const PROMPTS: [(&str, &str, &str); 12] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -106,6 +108,11 @@ const PROMPTS: [(&str, &str, &str); 11] = [
         "adventure",
         "a third-person adventure: a little knight collects gems and finds keys that open locked doors",
         "3d",
+    ),
+    (
+        "story",
+        "a lighthouse story: talk to the old keeper, choose how to act and find every ending",
+        "2d",
     ),
 ];
 
@@ -513,7 +520,11 @@ fn templates_make_the_same_games_as_before() {
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
     // Decision 0625 moved it from `3fc1fe41ae25f064`: the menus kit has a `mods` page, one more
     // kit file name. With that file taken out the old digest comes back.
-    assert_eq!(format!("{h:016x}"), "bd7535907e7bca20", "starter output moved");
+    // Decision 0747 moved it from `bd7535907e7bca20`: the interview lists an eleventh genre and
+    // the maze's, the platformer's, the physics toy's, the tower's and the arena's meaning lines
+    // were shortened. With the story template unregistered and those lines as they were, the
+    // old digest comes back, so no made game changed.
+    assert_eq!(format!("{h:016x}"), "52bc6242fc321b48", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -571,6 +582,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             "adventure",
             PROMPTS[10].1,
             json!({"genre": "adventure", "length": "small"}),
+        ),
+        (
+            "story",
+            PROMPTS[11].1,
+            json!({"genre": "story", "length": "small"}),
         ),
     ] {
         let mut sent = 0;
@@ -936,4 +952,102 @@ fn the_adventure_example_matches_its_reference_image() {
     let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "starter-adventure.png: {d:?}");
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 17. The story game (decision 0747): `examples/starter-story`, made by `game_make`, drawn
+///     after 200 ticks of its autopilot (the first scene's three choices over the two portraits)
+///     matches `examples/reference/starter-story.png`. Skipped without a GPU unless
+///     SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_story_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("story-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-story"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 200,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-story.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-story.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 18. The story game's proof of every ending (decision 0747): in a made story, F1 plays the
+///     route to the true ending (the game records `won`) and F2 to F4 the routes to the other
+///     three (`ended`); each reaches the ending its route names in CONFIG, and the four differ.
+///     Made at every difficulty, so a story that hides its hint is proven the same way.
+#[test]
+fn every_autopilot_key_plays_to_its_own_ending() {
+    for (difficulty, size) in [("easy", "small"), ("normal", "medium"), ("hard", "large")] {
+        let root = temp_root(&format!("story-routes-{difficulty}"));
+        let mut agent = Agent::new(&root, false);
+        let answers = json!({"genre": "story", "difficulty": difficulty, "length": size});
+        let out = agent
+            .call(
+                "game_make",
+                json!({"path": "g", "prompt": PROMPTS[11].1, "answers": answers}),
+            )
+            .unwrap();
+        assert_eq!(out["tests_failed"], 0, "{difficulty}: {out}");
+        let script = std::fs::read_to_string(root.join("g/scenes/scripts/game.ts")).unwrap();
+        let from = script.find("const CONFIG: any = ").unwrap() + "const CONFIG: any = ".len();
+        let to = script.find(";\n// END GAME CONFIG").unwrap();
+        let config: Value = serde_json::from_str(&script[from..to]).unwrap();
+        let routes = config["routes"].as_array().unwrap();
+        assert_eq!(routes.len(), 4, "{difficulty}");
+        let mut game = Agent::new(root.join("g"), false);
+        let mut seen = Vec::new();
+        for (k, route) in routes.iter().enumerate() {
+            let key = format!("key:F{}", k + 1);
+            std::fs::write(
+                root.join("g/tests/route.inputs.json"),
+                json!({"format": "marionette.input-events", "version": 1, "events": [
+                    {"tick": 0, "input": key, "value": 1}, {"tick": 2, "input": key, "value": 0}]})
+                .to_string(),
+            )
+            .unwrap();
+            let ending = route["ending"].as_str().unwrap();
+            let result = if k == 0 { "won" } else { "ended" };
+            let t = game
+                .call(
+                    "test_run",
+                    json!({"scenario": {
+                        "scene": "scenes/main.scene.json", "seed": 1, "ticks": 4000, "input": "tests/route.inputs.json",
+                        "assertions": [
+                            {"field": {"entity": 3, "path": "ScriptState.data.result", "op": "eq", "value": result}},
+                            {"field": {"entity": 3, "path": "ScriptState.data.ending", "op": "eq", "value": ending}},
+                        ]}}),
+                )
+                .unwrap();
+            assert_eq!(t["failed"], 0, "{difficulty} F{}: {t}", k + 1);
+            seen.push(ending.to_string());
+        }
+        assert_eq!(config["trueEnding"], seen[0], "{difficulty}");
+        seen.sort();
+        seen.dedup();
+        assert_eq!(seen.len(), 4, "{difficulty}: {seen:?}");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

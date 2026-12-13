@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `rooms` | `adventure`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `rooms` | `adventure` | `story`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); rooms pickup (the key), goal (the exit), wall (models); adventure player, pickup, goal, wall (models); runner as the platformer.
+spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); rooms pickup (the key), goal (the exit), wall (models); adventure player, pickup, goal, wall (models); story player, guide (portraits), background; runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -122,6 +122,20 @@ optional. The player and its knight are scene entities (`player`, `player-look`)
 model's rig and animation graph are read when a scene loads; a generated player model replaces
 the knight without clips. `route` in CONFIG (keys and plates in the order the way meets their
 doors, then the goal) is what the autopilot walks. Example: `examples/starter-adventure`.
+
+## Story (decision 0747)
+
+Template `story`: 2D, a branching story read and chosen on the screen, built on the `dialogue` and
+`menus` kits. The map is the story's dialogue text, one row per line (format in
+`scenes/kits/dialogue/dialogue.ts`'s header). A guide and you pass three to five scenes (by size);
+each offers three ways to act (kind, bold, wary) and adds one to that count. A strict majority of one
+count is that ending, anything else the fourth, so there are four endings; the seed picks which of the
+first three is the true one (`trueEnding` in CONFIG, the game's `won`) and, on easy and normal, the
+guide hints at it. Slots: `player` and `guide` portraits (a lit speaker, the other dimmed) and a
+`background`; the backdrop's colour changes with the scene. The proof reads the text back with an
+interpreter of the kit's rules and finds a route to every ending: F1 plays the true one, F2 to F4 the
+others (`routes` in CONFIG; the autopilot jumps to the node each route names and lets lines run on).
+R plays again; the HUD counts the endings found. Example: `examples/starter-story`.
 
 ## A made game
 
