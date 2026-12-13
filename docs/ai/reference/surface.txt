@@ -155,6 +155,10 @@ cli run: command
 cli scene fmt --check?: switch
 cli scene fmt <scene>: value
 cli scene fmt: command
+cli scene merge <base>: value
+cli scene merge <ours>: value
+cli scene merge <theirs>: value
+cli scene merge: command
 cli scene: command
 cli schema: command
 cli screenshot --camera?: value
@@ -2409,6 +2413,7 @@ op handoff_claim out.areas: array of string
 op handoff_claim out.branch: string | null
 op handoff_claim out.date: string
 op handoff_claim out.decisions: array | null
+op handoff_claim out.found_on: array of string
 op handoff_claim out.summary: string
 op handoff_claim out.topic: string
 op handoff_claim: mutating
@@ -2435,6 +2440,7 @@ op handoff_status out.latest_sessions: array of string
 op handoff_status out.next_decision: integer
 op handoff_status out.problems: array of string
 op handoff_status out.read_first: array of string
+op handoff_status out.remote_claims: array of Claim
 op handoff_status out.sessions: integer
 op handoff_status: read-only
 op input_bindings in.actions?: array of string
@@ -2617,6 +2623,21 @@ op license_check_text in.text: string
 op license_check_text out.limits_to_one_engine: boolean
 op license_check_text out.matches: array of EngineLimit
 op license_check_text: read-only
+op merge_scene in.base: string
+op merge_scene in.keep_ours?: boolean
+op merge_scene in.ours: string
+op merge_scene in.out?: string | null
+op merge_scene in.resolve?: array of Resolve
+op merge_scene in.theirs: string
+op merge_scene out.conflicts: array of Conflict
+op merge_scene out.conflicts_total: integer
+op merge_scene out.entities: integer
+op merge_scene out.out: string
+op merge_scene out.problems: array of string
+op merge_scene out.problems_total: integer
+op merge_scene out.renumbered: array of Renumbered
+op merge_scene out.written: boolean
+op merge_scene: mutating
 op mesh_sweep in.banks?: array of number
 op mesh_sweep in.caps?: boolean
 op mesh_sweep in.closed?: boolean
@@ -3398,6 +3419,7 @@ op project_ci: mutating
 op project_init in.name?: string | null
 op project_init in.path: string
 op project_init out.files: array of string
+op project_init out.merge_driver: string
 op project_init out.path: string
 op project_init: mutating
 op project_overview out.assets: object

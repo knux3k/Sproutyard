@@ -95,6 +95,8 @@ pub mod listing;
 #[allow(missing_docs)]
 pub mod mcp;
 #[allow(missing_docs)]
+pub mod merge;
+#[allow(missing_docs)]
 pub mod mods;
 #[cfg(feature = "nav")]
 #[allow(missing_docs)]
@@ -409,6 +411,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         project::ops(),
         upgrade::ops(),
         edit::ops(),
+        merge::ops(),
         blockout::ops(),
         budget::ops(),
         session::ops(),

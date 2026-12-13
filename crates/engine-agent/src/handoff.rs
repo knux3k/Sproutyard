@@ -9,6 +9,7 @@ use crate::{Agent, Op, codes, op, read_text};
 use engine_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Two claims name the same area, or their decision numbers overlap.
@@ -149,7 +150,7 @@ fn init(agent: &mut Agent, input: InitInput) -> Result<InitOutput, Errors> {
 }
 
 /// A piece of work in progress.
-#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug)]
+#[derive(Serialize, Deserialize, JsonSchema, Clone, Debug, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Claim {
     /// Short name of the work, lowercase with hyphens; also the file name.
@@ -166,6 +167,9 @@ pub struct Claim {
     /// Reserved decision numbers, first and last (inclusive).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub decisions: Option<(u32, u32)>,
+    /// Remote branches holding it (in `remote_claims`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub found_on: Vec<String>,
 }
 
 fn bad(message: String, fix: &str) -> Errors {
@@ -286,6 +290,9 @@ fn overlaps(claims: &[Claim]) -> Vec<String> {
     let mut out = Vec::new();
     for (i, a) in claims.iter().enumerate() {
         for b in &claims[i + 1..] {
+            if a.topic == b.topic {
+                continue; // one piece of work seen on two branches
+            }
             for x in &a.areas {
                 for y in b.areas.iter().filter(|y| areas_overlap(x, y)) {
                     out.push(format!(
@@ -309,12 +316,160 @@ fn overlaps(claims: &[Claim]) -> Vec<String> {
     out
 }
 
+/// Most remote branches read for claims; more are counted as a problem.
+const REMOTE_REFS_MAX: usize = 64;
+
+/// Runs git in the project folder; `None` when git is missing, fails, or this is not a
+/// repository (then there are no remote claims to read). The child goes through
+/// `engine_host::spawn`, so it dies with the engine.
+fn git(root: &Path, args: &[&str], stdin: Option<&[u8]>) -> Option<Vec<u8>> {
+    use std::io::Write;
+    use std::process::{Command, Stdio};
+    let mut cmd = Command::new("git");
+    cmd.current_dir(root)
+        .args(args)
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let mut child = engine_host::spawn(cmd).ok()?;
+    if let (Some(bytes), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        // Written whole before reading: the input is a few short lines (object ids), far
+        // below a pipe's buffer, so git cannot block on its output meanwhile.
+        pipe.write_all(bytes).ok()?;
+    } // `pipe` drops here, closing git's input.
+    let out = child.wait_with_output().ok()?;
+    out.status.success().then_some(out.stdout)
+}
+
+/// Two claims say the same, whichever branches they were found on.
+fn same_work(a: &Claim, b: &Claim) -> bool {
+    (
+        a.topic.as_str(),
+        a.date.as_str(),
+        a.summary.as_str(),
+        &a.areas,
+        &a.branch,
+        a.decisions,
+    ) == (
+        b.topic.as_str(),
+        b.date.as_str(),
+        b.summary.as_str(),
+        &b.areas,
+        &b.branch,
+        b.decisions,
+    )
+}
+
+/// Claim files on every fetched remote branch (`refs/remotes`), those equal to a local
+/// claim left out, one entry per distinct claim with the branches in `found_on` (decision
+/// 0660).
+fn remote_claims(agent: &Agent, local: &[Claim], problems: &mut Vec<String>) -> Vec<Claim> {
+    let root = agent.root();
+    let Some(list) = git(
+        root,
+        &["for-each-ref", "--format=%(refname)", "refs/remotes"],
+        None,
+    ) else {
+        return Vec::new();
+    };
+    let refs: Vec<String> = String::from_utf8_lossy(&list)
+        .lines()
+        .filter(|r| !r.ends_with("/HEAD"))
+        .map(str::to_string)
+        .collect();
+    if refs.len() > REMOTE_REFS_MAX {
+        problems.push(format!(
+            "{} remote branches, only the first {REMOTE_REFS_MAX} read for claims: `git fetch --prune` or \
+             `git remote prune <remote>` drops deleted ones",
+            refs.len()
+        ));
+    }
+    // Blob id -> the branches that have it. Paths are relative to the project folder (`./`),
+    // so a game in a sub-folder of its repository reads its own claims.
+    let mut blobs: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for r in refs.iter().take(REMOTE_REFS_MAX) {
+        let Some(tree) = git(
+            root,
+            &["ls-tree", r.as_str(), "--", &format!("./{CLAIMS}/")],
+            None,
+        ) else {
+            continue;
+        };
+        for line in String::from_utf8_lossy(&tree).lines() {
+            // `<mode> blob <id>\t<path>`
+            let Some((meta, path)) = line.split_once('\t') else {
+                continue;
+            };
+            let mut parts = meta.split_whitespace();
+            if !path.ends_with(".claim.json") || parts.nth(1) != Some("blob") {
+                continue;
+            }
+            if let Some(id) = parts.next() {
+                let short = r.strip_prefix("refs/remotes/").unwrap_or(r).to_string();
+                blobs.entry(id.to_string()).or_default().push(short);
+            }
+        }
+    }
+    if blobs.is_empty() {
+        return Vec::new();
+    }
+    // One `cat-file` for every blob: `<id> blob <size>\n<bytes>\n` each.
+    let ids: String = blobs.keys().map(|id| format!("{id}\n")).collect();
+    let Some(out) = git(root, &["cat-file", "--batch"], Some(ids.as_bytes())) else {
+        return Vec::new();
+    };
+    let mut found: Vec<Claim> = Vec::new();
+    let mut rest = out.as_slice();
+    for refs in blobs.values() {
+        let Some(nl) = rest.iter().position(|b| *b == b'\n') else {
+            break;
+        };
+        let head = String::from_utf8_lossy(&rest[..nl]).into_owned();
+        rest = &rest[nl + 1..];
+        let Some(size) = head
+            .split_whitespace()
+            .nth(2)
+            .and_then(|n| n.parse::<usize>().ok())
+        else {
+            continue; // `<id> missing`
+        };
+        let Some(body) = rest.get(..size) else { break };
+        rest = rest.get(size + 1..).unwrap_or_default();
+        let Ok(mut claim) = serde_json::from_slice::<Claim>(body) else {
+            problems.push(format!("a claim file on `{}` is not a claim file", refs[0]));
+            continue;
+        };
+        if local.contains(&claim) {
+            continue;
+        }
+        match found.iter_mut().find(|f| same_work(f, &claim)) {
+            Some(f) => f.found_on.extend(refs.iter().cloned()),
+            None => {
+                claim.found_on.clone_from(refs);
+                found.push(claim);
+            }
+        }
+    }
+    for f in &mut found {
+        f.found_on.sort();
+        f.found_on.dedup();
+    }
+    found.sort_by(|a, b| a.topic.cmp(&b.topic).then(a.found_on.cmp(&b.found_on)));
+    found
+}
+
 #[derive(Serialize, JsonSchema)]
 pub struct StatusOutput {
     /// Files to read before anything else, in order.
     pub read_first: Vec<String>,
     /// Work in progress.
     pub claims: Vec<Claim>,
+    /// Claims only on fetched remote branches.
+    pub remote_claims: Vec<Claim>,
     /// The newest session notes (at most 5, newest last); read these, not the whole folder.
     pub latest_sessions: Vec<String>,
     pub sessions: usize,
@@ -348,7 +503,10 @@ fn status(agent: &mut Agent, _: Empty) -> Result<StatusOutput, Errors> {
         ));
     }
     let claims = claims(agent, &mut problems);
-    problems.extend(overlaps(&claims));
+    let remote_claims = remote_claims(agent, &claims, &mut problems);
+    let mut all = claims.clone(); // overlaps are checked over both lists; the output keeps them apart
+    all.extend(remote_claims.iter().cloned());
+    problems.extend(overlaps(&all));
     let mut numbers = decision_numbers(agent);
     numbers.sort_unstable();
     if let Some(w) = numbers.windows(2).find(|w| w[0] == w[1]) {
@@ -364,8 +522,9 @@ fn status(agent: &mut Agent, _: Empty) -> Result<StatusOutput, Errors> {
         .collect();
     Ok(StatusOutput {
         read_first,
-        next_decision: next_decision(agent, &claims),
+        next_decision: next_decision(agent, &all),
         claims,
+        remote_claims,
         latest_sessions: sessions[sessions.len().saturating_sub(5)..].to_vec(),
         sessions: sessions.len(),
         decisions: numbers.len(),
@@ -410,15 +569,23 @@ fn claim(agent: &mut Agent, input: ClaimInput) -> Result<Claim, Errors> {
         );
     }
     let mut ignored = Vec::new();
-    let existing = claims(agent, &mut ignored);
-    for other in &existing {
+    let mut existing = claims(agent, &mut ignored);
+    let remote = remote_claims(agent, &existing, &mut ignored);
+    existing.extend(remote);
+    for other in existing.iter().filter(|c| c.topic != input.topic) {
         for area in &input.areas {
             if let Some(theirs) = other.areas.iter().find(|a| areas_overlap(area, a)) {
                 return Err(Diagnostic::error(
                     OVERLAP,
                     format!(
-                        "`{area}` overlaps `{theirs}`, claimed by `{}` ({})",
-                        other.topic, other.summary
+                        "`{area}` overlaps `{theirs}`, claimed by `{}`{} ({})",
+                        other.topic,
+                        other
+                            .branch
+                            .as_ref()
+                            .map(|b| format!(" on `{b}`"))
+                            .unwrap_or_default(),
+                        other.summary
                     ),
                 )
                 .fix(
@@ -433,6 +600,7 @@ fn claim(agent: &mut Agent, input: ClaimInput) -> Result<Claim, Errors> {
         (first, first + input.decisions - 1)
     });
     let claim = Claim {
+        found_on: Vec::new(),
         topic: input.topic,
         date: input.date,
         summary: input.summary,
