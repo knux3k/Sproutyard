@@ -47,11 +47,13 @@ logs are bounded; UNVERIFIED.md is narrowed to "two machines" and "a store clien
 
 ## NET-2 Rollback play for fast action
 
-- Status (NET-2): open; claimed by PR "NET-2: Rollback play for fast action"
+- Status (NET-2): done 2026-12-13, PR 426, level slice, OWN-6 pending
+- Proof (NET-2): cloud Linux. `cargo test -p engine-net --test rollback` (10 min, 2 players, 120 ms, 2% loss: hashes equal, ~6 rollbacks/s, depth <=9); `-p engine-cli --test rollback_play` (duel over net_simulate; rewinds equal a straight run; module state reported); `--release --test engine_budgets rollback_budgets -- --ignored` (1,000 entities: checkpoint 0.39 ms, rewind 4.1 ms; budgets 1/8 ms); `rollback::tests`, `rollback_sim::tests`; stability `rollback-duel`. Decisions 0566-0568.
+- Unchecked (NET-2): rollback over real sockets or two machines (OWN-6); a person feeling the input lag; Windows; the long stability run until main's next full run.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: TLS-12 (the determinism matrix), SCR-2 (the module state warning).
 - Decisions: 0566, 0567, 0568.
-- Touches: a new file beside `crates/engine-net/src/lockstep.rs`,
+- Touches: `crates/engine-net/src/rollback.rs` and `rollback_sim.rs`,
   `crates/engine-core/src/sim.rs` (cheap snapshots), `crates/engine-net/src/simulate.rs`.
 
 **Why.** Lockstep waits for every player's input, so each player feels the slowest link.

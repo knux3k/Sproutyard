@@ -225,6 +225,20 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "rollback-duel",
+      "description": "Two-player rollback example (decision 0566): scripted fighters run, jump and swing on random input from both players; every 4 ticks the run restores its checkpoint of 8 ticks back and runs them again (decision 0567), so the replay check compares with a run that never rolled back. The budget covers a rollback tick: restore plus 9 ticks.",
+      "kind": "sim",
+      "scene": "examples/duel.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 12.0,
+      "rollback": {
+        "every": 4,
+        "depth": 8
+      }
+    },
+    {
       "name": "scripted-spawning",
       "description": "Scripts that spawn, clone and destroy entities and run timers (entity churn over a long run).",
       "kind": "sim",

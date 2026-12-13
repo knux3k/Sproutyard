@@ -37,6 +37,36 @@ impl StateCapture {
     }
 }
 
+/// A rollback checkpoint taken by [`Sim::checkpoint`] (decision 0567): copies of every
+/// component and resource, the tick, the RNG state and each module's
+/// [`crate::Module::checkpoint`] bytes. Restored with [`Sim::rewind`], as often as needed,
+/// into the same run only.
+pub struct Checkpoint {
+    capture: scene::Capture,
+    tick: u64,
+    rng: u64,
+    modules: std::collections::BTreeMap<&'static str, Vec<u8>>,
+}
+
+impl Checkpoint {
+    /// The tick the checkpoint was taken at (the state before running it).
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+
+    /// Entities in the checkpoint.
+    pub fn entity_count(&self) -> usize {
+        self.capture.entity_count()
+    }
+
+    /// The [`Sim::state_hash`] the simulation had at the checkpoint. Builds the scene text, so
+    /// it costs what a state hash costs.
+    pub fn state_hash(&self, registry: &Registry) -> String {
+        let text = self.capture.to_scene(registry).to_text();
+        hash_state_text(&text, Some(self.tick), self.rng)
+    }
+}
+
 /// Why a world is built again in place.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reload {
@@ -336,6 +366,54 @@ impl Sim {
         Ok(())
     }
 
+    /// A rollback checkpoint of the current state (decision 0567): what [`Sim::capture_state`]
+    /// copies, with each module's [`crate::Module::checkpoint`] bytes. No scene text.
+    pub fn checkpoint(&mut self) -> Checkpoint {
+        let modules = self
+            .modules
+            .iter()
+            .filter_map(|m| m.checkpoint(&self.world).map(|b| (m.name(), b)))
+            .collect();
+        Checkpoint {
+            capture: self.capture(),
+            tick: self.tick(),
+            rng: self.world.resource::<SimRng>().state(),
+            modules,
+        }
+    }
+
+    /// Returns to a checkpoint of this run taken at this tick or earlier (decision 0567),
+    /// like [`Sim::restore`] without scene text: the values are copied back with each type's
+    /// own `Clone`, so nothing is written, parsed or made canonical again, and the checkpoint
+    /// can be used again (a rollback may return to the same tick twice). Modules start on the
+    /// new world and take their checkpoint bytes ([`crate::Module::rewind`]); the schedule is
+    /// built again because systems keep state per world. Events of later ticks are dropped
+    /// from the log. When the checkpoint cannot be put back the current world is left as it
+    /// was.
+    pub fn rewind(&mut self, c: &Checkpoint) -> Result<()> {
+        let registry = &self.registry;
+        let mut world = self.world_from(None, SimRng::new(c.rng), SimClock { tick: c.tick }, |world| {
+            c.capture.insert_into(world, registry)
+        })?;
+        for m in self.modules.iter() {
+            if let Some(bytes) = c.modules.get(m.name()) {
+                m.rewind(&mut self.world, &mut world, bytes)?;
+            }
+        }
+        // The old world is dropped next, so its log is moved, not copied (it may hold
+        // thousands of events and a rollback restores many times a second).
+        let mut log = self
+            .world
+            .get_resource_mut::<EventLog>()
+            .map(|mut l| std::mem::take(&mut *l))
+            .unwrap_or_default();
+        log.rewind(c.tick);
+        world.insert_resource(log);
+        self.world = world;
+        self.rebuild_schedule();
+        Ok(())
+    }
+
     /// Asset hot reload (decision 0540): every module reads again what `changed` touches,
     /// then the batch is recorded in [`crate::reload::AssetReloads`] for hosts (renderer,
     /// sound player). Components, tick, RNG and the event log are kept; a module whose file
@@ -618,16 +696,22 @@ impl Sim {
     }
 
     fn hash_text(&self, text: &str, with_tick: bool) -> String {
-        let mut h = Sha256::new();
-        h.update(text.as_bytes());
-        // Fed in two pieces; SHA-256 sees the same bytes as the one "tick=..\nrng=..\n" piece
-        // it was always given, so pinned state hashes do not move.
-        if with_tick {
-            h.update(format!("tick={}\n", self.tick()).as_bytes());
-        }
-        h.update(format!("rng={}\n", self.world.resource::<SimRng>().state()).as_bytes());
-        h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+        let tick = with_tick.then(|| self.tick());
+        hash_state_text(text, tick, self.world.resource::<SimRng>().state())
     }
+}
+
+/// The state hash of scene text, tick (`None`: the content hash) and RNG state.
+fn hash_state_text(text: &str, tick: Option<u64>, rng: u64) -> String {
+    let mut h = Sha256::new();
+    h.update(text.as_bytes());
+    // Fed in two pieces; SHA-256 sees the same bytes as the one "tick=..\nrng=..\n" piece it
+    // was always given, so pinned state hashes do not move.
+    if let Some(tick) = tick {
+        h.update(format!("tick={tick}\n").as_bytes());
+    }
+    h.update(format!("rng={rng}\n").as_bytes());
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
 /// Names, stages and run order of `keys` in a built schedule (decision 0633). A system is
