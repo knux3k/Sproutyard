@@ -329,6 +329,10 @@ impl SoundPlayer {
     pub fn new(_base_dir: std::path::PathBuf) -> Result<Self, String> {
         Err("this build leaves out audio (cargo feature `audio`)".into())
     }
+    /// Always an error, like [`SoundPlayer::new`].
+    pub fn with_buffer(_base_dir: std::path::PathBuf, _buffer: Option<u32>) -> Result<Self, String> {
+        Err("this build leaves out audio (cargo feature `audio`)".into())
+    }
     pub fn set_head(&mut self, _head: Option<([f32; 3], [f32; 4])>) {
         match self.0 {}
     }

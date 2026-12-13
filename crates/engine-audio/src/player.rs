@@ -158,6 +158,24 @@ fn follow(
     Some(f)
 }
 
+/// The default output device's stream configuration with a fixed buffer of `frames` (clamped
+/// to the device's range); `None` when there is no device to ask.
+fn device_config(frames: u32) -> Option<kira::backend::cpal::cpal::StreamConfig> {
+    use kira::backend::cpal::cpal::{
+        self, SupportedBufferSize,
+        traits::{DeviceTrait, HostTrait},
+    };
+    let device = cpal::default_host().default_output_device()?;
+    let supported = device.default_output_config().ok()?;
+    let frames = match supported.buffer_size() {
+        SupportedBufferSize::Range { min, max } => frames.clamp(*min, *max),
+        SupportedBufferSize::Unknown => frames,
+    };
+    let mut config = supported.config();
+    config.buffer_size = cpal::BufferSize::Fixed(frames);
+    Some(config)
+}
+
 /// The manager settings both backends share: room for a track per voice and stem.
 pub(crate) fn settings<B: Backend>(backend_settings: B::Settings) -> AudioManagerSettings<B> {
     AudioManagerSettings {
@@ -515,6 +533,24 @@ pub struct SoundSteal {
 
 impl Player<DefaultBackend> {
     pub fn new(base_dir: PathBuf) -> Result<Self, String> {
+        Self::with_buffer(base_dir, None)
+    }
+
+    /// Opens the device asking for a buffer of `buffer` frames (the `audio.buffer` setting,
+    /// decision 0502): smaller is quicker to answer, larger survives a busy machine. The
+    /// request is clamped to what the device supports, and a device that refuses it opens
+    /// with its own default instead. `None` is the device default.
+    pub fn with_buffer(base_dir: PathBuf, buffer: Option<u32>) -> Result<Self, String> {
+        let asked = buffer.and_then(device_config);
+        if let Some(config) = asked {
+            let backend = kira::backend::cpal::CpalBackendSettings {
+                config: Some(config),
+                ..Default::default()
+            };
+            if let Ok(manager) = AudioManager::<DefaultBackend>::new(settings(backend)) {
+                return Ok(Self::with_manager(manager, base_dir));
+            }
+        }
         let manager = AudioManager::<DefaultBackend>::new(settings(Default::default()))
             .map_err(|e| format!("cannot open the audio device: {e}"))?;
         Ok(Self::with_manager(manager, base_dir))

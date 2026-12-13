@@ -798,7 +798,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             .into());
     }
     if !mute {
-        match engine::SoundPlayer::new(scene_dir(path)) {
+        match engine::SoundPlayer::with_buffer(scene_dir(path), live.settings.sound_buffer()) {
             Ok(p) => live.player = Some(p),
             Err(m) => live.problems.push(m),
         }

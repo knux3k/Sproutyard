@@ -232,6 +232,13 @@ pub fn builtin() -> Vec<Key> {
         Key::new("game_speed", num(0.25, 2.0), one()),
         // Panning, or sound round the head (decision 0508): auto = round the head in a headset.
         Key::new("audio.direction", words(&["auto", "pan", "head"]), s("auto")),
+        // The sound device's buffer in frames (decision 0502): small answers sooner, large
+        // survives a busy machine; read when the sound player opens.
+        Key::new(
+            "audio.buffer",
+            words(&["auto", "64", "128", "256", "512", "1024", "2048"]),
+            s("auto"),
+        ),
         // The enabled mods in load order, last on top (decision 0619); read when the game
         // starts.
         Key::new("mods", Kind::Names, Value::Array(Vec::new())),

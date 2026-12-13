@@ -213,7 +213,7 @@ pub struct StreamSource {
     gain_now: f32,
 }
 
-/// Opens `path` (WAV or OGG) for streaming at the synth's sample rate. Fails if the file cannot
+/// Opens `path` (WAV, OGG, FLAC or MP3) for streaming at the synth's sample rate. Fails if the file cannot
 /// be opened or decoded at all; later read errors are reported by [`StreamHandle::error`]
 /// and end the stream. Install the source with `SynthHandle::install`.
 pub fn open_stream(

@@ -106,3 +106,88 @@ fn sfx_make_writes_every_recipe_with_a_record() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `audio_check` (decision 0502): the sfx recipes pass, a clipped file and a loop with a seam
+/// are flagged, a folder lists the problems first, and what is no sound file is an error entry.
+#[test]
+fn audio_check_flags_a_clipped_file_and_a_bad_loop() {
+    let dir = std::env::temp_dir().join(format!("sproutyard-check-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("snd")).unwrap();
+    let mut a = Agent::new(&dir, false);
+    call(&mut a, "sfx_make", json!({"recipe": "all", "dir": "snd"}));
+    let tone = |hz: f32, amp: f32, n: usize| -> Vec<f32> {
+        (0..n)
+            .map(|i| (amp * (std::f32::consts::TAU * hz * i as f32 / 44_100.0).sin()).clamp(-1.0, 1.0))
+            .collect()
+    };
+    let wav = |name: &str, s: &[f32]| {
+        std::fs::write(dir.join("snd").join(name), engine_audio::wav_bytes(s, 44_100)).unwrap();
+    };
+    wav("clipped.wav", &tone(220.0, 3.0, 44_100));
+    wav("seam.wav", &tone(441.0, 0.5, 44_100 - 25));
+    wav("fine.wav", &tone(441.0, 0.5, 44_100));
+    std::fs::write(dir.join("snd/broken.ogg"), b"OggS not really").unwrap();
+
+    let r = call(
+        &mut a,
+        "audio_check",
+        json!({"path": "snd", "looping": true, "limit": 50}),
+    );
+    assert_eq!(r["found"], 19, "{r}");
+    let files = r["files"].as_array().unwrap();
+    let by = |name: &str| files.iter().find(|f| f["file"] == format!("snd/{name}")).unwrap();
+    assert!(
+        by("clipped.wav")["flags"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("clipped"))
+    );
+    assert!(
+        by("seam.wav")["flags"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("loop_click"))
+    );
+    assert!(
+        by("fine.wav")["flags"].as_array().unwrap().is_empty(),
+        "{}",
+        by("fine.wav")
+    );
+    assert!(by("broken.ogg")["error"].is_string());
+    // Problems come first: everything flagged precedes the first clean file.
+    let flagged = r["flagged"].as_u64().unwrap() as usize;
+    assert!(
+        files[..flagged]
+            .iter()
+            .all(|f| f["error"].is_string() || !f["flags"].as_array().unwrap().is_empty())
+    );
+    // A single file, paged output and bad input.
+    let one = call(
+        &mut a,
+        "audio_check",
+        json!({"path": "snd/fine.wav", "target_lufs": -23.0}),
+    );
+    assert_eq!(
+        (one["found"].as_u64(), one["files"][0]["gain_limit"].as_str()),
+        (Some(1), Some("loudness"))
+    );
+    let paged = call(&mut a, "audio_check", json!({"path": "snd"}));
+    assert_eq!(
+        (paged["files"].as_array().unwrap().len(), paged["more"].as_u64()),
+        (8, Some(11))
+    );
+    assert!(
+        paged.to_string().len() < 6_000,
+        "{} bytes",
+        paged.to_string().len()
+    );
+    for bad in [
+        json!({"path": "nothing"}),
+        json!({"path": "../x"}),
+        json!({"path": "snd", "target_lufs": 5.0}),
+    ] {
+        assert!(a.call("audio_check", bad.clone()).is_err(), "{bad}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -296,6 +296,33 @@ fn streams_loop_and_resample_without_holes() {
     assert_eq!(r.stats.underruns, 0);
 }
 
+/// OGG, FLAC and MP3 stream from disk like WAV (AUD-6): the same 0.25 s, 440 Hz test tones the
+/// sound player decodes (`crates/engine-audio/tests/fixtures/SOURCE.md`), resampled to the
+/// synth's rate, heard at the right pitch with no underrun.
+#[test]
+fn ogg_flac_and_mp3_stream_from_disk() {
+    let from = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine-audio/tests/fixtures");
+    for name in ["tone.ogg", "tone.flac", "tone.mp3"] {
+        let dir = engine_host::temp_dir("synth-formats").unwrap();
+        std::fs::copy(from.join(name), dir.path().join(name)).unwrap();
+        let s = Score {
+            seconds: 1.0,
+            streams: vec![score::ScoreStream {
+                file: name.into(),
+                at: 0.0,
+                gain: 1.0,
+                looping: true,
+            }],
+            ..Default::default()
+        };
+        let r = render_score(&s, dir.path()).unwrap();
+        let rep = analyze(&r.frames, r.rate);
+        assert!((rep.dominant_hz.unwrap() - 440.0).abs() < 4.0, "{name}: {rep:?}");
+        assert!(rep.rms > 0.02, "{name}: {rep:?}");
+        assert_eq!(r.stats.underruns, 0, "{name}");
+    }
+}
+
 #[test]
 fn missing_stream_file_is_an_error_not_a_panic() {
     let s = Score {

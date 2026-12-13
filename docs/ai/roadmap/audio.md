@@ -180,7 +180,9 @@ lists the recipes.
 
 ## AUD-6 More formats and a loudness check
 
-- Status (AUD-6): open
+- Status (AUD-6): done 2026-12-13, PR 437, level usable, OWN-2 pending
+- Proof (AUD-6): `cargo test -p engine-audio --test formats`: OGG, MP3 and FLAC test tones (`tests/fixtures/SOURCE.md`, made here, CC0) decode to 5,513 frames each; clipped, seam, silence and loudness cases (997 Hz full-scale sine reads -3.01 LUFS). `cargo test -p engine-synth --test synth from_disk`: the three stream with no underrun. `cargo test -p engine-cli --test synth audio_check`: the operation over a folder. Linux cloud x86.
+- Unchecked (AUD-6): `audio.buffer` has not been asked of a real device (OWN-2); Windows (CI after merge); loudness is whole-file BS.1770, not a true-peak or loudness-range meter.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: TLS-13 if a new dependency's licence is in doubt.
 - Decisions: 0502.

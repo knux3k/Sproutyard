@@ -106,6 +106,8 @@ pub mod settings;
 #[cfg(any(feature = "audio", feature = "starter"))]
 pub mod sfx;
 pub mod skills;
+#[cfg(feature = "audio")]
+pub mod sound_check;
 pub mod sprite;
 pub mod stability;
 #[cfg(feature = "starter")]
@@ -348,6 +350,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         ui3d::ops(),
         #[cfg(feature = "audio")]
         audio::ops(),
+        #[cfg(feature = "audio")]
+        sound_check::ops(),
         #[cfg(feature = "nav")]
         nav::ops(),
         #[cfg(feature = "nav")]
