@@ -14,10 +14,10 @@
 //! }
 //! ```
 //!
-//! Ownership, in C terms: [`run`] owns every heap table (the explorer's sorted maps, the
-//! report lists) on its own stack frame; one [`Sim`] at a time lives inside [`play_one`] and
+//! Ownership, in C terms: `run` owns every heap table (the explorer's sorted maps, the
+//! report lists) on its own stack frame; one [`Sim`] at a time lives inside `play_one` and
 //! is dropped when the run ends. Players get `&mut` to their own tables only. Nothing is
-//! shared between runs except the [`Tally`] that `run` passes down by `&mut`.
+//! shared between runs except the `Tally` that `run` passes down by `&mut`.
 
 use crate::observe::{CompareOp, holds, lookup};
 use crate::project::{find_files, rel};

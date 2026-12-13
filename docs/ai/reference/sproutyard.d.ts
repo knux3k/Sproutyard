@@ -931,6 +931,7 @@ type AutoExposure = {
 /** Blasts waiting for the next physics step, in the order they were asked for (`engine.blast`, the `physics_blast` operation). Physics applies them, in that order, to the bodies in scene id order, then empties the list. */
 type Blasts = {
   list: Array<{
+    /** A 3D vector (`x`, `y`, `z`). */
     at: {
       x: number;
       y: number;
@@ -1072,6 +1073,7 @@ type CharacterController = {
 /** What a character with `CharacterOptions` stands on (decision 0470). Written by physics every step. `entity` is the scene id of the ground, 0 in the air or on a game body. `velocity` is the ground's velocity at the character (m/s, turning included); in the air it is the horizontal velocity kept from the platform it left (zero without `keep_platform_velocity`). */
 type CharacterGround = {
   entity: number;
+  /** A 3D vector (`x`, `y`, `z`). */
   velocity: {
     x: number;
     y: number;
@@ -1124,11 +1126,13 @@ type ChildOf = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   scale: {
     x: number;
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   translation: {
     x: number;
     y: number;
@@ -1170,6 +1174,7 @@ type Collider = {
   /** Collision shape. Sizes are before `Transform.scale` is applied. */
   shape: {
     Cuboid: {
+      /** A 3D vector (`x`, `y`, `z`). */
       half_extents: {
         x: number;
         y: number;
@@ -1179,6 +1184,7 @@ type Collider = {
   } | {
     RoundCuboid: {
       border: number;
+      /** A 3D vector (`x`, `y`, `z`). */
       half_extents: {
         x: number;
         y: number;
@@ -1210,6 +1216,7 @@ type Collider = {
   } | {
     HeightField: {
       heights: string;
+      /** A 3D vector (`x`, `y`, `z`). */
       size: {
         x: number;
         y: number;
@@ -1233,6 +1240,7 @@ type ColliderOffset = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   translation: {
     x: number;
     y: number;
@@ -1363,6 +1371,7 @@ type CrowdSettings = {
 
 /** Adds rows to a crowd: up to `per_tick` each tick until `count` is used up (it counts down), at places scattered over a disc of `spread` metres round `at` (open cells only). */
 type CrowdSpawn = {
+  /** A 3D vector (`x`, `y`, `z`). */
   at: {
     x: number;
     y: number;
@@ -1400,6 +1409,7 @@ type Decal = {
   fade_seconds: number;
   image: string;
   opacity: number;
+  /** A 2D vector (`x`, `y`). */
   size: {
     x: number;
     y: number;
@@ -1437,6 +1447,7 @@ type DirectionalLight = {
     g: number;
     r: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   direction: {
     x: number;
     y: number;
@@ -1474,11 +1485,13 @@ type EventListen = {
 
 /** A force and torque applied to a dynamic body every tick while the component is there (Unity's `AddForce` in `FixedUpdate`, `ForceMode.Force`). World space, newtons and newton-metres (2D uses x and y for the force and z for the torque). */
 type ExternalForce = {
+  /** A 3D vector (`x`, `y`, `z`). */
   force: {
     x: number;
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   torque: {
     x: number;
     y: number;
@@ -1488,11 +1501,13 @@ type ExternalForce = {
 
 /** A one-off push (Unity's `ForceMode.Impulse`): applied at the next step, then physics sets both values back to zero. World space, newton-seconds. */
 type ExternalImpulse = {
+  /** A 3D vector (`x`, `y`, `z`). */
   angular: {
     x: number;
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   linear: {
     x: number;
     y: number;
@@ -1524,6 +1539,7 @@ type FilmGrain = {
 
 /** Length of one simulation tick in seconds. */
 type FixedStep = {
+  /** Seconds per tick (1/60 by default). */
   dt: number;
 };
 
@@ -1537,6 +1553,7 @@ type FluidAir = {
 
 /** A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change. */
 type FluidBlock = {
+  /** A 3D vector (`x`, `y`, `z`). */
   size: {
     x: number;
     y: number;
@@ -1666,11 +1683,13 @@ type FluidVolume = {
   density: number;
   /** Drag as `BODY_DRAG` is for fields. */
   drag: number;
+  /** A 3D vector (`x`, `y`, `z`). */
   flow: {
     x: number;
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   size: {
     x: number;
     y: number;
@@ -1708,8 +1727,9 @@ type FogHeight = {
 
 /** Accelerates toward `target` with acceleration `gain * offset`. */
 type Follow = {
+  /** Acceleration per meter of offset, per second squared. */
   gain: number;
-  /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
+  /** The entity followed. */
   target: number;
 };
 
@@ -2176,6 +2196,7 @@ type HandState = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   ray_origin: {
     x: number;
     y: number;
@@ -2211,11 +2232,13 @@ type HandTarget = {
   grabbable: boolean;
   /** What a hand points at. Written by the hands module every tick. */
   kind: "Nothing" | "Body" | "Ground" | "Agent" | "Fluid";
+  /** A 3D vector (`x`, `y`, `z`). */
   normal: {
     x: number;
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   point: {
     x: number;
     y: number;
@@ -2253,6 +2276,7 @@ type HeldSecond = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   offset_translation: {
     x: number;
     y: number;
@@ -2341,6 +2365,7 @@ type Joint = {
   /** What a [`Joint`] allows between its two bodies. */
   kind: "Fixed" | "Ball" | {
     Hinge: {
+      /** A 3D vector (`x`, `y`, `z`). */
       axis: {
         x: number;
         y: number;
@@ -2353,6 +2378,7 @@ type Joint = {
     };
   } | {
     Slider: {
+      /** A 3D vector (`x`, `y`, `z`). */
       axis: {
         x: number;
         y: number;
@@ -2375,6 +2401,7 @@ type Joint = {
     };
   } | {
     Cone: {
+      /** A 3D vector (`x`, `y`, `z`). */
       axis: {
         x: number;
         y: number;
@@ -2498,11 +2525,13 @@ type LoadingCard = {
 
 /** Points the entity's -Z axis at `target` (world space), keeping `up` as close to its +Y as possible. Overrides `Transform.rotation`. Useful for cameras. */
 type LookAt = {
+  /** A 3D vector (`x`, `y`, `z`). */
   target: {
     x: number;
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   up: {
     x: number;
     y: number;
@@ -2554,6 +2583,7 @@ type Model = {
 
 /** Where a `Model` is drawn relative to its entity, for models that do not match the entity's collider: the model is moved by `offset` (in the entity's rotated frame, unscaled), turned by `rotation` and sized by `scale`, which replaces the entity's `Transform.scale` for drawing. Physics and scripts still see the entity's own `Transform`. Typical use: a generated model whose origin is at its feet on a character whose origin is at the center of its capsule. */
 type ModelPlacement = {
+  /** A 3D vector (`x`, `y`, `z`). */
   offset: {
     x: number;
     y: number;
@@ -2566,6 +2596,7 @@ type ModelPlacement = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   scale: {
     x: number;
     y: number;
@@ -2580,7 +2611,9 @@ type MotionSnap = {
 
 /** A movement request in world space, written by one system and read by another without either depending on the other (decision 0232): navigation writes it, a character controller (`PlanetCharacter` in physics) or a game's own system reads it. `velocity` is in m/s; a reader uses the part along the ground and caps it at its own speed. `jump` asks for one jump; the reader sets it back to false. */
 type MoveIntent = {
+  /** One jump is asked for; the reader clears it. */
   jump: boolean;
+  /** Wanted velocity in meters per second, world space. */
   velocity: {
     x: number;
     y: number;
@@ -2754,6 +2787,7 @@ type NavLink = {
   both_ways: boolean;
   /** Metres added to the straight length when routes weigh it (a slow ladder: more). */
   cost: number;
+  /** A 3D vector (`x`, `y`, `z`). */
   from: {
     x: number;
     y: number;
@@ -2765,6 +2799,7 @@ type NavLink = {
   open: boolean;
   /** The entity with the `NavSurface` or `NavArea`. */
   surface: number;
+  /** A 3D vector (`x`, `y`, `z`). */
   to: {
     x: number;
     y: number;
@@ -2861,6 +2896,7 @@ type OnPath = {
 
 /** Makes the entity's collider one-way (decision 0472; Unity's `PlatformEffector2D`, a jump-through platform): characters and dynamic bodies pass through it from behind and land on it from the front. `direction` points out of the front, in the entity's own space (it turns with the entity; 2D uses x and y), usually up: x 0, y 1, z 0. A character meets the platform only while all of it is in front of the platform's front face; a dynamic body only through contacts whose normal is within 60 degrees of `direction`. Read when the body is built, like `CollisionLayers`. Queries and rays still hit it. */
 type OneWay = {
+  /** A 3D vector (`x`, `y`, `z`). */
   direction: {
     x: number;
     y: number;
@@ -2877,6 +2913,7 @@ type OneWayDrop = {
 
 /** Makes a sprite, or a tile map's layers, follow the camera by a fraction when it is drawn (decision 0446): the picture is moved by `factor` times the first camera's position on x and y. `{0, 0}` is no change; `{1, 1}` keeps the picture fixed on the screen; `{0.5, 0.5}` moves it at half the speed of things that are not marked. The entity's own position and everything the simulation reads stay as they are: no system reads this, nothing changes in a tick, and a replay is the same with or without it. Presentation only. */
 type Parallax = {
+  /** A 2D vector (`x`, `y`). */
   factor: {
     x: number;
     y: number;
@@ -3142,8 +3179,11 @@ type PointLight = {
 
 /** World-space position in meters. */
 type Position = {
+  /** Meters along x. */
   x: number;
+  /** Meters along y. */
   y: number;
+  /** Meters along z. */
   z: number;
 };
 
@@ -3197,6 +3237,7 @@ type Ragdoll = {
 /** Written by the engine: the parts' poses when `physics` last turned off, one per part in order, blended from while `blend` falls. */
 type RagdollState = {
   held: Array<{
+    /** A 3D vector (`x`, `y`, `z`). */
     position: {
       x: number;
       y: number;
@@ -3214,6 +3255,7 @@ type RagdollState = {
 
 /** Adds a seeded random velocity change of up to `strength` per axis each tick. */
 type RandomImpulse = {
+  /** Largest velocity change per axis per tick, in meters per second. */
   strength: number;
 };
 
@@ -3679,6 +3721,7 @@ type SoundBus = {
 
 /** The sounds that get a caption (a scene resource). Without it nothing is captioned from sounds; posted captions still show. */
 type SoundCaptions = {
+  /** The sounds that get a caption. */
   entries: Array<{
     /** 0 to 3: how long it shows and how late it is dropped when the lines are full. */
     importance: number;
@@ -3786,6 +3829,7 @@ type SoundVariants = {
 
 /** The next scene id for entities spawned while the game runs (by scripts or by Rust code). Added the first time something spawns or destroys an entity; ids are never reused, so an id kept in game state can never point at a newer entity. */
 type SpawnIds = {
+  /** The id the next spawned entity takes (at least one past the largest live id). */
   next: number;
 };
 
@@ -3808,6 +3852,7 @@ type SpotLight = {
     g: number;
     r: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   direction: {
     x: number;
     y: number;
@@ -4165,6 +4210,7 @@ type TileObject = {
   layer: string;
   /** A JSON object of the editor's custom properties (`{}` for none). */
   properties: string;
+  /** A 2D vector (`x`, `y`). */
   size: {
     x: number;
     y: number;
@@ -4286,11 +4332,13 @@ type Transform = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   scale: {
     x: number;
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   translation: {
     x: number;
     y: number;
@@ -4324,6 +4372,7 @@ type Tweens = {
 
 /** Places the panel relative to another entity each tick (a wrist panel, a panel that follows the head). `offset` is in the target's own axes when `relative`, else in world axes. `smoothing` is a time constant in seconds (0: no lag). */
 type UiAnchor = {
+  /** A 3D vector (`x`, `y`, `z`). */
   offset: {
     x: number;
     y: number;
@@ -4376,10 +4425,12 @@ type UiCanvas = {
 type UiClip = {
   /** The screen point a node is placed relative to. */
   anchor: "TopLeft" | "Top" | "TopRight" | "Left" | "Center" | "Right" | "BottomLeft" | "Bottom" | "BottomRight";
+  /** A 2D vector (`x`, `y`). */
   offset: {
     x: number;
     y: number;
   };
+  /** A 2D vector (`x`, `y`). */
   size: {
     x: number;
     y: number;
@@ -4524,6 +4575,7 @@ type UiContent = {
 
 /** Turns a `Yaw` or `Camera` panel about another up axis than the world's (decision 0538): a panel on a round world faces the viewer upright by its local up. `axis` is the up direction in world axes, or, when `from` names an entity, in that entity's own axes (a character whose up follows its place on the planet). Without it the world's +Y is up. */
 type UiFaceAxis = {
+  /** A 3D vector (`x`, `y`, `z`). */
   axis: {
     x: number;
     y: number;
@@ -4649,10 +4701,12 @@ type UiNode = {
   /** The screen point a node is placed relative to. */
   anchor: "TopLeft" | "Top" | "TopRight" | "Left" | "Center" | "Right" | "BottomLeft" | "Bottom" | "BottomRight";
   layer: number;
+  /** A 2D vector (`x`, `y`). */
   offset: {
     x: number;
     y: number;
   };
+  /** A 2D vector (`x`, `y`). */
   size: {
     x: number;
     y: number;
@@ -4742,6 +4796,7 @@ type UiRect = {
 /** Turns a screen node by `degrees` (positive is clockwise on screen) about `pivot`, a point given as a fraction of the node's size: (0.5, 0.5) is its centre, (0, 0) its top-left corner (decision 0523). Drawing and clicks both turn; the node's [`UiClip`] turns with it, since the clip is applied in the node's own unturned frame. Layout (anchor, offset, size) is unchanged, so neighbours do not move. */
 type UiRotate = {
   degrees: number;
+  /** A 2D vector (`x`, `y`). */
   pivot: {
     x: number;
     y: number;
@@ -4804,6 +4859,7 @@ type UiTextStyle = {
       g: number;
       r: number;
     };
+    /** A 2D vector (`x`, `y`). */
     offset: {
       x: number;
       y: number;
@@ -5000,8 +5056,11 @@ type VehicleWheelPose = {
 
 /** Linear velocity in meters per second. */
 type Velocity = {
+  /** Meters per second along x. */
   x: number;
+  /** Meters per second along y. */
   y: number;
+  /** Meters per second along z. */
   z: number;
 };
 
@@ -5272,6 +5331,7 @@ type XrCharacterState = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   head_step: {
     x: number;
     y: number;
@@ -5285,6 +5345,7 @@ type XrCharacterState = {
     y: number;
     z: number;
   };
+  /** A 3D vector (`x`, `y`, `z`). */
   up_before: {
     x: number;
     y: number;

@@ -29,29 +29,38 @@ pub struct SceneRef(pub u64);
 /// World-space position in meters.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct Position {
+    /// Meters along x.
     pub x: f32,
+    /// Meters along y.
     pub y: f32,
+    /// Meters along z.
     pub z: f32,
 }
 
 /// Linear velocity in meters per second.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct Velocity {
+    /// Meters per second along x.
     pub x: f32,
+    /// Meters per second along y.
     pub y: f32,
+    /// Meters per second along z.
     pub z: f32,
 }
 
 /// Adds a seeded random velocity change of up to `strength` per axis each tick.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct RandomImpulse {
+    /// Largest velocity change per axis per tick, in meters per second.
     pub strength: f32,
 }
 
 /// Accelerates toward `target` with acceleration `gain * offset`.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct Follow {
+    /// The entity followed.
     pub target: SceneRef,
+    /// Acceleration per meter of offset, per second squared.
     pub gain: f32,
 }
 
@@ -62,19 +71,23 @@ pub struct Follow {
 /// asks for one jump; the reader sets it back to false.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct MoveIntent {
+    /// Wanted velocity in meters per second, world space.
     pub velocity: spatial::Vec3,
+    /// One jump is asked for; the reader clears it.
     pub jump: bool,
 }
 
 /// Length of one simulation tick in seconds.
 #[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FixedStep {
+    /// Seconds per tick (1/60 by default).
     pub dt: f32,
 }
 
 /// Number of ticks simulated so far. Internal; part of the state hash.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SimClock {
+    /// Ticks run so far.
     pub tick: u64,
 }
 

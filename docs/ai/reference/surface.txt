@@ -4694,6 +4694,38 @@ resource WorldCells.folder: string
 resource WorldCells.lead: integer
 resource WorldCells.per_tick: integer
 resource WorldCells: fields
+rust engine_sdk::Agent: struct
+rust engine_sdk::Counting: struct
+rust engine_sdk::Diagnostic: struct
+rust engine_sdk::Engine: struct
+rust engine_sdk::EngineBuilder: struct
+rust engine_sdk::EngineEvent: struct
+rust engine_sdk::Errors: struct
+rust engine_sdk::EventLog: struct
+rust engine_sdk::FEATURES: const
+rust engine_sdk::FixedStep: struct
+rust engine_sdk::Kind: enum
+rust engine_sdk::Module: trait
+rust engine_sdk::Op: struct
+rust engine_sdk::OpInfo: struct
+rust engine_sdk::Position: struct
+rust engine_sdk::Quat: struct
+rust engine_sdk::Registry: struct
+rust engine_sdk::Scene: struct
+rust engine_sdk::SceneId: struct
+rust engine_sdk::SceneRef: struct
+rust engine_sdk::Severity: enum
+rust engine_sdk::Sim: struct
+rust engine_sdk::SimRng: struct
+rust engine_sdk::SimSnapshot: struct
+rust engine_sdk::Stage: enum
+rust engine_sdk::Vec2: struct
+rust engine_sdk::Vec3: struct
+rust engine_sdk::Velocity: struct
+rust engine_sdk::codes: module
+rust engine_sdk::core_codes: module
+rust engine_sdk::op: fn
+rust engine_sdk::spawn_scene_entity: fn
 script AnimEvent.clip: clip: string
 script AnimEvent.entity: entity: number
 script AnimEvent.name: name: string

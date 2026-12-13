@@ -1,4 +1,5 @@
-//! Example game code: a Rust module and an operation of the game's own, plugged into the
+//! Example game code, written against the supported surface (`engine-sdk`, decision 0698)
+//! and nothing else of the engine: a Rust module and an operation of the game's own, plugged into the
 //! engine without editing it (decision 0062). Copy this crate to start a game with Rust code.
 //!
 //! - [`SpringModule`] registers the [`Spring`] component and a `Stage::Logic` system.
@@ -11,13 +12,10 @@
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use engine_agent::{Agent, Engine, Op, codes, op};
-use engine_core::builtin::{FixedStep, Position, Velocity};
-use engine_core::copy::spawn_scene_entity;
-use engine_core::module::Stage;
-use engine_core::scene::SceneId;
-use engine_core::spatial::Vec3;
-use engine_core::{Diagnostic, Errors, Module, Registry};
+use engine_sdk::{
+    Agent, Diagnostic, Engine, Errors, FixedStep, Module, Op, Position, Registry, SceneId, Stage, Vec3,
+    Velocity, codes, op, spawn_scene_entity,
+};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

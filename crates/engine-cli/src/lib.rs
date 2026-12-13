@@ -859,27 +859,31 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             settings,
             trace,
             window,
-        } => window_mods(&agent, &scene, settings.as_deref()).and_then(|_mods| {
-            render::windowed(render::WindowedRun {
-                trace: trace.as_deref(),
-                dev_overlay: true,
-                engine: &engine,
-                path: &scene,
-                ticks,
-                seed,
-                camera,
-                size: &size,
-                input: input.as_deref(),
-                record: record.as_deref(),
-                mute,
-                title: None,
-                saves: saves.as_deref(),
-                crash: None,
-                bindings: bindings.as_deref(),
-                settings: settings.as_deref(),
-                window,
+        } => {
+            let scene = in_project(&cli.project, scene);
+            let input = input.map(|i| in_project(&cli.project, i));
+            window_mods(&agent, &scene, settings.as_deref()).and_then(|_mods| {
+                render::windowed(render::WindowedRun {
+                    trace: trace.as_deref(),
+                    dev_overlay: true,
+                    engine: &engine,
+                    path: &scene,
+                    ticks,
+                    seed,
+                    camera,
+                    size: &size,
+                    input: input.as_deref(),
+                    record: record.as_deref(),
+                    mute,
+                    title: None,
+                    saves: saves.as_deref(),
+                    crash: None,
+                    bindings: bindings.as_deref(),
+                    settings: settings.as_deref(),
+                    window,
+                })
             })
-        }),
+        }
         #[cfg(feature = "editor")]
         Command::Edit {
             scene,
@@ -1435,6 +1439,18 @@ fn window_mods(
     Ok(Some(mods))
 }
 
+/// A windowed run reads its files itself, not through an operation, so it has to apply
+/// `--project` here to agree with the headless run. A path that is not in the project is kept
+/// as given: it may be written from the current folder.
+fn in_project(project: &str, path: String) -> String {
+    let joined = std::path::Path::new(project).join(&path);
+    if project != "." && joined.is_file() {
+        joined.to_string_lossy().into_owned()
+    } else {
+        path
+    }
+}
+
 fn parse_input(input: Option<&str>) -> Result<Value, Errors> {
     match input {
         None => Ok(json!({})),
@@ -1893,5 +1909,22 @@ fn human(value: &Value) -> String {
             .collect::<Vec<_>>()
             .join("\n"),
         _ => value.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod in_project_tests {
+    use super::in_project;
+
+    #[test]
+    fn a_path_is_found_in_the_project_first() {
+        let root = env!("CARGO_MANIFEST_DIR");
+        let found = in_project(root, "Cargo.toml".into());
+        assert_eq!(
+            std::path::Path::new(&found),
+            std::path::Path::new(root).join("Cargo.toml")
+        );
+        assert_eq!(in_project(root, "no-such.json".into()), "no-such.json");
+        assert_eq!(in_project(".", "Cargo.toml".into()), "Cargo.toml");
     }
 }

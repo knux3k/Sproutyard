@@ -68,6 +68,7 @@ pub struct CaptionEntry {
 /// sounds; posted captions still show.
 #[derive(Resource, Reflect, Debug, Clone, PartialEq, Default)]
 pub struct SoundCaptions {
+    /// The sounds that get a caption.
     pub entries: Vec<CaptionEntry>,
 }
 
@@ -84,7 +85,9 @@ pub struct CaptionLine {
     pub id: String,
     /// The text to draw, tokens unresolved (so a language switch changes it at once).
     pub template: String,
+    /// 0 to 3 (see [`MAX_IMPORTANCE`]).
     pub importance: u8,
+    /// The tick it was heard.
     pub born: u64,
     /// The tick it goes.
     pub until: u64,
@@ -93,6 +96,7 @@ pub struct CaptionLine {
 /// What a machine shows now (never registered, saved or hashed).
 #[derive(Resource, Debug, Clone, Default, PartialEq)]
 pub struct CaptionBoard {
+    /// The lines showing, oldest first.
     pub lines: Vec<CaptionLine>,
     /// The player's text scale.
     pub size: f32,
@@ -121,8 +125,11 @@ impl CaptionBoard {
 /// What the player chose (the settings host fills it).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptionOptions {
+    /// Captions on.
     pub on: bool,
+    /// Text scale ([`SIZE`]).
     pub size: f32,
+    /// Panel opacity, 0 to 1.
     pub background: f32,
     /// Volume per bus, `master` included (1 for a bus not listed).
     pub volumes: BTreeMap<String, f32>,
@@ -142,10 +149,13 @@ impl Default for CaptionOptions {
 /// A caption with no sound.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CaptionRequest {
+    /// The text key.
     pub key: String,
     /// Drawn when the game has no string tables.
     pub text: String,
+    /// Who speaks; empty for none.
     pub speaker: String,
+    /// 0 to 3 (see [`MAX_IMPORTANCE`]).
     pub importance: u8,
     /// How long it shows; 0 takes the importance's time.
     pub seconds: f32,
@@ -154,6 +164,7 @@ pub struct CaptionRequest {
 }
 
 impl CaptionRequest {
+    /// A caption for `key` with the usual importance, no speaker and no side.
     pub fn new(key: &str) -> Self {
         Self {
             key: key.to_string(),
@@ -212,11 +223,14 @@ pub struct Look {
 /// The player's choices for the caption area.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Applied {
+    /// Text scale.
     pub size: f32,
+    /// Panel opacity, 0 to 1.
     pub background: f32,
 }
 
 impl Look {
+    /// Reads the board once for a frame.
     pub fn of(world: &World) -> Self {
         let board = world
             .get_resource::<CaptionBoard>()

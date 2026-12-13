@@ -1,10 +1,10 @@
 //! Ghost tracks (decision 0573, package NET-6): one entity's placement, tick by tick, recorded
 //! into a bounded track and played back on another entity (a race ghost, a "best lap").
 //!
-//! [`GhostTrack`] is an optional component. With `mode: "record"` the system [`record`] appends
+//! [`GhostTrack`] is an optional component. With `mode: "record"` the system `record` appends
 //! the entity's placement once per tick to the world resource [`GhostRecordings`] (memory only,
-//! never saved or hashed); `ghost_save` (an operation) or [`GhostRecordings::encode`] turns it
-//! into the track file. With `mode: "play"` the system [`play`] reads that file once and sets
+//! never saved or hashed); `ghost_save` (an operation) or `GhostRecordings::encode` turns it
+//! into the track file. With `mode: "play"` the system `play` reads that file once and sets
 //! the entity's placement from it each tick, so playback is simulation state: the same track
 //! gives the same hash on every machine. A world without a `GhostTrack` runs two empty
 //! queries per tick and hashes exactly as before.
@@ -250,7 +250,7 @@ impl TrackCache {
     }
 }
 
-/// Adds the systems: [`play`] in `Stage::Logic` after tweens, [`record`] in `Stage::Effects`
+/// Adds the systems: `play` in `Stage::Logic` after tweens, `record` in `Stage::Effects`
 /// (the finished tick).
 pub fn add_systems(schedule: &mut Schedule) {
     schedule.add_systems(play.in_set(Stage::Logic).after(crate::tween::run));

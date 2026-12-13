@@ -7,11 +7,11 @@ use std::process::ExitCode;
 
 /// Counted heap, as in the `sproutyard` binary (decision 0032).
 #[global_allocator]
-static ALLOC: engine_host::alloc::Counting = engine_host::alloc::Counting;
+static ALLOC: engine_sdk::Counting = engine_sdk::Counting;
 
 fn main() -> ExitCode {
     match sproutyard_example_rust_module::engine() {
-        Ok(engine) => engine_cli::main_with(engine),
+        Ok(engine) => engine_sdk::run(engine),
         Err(e) => {
             eprintln!("{e}");
             ExitCode::FAILURE

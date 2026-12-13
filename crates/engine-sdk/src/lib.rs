@@ -1,0 +1,224 @@
+//! The supported Rust surface of Sproutyard for a game's own modules and operations
+//! (decision 0698). A game crate depends on `engine-sdk` and on nothing else of the engine:
+//! every name below is documented, listed in `docs/ai/reference/surface.txt` (lines that start
+//! with `rust`) and covered by the compatibility promise (`docs/ai/COMPATIBILITY.md`). A
+//! rename or removal needs a row in `docs/ai/MIGRATIONS.md`, like any other promised name.
+//! Anything the engine crates make `pub` that is not re-exported here is experimental: it may
+//! change in any release.
+//!
+//! The pieces, in the order a game meets them:
+//!
+//! 1. **Components and resources** are plain Rust structs the game derives with `bevy_ecs`
+//!    and `bevy_reflect` (the game depends on those two itself, because their derive macros
+//!    name them). [`Registry::register_component`] makes one usable in scene files.
+//! 2. A **[`Module`]** registers them and adds systems to a [`Stage`]. Systems read and write
+//!    the ECS world of a [`Sim`] and draw random numbers only from [`SimRng`].
+//! 3. **Operations** ([`op`], [`Op`]) are the game's commands for agents; the command line
+//!    and the MCP server run the same table.
+//! 4. [`Engine::builder`] puts modules and operations on top of the built-in engine, and
+//!    [`run`] is the game's `main`: every `sproutyard` command with the game's parts added.
+//!
+//! Failures are data: [`Diagnostic`]s with stable codes inside [`Errors`]. Application code
+//! returns them; it never panics on input.
+//!
+//! Optional engine parts (physics, audio, scripts, ...) are cargo features of this crate with
+//! the names of decision 0062, none on by default. [`FEATURES`] lists what a build has.
+//!
+//! # A whole game in one place
+//!
+//! ```
+//! use bevy_ecs::prelude::*;
+//! use bevy_reflect::Reflect;
+//! use engine_sdk::{Engine, Module, Registry, Stage};
+//! use engine_sdk::{FixedStep, Position, Velocity};
+//!
+//! /// Moves its entity along x at a fixed speed.
+//! #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+//! struct Cruise {
+//!     /// Meters per second.
+//!     speed: f32,
+//! }
+//!
+//! struct CruiseModule;
+//!
+//! impl Module for CruiseModule {
+//!     fn name(&self) -> &'static str {
+//!         "cruise"
+//!     }
+//!     fn register(&self, r: &mut Registry) {
+//!         r.register_component::<Cruise>();
+//!     }
+//!     fn add_systems(&self, schedule: &mut Schedule) {
+//!         schedule.add_systems(cruise.in_set(Stage::Logic));
+//!     }
+//! }
+//!
+//! fn cruise(step: Res<FixedStep>, mut q: Query<(&Cruise, &mut Position)>) {
+//!     for (c, mut p) in &mut q {
+//!         p.x += c.speed * step.dt;
+//!     }
+//! }
+//!
+//! let engine = Engine::builder().module(CruiseModule).build()?;
+//! let scene = r#"{"format": "marionette.scene", "version": 1,
+//!   "resources": {"FixedStep": {"dt": 0.5}},
+//!   "entities": [{"id": 1, "name": "car", "components": {
+//!     "Position": {"x": 0.0, "y": 0.0, "z": 0.0}, "Cruise": {"speed": 4.0}}}]}"#;
+//! let mut sim = engine.load_text(scene, None, 1, std::path::Path::new("."))?;
+//! sim.run(10);
+//! assert_eq!(sim.tick(), 10);
+//! let mut q = sim.world.query::<&Position>();
+//! assert_eq!(q.single(&sim.world)?.x, 20.0); // 10 ticks of 0.5 s at 4 m/s
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # An operation
+//!
+//! The input and output types derive `serde` and `schemars` traits; their doc comments become
+//! the schemas an agent reads. Errors are [`Diagnostic`]s with a stable code and a fix.
+//!
+//! ```
+//! use engine_sdk::{Agent, Diagnostic, Engine, Errors, codes, op};
+//! use schemars::JsonSchema;
+//! use serde::{Deserialize, Serialize};
+//!
+//! /// Input of `greet_say`.
+//! #[derive(Deserialize, JsonSchema)]
+//! #[serde(deny_unknown_fields)]
+//! struct SayInput {
+//!     /// Who to greet.
+//!     who: String,
+//! }
+//!
+//! /// Output of `greet_say`.
+//! #[derive(Serialize, JsonSchema)]
+//! struct SayOutput {
+//!     /// The greeting.
+//!     text: String,
+//! }
+//!
+//! fn say(_agent: &mut Agent, input: SayInput) -> Result<SayOutput, Errors> {
+//!     if input.who.is_empty() {
+//!         return Err(Diagnostic::error(codes::BAD_INPUT, "`who` is empty")
+//!             .fix("pass a name")
+//!             .into());
+//!     }
+//!     Ok(SayOutput { text: format!("hello {}", input.who) })
+//! }
+//!
+//! let engine = Engine::builder()
+//!     .op(op("greet_say", "Greets someone.", false, say))
+//!     .build()?;
+//! let mut agent = Agent::with_engine(".", true, engine);
+//! let out = agent.call("greet_say", serde_json::json!({"who": "tree"}))?;
+//! assert_eq!(out["text"], "hello tree");
+//! let refused = agent.call("greet_say", serde_json::json!({"who": ""})).unwrap_err();
+//! assert_eq!(refused.0[0].code, codes::BAD_INPUT);
+//! assert!(refused.0[0].fix.is_some());
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
+//! # Saving and restoring a simulation
+//!
+//! ```
+//! use engine_sdk::{Engine, Position};
+//!
+//! let engine = Engine::standard();
+//! let scene = r#"{"format": "marionette.scene", "version": 1, "resources": {},
+//!   "entities": [{"id": 1, "components": {"Position": {"x": 1.0, "y": 0.0, "z": 0.0},
+//!     "Velocity": {"x": 1.0, "y": 0.0, "z": 0.0}}}]}"#;
+//! let mut sim = engine.load_text(scene, None, 7, std::path::Path::new("."))?;
+//! sim.run(5);
+//! let snap = sim.save_state();
+//! let hash = sim.state_hash();
+//! sim.run(60);
+//! assert_ne!(sim.state_hash(), hash);
+//! sim.restore(&snap)?;
+//! assert_eq!(sim.state_hash(), hash); // same state, same hash, on every machine
+//! assert_eq!(sim.tick(), snap.tick);
+//! let mut q = sim.world.query::<&Position>();
+//! assert!(q.single(&sim.world)?.x > 1.0);
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
+#![deny(missing_docs)]
+
+use std::process::ExitCode;
+
+/// Re-exports the supported names and lists them as `SURFACE`, so the list and the exports
+/// cannot differ. Each entry is `kind path`; `kind` is what the surface file prints after the
+/// colon.
+macro_rules! supported {
+    ($($kind:literal $(#[$m:meta])* $path:path => $name:ident;)*) => {
+        $( $(#[$m])* pub use $path as $name; )*
+        /// Every supported name with its kind, in the order of the surface file: what
+        /// `docs/ai/reference/surface.txt` lists as `rust engine_sdk::<name>: <kind>`.
+        pub const SURFACE: &[(&str, &str)] = &[ $( (stringify!($name), $kind), )* ];
+    };
+}
+
+supported! {
+    // Errors as data.
+    "struct" engine_core::Diagnostic => Diagnostic;
+    "struct" engine_core::Errors => Errors;
+    "enum" engine_core::Severity => Severity;
+    "module" engine_agent::codes => codes;
+    "module" engine_core::error::codes => core_codes;
+    // The module system and the registry.
+    "trait" engine_core::Module => Module;
+    "enum" engine_core::Stage => Stage;
+    "struct" engine_core::Registry => Registry;
+    "enum" engine_core::Kind => Kind;
+    // The simulation.
+    "struct" engine_core::Sim => Sim;
+    "struct" engine_core::SimSnapshot => SimSnapshot;
+    "struct" engine_core::Scene => Scene;
+    "struct" engine_core::EventLog => EventLog;
+    "struct" engine_core::EngineEvent => EngineEvent;
+    "struct" engine_core::rng::SimRng => SimRng;
+    "fn" engine_core::copy::spawn_scene_entity => spawn_scene_entity;
+    // Built-in components and resources a game reads or writes.
+    "struct" engine_core::scene::SceneId => SceneId;
+    "struct" engine_core::builtin::SceneRef => SceneRef;
+    "struct" engine_core::builtin::Position => Position;
+    "struct" engine_core::builtin::Velocity => Velocity;
+    "struct" engine_core::builtin::FixedStep => FixedStep;
+    "struct" engine_core::spatial::Vec2 => Vec2;
+    "struct" engine_core::spatial::Vec3 => Vec3;
+    "struct" engine_core::spatial::Quat => Quat;
+    // Operations and the engine a game builds.
+    "struct" engine_agent::Agent => Agent;
+    "struct" engine_agent::Engine => Engine;
+    "struct" engine_agent::EngineBuilder => EngineBuilder;
+    "struct" engine_agent::Op => Op;
+    "struct" engine_agent::OpInfo => OpInfo;
+    "fn" engine_agent::op => op;
+    "const" engine_agent::FEATURES => FEATURES;
+    // The heap counter the `sproutyard` binary installs (decision 0032).
+    "struct" engine_host::alloc::Counting => Counting;
+}
+
+/// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,
+/// `bench`, ...) with the game's modules and operations added through `engine`.
+///
+/// ```no_run
+/// use engine_sdk::{Counting, Engine};
+///
+/// #[global_allocator]
+/// static ALLOC: Counting = Counting;
+///
+/// fn main() -> std::process::ExitCode {
+///     match Engine::builder().build() {
+///         Ok(engine) => engine_sdk::run(engine),
+///         Err(e) => {
+///             eprintln!("{e}");
+///             std::process::ExitCode::FAILURE
+///         }
+///     }
+/// }
+/// ```
+pub fn run(engine: Engine) -> ExitCode {
+    engine_cli::main_with(engine)
+}

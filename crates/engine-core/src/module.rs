@@ -15,6 +15,7 @@ use std::sync::Arc;
 
 /// The fixed order of work inside one tick.
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[deny(missing_docs)]
 pub enum Stage {
     /// Turn input events into action state.
     Input,
@@ -30,6 +31,11 @@ pub enum Stage {
     End,
 }
 
+/// A part of the engine or of a game: the component and resource types it adds, the systems
+/// it runs and the state it keeps outside components. Pass one to `Engine::builder().module(m)`
+/// (`engine-agent`). A game's modules run after the built-in ones, in the order they were
+/// added, so existing scenes keep their hashes. Only `name` is required.
+#[deny(missing_docs)]
 pub trait Module: Send + Sync + 'static {
     /// Stable name, used as the key of this module's snapshot data.
     fn name(&self) -> &'static str;
@@ -97,6 +103,7 @@ pub type Modules = Arc<Vec<Box<dyn Module>>>;
 /// The directory of the scene file; relative asset paths (models, input maps, sounds)
 /// resolve against it.
 #[derive(Resource, Debug, Clone, Default)]
+#[deny(missing_docs)]
 pub struct SceneDir(pub PathBuf);
 
 /// A game's request to replace the running scene with another scene file (decision 0176): a
@@ -554,13 +561,19 @@ pub type RayFirstFn = fn(&World, [f32; 3], [f32; 3], f32, QueryFilter) -> Option
 /// Something that happened during a tick (a collision, a jump, a sound). Not simulation
 /// state: it is a record for observation and tests, and is not part of the state hash.
 #[derive(Debug, Clone, PartialEq, Serialize)]
+#[deny(missing_docs)]
 pub struct EngineEvent {
+    /// The tick it happened in.
     pub tick: u64,
+    /// What happened, a short lower-case word such as `collision`.
     pub kind: String,
+    /// The entity it happened to (scene id), if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub entity: Option<u64>,
+    /// A second entity involved (scene id), if any.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub other: Option<u64>,
+    /// Extra values of this kind of event; null when none.
     #[serde(skip_serializing_if = "serde_json::Value::is_null")]
     pub detail: serde_json::Value,
 }
@@ -571,7 +584,9 @@ pub struct EngineEvent {
 /// deterministic. Readers that keep a position use absolute positions: event `i` of
 /// `events` has absolute position `dropped + i`.
 #[derive(Resource, Debug, Clone, Default)]
+#[deny(missing_docs)]
 pub struct EventLog {
+    /// The kept events, oldest first.
     pub events: VecDeque<EngineEvent>,
     /// Events removed from the front so far.
     pub dropped: u64,
@@ -581,6 +596,7 @@ impl EventLog {
     /// Events kept. Far more than one tick produces; about 10 MB of typical events.
     pub const KEEP: usize = 16_384;
 
+    /// Records an event, dropping the oldest one when the log is full.
     pub fn push(
         &mut self,
         tick: u64,
@@ -635,10 +651,13 @@ impl EventLog {
 
 /// A complete, restorable copy of a simulation's state.
 #[derive(Debug, Clone)]
+#[deny(missing_docs)]
 pub struct SimSnapshot {
     /// Canonical scene text of the world (components and registered resources).
     pub scene: String,
+    /// The tick the copy was taken at.
     pub tick: u64,
+    /// The random generator's state.
     pub rng: u64,
     /// Per-module runtime state, keyed by module name.
     pub modules: BTreeMap<&'static str, Vec<u8>>,

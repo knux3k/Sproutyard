@@ -130,6 +130,7 @@ impl EngineBuilder {
         self
     }
 
+    /// Adds one operation of the game; its name must be `lower_snake_case` and unique.
     pub fn op(mut self, op: Op) -> Self {
         self.ops.push(op);
         self
@@ -323,7 +324,9 @@ pub use engine_audio::{SoundDirection, SynthHost, synth};
 #[cfg(not(feature = "audio"))]
 pub struct SoundPlayer(std::convert::Infallible);
 
+// The other methods of this stub never run (the type cannot be made); they mirror the real ones.
 #[cfg(not(feature = "audio"))]
+#[allow(missing_docs)]
 impl SoundPlayer {
     /// Always an error: this build leaves audio out.
     pub fn new(_base_dir: std::path::PathBuf) -> Result<Self, String> {

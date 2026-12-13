@@ -18,9 +18,12 @@ use serde_json::Value;
 use std::any::TypeId;
 use std::collections::BTreeMap;
 
+/// Whether a registered type lives on entities or once per world.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
+    /// Attached to entities.
     Component,
+    /// One value per world.
     Resource,
 }
 
@@ -35,9 +38,13 @@ pub type CheckFn = fn(&mut dyn Reflect) -> Result<(), String>;
 pub struct TypeEntry {
     /// Name used in scene files and the schema (the short type name, e.g. `Position`).
     pub name: &'static str,
+    /// Component or resource.
     pub kind: Kind,
+    /// The Rust type's id.
     pub type_id: TypeId,
+    /// The full Rust path of the type.
     pub type_path: &'static str,
+    /// Reflection data: field names, types and doc comments.
     pub info: &'static TypeInfo,
     /// Builds the concrete value from (possibly dynamic) reflected data.
     from_reflect: fn(&dyn PartialReflect) -> Option<Box<dyn Reflect>>,
@@ -61,6 +68,7 @@ pub struct TypeEntry {
 }
 
 impl TypeEntry {
+    /// Builds this type from a reflected value of the same shape, if it matches.
     pub fn from_reflect(&self, value: &dyn PartialReflect) -> Option<Box<dyn Reflect>> {
         (self.from_reflect)(value)
     }
@@ -74,6 +82,7 @@ impl TypeEntry {
     ) -> Result<(), String> {
         (self.insert)(world, entity, value)
     }
+    /// Reads the value off `entity` (a component) or the world (a resource, `entity` is `None`).
     pub fn get<'w>(&self, world: &'w World, entity: Option<Entity>) -> Option<&'w dyn Reflect> {
         (self.get)(world, entity)
     }
@@ -102,6 +111,8 @@ impl TypeEntry {
     }
 }
 
+/// Every component and resource type a scene may name, by short type name. A [`Module`](crate::Module)
+/// adds its own in `register`; the engine's types come from [`crate::default_registry`].
 #[derive(Default)]
 pub struct Registry {
     types: TypeRegistry,
@@ -211,6 +222,8 @@ impl Registry {
             .collect()
     }
 
+    /// Makes component type `T` usable in scene files, operations and scripts. Derive
+    /// `Component` and `Reflect`; its doc comments become the schema descriptions.
     pub fn register_component<T>(&mut self)
     where
         T: Component<Mutability = bevy_ecs::component::Mutable>
@@ -262,6 +275,7 @@ impl Registry {
         }
     }
 
+    /// Makes resource type `T` usable in scene files, like [`Registry::register_component`].
     pub fn register_resource<T>(&mut self)
     where
         T: Resource + Reflect + FromReflect + Typed + TypePath + GetTypeRegistration + Clone,
@@ -371,6 +385,7 @@ impl Registry {
         self.entries.values()
     }
 
+    /// Every registered type of `kind`, in name order.
     pub fn of_kind(&self, kind: Kind) -> impl Iterator<Item = &TypeEntry> {
         self.entries.values().filter(move |e| e.kind == kind)
     }
