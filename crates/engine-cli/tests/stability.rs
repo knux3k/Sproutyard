@@ -54,20 +54,41 @@ fn failures(result: &Value) -> Vec<String> {
 #[test]
 fn fast_suite_passes_for_every_mode() {
     let out = out_dir("fast");
-    let (ok, v) = sproutyard(&["stability", "--out", &out]);
-    let modes: Vec<String> = suite()["modes"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|m| m["name"].as_str().unwrap().to_string())
-        .collect();
+    // Decision 0746: CI cuts this test across its test runners. With
+    // SPROUTYARD_STABILITY_SHARD=k/n it runs share k of n (the same cut as the soak's
+    // `--shard`), and the n runners together run every mode once. Unset, it runs them all.
+    let shard = std::env::var("SPROUTYARD_STABILITY_SHARD")
+        .ok()
+        .filter(|s| !s.trim().is_empty());
+    let mut args = vec!["stability", "--out", out.as_str()];
+    let modes: Vec<String> = match shard.as_deref() {
+        None => suite()["modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|m| m["name"].as_str().unwrap().to_string())
+            .collect(),
+        Some(s) => {
+            args.extend(["--shard", s]);
+            // A zero time limit starts nothing and lists the share's runs as skipped.
+            let input = json!({ "length": "fast", "shard": s, "time_limit_s": 0.0 });
+            let (_, v) = sproutyard(&["op", "stability_run", &input.to_string()]);
+            v["result"]["skipped"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r["mode"].as_str().unwrap().to_string())
+                .collect()
+        }
+    };
+    let (ok, v) = sproutyard(&args);
     let ran: Vec<String> = v["results"]
         .as_array()
         .unwrap()
         .iter()
         .map(|r| r["mode"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(ran, modes, "every mode runs once in the fast suite");
+    assert_eq!(ran, modes, "every mode of the share runs once in the fast suite");
     for r in v["results"].as_array().unwrap() {
         assert!(
             r["passed"] == true,
