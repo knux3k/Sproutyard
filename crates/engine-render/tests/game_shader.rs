@@ -494,3 +494,69 @@ fn game_images(sim: &mut Sim) -> bevy_ecs::world::Mut<'_, engine_core::image::Ga
     sim.world
         .get_resource_or_insert_with(engine_core::image::GameImages::default)
 }
+
+/// Decision 0751: `// @include` pastes snippets once before the game's source. A library
+/// snippet and a stored `game:` one draw exactly what the same code pasted by hand draws; a
+/// changed stored snippet rebuilds the shader; an error inside a snippet names it.
+#[test]
+fn included_snippets_draw_like_pasted_code() {
+    let Some(gpu) = gpu() else { return };
+    let color = engine_render::shader_lib::library("color").unwrap();
+    let body = "fn surface(s: ptr<function, Surface>, i: SurfaceIn) {\n    (*s).base_color = vec4<f32>(color_from_hsv(vec3<f32>(0.3, 0.8, 0.9)) * game_tint_k(), 1.0);\n}\n";
+    let tint = |k: &str| format!("fn game_tint_k() -> f32 {{ return {k}; }}\n");
+    let floor = |name: &str| format!(r#"{{"shader": "{name}", "params": [], "textures": []}}"#);
+
+    let mut pasted = stage(Some(&floor("pasted")), "");
+    with_shader(&mut pasted, "pasted", &format!("{color}\n{}{body}", tint("0.75")));
+    let want = render(&gpu, &pasted).unwrap();
+
+    let mut sim = stage(Some(&floor("inc")), "");
+    with_shader(&mut sim, "tint", &tint("0.75"));
+    with_shader(
+        &mut sim,
+        "inc",
+        &format!("// @include color\n// @include game:tint\n{body}"),
+    );
+    let mut off = Offscreen::new(&gpu, W, H, 4, repo().join("examples"));
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let got = off.read_pixels(&gpu).unwrap();
+    let floor_px = rgb(&got, col(5.0), H / 2);
+    assert!(
+        floor_px[1] > 60 && floor_px[1] > floor_px[2],
+        "green floor: {floor_px:?}"
+    );
+    assert!(got == want, "included and pasted draw the same pixels");
+
+    // The stored snippet changes: the shader that includes it is rebuilt.
+    with_shader(&mut sim, "tint", &tint("0.25"));
+    off.render(&gpu, &extract(&sim.world), None).unwrap();
+    let darker = rgb(&off.read_pixels(&gpu).unwrap(), col(5.0), H / 2);
+    assert!(
+        darker[1] + 20 < floor_px[1],
+        "rebuilt with the new snippet: {darker:?} vs {floor_px:?}"
+    );
+
+    // A mistake inside the snippet is told by its name and line.
+    with_shader(
+        &mut sim,
+        "tint",
+        "fn game_tint_k() -> f32 {\n    return true;\n}\n",
+    );
+    let err = off.render(&gpu, &extract(&sim.world), None).unwrap_err();
+    assert_eq!(err.0[0].code, "render.shader");
+    assert!(
+        err.0[0].message.contains("line 2 of snippet `game:tint`"),
+        "{}",
+        err.0[0].message
+    );
+
+    // An unknown snippet.
+    let mut sim = stage(Some(&floor("bad")), "");
+    with_shader(&mut sim, "bad", &format!("// @include colour\n{body}"));
+    let err = render(&gpu, &sim).unwrap_err();
+    assert!(
+        err.0[0].message.contains("no library snippet `colour`"),
+        "{}",
+        err.0[0].message
+    );
+}

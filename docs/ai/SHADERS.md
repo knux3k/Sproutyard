@@ -80,7 +80,25 @@ Options are comment lines anywhere in the source:
 | `// @texture texN data` | slot N (0 to 3) is read as numbers with `textureLoad`: any game image, 32-bit floats included; `game_samp` may not sample it (decision 0596) |
 | `// @texture texN layers` | slot N is a `texture_2d_array<f32>` (`textureLoad(t, p, layer, 0)`, `textureSampleLevel(t, s, uv, layer, 0.0)`); both words may follow one slot |
 
+| `// @include <name>` | pastes a snippet once, before your source (next section); also in post and sky shaders |
+
 A `vertex` function also runs in shadow passes, so moved vertices cast moved shadows.
+
+## Snippet library (decision 0751)
+
+Name a ready effect instead of writing it: `// @include color` pastes the snippet `color`
+once, between the engine's code and yours, so your line numbers do not move. A snippet may
+include others; each is pasted once. Names: a library snippet below; `game:<name>`, a source
+your module stored with `GameShaders::set` (changing it rebuilds every shader that includes
+it); or a `.wgsl` file relative to the scene (reloaded with the shader). A compile error
+inside a snippet names it and its line. Library snippets prefix every name with their own
+(`color_luma`), have no bindings and state their cost; a snippet of your own should do the
+same. Some read the lights (the table under "Your own lighting"), so they work only in
+`surface`.
+
+| Snippet | What it gives | Main functions |
+| --- | --- | --- |
+| `color` | colour maths, no texture reads | `color_luma`, `color_to_linear`, `color_to_srgb`, `color_hsv`, `color_from_hsv`, `color_saturate`, `color_palette` |
 
 ### Images of numbers, layers and smaller levels (decision 0596)
 

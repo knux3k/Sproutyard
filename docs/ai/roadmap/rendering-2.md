@@ -25,7 +25,15 @@ The rules of [rendering.md](rendering.md) apply, and:
 
 ## REN-17 Shader snippets and `// @include`
 
-- Status (REN-17): open
+- Status (REN-17): done 2026-12-13, PR 451, level usable
+- Proof (REN-17): cloud Linux, debug: `cargo test -p engine-render --lib shader_lib` (rules,
+  order, loops, stamps, error lines; every snippet validated by naga in a surface and a post
+  shader); lavapipe `--test game_shader` included_snippets_draw_like_pasted_code (same
+  pixels as pasted, stored snippet change rebuilds, error names `game:tint` line 2). First
+  snippet `color`. No look change, no cost without includes.
+- Unchecked (REN-17): hardware GPUs (no new GPU work); `.wgsl` snippet reload tried only
+  through the code path, not a watched folder; sky shader includes by code review and the
+  shared resolver.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: REN-15.
 - Decision numbers: 0751.
