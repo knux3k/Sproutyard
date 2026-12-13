@@ -264,7 +264,7 @@ budgets recorded.
 
 ## SHP-11 Data packs: checked, ordered, and conflicts named
 
-- Status (SHP-11): open
+- Status (SHP-11): open; claimed by PR (draft)
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: SHP-7 (layering and safety).
 - Decisions: 0625.
