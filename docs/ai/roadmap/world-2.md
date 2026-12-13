@@ -2,7 +2,8 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Started 2026-12-11 by the fourth plan refresh (decision 0334), when
-[world.md](world.md) had reached the size limit: WLD-1 to WLD-14 stay there. Decision
+[world.md](world.md) had reached the size limit: WLD-1 to WLD-14 stay there, but WLD-13, moved
+here when it was built. Decision
 numbers: the area's own (0425 to 0439) are used; these packages hold numbers lent by other
 areas (decision 0334).
 
@@ -28,6 +29,34 @@ The first five are those of [world.md](world.md), unchanged.
 - An amount that builds up (what a cell of ground holds, the stage of a plant) is an
   integer, and every move of it is exact: what leaves one place arrives in another. A ledger
   in the state and a test prove it, as the fluid ledger does.
+
+## WLD-13 Far views: stand-ins for distant cells
+
+- Status (WLD-13): done 2026-12-13, PR 427, level usable, round worlds pending
+- Proof (WLD-13): decision 0448; cli `far_views` (100 km world of 4 km cells on tiled ground: bake 625+49+4 stand-ins; high view 48 draws, hook 0.1 ms; fade over `fade_ticks`; changed tower and raised ground rebuilt; down view pixel-equal with stand-ins off; `far-views-{high,near,fade}.png`); `BulkDraw.no_shadows`; Linux cloud container, lavapipe.
+- Unchecked (WLD-13): a hardware GPU and headset frame; the worker thread in a windowed run; ground painted while loaded keeps its baked colour; edits before a save show after a revisit; no stability mode (stand-ins are made at test time).
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: WLD-11; WLD-9 for the ground part. FRM-5 helps and is not needed.
+- Decisions: 0448.
+- Touches: the world cell crate, `crates/engine-render/src/cull.rs`, a bake operation.
+
+**Today.** Detail levels exist per model (decision 0080). A cell that is not loaded draws
+nothing, so the world ends at the load radius.
+
+**Build.** `world_cells_bake` also writes, per cell and per group of 4 by 4 and 16 by 16
+cells, one merged low-detail mesh coloured per vertex (buildings, trees, ground; as built no texture, decision 0448). The
+renderer draws stand-ins for cells outside the loaded set and fades to the real cell over
+a set distance. Stand-ins are presentation only: nothing in the simulation reads them. A
+cell edited at run time (ground dug, a building placed) marks its stand-in stale, and it
+is rebuilt off the frame under a cap.
+
+**Cost.** One draw per far group: under 100 draws and 0.5 ms of render CPU for a 100 km
+view, both eyes.
+
+**Done when.** A 100 km world shows its far side from a high view inside the frame budget
+on the software renderer's scale; reference images near, far and at the fade; pixel-equal
+frames with the feature off inside the loaded radius; rebuilt stand-ins after an edit, in
+a test.
 
 ## WLD-15 Round worlds: terrain and cells on six faces
 

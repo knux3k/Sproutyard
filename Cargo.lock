@@ -1529,9 +1529,11 @@ version = "0.2.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
+ "engine-assets",
  "engine-core",
  "engine-host",
  "engine-save",
+ "glam 0.34.3",
  "serde",
  "serde_json",
  "sha2 0.11.1",

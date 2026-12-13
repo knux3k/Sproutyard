@@ -96,6 +96,10 @@ impl FileScene {
     /// `C`: pieces draw their vertices through `C` already, so the entities then land where
     /// the turned and scaled file puts them.
     pub fn load(path: &Path) -> Result<Self, String> {
+        crate::gltf_file::guarded(path, || Self::load_checked(path))
+    }
+
+    fn load_checked(path: &Path) -> Result<Self, String> {
         let (document, buffers) = crate::gltf_file::open(path)?;
         let json = raw_json(path)?;
         let lights = json

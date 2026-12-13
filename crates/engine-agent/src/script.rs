@@ -177,7 +177,7 @@ pub(crate) fn check_project(agent: &Agent) -> check::Checked {
 /// [`check::check_files`] with the names of each script's own game: a folder may hold
 /// several games, each with its own declared components (decision 0366). Targets of one game
 /// are checked together, in their order; games in the order of their declarations file.
-fn check_by_game(agent: &Agent, targets: &[Target<'_>], follow: bool) -> check::Checked {
+pub(crate) fn check_by_game(agent: &Agent, targets: &[Target<'_>], follow: bool) -> check::Checked {
     let mut groups: std::collections::BTreeMap<Option<PathBuf>, Vec<&Target<'_>>> = Default::default();
     for t in targets {
         let file = engine_core::game_data::GameTypes::file_for(t.scene_dir);

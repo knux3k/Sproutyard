@@ -20,13 +20,19 @@ pub(crate) struct SpriteVertex {
     pub color: [f32; 4],
 }
 
-/// Runs of consecutive sprites with the same image: index range in the sprite buffers.
-pub(super) type SpriteBatches<'a> = Vec<(&'a str, std::ops::Range<u32>)>;
+/// Runs of consecutive sprites with the same image (and, under `Darkness2d`, the same normal
+/// map and lighting): index range in the sprite buffers.
+pub(super) type SpriteBatches<'a> = Vec<crate::spritebatch::SpriteRun<'a>>;
 
 pub(super) struct Sprites {
     pipeline: wgpu::RenderPipeline,
     vertices: Option<wgpu::Buffer>,
     indices: Option<wgpu::Buffer>,
+    /// The lit pipeline and its buffers (TWO-3), made on the first frame with `Darkness2d`
+    /// so scenes without it pay nothing at start-up.
+    lit: Option<super::sprite_light::LitSprites>,
+    color_format: wgpu::TextureFormat,
+    multisample: wgpu::MultisampleState,
 }
 
 impl Sprites {
@@ -35,6 +41,9 @@ impl Sprites {
             pipeline: shader.pipeline("sprite", Some(super::depth_stencil(false)), multisample),
             vertices: None,
             indices: None,
+            lit: None,
+            color_format: shader.color_format,
+            multisample,
         }
     }
 }
@@ -135,7 +144,7 @@ pub(super) fn prepare<'a>(
     // quads batched by image.
     let mut sv: Vec<SpriteVertex> = Vec::new();
     let mut si: Vec<u32> = Vec::new();
-    let mut batches: Vec<(&str, std::ops::Range<u32>)> = Vec::new();
+    let mut batches: SpriteBatches = Vec::new();
     let view_projs: Vec<glam::Mat4> = views.iter().map(|(v, _)| v.proj * v.view).collect();
     let size = |image: &str| match textures.get(image) {
         Some(Ok(t)) => Some((t.width, t.height)),
@@ -163,6 +172,13 @@ pub(super) fn prepare<'a>(
             wgpu::BufferUsages::INDEX,
         );
     }
+    // The lit pipeline, once made, is kept for later frames with lights: it is the costly part.
+    if let Some(l) = frame.light2d.as_ref() {
+        let lit = sprites.lit.get_or_insert_with(|| {
+            super::sprite_light::LitSprites::new(shared, sprites.color_format, sprites.multisample)
+        });
+        lit.prepare(shared, l);
+    }
     batches
 }
 
@@ -184,12 +200,34 @@ pub(super) fn draw(
         pass.set_bind_group(0, at.group, &[at.offset]);
         pass.set_vertex_buffer(0, vb.slice(..));
         pass.set_index_buffer(ib.slice(..), wgpu::IndexFormat::Uint32);
-        for (image, range) in &plan.sprites {
-            if let Some(group) = r.image_group_for(image, plan.pixel_art) {
-                pass.set_bind_group(1, group, &[]);
-                pass.draw_indexed(range.clone(), 0, 0..1);
-                stats.draw_calls += 1;
+        let lit = sprites.lit.as_ref().filter(|_| plan.frame.light2d.is_some());
+        let mut lit_on = false;
+        for run in &plan.sprites {
+            let Some(group) = r.image_group_for(run.key.image, plan.pixel_art) else {
+                continue;
+            };
+            match (run.key.lit, lit) {
+                (true, Some(l)) => {
+                    if !lit_on {
+                        l.bind(pass);
+                        lit_on = true;
+                    }
+                    let normal = run
+                        .key
+                        .normal
+                        .and_then(|n| r.image_group_for(n, plan.pixel_art))
+                        .unwrap_or(l.flat_normal());
+                    pass.set_bind_group(3, normal, &[]);
+                }
+                _ if lit_on => {
+                    pass.set_pipeline(&sprites.pipeline);
+                    lit_on = false;
+                }
+                _ => {}
             }
+            pass.set_bind_group(1, group, &[]);
+            pass.draw_indexed(run.range.clone(), 0, 0..1);
+            stats.draw_calls += 1;
         }
     }
 }

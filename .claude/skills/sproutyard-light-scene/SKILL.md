@@ -35,6 +35,7 @@ then add the next. `project_schema` with a type name gives its exact fields.
    Fire, smoke, sparks: `ParticleEmitter` and its parts (page `particles.md`).
    Mood, lens and post shaders: page `post-effects.md`. Sky, sun, stars, time of day,
    clouds, rain, snow: page `sky.md`. Marks, blob shadows: `decals.md`. Glass, water: `glass.md`.
+   2D lights: `lights-2d.md`.
 8. Optional, top quality: resource `RayTracing` (`shadows`, `reflections`, `max_roughness`,
    `sun_size_degrees`). Without ray queries (and on DX12) the fallback draws (shadow maps,
    probes: keep them in the scene); `SPROUTYARD_RAY_TRACING=0` forces it.

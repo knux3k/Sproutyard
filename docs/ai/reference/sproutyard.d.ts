@@ -1286,7 +1286,7 @@ type Crowd = {
   state: Array<string>;
 };
 
-/** Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it. */
+/** Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest are image cards (decision 0469; the far mesh with [`CrowdFarMesh`] or when the bake's atlas does not fit). The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it. */
 type CrowdDraw = {
   /** Bake file made by `anim_bake_crowd`, relative to the scene file. It names its model. */
   bake: string;
@@ -1321,13 +1321,16 @@ type CrowdDraw = {
   }>;
   /** Metres from the camera past which copies are not drawn (0: no limit). */
   far: number;
-  /** Metres from the camera within which copies use the mid mesh; past it, the far mesh. */
+  /** Metres from the camera within which copies use the mid mesh; past it, image cards. */
   mid: number;
   /** Metres from the camera within which copies blend two clips on the full mesh. */
   near: number;
   /** Near and mid copies cast shadows (far ones never do). */
   shadows: boolean;
 };
+
+/** Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`. */
+type CrowdFarMesh = Record<string, never>;
 
 /** On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row. */
 type CrowdMember = {
@@ -1360,6 +1363,21 @@ type CrowdSpawn = {
   per_tick: number;
   spread: number;
   tag: number;
+};
+
+/** Turns on 2D lighting of the sprite pass (decision 0444). Presentation only. */
+type Darkness2d = {
+  /** Light every lit sprite gets where no `Light2d` reaches (linear RGB; `a` is unused). `{0, 0, 0}` is full darkness, `{1, 1, 1}` the plain look before lights are added. */
+  ambient: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** How far, in world units, light goes into an occluder past the edge it first meets, so the lit face of a wall shows; 0 leaves every occluder dark inside. */
+  edge_light: number;
+  /** Sprites and sprite batches on layers above this one are drawn plain (a world-space sign, a cursor). Use a large number to light every layer. */
+  top_layer: number;
 };
 
 /** A mark projected onto the surfaces inside a box (decision 0391): `size.x` by `depth` by `size.y` metres around the entity, scaled and turned by its transform, projected along the entity's local -Y. Unturned, it lands on the floor; turn it to face a wall (for a wall facing +Z: a rotation of 90 degrees about X). - `image`: a picture file (PNG); its colour replaces the surface's base colour by its alpha times `opacity`. Its top edge lies toward the entity's local -Z. - `opacity`: 0 to 1. - `fade_seconds`: 0 keeps it; otherwise it fades out over that many seconds of game time from game tick `start_tick` (`engine.tick` when a script spawns it), then draws nothing (decision 0392). Give the entity `DestroyAt` (or call `engine.destroy`) to remove it then. */
@@ -1466,6 +1484,20 @@ type ExternalImpulse = {
     y: number;
     z: number;
   };
+};
+
+/** Draw stand-ins for the parts of a world outside its loaded cells. Needs `WorldCells` and the stand-ins `world_cells_far` (or `world_cells_bake` with `far`) wrote into `<WorldCells.folder>/far`. Presentation only: nothing in the simulation reads it. */
+type FarViews = {
+  /** A group of 4 by 4 or 16 by 16 cells is drawn whole beyond this many times its side from the eye; nearer it splits into its parts. Larger: more detail, more draws. */
+  detail: number;
+  /** Ticks over which a cell's stand-in fades out after the cell went live (0: at once). */
+  fade_ticks: number;
+  /** Most stand-in files handed to the reading thread in one frame of a windowed run. */
+  loads_per_frame: number;
+  /** Farthest a stand-in is drawn, metres from the eye on the ground plane. */
+  range_m: number;
+  /** Most stand-ins handed out for rebuilding after a change in one frame of a windowed run. */
+  rebuilds_per_frame: number;
 };
 
 /** Fine noise over the picture, like film. Neutral: `intensity` 0. */
@@ -2300,6 +2332,23 @@ type LevelOfDetail = {
   medium_below: number;
 };
 
+/** A round 2D light at the entity's position (decision 0444). It adds `color * intensity` times `(1 - d / radius) ^ falloff` at distance `d` in the XY plane, and nothing from `radius` on. With `shadows`, solid tiles and `Occluder2d` outlines block it. Presentation only. */
+type Light2d = {
+  /** Linear RGBA color, each channel 0..1. */
+  color: {
+    a: number;
+    b: number;
+    g: number;
+    r: number;
+  };
+  /** 1 fades in a straight line, 2 softer near the edge; above 0. */
+  falloff: number;
+  intensity: number;
+  /** World units; above 0. */
+  radius: number;
+  shadows: boolean;
+};
+
 /** A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing. */
 type Line = {
   /** The last point joins the first. */
@@ -2699,6 +2748,15 @@ type NavSurface = {
 type NetPlayers = {
   /** Occupied slots, ascending. */
   slots: Array<number>;
+};
+
+/** An outline that blocks [`Light2d`]s with shadows on (decision 0445): points in the entity's local XY plane, joined in order; with `closed` the last point joins the first. Two points make a single wall segment. Presentation only. */
+type Occluder2d = {
+  closed: boolean;
+  points: Array<{
+    x: number;
+    y: number;
+  }>;
 };
 
 /** Turns on occlusion culling (decision 0418): large opaque models are drawn into a small depth image on the CPU each frame, and a model part whose bounds lie behind it is not drawn in the view. Conservative, so the picture is the same as without it; it pays off indoors and in towns, where walls hide most of the scene. Occluders are parts of at most 512 triangles with an opaque material, no game shader and default render layers, at full detail. Shadow maps are not occlusion culled. Good start: 128, 0.1, 64. */
@@ -3693,6 +3751,11 @@ type SpriteFlip = {
 type SpriteFrame = {
   atlas: string;
   name: string;
+};
+
+/** A normal map for the sprite's image (decision 0444): the same size and layout as the image (so atlas regions and animation frames match), green up. Read only under [`Darkness2d`]. Presentation only. */
+type SpriteNormal = {
+  image: string;
 };
 
 /** Uses only part of a sprite's image (a texture atlas cell), in pixels from the top-left. */
@@ -5195,6 +5258,7 @@ interface Components {
   ContinuousCollision: ContinuousCollision;
   Crowd: Crowd;
   CrowdDraw: CrowdDraw;
+  CrowdFarMesh: CrowdFarMesh;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;
@@ -5241,6 +5305,7 @@ interface Components {
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;
   Joint: Joint;
+  Light2d: Light2d;
   Line: Line;
   LineBetween: LineBetween;
   LookAt: LookAt;
@@ -5266,6 +5331,7 @@ interface Components {
   NavPassing: NavPassing;
   NavSize: NavSize;
   NavSurface: NavSurface;
+  Occluder2d: Occluder2d;
   OnPath: OnPath;
   OneWay: OneWay;
   OneWayDrop: OneWayDrop;
@@ -5324,6 +5390,7 @@ interface Components {
   SpriteAnim: SpriteAnim;
   SpriteFlip: SpriteFlip;
   SpriteFrame: SpriteFrame;
+  SpriteNormal: SpriteNormal;
   SpriteRegion: SpriteRegion;
   SpriteSlice: SpriteSlice;
   SpriteSort: SpriteSort;
@@ -5405,8 +5472,10 @@ interface Resources {
   Clouds: Clouds;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
+  Darkness2d: Darkness2d;
   DepthOfField: DepthOfField;
   Environment: Environment;
+  FarViews: FarViews;
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;
   FluidLedger: FluidLedger;

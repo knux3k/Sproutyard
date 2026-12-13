@@ -1,0 +1,19 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "interact": {
+      "bindings": [
+        { "input": "key:KeyE" },
+        { "input": "pad:West" }
+      ]
+    },
+    "move_x": {
+      "bindings": [
+        { "input": "key:KeyA", "scale": -1 },
+        { "input": "key:KeyD", "scale": 1 },
+        { "input": "axis:LeftStickX", "scale": 1, "dead_zone": 0.2 }
+      ]
+    }
+  }
+}
