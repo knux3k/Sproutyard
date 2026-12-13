@@ -301,7 +301,7 @@ A generated track from a path, laps, rivals that follow the racing line.
 Seeded obstacles at rising speed; the proof reaches a stated distance.
 
 ### TPL-8 Story game
-- Status (TPL-8): open
+- Status (TPL-8): open; claimed 2026-12-13
 - Size: S. Wave: 2. Needs: AI-6, KIT-12.
 Scenes, portraits and branching dialogue; the proof reaches every ending.
 
