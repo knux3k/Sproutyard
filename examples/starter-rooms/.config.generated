@@ -1,0 +1,63 @@
+// BEGIN GAME CONFIG
+const CONFIG: any = {
+  "INTERACT": {
+    "reach": 2.0
+  },
+  "PLAYER": {
+    "eye": 1.65,
+    "run_speed": 6.0,
+    "view": "first",
+    "walk_speed": 3.5
+  },
+  "art": {
+    "goal": {
+      "color": [0.4, 1.0, 0.55],
+      "kind": "shape"
+    },
+    "pickup": {
+      "color": [0.95, 0.75, 0.25],
+      "kind": "shape"
+    },
+    "wall": {
+      "color": [0.36, 0.34, 0.32],
+      "kind": "shape"
+    }
+  },
+  "colors": {
+    "accent": [1.0, 0.638, 0.133],
+    "background": [0.007, 0.01, 0.027]
+  },
+  "map": [
+    "#################################",
+    "#.......#.......#.......#.......#",
+    "#..k..n.#..c....#.o.....#.......#",
+    "#.......#....n..#....n..D.......#",
+    "#.P.....D.......#.......#...n...#",
+    "#.......#.......D...c...#.o....G#",
+    "#.o.o...#....o..#.....o.#.......#",
+    "#.......#.......#.......#.......#",
+    "#################################"
+  ],
+  "noteSeconds": 4.0,
+  "notes": [
+    "One door at a time. This room holds the key to the next door.",
+    "The key to the next door is in the chest.",
+    "The key to the next door is in the chest.",
+    "The way out is the arch at the far end."
+  ],
+  "rooms": 4,
+  "sfx": {
+    "read": "../assets/sfx/jump.wav",
+    "take": "../assets/sfx/coin.wav",
+    "unlock": "../assets/sfx/power-up.wav",
+    "won": "../assets/sfx/win.wav"
+  },
+  "title": "Mansion Of Locks",
+  "wallHeight": 3.0,
+  "words": {
+    "lose": "GAME OVER",
+    "pickups": "KEYS",
+    "win": "YOU MADE IT"
+  }
+};
+// END GAME CONFIG
