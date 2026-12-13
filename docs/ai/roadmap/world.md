@@ -281,7 +281,7 @@ that recipe; the skill `sproutyard-build-scene` names them; reference docs regen
 
 ## WLD-7 Grid maps in 3D
 
-- Status (WLD-7): open
+- Status (WLD-7): open; claimed 2026-12-13
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: TWO-1 (same palette and text-row format), CORE-4.
 - Decisions: 0436, 0437.
