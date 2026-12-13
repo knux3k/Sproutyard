@@ -189,7 +189,11 @@ pub fn load_rig(asset: &str, base_dir: &Path) -> Result<Rig, String> {
         return Ok(Rig::default());
     }
     let path = base_dir.join(asset);
-    let (document, buffers) = crate::gltf_file::open(&path)?;
+    crate::gltf_file::guarded(&path, || load_rig_checked(&path))
+}
+
+fn load_rig_checked(path: &Path) -> Result<Rig, String> {
+    let (document, buffers) = crate::gltf_file::open(path)?;
     rig_from(&document, &buffers)
 }
 

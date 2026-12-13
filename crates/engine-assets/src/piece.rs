@@ -158,6 +158,10 @@ pub(crate) fn pick(mut model: ModelData, piece: Piece, file: &str) -> Result<Mod
 /// The box around one piece of a file at rest, in the node's own space (see
 /// [`crate::load_bounds`]).
 pub(crate) fn bounds(path: &Path, piece: Piece, file: &str) -> Result<(Vec3, Vec3), String> {
+    crate::gltf_file::guarded(path, || bounds_checked(path, piece, file))
+}
+
+fn bounds_checked(path: &Path, piece: Piece, file: &str) -> Result<(Vec3, Vec3), String> {
     let (document, buffers) = crate::gltf_file::open(path)?;
     let rig = crate::rig::rig_from(&document, &buffers)?;
     let node = find(&rig, piece.node, file)?;

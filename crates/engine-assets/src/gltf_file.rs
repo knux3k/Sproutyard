@@ -15,12 +15,63 @@ use std::path::{Path, PathBuf};
 
 use gltf::json;
 
+/// Runs `f`, which reads a glTF file, and turns a panic inside the `gltf` crate into an error.
+/// That crate indexes the file's lists and sizes with plain `[]` and `-` in places (found by the
+/// hostile-input test, TLS-8, decision 0642), so a damaged file can panic after the file has
+/// parsed. Nothing `f` shares is left half changed: it only reads the file and builds values.
+pub(crate) fn guarded<T>(path: &Path, f: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)).unwrap_or_else(|_| {
+        Err(format!(
+            "cannot load glTF {}: the file names something that is not in it",
+            path.display()
+        ))
+    })
+}
+
+/// The `gltf` crate reads an image's source with `unwrap`: an image with no `uri` and no
+/// `bufferView`, a view past the end, or a view without a `mimeType` would panic there. A file
+/// from outside is refused here with a sentence first (TLS-8, found by the hostile-input test).
+fn check_images(document: &gltf::Document) -> Result<(), String> {
+    let json = document.as_json();
+    for (i, image) in json.images.iter().enumerate() {
+        match &image.buffer_view {
+            Some(view) => {
+                if view.value() >= json.buffer_views.len() {
+                    return Err(format!(
+                        "image {i} names buffer view {}, which does not exist",
+                        view.value()
+                    ));
+                }
+                if image.mime_type.is_none() {
+                    return Err(format!("image {i} is in a buffer view and has no mimeType"));
+                }
+            }
+            None if image.uri.is_none() => {
+                return Err(format!("image {i} has neither a uri nor a bufferView"));
+            }
+            None => {}
+        }
+    }
+    Ok(())
+}
+
 /// The document and its buffers, without images (bounds, rigs).
 pub(crate) fn open(path: &Path) -> Result<(gltf::Document, Vec<gltf::buffer::Data>), String> {
     let bytes =
         engine_host::files::read(path).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+    // The `gltf` crate's own validation indexes the file's lists without a bounds check (a
+    // primitive naming an accessor that is not there panics inside `from_slice`), found by
+    // the hostile-input test (TLS-8). A panic there is an unreadable file, so it is caught
+    // and reported as one; `bytes` is only read, nothing is left half changed.
+    let parsed = std::panic::catch_unwind(|| gltf::Gltf::from_slice(&bytes)).map_err(|_| {
+        format!(
+            "cannot load glTF {}: the file names something that is not in it",
+            path.display()
+        )
+    })?;
     let gltf::Gltf { document, mut blob } =
-        gltf::Gltf::from_slice(&bytes).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+        parsed.map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+    check_images(&document).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
     let dir = path.parent().unwrap_or(Path::new(""));
     let mut buffers = Vec::with_capacity(document.buffers().len());
     for buffer in document.buffers() {

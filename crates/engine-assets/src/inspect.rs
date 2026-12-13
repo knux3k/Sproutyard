@@ -35,6 +35,10 @@ pub struct ModelStats {
 /// Counts a `.gltf` or `.glb` file. Reads the file and its buffers through the file layer;
 /// decodes no image.
 pub fn inspect_model(path: &Path) -> Result<ModelStats, String> {
+    crate::gltf_file::guarded(path, || inspect_checked(path))
+}
+
+fn inspect_checked(path: &Path) -> Result<ModelStats, String> {
     let (doc, buffers) = crate::gltf_file::open(path)?;
     let mut s = ModelStats {
         materials: doc.materials().len() as u32,
