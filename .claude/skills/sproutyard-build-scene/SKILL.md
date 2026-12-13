@@ -34,7 +34,7 @@ Run operations as `sproutyard op <name> '<json>' --json` or MCP tools.
    `observe_raycast`, `observe_screenshot` (PNG). Lists are paged (`offset`).
    Why it does not show or move: `observe_explain`.
 
-Many edits: `*.ops.json` run by `batch_run` (the recipe).
+Many edits: `*.ops.json` run by `batch_run`.
 
 ## Common pieces
 
@@ -53,12 +53,12 @@ Many edits: `*.ops.json` run by `batch_run` (the recipe).
 | Platforms, steps, ledges | `CharacterOptions` (reports `CharacterGround`), `OneWay`, `OneWayDrop` |
 | Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: `controls.md` |
 | Sound | `AudioSource` (heard by an `AudioListener`) |
-| Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`; `UiClip` clips; fonts, scaling, `ui_layout`: `fonts.md`; options: `settings.md` |
+| Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`, `UiClip`; fonts, scaling, `ui_layout`: `fonts.md`; options `settings.md`, languages `languages.md` |
 | Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: `cameras.md` |
 | Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor`, `close`); bind `window:Focus` to pause on focus loss |
 | Behaviour | `Script` (`sproutyard-write-script`) |
 
-Asset paths are relative to the scene file.
+Asset paths are relative to the scene.
 
 ## Checks before you finish
 

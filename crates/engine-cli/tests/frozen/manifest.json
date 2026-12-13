@@ -258,6 +258,12 @@
       "format": "sproutyard.patch",
       "version": 1,
       "sha256": "427e9e5857315e040f26e233b28b2ee66a905350a5dd2a0526ae222827e4c02a"
+    },
+    {
+      "file": "strings.v1.strings.json",
+      "format": "marionette.strings",
+      "version": 1,
+      "sha256": "b27c3f7dc888b6dbc93aa86de8ec7c778b30408b3289173c66b997098b5db77d"
     }
   ],
   "runs": [

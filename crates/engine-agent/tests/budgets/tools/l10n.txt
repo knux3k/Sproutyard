@@ -1,0 +1,4 @@
+# Listing bytes of the `l10n_*` tools per preset (decision 0725). A `#` line per raise says why.
+# l10n_extract, l10n_check, l10n_pseudo, l10n_translate added (L10N-1, decisions 0680, 0681): keys, table and layout checks, pseudo language, machine drafts.
+all 7000
+all_lean 3000

@@ -83,6 +83,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
 | `settings_get` | no | Read a player settings file. |
 | `settings_set` | yes | Change a player settings file. |
+| `l10n_extract` | yes | Find every {t:key} in the game's scenes, prefabs, scripts, dialogue and kit files: keys used but missing from the base string table, keys in it no file uses; `write` adds the missing ones with empty text (0681). |
+| `l10n_check` | no | Check string tables: every language has every key, placeholders and plural forms match, length hints, and per scene and language that each text fits its node and every character is in its fonts (0681). |
+| `l10n_pseudo` | yes | Write the pseudo language `qps` (accents, 40% longer, in brackets) from the base table, then list UI texts typed in directly and texts it cuts off (0681). |
+| `l10n_translate` | yes | Draft a language's missing texts through the project's language provider (spend cap applies), each marked as a machine draft; drafts with wrong placeholders are refused (0681). |
 | `mods_list` | no | List a game's installed mods, the ones a settings file enables in load order, and why any is refused. |
 | `mods_order` | no | Load order of a game's packs (mods) from their needs, after and ids, and the ones refused. |
 | `mods_check` | no | Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins. |
@@ -2286,6 +2290,107 @@ Output:
 | --- | --- | --- | --- |
 | `settings` | string | yes |  |
 | `values` | any | yes | The changed keys' values as stored. |
+
+## `l10n_extract`
+
+Find every {t:key} in the game's scenes, prefabs, scripts, dialogue and kit files: keys used but missing from the base string table, keys in it no file uses; `write` adds the missing ones with empty text (0681).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `write` | boolean |  | Add the missing keys to the base table with empty text (default false: report only). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `added` | integer | yes | Keys added to the base table (`write`). |
+| `base` | string | yes |  |
+| `file` | string \| null |  |  |
+| `files_read` | integer | yes |  |
+| `keys_used` | integer | yes | Distinct keys written in the game's files. |
+| `missing` | array of KeyUse | yes | Keys used but not in the base table (first 24). |
+| `missing_count` | integer | yes |  |
+| `unused` | array of string | yes | Keys in the base table no file uses (first 24); keys put together at run time show here too. |
+| `unused_count` | integer | yes |  |
+
+## `l10n_check`
+
+Check string tables: every language has every key, placeholders and plural forms match, length hints, and per scene and language that each text fits its node and every character is in its fonts (0681).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `languages` | array of string |  | Languages to check (default: every table). |
+| `scenes` | array of string |  | Scenes to lay out, relative to the project (default: every `*.scene.json`, at most 64). |
+| `ticks` | integer \| null |  | Ticks each scene runs before it is laid out (default 1), for text a script sets. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `base` | string | yes |  |
+| `error_count` | integer | yes |  |
+| `keys` | integer | yes |  |
+| `languages` | array of string | yes |  |
+| `problems` | array of Row | yes | The first 24 problems: table problems first, then scene problems. |
+| `scenes` | integer | yes |  |
+| `warning_count` | integer | yes |  |
+
+## `l10n_pseudo`
+
+Write the pseudo language `qps` (accents, 40% longer, in brackets) from the base table, then list UI texts typed in directly and texts it cuts off (0681).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `scenes` | array of string |  | Scenes to look at, relative to the project (default: every `*.scene.json`, at most 64). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cut` | array of Row | yes | Texts the pseudo language does not fit in their nodes (first 24). |
+| `cut_count` | integer | yes |  |
+| `direct` | array of Row | yes | Screen texts with letters outside any token: typed in directly (first 24). |
+| `direct_count` | integer | yes |  |
+| `entries` | integer | yes |  |
+| `file` | string | yes |  |
+
+## `l10n_translate`
+
+Draft a language's missing texts through the project's language provider (spend cap applies), each marked as a machine draft; drafts with wrong placeholders are refused (0681).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `language` | string | yes | The language to draft (a tag such as `fr` or `pt-BR`). |
+| `limit` | integer \| null |  | Most keys drafted in this call (default 200). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cost_usd` | number | yes |  |
+| `drafted` | integer | yes |  |
+| `file` | string | yes |  |
+| `language` | string | yes |  |
+| `refused` | array of Refused | yes | Keys whose draft was not taken, with why (first 24). |
+| `refused_count` | integer | yes |  |
+| `requests` | integer | yes |  |
+| `spent_usd` | number | yes | The ledger total after the calls. |
 
 ## `mods_list`
 

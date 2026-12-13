@@ -1,0 +1,786 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.07,
+            "r": 0.06
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 14.0
+          },
+          "size": {
+            "x": 600.0,
+            "y": 56.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.82,
+            "r": 1.0
+          },
+          "size": 40.0,
+          "text": "{t:menu.title}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 2,
+      "name": "title"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 74.0
+          },
+          "size": {
+            "x": 600.0,
+            "y": 48.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.74,
+            "r": 0.7
+          },
+          "size": 18.0,
+          "text": "{t:menu.hint}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": true
+        }
+      },
+      "id": 3,
+      "name": "hint"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "menu_start"
+        },
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": 132.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 40.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.36,
+            "g": 0.22,
+            "r": 0.18
+          }
+        }
+      },
+      "id": 4,
+      "name": "start button"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 139.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 28.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.97,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 22.0,
+          "text": "{t:menu.start}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 5,
+      "name": "start label"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "menu_continue"
+        },
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": 182.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 40.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.36,
+            "g": 0.22,
+            "r": 0.18
+          }
+        }
+      },
+      "id": 6,
+      "name": "continue button"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 189.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 28.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.97,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 22.0,
+          "text": "{t:menu.continue}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 7,
+      "name": "continue label"
+    },
+    {
+      "components": {
+        "UiButton": {
+          "action": "menu_quit"
+        },
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": 232.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 40.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.36,
+            "g": 0.22,
+            "r": 0.18
+          }
+        }
+      },
+      "id": 8,
+      "name": "quit button"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 239.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 28.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.97,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 22.0,
+          "text": "{t:menu.quit}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 9,
+      "name": "quit label"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomLeft",
+          "layer": 2,
+          "offset": {
+            "x": 14.0,
+            "y": -44.0
+          },
+          "size": {
+            "x": 260.0,
+            "y": 24.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.82,
+            "r": 1.0
+          },
+          "size": 18.0,
+          "text": "{t:hud.coins|n={state:coins}}"
+        },
+        "UiTextStyle": {
+          "align": "Left",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 10,
+      "name": "coins"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomLeft",
+          "layer": 2,
+          "offset": {
+            "x": 14.0,
+            "y": -16.0
+          },
+          "size": {
+            "x": 260.0,
+            "y": 24.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.97,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 18.0,
+          "text": "{t:hud.lives|n={state:lives}}"
+        },
+        "UiTextStyle": {
+          "align": "Left",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 11,
+      "name": "lives"
+    },
+    {
+      "components": {
+        "SettingButton": {
+          "key": "language",
+          "value": "en"
+        },
+        "UiButton": {
+          "action": "language_en"
+        },
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 1,
+          "offset": {
+            "x": -294.0,
+            "y": -14.0
+          },
+          "size": {
+            "x": 130.0,
+            "y": 30.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.26,
+            "g": 0.3,
+            "r": 0.14
+          }
+        }
+      },
+      "id": 12,
+      "name": "en language button"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 2,
+          "offset": {
+            "x": -294.0,
+            "y": -19.0
+          },
+          "size": {
+            "x": 130.0,
+            "y": 22.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.97,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 16.0,
+          "text": "{t:lang.en}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 13,
+      "name": "en language label"
+    },
+    {
+      "components": {
+        "SettingButton": {
+          "key": "language",
+          "value": "fr"
+        },
+        "UiButton": {
+          "action": "language_fr"
+        },
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 1,
+          "offset": {
+            "x": -154.0,
+            "y": -14.0
+          },
+          "size": {
+            "x": 130.0,
+            "y": 30.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.26,
+            "g": 0.3,
+            "r": 0.14
+          }
+        }
+      },
+      "id": 14,
+      "name": "fr language button"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 2,
+          "offset": {
+            "x": -154.0,
+            "y": -19.0
+          },
+          "size": {
+            "x": 130.0,
+            "y": 22.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.97,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 16.0,
+          "text": "{t:lang.fr}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 15,
+      "name": "fr language label"
+    },
+    {
+      "components": {
+        "SettingButton": {
+          "key": "language",
+          "value": "ru"
+        },
+        "UiButton": {
+          "action": "language_ru"
+        },
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 1,
+          "offset": {
+            "x": -14.0,
+            "y": -14.0
+          },
+          "size": {
+            "x": 130.0,
+            "y": 30.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.26,
+            "g": 0.3,
+            "r": 0.14
+          }
+        }
+      },
+      "id": 16,
+      "name": "ru language button"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "BottomRight",
+          "layer": 2,
+          "offset": {
+            "x": -14.0,
+            "y": -19.0
+          },
+          "size": {
+            "x": 130.0,
+            "y": 22.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.97,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "size": 16.0,
+          "text": "{t:lang.ru}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 17,
+      "name": "ru language label"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "GameState": {
+      "data": "{\"coins\":22,\"lives\":5}"
+    }
+  },
+  "version": 1
+}
