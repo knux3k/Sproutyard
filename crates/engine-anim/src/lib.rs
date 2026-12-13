@@ -234,6 +234,7 @@ impl Module for AnimModule {
         r.register_component::<RootMotion>();
         r.register_component::<AnimEvents>();
         r.register_component::<engine_core::spatial::CrowdDraw>();
+        r.register_component::<engine_core::spatial::CrowdFarMesh>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {

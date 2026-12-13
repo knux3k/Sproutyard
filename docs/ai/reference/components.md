@@ -389,7 +389,7 @@ Rust type: `engine_nav::crowd::Crowd`.
 
 ### `CrowdDraw`
 
-Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it.
+Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest are image cards (decision 0469; the far mesh with [`CrowdFarMesh`] or when the bake's atlas does not fit). The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it.
 
 Rust type: `engine_core::spatial::CrowdDraw`.
 
@@ -398,9 +398,18 @@ Rust type: `engine_core::spatial::CrowdDraw`.
 | `bake` | string | yes | Bake file made by `anim_bake_crowd`, relative to the scene file. It names its model. |
 | `copies` | array of object {blend, blend_clip, clip, phase, position, scale, speed, tint, yaw_degrees} | yes | Copies written in the scene; keep this short and add large crowds from code. |
 | `far` | number | yes | Metres from the camera past which copies are not drawn (0: no limit). |
-| `mid` | number | yes | Metres from the camera within which copies use the mid mesh; past it, the far mesh. |
+| `mid` | number | yes | Metres from the camera within which copies use the mid mesh; past it, image cards. |
 | `near` | number | yes | Metres from the camera within which copies blend two clips on the full mesh. |
 | `shadows` | boolean | yes | Near and mid copies cast shadows (far ones never do). |
+
+### `CrowdFarMesh`
+
+Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`.
+
+Rust type: `engine_core::spatial::CrowdFarMesh`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
 
 ### `CrowdMember`
 
@@ -1019,6 +1028,20 @@ Rust type: `engine_physics::components::Joint`.
 | `other` | integer | yes | Scene id of the other entity; 0 joins to the world at `other_anchor` (world space). |
 | `other_anchor` | object {x, y, z} | yes | Where it sits in the other body's space (world space when `other` is 0). |
 
+### `Light2d`
+
+A round 2D light at the entity's position (decision 0444). It adds `color * intensity` times `(1 - d / radius) ^ falloff` at distance `d` in the XY plane, and nothing from `radius` on. With `shadows`, solid tiles and `Occluder2d` outlines block it. Presentation only.
+
+Rust type: `engine_core::light2d::Light2d`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `color` | object {a, b, g, r} | yes | Linear RGBA color, each channel 0..1. |
+| `falloff` | number | yes | 1 fades in a straight line, 2 softer near the edge; above 0. |
+| `intensity` | number | yes |  |
+| `radius` | number | yes | World units; above 0. |
+| `shadows` | boolean | yes |  |
+
 ### `Line`
 
 A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing.
@@ -1332,6 +1355,17 @@ Rust type: `engine_nav::NavSurface`.
 | `radius` | number | yes | Ground radius in metres where there is no terrain to probe. |
 | `resolution` | integer | yes | Cells per cube-face edge (6 × resolution² cells; 128 gives cells of about radius / 80 metres). 4 to 1024. |
 | `sea_level` | number | yes | Ground below this distance from the centre is water and not walkable (0 = none). |
+
+### `Occluder2d`
+
+An outline that blocks [`Light2d`]s with shadows on (decision 0445): points in the entity's local XY plane, joined in order; with `closed` the last point joins the first. Two points make a single wall segment. Presentation only.
+
+Rust type: `engine_core::light2d::Occluder2d`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `closed` | boolean | yes |  |
+| `points` | array of object {x, y} | yes |  |
 
 ### `OnPath`
 
@@ -2040,6 +2074,16 @@ Rust type: `engine_core::sprite::SpriteFrame`.
 | --- | --- | --- | --- |
 | `atlas` | string | yes |  |
 | `name` | string | yes |  |
+
+### `SpriteNormal`
+
+A normal map for the sprite's image (decision 0444): the same size and layout as the image (so atlas regions and animation frames match), green up. Read only under [`Darkness2d`]. Presentation only.
+
+Rust type: `engine_core::light2d::SpriteNormal`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `image` | string | yes |  |
 
 ### `SpriteRegion`
 
@@ -2996,6 +3040,18 @@ Rust type: `engine_nav::crowd::CrowdSettings`.
 | `events_per_tick` | integer | yes | Events each crowd logs per tick at most (the rest are only counted). |
 | `field_cells_per_tick` | integer | yes | Cells each flow field build expands per tick at most. |
 
+### `Darkness2d`
+
+Turns on 2D lighting of the sprite pass (decision 0444). Presentation only.
+
+Rust type: `engine_core::light2d::Darkness2d`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `ambient` | object {a, b, g, r} | yes | Light every lit sprite gets where no `Light2d` reaches (linear RGB; `a` is unused). `{0, 0, 0}` is full darkness, `{1, 1, 1}` the plain look before lights are added. |
+| `edge_light` | number | yes | How far, in world units, light goes into an occluder past the edge it first meets, so the lit face of a wall shows; 0 leaves every occluder dark inside. |
+| `top_layer` | integer | yes | Sprites and sprite batches on layers above this one are drawn plain (a world-space sign, a cursor). Use a large number to light every layer. |
+
 ### `DepthOfField`
 
 Blurs what is nearer or farther than `focus_distance`, the near and far blur kept apart so a sharp subject never leaks into the blurred background behind it (decision 0390). Sprites, panels and screen UI stay sharp. Neutral: `aperture` 0 or `max_blur` 0 (the same pixels as leaving it out, at no cost).
@@ -3019,6 +3075,20 @@ Rust type: `engine_core::spatial::Environment`.
 | `background` | boolean | yes | Draw the environment behind everything instead of the camera's clear color. |
 | `image` | string | yes |  |
 | `intensity` | number | yes | Strength of the light and reflections from the environment. |
+
+### `FarViews`
+
+Draw stand-ins for the parts of a world outside its loaded cells. Needs `WorldCells` and the stand-ins `world_cells_far` (or `world_cells_bake` with `far`) wrote into `<WorldCells.folder>/far`. Presentation only: nothing in the simulation reads it.
+
+Rust type: `engine_cells::far_draw::FarViews`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `detail` | number | yes | A group of 4 by 4 or 16 by 16 cells is drawn whole beyond this many times its side from the eye; nearer it splits into its parts. Larger: more detail, more draws. |
+| `fade_ticks` | integer | yes | Ticks over which a cell's stand-in fades out after the cell went live (0: at once). |
+| `loads_per_frame` | integer | yes | Most stand-in files handed to the reading thread in one frame of a windowed run. |
+| `range_m` | number | yes | Farthest a stand-in is drawn, metres from the eye on the ground plane. |
+| `rebuilds_per_frame` | integer | yes | Most stand-ins handed out for rebuilding after a change in one frame of a windowed run. |
 
 ### `FilmGrain`
 

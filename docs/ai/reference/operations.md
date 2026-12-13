@@ -109,7 +109,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_stop` | yes | Fade out one clip, or every clip when `clip` is omitted, over `fade` seconds. |
 | `anim_space` | yes | Define or steer a blend space: clips mixed by parameter `x` (and `y`), e.g. idle at 0, walk at 1.5, run at 4 by speed. `points` (re)defines it; `x`/`y` set where it goes (gliding at `rate` units/s). Play it with anim_play using its `name` as clip. |
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
-| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames and bytes. |
+| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. |
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
@@ -162,7 +162,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
 | `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state. |
-| `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
+| `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins. |
+| `world_cells_far` | yes | Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing. |
 | `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
 | `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
@@ -2962,7 +2963,7 @@ Output:
 
 ## `anim_bake_crowd`
 
-Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames and bytes.
+Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas.
 
 Mutating: yes.
 
@@ -2982,6 +2983,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `bytes` | integer | yes |  |
+| `cards` | CardAtlasInfo \| null |  | Far-copy card atlas (absent: does not fit, far mesh kept). |
 | `clips` | array of BakedClipInfo | yes | At most 32 clips; `more` counts the rest. |
 | `file` | string | yes | The bake file written (set it as `CrowdDraw.bake`, relative to the scene file). |
 | `fps` | number | yes |  |
@@ -4409,7 +4411,7 @@ Output:
 
 ## `world_cells_bake`
 
-Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`.
+Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins.
 
 Mutating: yes.
 
@@ -4418,6 +4420,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cell_m` | number | yes |  |
+| `far` | boolean \| null |  | Also bake far stand-ins and add `FarViews` (as `world_cells_far`). |
 | `folder` | string \| null |  | Relative to `out` (default `cells`). |
 | `out` | string \| null |  | Default: `scene`. |
 | `scene` | string | yes |  |
@@ -4427,6 +4430,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cells` | integer | yes |  |
+| `far` | FarOutput \| null |  |  |
 | `folder` | string | yes |  |
 | `groups` | integer | yes |  |
 | `kept_in_main` | integer | yes |  |
@@ -4434,6 +4438,30 @@ Output:
 | `moved` | integer | yes |  |
 | `out` | string | yes |  |
 | `stale_files` | integer | yes | Older `.cell.json` files left in the folder. |
+
+## `world_cells_far`
+
+Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `scene` | string | yes | A scene with `WorldCells` whose cell files are written. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `added_far_views` | boolean | yes | True when `FarViews` was added to the scene. |
+| `bytes` | integer | yes |  |
+| `ground_cells` | integer | yes |  |
+| `ground_skipped` | string \| null |  | Why there is no ground, when the scene has tiled terrain that could not be read. |
+| `stale_files` | integer | yes | Older `.far` files left in the folder. |
+| `triangles` | integer | yes |  |
+| `written` | array of integer | yes | Stand-ins written: cells, 4x4 groups, 16x16 groups. |
 
 ## `weather_read`
 

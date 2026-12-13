@@ -13,9 +13,11 @@ bevy_reflect.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+engine-assets = { path = "../engine-assets" }
+engine-host.workspace = true
+glam = "0.34"
 
 [dev-dependencies]
-engine-host.workspace = true
 engine-save.workspace = true
 
 [lints]
