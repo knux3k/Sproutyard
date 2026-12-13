@@ -1,0 +1,37 @@
+{
+  "format": "marionette.brief/1",
+  "title": "The Elders Garden",
+  "pitch": "Play as a young traveller: gather the herbs. From the prompt: \"a role-playing village: talk to the elder, fetch herbs from the field and bring them back\"",
+  "template": "village",
+  "view": "2d",
+  "style": "bright friendly cartoon, clean shapes",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 4777,
+  "words": {
+    "pickups": "herbs",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#141a2e",
+    "accent": "#ffd166"
+  },
+  "assets": {
+    "ground": {
+      "describe": "a dusty stone floor"
+    },
+    "pickup": {
+      "describe": "a herb"
+    },
+    "player": {
+      "describe": "a young traveller"
+    },
+    "villager": {
+      "describe": "a friendly old villager"
+    },
+    "wall": {
+      "describe": "a mossy stone wall"
+    }
+  }
+}

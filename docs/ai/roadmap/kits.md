@@ -313,7 +313,9 @@ Scenes, portraits and branching dialogue; the proof reaches every ending.
 A turn-based game with a hand, a board and a simple computer opponent.
 
 ### TPL-10 Tile-map role-playing game
-- Status (TPL-10): open
+- Status (TPL-10): done 2026-12-13, PR 435, level usable, OWN-4 pending
+- Proof (TPL-10): cloud Linux, debug: `cargo test -p engine-starter` (540 levels: one floor, villager reachable); `-p engine-cli --test starter` (autopilot wins, first seed; `examples/starter-village/tests`: by hand, and 2 talks and 3 quest steps by autopilot, hashes pinned; test 17 draws `examples/reference/starter-village.png`, llvmpipe). Stability 3 seeds of 20,000 ticks, p99 2.9 ms. Decision 0748.
+- Unchecked (TPL-10): feel on a real keyboard and pad (OWN-4); generated tile images (256 px assumed); 216,000-tick run; Windows hash.
 - Size: M. Wave: 2. Needs: AI-6, TWO-1, KIT-2, KIT-12, KIT-13.
 A top-down town and field on tile maps, talk, fetch and return.
 

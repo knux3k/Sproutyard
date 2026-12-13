@@ -16,6 +16,8 @@
 //! 14. The card game (decision 0741): its example game draws its reference image.
 //! 15. The first-person rooms (decision 0742): its example game draws its reference image.
 //! 16. The third-person adventure (decision 0744): its example game draws its reference image.
+//! 17. The tile-map village (decision 0748): its example game draws its reference image, and
+//!     its conversation and quest run by hand and by the autopilot.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -51,7 +53,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 11] = [
+const PROMPTS: [(&str, &str, &str); 12] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -106,6 +108,11 @@ const PROMPTS: [(&str, &str, &str); 11] = [
         "adventure",
         "a third-person adventure: a little knight collects gems and finds keys that open locked doors",
         "3d",
+    ),
+    (
+        "village",
+        "a role-playing village: talk to the elder, fetch herbs from the field and bring them back",
+        "2d",
     ),
 ];
 
@@ -503,6 +510,10 @@ fn templates_make_the_same_games_as_before() {
     // Decision 0742 moved it from `494dd40b1bf03bbc`: the interview lists a ninth genre and the
     // tower's, the arena's and the physics toy's meaning lines were shortened. Levels, scripts
     // and tests of the older templates are not touched.
+    // Decision 0748 moved it from `bd7535907e7bca20`: the interview lists an eleventh genre and
+    // the maze's, the platformer's, the physics toy's, the arena's, the tower's and the rooms'
+    // meaning lines were shortened. With the village template unregistered and those lines as
+    // they were, the old digest comes back, so no made game changed.
     // Decision 0744 moved it from `515d57197fe9c544`: the interview lists a tenth genre and the
     // maze's, the platformer's and the physics toy's meaning lines were shortened. With the
     // adventure template unregistered and those lines as they were, the old digest comes back,
@@ -513,7 +524,7 @@ fn templates_make_the_same_games_as_before() {
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
     // Decision 0625 moved it from `3fc1fe41ae25f064`: the menus kit has a `mods` page, one more
     // kit file name. With that file taken out the old digest comes back.
-    assert_eq!(format!("{h:016x}"), "bd7535907e7bca20", "starter output moved");
+    assert_eq!(format!("{h:016x}"), "fa9538d96ac1f674", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -571,6 +582,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             "adventure",
             PROMPTS[10].1,
             json!({"genre": "adventure", "length": "small"}),
+        ),
+        (
+            "village",
+            PROMPTS[11].1,
+            json!({"genre": "village", "length": "small"}),
         ),
     ] {
         let mut sent = 0;
@@ -936,4 +952,60 @@ fn the_adventure_example_matches_its_reference_image() {
     let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "starter-adventure.png: {d:?}");
     let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 17. The tile-map village (decision 0748): `examples/starter-village`, made by
+///     `game_make`, drawn after 5 seconds of its autopilot (the traveller gathering herbs over two tile maps) matches `examples/reference/starter-village.png`. Skipped without a GPU
+///     unless SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_village_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("village-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-village"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 300,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-village.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-village.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
+}
+
+/// 17b. The village's conversation and quest (decision 0748): the example's own tests play it
+///      by hand (keys walk to the villager, Space goes on, Enter picks the answer) and by the
+///      autopilot (two conversations, three quest steps, a win). Their events and state hashes
+///      are pinned in `examples/starter-village/tests/`.
+#[test]
+fn the_village_conversation_and_quest_run_by_hand_and_by_the_autopilot() {
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let mut agent = Agent::new(repo.join("examples/starter-village"), false);
+    for test in ["autoplay", "idle", "by-hand", "autoplay-talks"] {
+        let out = agent
+            .call("test_run", json!({"path": format!("tests/{test}.test.json")}))
+            .unwrap();
+        assert_eq!(out["failed"], 0, "{test}: {out}");
+        assert_eq!(out["passed"], 1, "{test}: {out}");
+    }
 }
