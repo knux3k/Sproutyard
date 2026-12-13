@@ -187,8 +187,12 @@ fn part_detail(
     skinned: bool,
 ) -> PartDetail {
     let reader = prim.reader(|b| buffers.get(b.index()).map(|d| &d.0[..]));
-    let positions: Vec<[f32; 3]> = reader.read_positions().map(Iterator::collect).unwrap_or_default();
-    let normals: Vec<[f32; 3]> = reader.read_normals().map(Iterator::collect).unwrap_or_default();
+    // An attribute this build cannot read is shown as missing: the report still lists the part.
+    let positions = crate::quant::positions(prim, buffers).unwrap_or_default();
+    let normals = crate::quant::normals(prim, buffers)
+        .ok()
+        .flatten()
+        .unwrap_or_default();
     let mut indices: Vec<u32> = match reader.read_indices() {
         Some(i) => i.into_u32().collect(),
         None => (0..positions.len() as u32).collect(),

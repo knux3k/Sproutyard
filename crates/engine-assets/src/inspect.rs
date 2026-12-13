@@ -18,6 +18,78 @@ pub fn png_size(path: &Path) -> Option<(u32, u32)> {
     Some((w, h))
 }
 
+/// Pixel size of a PNG, JPEG, WebP or KTX2 file from its header, by content (decision 0550);
+/// `None` for anything else or a header that does not parse. Reads at most 64 KiB, and needs
+/// none of the decoder features: sizes are plain header fields.
+pub fn image_size(path: &Path) -> Option<(u32, u32)> {
+    use std::io::Read;
+    let mut head = Vec::new();
+    engine_host::files::open(path)
+        .ok()?
+        .take(1 << 16)
+        .read_to_end(&mut head)
+        .ok()?;
+    header_size(&head)
+}
+
+/// [`image_size`] over the first bytes of a file.
+pub fn header_size(h: &[u8]) -> Option<(u32, u32)> {
+    use crate::formats::{Format, sniff};
+    let be32 = |at: usize| {
+        h.get(at..at + 4)
+            .map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let le32 = |at: usize| {
+        h.get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    let le24 = |at: usize| {
+        h.get(at..at + 3)
+            .map(|b| u32::from(b[0]) | u32::from(b[1]) << 8 | u32::from(b[2]) << 16)
+    };
+    match sniff(h)? {
+        Format::Png => (h.get(12..16)? == b"IHDR").then(|| Some((be32(16)?, be32(20)?)))?,
+        Format::Ktx2 => Some((le32(20)?, le32(24)?.max(1))),
+        Format::WebP => match h.get(12..16)? {
+            b"VP8X" => Some((le24(24)? + 1, le24(27)? + 1)),
+            b"VP8L" => {
+                // 14 bits each, minus one, after the 0x2F signature byte.
+                let bits = le32(21)?;
+                Some(((bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1))
+            }
+            b"VP8 " => {
+                let w = u32::from(*h.get(26)?) | u32::from(*h.get(27)?) << 8;
+                let ht = u32::from(*h.get(28)?) | u32::from(*h.get(29)?) << 8;
+                Some((w & 0x3FFF, ht & 0x3FFF))
+            }
+            _ => None,
+        },
+        Format::Jpeg => {
+            // Walk the marker segments to the first start-of-frame (SOF0..SOF15 but not
+            // DHT, JPG, DAC).
+            let mut at = 2;
+            while at + 4 <= h.len() {
+                if h[at] != 0xFF {
+                    return None;
+                }
+                let marker = h[at + 1];
+                if marker == 0xFF {
+                    at += 1;
+                    continue;
+                }
+                let len = usize::from(h[at + 2]) << 8 | usize::from(h[at + 3]);
+                if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+                    let ht = u32::from(*h.get(at + 5)?) << 8 | u32::from(*h.get(at + 6)?);
+                    let w = u32::from(*h.get(at + 7)?) << 8 | u32::from(*h.get(at + 8)?);
+                    return Some((w, ht));
+                }
+                at += 2 + len;
+            }
+            None
+        }
+    }
+}
+
 /// What a glTF model holds, counted from its structure.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModelStats {
@@ -79,5 +151,21 @@ mod tests {
         assert_eq!(png_size(&f), Some((6, 3)));
         std::fs::write(&f, b"not a png at all, no").unwrap();
         assert_eq!(png_size(&f), None);
+    }
+
+    #[test]
+    fn reads_the_size_of_every_format_from_its_header() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/assets/formats");
+        for name in [
+            "quad.jpg",
+            "quad.webp",
+            "quad-alpha.webp",
+            "quad-rgba8.ktx2",
+            "quad-bc1.ktx2",
+        ] {
+            assert_eq!(image_size(&dir.join(name)), Some((16, 16)), "{name}");
+        }
+        assert_eq!(header_size(b"not an image at all"), None);
+        assert_eq!(header_size(&[0xFF, 0xD8, 0xFF]), None);
     }
 }

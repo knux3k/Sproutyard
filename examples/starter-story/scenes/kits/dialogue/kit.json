@@ -1,0 +1,27 @@
+{
+  "format": "marionette.kit",
+  "name": "dialogue",
+  "version": 1,
+  "purpose": "Conversations from a text file: typed, skippable lines, choices by pad, keys or pointer, conditions and effects on game state.",
+  "parameters": {
+    "dialogue": { "cps": 40, "auto": 0, "open": "", "box": "dialogue box", "choices": "dialogue choices", "notify": "" }
+  },
+  "set_parameters": "ScriptInit of the box entity: {\"data\":\"{\\\"dialogue\\\":{\\\"cps\\\":60}}\"}",
+  "files": {
+    "dialogue.ts": "import in your box script; format in its header",
+    "demo.ts": "box script to copy; lists files in FILES",
+    "guard.dialogue.ts": "example; a broken link fails the load with file:line",
+    "<box|choices>.prefab.json": "text and choice panels",
+    "dialogue.actions.json": "bindings to copy"
+  },
+  "messages": { "in": ["dialogue_open {file, node}", "dialogue_close"], "out": ["dialogue_opened", "dialogue_closed"] },
+  "events": ["dialogue.opened", "dialogue.line", "dialogue.choice", "dialogue.closed", "dialogue.missing", "dialogue.stuck"],
+  "needs": {
+    "components": ["Script", "ScriptInit", "UiPanel", "UiContent", "UiNode", "UiFocusLinks", "UiFocusTrap"],
+    "actions": ["ui.up", "ui.down", "ui.accept", "dialogue.next"],
+    "resources": ["UiNavigation", "ScreenUiScale", "InputConfig"],
+    "kits": []
+  },
+  "example": "prefab_instantiate both panels; copy demo.ts and scenes/kit-dialogue.scene.json resources; send dialogue_open",
+  "cost": "100 boxes typing at once: 9 ms a tick, 21 ms worst (debug build, 4 cores)"
+}

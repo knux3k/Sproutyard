@@ -1,0 +1,10 @@
+{
+  "answers": {
+    "difficulty": "normal",
+    "genre": "story",
+    "length": "medium",
+    "title": "The Lamp Keeper"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a branching story about a traveller and an old lighthouse keeper: read the dialogue, choose how to act and find every ending"
+}
