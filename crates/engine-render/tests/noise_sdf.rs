@@ -74,8 +74,14 @@ fn run(gpu: &Gpu, expr: &str, inputs: &[[f32; 4]]) -> Vec<[f32; 4]> {
         label: None,
         layout: &pipeline.get_bind_group_layout(0),
         entries: &[
-            wgpu::BindGroupEntry { binding: 0, resource: input.as_entire_binding() },
-            wgpu::BindGroupEntry { binding: 1, resource: output.as_entire_binding() },
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: input.as_entire_binding(),
+            },
+            wgpu::BindGroupEntry {
+                binding: 1,
+                resource: output.as_entire_binding(),
+            },
         ],
     });
     let mut encoder = device.create_command_encoder(&Default::default());
@@ -149,8 +155,14 @@ fn hashes_match_the_cpu_exactly() {
 #[test]
 fn value_noise_is_the_cell_hash_at_whole_numbers_and_smooth_between() {
     let Some(gpu) = gpu() else { return };
-    let cells: Vec<[f32; 4]> = (-3..3).map(|x| [x as f32, (x * 2 + 1) as f32, (x - 1) as f32, 0.0]).collect();
-    let got = run(&gpu, "vec4<f32>(noise_value2(p.xy), noise_value3(p.xyz), 0.0, 0.0)", &cells);
+    let cells: Vec<[f32; 4]> = (-3..3)
+        .map(|x| [x as f32, (x * 2 + 1) as f32, (x - 1) as f32, 0.0])
+        .collect();
+    let got = run(
+        &gpu,
+        "vec4<f32>(noise_value2(p.xy), noise_value3(p.xyz), 0.0, 0.0)",
+        &cells,
+    );
     for (c, g) in cells.iter().zip(&got) {
         let (x, y, z) = (c[0] as i32, c[1] as i32, c[2] as i32);
         assert_eq!(g[0], unit(cell2(x, y)));
@@ -158,24 +170,45 @@ fn value_noise_is_the_cell_hash_at_whole_numbers_and_smooth_between() {
     }
     let a = grid(32, 0.37, 0.4);
     let near: Vec<[f32; 4]> = a.iter().map(|p| [p[0] + 0.002, p[1], p[2], 0.0]).collect();
-    let ga = run(&gpu, "vec4<f32>(noise_value2(p.xy), noise_value3(p.xyz), 0.0, 0.0)", &a);
-    let gb = run(&gpu, "vec4<f32>(noise_value2(p.xy), noise_value3(p.xyz), 0.0, 0.0)", &near);
+    let ga = run(
+        &gpu,
+        "vec4<f32>(noise_value2(p.xy), noise_value3(p.xyz), 0.0, 0.0)",
+        &a,
+    );
+    let gb = run(
+        &gpu,
+        "vec4<f32>(noise_value2(p.xy), noise_value3(p.xyz), 0.0, 0.0)",
+        &near,
+    );
     for (u, v) in ga.iter().zip(&gb) {
         assert!((0.0..1.0).contains(&u[0]) && (0.0..1.0).contains(&u[1]));
-        assert!((u[0] - v[0]).abs() < 0.02 && (u[1] - v[1]).abs() < 0.02, "no jumps");
+        assert!(
+            (u[0] - v[0]).abs() < 0.02 && (u[1] - v[1]).abs() < 0.02,
+            "no jumps"
+        );
     }
 }
 
 #[test]
 fn gradient_noise_is_zero_on_the_lattice_and_stays_within_one() {
     let Some(gpu) = gpu() else { return };
-    let lattice: Vec<[f32; 4]> = (-4..4).map(|x| [x as f32, (3 - x) as f32, (x + 2) as f32, 0.0]).collect();
-    for g in run(&gpu, "vec4<f32>(noise_gradient2(p.xy), noise_gradient3(p.xyz), 0.0, 0.0)", &lattice) {
+    let lattice: Vec<[f32; 4]> = (-4..4)
+        .map(|x| [x as f32, (3 - x) as f32, (x + 2) as f32, 0.0])
+        .collect();
+    for g in run(
+        &gpu,
+        "vec4<f32>(noise_gradient2(p.xy), noise_gradient3(p.xyz), 0.0, 0.0)",
+        &lattice,
+    ) {
         assert!(g[0].abs() < 1e-6 && g[1].abs() < 1e-6, "{g:?}");
     }
     let (mut lo, mut hi) = ([f32::MAX; 2], [f32::MIN; 2]);
     let pts = grid(96, 0.171, 0.613);
-    for g in run(&gpu, "vec4<f32>(noise_gradient2(p.xy), noise_gradient3(p.xyz), 0.0, 0.0)", &pts) {
+    for g in run(
+        &gpu,
+        "vec4<f32>(noise_gradient2(p.xy), noise_gradient3(p.xyz), 0.0, 0.0)",
+        &pts,
+    ) {
         for k in 0..2 {
             lo[k] = lo[k].min(g[k]);
             hi[k] = hi[k].max(g[k]);
@@ -183,7 +216,12 @@ fn gradient_noise_is_zero_on_the_lattice_and_stays_within_one() {
     }
     for k in 0..2 {
         assert!(lo[k] >= -1.0001 && hi[k] <= 1.0001, "{k}: {} {}", lo[k], hi[k]);
-        assert!(lo[k] < -0.5 && hi[k] > 0.5, "{k} uses its range: {} {}", lo[k], hi[k]);
+        assert!(
+            lo[k] < -0.5 && hi[k] > 0.5,
+            "{k} uses its range: {} {}",
+            lo[k],
+            hi[k]
+        );
     }
 }
 
@@ -204,10 +242,19 @@ fn cellular_noise_matches_a_cpu_search_of_the_same_points() {
             }
         }
         d.sort_by(f32::total_cmp);
-        assert!((g[0] - d[0]).abs() < 1e-4 && (g[1] - d[1]).abs() < 1e-4, "{p:?}: {g:?} vs {} {}", d[0], d[1]);
+        assert!(
+            (g[0] - d[0]).abs() < 1e-4 && (g[1] - d[1]).abs() < 1e-4,
+            "{p:?}: {g:?} vs {} {}",
+            d[0],
+            d[1]
+        );
         assert!(g[0] <= g[1] && g[0] < 1.5);
     }
-    let got3 = run(&gpu, "vec4<f32>(noise_cellular3(p.xyz), 0.0, 0.0)", &grid(16, 0.43, 0.77));
+    let got3 = run(
+        &gpu,
+        "vec4<f32>(noise_cellular3(p.xyz), 0.0, 0.0)",
+        &grid(16, 0.43, 0.77),
+    );
     for g in got3 {
         assert!(g[0] >= 0.0 && g[0] <= g[1] && g[0] < 1.8, "{g:?}");
     }
@@ -217,15 +264,30 @@ fn cellular_noise_matches_a_cpu_search_of_the_same_points() {
 fn fractal_sums_stay_in_range_and_octaves_are_held_to_one_through_eight() {
     let Some(gpu) = gpu() else { return };
     let pts = grid(40, 0.23, 0.31);
-    let got = run(&gpu, "vec4<f32>(noise_fbm2(p.xy, 5), noise_fbm3(p.xyz, 4), noise_gfbm2(p.xy, 5), noise_gfbm3(p.xyz, 4))", &pts);
+    let got = run(
+        &gpu,
+        "vec4<f32>(noise_fbm2(p.xy, 5), noise_fbm3(p.xyz, 4), noise_gfbm2(p.xy, 5), noise_gfbm3(p.xyz, 4))",
+        &pts,
+    );
     for g in got {
         assert!((0.0..1.0).contains(&g[0]) && (0.0..1.0).contains(&g[1]), "{g:?}");
         assert!(g[2].abs() <= 1.0001 && g[3].abs() <= 1.0001, "{g:?}");
     }
     let one = [[0.7, 1.3, 0.2, 0.0]];
-    let a = run(&gpu, "vec4<f32>(noise_fbm2(p.xy, 0), noise_fbm2(p.xy, -5), noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 8))", &one);
-    let b = run(&gpu, "vec4<f32>(noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 100))", &one);
-    assert_eq!((a[0][0], a[0][1], a[0][2], a[0][3]), (b[0][0], b[0][1], b[0][2], b[0][3]));
+    let a = run(
+        &gpu,
+        "vec4<f32>(noise_fbm2(p.xy, 0), noise_fbm2(p.xy, -5), noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 8))",
+        &one,
+    );
+    let b = run(
+        &gpu,
+        "vec4<f32>(noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 1), noise_fbm2(p.xy, 100))",
+        &one,
+    );
+    assert_eq!(
+        (a[0][0], a[0][1], a[0][2], a[0][3]),
+        (b[0][0], b[0][1], b[0][2], b[0][3])
+    );
     // Warping moves a point by less than `amount` per axis and is deterministic.
     let w = run(&gpu, "vec4<f32>(noise_warp2(p.xy, 0.5) - p.xy, 0.0, 0.0)", &pts);
     assert!(w.iter().all(|v| v[0].abs() <= 0.5 && v[1].abs() <= 0.5));
@@ -240,24 +302,66 @@ fn distance_shapes_give_the_known_numbers() {
         ("sdf_circle(vec2<f32>(0.5, 0.0), 2.0)", -1.5),
         ("sdf_box(vec2<f32>(3.0, 0.0), vec2<f32>(1.0, 1.0))", 2.0),
         ("sdf_box(vec2<f32>(0.5, 0.0), vec2<f32>(1.0, 1.0))", -0.5),
-        ("sdf_box(vec2<f32>(2.0, 2.0), vec2<f32>(1.0, 1.0))", 1.4142135),
-        ("sdf_round_box(vec2<f32>(2.0, 0.0), vec2<f32>(1.0, 1.0), 0.25)", 1.0),
-        ("sdf_round_box(vec2<f32>(2.0, 2.0), vec2<f32>(1.0, 1.0), 1.0)", 2.8284271 - 1.0),
-        ("sdf_segment(vec2<f32>(1.0, 2.0), vec2<f32>(0.0, 0.0), vec2<f32>(4.0, 0.0), 0.5)", 1.5),
-        ("sdf_segment(vec2<f32>(-3.0, 4.0), vec2<f32>(0.0, 0.0), vec2<f32>(4.0, 0.0), 0.0)", 5.0),
-        ("sdf_segment(vec2<f32>(1.0, 1.0), vec2<f32>(2.0, 2.0), vec2<f32>(2.0, 2.0), 0.0)", 1.4142135),
+        (
+            "sdf_box(vec2<f32>(2.0, 2.0), vec2<f32>(1.0, 1.0))",
+            std::f32::consts::SQRT_2,
+        ),
+        (
+            "sdf_round_box(vec2<f32>(2.0, 0.0), vec2<f32>(1.0, 1.0), 0.25)",
+            1.0,
+        ),
+        (
+            "sdf_round_box(vec2<f32>(2.0, 2.0), vec2<f32>(1.0, 1.0), 1.0)",
+            2.0 * std::f32::consts::SQRT_2 - 1.0,
+        ),
+        (
+            "sdf_segment(vec2<f32>(1.0, 2.0), vec2<f32>(0.0, 0.0), vec2<f32>(4.0, 0.0), 0.5)",
+            1.5,
+        ),
+        (
+            "sdf_segment(vec2<f32>(-3.0, 4.0), vec2<f32>(0.0, 0.0), vec2<f32>(4.0, 0.0), 0.0)",
+            5.0,
+        ),
+        (
+            "sdf_segment(vec2<f32>(1.0, 1.0), vec2<f32>(2.0, 2.0), vec2<f32>(2.0, 2.0), 0.0)",
+            std::f32::consts::SQRT_2,
+        ),
         ("sdf_ring(vec2<f32>(5.0, 0.0), 3.0, 0.5)", 1.5),
         ("sdf_ring(vec2<f32>(3.2, 0.0), 3.0, 0.5)", -0.3),
-        ("sdf_triangle(vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 0.0), vec2<f32>(2.0, 0.0), vec2<f32>(0.0, 2.0))", 1.0),
-        ("sdf_triangle(vec2<f32>(0.5, 0.5), vec2<f32>(0.0, 0.0), vec2<f32>(2.0, 0.0), vec2<f32>(0.0, 2.0))", -0.5),
-        ("sdf_triangle(vec2<f32>(0.5, 0.5), vec2<f32>(0.0, 0.0), vec2<f32>(0.0, 2.0), vec2<f32>(2.0, 0.0))", -0.5),
+        (
+            "sdf_triangle(vec2<f32>(-1.0, 0.0), vec2<f32>(0.0, 0.0), vec2<f32>(2.0, 0.0), vec2<f32>(0.0, 2.0))",
+            1.0,
+        ),
+        (
+            "sdf_triangle(vec2<f32>(0.5, 0.5), vec2<f32>(0.0, 0.0), vec2<f32>(2.0, 0.0), vec2<f32>(0.0, 2.0))",
+            -0.5,
+        ),
+        (
+            "sdf_triangle(vec2<f32>(0.5, 0.5), vec2<f32>(0.0, 0.0), vec2<f32>(0.0, 2.0), vec2<f32>(2.0, 0.0))",
+            -0.5,
+        ),
         ("sdf3_sphere(vec3<f32>(0.0, 3.0, 4.0), 2.0)", 3.0),
-        ("sdf3_box(vec3<f32>(3.0, 0.0, 0.0), vec3<f32>(1.0, 1.0, 1.0))", 2.0),
-        ("sdf3_box(vec3<f32>(0.0, 0.5, 0.0), vec3<f32>(1.0, 1.0, 1.0))", -0.5),
-        ("sdf3_round_box(vec3<f32>(2.0, 0.0, 0.0), vec3<f32>(1.0, 1.0, 1.0), 0.5)", 1.0),
-        ("sdf3_capsule(vec3<f32>(1.0, 3.0, 0.0), vec3<f32>(0.0, 0.0, 0.0), vec3<f32>(0.0, 2.0, 0.0), 0.5)", 0.9142135),
+        (
+            "sdf3_box(vec3<f32>(3.0, 0.0, 0.0), vec3<f32>(1.0, 1.0, 1.0))",
+            2.0,
+        ),
+        (
+            "sdf3_box(vec3<f32>(0.0, 0.5, 0.0), vec3<f32>(1.0, 1.0, 1.0))",
+            -0.5,
+        ),
+        (
+            "sdf3_round_box(vec3<f32>(2.0, 0.0, 0.0), vec3<f32>(1.0, 1.0, 1.0), 0.5)",
+            1.0,
+        ),
+        (
+            "sdf3_capsule(vec3<f32>(1.0, 3.0, 0.0), vec3<f32>(0.0, 0.0, 0.0), vec3<f32>(0.0, 2.0, 0.0), 0.5)",
+            std::f32::consts::SQRT_2 - 0.5,
+        ),
         ("sdf3_torus(vec3<f32>(4.0, 0.0, 0.0), vec2<f32>(3.0, 0.5))", 0.5),
-        ("sdf3_torus(vec3<f32>(3.0, 0.25, 0.0), vec2<f32>(3.0, 0.5))", -0.25),
+        (
+            "sdf3_torus(vec3<f32>(3.0, 0.25, 0.0), vec2<f32>(3.0, 0.5))",
+            -0.25,
+        ),
         ("sdf_union(2.0, -1.0)", -1.0),
         ("sdf_subtract(2.0, -1.0)", 2.0),
         ("sdf_subtract(-2.0, -1.0)", 1.0),
@@ -275,6 +379,10 @@ fn distance_shapes_give_the_known_numbers() {
     ];
     for (expr, want) in cases {
         let got = run(&gpu, &format!("vec4<f32>({expr}, 0.0, 0.0, 0.0)"), &[[0.0; 4]]);
-        assert!((got[0][0] - want).abs() < 1e-4, "{expr}: got {} want {want}", got[0][0]);
+        assert!(
+            (got[0][0] - want).abs() < 1e-4,
+            "{expr}: got {} want {want}",
+            got[0][0]
+        );
     }
 }
