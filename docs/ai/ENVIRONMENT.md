@@ -43,6 +43,8 @@ it), which turns a skip into a failure.
   `WGPU_BACKEND=dx12 WGPU_ADAPTER_NAME="basic render"`.
 - Run GPU tests with `cargo test -- --test-threads=1` on software rasterizers (WARP crashed
   with several concurrent devices).
+  CI runs the same tests with cargo-nextest in four shares (`cargo nextest run --profile ci
+  --partition hash:k/4`, `.config/nextest.toml`, decision 0746).
 
 `WGPU_BACKEND` and `WGPU_ADAPTER_NAME` select the backend and adapter (substring match).
 
