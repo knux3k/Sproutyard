@@ -104,7 +104,7 @@ pub const ALL: &[Skill] = &[
     skill!("sproutyard-find-assets", Some("pool"), ["bench.md"]),
     skill!("sproutyard-find-slowdown", None, ["physics.md", "profiles.md"]),
     skill!("sproutyard-generate-assets", Some("generate")),
-    skill!("sproutyard-handoff"),
+    skill!("sproutyard-handoff", None, ["merging.md"]),
     skill!("sproutyard-inspect-scene", Some("editor")),
     skill!(
         "sproutyard-light-scene",

@@ -1,5 +1,6 @@
 # Listing bytes of the `project_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 9500
+# 0659 (AI-4): `merge_driver` of `project_init`.
+all 10000
 all_lean 4500
-core 9500
+core 10000
 core_lean 4500

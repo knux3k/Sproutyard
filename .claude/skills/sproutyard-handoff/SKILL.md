@@ -16,13 +16,14 @@ remembers the others. What they share is in the repository:
 | `docs/ai/sessions/` | one note per session | never edited after writing |
 | `docs/decisions/` | one record per real choice | numbers from your claim's block |
 
-One file per claim and per session, so parallel branches never edit the same lines. A project
-without these files gets them from `handoff_init` (it never overwrites).
+One file per claim and per session, so parallel branches never edit the same lines.
+`handoff_init` adds missing files (it never overwrites).
 
 ## Start of a session
 
 1. Read the owner's protocol file, then `docs/ai/START-HERE.md` and `docs/ai/STATE.md`.
-2. `sproutyard op handoff_status '{}' --json`. Fix every entry in `problems` first. Read the
+2. `git fetch`, then `sproutyard op handoff_status '{}' --json`. Fix every entry in
+   `problems` first. `remote_claims` is work claimed on other branches. Read the
    `latest_sessions` notes that touch your work, not the whole folder.
 3. Continuing claimed work: read its claim and its last note, and keep the topic.
 4. No CI yet? `project_ci` with `engine_rev` writes the game repository's checks.
@@ -38,19 +39,18 @@ numbers to reserve; the block starts at the next free one).
 - Keep areas narrow. A claim on a whole folder blocks everyone else's work in it.
 - A refusal with code `handoff.overlap` names the other claim. Narrow your areas, pick other
   work, or agree the split first. Never work around it by not claiming.
-- A claim only protects once others can see it: commit the claim file by itself and get it to
-  the shared branch before the work, as the owner's protocol allows. Pull first.
-- Shared files nobody can avoid (the project manifest, the main scene): claim the smallest
-  part, change it in one small commit, and merge that early.
+- A claim only protects once others can see it: commit the claim file by itself and push
+  your branch before the work. Claims on fetched branches count for `handoff_claim` too.
+- Shared files nobody can avoid (the project manifest): claim the smallest part, change it
+  in one small commit, and merge that early. Scenes need no claim of their own: they merge.
 
 ## While working
 
 - A choice between real alternatives gets a decision record: title line with the number,
   then Date, Status, Decision, Why, and what was rejected. Use numbers from your block only.
-- Build scenes from an operations recipe file (`batch_run`) when several agents add to the
-  same game: recipes merge, hand-merged scene files do not.
-- Entity ids: take a range per claim and say so in the claim's `summary`, so two branches
-  never create the same id.
+- Several branches may edit one scene. With the scene merge driver on, git joins scenes by
+  entity, component and field, renumbers an id both sides took and moves references to it,
+  and stops on a field changed two ways: `merging.md`. Never hand-edit merge text in a scene.
 
 ## End of a session
 
@@ -64,8 +64,7 @@ numbers to reserve; the block starts at the next free one).
 
 ## Writing for the next agent
 
-- Say what was checked and how; say plainly what was not. An unverified claim written as
-  fact costs the next agent more than a gap.
+- Say what was checked and how, and plainly what was not.
 - Paths, operation names and commands, not descriptions of them.
 - No names of people, machines or private details in any of these files.
 

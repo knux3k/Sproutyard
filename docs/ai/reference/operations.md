@@ -24,6 +24,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `component_remove` | yes | Remove one component from an entity. |
 | `resource_set` | yes | Add or replace one scene resource (e.g. `PhysicsSettings`, `InputConfig`, `AmbientLight`, `FixedStep`). |
 | `resource_remove` | yes | Remove one scene resource. |
+| `merge_scene` | yes | Three-way merge of one scene: `base`, `ours`, `theirs` (git's %O %A %B) by entity, component and field. Ids added on both sides are renumbered on theirs with references moved. Conflicts list both values and are never chosen: pass `resolve` to choose. Writes `out` (default ours) only when clean, or always with `keep_ours`. |
 | `blockout_add` | yes | Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything. |
 | `entity_array` | yes | Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only. |
 | `entity_align` | yes | Place entities: `Ground` drops each straight down onto the highest fixed collider under its footprint (centre and corners), resting its bottom on it, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
@@ -261,6 +262,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `files` | array of string | yes |  |
+| `merge_driver` | string | yes | Run once per clone. |
 | `path` | string | yes |  |
 
 ## `project_validate`
@@ -668,6 +670,36 @@ Output:
 | `replaced` | boolean | yes | True when the resource existed before the edit. |
 | `resource` | string | yes |  |
 | `target` | string | yes | The scene file or session that was changed. |
+
+## `merge_scene`
+
+Three-way merge of one scene: `base`, `ours`, `theirs` (git's %O %A %B) by entity, component and field. Ids added on both sides are renumbered on theirs with references moved. Conflicts list both values and are never chosen: pass `resolve` to choose. Writes `out` (default ours) only when clean, or always with `keep_ours`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `base` | string | yes | The scene both sides started from (git's `%O`). |
+| `keep_ours` | boolean |  | Write even with conflicts or problems left, keeping our value at each conflict (what the merge driver does: the file stays valid JSON and git marks it conflicted). |
+| `ours` | string | yes | This branch's scene (git's `%A`). |
+| `out` | string \| null |  | Where to write the result (default: `ours`). |
+| `resolve` | array of Resolve |  | Choices for conflicts an earlier call reported. |
+| `theirs` | string | yes | The other branch's scene (git's `%B`). Its new entities are the ones renumbered. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `conflicts` | array of Conflict | yes | The first conflicts left (see `conflicts_total`). Each needs a `resolve` or an edit. |
+| `conflicts_total` | integer | yes |  |
+| `entities` | integer | yes | Entities in the merged scene. |
+| `out` | string | yes | The file written, or that would have been. |
+| `problems` | array of string | yes | What makes the merged scene wrong although no value conflicts (a reference to an entity one side deleted, a type whose references could not be moved), first ones. |
+| `problems_total` | integer | yes |  |
+| `renumbered` | array of Renumbered | yes |  |
+| `written` | boolean | yes | False when conflicts or problems are left and `keep_ours` is off: nothing changed. |
 
 ## `blockout_add`
 
@@ -6447,6 +6479,7 @@ Output:
 | `next_decision` | integer | yes | The next decision number nobody has recorded or reserved. |
 | `problems` | array of string | yes | Things to fix before starting work. Empty when the handoff is in order. |
 | `read_first` | array of string | yes | Files to read before anything else, in order. |
+| `remote_claims` | array of Claim | yes | Claims only on fetched remote branches. |
 | `sessions` | integer | yes |  |
 
 ## `handoff_claim`
@@ -6474,6 +6507,7 @@ Output:
 | `branch` | string \| null |  | Branch the work is on, if any. |
 | `date` | string | yes | The day the claim was made, `YYYY-MM-DD`. |
 | `decisions` | array \| null |  | Reserved decision numbers, first and last (inclusive). |
+| `found_on` | array of string |  | Remote branches holding it (in `remote_claims`). |
 | `summary` | string | yes | One sentence: what will exist when this is done. |
 | `topic` | string | yes | Short name of the work, lowercase with hyphens; also the file name. |
 
