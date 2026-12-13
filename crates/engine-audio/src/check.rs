@@ -231,7 +231,14 @@ pub fn check_sound(bytes: &[u8], looping: bool, target_lufs: Option<f64>) -> Res
     let step_rms = if n > 1 {
         let sum: f64 = channels
             .iter()
-            .map(|c| c.windows(2).map(|w| f64::from(w[1] - w[0]).powi(2)).sum::<f64>())
+            .map(|c| {
+                c.windows(2)
+                    .map(|w| {
+                        let d = f64::from(w[1] - w[0]);
+                        d * d
+                    })
+                    .sum::<f64>()
+            })
             .sum();
         libm::sqrt(sum / (channels.len() * (n - 1)) as f64)
     } else {
