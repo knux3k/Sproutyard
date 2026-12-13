@@ -1,2 +1,3 @@
 # resources/list bytes of `sproutyard-find-assets` and its pages (decision 0725). A `#` line per raise says why.
-resources 500
+# recolor.md page added (decision 0749).
+resources 1000

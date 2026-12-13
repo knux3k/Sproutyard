@@ -28,6 +28,12 @@ documents it, tried before generation.
 
 ## Consequences
 
+The new skill page adds one `resources/list` entry (about 130 bytes), which takes that listing
+to 17,074 bytes, past its 17,000 ceiling; the ceiling is raised to 17,500 here, and the
+find-assets resource budget to 1,000. The page cannot go into `SKILL.md`, which has 160 bytes
+left of its 4,000.
+
+
 Colors are free to change and the result is a normal file (license unchanged, nothing to keep
 in sync). Textures inside a `.glb` and per-region recoloring are not covered: a later package.
 Tests: `cargo test -p engine-agent --lib recolor`.
