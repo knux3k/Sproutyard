@@ -1,0 +1,49 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Position": {
+          "x": -2.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/duel-fighter.ts"
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 1,
+      "name": "fighter-0"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 2.0,
+          "y": 0.0,
+          "z": 0.0
+        },
+        "Script": {
+          "path": "scripts/duel-fighter.ts"
+        },
+        "Velocity": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 2,
+      "name": "fighter-1"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "InputConfig": {
+      "action_map": "duel.actions.json"
+    }
+  },
+  "version": 1
+}

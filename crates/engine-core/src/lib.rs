@@ -82,7 +82,7 @@ pub use error::{Diagnostic, Errors, Result, Severity};
 pub use module::{EngineEvent, EventLog, Module, Modules, SceneDir, SimSnapshot, Stage};
 pub use registry::{Kind, Registry};
 pub use scene::Scene;
-pub use sim::{Sim, StateCapture};
+pub use sim::{Checkpoint, Sim, StateCapture};
 
 /// A registry with every built-in type.
 pub fn default_registry() -> Registry {

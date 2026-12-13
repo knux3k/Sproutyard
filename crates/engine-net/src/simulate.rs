@@ -8,6 +8,8 @@ use crate::desync::{self, DesyncBundle, DesyncRecorder, DesyncReport};
 use crate::lockstep::{Client, Host, LockstepConfig, SessionEvent, WATCHER_SLOT};
 use crate::loopback::{LinkConditions, LoopbackNet, LoopbackSocket, Mix};
 use crate::reliable::Endpoint;
+use crate::rollback::{RollbackConfig, RollbackEvent, RollbackSession};
+use crate::rollback_sim::RollbackSim;
 use crate::sim::{apply_frame, encode_snapshot, restore_snapshot};
 use crate::transport::{Micros, Transport};
 use engine_core::Sim;
@@ -15,6 +17,19 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 const STEP: Micros = 16_667;
+
+/// How the session runs (decision 0566).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NetMode {
+    /// Host-stamped lockstep: nobody guesses, everyone feels the round trip to the host.
+    #[default]
+    Lockstep,
+    /// Rollback: every player runs its own input at once, guesses the others' and corrects
+    /// by restoring a snapshot. A fixed roster: joins, drops, watchers and migration are
+    /// lockstep only.
+    Rollback,
+}
 
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields, default)]
@@ -55,6 +70,12 @@ pub struct SimulateOptions {
     /// How long a dropped player's slot is kept, in milliseconds. 0: none, or 30,000 when
     /// `rejoin_at` is set.
     pub rejoin_grace_ms: u64,
+    /// Lockstep (default) or rollback.
+    pub mode: NetMode,
+    /// Rollback: local input runs this many ticks after it is read (0 to 15).
+    pub input_delay: u8,
+    /// Rollback: ticks a player may run past the last confirmed one (1 to 60).
+    pub max_rollback: u16,
 }
 
 impl Default for SimulateOptions {
@@ -81,8 +102,34 @@ impl Default for SimulateOptions {
             host_drop_at: None,
             rejoin_at: None,
             rejoin_grace_ms: 0,
+            mode: NetMode::Lockstep,
+            input_delay: 0,
+            max_rollback: RollbackConfig::default().max_rollback,
         }
     }
+}
+
+/// What rollback cost, over all players (`mode: rollback`).
+#[derive(Clone, Debug, Default, Serialize, PartialEq, schemars::JsonSchema)]
+pub struct RollbackReport {
+    pub input_delay: u8,
+    pub max_rollback: u16,
+    /// Rollbacks per second of play, per player on average.
+    pub rollbacks_per_second: f64,
+    /// Ticks run again per second of play, per player on average: the extra simulation cost
+    /// (each costs one tick plus, per rollback, one restore).
+    pub rerun_ticks_per_second: f64,
+    /// Average and deepest rollback, in ticks.
+    pub mean_depth: f64,
+    pub max_depth: u64,
+    /// Steps a player waited at `max_rollback`, over all players.
+    pub stalls: u64,
+    /// Steps a player skipped to let slower ones catch up, over all players.
+    pub sync_waits: u64,
+    /// Scripts whose module state a restore loses (`script.module_state`): a rollback can make
+    /// such a game drift apart. Keep that state on entities.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq, schemars::JsonSchema)]
@@ -135,6 +182,9 @@ pub struct SimulateReport {
     /// came within the grace time).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rejoined_slot: Option<u8>,
+    /// With `mode: rollback`: rollback counts and costs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rollback: Option<RollbackReport>,
 }
 
 struct Peer {
@@ -241,6 +291,9 @@ pub fn simulate_each(
     if !(1..=8).contains(&opts.players) {
         return Err("players must be 1 to 8".into());
     }
+    if opts.mode == NetMode::Rollback {
+        return simulate_rollback(opts, make_sim).map(|r| (r, Vec::new()));
+    }
     if opts.host_drop_at.is_some() && opts.players < 2 {
         return Err("host_drop_at needs 2 players or more".into());
     }
@@ -251,16 +304,7 @@ pub fn simulate_each(
         return Err(format!("watchers must be 0 to {}", crate::lockstep::MAX_WATCHERS));
     }
     let mut host_sim = make_sim(opts.seed, 0)?;
-    let actions = if opts.actions.is_empty() {
-        host_sim
-            .world
-            .get_resource::<engine_input::ActionMap>()
-            .map(|m| m.actions.keys().cloned().collect::<Vec<_>>())
-            .filter(|a| !a.is_empty())
-            .unwrap_or_else(|| vec!["jump".into(), "move_x".into(), "move_y".into()])
-    } else {
-        opts.actions.clone()
-    };
+    let actions = scene_actions(&host_sim, &opts.actions);
     let cfg = LockstepConfig {
         actions: actions.clone(),
         hash_interval: opts.hash_interval,
@@ -642,6 +686,215 @@ pub fn simulate_each(
         bundles: Vec::new(),
         migrations,
         rejoined_slot,
+        rollback: None,
     };
     Ok((report, bundles))
+}
+
+/// One rollback player in [`simulate_rollback`].
+struct RbPeer {
+    t: Endpoint<LoopbackSocket>,
+    session: RollbackSession,
+    driver: RollbackSim,
+    sim: Sim,
+    rng: Mix,
+    values: BTreeMap<String, f32>,
+    /// Most ticks this player ran past its confirmed tick.
+    max_ahead: u64,
+}
+
+/// [`simulate`] with `mode: rollback`: every player runs its own input at once over the
+/// simulated link; the run ends when every player has confirmed the last tick, and every
+/// sim must then be in the same state. `desyncs` lists hash mismatches between players at
+/// confirmed ticks (slot of the player that saw another differ, tick).
+fn simulate_rollback(
+    opts: &SimulateOptions,
+    make_sim: &dyn Fn(u64, usize) -> Result<Sim, String>,
+) -> Result<SimulateReport, String> {
+    if opts.players < 2 {
+        return Err("rollback needs 2 players or more".into());
+    }
+    if opts.late_join_at.is_some()
+        || opts.drop_slot.is_some()
+        || opts.watchers > 0
+        || opts.host_drop_at.is_some()
+        || opts.rejoin_at.is_some()
+        || opts.desync_reports
+    {
+        return Err(
+            "rollback has a fixed roster: late_join_at, drop_slot, watchers, host_drop_at, rejoin_at and \
+             desync_reports are lockstep only"
+                .into(),
+        );
+    }
+    let mut sims = Vec::new();
+    for i in 0..opts.players {
+        sims.push(make_sim(opts.seed, usize::from(i))?);
+    }
+    let actions = match sims.first() {
+        Some(s) => scene_actions(s, &opts.actions),
+        None => return Err("no players".into()),
+    };
+    let cfg = RollbackConfig {
+        actions: actions.clone(),
+        input_delay: opts.input_delay,
+        max_rollback: opts.max_rollback,
+        hash_interval: opts.hash_interval,
+        timeout_us: 3_000_000,
+    };
+    let net = LoopbackNet::new(opts.seed ^ 0x6e65_7473_696d, opts.link);
+    let ts: Vec<Endpoint<LoopbackSocket>> =
+        (0..opts.players).map(|_| Endpoint::new(net.endpoint())).collect();
+    let ids: Vec<(u8, crate::transport::PeerId)> =
+        ts.iter().enumerate().map(|(i, t)| (i as u8, t.local())).collect();
+    let mut peers = Vec::new();
+    for ((slot, t), sim) in ts.into_iter().enumerate().zip(sims) {
+        let slot = slot as u8;
+        let others: Vec<_> = ids.iter().copied().filter(|(s, _)| *s != slot).collect();
+        let mut session = RollbackSession::new(cfg.clone(), slot, &others, sim.tick())?;
+        let start = sim.tick();
+        session.stop_at(start + opts.ticks);
+        let driver = RollbackSim::new(&sim, &session)?;
+        peers.push(RbPeer {
+            t,
+            session,
+            driver,
+            sim,
+            rng: Mix(opts.seed ^ (0x1000 + u64::from(slot))),
+            values: BTreeMap::new(),
+            max_ahead: 0,
+        });
+    }
+    let end = peers.first().map_or(0, |p| p.sim.tick()) + opts.ticks;
+    let mut desyncs = Vec::new();
+    let limit = opts.ticks + 20_000;
+    let mut iterations = 0u64;
+    loop {
+        iterations += 1;
+        if iterations > limit {
+            return Err(format!(
+                "players did not confirm the last tick within {} extra steps (network too lossy?)",
+                limit - opts.ticks
+            ));
+        }
+        net.advance(STEP);
+        let now = net.now();
+        for p in peers.iter_mut() {
+            p.session.poll(&mut p.t, now);
+            random_values(&mut p.rng, &actions, opts.input_change, &mut p.values);
+            p.session.set_local(&p.values);
+            p.driver.step(&mut p.sim, &mut p.session, &mut p.t)?;
+            p.max_ahead = p.max_ahead.max(p.session.next_tick() - p.session.confirmed());
+            p.session.flush(&mut p.t);
+            while let Some(e) = p.session.event() {
+                match e {
+                    RollbackEvent::Desync { tick, .. } => desyncs.push((p.session.local_slot(), tick)),
+                    RollbackEvent::PeerLost { slot, .. } => {
+                        return Err(format!("player {slot} was lost (network too lossy?)"));
+                    }
+                    RollbackEvent::Refused { .. } => return Err("a player was refused".into()),
+                }
+            }
+        }
+        if peers
+            .iter()
+            .all(|p| p.session.confirmed() >= end && p.sim.tick() == end)
+        {
+            break;
+        }
+    }
+    // A few more steps so the last hashes arrive.
+    for _ in 0..30 {
+        net.advance(STEP);
+        let now = net.now();
+        for p in peers.iter_mut() {
+            p.session.poll(&mut p.t, now);
+            p.session.flush(&mut p.t);
+            while let Some(e) = p.session.event() {
+                if let RollbackEvent::Desync { tick, .. } = e {
+                    desyncs.push((p.session.local_slot(), tick));
+                }
+            }
+        }
+    }
+    let seconds = opts.ticks as f64 / 60.0;
+    let n = f64::from(opts.players);
+    let mut rb = RollbackReport {
+        input_delay: opts.input_delay,
+        max_rollback: opts.max_rollback,
+        ..RollbackReport::default()
+    };
+    let (mut rollbacks, mut rerun) = (0u64, 0u64);
+    let mut reports = Vec::new();
+    let mut hash_checks = 0;
+    for p in peers.iter_mut() {
+        let st = p.session.stats();
+        rollbacks += st.rollbacks;
+        rerun += st.rerun_ticks;
+        rb.max_depth = rb.max_depth.max(st.max_depth);
+        rb.stalls += st.stalls;
+        rb.sync_waits += st.sync_waits;
+        hash_checks += st.hash_checks;
+        for w in p.driver.warnings() {
+            if !rb.warnings.contains(w) {
+                rb.warnings.push(w.clone());
+            }
+        }
+        let s = p.t.stats();
+        reports.push(PeerReport {
+            slot: p.session.local_slot(),
+            stalls: st.stalls + st.sync_waits,
+            max_behind: p.max_ahead,
+            bytes_sent: s.bytes_sent,
+            bytes_received: s.bytes_received,
+            resends: s.resends,
+            final_hash: Some(p.sim.state_hash()),
+        });
+    }
+    rb.rollbacks_per_second = rollbacks as f64 / n / seconds.max(1e-9);
+    rb.rerun_ticks_per_second = rerun as f64 / n / seconds.max(1e-9);
+    rb.mean_depth = if rollbacks == 0 {
+        0.0
+    } else {
+        rerun as f64 / rollbacks as f64
+    };
+    let host_hash = reports
+        .first()
+        .and_then(|r| r.final_hash.clone())
+        .unwrap_or_default();
+    let all_equal = desyncs.is_empty()
+        && reports
+            .iter()
+            .all(|r| r.final_hash.as_deref() == Some(host_hash.as_str()));
+    let host_bytes = reports.first().map_or(0, |r| r.bytes_sent);
+    Ok(SimulateReport {
+        all_equal,
+        final_tick: end,
+        host_hash,
+        desyncs,
+        hash_checks,
+        actions,
+        peers: reports,
+        host_bytes_per_tick: host_bytes as f64 / opts.ticks.max(1) as f64,
+        seconds: net.now() as f64 / 1e6,
+        desync_reports: Vec::new(),
+        desync_errors: Vec::new(),
+        bundles: Vec::new(),
+        migrations: Vec::new(),
+        rejoined_slot: None,
+        rollback: Some(rb),
+    })
+}
+
+/// The actions that travel: `chosen`, else the scene's action map, else `jump`, `move_x`,
+/// `move_y`.
+fn scene_actions(sim: &Sim, chosen: &[String]) -> Vec<String> {
+    if !chosen.is_empty() {
+        return chosen.to_vec();
+    }
+    sim.world
+        .get_resource::<engine_input::ActionMap>()
+        .map(|m| m.actions.keys().cloned().collect::<Vec<_>>())
+        .filter(|a| !a.is_empty())
+        .unwrap_or_else(|| vec!["jump".into(), "move_x".into(), "move_y".into()])
 }

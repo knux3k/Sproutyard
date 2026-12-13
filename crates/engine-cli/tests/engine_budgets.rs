@@ -3058,3 +3058,108 @@ fn line_budgets() {
     check("a tick that records 1,000 trails", tick, TRAILS_1000_TICK_MS);
     let _ = std::fs::remove_dir_all(&d);
 }
+
+#[cfg(feature = "script")]
+/// Rollback snapshots (decision 0567, roadmap NET-2) of a 1,000-entity scene (999 falling
+/// physics cubes on a floor, one script): one checkpoint ([`engine_core::Sim::checkpoint`],
+/// taken every tick a rollback game runs), median.
+const ROLLBACK_CAPTURE_1K_MS: f64 = 1.0;
+#[cfg(feature = "script")]
+/// Restoring that snapshot ([`engine_core::Sim::rewind`]: the world, physics and
+/// scripts built again from copies), median.
+const ROLLBACK_RESTORE_1K_MS: f64 = 8.0;
+
+#[cfg(feature = "script")]
+fn rigid_body(kind: &str) -> Value {
+    json!({ "kind": kind, "linear_damping": 0.0, "angular_damping": 0.0, "gravity_scale": 1.0, "lock_rotations": false })
+}
+
+#[cfg(feature = "script")]
+fn collider(half: f64, half_y: f64) -> Value {
+    json!({ "density": 1.0, "friction": 0.6, "restitution": 0.0, "sensor": false,
+        "shape": { "Cuboid": { "half_extents": { "x": half, "y": half_y, "z": half } } } })
+}
+
+#[cfg(feature = "script")]
+/// The scene of [`rollback_budgets`]: a floor and `n - 2` dynamic cubes in a grid above it,
+/// and one entity with a script.
+fn rollback_scene(n: u32) -> String {
+    let mut entities = vec![json!({ "id": 1, "name": "floor", "components": {
+        "Transform": { "translation": { "x": 0, "y": -0.5, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+        "RigidBody": rigid_body("Fixed"),
+        "Collider": collider(100.0, 0.5) } })];
+    entities.push(json!({ "id": 2, "name": "ticker", "components": {
+        "Transform": { "translation": { "x": 0, "y": 0, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+        "Script": { "path": "ticker.ts" } } }));
+    for i in 0..n.saturating_sub(2) {
+        entities.push(json!({ "id": 3 + i, "components": {
+            "Transform": { "translation": { "x": (i % 32) as f32 * 1.5 - 24.0, "y": 1.0 + (i / 1024) as f32 * 1.5,
+                "z": ((i / 32) % 32) as f32 * 1.5 - 24.0 },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+            "Model": { "asset": "primitive:cube" },
+            "RigidBody": rigid_body("Dynamic"),
+            "Velocity": { "x": 0, "y": 0, "z": 0 },
+            "Collider": collider(0.5, 0.5) } }));
+    }
+    json!({ "format": "marionette.scene", "version": 1, "entities": entities, "resources": {} }).to_string()
+}
+
+#[cfg(feature = "script")]
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v[v.len() / 2]
+}
+
+#[test]
+#[cfg(feature = "script")]
+#[ignore = "timing: release builds only, see the file header"]
+fn rollback_budgets() {
+    let d = dir().join("rollback");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("ticker.ts"),
+        "export function update(self: Entity): void {\n  self.state.n = (self.state.n ?? 0) + 1;\n}\n",
+    )
+    .unwrap();
+    let path = d.join("rollback.scene.json");
+    std::fs::write(&path, rollback_scene(1000)).unwrap();
+    let mut sim = engine_agent::engine::load_file(&path, "rollback.scene.json", 1).unwrap();
+    sim.run(60);
+    let (mut capture, mut restore, mut text_save, mut text_restore) = (vec![], vec![], vec![], vec![]);
+    for _ in 0..30 {
+        let t = Instant::now();
+        let snap = sim.checkpoint();
+        capture.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!(snap.entity_count(), 1000);
+        sim.run(2);
+        let t = Instant::now();
+        sim.rewind(&snap).unwrap();
+        restore.push(t.elapsed().as_secs_f64() * 1000.0);
+        sim.run(3);
+    }
+    for _ in 0..10 {
+        let t = Instant::now();
+        let snap = sim.save_state();
+        text_save.push(t.elapsed().as_secs_f64() * 1000.0);
+        let t = Instant::now();
+        sim.restore(&snap).unwrap();
+        text_restore.push(t.elapsed().as_secs_f64() * 1000.0);
+        sim.run(1);
+    }
+    let mut steps = vec![];
+    for _ in 0..30 {
+        let t = Instant::now();
+        sim.step();
+        steps.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    println!(
+        "rollback 1k: tick {:.3} ms; scene-text snapshot {:.3} ms, restore {:.3} ms (for comparison)",
+        median(steps),
+        median(text_save),
+        median(text_restore)
+    );
+    check("rollback capture 1k", median(capture), ROLLBACK_CAPTURE_1K_MS);
+    check("rollback restore 1k", median(restore), ROLLBACK_RESTORE_1K_MS);
+}

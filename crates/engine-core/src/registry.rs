@@ -47,6 +47,8 @@ pub struct TypeEntry {
     get: for<'w> fn(&'w World, Option<Entity>) -> Option<&'w dyn Reflect>,
     /// Copies the value with the type's own `Clone` (fast; used to save off the tick).
     copy: CopyFn,
+    /// Copies a value already out of a world (from [`Self::copy`]), with the same `Clone`.
+    dup: fn(&dyn Reflect) -> Option<Box<dyn Reflect>>,
     /// Takes the value out; true when there was one. `entity` is `None` for resources.
     remove: RemoveFn,
     /// Makes the type known to a world before any value exists (components only), so
@@ -81,6 +83,12 @@ impl TypeEntry {
         (self.copy)(world, entity)
     }
 
+    /// A second copy of `value` (one from [`Self::copy`] of this entry), with the type's own
+    /// `Clone`. `None` when `value` is another type's.
+    pub fn dup(&self, value: &dyn Reflect) -> Option<Box<dyn Reflect>> {
+        (self.dup)(value)
+    }
+
     /// Takes the value out of `world` (a live edit, decision 0350). True when there was one.
     /// `entity` is `None` for resources.
     pub fn remove(&self, world: &mut World, entity: Option<Entity>) -> bool {
@@ -111,6 +119,13 @@ pub struct Registry {
 
 fn boxed_from_reflect<T: FromReflect>(v: &dyn PartialReflect) -> Option<Box<dyn Reflect>> {
     T::from_reflect(v).map(|t| Box::new(t) as Box<dyn Reflect>)
+}
+
+/// A second copy of a value of this entry's type, with the type's own `Clone` (decision
+/// 0567: a rollback restores the same checkpoint more than once).
+fn boxed_dup<T: Reflect + Clone>(v: &dyn Reflect) -> Option<Box<dyn Reflect>> {
+    v.downcast_ref::<T>()
+        .map(|t| Box::new(t.clone()) as Box<dyn Reflect>)
 }
 
 /// Takes a value out; `entity` is `None` for resources.
@@ -277,7 +292,7 @@ impl Registry {
         copy: CopyFn,
         remove: RemoveFn,
     ) where
-        T: Reflect + FromReflect + Typed + TypePath + GetTypeRegistration,
+        T: Reflect + FromReflect + Typed + TypePath + GetTypeRegistration + Clone,
     {
         let name = T::short_type_path();
         if let Some(existing) = self.entries.get(name) {
@@ -314,6 +329,7 @@ impl Registry {
                 insert,
                 get,
                 copy,
+                dup: boxed_dup::<T>,
                 remove,
                 init,
                 check: None,

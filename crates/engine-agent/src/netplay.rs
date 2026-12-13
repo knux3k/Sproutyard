@@ -20,14 +20,13 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "net_simulate",
-            "Run a co-op lockstep session in one process: a host and `players`-1 clients, each with \
-             its own copy of `scene`, over a simulated `link` (latency_ms, jitter_ms, loss, \
-             duplicate), seeded random input; optional `late_join_at`, `drop_slot`/`drop_at`, \
-             `watchers` (no slot, no input, at `watch_join_at`), `host_drop_at` (lowest slot takes \
-             over), `rejoin_at` (dropped slot back within `rejoin_grace_ms`). Reports `all_equal` \
-             (every peer ended in the host's state), caught desyncs, stalls, lag and bytes. \
-             `desync_reports` (`desync_dir` writes bundles) names the first tick, component and \
-             field of each peer's first desync.",
+            "Run a networked session in one process: `players` peers, each with its own copy of \
+             `scene`, over a simulated `link` (latency_ms, jitter_ms, loss, duplicate), seeded \
+             random input. Lockstep: `late_join_at`, `drop_slot`/`drop_at`, `watchers`, \
+             `host_drop_at`, `rejoin_at`; `desync_reports`/`desync_dir` name the first differing \
+             field. `mode: \"rollback\"` (0566): `input_delay`, `max_rollback`; reports rollback \
+             rate, depth, re-run ticks and lost script state. Reports `all_equal`, desyncs, \
+             stalls, lag and bytes.",
             false,
             simulate,
         ),
@@ -89,6 +88,12 @@ pub struct SimulateInput {
     pub rejoin_at: Option<u64>,
     /// How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`.
     pub rejoin_grace_ms: Option<u64>,
+    /// `lockstep` (default) or `rollback`.
+    pub mode: Option<engine_net::NetMode>,
+    /// Rollback: ticks local input waits before it runs (0 to 15). Default 0.
+    pub input_delay: Option<u8>,
+    /// Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12.
+    pub max_rollback: Option<u16>,
 }
 
 /// Desync folders kept in a `desync_dir`.
@@ -114,6 +119,9 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
         host_drop_at: input.host_drop_at,
         rejoin_at: input.rejoin_at,
         rejoin_grace_ms: input.rejoin_grace_ms.unwrap_or(0),
+        mode: input.mode.unwrap_or(d.mode),
+        input_delay: input.input_delay.unwrap_or(d.input_delay),
+        max_rollback: input.max_rollback.unwrap_or(d.max_rollback),
     };
     if agent.read_only && input.desync_dir.is_some() {
         // The operation is read-only except for this folder: refuse the write, not the run.

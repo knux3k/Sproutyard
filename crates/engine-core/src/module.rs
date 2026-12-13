@@ -76,6 +76,19 @@ pub trait Module: Send + Sync + 'static {
     /// scene, such as queued input, held keys or an input recording, so a replay or scripted
     /// input goes on across the change. Scene state stays behind: it is the new file's.
     fn carry_over(&self, _old: &mut World, _new: &mut World) {}
+    /// This module's part of a rollback checkpoint ([`crate::Sim::checkpoint`], decision
+    /// 0567), taken every tick a rollback game runs. Default: [`Module::save`]. A module whose
+    /// state only grows during a run (a recording) may keep just its length here and take the
+    /// rest from the world being left in [`Module::rewind`].
+    fn checkpoint(&self, world: &World) -> Option<Vec<u8>> {
+        self.save(world)
+    }
+    /// Puts bytes from [`Module::checkpoint`] into `new`, whose `init` has run. `old` is the
+    /// world being left: the same run at the checkpoint's tick or later, so whatever only grew
+    /// since the checkpoint is there to be cut back. Default: [`Module::load`].
+    fn rewind(&self, _old: &mut World, new: &mut World, bytes: &[u8]) -> Result<()> {
+        self.load(new, bytes)
+    }
 }
 
 /// The set of modules a simulation runs with.
