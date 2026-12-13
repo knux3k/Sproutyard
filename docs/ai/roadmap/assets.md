@@ -149,7 +149,9 @@ file draw alone.
 
 ## AST-6 More file formats
 
-- Status (AST-6): open
+- Status (AST-6): done 2026-12-13, PR 441, level usable
+- Proof (AST-6): `cargo test -p engine-assets --test formats --test hostile` (a pinned-pixel test per format, quantised triangle, Draco refused, damaged files, fuzz of JPEG/WebP/KTX2), the same with `--no-default-features` (each missing feature names itself), `cargo test -p engine-assets --lib inspect`, `dependency_licenses`; Linux cloud machine, no GPU. Decision 0550.
+- Unchecked (AST-6): the renderer drawing a JPEG, WebP or KTX2 sprite (no GPU run), JPEG output on a machine without SIMD, KTX2 mip levels and supercompression, quantised morph targets and skins.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: TLS-13 for any new dependency.
 - Decisions: 0550.
