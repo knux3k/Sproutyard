@@ -93,6 +93,8 @@ pub mod ragdoll;
 pub mod replay;
 #[cfg(feature = "save")]
 pub mod replay_seek;
+#[cfg(feature = "anim")]
+pub mod retarget;
 #[cfg(feature = "save")]
 pub mod save;
 mod save_host;
@@ -344,6 +346,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         providers::ops(),
         #[cfg(feature = "anim")]
         anim::ops(),
+        #[cfg(feature = "anim")]
+        retarget::ops(),
         #[cfg(all(feature = "anim", feature = "physics"))]
         ragdoll::ops(),
         #[cfg(feature = "ui3d")]

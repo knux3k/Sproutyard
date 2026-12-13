@@ -353,6 +353,7 @@ fn the_generate_cache_key_derivation_is_unchanged() {
         prompt: Some("a red brick wall"),
         size: Some([256, 256]),
         image_sha256: None,
+        rig: false,
     });
     assert_eq!(
         key,

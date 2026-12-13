@@ -11,6 +11,7 @@ pub mod compress;
 pub mod crowd;
 pub mod file_scene;
 pub mod font;
+pub mod glb_clips;
 mod gltf_file;
 pub mod hdr;
 pub mod import_settings;

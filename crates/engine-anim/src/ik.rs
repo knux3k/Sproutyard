@@ -250,6 +250,11 @@ impl<'a> Globals<'a> {
         self.q[i]
     }
 
+    /// Model-space matrix of node `i` (column-major).
+    pub(crate) fn matrix(&self, i: usize) -> [f32; 16] {
+        self.m[i]
+    }
+
     /// Whether node `i` has a model-space entry (the pose may have fewer nodes than the rig).
     pub(crate) fn has(&self, i: usize) -> bool {
         i < self.m.len()
@@ -539,7 +544,13 @@ fn probe(
 }
 
 /// Two-bone reach: `idx` = upper, lower, end.
-fn reach(g: &mut Globals, local: &mut LocalPose, idx: &[usize], target: [f32; 3], pole: Option<[f32; 3]>) {
+pub(crate) fn reach(
+    g: &mut Globals,
+    local: &mut LocalPose,
+    idx: &[usize],
+    target: [f32; 3],
+    pole: Option<[f32; 3]>,
+) {
     let (a, b, c) = (idx[0], idx[1], idx[2]);
     let (pa, pb, pc) = (g.pos(a), g.pos(b), g.pos(c));
     let (l1, l2) = (len(sub(pb, pa)), len(sub(pc, pb)));
