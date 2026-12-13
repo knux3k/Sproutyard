@@ -111,6 +111,7 @@ export function update(self: Entity): void {
   engine.send(self, "ping", { n: 1 });
   engine.listen("pickup_taken");
   engine.unlisten("pickup_taken");
+  engine.command("god", "toggle god mode");
   const jobs: number[] = engine.jobs.run("jobs/swarm.job.ts", "step", [1, "x", true, engine.jobs.read("pos")], { chunk: 64 });
   const total: number = engine.jobs.sum("jobs/swarm.job.ts", "energy", [engine.jobs.whole("pos"), engine.jobs.write("vel", self), engine.jobs.chunkStart]);
   const arr = engine.jobs.get("pos", self);
