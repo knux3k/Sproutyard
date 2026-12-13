@@ -2739,6 +2739,27 @@ op observe_overlap in.ticks?: integer
 op observe_overlap out.hits: array of QueryTarget
 op observe_overlap out.tick: integer
 op observe_overlap: read-only
+op observe_physics in.input?: string | null
+op observe_physics in.scene?: string | null
+op observe_physics in.seed?: integer
+op observe_physics in.session?: string | null
+op observe_physics in.ticks?: integer
+op observe_physics in.top?: integer | null
+op observe_physics out.awake: integer
+op observe_physics out.awake_islands: integer
+op observe_physics out.dims: integer
+op observe_physics out.dynamic: integer
+op observe_physics out.fixed: integer
+op observe_physics out.islands: integer
+op observe_physics out.joints: integer
+op observe_physics out.kinematic: integer
+op observe_physics out.pairs: integer
+op observe_physics out.points: integer
+op observe_physics out.step_ms: number | null
+op observe_physics out.tick: integer
+op observe_physics out.top: array of Load
+op observe_physics out.tuning: Tuning
+op observe_physics: read-only
 op observe_profile in.budget_ms?: number | null
 op observe_profile in.from_tick?: integer | null
 op observe_profile in.input?: string | null
@@ -4296,6 +4317,12 @@ resource OcclusionCulling: fields
 resource PhysicsSettings.gravity: object {x, y, z}
 resource PhysicsSettings.mode: "Dim3" | "Dim2"
 resource PhysicsSettings: fields
+resource PhysicsTuning.pgs_iterations: integer
+resource PhysicsTuning.sleep_speed: number
+resource PhysicsTuning.sleep_spin: number
+resource PhysicsTuning.sleep_time: number
+resource PhysicsTuning.substeps: integer
+resource PhysicsTuning: fields
 resource PixelArt.on: boolean
 resource PixelArt: fields
 resource PostShader.params: array of number

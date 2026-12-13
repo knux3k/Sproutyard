@@ -27,6 +27,7 @@ const INPUTS: &[(&str, &str)] = &[
     ("observe_logs", r#"{"session":"$session"}"#),
     ("observe_stats", r#"{"session":"$session"}"#),
     ("observe_profile", r#"{"scene":"$scene","ticks":20}"#),
+    ("observe_physics", r#"{"scene":"$scene","ticks":20}"#),
     (
         "observe_raycast",
         r#"{"scene":"$scene","origin":{"x":0,"y":5,"z":0},"direction":{"x":0,"y":-1,"z":0}}"#,
@@ -247,8 +248,9 @@ const PRESETS: [&str; 4] = ["all", "all_lean", "core", "core_lean"];
 
 /// The default listing as a whole: every client that does not choose reads it on every
 /// request. These stay one number on purpose, and raising one needs a decision record. Core
-/// stood at 118,754 and core lean at 65,655 when the groups took over (decision 0725).
-const CORE_CEILING: usize = 125_000;
+/// stood at 118,754 and core lean at 65,655 when the groups took over (decision 0725); core went
+/// to 128,000 with `observe_physics` (decision 0478: 2,700 bytes with schemas, 1,000 lean).
+const CORE_CEILING: usize = 128_000;
 const CORE_LEAN_CEILING: usize = 70_000;
 /// `resources/list` as a whole: 12,296 bytes of entries when the skills took over (decision 0725);
 /// 16,000 until the rollback page took main past it at 16,133 (decision 0566).

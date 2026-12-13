@@ -15,6 +15,7 @@ mod debug;
 mod dims;
 pub mod game;
 pub mod groups;
+pub mod observe;
 pub mod planet;
 mod shapes;
 mod steady_mass;
@@ -142,6 +143,16 @@ pub(crate) fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
     (joints, p)
 }
 
+/// What the scene's physics world holds and steps with now, with the `top` costliest bodies
+/// (decision 0478). `None` without physics or in a world of cell groups (each group has its
+/// own world; this reads the single one).
+pub fn observe(world: &World, top: usize) -> Option<(observe::PhysicsStats, observe::Applied)> {
+    match world.get_resource::<Physics>()? {
+        Physics::D3(s) => Some((dims::d3::stats(s, top), dims::d3::applied(s))),
+        Physics::D2(s) => Some((dims::d2::stats(s, top), dims::d2::applied(s))),
+    }
+}
+
 /// The dynamic bodies of a 3D scene for `engine_core::bodies` readers (2D has no up for a
 /// fluid's surface to be along, so it lists none).
 fn probe_bodies(world: &World, out: &mut Vec<engine_core::bodies::BodyProbe>) {
@@ -191,6 +202,8 @@ impl Module for PhysicsModule {
 
     fn register(&self, r: &mut Registry) {
         r.register_resource::<PhysicsSettings>();
+        r.register_resource::<PhysicsTuning>();
+        r.set_check("PhysicsTuning", components::check_tuning);
         r.register_component::<RigidBody>();
         r.register_component::<Collider>();
         r.set_check("Collider", components::check_collider);

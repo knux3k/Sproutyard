@@ -6,7 +6,7 @@ macro_rules! backend {
         use crate::BodyTracking;
         use crate::components::{
             AngularVelocity, BodyKind, CharacterController, CharacterGround, CharacterInput,
-            CharacterOptions, CharacterPlaced, CharacterState, Collider as ColliderComp, ColliderOffset,
+            CharacterOptions, CharacterPlaced, CharacterState, Collider as ColliderComp, ColliderOffset, PhysicsTuning,
             ColliderShape, CollisionLayers, ContinuousCollision, Joint, OneWay, OneWayDrop, RigidBody as BodyComp,
         };
         use crate::game::{
@@ -70,6 +70,9 @@ macro_rules! backend {
             /// Forces and impulses for the coming step, read from components just before it.
             #[serde(skip)]
             pub pushes: crate::Pushes,
+            /// The tuning last applied and the body count it was applied to (decision 0478).
+            #[serde(skip)]
+            pub tuned: (Option<PhysicsTuning>, usize),
         }
 
         /// A collider without `CollisionLayers` is on layer 1 and touches every layer
@@ -1175,6 +1178,144 @@ macro_rules! backend {
             Ok(())
         }
 
+        /// Puts the scene's `PhysicsTuning` (decision 0478) into Rapier: the solver numbers
+        /// at once, the sleep numbers on every dynamic body. Redone only when the tuning or
+        /// the number of bodies changed, so a still scene pays one comparison. A scene without
+        /// the resource is never touched; one that loses it goes back to Rapier's numbers.
+        fn tune(state: &mut State, world: &World) {
+            let want = world.get_resource::<PhysicsTuning>().copied();
+            let key = (want, state.world.bodies.len());
+            if state.extra.tuned == key {
+                return;
+            }
+            let before = state.extra.tuned.0;
+            state.extra.tuned = key;
+            if want.is_none() && before.is_none() {
+                return;
+            }
+            let t = want.unwrap_or_default();
+            let p = &mut state.world.integration_parameters;
+            p.num_solver_iterations = t.substeps as usize;
+            p.num_internal_pgs_iterations = t.pgs_iterations as usize;
+            for (_, body) in state.world.bodies.iter_mut() {
+                if body.is_dynamic() {
+                    let a = body.activation_mut();
+                    a.normalized_linear_threshold = t.sleep_speed;
+                    a.angular_threshold = t.sleep_spin;
+                    a.time_until_sleep = t.sleep_time;
+                }
+            }
+        }
+
+        /// The numbers the world steps with now (`observe_physics`).
+        pub fn applied(state: &State) -> crate::observe::Applied {
+            let p = &state.world.integration_parameters;
+            let a = state
+                .world
+                .bodies
+                .iter()
+                .find(|(_, b)| b.is_dynamic())
+                .map(|(_, b)| *b.activation());
+            let d = PhysicsTuning::default();
+            crate::observe::Applied {
+                substeps: p.num_solver_iterations as u32,
+                pgs_iterations: p.num_internal_pgs_iterations as u32,
+                sleep_speed: a.map_or(d.sleep_speed, |a| a.normalized_linear_threshold),
+                sleep_time: a.map_or(d.sleep_time, |a| a.time_until_sleep),
+            }
+        }
+
+        /// Counts of bodies, islands, contacts and joints and the `top` costliest bodies.
+        pub fn stats(state: &State, top: usize) -> crate::observe::PhysicsStats {
+            use crate::observe::{BodyLoad, PhysicsStats};
+            let pw = &state.world;
+            // Body handle -> (id, game body?, index into `loads`).
+            let mut named: BTreeMap<(u32, u32), usize> = BTreeMap::new();
+            let mut loads: Vec<BodyLoad> = Vec::new();
+            let mut add = |h: &Handles, id: u64, game: bool| {
+                if h.kind == PART || !pw.bodies.contains(h.body) {
+                    return;
+                }
+                named.insert(h.body.into_raw_parts(), loads.len());
+                loads.push(BodyLoad {
+                    id,
+                    game,
+                    awake: !pw.bodies[h.body].is_sleeping(),
+                    pairs: 0,
+                    points: 0,
+                    joints: 0,
+                });
+            };
+            for (&id, h) in &state.entities {
+                add(h, id, false);
+            }
+            for (&key, h) in &state.extra.game {
+                add(h, key, true);
+            }
+            let mut out = PhysicsStats {
+                two_d: conv::DIM == 2,
+                ..PhysicsStats::default()
+            };
+            let mut islands = std::collections::BTreeSet::new();
+            let mut awake_islands = std::collections::BTreeSet::new();
+            for (h, b) in pw.bodies.iter() {
+                if b.is_dynamic() {
+                    out.dynamic += 1;
+                    let awake = !b.is_sleeping();
+                    out.awake += u32::from(awake);
+                    if let Some(i) = pw.islands.persistent_island_of(&pw.bodies, h) {
+                        islands.insert(i);
+                        if awake {
+                            awake_islands.insert(i);
+                        }
+                    }
+                } else if b.is_fixed() {
+                    // The anchor joints to the world hang from is not a scene body.
+                    if state.extra.world_body != Some(h) {
+                        out.fixed += 1;
+                    }
+                } else {
+                    out.kinematic += 1;
+                }
+            }
+            out.islands = islands.len() as u32;
+            out.awake_islands = awake_islands.len() as u32;
+            let owner = |c: ColliderHandle| {
+                pw.colliders
+                    .get(c)
+                    .and_then(|c| c.parent())
+                    .and_then(|b| named.get(&b.into_raw_parts()).copied())
+            };
+            for pair in pw.narrow_phase.contact_pairs() {
+                if !pair.has_any_active_contact() {
+                    continue;
+                }
+                let points: u32 = pair
+                    .solver_manifolds()
+                    .iter()
+                    .map(|m| m.data.solver_contacts.len() as u32)
+                    .sum();
+                out.pairs += 1;
+                out.points += points;
+                for c in [pair.collider1, pair.collider2] {
+                    if let Some(i) = owner(c) {
+                        loads[i].pairs += 1;
+                        loads[i].points += points;
+                    }
+                }
+            }
+            for (_, j) in pw.impulse_joints.iter() {
+                out.joints += 1;
+                for b in [j.body1(), j.body2()] {
+                    if let Some(&i) = named.get(&b.into_raw_parts()) {
+                        loads[i].joints += 1;
+                    }
+                }
+            }
+            out.top = crate::observe::keep_top(loads, top);
+            out
+        }
+
         /// One fixed tick: kinematic targets, character controllers, the step, events, write-back.
         pub fn tick(
             state: &mut State,
@@ -1189,6 +1330,8 @@ macro_rules! backend {
             let pw = &mut state.world;
             pw.integration_parameters.dt = dt;
             pw.gravity = conv::vector(gravity);
+            tune(state, world);
+            let pw = &mut state.world;
             let mut log: Vec<(&'static str, u64, Option<u64>)> = Vec::new();
             // Point gravity (decision 0230): empty unless the scene has a GravityWell.
             let wells = if conv::DIM == 3 {

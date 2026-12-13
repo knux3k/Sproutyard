@@ -157,6 +157,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `scatter_find` | no | Scatter rows nearest `near` [x, y, z, r] across the ground (paged), or the first copy along `ray` {origin, direction, max}: row, item, stage, numbers, place. |
 | `scatter_count` | no | Rows of a scatter with a ScatterState that pass the filter, per item and per stage, with changed cells and planted rows. |
 | `physics_blast` | yes | Push dynamic bodies within `radius` m of `at` away from it in the next step: `impulse` N s at the centre, falling to 0 at the edge. |
+| `observe_physics` | no | What physics holds and costs (decision 0478): bodies awake/asleep, islands, contacts, joints, physics-stage ms, the tuning in force, the costliest bodies. A `scene` runs `ticks` first. |
 | `structure_set_stage` | yes | Set a Structure's `stage` (its pieces and earlier stages' stand), or put pieces up (`add`) and take them away (`remove`) by name. |
 | `structure_break` | yes | Break a Structure's pieces loose into bodies: named `pieces`, or a blow (`at`, `radius` m, `strength` falling to 0 at the radius); support rule frees what rested on them. |
 | `structure_info` | no | A Structure's stages, standing pieces and freed bodies (`entity`), or a short row per structure. |
@@ -4245,6 +4246,42 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `waiting` | integer | yes | Blasts waiting for the next step, this one included. |
+
+## `observe_physics`
+
+What physics holds and costs (decision 0478): bodies awake/asleep, islands, contacts, joints, physics-stage ms, the tuning in force, the costliest bodies. A `scene` runs `ticks` first.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `top` | integer \| null |  | Costliest bodies listed (10; max 20). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `awake` | integer | yes |  |
+| `awake_islands` | integer | yes |  |
+| `dims` | integer | yes |  |
+| `dynamic` | integer | yes |  |
+| `fixed` | integer | yes |  |
+| `islands` | integer | yes |  |
+| `joints` | integer | yes |  |
+| `kinematic` | integer | yes |  |
+| `pairs` | integer | yes |  |
+| `points` | integer | yes |  |
+| `step_ms` | number \| null |  | Average ms per tick of the physics stage; absent when nothing was profiled. |
+| `tick` | integer | yes |  |
+| `top` | array of Load | yes |  |
+| `tuning` | Tuning | yes |  |
 
 ## `structure_set_stage`
 

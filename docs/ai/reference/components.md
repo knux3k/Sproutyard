@@ -3277,6 +3277,20 @@ Rust type: `engine_physics::components::PhysicsSettings`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (2D uses x and y). |
 | `mode` | "Dim3" \| "Dim2" | yes |  |
 
+### `PhysicsTuning`
+
+Solver and sleep tuning (package PHY-6, decision 0478). Without it physics runs on Rapier's own numbers, which are the defaults below; with it, more `substeps` hold stacks and joints stiffer for more time, and lower sleep numbers let bodies sleep sooner. It is a separate resource, not fields of [`PhysicsSettings`], so every scene without it keeps its hash. Changing it takes effect on the next step and is the same on every machine.
+
+Rust type: `engine_physics::components::PhysicsTuning`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pgs_iterations` | integer | yes | Gauss-Seidel passes inside each substep, 1 to 8; default 1. |
+| `sleep_speed` | number | yes | A dynamic body slower than this many m/s (its fastest point, spin included) can fall asleep; 0 or more, default 0.05. |
+| `sleep_spin` | number | yes | For a body without a collider: radians per second below which it can sleep; default 0.5. |
+| `sleep_time` | number | yes | Seconds a body stays below the sleep numbers before it sleeps; default 0.5. |
+| `substeps` | integer | yes | Solver substeps per tick (Rapier's `num_solver_iterations`), 1 to 16; default 4. |
+
 ### `PixelArt`
 
 Pixel art (decision 0443): with `on`, sprites and UI images are sampled nearest (no blur), atlas regions use their exact edges, and each sprite is moved by less than a pixel so its corner sits on a whole pixel of the first view. Presentation only.

@@ -5,17 +5,16 @@ description: Measure and fix slow ticks, slow frames, hitches and memory growth 
 
 # Find a slowdown
 
-Measure first, with a release build, and say which machine and GPU the number came from. A
-debug build or a software GPU gives timings that mean nothing for a budget.
+Measure first, in a release build, and say which machine and GPU gave the number. Debug
+builds and software GPUs give timings that mean nothing for a budget.
 
-Budget to hold in VR: 11.1 ms per frame at 90 Hz for simulation, render CPU and GPU together,
-both eyes.
+VR budget: 11.1 ms a frame at 90 Hz, simulation, render CPU and GPU together, both eyes.
 
 ## Split the frame
 
 1. Simulation only:
    `sproutyard op perf_sim '{"scene": "scenes/main.scene.json", "ticks": 1200}' --json`
-   gives `avg_ms`, `p50_ms`, `p99_ms`, `max_ms` per tick, `load_ms` and `allocs_per_tick`.
+   gives `avg_ms`, `p50_ms`, `p99_ms`, `max_ms`, `load_ms` and `allocs_per_tick`.
 2. Whole frame, no window: `sproutyard bench <scene> --frames 300` reports phase medians
    (simulation, extract, record, GPU wait) and draw calls, instances and triangles. Add
    `--headset` for two eyes at headset resolution.
@@ -24,11 +23,12 @@ both eyes.
    stage shares, allocations per tick and hitches; `trace` writes a file for Perfetto. Fields,
    names like `physics:physics#2`, `--trace` and the F3 overlay: page `profiles.md`.
    `observe_stats` with `"scripts": true` gives time per script file.
+   Physics: `observe_physics`, page `physics.md`.
 4. One frame's GPU work: `observe_frame` (draw calls, triangles, instances drawn and culled,
    texture bytes, GPU ms per pass); `observe_screenshot` with `view` `overdraw`,
    `light_count` or `lod` shows where.
 
-Read p99 and max, not only the average: one stalled frame is a hitch.
+Read p99 and max, not the average: a stalled frame is a hitch.
 
 ## Then fix the largest part
 
@@ -45,7 +45,7 @@ Read p99 and max, not only the average: one stalled frame is a hitch.
 | Slow save | the whole scene text built on the tick | save from a copy off the tick (skill `sproutyard-add-rust-code`) |
 | Result changes with thread count | a job writing outside its chunk | fix the job; run `perf_sim` with `threads` 1 and 4 and compare hashes |
 
-Change one thing, measure again with the same seed and ticks.
+Change one thing, measure again, same seed and ticks.
 
 ## Before and after over many scenes
 

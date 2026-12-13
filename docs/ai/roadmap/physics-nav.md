@@ -188,20 +188,16 @@ a build without the feature and scenes without a field keep every pinned hash.
 
 ## PHY-6 Tuning and seeing physics
 
-- Status (PHY-6): open
+- Status (PHY-6): done 2026-12-13, PR 430, level usable
+- Proof (PHY-6): decision 0478; `cargo test -p engine-physics --test tuning`, `-p engine-agent --test physics_observe --test output_budget`; `engine_budgets physics_budgets` (release, 4 cloud cores): 1,000 cubes 4.2 ms, 5,000 cubes 22.4 ms, 5,000 asleep 5.3 ms.
+- Unchecked (PHY-6): 2D and cell-group worlds; sleepers still cost about 1 us a tick each; no hardware numbers.
 - Tier: Sonnet. Size: M. Wave: 2.
-- Needs: TLS-2 (debug draw) for the drawing part.
+- Needs: TLS-2 (met: its layers draw colliders, contacts, joints).
 - Decisions: 0478.
-- Touches: `crates/engine-physics/src/components.rs` (a new optional resource),
-  `crates/engine-agent/src/observe.rs`.
+- Touches: `crates/engine-physics/src/components.rs` (`PhysicsTuning`), `observe.rs`,
+  `crates/engine-agent/src/physics_observe.rs`.
 
-**Build.** A new optional resource for solver iterations, substeps and sleep thresholds
-(not new fields on `PhysicsSettings`); `observe_physics` (bodies awake, islands, contacts,
-joints, step time, the ten most expensive bodies); debug shapes for colliders, contacts and
-joints through TLS-2; budget tests for 1,000 and 5,000 bodies with the numbers recorded.
-
-**Done when.** The operation's output stays under 2 KB by default; budgets are in
-`engine_budgets`; `sproutyard-find-slowdown` names the operation.
+**Build.** As built, decision 0478: `PhysicsTuning`, `observe_physics`, budgets.
 
 **Later, not planned now.** Cutting a mesh where it is hit, soft bodies and cloth.
 Structures of pieces split beforehand are PHY-16.

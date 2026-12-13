@@ -71,6 +71,8 @@ pub mod perf;
 pub mod perf_history;
 pub mod perf_realistic;
 pub mod perf_suite;
+#[cfg(feature = "physics")]
+pub mod physics_observe;
 pub mod playtest;
 #[cfg(feature = "pool")]
 pub mod pool;
@@ -361,6 +363,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         scatter::ops(),
         #[cfg(feature = "physics")]
         blast::ops(),
+        #[cfg(feature = "physics")]
+        physics_observe::ops(),
         #[cfg(feature = "physics")]
         structure::ops(),
         #[cfg(feature = "fluid")]

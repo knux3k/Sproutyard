@@ -16,6 +16,60 @@ pub struct PhysicsSettings {
     pub gravity: Vec3,
 }
 
+/// Solver and sleep tuning (package PHY-6, decision 0478). Without it physics runs on
+/// Rapier's own numbers, which are the defaults below; with it, more `substeps` hold stacks
+/// and joints stiffer for more time, and lower sleep numbers let bodies sleep sooner. It is
+/// a separate resource, not fields of [`PhysicsSettings`], so every scene without it keeps
+/// its hash. Changing it takes effect on the next step and is the same on every machine.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct PhysicsTuning {
+    /// Solver substeps per tick (Rapier's `num_solver_iterations`), 1 to 16; default 4.
+    pub substeps: u32,
+    /// Gauss-Seidel passes inside each substep, 1 to 8; default 1.
+    pub pgs_iterations: u32,
+    /// A dynamic body slower than this many m/s (its fastest point, spin included) can fall
+    /// asleep; 0 or more, default 0.05.
+    pub sleep_speed: f32,
+    /// For a body without a collider: radians per second below which it can sleep; default 0.5.
+    pub sleep_spin: f32,
+    /// Seconds a body stays below the sleep numbers before it sleeps; default 0.5.
+    pub sleep_time: f32,
+}
+
+impl Default for PhysicsTuning {
+    fn default() -> Self {
+        Self {
+            substeps: 4,
+            pgs_iterations: 1,
+            sleep_speed: 0.05,
+            sleep_spin: 0.5,
+            sleep_time: 0.5,
+        }
+    }
+}
+
+/// Most substeps and passes a scene may ask for (a tick that costs 16x is already a mistake).
+pub const MAX_SUBSTEPS: u32 = 16;
+pub const MAX_PGS: u32 = 8;
+
+/// Refuses a `PhysicsTuning` outside the ranges above or with a number that is not finite.
+pub fn check_tuning(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(t) = value.downcast_ref::<PhysicsTuning>() else {
+        return Err("a value of another type was given for `PhysicsTuning`".to_string());
+    };
+    if !(1..=MAX_SUBSTEPS).contains(&t.substeps) {
+        return Err(format!("`substeps` must be 1 to {MAX_SUBSTEPS}"));
+    }
+    if !(1..=MAX_PGS).contains(&t.pgs_iterations) {
+        return Err(format!("`pgs_iterations` must be 1 to {MAX_PGS}"));
+    }
+    let sleep = [t.sleep_speed, t.sleep_spin, t.sleep_time];
+    if !sleep.iter().all(|v| v.is_finite() && *v >= 0.0) {
+        return Err("`sleep_speed`, `sleep_spin` and `sleep_time` must be 0 or more".to_string());
+    }
+    Ok(())
+}
+
 #[derive(Reflect, Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PhysicsMode {
     /// Rapier 3D.
