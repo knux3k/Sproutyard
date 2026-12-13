@@ -155,6 +155,7 @@ pub mod providers;
 #[cfg(all(feature = "anim", feature = "physics"))]
 #[allow(missing_docs)]
 pub mod ragdoll;
+pub mod recolor;
 #[allow(missing_docs)]
 pub mod replay;
 #[cfg(feature = "save")]
@@ -417,6 +418,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         upgrade::ops(),
         edit::ops(),
         merge::ops(),
+        recolor::ops(),
         blockout::ops(),
         budget::ops(),
         session::ops(),

@@ -63,3 +63,8 @@ folder that changed on disk (or the `paths` given) and replaces it everywhere: G
 colliders built from a model, rigs, fonts, action maps, `.wgsl` shaders. World state is
 kept. A file that fails is listed in `failed` and its old version stays in use. In a window:
 `sproutyard run <scene> --watch` or `sproutyard edit <scene> --watch`.
+
+## Wrong color, right shape
+
+`recolor_asset` recolors a PNG, `.gltf` or `.glb` for free (hue, saturation, value, one
+color, exact swaps), so placeholders and CC0 art can match the idea. See `recolor.md`.
