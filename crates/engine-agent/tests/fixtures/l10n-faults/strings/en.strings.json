@@ -1,0 +1,11 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "en",
+  "strings": {
+    "hud.score": "Score {points}",
+    "menu.quit": "Quit",
+    "menu.start": "Start",
+    "menu.title": "Garden"
+  }
+}

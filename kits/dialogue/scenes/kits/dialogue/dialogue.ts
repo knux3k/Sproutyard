@@ -368,6 +368,27 @@ export function open(self: Entity, files: Record<string, DialogueFile>, name: st
   return true;
 }
 
+/** Takes the k-th listed choice of the open choice list, as the press of its button does (a
+ *  script that plays for the person, an autopilot or a test, calls this). False when no
+ *  choice list is open or `k` is not listed. */
+export function choose(self: Entity, files: Record<string, DialogueFile>, k: number): boolean {
+  const d = self.state.dialogue;
+  const f = files[d.file];
+  if (d.mode !== "choices" || !f || !(k >= 0 && k < d.listed.length)) return false;
+  const c = f.nodes[d.node].choices[d.listed[k]];
+  engine.emit("dialogue.choice", { file: d.file, node: d.node, choice: d.listed[k], to: c.to });
+  panel(d, "choices")?.setActive(false);
+  d.listed = [];
+  if (c.to === "END") close(self);
+  else {
+    d.node = c.to;
+    d.at = 0;
+    d.mode = "line";
+    advance(self, f);
+  }
+  return true;
+}
+
 /** Call from the box script's `update`. The action `dialogue.next` shows the rest of a line
  *  that is still being typed, and goes on from a line that is shown; `dialogue.choice.<n>`
  *  (the choice panel's buttons) takes the n-th listed choice. */
@@ -380,21 +401,11 @@ export function update(self: Entity, files: Record<string, DialogueFile>): void 
     return;
   }
   if (d.mode === "choices") {
-    const n = f.nodes[d.node];
     for (let k = 0; k < d.listed.length; k++) {
-      if (!engine.justPressed("dialogue.choice." + k)) continue;
-      const c = n.choices[d.listed[k]];
-      engine.emit("dialogue.choice", { file: d.file, node: d.node, choice: d.listed[k], to: c.to });
-      panel(d, "choices")?.setActive(false);
-      d.listed = [];
-      if (c.to === "END") close(self);
-      else {
-        d.node = c.to;
-        d.at = 0;
-        d.mode = "line";
-        advance(self, f);
+      if (engine.justPressed("dialogue.choice." + k)) {
+        choose(self, files, k);
+        return;
       }
-      return;
     }
     return;
   }

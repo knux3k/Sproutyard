@@ -83,6 +83,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `input_bindings_reset` | yes | Put an action (`*`: every action) back to the shipped bindings in a player's bindings file. |
 | `settings_get` | no | Read a player settings file. |
 | `settings_set` | yes | Change a player settings file. |
+| `l10n_extract` | yes | Find every {t:key} in the game's scenes, prefabs, scripts, dialogue and kit files: keys used but missing from the base string table, keys in it no file uses; `write` adds the missing ones with empty text (0681). |
+| `l10n_check` | no | Check string tables: every language has every key, placeholders and plural forms match, length hints, and per scene and language that each text fits its node and every character is in its fonts (0681). |
+| `l10n_pseudo` | yes | Write the pseudo language `qps` (accents, 40% longer, in brackets) from the base table, then list UI texts typed in directly and texts it cuts off (0681). |
+| `l10n_translate` | yes | Draft a language's missing texts through the project's language provider (spend cap applies), each marked as a machine draft; drafts with wrong placeholders are refused (0681). |
 | `mods_list` | no | List a game's installed mods, the ones a settings file enables in load order, and why any is refused. |
 | `mods_order` | no | Load order of a game's packs (mods) from their needs, after and ids, and the ones refused. |
 | `mods_check` | no | Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins. |
@@ -115,6 +119,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
+| `ragdoll_build` | yes | Give humanoid entity `id` a ragdoll: a body per main bone (hips, spine, chest, head, arms, legs; found by name or given in `bones` by role) with limited joints, and a Ragdoll. Set `Ragdoll.physics` true to fall, false to blend back over `blend_time`. |
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
 | `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
 | `audio_music` | yes | Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) on the next bar (at once without cues). Target: `scene` or `session`. |
@@ -2287,6 +2292,107 @@ Output:
 | `settings` | string | yes |  |
 | `values` | any | yes | The changed keys' values as stored. |
 
+## `l10n_extract`
+
+Find every {t:key} in the game's scenes, prefabs, scripts, dialogue and kit files: keys used but missing from the base string table, keys in it no file uses; `write` adds the missing ones with empty text (0681).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `write` | boolean |  | Add the missing keys to the base table with empty text (default false: report only). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `added` | integer | yes | Keys added to the base table (`write`). |
+| `base` | string | yes |  |
+| `file` | string \| null |  |  |
+| `files_read` | integer | yes |  |
+| `keys_used` | integer | yes | Distinct keys written in the game's files. |
+| `missing` | array of KeyUse | yes | Keys used but not in the base table (first 24). |
+| `missing_count` | integer | yes |  |
+| `unused` | array of string | yes | Keys in the base table no file uses (first 24); keys put together at run time show here too. |
+| `unused_count` | integer | yes |  |
+
+## `l10n_check`
+
+Check string tables: every language has every key, placeholders and plural forms match, length hints, and per scene and language that each text fits its node and every character is in its fonts (0681).
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `languages` | array of string |  | Languages to check (default: every table). |
+| `scenes` | array of string |  | Scenes to lay out, relative to the project (default: every `*.scene.json`, at most 64). |
+| `ticks` | integer \| null |  | Ticks each scene runs before it is laid out (default 1), for text a script sets. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `base` | string | yes |  |
+| `error_count` | integer | yes |  |
+| `keys` | integer | yes |  |
+| `languages` | array of string | yes |  |
+| `problems` | array of Row | yes | The first 24 problems: table problems first, then scene problems. |
+| `scenes` | integer | yes |  |
+| `warning_count` | integer | yes |  |
+
+## `l10n_pseudo`
+
+Write the pseudo language `qps` (accents, 40% longer, in brackets) from the base table, then list UI texts typed in directly and texts it cuts off (0681).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `scenes` | array of string |  | Scenes to look at, relative to the project (default: every `*.scene.json`, at most 64). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cut` | array of Row | yes | Texts the pseudo language does not fit in their nodes (first 24). |
+| `cut_count` | integer | yes |  |
+| `direct` | array of Row | yes | Screen texts with letters outside any token: typed in directly (first 24). |
+| `direct_count` | integer | yes |  |
+| `entries` | integer | yes |  |
+| `file` | string | yes |  |
+
+## `l10n_translate`
+
+Draft a language's missing texts through the project's language provider (spend cap applies), each marked as a machine draft; drafts with wrong placeholders are refused (0681).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `language` | string | yes | The language to draft (a tag such as `fr` or `pt-BR`). |
+| `limit` | integer \| null |  | Most keys drafted in this call (default 200). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cost_usd` | number | yes |  |
+| `drafted` | integer | yes |  |
+| `file` | string | yes |  |
+| `language` | string | yes |  |
+| `refused` | array of Refused | yes | Keys whose draft was not taken, with why (first 24). |
+| `refused_count` | integer | yes |  |
+| `requests` | integer | yes |  |
+| `spent_usd` | number | yes | The ledger total after the calls. |
+
 ## `mods_list`
 
 List a game's installed mods, the ones a settings file enables in load order, and why any is refused.
@@ -3120,6 +3226,36 @@ Output:
 | --- | --- | --- | --- |
 | `nodes` | array of NodePose | yes |  |
 | `tick` | integer | yes |  |
+
+## `ragdoll_build`
+
+Give humanoid entity `id` a ragdoll: a body per main bone (hips, spine, chest, head, arms, legs; found by name or given in `bones` by role) with limited joints, and a Ragdoll. Set `Ragdoll.physics` true to fall, false to blend back over `blend_time`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `blend_time` | number \| null |  | Seconds back from physics to animation. Default 0.5. |
+| `bones` | object |  | Bones by role (`hips`, `spine`, `chest`, `head`, `upperarm_l`, `lowerarm_r`, `upperleg_l`, `lowerleg_r`, ...) where names do not say it. |
+| `forward` | array \| null |  | The way the model faces in its own axes. Default +z (glTF). |
+| `id` | integer | yes |  |
+| `layers` | array \| null |  | `CollisionLayers` for the bodies (`member`, `collides_with`), for example to keep them off the character's own controller. Default: none (they touch everything). |
+| `mass` | number \| null |  | Total mass in kg. Default 70. |
+| `physics` | boolean |  | Start in physics (falls at once). Default false: the animation moves the bodies. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer | yes |  |
+| `mass` | number | yes |  |
+| `parts` | array of PartRow | yes |  |
+| `replaced` | array of integer | yes | Bodies of an earlier ragdoll of this entity that were replaced. |
+| `target` | string | yes |  |
 
 ## `ui3d_point`
 

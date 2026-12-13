@@ -1,0 +1,53 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 120,
+  "input": "tests/by-hand.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "dialogue.opened",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.choice",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "dialogue.closed",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "quest.step",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "field": {
+        "entity": 3,
+        "path": "ScriptState.data.result",
+        "op": "eq",
+        "value": "playing"
+      }
+    },
+    {
+      "state_hash": "08abc66c3e3d5c0461d6e3cd1a4508f244115b8f4f9d5ca50fe5d2f815ce565a"
+    }
+  ]
+}

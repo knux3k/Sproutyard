@@ -1133,6 +1133,102 @@ fn animation_hand_pose_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-6 (decisions 0461, 0462): 20 copies of the example's knight with its 12-body
+/// ragdoll and its flight of stairs, 3 m apart. Falling: the first 240 ticks with every ragdoll
+/// in physics (they fall, tumble and come to rest). Held: the same with `physics` off, every
+/// knight idling and its bodies following the bones. Measured on 4 cloud cores: falling 2.9 ms a
+/// tick (0.15 ms a ragdoll), held 0.81 ms (0.04 ms a ragdoll).
+const RAGDOLL_20_FALL_MS: f64 = 6.0;
+const RAGDOLL_20_HELD_MS: f64 = 2.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn animation_ragdoll_budgets() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("ragdolls");
+    std::fs::create_dir_all(d.join("assets")).unwrap();
+    std::fs::copy(
+        repo.join("examples/assets/knight.glb"),
+        d.join("assets/knight.glb"),
+    )
+    .unwrap();
+    let example: Value = serde_json::from_str(
+        &std::fs::read_to_string(repo.join("examples/knight-ragdoll.scene.json")).unwrap(),
+    )
+    .unwrap();
+    let mut ms = Vec::new();
+    for physics in [true, false] {
+        let mut scene = example.clone();
+        let all = scene["entities"].as_array().unwrap().clone();
+        // Camera, sun and ground stay (the ground made long enough); the stairs (4 to 9),
+        // the knight (10) and its bodies (11 to 22) are copied with ids moved by 100 a copy.
+        let mut entities: Vec<Value> = all
+            .iter()
+            .filter(|e| e["id"].as_u64().unwrap() <= 3)
+            .cloned()
+            .collect();
+        entities[2]["components"]["Transform"]["scale"]["x"] = json!(80.0);
+        let copied: Vec<&Value> = all
+            .iter()
+            .filter(|e| (4..=22).contains(&e["id"].as_u64().unwrap()))
+            .collect();
+        for k in 0..20u64 {
+            for e in &copied {
+                let mut e = (*e).clone();
+                e["id"] = json!(e["id"].as_u64().unwrap() + 100 * k);
+                let c = &mut e["components"];
+                let x = &mut c["Transform"]["translation"]["x"];
+                *x = json!(x.as_f64().unwrap() + 3.0 * k as f64 - 30.0);
+                if let Some(j) = c.get_mut("Joint") {
+                    j["other"] = json!(j["other"].as_u64().unwrap() + 100 * k);
+                }
+                if let Some(r) = c.get_mut("Ragdoll") {
+                    r["physics"] = json!(physics);
+                    for p in r["parts"].as_array_mut().unwrap() {
+                        p["body"] = json!(p["body"].as_u64().unwrap() + 100 * k);
+                    }
+                }
+                entities.push(e);
+            }
+        }
+        scene["entities"] = json!(entities);
+        let name = if physics {
+            "fall.scene.json"
+        } else {
+            "held.scene.json"
+        };
+        std::fs::write(d.join(name), serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+        let mut agent = Agent::new(&d, false);
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": name, "ticks": 240, "warmup": 0 }),
+        );
+        ms.push(r["avg_ms"].as_f64().unwrap());
+        if physics {
+            // Every copy fell and lies still by the end.
+            let p = call(
+                &mut agent,
+                "observe_physics",
+                json!({ "scene": name, "seed": 1, "ticks": 600 }),
+            );
+            assert_eq!(p["dynamic"], 240, "{p}");
+            assert_eq!(p["awake"], 0, "{p}");
+        }
+    }
+    check(
+        "20 ragdolls falling down stairs, per tick",
+        ms[0],
+        RAGDOLL_20_FALL_MS,
+    );
+    check(
+        "20 held ragdolls following idling knights, per tick",
+        ms[1],
+        RAGDOLL_20_HELD_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package ANI-8 (decision 0466): 10,000 knights drawn from the crowd bake, both eyes of a
 /// headset. The CPU writes one 52-byte instance per copy and records one draw per part and
 /// level; the vertex stage reads the poses. Budget: the render CPU a frame spends over the

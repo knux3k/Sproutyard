@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `rooms` | `adventure`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `rooms` | `adventure` | `village`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); rooms pickup (the key), goal (the exit), wall (models); adventure player, pickup, goal, wall (models); runner as the platformer.
+spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); rooms pickup (the key), goal (the exit), wall (models); adventure player, pickup, goal, wall (models); village player, pickup, villager (sprites), wall, ground (tiles); runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -122,6 +122,18 @@ optional. The player and its knight are scene entities (`player`, `player-look`)
 model's rig and animation graph are read when a scene loads; a generated player model replaces
 the knight without clips. `route` in CONFIG (keys and plates in the order the way meets their
 doors, then the goal) is what the autopilot walks. Example: `examples/starter-adventure`.
+
+## Village (decision 0748)
+
+Template `village`: 2D, top down, on tile maps, built from the kits `dialogue`, `quests` and `menus`. A
+town with a villager on the left, a field on the right with a gate in the fence: walk into the
+villager to talk, take the request, pick the pickups in the field (`*`), walk into the villager
+again to hand them over. The ground and the hedges are two `TileMap` entities (a tile slot's
+image, or `builtin:white` tinted for a placeholder); the player walks tile by tile like the
+maze's. What the villager says is the text `TALK` in `game.ts` (conditions on the game state keys
+`accepted`, `herbs` and `handed`); the three quest steps are `QUEST`. The autopilot walks to the
+villager, takes the first answer, gathers every pickup and talks again; the kit's `choose` plays
+an answer for it. Example: `examples/starter-village`.
 
 ## A made game
 

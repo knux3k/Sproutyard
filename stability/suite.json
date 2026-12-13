@@ -815,6 +815,16 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-languages",
+      "description": "A menu drawn from string tables (L10N-1, decisions 0680, 0681): {t:key} texts with plural forms and language buttons, random player input.",
+      "kind": "render",
+      "scene": "examples/l10n/scenes/menu.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-raytracing",
       "description": "3D rendering with ray-traced shadows and reflections where the GPU has ray queries, else shadow cascades, a reflection probe and the rest of the fallback; HDR environment file (decisions 0090 to 0093), both eyes of an emulated headset.",
       "kind": "render",
@@ -1149,6 +1159,15 @@
       "kind": "sim",
       "scene": "examples/knight-ik.scene.json",
       "fast_ticks": 300,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "knight-ragdoll",
+      "description": "Ragdolls and springy bones: a CC0 knight's ragdoll (12 bodies, cone and hinge joints) falls down a flight of stairs and comes to rest, and a running knight's arms swing on springs.",
+      "kind": "sim",
+      "scene": "examples/knight-ragdoll.scene.json",
+      "fast_ticks": 600,
       "long_ticks": 18000,
       "tick_budget_ms": 2.0
     },
@@ -1954,6 +1973,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-village",
+      "description": "Game starter, tile-map village template (two tile maps, a conversation, a quest of three steps): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-village/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-village-render",
+      "description": "Game starter, tile-map village template (two tile maps, a conversation, a quest of three steps): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-village/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "proof-gearbug-garden",
       "description": "Game starter demo, maze template in 3D (models, shadows, bloom): played with random input, headless.",
       "kind": "sim",
@@ -2015,6 +2055,7 @@
     "examples/starter-puzzle/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-cards/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-adventure/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-village/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }

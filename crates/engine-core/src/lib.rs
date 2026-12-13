@@ -64,6 +64,7 @@ pub mod slow;
 pub mod spatial;
 pub mod sprite;
 pub mod state_diff;
+pub mod strings;
 pub mod tags;
 pub mod text_entry;
 pub mod time;

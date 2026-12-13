@@ -313,6 +313,11 @@ fn input_settings_save_and_asset_files_load() {
     let (_, notes) = engine_settings::Settings::read(Vec::new(), &dir.join("settings.json"), "settings.json");
     assert!(notes.is_empty(), "{notes:?}");
 
+    // A string table (decision 0680): it reads, plural forms and all, and writes back the same.
+    let strings = text(&file_of("marionette.strings"));
+    let table = engine_l10n::Table::parse(&strings, "strings").unwrap();
+    assert_eq!(table.to_text(), strings);
+
     let recipe =
         engine_generate::recipe::Recipe::parse(&text(&file_of("marionette.recipe/1")), "recipe").unwrap();
     assert!(!recipe.format.is_empty());

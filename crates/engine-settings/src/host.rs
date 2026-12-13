@@ -1,7 +1,8 @@
 //! The host side of player settings (decision 0611): what a window, a headless run asked with
 //! `settings`, or an operation does between ticks. [`HostSettings`] owns the player's
 //! [`Settings`] and the file they live in. It writes only unregistered resources
-//! ([`QualityOverrides`], `UiPlayerScale`, [`SettingLabels`]); everything the simulation sees
+//! ([`QualityOverrides`], `UiPlayerScale`, [`SettingLabels`], the player's language's
+//! `Translations`); everything the simulation sees
 //! goes back as queued input events, so recordings replay without it.
 
 use crate::file::Settings;
@@ -72,6 +73,9 @@ pub struct HostSettings {
     pub last: Option<Change>,
     /// The variant a packaged game was built as (SHP-6); `None` outside a package.
     variant: Option<BuildVariant>,
+    /// The game's string tables (L10N-1); empty for a game without any, which then draws
+    /// `{t:..}` as written.
+    strings: engine_l10n::Library,
 }
 
 /// The variant named in the `game.package.json` in `dir`, if there is one (decision 0618).
@@ -120,6 +124,7 @@ impl HostSettings {
             problems,
             last: None,
             variant: None,
+            strings: engine_l10n::Library::default(),
         }
     }
 
@@ -135,7 +140,16 @@ impl HostSettings {
             }
         };
         host.variant = variant_in(project);
+        match engine_l10n::Library::open(project) {
+            Ok(lib) => host.strings = lib,
+            Err(e) => host.note(e.to_string()),
+        }
         host
+    }
+
+    /// The game's string tables, read once when the host opened.
+    pub fn strings(&self) -> &engine_l10n::Library {
+        &self.strings
     }
 
     fn note(&mut self, m: String) {
@@ -245,6 +259,11 @@ impl HostSettings {
         // `mods.refused` on the settings screen. Empty without mods.
         labels.extend(engine_host::packs::labels());
         world.insert_resource(SettingLabels { labels });
+        // The player's language (decision 0680): built again on each change, so a switch
+        // shows at the next frame without a restart. Nothing for a game without tables.
+        if !self.strings.is_empty() {
+            world.insert_resource(self.strings.translations(self.settings.text("language")));
+        }
         // A packaged variant: its name and constant, before the first tick (SHP-6).
         if let Some(v) = &self.variant {
             world.insert_resource(v.clone());
