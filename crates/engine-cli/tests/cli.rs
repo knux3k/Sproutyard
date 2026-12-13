@@ -123,6 +123,7 @@ fn every_example_is_valid_and_canonical() {
         "nav-ground-pit",
         "nav-ground-ramp",
         "tile-keeper",
+        "grid-dungeon",
         "terrain-valley",
         "scatter-meadow",
         "scatter-forest",

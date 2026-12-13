@@ -1,0 +1,142 @@
+{
+  "format": "marionette.prefab",
+  "version": 1,
+  "entities": [
+    {
+      "id": 1,
+      "name": "grid-lamp",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "post",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "ChildOf": {
+          "parent": 1,
+          "translation": {
+            "x": 0.0,
+            "y": -0.2,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.12,
+            "y": 0.6,
+            "z": 0.12
+          }
+        },
+        "Model": {
+          "asset": "primitive:cylinder"
+        },
+        "Material": {
+          "base_color": {
+            "r": 0.15,
+            "g": 0.14,
+            "b": 0.13,
+            "a": 1.0
+          },
+          "metallic": 0.6,
+          "roughness": 0.4
+        }
+      }
+    },
+    {
+      "id": 3,
+      "name": "globe",
+      "components": {
+        "Transform": {
+          "translation": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          }
+        },
+        "ChildOf": {
+          "parent": 1,
+          "translation": {
+            "x": 0.0,
+            "y": 0.25,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 0.3,
+            "y": 0.3,
+            "z": 0.3
+          }
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Material": {
+          "base_color": {
+            "r": 1.0,
+            "g": 0.8,
+            "b": 0.4,
+            "a": 1.0
+          },
+          "metallic": 0.0,
+          "roughness": 0.3
+        }
+      }
+    }
+  ]
+}

@@ -134,6 +134,7 @@ engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
 engine-line = { path = "../engine-line" }
 engine-path = { path = "../engine-path" }
+engine-tilemap = { path = "../engine-tilemap" }
 engine-timeline = { path = "../engine-timeline" }
 engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }

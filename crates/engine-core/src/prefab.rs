@@ -84,6 +84,13 @@ pub struct Resolved {
     pub entities: Vec<SceneEntity>,
 }
 
+impl PrefabCache {
+    /// The resolved file `file` of the scene's [`PrefabSet`], as the set names it.
+    pub fn get(&self, file: &str) -> Option<&Resolved> {
+        self.files.get(file)
+    }
+}
+
 impl Resolved {
     pub fn root(&self) -> Option<&SceneEntity> {
         self.entities.first()

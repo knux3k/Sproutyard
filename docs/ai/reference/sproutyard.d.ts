@@ -1784,6 +1784,54 @@ type GravityZone = {
   radius: number;
 };
 
+/** A grid level on one entity. Cell (column 0, layer 0, row 0) has its lowest corner at the entity's position; columns go along local +X, layers along +Y and rows along +Z, each cell `cell_size` world units. Seen from above with -Z up the screen, the rows read as written: row 0 is the far edge. */
+type GridMap = {
+  /** One cell in world units: x across columns, y per layer, z along rows. */
+  cell_size: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Layers bottom first, all the same size. */
+  layers: Array<{
+    rows: Array<string>;
+  }>;
+  /** What each character means. Characters not listed are empty cells ('.' or ' ' by habit). */
+  palette: Array<{
+    /** The model fills its cell: a copy with `block` cells on all six sides is not drawn. */
+    block: boolean;
+    /** Linear colour for every copy (roughness 0.85, not metallic), replacing the model's own material. White keeps the model's own look, textures included. */
+    color: {
+      a: number;
+      b: number;
+      g: number;
+      r: number;
+    };
+    /** A model asset (as `Model.asset`: `primitive:cube`, a glTF path, `mesh:<name>`), or empty. */
+    model: string;
+    /** Moves the model from the cell's centre, in the turned frame, in world units. */
+    offset: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** A prefab file the scene's `PrefabSet` lists, or empty: every part of it with a `Model` is drawn, placed as in the file. Its colliders, scripts and other components are not used; `solid` decides how the cell collides. */
+    prefab: string;
+    /** Sizes the model; 1, 1, 1 is its own size. */
+    scale: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** The cell collides as a whole box of `cell_size`. Neighbouring solid cells are merged. */
+    solid: boolean;
+    /** One printable ASCII character other than space. */
+    symbol: string;
+    /** Quarter turns about +Y, 0 to 3, counter-clockwise seen from above. */
+    turn: number;
+  }>;
+};
+
 /** Named amounts in the ground beside a `Terrain` or `TerrainTiles` on the same entity. */
 type GroundStores = {
   /** Written by the module: one per store, in the order of `stores`. */
@@ -5286,6 +5334,7 @@ interface Components {
   Grabbable: Grabbable;
   GravityWell: GravityWell;
   GravityZone: GravityZone;
+  GridMap: GridMap;
   GroundStores: GroundStores;
   Hand: Hand;
   HandCommand: HandCommand;

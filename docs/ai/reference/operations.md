@@ -138,6 +138,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `tilemap_fill` | yes | Fill a rectangle of a TileMap layer with one character (`symbol`; '.' or ' ' clears). The rectangle must fit inside the map. |
 | `tilemap_import` | yes | Read a tile editor's JSON map (orthogonal, one tileset, CSV layers) into TileMap entities (Parallax, TileRules) and a named entity per object. Target `scene` or `session`; none: the entities are returned. |
 | `tilemap_get` | no | Read a TileMap: size, layers, palette symbols, then rows of one layer a page at a time (`y`, `count`; `x`, `width` for a window of columns). Pages stay under about 1,600 cells; `next_y` is where the next page starts. For a live world also the chunks drawn and the boxes its solid cells became. |
+| `gridmap_set` | yes | Write rows of text into a GridMap layer: `rows[0]` goes to row `z` from column `x`, one ASCII character per cell (characters not in the palette are empty). The block must fit inside the map. A session is edited in place; only touched chunks are rebuilt. |
+| `gridmap_fill` | yes | Fill a box of a GridMap with one character (`symbol`; '.' clears): `width` columns from `x`, `depth` rows from `z`, `layers` layers from `layer`. It must fit inside the map. |
+| `gridmap_get` | no | Read a GridMap: size, palette symbols (and the solid ones), then rows of one layer a page at a time (`z`, `count`; `x`, `width` for a window). Pages stay under about 1,600 cells; `next_z` is where the next page starts. For a live world also the copies drawn and the boxes its solid cells became. |
 | `timeline_check` | no | Check a timeline (`*.timeline.json`): `file` (from the project root) alone, or the Timeline of entity `id` in `scene` (names bound, clips and fields checked). Lists tracks (kind, target, keys, seconds) and `problems` (at most 20). |
 | `timeline_shots` | no | Play the Timeline of `id` (or the only one) in `scene` from 0 and draw its camera at `times` (seconds, at most 16; default `count` even steps, 8) into one contact sheet PNG, `columns` wide, each frame `size` (320x180). Same input, same sheet. |
 | `terrain_create` | yes | Add a Terrain entity: `columns` x `rows` cells of `cell_mm` mm (default 1000), heights in steps of `step_mm` mm (default 10) from a greyscale PNG (`heights`), a `noise` recipe, or flat; up to four `layers` blended by an RGBA weight image (`splat`). Its corner sits at `position`. Needs PhysicsSettings for colliders. |
@@ -3742,6 +3745,97 @@ Output:
 | `solid` | string | yes |  |
 | `symbols` | string | yes | Palette symbols in order, and those that are solid. |
 | `tileset` | string | yes |  |
+| `width` | integer | yes |  |
+
+## `gridmap_set`
+
+Write rows of text into a GridMap layer: `rows[0]` goes to row `z` from column `x`, one ASCII character per cell (characters not in the palette are empty). The block must fit inside the map. A session is edited in place; only touched chunks are rebuilt.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entity` | integer | yes | The entity with the GridMap. |
+| `layer` | integer |  | Layer index, 0 at the bottom (default 0). |
+| `rows` | array of string | yes | Rows of text, row `z` first; they may differ in length. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `x` | integer |  | First column. |
+| `z` | integer |  | First row. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | Cells whose character changed. |
+| `target` | string | yes | What was edited: a scene file or `session <id>`. |
+
+## `gridmap_fill`
+
+Fill a box of a GridMap with one character (`symbol`; '.' clears): `width` columns from `x`, `depth` rows from `z`, `layers` layers from `layer`. It must fit inside the map.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `depth` | integer | yes |  |
+| `entity` | integer | yes |  |
+| `layer` | integer |  | Lowest layer (default 0). |
+| `layers` | integer |  | Layers upward from `layer` (default 1). |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+| `symbol` | string | yes | One printable ASCII character. |
+| `width` | integer | yes |  |
+| `x` | integer |  |  |
+| `z` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `changed` | integer | yes | Cells whose character changed. |
+| `target` | string | yes | What was edited: a scene file or `session <id>`. |
+
+## `gridmap_get`
+
+Read a GridMap: size, palette symbols (and the solid ones), then rows of one layer a page at a time (`z`, `count`; `x`, `width` for a window). Pages stay under about 1,600 cells; `next_z` is where the next page starts. For a live world also the copies drawn and the boxes its solid cells became.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `count` | integer \| null |  | Rows wanted (default and most: as many as fit about 1,600 cells). |
+| `entity` | integer | yes |  |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `layer` | integer |  | Layer read, 0 at the bottom (default 0). |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+| `width` | integer \| null |  | Columns wanted (default: to the edge). |
+| `x` | integer |  | First column (default 0). |
+| `z` | integer |  | First row of the page (default 0). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `boxes` | integer \| null |  |  |
+| `copies` | integer \| null |  | Copies drawn, bulk draws and fixed boxes, after the module built the map (a live world). |
+| `depth` | integer | yes |  |
+| `draws` | integer \| null |  |  |
+| `error` | string \| null |  | Why the map is not built, when it is not. |
+| `layers` | integer | yes |  |
+| `next_z` | integer \| null |  | The first row not returned, when there is more. |
+| `rows` | array of string | yes | The rows of the page, columns `x` to `x + width`. |
+| `solid` | string | yes |  |
+| `symbols` | string | yes | Palette symbols in order, and those that are solid. |
 | `width` | integer | yes |  |
 
 ## `timeline_check`

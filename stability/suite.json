@@ -1331,6 +1331,24 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "grid-dungeon",
+      "description": "A 64 by 64 by 4 GridMap dungeon (package WLD-7) as one entity: balls fall onto merged boxes; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/grid-dungeon.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "grid-dungeon-render",
+      "description": "The grid map dungeon rendered every tick (one bulk draw per chunk and part, blocks boxed in left out).",
+      "kind": "render",
+      "scene": "examples/grid-dungeon.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "terrain-valley",
       "description": "A 256 m noise terrain (package WLD-3) sculpted and painted by a script while it runs, boulders resting on the height field colliders; headless, saved and restored by the suite.",
       "kind": "sim",
