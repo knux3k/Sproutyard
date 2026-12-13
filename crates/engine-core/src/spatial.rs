@@ -714,6 +714,9 @@ pub struct BulkDraw {
     /// read zero. What the four numbers mean is the game's (a colour, a glow, a state, an
     /// animation phase). Ignored without `shader`: the standard shader does not read it.
     pub values: Vec<[f32; 4]>,
+    /// True: the copies cast no shadow (far stand-ins, decision 0448): they are left out of
+    /// every shadow map, so they never change the shading of what is near the camera.
+    pub no_shadows: bool,
 }
 
 /// What a bulk draw hook knows about the frame being drawn. Not simulation state.

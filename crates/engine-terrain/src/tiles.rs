@@ -142,7 +142,7 @@ pub(crate) struct TileSet {
 }
 
 /// The fields of the component that shape the grids, checked.
-struct Spec {
+pub(crate) struct Spec {
     tiles_x: u32,
     tiles_z: u32,
     tile_cells: usize,
@@ -268,7 +268,7 @@ fn look_hash(t: &TerrainTiles, p: [f32; 3], off: bool) -> u64 {
     h | 1
 }
 
-fn check(
+pub(crate) fn check(
     t: &TerrainTiles,
     id: u64,
     dir: &Path,
@@ -515,7 +515,13 @@ struct Built {
     colliders: Vec<GameMesh>,
 }
 
-fn build_tile(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Built, String> {
+/// A tile's grid: its file, else the recipe or the noise, with the edit strings applied, and
+/// the module's mirror of those strings by block.
+pub(crate) fn tile_grid(
+    spec: &Spec,
+    key: (u32, u32),
+    edits: &[String],
+) -> Result<(Grid, BTreeMap<usize, String>), String> {
     let side = spec.tile_cells + 1;
     let file = spec
         .folder
@@ -556,6 +562,11 @@ fn build_tile(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Built, S
             key.0, key.1
         ));
     }
+    Ok((grid, encoded))
+}
+
+fn build_tile(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Built, String> {
+    let (grid, encoded) = tile_grid(spec, key, edits)?;
     let n = spec.chunks();
     let mut versions = Vec::with_capacity(n * n);
     let mut colliders = Vec::with_capacity(n * n);
@@ -2002,6 +2013,7 @@ pub(crate) fn draw(world: &World, tw: &TerrainWorld, ctx: &BulkDrawContext, out:
                     shader: Some(set.shader.clone()), // the frame owns its draws
                     palettes: Vec::new(),
                     values: Vec::new(),
+                    no_shadows: false,
                 });
             }
         }
@@ -2047,6 +2059,7 @@ fn round_draw(
         shader: Some(shader.clone()), // the frame owns its draws
         palettes: Vec::new(),
         values: Vec::new(),
+        no_shadows: false,
     }
 }
 
@@ -2164,6 +2177,117 @@ fn join(scene: &mut Scene, parts: Vec<Part>, _migrate: &PartMigrate) -> engine_c
         .into());
     }
     Ok(())
+}
+
+/// Most tile grids [`FarGround`] keeps at once; older ones are dropped and rebuilt if asked
+/// again, so a bake of any world size holds a bounded amount.
+pub const FAR_TILES_KEPT: usize = 64;
+
+/// Ground heights and colours read from a tiled terrain's own data (its tile files, else its
+/// recipe or noise, with the edits the component holds), without loading it into a world:
+/// what far stand-ins (WLD-13, decision 0448) are baked from. Presentation only.
+///
+/// Ownership: the sampler owns its checked settings and up to [`FAR_TILES_KEPT`] tile grids
+/// (heap arrays of `u16` and `[u8; 4]`), dropped oldest first.
+pub struct FarGround {
+    spec: Spec,
+    origin_mm: [i64; 3],
+    colours: Vec<[f32; 4]>,
+    edited: BTreeMap<(u32, u32), Vec<String>>,
+    kept: BTreeMap<(u32, u32), Grid>,
+    order: std::collections::VecDeque<(u32, u32)>,
+}
+
+impl FarGround {
+    /// A sampler for the tiles `t` of an entity at `p`, in a scene whose folder is `dir`.
+    /// `recipe` is the text of the entity's `WorldRecipe` file, when it has one. A round world
+    /// is refused: its far stand-ins are a pending part of WLD-13.
+    pub fn new(t: &TerrainTiles, p: [f32; 3], dir: &Path, recipe: Option<&str>) -> Result<FarGround, String> {
+        let prepared = match recipe {
+            Some(text) => Some(Arc::new(crate::recipe::Prepared::new(
+                text,
+                &engine_jobs::Jobs::shared(),
+            )?)),
+            None => None,
+        };
+        let spec = check(t, 0, dir, None, p, prepared)?;
+        let colours = (0..MAX_LAYERS)
+            .map(|i| {
+                t.layers
+                    .get(i)
+                    .map_or([1.0; 4], |l| [l.color.r, l.color.g, l.color.b, 1.0])
+            })
+            .collect();
+        Ok(FarGround {
+            spec,
+            origin_mm: p.map(|v| to_mm(f64::from(v))),
+            colours,
+            edited: t
+                .edited
+                .iter()
+                .map(|e| ((e.x, e.z), e.blocks.clone())) // copied once: the sampler outlives the borrow
+                .collect(),
+            kept: BTreeMap::new(),
+            order: std::collections::VecDeque::new(),
+        })
+    }
+
+    /// Ground at world point (x, z) in metres: height in metres and the layer colours mixed by
+    /// weight (linear RGBA). `None` off the terrain or when its tile cannot be read.
+    pub fn sample(&mut self, x: f64, z: f64) -> Option<(f32, [f32; 4])> {
+        let tile = self.spec.tile_mm();
+        let (px, pz) = (to_mm(x) - self.origin_mm[0], to_mm(z) - self.origin_mm[2]);
+        let (w, d) = (
+            i64::from(self.spec.tiles_x) * tile,
+            i64::from(self.spec.tiles_z) * tile,
+        );
+        if px < 0 || pz < 0 || px > w || pz > d {
+            return None;
+        }
+        let key = (
+            (px / tile).min(i64::from(self.spec.tiles_x) - 1) as u32,
+            (pz / tile).min(i64::from(self.spec.tiles_z) - 1) as u32,
+        );
+        if !self.kept.contains_key(&key) {
+            let edits = self.edited.get(&key).map_or(&[][..], Vec::as_slice);
+            let (grid, _) = tile_grid(&self.spec, key, edits).ok()?;
+            if self.order.len() >= FAR_TILES_KEPT
+                && let Some(old) = self.order.pop_front()
+            {
+                self.kept.remove(&old);
+            }
+            self.kept.insert(key, grid);
+            self.order.push_back(key);
+        }
+        let grid = self.kept.get(&key)?;
+        let (lx, lz) = (px - i64::from(key.0) * tile, pz - i64::from(key.1) * tile);
+        let h = grid.mm_at(lx, lz)? + self.origin_mm[1];
+        let wt = grid.weights_at(lx, lz)?;
+        let mut c = [0.0f32; 4];
+        for (k, weight) in wt.iter().enumerate() {
+            let f = f32::from(*weight) / 255.0;
+            for (ci, v) in c.iter_mut().enumerate() {
+                *v += f * self.colours[k][ci];
+            }
+        }
+        c[3] = 1.0;
+        Some(((h as f64 / 1000.0) as f32, c))
+    }
+
+    /// The terrain's extent on the XZ plane in metres: (min x, min z, max x, max z).
+    pub fn extent(&self) -> [f64; 4] {
+        let tile = self.spec.tile_mm() as f64 / 1000.0;
+        let (x0, z0) = (
+            self.origin_mm[0] as f64 / 1000.0,
+            self.origin_mm[2] as f64 / 1000.0,
+        );
+        [
+            x0,
+            z0,
+            x0 + f64::from(self.spec.tiles_x) * tile,
+            z0 + f64::from(self.spec.tiles_z) * tile,
+        ]
+    }
 }
 
 #[cfg(test)]

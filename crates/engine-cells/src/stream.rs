@@ -192,6 +192,7 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
         reader,
         spawned_now: 0,
         faces,
+        touched: Vec::new(),
     };
     s.crossings();
     let leaving: Vec<(i32, i32)> = s
@@ -234,10 +235,13 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
     s.arrive();
     s.go_live();
     let spawned_now = s.spawned_now;
+    let touched = std::mem::take(&mut s.touched);
     cache.stats.most_in_a_tick = cache.stats.most_in_a_tick.max(spawned_now);
     world.insert_resource(state);
     world.insert_resource(cache);
     refresh_view(world, &cells);
+    crate::far_draw::note(world, &touched, &leaving);
+    crate::far_draw::frame(world);
 }
 
 /// One run of the hook: what every step borrows.
@@ -254,6 +258,8 @@ struct Step<'a> {
     spawned_now: u32,
     /// The face grids on a round world (decision 0605).
     faces: Option<crate::round::Faces>,
+    /// Cells whose kept entities changed in this run: their far stand-ins are stale.
+    touched: Vec<(i32, i32)>,
 }
 
 impl Step<'_> {
@@ -350,6 +356,7 @@ impl Step<'_> {
                 }
             }
             self.cache.stats.moved_to_store += 1;
+            self.touched.push(target);
             gone = true;
         }
         if gone {
@@ -380,6 +387,7 @@ impl Step<'_> {
                 Ok(i) => self.state.stored[i] = cell,
                 Err(i) => self.state.stored.insert(i, cell),
             }
+            self.touched.push(c);
         }
         for m in &members {
             if let Some(e) = ids.get(m) {

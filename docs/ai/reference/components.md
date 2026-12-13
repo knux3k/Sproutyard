@@ -3020,6 +3020,20 @@ Rust type: `engine_core::spatial::Environment`.
 | `image` | string | yes |  |
 | `intensity` | number | yes | Strength of the light and reflections from the environment. |
 
+### `FarViews`
+
+Draw stand-ins for the parts of a world outside its loaded cells. Needs `WorldCells` and the stand-ins `world_cells_far` (or `world_cells_bake` with `far`) wrote into `<WorldCells.folder>/far`. Presentation only: nothing in the simulation reads it.
+
+Rust type: `engine_cells::far_draw::FarViews`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `detail` | number | yes | A group of 4 by 4 or 16 by 16 cells is drawn whole beyond this many times its side from the eye; nearer it splits into its parts. Larger: more detail, more draws. |
+| `fade_ticks` | integer | yes | Ticks over which a cell's stand-in fades out after the cell went live (0: at once). |
+| `loads_per_frame` | integer | yes | Most stand-in files handed to the reading thread in one frame of a windowed run. |
+| `range_m` | number | yes | Farthest a stand-in is drawn, metres from the eye on the ground plane. |
+| `rebuilds_per_frame` | integer | yes | Most stand-ins handed out for rebuilding after a change in one frame of a windowed run. |
+
 ### `FilmGrain`
 
 Fine noise over the picture, like film. Neutral: `intensity` 0.

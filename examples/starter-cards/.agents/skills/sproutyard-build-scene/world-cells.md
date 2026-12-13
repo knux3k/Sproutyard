@@ -46,3 +46,14 @@ are relative to the cell.
 Scripts: `engine.cells.relative(a, b)` (vector a to b), `split(abs)` / `join(cell, offset)`,
 `size()`. `observe_raycast` takes `cell`. `ViewScale { scale }` on a camera or headset rig
 scales its near and far planes, hand reach, hearing and eye distance: a giant over a map.
+
+## Far views: the rest of the world from stand-ins (decision 0448)
+
+`world_cells_far` (`scene`), or `world_cells_bake` with `far: true`, bakes one low-detail mesh
+per cell and per 4x4 and 16x16 cells into `<folder>/far` (models as coloured boxes, tiled
+ground with `TerrainTiles` as a 16x16 grid) and adds `FarViews` to the scene: `range_m`,
+`detail` (a group draws whole beyond this many times its side), `fade_ticks`, and per-frame
+caps for windowed runs. Cells outside the loaded ones then draw their stand-ins (no shadows);
+a cell going live fades its stand-in out; a cell changed while live (kept entities, ground
+edits) gets its stand-in rebuilt when it leaves. Presentation only: no hash changes. Re-run
+the bake after editing cell files. Round worlds and `mesh:` models get no stand-ins.

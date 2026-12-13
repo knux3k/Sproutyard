@@ -4074,10 +4074,12 @@ op weather_set out.queued: boolean
 op weather_set out.target: string
 op weather_set: mutating
 op world_cells_bake in.cell_m: number
+op world_cells_bake in.far?: boolean | null
 op world_cells_bake in.folder?: string | null
 op world_cells_bake in.out?: string | null
 op world_cells_bake in.scene: string
 op world_cells_bake out.cells: integer
+op world_cells_bake out.far: FarOutput | null
 op world_cells_bake out.folder: string
 op world_cells_bake out.groups: integer
 op world_cells_bake out.kept_in_main: integer
@@ -4086,6 +4088,15 @@ op world_cells_bake out.moved: integer
 op world_cells_bake out.out: string
 op world_cells_bake out.stale_files: integer
 op world_cells_bake: mutating
+op world_cells_far in.scene: string
+op world_cells_far out.added_far_views: boolean
+op world_cells_far out.bytes: integer
+op world_cells_far out.ground_cells: integer
+op world_cells_far out.ground_skipped: string | null
+op world_cells_far out.stale_files: integer
+op world_cells_far out.triangles: integer
+op world_cells_far out.written: array of integer
+op world_cells_far: mutating
 op world_cells_info in.face?: integer | null
 op world_cells_info in.input?: string | null
 op world_cells_info in.limit?: integer | null
@@ -4182,6 +4193,12 @@ resource Environment.background: boolean
 resource Environment.image: string
 resource Environment.intensity: number
 resource Environment: fields
+resource FarViews.detail: number
+resource FarViews.fade_ticks: integer
+resource FarViews.loads_per_frame: integer
+resource FarViews.range_m: number
+resource FarViews.rebuilds_per_frame: integer
+resource FarViews: fields
 resource FilmGrain.intensity: number
 resource FilmGrain.size: number
 resource FilmGrain: fields
