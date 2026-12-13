@@ -12,6 +12,8 @@
 #![deny(missing_docs)]
 
 #[allow(missing_docs)]
+pub mod access;
+#[allow(missing_docs)]
 pub mod actions;
 #[allow(missing_docs)]
 pub mod active;

@@ -12,6 +12,8 @@
 // carry `#[allow(missing_docs)]`.
 #![deny(missing_docs)]
 
+#[allow(missing_docs)]
+pub mod a11y;
 #[cfg(feature = "anim")]
 #[allow(missing_docs)]
 pub mod anim;
@@ -420,6 +422,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         replay_seek::ops(),
         observe::ops(),
         ui_layout::ops(),
+        a11y::ops(),
         ui_preview::ops(),
         assets_reload::ops(),
         asset_list::ops(),

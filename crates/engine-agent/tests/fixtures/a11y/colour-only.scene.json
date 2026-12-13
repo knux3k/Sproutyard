@@ -1,0 +1,123 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.04,
+            "g": 0.02,
+            "r": 0.02
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 0,
+          "offset": {
+            "x": 20,
+            "y": 20
+          },
+          "size": {
+            "x": 300,
+            "y": 60
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.05,
+            "g": 0.03,
+            "r": 0.02
+          }
+        }
+      },
+      "id": 11,
+      "name": "panel"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 0,
+          "offset": {
+            "x": 30,
+            "y": 30
+          },
+          "size": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.1,
+            "g": 0.1,
+            "r": 0.5
+          }
+        }
+      },
+      "id": 12,
+      "name": "lamp ok"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 0,
+          "offset": {
+            "x": 90,
+            "y": 30
+          },
+          "size": {
+            "x": 40,
+            "y": 40
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 1.0,
+            "b": 0.1,
+            "g": 0.26,
+            "r": 0.12
+          }
+        }
+      },
+      "id": 13,
+      "name": "lamp bad"
+    }
+  ],
+  "format": "marionette.scene",
+  "version": 1
+}
