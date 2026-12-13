@@ -252,8 +252,9 @@ const PRESETS: [&str; 4] = ["all", "all_lean", "core", "core_lean"];
 /// to 128,000 with `observe_physics` (decision 0478: 2,700 bytes with schemas, 1,000 lean).
 const CORE_CEILING: usize = 128_000;
 const CORE_LEAN_CEILING: usize = 70_000;
-/// `resources/list` as a whole: 12,296 bytes of entries when the skills took over (decision 0725).
-const RESOURCES_CEILING: usize = 16_000;
+/// `resources/list` as a whole: 12,296 bytes of entries when the skills took over (decision 0725);
+/// 16,500 after the pages of several packages landed at once (16,115 measured, decision 0478).
+const RESOURCES_CEILING: usize = 16_500;
 
 /// Longest tool description, and biggest single tool (description and both schemas). The
 /// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`
