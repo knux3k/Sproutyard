@@ -238,7 +238,7 @@ pub fn transform(m: &Matrix, c: [f32; 3]) -> [f32; 3] {
 /// Applies `m` to RGBA8 pixels (sRGB, as a screenshot holds them) in place. This is the debug
 /// view over a picture; the renderer does the same in its post pass.
 pub fn apply_filter(rgba: &mut [u8], m: &Matrix) {
-    for px in rgba.chunks_exact_mut(4) {
+    for px in rgba.as_chunks_mut::<4>().0 {
         let out = transform(m, [decode(px[0]), decode(px[1]), decode(px[2])]);
         px[0] = encode(out[0]);
         px[1] = encode(out[1]);

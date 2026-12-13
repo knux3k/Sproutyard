@@ -280,7 +280,7 @@ fn mean_luminance(rgba: &[u8]) -> f32 {
             }
         })
         .collect();
-    for px in rgba.chunks_exact(4) {
+    for px in rgba.as_chunks::<4>().0 {
         sum += f64::from(access::luminance([
             table[usize::from(px[0])],
             table[usize::from(px[1])],
