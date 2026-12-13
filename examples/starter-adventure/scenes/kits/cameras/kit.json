@@ -1,0 +1,14 @@
+{
+  "format": "marionette.kit",
+  "name": "cameras",
+  "version": 1,
+  "purpose": "Cameras on the entity tagged player: follow (dead zone, look-ahead), side-scroll kept in a room, top-down, orbit pulled in front of walls, first person; shake and cuts by message.",
+  "parameters": {"camera": {"mode": "follow | side | top | orbit | first", "target": "player (tag, else name)", "distance": "8 (mode default)", "pitch": 25, "yaw": 0, "dead_zone": 0.6, "look_ahead": 0.3, "smooth": 0.15, "room": "[x0, y0|z0, x1, y1|z1] or []", "collide": true, "look_speed": 150, "mouse_degrees": 12, "shake": 0.25}},
+  "set_parameters": "ScriptInit {\"data\":\"{\\\"camera\\\":{\\\"mode\\\":\\\"orbit\\\"}}\"}",
+  "files": {"camera.ts": "whole script, or import step(self, look()), onMessage, shake, cut", "camera.prefab.json": "the camera", "cameras.actions.json": "look_x, look_y (right stick), mouse_x, mouse_y"},
+  "messages": {"in": ["camera.shake {amount 0..1}", "camera.cut {mode, seconds}"], "out": []},
+  "events": ["camera.cut {mode, ticks}"],
+  "needs": {"components": ["Camera", "LookAt", "Transform"], "resources": ["FrameInterpolation"], "actions": ["look_x", "look_y", "mouse_x", "mouse_y"], "kits": []},
+  "example": "prefab_instantiate {scene, file: kits/cameras/camera.prefab.json}; tag the player `player`; other scripts: engine.send(engine.find(\"camera\"), \"camera.shake\", {amount: 0.5})",
+  "cost": "100 cameras, mixed modes: 5.7 ms p50, 25 ms p99 tick, release, 4-core cloud CPU"
+}

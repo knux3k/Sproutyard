@@ -1,0 +1,116 @@
+{
+  "actions": {
+    "action": {
+      "bindings": [
+        {
+          "input": "key:KeyF"
+        },
+        {
+          "input": "pad:West"
+        }
+      ]
+    },
+    "jump": {
+      "bindings": [
+        {
+          "input": "key:Space"
+        },
+        {
+          "input": "pad:South"
+        }
+      ]
+    },
+    "menu.pause": {
+      "bindings": [
+        {
+          "input": "key:Escape"
+        },
+        {
+          "input": "pad:Start"
+        }
+      ]
+    },
+    "ui.accept": {
+      "bindings": [
+        {
+          "input": "key:Enter"
+        },
+        {
+          "input": "pad:South"
+        }
+      ]
+    },
+    "ui.cancel": {
+      "bindings": [
+        {
+          "input": "key:Backspace"
+        },
+        {
+          "input": "pad:East"
+        }
+      ]
+    },
+    "ui.down": {
+      "bindings": [
+        {
+          "input": "key:ArrowDown"
+        },
+        {
+          "input": "pad:DPadDown"
+        }
+      ]
+    },
+    "ui.left": {
+      "bindings": [
+        {
+          "input": "key:ArrowLeft"
+        },
+        {
+          "input": "pad:DPadLeft"
+        }
+      ]
+    },
+    "ui.next_tab": {
+      "bindings": [
+        {
+          "input": "key:KeyE"
+        },
+        {
+          "input": "pad:RightTrigger"
+        }
+      ]
+    },
+    "ui.prev_tab": {
+      "bindings": [
+        {
+          "input": "key:KeyQ"
+        },
+        {
+          "input": "pad:LeftTrigger"
+        }
+      ]
+    },
+    "ui.right": {
+      "bindings": [
+        {
+          "input": "key:ArrowRight"
+        },
+        {
+          "input": "pad:DPadRight"
+        }
+      ]
+    },
+    "ui.up": {
+      "bindings": [
+        {
+          "input": "key:ArrowUp"
+        },
+        {
+          "input": "pad:DPadUp"
+        }
+      ]
+    }
+  },
+  "format": "marionette.input-map",
+  "version": 1
+}

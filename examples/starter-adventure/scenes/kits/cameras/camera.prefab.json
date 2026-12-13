@@ -1,0 +1,60 @@
+{
+  "format": "marionette.prefab",
+  "version": 1,
+  "entities": [
+    {
+      "id": 1,
+      "name": "camera",
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "r": 0.05,
+            "g": 0.06,
+            "b": 0.08,
+            "a": 1.0
+          },
+          "projection": {
+            "Perspective": {
+              "fov_y_degrees": 55.0,
+              "near": 0.1,
+              "far": 200.0
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Script": {
+          "path": "kits/cameras/camera.ts"
+        },
+        "Transform": {
+          "translation": {
+            "x": 0.0,
+            "y": 6.0,
+            "z": 10.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0,
+            "w": 1.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          }
+        }
+      }
+    }
+  ]
+}

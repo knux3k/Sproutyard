@@ -1,0 +1,10 @@
+{
+  "answers": {
+    "genre": "adventure",
+    "pickups": "gems",
+    "player": "a little knight",
+    "title": "Keys of the Old Keep"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a third-person adventure: a little knight collects gems and finds keys that open locked doors in an old castle"
+}
