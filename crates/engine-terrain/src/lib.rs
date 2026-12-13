@@ -1185,6 +1185,7 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 shader: Some(s.shader.clone()), // the frame owns its draws
                 palettes: Vec::new(),
                 values: Vec::new(),
+                no_shadows: false,
             });
         }
     }

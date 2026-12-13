@@ -1077,6 +1077,7 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                     } else {
                         Vec::new()
                     },
+                    no_shadows: false,
                 });
             }
         }

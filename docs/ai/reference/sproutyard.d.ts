@@ -1468,6 +1468,20 @@ type ExternalImpulse = {
   };
 };
 
+/** Draw stand-ins for the parts of a world outside its loaded cells. Needs `WorldCells` and the stand-ins `world_cells_far` (or `world_cells_bake` with `far`) wrote into `<WorldCells.folder>/far`. Presentation only: nothing in the simulation reads it. */
+type FarViews = {
+  /** A group of 4 by 4 or 16 by 16 cells is drawn whole beyond this many times its side from the eye; nearer it splits into its parts. Larger: more detail, more draws. */
+  detail: number;
+  /** Ticks over which a cell's stand-in fades out after the cell went live (0: at once). */
+  fade_ticks: number;
+  /** Most stand-in files handed to the reading thread in one frame of a windowed run. */
+  loads_per_frame: number;
+  /** Farthest a stand-in is drawn, metres from the eye on the ground plane. */
+  range_m: number;
+  /** Most stand-ins handed out for rebuilding after a change in one frame of a windowed run. */
+  rebuilds_per_frame: number;
+};
+
 /** Fine noise over the picture, like film. Neutral: `intensity` 0. */
 type FilmGrain = {
   /** Strength, 0 (none) to 1 (heavy); 0.1 to 0.3 is subtle. */
@@ -5393,6 +5407,7 @@ interface Resources {
   CrowdSettings: CrowdSettings;
   DepthOfField: DepthOfField;
   Environment: Environment;
+  FarViews: FarViews;
   FilmGrain: FilmGrain;
   FixedStep: FixedStep;
   FluidLedger: FluidLedger;
