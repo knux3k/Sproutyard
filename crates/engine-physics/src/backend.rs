@@ -1316,6 +1316,51 @@ macro_rules! backend {
             out
         }
 
+        /// `KinematicHold` (decision 0461): a dynamic body that gained it is moved like a
+        /// kinematic one from this step on; one that lost it is dynamic again, starting from
+        /// its `Transform` (where the hold put it) with the speed the held moves gave it.
+        /// Only bodies whose `RigidBody` says `Dynamic` change, so nothing else is visited
+        /// but held bodies and kinematic ones.
+        fn hold(state: &mut State, world: &mut World, ids: &BTreeMap<u64, Entity>) {
+            let mut held: Vec<u64> = world
+                .query_filtered::<&engine_core::scene::SceneId, bevy_ecs::query::With<engine_core::spatial::KinematicHold>>()
+                .iter(world)
+                .map(|id| id.0)
+                .collect();
+            held.sort_unstable();
+            let pw = &mut state.world;
+            for (&id, h) in state.entities.iter_mut() {
+                if h.kind != 0 && h.kind != 2 {
+                    continue;
+                }
+                let is_held = held.binary_search(&id).is_ok();
+                // Dynamic bodies not held are the common case: nothing to do.
+                if h.kind == 0 && !is_held {
+                    continue;
+                }
+                let Some(&e) = ids.get(&id) else { continue };
+                if world.get::<BodyComp>(e).map(|b| b.kind) != Some(BodyKind::Dynamic) {
+                    continue;
+                }
+                let body = &mut pw.bodies[h.body];
+                if is_held && h.kind == 0 {
+                    body.set_body_type(RigidBodyType::KinematicPositionBased, true);
+                    h.kind = 2;
+                } else if !is_held && h.kind == 2 {
+                    let t = world.get::<Transform>(e).copied().unwrap_or_default();
+                    body.set_body_type(RigidBodyType::Dynamic, true);
+                    body.set_position(
+                        conv::pose(
+                            [t.translation.x, t.translation.y, t.translation.z],
+                            [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w],
+                        ),
+                        true,
+                    );
+                    h.kind = 0;
+                }
+            }
+        }
+
         /// One fixed tick: kinematic targets, character controllers, the step, events, write-back.
         pub fn tick(
             state: &mut State,
@@ -1331,6 +1376,7 @@ macro_rules! backend {
             pw.integration_parameters.dt = dt;
             pw.gravity = conv::vector(gravity);
             tune(state, world);
+            hold(state, world, ids);
             let pw = &mut state.world;
             let mut log: Vec<(&'static str, u64, Option<u64>)> = Vec::new();
             // Point gravity (decision 0230): empty unless the scene has a GravityWell.

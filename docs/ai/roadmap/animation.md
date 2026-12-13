@@ -151,7 +151,9 @@ crossing the body in pinned poses; the kit's locomotion graph works on all three
 
 ## ANI-6 Ragdolls and springy bones
 
-- Status (ANI-6): open; claimed 2026-12-13
+- Status (ANI-6): done 2026-12-13, PR 433, level usable
+- Proof (ANI-6): `cargo test -p engine-anim --test ragdoll` (knight down stairs: unjoined limbs overlap 1.6 mm at most, still by tick 310, same twice; blend back takes 0.5 s, then equals a plain knight; springs same twice); `-p engine-cli --test ragdoll` (recipe, hash at 300, all asleep, refusals, ref `knight-ragdoll.png`); `-p engine-physics --test full_physics` (cone swing, twist, held body); stability `knight-ragdoll`; `engine_budgets animation_ragdoll_budgets`; 0461, 0462; cloud Linux, lavapipe.
+- Unchecked (ANI-6): hardware GPU; humanoids beyond knight and puppet; getting up; springs touching the body; a scene file saved mid-fall (joint zeros from that pose).
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: ANI-1, PHY-4 (child colliders).
 - Decisions: 0461, 0462.

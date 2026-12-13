@@ -139,6 +139,86 @@ fn a_hinge_limit_stops_the_swing() {
     assert!((angle - PI / 6.0).abs() < 0.05, "rests at {angle} rad");
 }
 
+fn cone(swing: f32, twist: f32) -> Value {
+    json!({ "Cone": { "axis": v(1.0, 0.0, 0.0), "swing": swing, "twist_min": -twist, "twist_max": twist } })
+}
+
+#[test]
+fn a_cone_joint_holds_a_falling_limb_within_its_swing() {
+    // A bar along x joined at its left end to the world, falling: it leans 30 degrees, no more,
+    // in the plane it falls in (the cone has no preferred direction).
+    let mut s = sim(
+        9.81,
+        vec![json!({ "id": 2, "components": {
+        "Transform": at([1.0, 5.0, 0.0]), "RigidBody": dynamic(), "Collider": slab([1.0, 0.05, 0.05]),
+        "Joint": { "other": 0, "kind": cone(FRAC_PI_6, 0.2),
+            "anchor": v(-1.0, 0.0, 0.0), "other_anchor": v(0.0, 5.0, 0.0), "collide_connected": false } } })],
+    );
+    s.run(240);
+    let p = pos(&mut s, 2);
+    let angle = (5.0 - p[1]).atan2((p[0] * p[0] + p[2] * p[2]).sqrt());
+    assert!((angle - PI / 6.0).abs() < 0.05, "rests at {angle} rad");
+    assert!(
+        dist(p, [0.0, 5.0, 0.0]) > 0.98 && dist(p, [0.0, 5.0, 0.0]) < 1.02,
+        "stays joined"
+    );
+}
+
+#[test]
+fn a_cone_joint_limits_twist_about_the_limb() {
+    // No gravity; the bar spins about its own length: the twist limit stops it at 0.3 rad.
+    let mut s = sim(
+        0.0,
+        vec![json!({ "id": 2, "components": {
+        "Transform": at([1.0, 5.0, 0.0]), "RigidBody": dynamic(), "Collider": slab([1.0, 0.1, 0.1]),
+        "AngularVelocity": { "x": 2.0, "y": 0, "z": 0 },
+        "Joint": { "other": 0, "kind": cone(1.0, 0.3),
+            "anchor": v(-1.0, 0.0, 0.0), "other_anchor": v(0.0, 5.0, 0.0), "collide_connected": false } } })],
+    );
+    s.run(120);
+    let t: Transform = get(&mut s, 2);
+    // The turn about x: 2 * atan2(qx, qw) for a rotation about x only.
+    let twist = 2.0 * t.rotation.x.atan2(t.rotation.w);
+    assert!(twist > 0.25 && twist < 0.35, "twisted {twist} rad");
+}
+
+#[test]
+fn a_held_dynamic_body_follows_its_transform_and_falls_when_let_go() {
+    let mut s = sim(
+        9.81,
+        vec![
+            ground(),
+            json!({ "id": 2, "components": { "Transform": at([0.0, 3.0, 0.0]), "RigidBody": dynamic(),
+                "Collider": ball(0.2), "KinematicHold": {} } }),
+        ],
+    );
+    // Held: gravity does nothing; moved by its Transform at 1 m/s along x.
+    for k in 1..=30 {
+        let e = {
+            let mut q = s.world.query::<(bevy_ecs::entity::Entity, &SceneId)>();
+            q.iter(&s.world).find(|(_, i)| i.0 == 2).unwrap().0
+        };
+        s.world.get_mut::<Transform>(e).unwrap().translation.x = k as f32 / 60.0;
+        s.step();
+    }
+    let p = pos(&mut s, 2);
+    assert!(
+        (p[1] - 3.0).abs() < 1e-4 && (p[0] - 0.5).abs() < 1e-4,
+        "held at {p:?}"
+    );
+    let e = {
+        let mut q = s.world.query::<(bevy_ecs::entity::Entity, &SceneId)>();
+        q.iter(&s.world).find(|(_, i)| i.0 == 2).unwrap().0
+    };
+    s.world
+        .entity_mut(e)
+        .remove::<engine_core::spatial::KinematicHold>();
+    s.run(30);
+    let q = pos(&mut s, 2);
+    assert!(q[1] < 2.0, "falls once let go: {q:?}");
+    assert!((q[0] - 1.0).abs() < 0.05, "keeps the held speed along x: {q:?}");
+}
+
 #[test]
 fn layers_decide_what_touches_what() {
     let layered = |id: u64, x: f32, member: u32, with: u32| {

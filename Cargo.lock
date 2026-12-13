@@ -1486,6 +1486,7 @@ dependencies = [
  "engine-assets",
  "engine-core",
  "engine-host",
+ "engine-physics",
  "libm",
  "serde",
  "serde_json",

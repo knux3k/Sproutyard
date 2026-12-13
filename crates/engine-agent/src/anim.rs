@@ -144,7 +144,7 @@ pub struct ClipsOutput {
     pub morph_targets: Vec<(String, usize)>,
 }
 
-fn rig_error(asset: &str, msg: String) -> Errors {
+pub(crate) fn rig_error(asset: &str, msg: String) -> Errors {
     Diagnostic::error(anim_codes::ASSET, msg)
         .fix(format!(
             "check that `{asset}` is a glTF/GLB file (relative to the scene file)"
@@ -232,13 +232,17 @@ fn parent(path: &Path) -> PathBuf {
 
 /// The `Model` asset of entity `id` in `scene`.
 /// Entity `id` of `scene`, or `NO_ENTITY`.
-fn entity_mut<'a>(scene: &'a mut Scene, id: u64, shown: &str) -> Result<&'a mut SceneEntity, Errors> {
+pub(crate) fn entity_mut<'a>(
+    scene: &'a mut Scene,
+    id: u64,
+    shown: &str,
+) -> Result<&'a mut SceneEntity, Errors> {
     scene.entities.iter_mut().find(|e| e.id == id).ok_or_else(|| {
         Errors::from(Diagnostic::error(codes::NO_ENTITY, format!("{shown} has no entity {id}")).entity(id))
     })
 }
 
-fn model_of(scene: &Scene, id: u64, shown: &str) -> Result<String, Errors> {
+pub(crate) fn model_of(scene: &Scene, id: u64, shown: &str) -> Result<String, Errors> {
     let e = scene.entities.iter().find(|e| e.id == id).ok_or_else(|| {
         Errors::from(Diagnostic::error(codes::NO_ENTITY, format!("{shown} has no entity {id}")).entity(id))
     })?;
@@ -256,7 +260,7 @@ fn model_of(scene: &Scene, id: u64, shown: &str) -> Result<String, Errors> {
 }
 
 /// The directory relative model paths of an edit target resolve against.
-fn target_dir(agent: &mut Agent, target: &EditTarget) -> Result<PathBuf, Errors> {
+pub(crate) fn target_dir(agent: &mut Agent, target: &EditTarget) -> Result<PathBuf, Errors> {
     let scene = match (&target.scene, &target.session) {
         (Some(file), None) => file.clone(),
         (None, Some(id)) => crate::session::get_mut(agent, id)?.scene.clone(),
@@ -314,7 +318,7 @@ pub struct StopInput {
 }
 
 /// Entity `id`'s component `name` as `T` (default when absent).
-fn read_component<T: bevy_reflect::Reflect + bevy_reflect::TypePath + Default>(
+pub(crate) fn read_component<T: bevy_reflect::Reflect + bevy_reflect::TypePath + Default>(
     registry: &Registry,
     e: &SceneEntity,
     name: &str,

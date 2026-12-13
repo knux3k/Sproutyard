@@ -959,3 +959,11 @@ pub struct Pose {
     /// Morph target (blend shape) weights per node; empty for nodes without morph targets.
     pub morph_weights: Vec<Vec<f32>>,
 }
+
+/// Holds a `Dynamic` physics body to its `Transform`, as a `Kinematic` one is moved, until the
+/// component goes away; then gravity, contacts and joints move it again from where it is, at
+/// the speed it had (decision 0461). Ragdolls use it: their bodies follow the animation while
+/// it is on and fall when it is taken off. Defined here so modules other than physics can add
+/// it; the physics module registers it. No effect on other bodies.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct KinematicHold {}

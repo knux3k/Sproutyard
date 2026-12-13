@@ -19,17 +19,22 @@ pub mod events;
 pub mod graph;
 pub mod hand_pose;
 pub mod ik;
+pub mod ragdoll;
+pub mod ragdoll_plan;
 pub mod react;
 pub mod root_motion;
 pub mod sample;
+pub mod spring;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
 pub use events::{AnimEvent, AnimEvents, ClipMarks};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
 pub use hand_pose::{HandFinger, HandGrip, HandPose, HandPoseState};
 pub use ik::{AnimIk, IkChain, IkKind};
+pub use ragdoll::{Ragdoll, RagdollHeld, RagdollPart, RagdollState};
 pub use react::{AnimReact, AnimReactState, ReactFlinch, ReactKind, ReactLayer};
 pub use root_motion::{RootMotion, RootMotionMode};
+pub use spring::{SpringBones, SpringBonesState, SpringChain};
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -60,6 +65,12 @@ pub mod codes {
     pub const HAND_POSE: &str = "anim.hand_pose";
     /// An `AnimReact` layer names a bone the model lacks, lacks its parameter, time or axis.
     pub const REACT: &str = "anim.react";
+    /// A `Ragdoll` names a bone the model lacks, twice, or not below an earlier part, or has
+    /// a blend out of range.
+    pub const RAGDOLL: &str = "anim.ragdoll";
+    /// A `SpringBones` chain names a bone the model lacks, bones that are not parent and
+    /// child, a last bone without a tip, or a value out of range.
+    pub const SPRING_BONES: &str = "anim.spring_bones";
 }
 
 /// One clip playing on an `Animator`.
@@ -231,6 +242,10 @@ impl Module for AnimModule {
         r.register_component::<HandGrip>();
         r.register_component::<AnimReact>();
         r.register_component::<AnimReactState>();
+        r.register_component::<Ragdoll>();
+        r.register_component::<RagdollState>();
+        r.register_component::<SpringBones>();
+        r.register_component::<SpringBonesState>();
         r.register_component::<RootMotion>();
         r.register_component::<AnimEvents>();
         r.register_component::<engine_core::spatial::CrowdDraw>();
@@ -534,6 +549,28 @@ fn check(
             }
         }
     }
+    if let Some(rd) = world.get::<Ragdoll>(entity)
+        && let Some((msg, field)) = ragdoll::problem(rig, rd)
+    {
+        errors.push(
+            Diagnostic::error(codes::RAGDOLL, format!("`{asset}`: {msg}"))
+                .entity(id)
+                .component("Ragdoll")
+                .field(field)
+                .fix("ragdoll_build makes a ragdoll's parts; anim_clips lists the model's bones"),
+        );
+    }
+    if let Some(sb) = world.get::<SpringBones>(entity)
+        && let Some((msg, field)) = spring::problem(rig, sb)
+    {
+        errors.push(
+            Diagnostic::error(codes::SPRING_BONES, format!("`{asset}`: {msg}"))
+                .entity(id)
+                .component("SpringBones")
+                .field(field)
+                .fix("anim_clips lists the model's bones; a chain lists them root first, each the child of the one before"),
+        );
+    }
     if let Some(rm) = world.get::<RootMotion>(entity)
         && rig.node(&rm.bone).is_none()
     {
@@ -673,6 +710,8 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
     let mut moved: Vec<events::Moved> = Vec::new();
     let mut overlay_moved: Vec<Vec<events::Moved>> = Vec::new();
     let live = engine_core::time::LiveOnly::of(world);
+    // Scene id to entity, made once when the first ragdoll needs it.
+    let mut scene_ids: Option<BTreeMap<u64, Entity>> = None;
     for (id, entity) in animated(world) {
         // An off entity's clips hold where they are (decision 0342); load still poses it.
         if dt.is_some() && engine_core::active::is_off(world, entity) {
@@ -840,6 +879,21 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
                 world.entity_mut(entity).insert(state);
             }
             nodes.clear();
+        }
+        // Ragdoll and springy bones last, on the finished pose (decisions 0461, 0462). The
+        // components are copied out because the steps write to the world while reading them.
+        let ragdoll = world.get::<Ragdoll>(entity).cloned();
+        let springs = world.get::<SpringBones>(entity).cloned();
+        if ragdoll.is_some() || springs.is_some() {
+            let mut g = ik::Globals::new(&rig, &local);
+            if let Some(rd) = &ragdoll {
+                let ids = scene_ids.get_or_insert_with(|| ragdoll::scene_entities(world));
+                ragdoll::apply(world, entity, &rig, rd, &mut g, &mut local, dt, ids);
+            }
+            if let Some(sb) = &springs {
+                spring::apply(world, entity, &rig, sb, &mut g, &mut local, dt);
+            }
+            nodes = g.into_nodes();
         }
         if nodes.is_empty() {
             nodes = local.model_space(&rig);

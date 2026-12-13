@@ -245,6 +245,21 @@ impl<'a> Globals<'a> {
         [self.m[i][12], self.m[i][13], self.m[i][14]]
     }
 
+    /// Model-space rotation of node `i`.
+    pub(crate) fn rot(&self, i: usize) -> [f32; 4] {
+        self.q[i]
+    }
+
+    /// Whether node `i` has a model-space entry (the pose may have fewer nodes than the rig).
+    pub(crate) fn has(&self, i: usize) -> bool {
+        i < self.m.len()
+    }
+
+    /// The model-space matrices, giving up the scratch.
+    pub(crate) fn into_nodes(self) -> Vec<[f32; 16]> {
+        self.m
+    }
+
     /// Turns node `i` by `delta` in model space (its children follow).
     pub(crate) fn turn(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 4]) {
         let new_global = qnorm(qmul(delta, self.q[i]));
@@ -257,7 +272,7 @@ impl<'a> Globals<'a> {
     }
 
     /// Moves node `i` by `delta` in model space.
-    fn shift(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 3]) {
+    pub(crate) fn shift(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 3]) {
         let d = match self.rig.nodes[i].parent.filter(|&p| p < self.m.len()) {
             Some(p) => to_parent_axes(&self.m[p], delta),
             None => delta,
@@ -314,6 +329,9 @@ impl Root {
             self.t,
             qrot(self.q, [p[0] * self.s[0], p[1] * self.s[1], p[2] * self.s[2]]),
         )
+    }
+    pub(crate) fn rot(self) -> [f32; 4] {
+        self.q
     }
     pub(crate) fn up(self) -> [f32; 3] {
         qrot(self.q, [0.0, 1.0, 0.0])
