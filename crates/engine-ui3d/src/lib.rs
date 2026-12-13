@@ -21,6 +21,7 @@ pub mod boxes;
 pub mod canvas;
 pub mod components;
 pub mod focus;
+pub mod focus_walk;
 /// The distance-field font atlas now lives in the assets crate (decision 0520), shared with screen text.
 pub use engine_assets::sdf as font;
 pub mod layout;

@@ -25,12 +25,12 @@ pub const fn focus_pointer(slot: u32) -> u32 {
 
 /// A panel focus can visit this tick. `trap` and `links` are copied because the world is
 /// written to while the list is in use (value changes); both are rare and small.
-struct Target {
-    entity: Entity,
-    id: u64,
-    panel: UiPanel,
-    trap: Option<String>,
-    links: Option<UiFocusLinks>,
+pub(crate) struct Target {
+    pub(crate) entity: Entity,
+    pub(crate) id: u64,
+    pub(crate) panel: UiPanel,
+    pub(crate) trap: Option<String>,
+    pub(crate) links: Option<UiFocusLinks>,
 }
 
 /// One tick of focus for every player slot. `panels` is every panel pointers could use this
@@ -267,7 +267,7 @@ fn target(targets: &[Target], panel: u64) -> Option<&Target> {
 /// Widgets that take focus: buttons, toggles, sliders, lists, text fields, tab bars, dropdowns
 /// and radio groups that are laid out inside the panel's bottom padding (decision 0532: also
 /// those a `Scroll` has moved out of view, which focus scrolls back in).
-fn focusable(_t: &Target, content: &UiContent, lay: &Layout, i: usize) -> bool {
+pub(crate) fn focusable(_t: &Target, content: &UiContent, lay: &Layout, i: usize) -> bool {
     let Some(item) = content.items.get(i) else {
         return false;
     };
@@ -297,7 +297,7 @@ fn can_focus(world: &World, rt: &UiRuntime, targets: &[Target], panel: u64, item
 
 /// The item focus takes when it enters `panel`: `UiFocusLinks::first`, else the first
 /// focusable item; `(0, -1)` when it has none.
-fn first_in(world: &World, rt: &UiRuntime, targets: &[Target], panel: u64) -> (u64, i32) {
+pub(crate) fn first_in(world: &World, rt: &UiRuntime, targets: &[Target], panel: u64) -> (u64, i32) {
     let Some(t) = target(targets, panel) else {
         return (0, -1);
     };
@@ -329,7 +329,7 @@ fn centre(r: Rect) -> (f32, f32) {
 /// Where `dir` goes from `item` of `panel`: the panel's explicit link if it names a focusable
 /// item (same panel first, then others by scene id), else the nearest focusable item of the
 /// same panel in that direction, weighing sideways distance twice.
-fn neighbour(
+pub(crate) fn neighbour(
     world: &World,
     rt: &UiRuntime,
     targets: &[Target],

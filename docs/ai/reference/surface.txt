@@ -1617,6 +1617,37 @@ format save.parts: 2
 format save: 1
 format scene: 1
 jobs i32: type i32 = number
+op a11y_check in.input?: string | null
+op a11y_check in.run_ticks?: integer
+op a11y_check in.scene?: string | null
+op a11y_check in.seed?: integer
+op a11y_check in.session?: string | null
+op a11y_check in.sizes?: array of string
+op a11y_check in.ticks?: integer
+op a11y_check out.checked: Checked
+op a11y_check out.flashes_per_second: integer | null
+op a11y_check out.sizes: array of string
+op a11y_check out.tick: integer
+op a11y_check out.warning_count: integer
+op a11y_check out.warnings: array of A11yWarning
+op a11y_check: read-only
+op a11y_view in.camera?: integer | null
+op a11y_view in.filter: string
+op a11y_view in.input?: string | null
+op a11y_view in.out?: string | null
+op a11y_view in.scene?: string | null
+op a11y_view in.seed?: integer
+op a11y_view in.session?: string | null
+op a11y_view in.size?: string | null
+op a11y_view in.ticks?: integer
+op a11y_view out.filter: string
+op a11y_view out.height: integer
+op a11y_view out.path: string
+op a11y_view out.sha256: string
+op a11y_view out.state_hash: string
+op a11y_view out.tick: integer
+op a11y_view out.width: integer
+op a11y_view: read-only
 op achievements_check in.file: string
 op achievements_check out.achievements: array of string
 op achievements_check out.stat_driven: integer
