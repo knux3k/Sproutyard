@@ -18,19 +18,18 @@ fn dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/scenes")
 }
 
-fn engine(with_console: bool) -> Engine {
-    let b = Engine::builder().replace(engine_ui3d::Ui3dModule);
-    let b = if with_console {
-        b.module(ConsoleModule::new(engine_agent::engine::registry))
-    } else {
-        b
-    };
-    b.build().unwrap()
-}
-
-fn sim(with_console: bool) -> Sim {
+/// A build with the agent's `console` feature on (any workspace test run unifies it) already
+/// holds the module, and two would both run: add ours only when it is missing.
+fn sim() -> Sim {
     let text = std::fs::read_to_string(dir().join("console.scene.json")).unwrap();
-    engine(with_console).load_text(&text, None, 1, &dir()).unwrap()
+    let b = Engine::builder().replace(engine_ui3d::Ui3dModule);
+    let has = Engine::standard().modules().iter().any(|m| m.name() == "console");
+    let b = if has {
+        b
+    } else {
+        b.module(ConsoleModule::new(engine_agent::engine::registry))
+    };
+    b.build().unwrap().load_text(&text, None, 1, &dir()).unwrap()
 }
 
 fn action(tick: u64, name: &str, value: f32) -> InputEvent {
@@ -61,7 +60,7 @@ fn script() -> Vec<InputEvent> {
 }
 
 fn run_session() -> Sim {
-    let mut s = sim(true);
+    let mut s = sim();
     engine_input::feed(&mut s.world, &script()).unwrap();
     s.run(40);
     s
@@ -96,7 +95,7 @@ fn a_scripted_session_runs_commands_and_replays_to_the_same_hash() {
     let recording = engine_input::recording(&s.world);
     assert!(recording.events.iter().filter(|e| e.typed()).count() >= 8);
     let events = engine_input::parse_events(&recording.to_text(), "recording").unwrap();
-    let mut again = sim(true);
+    let mut again = sim();
     engine_input::feed(&mut again.world, &events).unwrap();
     again.run(s.tick());
     assert_eq!(again.state_hash(), s.state_hash());
@@ -107,17 +106,20 @@ fn a_scripted_session_runs_commands_and_replays_to_the_same_hash() {
 }
 
 #[test]
-fn a_console_that_was_never_opened_changes_nothing() {
-    let (mut with, mut without) = (sim(true), sim(false));
-    with.run(30);
-    without.run(30);
-    assert_eq!(with.state_hash(), without.state_hash());
-    assert_eq!(with.world.resource::<Console>().panel, 0);
+fn a_console_that_was_never_opened_adds_nothing_to_the_world() {
+    let mut s = sim();
+    s.run(30);
+    assert_eq!(s.world.resource::<Console>().panel, 0);
+    let mut q = s.world.query::<&SceneName>();
+    assert!(q.iter(&s.world).all(|n| n.0 != engine_console::PANEL_NAME));
+    assert!(s.world.get_resource::<engine_ui3d::UiTextEdit>().is_none());
+    // The pinned scenes' hashes (drift, `scene-with-input`) are what show the module itself
+    // changes nothing: `frozen_formats` and the drift command run with it in the build.
 }
 
 #[test]
 fn close_removes_the_panel_and_errors_are_rows() {
-    let mut s = sim(true);
+    let mut s = sim();
     let mut ev = vec![action(2, "console", 1.0), action(3, "console", 0.0)];
     ev.push(InputEvent::text(8, "speed fast"));
     ev.push(InputEvent::edit(9, Edit::Enter));
@@ -146,8 +148,8 @@ fn close_removes_the_panel_and_errors_are_rows() {
 
 #[test]
 fn layers_go_to_the_window_and_leave_the_hash_alone() {
-    let mut a = sim(true);
-    let mut b = sim(true);
+    let mut a = sim();
+    let mut b = sim();
     let session = [
         action(2, "console", 1.0),
         action(3, "console", 0.0),
