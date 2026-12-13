@@ -452,7 +452,7 @@ cell borders without a visible step (reference images, pinned positions); a view
 
 ## WLD-13 Far views: stand-ins for distant cells
 
-- Status (WLD-13): open
+- Status (WLD-13): open; claimed by a draft pull request
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-11; WLD-9 for the ground part. FRM-5 helps and is not needed.
 - Decisions: 0448.
