@@ -386,7 +386,7 @@ pub fn check(value: &mut dyn Reflect) -> Result<(), String> {
 }
 
 /// Gets a component of an entity for writing, by registered name (see
-/// [`crate::registry::Registry::component_access`]). A plain function pointer per type.
+/// `crate::registry::Registry::component_access`). A plain function pointer per type.
 pub type GetMutFn = for<'w> fn(&'w mut World, Entity) -> Option<&'w mut dyn Reflect>;
 
 /// Per-world table from component name to its [`GetMutFn`]. Filled when the world is set up

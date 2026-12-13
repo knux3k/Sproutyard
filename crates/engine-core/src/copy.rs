@@ -1,5 +1,5 @@
 //! Copying entities with fresh scene ids (decision 0345): the one helper prefabs use, at edit
-//! time on a [`Scene`] and at play time in a [`World`], and that scene composition (CORE-5)
+//! time on a `Scene` and at play time in a [`World`], and that scene composition (CORE-5)
 //! reuses. Every [`SceneRef`] inside a copied value is found through reflection and moved to
 //! the copy's id, so a copy never points back into the original.
 //!
@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 /// kept in game state can never point at a newer entity.
 #[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct SpawnIds {
+    /// The id the next spawned entity takes (at least one past the largest live id).
     pub next: u64,
 }
 

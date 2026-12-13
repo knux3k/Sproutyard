@@ -325,6 +325,44 @@ pub fn job_typings() -> String {
 // Line format: `<key>[?][: <shape>][ [experimental]]`. Keys are `<kind> <name>[...]`.
 // ---------------------------------------------------------------------------------------
 
+/// The Rust names of the supported surface (decision 0698): what `engine-sdk` re-exports,
+/// as `(name, kind)`. A test of `engine-sdk` keeps this list equal to its exports. Each is
+/// written to the surface file as `rust engine_sdk::<name>: <kind>`.
+pub const RUST_SURFACE: &[(&str, &str)] = &[
+    ("Diagnostic", "struct"),
+    ("Errors", "struct"),
+    ("Severity", "enum"),
+    ("codes", "module"),
+    ("core_codes", "module"),
+    ("Module", "trait"),
+    ("Stage", "enum"),
+    ("Registry", "struct"),
+    ("Kind", "enum"),
+    ("Sim", "struct"),
+    ("SimSnapshot", "struct"),
+    ("Scene", "struct"),
+    ("EventLog", "struct"),
+    ("EngineEvent", "struct"),
+    ("SimRng", "struct"),
+    ("spawn_scene_entity", "fn"),
+    ("SceneId", "struct"),
+    ("SceneRef", "struct"),
+    ("Position", "struct"),
+    ("Velocity", "struct"),
+    ("FixedStep", "struct"),
+    ("Vec2", "struct"),
+    ("Vec3", "struct"),
+    ("Quat", "struct"),
+    ("Agent", "struct"),
+    ("Engine", "struct"),
+    ("EngineBuilder", "struct"),
+    ("Op", "struct"),
+    ("OpInfo", "struct"),
+    ("op", "fn"),
+    ("FEATURES", "const"),
+    ("Counting", "struct"),
+];
+
 /// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).
 const EXPERIMENTAL_MARK: &str = " [experimental]";
 
@@ -370,6 +408,9 @@ pub fn surface_entries(agent: &Agent) -> Vec<String> {
         false,
         &engine_core::scene::VERSION.to_string(),
     );
+    for (name, kind) in RUST_SURFACE {
+        surface_line(&mut out, &format!("rust engine_sdk::{name}"), false, kind);
+    }
     #[cfg(feature = "save")]
     {
         surface_line(

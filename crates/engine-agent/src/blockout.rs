@@ -1,7 +1,7 @@
 //! Level blockout and placement operations (WLD-6, decision 0435): `blockout_add`,
 //! `entity_array`, `entity_align` and `scene_measure`.
 //!
-//! They are compound edits built on [`crate::edit::apply`]: each reads the target (a scene
+//! They are compound edits built on `crate::edit::apply`: each reads the target (a scene
 //! file or a live session) as scene data, changes it in one validated edit, and reports a
 //! few numbers instead of a per-entity diff, so a 200-entity level costs a handful of short
 //! answers. Nothing here needs physics or a GPU: sizes come from the `Collider` shape or the

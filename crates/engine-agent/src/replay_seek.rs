@@ -8,7 +8,7 @@
 //!
 //! Ownership: a [`Snapshotter`] owns its folder path and the list of entries (one `Vec`); each
 //! snapshot is built and written on the caller's thread and then dropped, so memory stays one
-//! snapshot whatever the run's length. [`seek`] borrows the agent and returns plain data.
+//! snapshot whatever the run's length. `seek` borrows the agent and returns plain data.
 
 use crate::replay::{self, ReplayFile};
 use crate::{Agent, Op, codes, op, write_atomic};

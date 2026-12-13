@@ -26,7 +26,9 @@ use serde_json::{Map, Value, json};
 use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 
+/// The `format` string every scene file carries.
 pub const FORMAT: &str = "marionette.scene";
+/// The newest scene format version this engine writes and reads.
 pub const VERSION: u64 = 1;
 
 /// Stable scene id of an entity. Internal component; written as the entity's `id`.
@@ -40,14 +42,20 @@ pub struct SceneName(pub String);
 /// A scene as plain data (untyped component values).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Scene {
+    /// Resource values by type name.
     pub resources: BTreeMap<String, Value>,
+    /// The entities, in file order.
     pub entities: Vec<SceneEntity>,
 }
 
+/// One entity of a [`Scene`], as plain data.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SceneEntity {
+    /// Stable scene id, unique in the scene.
     pub id: u64,
+    /// Optional name.
     pub name: Option<String>,
+    /// Component values by type name.
     pub components: BTreeMap<String, Value>,
 }
 

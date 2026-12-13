@@ -2,7 +2,7 @@
 //! deleting it.
 //!
 //! [`Inactive`] is the authored switch: a scene component, saved and hashed. An entity is
-//! *off* when it or any ancestor through [`ChildOf`](crate::hierarchy::ChildOf) has it. The
+//! *off* when it or any ancestor through [`ChildOf`] has it. The
 //! engine keeps the derived marker [`Off`] on exactly the off entities. `Off` is not a scene
 //! type: it is never registered, so never saved, hashed or listed in the reference docs, and
 //! [`refresh`] rebuilds it on load, reload and restore. Every module leaves `Off` entities out

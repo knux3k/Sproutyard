@@ -112,6 +112,11 @@ jobs:
       - run: cargo fmt --all -- --check
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Docs of the supported Rust surface, warnings as errors (decision 0698)
+        if: ${{ !cancelled() && runner.os == 'Linux' }}
+        run: cargo doc --locked --no-deps -p engine-sdk -p engine-core -p engine-agent
+        env:
+          RUSTDOCFLAGS: -D warnings
       - name: Network transport (feature net; local server only, no outside calls)
         if: ${{ !cancelled() }}
         run: |
