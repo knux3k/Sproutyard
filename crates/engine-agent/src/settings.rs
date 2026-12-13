@@ -62,6 +62,7 @@ fn describe(k: &Key) -> Value {
         }
         Kind::Text => d["type"] = json!("text"),
         Kind::Size => d["type"] = json!("size"),
+        Kind::Names => d["type"] = json!("names"),
     }
     d
 }

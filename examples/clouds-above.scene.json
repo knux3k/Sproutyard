@@ -1,0 +1,542 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          },
+          "projection": {
+            "Perspective": {
+              "far": 400000.0,
+              "fov_y_degrees": 55.0,
+              "near": 20.0
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 15000.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -45000.0,
+            "y": 50000.0,
+            "z": -45000.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.0,
+            "y": -1.0,
+            "z": 0.0
+          },
+          "illuminance": 2.2
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.13,
+            "g": 0.3,
+            "r": 0.22
+          },
+          "metallic": 0.0,
+          "roughness": 1.0
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 150000.0,
+            "y": 1.0,
+            "z": 300000.0
+          },
+          "translation": {
+            "x": -75000.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "land"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.14,
+            "g": 0.08,
+            "r": 0.03
+          },
+          "metallic": 0.0,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 150000.0,
+            "y": 1.0,
+            "z": 300000.0
+          },
+          "translation": {
+            "x": 75000.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "sea"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.31,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 18000.0,
+            "y": 2400.0,
+            "z": 14400.0
+          },
+          "translation": {
+            "x": -12000.0,
+            "y": 0.0,
+            "z": -6000.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "hill 0"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.31,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 28000.0,
+            "y": 4000.0,
+            "z": 22400.0
+          },
+          "translation": {
+            "x": -30000.0,
+            "y": 0.0,
+            "z": 18000.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "hill 1"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.31,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 14000.0,
+            "y": 1800.0,
+            "z": 11200.0
+          },
+          "translation": {
+            "x": -8000.0,
+            "y": 0.0,
+            "z": 30000.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "hill 2"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.31,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 32000.0,
+            "y": 5200.0,
+            "z": 25600.0
+          },
+          "translation": {
+            "x": -50000.0,
+            "y": 0.0,
+            "z": -20000.0
+          }
+        }
+      },
+      "id": 8,
+      "name": "hill 3"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.31,
+            "r": 0.26
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 24000.0,
+            "y": 3000.0,
+            "z": 19200.0
+          },
+          "translation": {
+            "x": -22000.0,
+            "y": 0.0,
+            "z": 52000.0
+          }
+        }
+      },
+      "id": 9,
+      "name": "hill 4"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.18,
+            "g": 0.32,
+            "r": 0.3
+          },
+          "metallic": 0.0,
+          "roughness": 0.95
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 9000.0,
+            "y": 800.0,
+            "z": 6000.0
+          },
+          "translation": {
+            "x": 22000.0,
+            "y": 0.0,
+            "z": -12000.0
+          }
+        }
+      },
+      "id": 10,
+      "name": "island"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "Clouds": {
+      "cover": 0.2,
+      "height": 2000.0,
+      "speed": 10.0,
+      "thickness": 1200.0
+    },
+    "Environment": {
+      "background": false,
+      "image": "",
+      "intensity": 0.6
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "Sky": {
+      "ground": {
+        "a": 1.0,
+        "b": 0.26,
+        "g": 0.3,
+        "r": 0.32
+      },
+      "haze": 0.15,
+      "horizon": {
+        "a": 1.0,
+        "b": 0.88,
+        "g": 0.78,
+        "r": 0.7
+      },
+      "intensity": 1.0,
+      "kind": "Atmosphere",
+      "shader": "",
+      "stars": 1.0,
+      "sun_size_degrees": 1.2,
+      "zenith": {
+        "a": 1.0,
+        "b": 0.85,
+        "g": 0.45,
+        "r": 0.25
+      }
+    },
+    "TimeOfDay": {
+      "day_length_seconds": 1200.0,
+      "hours": 10.0,
+      "latitude": 40.0
+    },
+    "ToneMapping": {
+      "exposure": 0.8
+    },
+    "Weather": {
+      "cell_m": 1000,
+      "origin": {
+        "x": -128000,
+        "z": -128000
+      },
+      "period": 16,
+      "recipe": "",
+      "seed": 3,
+      "size": {
+        "x": 256,
+        "z": 256
+      }
+    },
+    "WeatherState": {
+      "centres": [
+        {
+          "age_ms": 0,
+          "hpa_c": -839,
+          "radius_m": 80604,
+          "x_mm": 10079956,
+          "z_mm": 47464615
+        },
+        {
+          "age_ms": 28800000,
+          "hpa_c": 1175,
+          "radius_m": 80350,
+          "x_mm": 1181152,
+          "z_mm": -105038025
+        },
+        {
+          "age_ms": 57600000,
+          "hpa_c": 1434,
+          "radius_m": 55474,
+          "x_mm": 123255432,
+          "z_mm": 124202835
+        },
+        {
+          "age_ms": 86400000,
+          "hpa_c": 1497,
+          "radius_m": 69858,
+          "x_mm": 54944550,
+          "z_mm": 119352676
+        },
+        {
+          "age_ms": 115200000,
+          "hpa_c": 805,
+          "radius_m": 83138,
+          "x_mm": -42105850,
+          "z_mm": 50491013
+        },
+        {
+          "age_ms": 144000000,
+          "hpa_c": 1083,
+          "radius_m": 76653,
+          "x_mm": 854919,
+          "z_mm": 42423462
+        }
+      ],
+      "day_c": 133,
+      "pass": 0,
+      "pending": [],
+      "row": 0,
+      "rows": [],
+      "spawned": 6,
+      "start": [
+        {
+          "area": [],
+          "mask": 60,
+          "shape": 3,
+          "values": [
+            0,
+            0,
+            200,
+            0,
+            1200,
+            500
+          ]
+        },
+        {
+          "area": [
+            -70000.0,
+            -128000.0,
+            30000.0,
+            128000.0,
+            26000.0
+          ],
+          "mask": 36,
+          "shape": 2,
+          "values": [
+            0,
+            0,
+            900,
+            0,
+            0,
+            1000
+          ]
+        },
+        {
+          "area": [
+            -62000.0,
+            -128000.0,
+            38000.0,
+            128000.0,
+            9000.0
+          ],
+          "mask": 44,
+          "shape": 2,
+          "values": [
+            0,
+            0,
+            1000,
+            2222,
+            0,
+            1000
+          ]
+        }
+      ]
+    }
+  },
+  "version": 1
+}

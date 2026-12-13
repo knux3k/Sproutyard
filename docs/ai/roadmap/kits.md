@@ -260,13 +260,15 @@ Waves of enemies in a generated arena; won by surviving the last wave.
 
 ### TPL-2 Third-person adventure
 - Status (TPL-2): done 2026-12-12, PR 406, level usable, OWN-4 pending
-- Proof (TPL-2): cloud Linux, debug: `cargo test -p engine-starter` (531 levels: a key per door, the route wins, the goal shut behind blocked doors); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the ninth genre); test 15 draws `examples/reference/starter-adventure.png` (llvmpipe). Autopilot won 34 of 34 sampled levels (every size and difficulty), first seed. Debug stability `starter-adventure`, `-render` pass. Decision 0744.
+- Proof (TPL-2): cloud Linux, debug: `cargo test -p engine-starter` (531 levels: a key per door, the route wins, the goal shut behind blocked doors); `-p engine-cli --test starter` (made from a prompt, autopilot wins, 4 tests pass; digest moved only by the tenth genre); test 16 draws `examples/reference/starter-adventure.png` (llvmpipe). Autopilot won 34 of 34 sampled levels (every size and difficulty), first seed. Debug stability `starter-adventure`, `-render` pass. Decision 0744.
 - Unchecked (TPL-2): feel with a real pad, mouse and keys by a person (OWN-4); release tick time and frame budget on a hardware GPU; long (216,000 tick) run and the Windows hash of the example on main; a generated player has no clips.
 - Tier: Opus. Size: M. Wave: 2. Needs: AI-6, KIT-2, KIT-4, KIT-9, ANI-2.
 A small 3D level with keys, doors and a goal; the proof walks it.
 
 ### TPL-3 First-person explorer
-- Status (TPL-3): open
+- Status (TPL-3): done 2026-12-12, PR 403, level usable, OWN-4 pending
+- Proof (TPL-3): cloud Linux, debug, llvmpipe: `cargo test -p engine-starter` (540 levels walled, floor in one piece, one way to each door); `-p engine-cli --test starter` (autopilot wins; example: 4 notes, 3 unlocks, 12 s; test 15 draws `examples/reference/starter-rooms.png`); stability `starter-rooms` and `-render`, 6 seeds, memory +0.3 MiB. Decision 0742.
+- Unchecked (TPL-3): feel by a person (OWN-4); release tick time (debug p99 3.1 to 4.1 ms, budget 2.0) and a hardware GPU; 216,000 tick run; Windows hash; open for KIT-16: its prompt follows a destroyed thing (the template works round it).
 - Size: M. Wave: 2. Needs: AI-6, KIT-9, KIT-16.
 Rooms to walk through, things to read and use, one puzzle chain.
 

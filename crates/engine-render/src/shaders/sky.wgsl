@@ -173,8 +173,8 @@ fn fs_sky_dome(in: SkyOut) -> @location(0) vec4<f32> {
 
 // ---- cloud layer (REN-14, decision 0408) ----
 // The sky's entry point while the scene has `Clouds`: the layer of `cloud_density` (pbr.wgsl)
-// over the sky behind it, seen from below or from inside it. From above it is left out (that
-// view is package REN-16). One density read where the eye's ray meets the layer's base, a
+// over the sky behind it, seen from below, or from inside it looking up. Looking down from
+// inside or above, the layer is drawn by the cloud shell (cloud_shell.wgsl, REN-16). One density read where the eye's ray meets the layer's base, a
 // coarser one toward the sun for the light that crosses it; no marching, so the cost per pixel
 // is fixed.
 const CLOUD_FADE: f32 = 20000.0; // metres over which far cloud melts into the sky behind it
@@ -203,16 +203,18 @@ fn sky_clouds(d: vec3<f32>, behind: vec3<f32>) -> vec3<f32> {
     if (density <= 0.0) {
         return behind;
     }
-    let path = min(depth / max(d.y, 0.05), 8.0 * depth);
+    // From inside (REN-16) only the cloud above the eye: `remain` metres of it.
+    let remain = select(depth, base + depth - eye.y, eye.y > base);
+    let path = min(remain / max(d.y, 0.05), 8.0 * depth);
     let alpha = (1.0 - exp(-density * path * CLOUD_SIGMA)) * fade;
     // Light of the main light (the sun, or TimeOfDay's moon at night) after crossing the
     // layer toward it: thin edges are bright, the base of thick cloud is grey.
     let l = main_light_direction();
     var sun = vec3<f32>(0.0);
     if (l.y > 0.0) {
-        let toward = cloud_density(hit + l.xz * (0.5 * depth / max(l.y, 0.15)), 2);
-        let self_shade = exp(-toward * depth * CLOUD_SIGMA * 0.6);
-        let thick = exp(-density * depth * CLOUD_SIGMA * 0.5);
+        let toward = cloud_density(hit + l.xz * (0.5 * remain / max(l.y, 0.15)), 2);
+        let self_shade = exp(-toward * remain * CLOUD_SIGMA * 0.6);
+        let thick = exp(-density * remain * CLOUD_SIGMA * 0.5);
         sun = main_light_color() * (0.2 + 0.8 * self_shade) * mix(0.3, 1.0, thick)
             * (0.5 + 0.5 * cloud_phase(dot(d, l)));
     }

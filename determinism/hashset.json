@@ -198,6 +198,12 @@
       "scene": "examples/swarm.scene.json",
       "seed": 1,
       "covers": "TypeScript job over typed arrays (the job pool)"
+    },
+    {
+      "name": "structures",
+      "scene": "examples/structures.scene.json",
+      "seed": 1,
+      "covers": "structures in stages, breaks, freed convex pieces and a blast"
     }
   ]
 }

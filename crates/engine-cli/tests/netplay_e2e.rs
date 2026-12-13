@@ -383,3 +383,58 @@ fn desync_bundles_are_written_bounded_and_compared() {
         .unwrap_err();
     assert!(refused.to_string().contains("read-only"), "{refused}");
 }
+
+/// SHP-7 (decision 0620): a host with a mod on refuses a client without it, by a message
+/// that names the reason, and plays with a client that has the same mods.
+#[test]
+fn a_client_with_another_mod_set_is_refused() {
+    let dir = engine_host::temp_dir("netplay-mods").unwrap();
+    let settings = dir.path().join("settings.json");
+    let body = json!({"format": "marionette.settings", "version": 1, "values": {"mods": ["night-garden"]}});
+    std::fs::write(&settings, body.to_string()).unwrap();
+    let settings = settings.to_str().unwrap().to_string();
+    let addr_file = dir.path().join("host.addr");
+    let scene = "examples/modded-lantern/scenes/main.scene.json";
+    let short = ["--ticks", "120", "--tick-us", "1000"];
+    let args =
+        |head: &[&str]| -> Vec<String> { head.iter().chain(short.iter()).map(|s| s.to_string()).collect() };
+    let host = peer(
+        "host",
+        &args(&[
+            "host",
+            scene,
+            "--wait-for",
+            "1",
+            "--wait-s",
+            "60",
+            "--settings",
+            &settings,
+            "--addr-file",
+            addr_file.to_str().unwrap(),
+        ]),
+    );
+    let started = std::time::Instant::now();
+    let addr = loop {
+        if let Ok(a) = std::fs::read_to_string(&addr_file)
+            && !a.is_empty()
+        {
+            break a;
+        }
+        assert!(started.elapsed().as_secs() < 60, "the host wrote no address");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    let deadline = started + std::time::Duration::from_secs(120);
+    let plain = peer("client without mods", &args(&["join", scene, "--host", &addr])).report(deadline);
+    assert_eq!(plain["ok"], false, "{plain}");
+    assert!(plain.to_string().contains("cli.netplay_refused"), "{plain}");
+    assert!(plain.to_string().contains("another set of mods"), "{plain}");
+    let same = peer(
+        "client with the mod",
+        &args(&["join", scene, "--host", &addr, "--settings", &settings]),
+    )
+    .report(deadline);
+    let host = host.report(deadline);
+    assert_eq!(same["ok"], true, "{same}\n{host}");
+    assert_eq!(host["ok"], true, "{host}");
+    assert_eq!(same["final_hash"], host["final_hash"], "{same} vs {host}");
+}

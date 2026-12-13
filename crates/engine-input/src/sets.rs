@@ -64,7 +64,7 @@ pub(crate) fn gate(world: &World, values: &mut BTreeMap<String, f32>) {
 }
 
 /// The action of a local player's copy: `jump` for `p1.jump`; `None` for any other name.
-fn player_action(name: &str) -> Option<&str> {
+pub(crate) fn player_action(name: &str) -> Option<&str> {
     let (head, base) = name.split_once('.')?;
     let digits = head.strip_prefix('p')?;
     (!digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit())).then_some(base)

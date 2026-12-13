@@ -130,6 +130,9 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
         loss: 0.0,
         duplicate: 0.0,
         desync_dir: c.desync_dir.clone(),
+        // A dedicated server plays the game as shipped; a server for a modded game is
+        // later work (it would read its mod set from server.json).
+        settings: None,
     };
     let mut print = |v: Value| {
         let mut out = std::io::stdout().lock();

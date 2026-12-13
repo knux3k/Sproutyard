@@ -1,0 +1,19 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/menus/menus.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"menus\":{\"start\":\"title\",\"play\":\"\",\"title_scene\":\"\",\"languages\":[\"en\",\"fr\",\"de\",\"es\"]}}"
+        },
+        "WhilePaused": {}
+      },
+      "id": 1,
+      "name": "menus"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

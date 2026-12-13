@@ -1128,6 +1128,12 @@ type ChromaticAberration = {
   intensity: number;
 };
 
+/** How the cloud layer is drawn when seen from inside or above it (REN-16, decision 0598): at full resolution (the default without this resource), or at half the width and height and stretched over the view, a quarter of the cost for a softer edge. A quality setting: presentation only, like `Clouds`. */
+type CloudQuality = {
+  /** Draw the layer, and rain and snow seen from afar, at half resolution. */
+  half_resolution: boolean;
+};
+
 /** A layer of cloud over the whole sky (REN-14, decision 0408). Drawn by the `Sky` pass, so it needs a `Sky`; the ground under a cloud is shaded from the first `DirectionalLight`. With a `Weather` field in the scene, its cloud cover is read per place and `cover` is used only off the field's map. */
 type Clouds = {
   /** Share of the sky covered, 0 (clear) to 1 (overcast). */
@@ -1675,6 +1681,14 @@ type FrameInterpolation = {
 /** Marks an entity that an added scene brought: the tag of its [`SceneAdd`] request. Saved and hashed, so a removal after a load finds the same entities. */
 type FromScene = {
   tag: string;
+};
+
+/** A game allows the player's game speed setting (decision 0689). Simulation state: with it, a change of the direct action `time.speed` (the player's `game_speed` setting, sent by the host and recorded) sets `TimeControl.scale`, clamped to `min`..`max` (and to 0.05..8). Absent: the action changes nothing. */
+type GameSpeedSetting = {
+  /** Fastest speed the game allows (1 keeps the game from running faster than normal). */
+  max: number;
+  /** Slowest speed the game allows (0.25 is a quarter of normal speed). */
+  min: number;
 };
 
 /** Values a game keeps across scene changes (decision 0348): `data` is the text of one JSON object, e.g. `{"level":2,"score":120}`. Kept in one canonical form (keys sorted, no spaces) by its value rule, so equal values hash the same. Scripts use `engine.game.get(key)` and `engine.game.set(key, value)`; Rust code [`GameState::get`] and [`GameState::set`]. A scene change keeps the running world's value; a new file's own value is used only when the world had none. */
@@ -5373,6 +5387,7 @@ interface Resources {
   Bloom: Bloom;
   BuildVariant: BuildVariant;
   ChromaticAberration: ChromaticAberration;
+  CloudQuality: CloudQuality;
   Clouds: Clouds;
   ColorGrading: ColorGrading;
   CrowdSettings: CrowdSettings;
@@ -5385,6 +5400,7 @@ interface Resources {
   FogHeight: FogHeight;
   Foveation: Foveation;
   FrameInterpolation: FrameInterpolation;
+  GameSpeedSetting: GameSpeedSetting;
   GameState: GameState;
   GestureTemplates: GestureTemplates;
   InputConfig: InputConfig;

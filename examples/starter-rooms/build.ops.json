@@ -1,0 +1,1083 @@
+{
+  "format": "marionette.ops",
+  "ops": [
+    {
+      "input": {
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "scene_create"
+    },
+    {
+      "input": {
+        "resource": "FixedStep",
+        "scene": "scenes/title.scene.json",
+        "value": {
+          "dt": 0.016666668
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "InputConfig",
+        "scene": "scenes/title.scene.json",
+        "value": {
+          "action_map": "main.actions.json"
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "components": {
+          "Camera": {
+            "clear_color": {
+              "a": 1.0,
+              "b": 0.027,
+              "g": 0.01,
+              "r": 0.007
+            },
+            "projection": {
+              "Perspective": {
+                "far": 50.0,
+                "fov_y_degrees": 60.0,
+                "near": 0.05
+              }
+            }
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 1.2
+            }
+          }
+        },
+        "name": "camera",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "resource": "ScreenUiScale",
+        "scene": "scenes/title.scene.json",
+        "value": {
+          "match_height": 1.0,
+          "mode": "MatchWidthOrHeight",
+          "reference": {
+            "x": 1280.0,
+            "y": 720.0
+          }
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "TimeControl",
+        "scene": "scenes/title.scene.json",
+        "value": {
+          "paused": false,
+          "paused_ticks": 0,
+          "scale": 1.0
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "UiNavigation",
+        "scene": "scenes/title.scene.json",
+        "value": {
+          "players": [
+            {
+              "accept": "ui.accept",
+              "cancel": "ui.cancel",
+              "down": "ui.down",
+              "left": "ui.left",
+              "next_tab": "ui.next_tab",
+              "prev_tab": "ui.prev_tab",
+              "right": "ui.right",
+              "up": "ui.up"
+            }
+          ],
+          "repeat_delay": 0.4,
+          "repeat_interval": 0.1,
+          "slider_steps": 20
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "SaveFormat",
+        "scene": "scenes/title.scene.json",
+        "value": {
+          "autosave_every": 0,
+          "autosave_slots": 3,
+          "game": "mansion-of-locks",
+          "migrations": "",
+          "version": 1
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "components": {
+          "Script": {
+            "path": "kits/menus/menus.ts"
+          },
+          "ScriptInit": {
+            "data": "{\"menus\":{\"languages\":[\"en\",\"fr\",\"de\",\"es\"],\"play\":\"main.scene.json\",\"start\":\"title\",\"title\":\"Mansion Of Locks\",\"title_scene\":\"title.scene.json\"}}"
+          },
+          "WhilePaused": {}
+        },
+        "name": "menus",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "file": "kits/menus/title.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/credits.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/slots.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/settings.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/video.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/sound.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/controls.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/language.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/access.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/confirm.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/loading.prefab.json",
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "scene": "scenes/title.scene.json"
+      },
+      "op": "scene_validate"
+    },
+    {
+      "input": {
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "scene_create"
+    },
+    {
+      "input": {
+        "resource": "FixedStep",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "dt": 0.016666668
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "InputConfig",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "action_map": "main.actions.json"
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "PhysicsSettings",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "gravity": {
+            "x": 0.0,
+            "y": -9.81,
+            "z": 0.0
+          },
+          "mode": "Dim3"
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "AmbientLight",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "color": {
+            "a": 1.0,
+            "b": 0.364,
+            "g": 0.305,
+            "r": 0.303
+          },
+          "intensity": 0.2
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "SkyLight",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "ground": {
+            "a": 1.0,
+            "b": 0.057,
+            "g": 0.05,
+            "r": 0.057
+          },
+          "intensity": 0.5,
+          "sky": {
+            "a": 1.0,
+            "b": 0.364,
+            "g": 0.305,
+            "r": 0.303
+          }
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "Shadows",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "distance": 30.0,
+          "resolution": 2048,
+          "softness": 1.5
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "ToneMapping",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "exposure": 1.0
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "Bloom",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "intensity": 0.12,
+          "threshold": 1.0
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "FrameInterpolation",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "on": true,
+          "snap_distance": 5.0
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "components": {
+          "CharacterController": {
+            "gravity": 13.85,
+            "jump": "",
+            "jump_speed": 5.26,
+            "mass": 70.0,
+            "move_forward": "",
+            "move_x": "",
+            "speed": 6.0
+          },
+          "CharacterInput": {
+            "jump": false,
+            "move_forward": 0.0,
+            "move_x": 0.0
+          },
+          "Collider": {
+            "density": 1.0,
+            "friction": 0.0,
+            "restitution": 0.0,
+            "sensor": false,
+            "shape": {
+              "Capsule": {
+                "half_height": 0.6,
+                "radius": 0.3
+              }
+            }
+          },
+          "RigidBody": {
+            "angular_damping": 0.0,
+            "gravity_scale": 1.0,
+            "kind": "Kinematic",
+            "linear_damping": 0.0,
+            "lock_rotations": true
+          },
+          "Script": {
+            "path": "scripts/game.ts"
+          },
+          "ScriptInit": {
+            "data": "{\"role\":\"player\"}"
+          },
+          "Tags": {
+            "tags": [
+              "player"
+            ]
+          },
+          "Transform": {
+            "rotation": {
+              "w": 0.70711,
+              "x": 0.0,
+              "y": -0.70711,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": -14.0,
+              "y": 0.92,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 7,
+        "name": "player",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "Camera": {
+            "clear_color": {
+              "a": 1.0,
+              "b": 0.027,
+              "g": 0.01,
+              "r": 0.007
+            },
+            "projection": {
+              "Perspective": {
+                "far": 120.0,
+                "fov_y_degrees": 72.0,
+                "near": 0.05
+              }
+            }
+          },
+          "ChildOf": {
+            "parent": 7,
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": 0.0,
+              "y": 0.75,
+              "z": 0.0
+            }
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": -14.0,
+              "y": 1.67,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 1,
+        "name": "eye",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "DirectionalLight": {
+            "color": {
+              "a": 1.0,
+              "b": 0.85,
+              "g": 0.95,
+              "r": 1.0
+            },
+            "direction": {
+              "x": 0.3,
+              "y": -1.0,
+              "z": -0.4
+            },
+            "illuminance": 1.2
+          }
+        },
+        "id": 2,
+        "name": "sun",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "Collider": {
+            "density": 1.0,
+            "friction": 0.7,
+            "restitution": 0.0,
+            "sensor": false,
+            "shape": {
+              "Cuboid": {
+                "half_extents": {
+                  "x": 0.5,
+                  "y": 0.5,
+                  "z": 0.5
+                }
+              }
+            }
+          },
+          "Material": {
+            "base_color": {
+              "a": 1.0,
+              "b": 0.107,
+              "g": 0.149,
+              "r": 0.183
+            },
+            "metallic": 0.0,
+            "roughness": 0.9
+          },
+          "Model": {
+            "asset": "primitive:cube"
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 33.0,
+              "y": 0.2,
+              "z": 9.0
+            },
+            "translation": {
+              "x": 0.0,
+              "y": -0.1,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 6,
+        "name": "floor",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "PointLight": {
+            "color": {
+              "a": 1.0,
+              "b": 0.6,
+              "g": 0.85,
+              "r": 1.0
+            },
+            "intensity": 6.0,
+            "range": 9.0
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": -12.0,
+              "y": 2.6,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 10,
+        "name": "lamp",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "PointLight": {
+            "color": {
+              "a": 1.0,
+              "b": 0.6,
+              "g": 0.85,
+              "r": 1.0
+            },
+            "intensity": 6.0,
+            "range": 9.0
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": -4.0,
+              "y": 2.6,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 11,
+        "name": "lamp",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "PointLight": {
+            "color": {
+              "a": 1.0,
+              "b": 0.6,
+              "g": 0.85,
+              "r": 1.0
+            },
+            "intensity": 6.0,
+            "range": 9.0
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": 4.0,
+              "y": 2.6,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 12,
+        "name": "lamp",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "PointLight": {
+            "color": {
+              "a": 1.0,
+              "b": 0.6,
+              "g": 0.85,
+              "r": 1.0
+            },
+            "intensity": 6.0,
+            "range": 9.0
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.0,
+              "y": 1.0,
+              "z": 1.0
+            },
+            "translation": {
+              "x": 12.0,
+              "y": 2.6,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 13,
+        "name": "lamp",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "UiFollow": {
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            },
+            "target": 1,
+            "world_offset": {
+              "x": 0.0,
+              "y": 1.0,
+              "z": 0.0
+            }
+          },
+          "UiNode": {
+            "anchor": "TopLeft",
+            "layer": 2,
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            },
+            "size": {
+              "x": 320.0,
+              "y": 24.0
+            }
+          },
+          "UiText": {
+            "color": {
+              "a": 1.0,
+              "b": 1.0,
+              "g": 1.0,
+              "r": 1.0
+            },
+            "size": 20.0,
+            "text": ""
+          },
+          "UiTextStyle": {
+            "align": "Center",
+            "font": "builtin:sans",
+            "line_height": 0.0,
+            "outline": {
+              "color": {
+                "a": 1.0,
+                "b": 0.0,
+                "g": 0.0,
+                "r": 0.0
+              },
+              "width": 2.0
+            },
+            "shadow": {
+              "color": {
+                "a": 0.0,
+                "b": 0.0,
+                "g": 0.0,
+                "r": 0.0
+              },
+              "offset": {
+                "x": 0.0,
+                "y": 0.0
+              }
+            },
+            "wrap": false
+          }
+        },
+        "id": 8,
+        "name": "interact_prompt",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "Emissive": {
+            "color": {
+              "a": 1.0,
+              "b": 0.2,
+              "g": 0.85,
+              "r": 1.0
+            },
+            "intensity": 1.5
+          },
+          "Inactive": {},
+          "Material": {
+            "base_color": {
+              "a": 1.0,
+              "b": 0.2,
+              "g": 0.85,
+              "r": 1.0
+            },
+            "metallic": 0.0,
+            "roughness": 0.6
+          },
+          "Model": {
+            "asset": "primitive:cylinder"
+          },
+          "Transform": {
+            "rotation": {
+              "w": 1.0,
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            },
+            "scale": {
+              "x": 1.4,
+              "y": 0.04,
+              "z": 1.4
+            },
+            "translation": {
+              "x": 0.0,
+              "y": 0.0,
+              "z": 0.0
+            }
+          }
+        },
+        "id": 9,
+        "name": "interact_highlight",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "Script": {
+            "path": "scripts/game.ts"
+          }
+        },
+        "id": 3,
+        "name": "game",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "UiNode": {
+            "anchor": "TopLeft",
+            "layer": 1,
+            "offset": {
+              "x": 12,
+              "y": 10
+            },
+            "size": {
+              "x": 700,
+              "y": 18
+            }
+          },
+          "UiText": {
+            "color": {
+              "a": 1.0,
+              "b": 0.133,
+              "g": 0.638,
+              "r": 1.0
+            },
+            "size": 18,
+            "text": ""
+          }
+        },
+        "id": 4,
+        "name": "hud",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "components": {
+          "UiNode": {
+            "anchor": "Center",
+            "layer": 1,
+            "offset": {
+              "x": 0,
+              "y": -60
+            },
+            "size": {
+              "x": 700,
+              "y": 32
+            }
+          },
+          "UiText": {
+            "color": {
+              "a": 1.0,
+              "b": 0.133,
+              "g": 0.638,
+              "r": 1.0
+            },
+            "size": 32,
+            "text": ""
+          }
+        },
+        "id": 5,
+        "name": "banner",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "resource": "ScreenUiScale",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "match_height": 1.0,
+          "mode": "MatchWidthOrHeight",
+          "reference": {
+            "x": 1280.0,
+            "y": 720.0
+          }
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "TimeControl",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "paused": false,
+          "paused_ticks": 0,
+          "scale": 1.0
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "UiNavigation",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "players": [
+            {
+              "accept": "ui.accept",
+              "cancel": "ui.cancel",
+              "down": "ui.down",
+              "left": "ui.left",
+              "next_tab": "ui.next_tab",
+              "prev_tab": "ui.prev_tab",
+              "right": "ui.right",
+              "up": "ui.up"
+            }
+          ],
+          "repeat_delay": 0.4,
+          "repeat_interval": 0.1,
+          "slider_steps": 20
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "resource": "SaveFormat",
+        "scene": "scenes/main.scene.json",
+        "value": {
+          "autosave_every": 0,
+          "autosave_slots": 3,
+          "game": "mansion-of-locks",
+          "migrations": "",
+          "version": 1
+        }
+      },
+      "op": "resource_set"
+    },
+    {
+      "input": {
+        "components": {
+          "Script": {
+            "path": "kits/menus/menus.ts"
+          },
+          "ScriptInit": {
+            "data": "{\"menus\":{\"languages\":[\"en\",\"fr\",\"de\",\"es\"],\"play\":\"main.scene.json\",\"start\":\"play\",\"title\":\"Mansion Of Locks\",\"title_scene\":\"title.scene.json\"}}"
+          },
+          "WhilePaused": {}
+        },
+        "name": "menus",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "entity_create"
+    },
+    {
+      "input": {
+        "file": "kits/menus/pause.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/slots.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/settings.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/video.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/sound.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/controls.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/language.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/access.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/confirm.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "file": "kits/menus/loading.prefab.json",
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "prefab_instantiate"
+    },
+    {
+      "input": {
+        "scene": "scenes/main.scene.json"
+      },
+      "op": "scene_validate"
+    }
+  ],
+  "version": 1
+}

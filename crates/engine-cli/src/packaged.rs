@@ -95,6 +95,8 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
     let settings = data
         .as_ref()
         .map(|d| d.join(engine_settings::FILE_NAME).display().to_string());
+    // The player's mods (decision 0619), laid before anything loads and kept until exit.
+    let mod_notes = lay_mods(game, data.as_deref(), settings.as_deref());
     let crash = data.as_deref().and_then(|d| keeper(engine, game, d));
     let crash = crash.map(|mut c| {
         // Reports carry the player's settings and the pack set (decision 0578).
@@ -108,6 +110,12 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
         c
     });
     let reporter = crash.as_ref().map(Crash::reporter);
+    for note in &mod_notes {
+        eprintln!("{}: {note}", game.title);
+        if let Some(r) = &reporter {
+            r.log(note);
+        }
+    }
     catch_panics();
     // A panic in the game unwinds out of the window run to here (decision 0612): the panic
     // hook has noted it, the folder is written on this thread after the unwind.
@@ -167,6 +175,27 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
     };
     engine_host::shutdown();
     code
+}
+
+/// Lays the mods the player's settings enable over the package folder, from the player's
+/// `mods` folder and the game's own; returns a line per refused mod.
+fn lay_mods(game: &Packaged, data: Option<&Path>, settings: Option<&str>) -> Vec<String> {
+    let Some(file) = settings else {
+        return Vec::new();
+    };
+    let host = engine_settings::HostSettings::for_project(Some(PathBuf::from(file)), &game.dir);
+    let enabled = engine_mods::enabled(host.settings.get(engine_mods::SETTINGS_KEY).as_ref());
+    let set = engine_mods::for_game(&game.dir, &enabled, data);
+    let mut notes: Vec<String> = set
+        .refused
+        .iter()
+        .map(|d| format!("mods: {}: {}", d.code, d.message))
+        .collect();
+    match set.lay() {
+        Ok(laid) => laid.keep(),
+        Err(e) => notes.push(format!("mods: cannot lay the mods: {e}")),
+    }
+    notes
 }
 
 /// Plays a replay file (decision 0573) with the packaged game's own binary: in a window by
