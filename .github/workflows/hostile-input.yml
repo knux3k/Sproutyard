@@ -1,0 +1,53 @@
+name: Hostile input
+
+# Nightly: the hostile-input tests (TLS-8, decision 0642) with far more cases than the gate's
+# 10,000 per reader and a new seed each run. A failure prints the seed and case number, and
+# the failing input is kept as an artifact: it becomes a fixture and the reader gets fixed.
+# Run by hand with `cases` and `seed` to repeat or to go longer. Never a pull request gate.
+
+on:
+  schedule:
+    - cron: "43 4 * * *"
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Cases per reader"
+        default: "300000"
+      seed:
+        description: "Base seed (empty: the run number)"
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  hostile:
+    name: hostile ${{ matrix.crate }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [engine-core, engine-save, engine-input, engine-net, engine-assets, engine-script, engine-jobs-ts, engine-agent]
+    env:
+      HOSTILE_CASES: ${{ inputs.cases || '300000' }}
+      HOSTILE_SEED: ${{ inputs.seed || github.run_number }}
+      HOSTILE_BUDGET_SECS: "5400"
+      HOSTILE_FAIL_DIR: ${{ github.workspace }}/hostile-failures
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: hostile
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - name: Hostile-input tests of ${{ matrix.crate }}
+        run: cargo test --release -p ${{ matrix.crate }} --test hostile -- --nocapture
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: hostile-failures-${{ matrix.crate }}
+          path: hostile-failures
+          if-no-files-found: ignore
+          retention-days: 30

@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Decision numbers: WLD 0425 to 0439 (no spare; WLD-9 to WLD-14 hold numbers lent by other
-areas, decision 0333). The 2D packages (TWO) are in [two-d.md](two-d.md). WLD-15 on are in
+areas, decision 0333). The 2D packages (TWO) are in [two-d.md](two-d.md). WLD-13 and WLD-15 on are in
 [world-2.md](world-2.md).
 
 ## Area rules
@@ -449,32 +449,6 @@ per tick (10,000 entities 0.1 ms) and a subtraction per drawn instance.
 drop rests at the origin, with equal hashes of the offsets; a character walks across four
 cell borders without a visible step (reference images, pinned positions); a view at scale
 1 and at scale 10,000 of one scene matches references; every pinned hash is unchanged.
-
-## WLD-13 Far views: stand-ins for distant cells
-
-- Status (WLD-13): open
-- Tier: Opus. Size: M. Wave: 2.
-- Needs: WLD-11; WLD-9 for the ground part. FRM-5 helps and is not needed.
-- Decisions: 0448.
-- Touches: the world cell crate, `crates/engine-render/src/cull.rs`, a bake operation.
-
-**Today.** Detail levels exist per model (decision 0080). A cell that is not loaded draws
-nothing, so the world ends at the load radius.
-
-**Build.** `world_cells_bake` also writes, per cell and per group of 4 by 4 and 16 by 16
-cells, one merged low-detail mesh with one small texture (buildings, trees, ground). The
-renderer draws stand-ins for cells outside the loaded set and fades to the real cell over
-a set distance. Stand-ins are presentation only: nothing in the simulation reads them. A
-cell edited at run time (ground dug, a building placed) marks its stand-in stale, and it
-is rebuilt off the frame under a cap.
-
-**Cost.** One draw per far group: under 100 draws and 0.5 ms of render CPU for a 100 km
-view, both eyes.
-
-**Done when.** A 100 km world shows its far side from a high view inside the frame budget
-on the software renderer's scale; reference images near, far and at the fade; pixel-equal
-frames with the feature off inside the loaded radius; rebuilt stand-ins after an edit, in
-a test.
 
 ## WLD-14 Weather: wind, cloud, rain and warmth as one field
 

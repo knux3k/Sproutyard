@@ -225,6 +225,20 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "rollback-duel",
+      "description": "Two-player rollback example (decision 0566): scripted fighters run, jump and swing on random input from both players; every 4 ticks the run restores its checkpoint of 8 ticks back and runs them again (decision 0567), so the replay check compares with a run that never rolled back. The budget covers a rollback tick: restore plus 9 ticks.",
+      "kind": "sim",
+      "scene": "examples/duel.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 12.0,
+      "rollback": {
+        "every": 4,
+        "depth": 8
+      }
+    },
+    {
       "name": "scripted-spawning",
       "description": "Scripts that spawn, clone and destroy entities and run timers (entity churn over a long run).",
       "kind": "sim",
@@ -1588,6 +1602,42 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "lantern-2d",
+      "description": "2D lights and shadows (package TWO-3): a lantern and a blue glow in a tile-map room with an outlined crate; the lights are presentation, so headless it runs the map alone, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/lantern-2d.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "lantern-2d-render",
+      "description": "The lantern room rendered every tick: darkness, two lights with shadows from the walls and the crate, lit wall faces and a normal-mapped crate.",
+      "kind": "render",
+      "scene": "examples/lantern-2d.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "lantern-2d-open",
+      "description": "The lantern room with shadows off on both lights (package TWO-3); headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/lantern-2d-open.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "lantern-2d-many-render",
+      "description": "64 2D lights, all with shadows, over a 64 by 36 hall of pillars (package TWO-3), rendered every tick.",
+      "kind": "render",
+      "scene": "examples/lantern-2d-many.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "proof-cloudstep",
       "description": "Proof game cloudstep: played with random input, headless.",
       "kind": "sim",
@@ -1862,6 +1912,48 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-rooms",
+      "description": "Game starter, first-person rooms template (a character controller, notes, keys, chests, levers and locked doors; Rapier 3D): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-rooms/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-rooms-render",
+      "description": "Game starter, first-person rooms template (a character controller, notes, keys, chests, levers and locked doors; Rapier 3D): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-rooms/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
+      "name": "starter-adventure",
+      "description": "Game starter, third-person adventure template (a character with an animated knight and an orbit camera, keys and locked doors, plates and a sinking gate): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-adventure/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "starter-adventure-render",
+      "description": "Game starter, third-person adventure template (a character with an animated knight and an orbit camera, keys and locked doors, plates and a sinking gate): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-adventure/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "proof-gearbug-garden",
       "description": "Game starter demo, maze template in 3D (models, shadows, bloom): played with random input, headless.",
       "kind": "sim",
@@ -1919,8 +2011,10 @@
     "examples/starter-physics/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-arena/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-tower/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-rooms/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-puzzle/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-cards/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-adventure/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }

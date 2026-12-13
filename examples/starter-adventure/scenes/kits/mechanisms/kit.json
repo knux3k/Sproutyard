@@ -1,0 +1,23 @@
+{
+  "format": "marionette.kit",
+  "name": "mechanisms",
+  "version": 1,
+  "purpose": "Switches and plates, all-of and any-of combiners, doors, lifts and platforms that listen or patrol.",
+  "parameters": {
+    "switch": { "channel": "a", "mode": "plate | toggle | button", "tag": "player" },
+    "combine": { "inputs": ["a", "b"], "mode": "all | any | none", "out": "door" },
+    "mover": { "channel": "door", "offset": { "x": 0, "y": 3, "z": 0 }, "seconds": 2, "ease": "QuadInOut", "mode": "follow | patrol", "wait": 0 }
+  },
+  "set_parameters": "in each entity's ScriptInit, e.g. {\"data\":\"{\\\"mover\\\":{\\\"channel\\\":\\\"lift\\\"}}\"}",
+  "files": {
+    "switch.ts": "whole script: a sensor or solid that a tagged entity presses",
+    "combine.ts": "whole script: listens to `inputs`, sets `out`",
+    "mover.ts": "whole script on a kinematic body: door, lift, patrol platform",
+    "mech.ts": "send, signal for your scripts"
+  },
+  "messages": { "in": ["signal {channel, on}", "switch_set {on}", "switch_toggle"], "out": ["signal {channel, on, from}: to every entity tagged mech"] },
+  "events": ["switch.changed", "combine.changed", "mover.start", "mover.arrived"],
+  "needs": { "components": ["Script", "ScriptInit", "Collider", "Tags", "RigidBody"], "actions": [], "kits": [] },
+  "example": "tag every entity `mech`; plates on channels a, b, c; a combine all of them to `door`; a mover on channel door",
+  "cost": "100 patrol platforms and 100 idle plates: 2.3 ms p50, 4.2 ms p99 a tick (release, 4-core cloud CPU)"
+}

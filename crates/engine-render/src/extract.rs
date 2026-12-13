@@ -57,6 +57,9 @@ pub struct FrameData {
     /// `PixelArt { on: true }` (decision 0443): nearest sampling for sprites and UI images,
     /// exact region edges, sprites moved onto whole pixels of the first view.
     pub pixel_art: bool,
+    /// 2D lighting of the sprite pass (`Darkness2d`, TWO-3, decisions 0444 and 0445); `None`
+    /// draws sprites plain.
+    pub light2d: Option<crate::light2d::Light2dFrame>,
     /// Point and spot lights, sorted by entity id (decision 0063).
     pub local_lights: Vec<LocalLightData>,
     /// Opt-in looks; `None` (the default) keeps the plain look.
@@ -406,6 +409,8 @@ pub struct SpriteDraw {
     pub region: Option<SpriteRegion>,
     /// The optional parts (decision 0442); `SpriteLook::default()` without any.
     pub look: SpriteLook,
+    /// `SpriteNormal` image, read only under `Darkness2d` (decision 0444).
+    pub normal: Option<String>,
 }
 
 /// The optional parts of a sprite (decision 0442): presentation only.
@@ -1097,6 +1102,11 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         Place,
     )>() {
         use engine_core::sprite::{SpriteAnchor, SpriteFlip, SpriteSlice, SpriteSort};
+        let normals = world.contains_resource::<engine_core::light2d::Darkness2d>()
+            && world
+                .components()
+                .component_id::<engine_core::light2d::SpriteNormal>()
+                .is_some();
         for (e, id, sprite, region, pl) in q.iter(world) {
             if hidden(e) {
                 continue;
@@ -1130,12 +1140,32 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 layer: sprite.layer,
                 region: region.copied(),
                 look,
+                // Copied once per sprite with a normal map, as `image` is.
+                normal: if normals {
+                    world
+                        .get::<engine_core::light2d::SpriteNormal>(e)
+                        .map(|n| n.image.clone())
+                } else {
+                    None
+                },
             });
         }
     }
     frame.pixel_art = world
         .get_resource::<engine_core::sprite::PixelArt>()
         .is_some_and(|p| p.on);
+    frame.light2d = crate::light2d::extract(
+        world,
+        |e, id| {
+            let pl = (
+                world.get::<Transform>(e),
+                world.get::<Position>(e),
+                world.get::<LookAt>(e),
+            );
+            place(world, (blend, shift), e, id, pl)
+        },
+        hidden,
+    );
     // Nodes on a world canvas are drawn by the canvas's module, not on the screen.
     if let Some(mut q) = world.try_query_filtered::<(
         bevy_ecs::entity::Entity,
@@ -1683,7 +1713,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 75] = [
+pub const READS: [(&str, Kind); 79] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1701,6 +1731,10 @@ pub const READS: [(&str, Kind); 75] = [
     ("ModelPlacement", Kind::Component),
     ("Sprite", Kind::Component),
     ("SpriteRegion", Kind::Component),
+    ("Darkness2d", Kind::Resource),
+    ("Light2d", Kind::Component),
+    ("Occluder2d", Kind::Component),
+    ("SpriteNormal", Kind::Component),
     ("DirectionalLight", Kind::Component),
     ("AmbientLight", Kind::Resource),
     ("PointLight", Kind::Component),

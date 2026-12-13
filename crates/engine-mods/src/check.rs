@@ -4,6 +4,7 @@
 //! One problem refuses the whole mod with one diagnostic that names the file.
 
 use crate::manifest::{MANIFEST, Manifest};
+use crate::patch::{self, Patch};
 use crate::{ActiveMod, GameRules, MAX_BYTES, MAX_DEPTH, MAX_FILES, RESERVED, codes, hex};
 use engine_core::Diagnostic;
 use sha2::{Digest, Sha256};
@@ -94,6 +95,7 @@ pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<
     let mut hash = Sha256::new();
     let mut total: u64 = 0;
     let mut replaces = Vec::new();
+    let mut patches: Vec<(String, Patch)> = Vec::new();
     for rel in &files {
         if !relative_name(rel) {
             return Err(refuse(
@@ -138,7 +140,24 @@ pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<
         if bytes.starts_with(b"\0asm") || lower.ends_with(".wasm") {
             wasm_imports_allowed(&bytes).map_err(|m| refuse(codes::WASM_IMPORT, rel, m))?;
         }
-        if game.join(rel).is_file() {
+        hash.update(rel.as_bytes());
+        hash.update([0u8]);
+        hash.update(Sha256::digest(&bytes));
+        if rel.starts_with(patch::FOLDER) {
+            let p = patch::parse(&bytes).map_err(|m| refuse(codes::PATCH, rel, m))?;
+            if !rules.may_patch(&p.file) {
+                return Err(refuse(
+                    codes::PATCH,
+                    rel,
+                    format!("it patches `{}`, which the game does not let packs patch", p.file),
+                )
+                .fix("the game lists the files packs may patch under `mods.tables` in its marionette.json"));
+            }
+            patches.push((rel.clone(), p));
+            continue;
+        }
+        well_formed(rel, &bytes).map_err(|m| refuse(codes::BAD_FILE, rel, m))?;
+        if game.join(rel).is_file() && !crate::NOTES.contains(&rel.as_str()) {
             if !rules.may_replace(rel) {
                 return Err(refuse(
                     codes::REPLACE,
@@ -149,17 +168,41 @@ pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<
             }
             replaces.push(rel.clone());
         }
-        hash.update(rel.as_bytes());
-        hash.update([0u8]);
-        hash.update(Sha256::digest(&bytes));
     }
     Ok(ActiveMod {
         manifest,
         folder: folder.to_path_buf(),
         files,
         replaces,
+        patches,
         hash: hex(&hash.finalize()),
     })
+}
+
+/// The check every host makes at load, with no engine registry (decision 0625): a scene or
+/// prefab must read as one, any other `.json` file as JSON. `mods_check` checks more (the
+/// components against the game's types, scripts through the script check).
+pub fn well_formed(rel: &str, bytes: &[u8]) -> Result<(), String> {
+    let lower = rel.to_ascii_lowercase();
+    if !lower.ends_with(".json") {
+        return Ok(());
+    }
+    let text = std::str::from_utf8(bytes).map_err(|_| "it is not UTF-8 text".to_string())?;
+    let first = |e: engine_core::Errors| {
+        e.0.first().map_or_else(
+            || "it does not read".to_string(),
+            |d| format!("{}: {}", d.code, d.message),
+        )
+    };
+    if lower.ends_with(".scene.json") {
+        engine_core::scene::parse(text).map(|_| ()).map_err(first)
+    } else if lower.ends_with(engine_core::prefab::EXT) {
+        engine_core::prefab::parse(text).map(|_| ()).map_err(first)
+    } else {
+        serde_json::from_str::<serde_json::Value>(text)
+            .map(|_| ())
+            .map_err(|e| format!("not JSON: {e}"))
+    }
 }
 
 /// The first bytes of a native program or library: ELF, PE (`MZ`), Mach-O (both byte orders,

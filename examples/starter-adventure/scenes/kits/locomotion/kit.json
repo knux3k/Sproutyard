@@ -1,0 +1,23 @@
+{
+  "format": "marionette.kit",
+  "name": "locomotion",
+  "version": 1,
+  "purpose": "A character that idles, walks, runs, jumps, falls and lands through an animation graph; game code names no clip.",
+  "parameters": {
+    "graph": "clip names (Idle, Walking_A, Running_A, Jump_Start, Jump_Idle, Jump_Land), blend points by speed 0/1.5/4, fades, exit times",
+    "params": "speed (units/s), grounded, vy (vertical speed; falls below -2), jump (trigger), set by locomotion.ts"
+  },
+  "set_parameters": "edit the graph file; for another model rename its clips there and check with anim_graph_check {file, asset}",
+  "files": {
+    "locomotion.ts": "whole script on the CharacterController entity, or import drive(self) after setting CharacterInput",
+    "locomotion.animgraph.json": "the graph",
+    "character.prefab.json": "capsule character, knight as child `model`",
+    "knight.glb, asset.json": "CC0 knight (8 clips), pool record",
+    "demo.ts": "test stand-in player"
+  },
+  "messages": { "in": [], "out": [] },
+  "events": ["anim_state (engine): layer, from, to"],
+  "needs": { "components": ["CharacterController", "CharacterInput", "AnimGraph", "Script"], "actions": [], "kits": [] },
+  "example": "prefab_instantiate {scene, file: kits/locomotion/character.prefab.json, at}; your player script imports { drive } from ../kits/locomotion/locomotion and calls drive(self) after setting CharacterInput",
+  "cost": "100 characters: 4.6 ms p50, 7.2 ms p99 tick (physics, scripts, 41-bone poses), 4-core cloud CPU"
+}

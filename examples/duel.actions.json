@@ -1,0 +1,58 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "p0.move_x": {
+      "bindings": [
+        {
+          "input": "key:KeyD",
+          "scale": 1
+        },
+        {
+          "input": "key:KeyA",
+          "scale": -1
+        }
+      ]
+    },
+    "p0.jump": {
+      "bindings": [
+        {
+          "input": "key:KeyW"
+        }
+      ]
+    },
+    "p0.attack": {
+      "bindings": [
+        {
+          "input": "key:KeyF"
+        }
+      ]
+    },
+    "p1.move_x": {
+      "bindings": [
+        {
+          "input": "key:ArrowRight",
+          "scale": 1
+        },
+        {
+          "input": "key:ArrowLeft",
+          "scale": -1
+        }
+      ]
+    },
+    "p1.jump": {
+      "bindings": [
+        {
+          "input": "key:ArrowUp"
+        }
+      ]
+    },
+    "p1.attack": {
+      "bindings": [
+        {
+          "input": "key:Enter"
+        }
+      ]
+    }
+  }
+}

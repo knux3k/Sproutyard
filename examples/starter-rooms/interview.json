@@ -1,0 +1,10 @@
+{
+  "answers": {
+    "difficulty": "normal",
+    "genre": "rooms",
+    "length": "medium",
+    "title": "Mansion Of Locks"
+  },
+  "format": "marionette.interview/1",
+  "prompt": "a haunted mansion in first person: read the notes, find the keys and unlock every door to reach the exit"
+}

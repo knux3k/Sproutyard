@@ -96,7 +96,9 @@ reference docs updated.
 
 ## TWO-3 Lights and shadows in 2D
 
-- Status (TWO-3): open
+- Status (TWO-3): done 2026-12-13, PR 425, level usable, OWN-1 pending
+- Proof (TWO-3): `cargo test -p engine-render --test light2d` (no `Darkness2d`: same pixels; ambient, falloff, wall shadow, edge light, plain top layers, normal map); `-p engine-cli --test lights_2d` (`examples/lantern-2d*.test.json`: images with and without shadows, hashes; lights change no state hash; tile walls reach the frame as edges); `engine_budgets` `lights_2d_budgets` (64 shadowed lights: 0.26 ms CPU a frame, budget 1); `--test render` references unchanged; modes lantern-2d, -open, -render, -many-render (frame p99 21 ms on lavapipe). Cloud Linux, 4 cores, lavapipe.
+- Unchecked (TWO-3): hardware GPU frame time of 64 lights; Windows shader start-up; normal maps of flipped or turned sprites and of tile maps.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: TWO-1 (tile occluders).
 - Decisions: 0444, 0445.

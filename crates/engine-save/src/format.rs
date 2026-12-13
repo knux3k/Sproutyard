@@ -63,6 +63,10 @@ pub struct SaveHeader {
     /// Length of the part list at the end of the body.
     #[serde(default, skip_serializing_if = "is_zero")]
     pub part_list_bytes: u64,
+    /// The packs (mods) laid when it was written, `id@version` or `id`, in load order
+    /// (decision 0625); absent without mods, so such saves are byte for byte as before.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub packs: Vec<String>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -223,6 +227,7 @@ impl SaveFile {
             sha256: hex(&Sha256::digest(&body)),
             parts: parts.len() as u64,
             part_list_bytes,
+            packs: engine_host::packs::packs(),
         };
         Ok(Self { header, body, parts })
     }

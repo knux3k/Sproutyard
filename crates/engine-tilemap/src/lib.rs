@@ -32,6 +32,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use build::{Lookup, Placement, Size};
 use engine_core::active::Off;
+use engine_core::light2d::{Occluder2dHooks, Segment2d};
 use engine_core::module::{EventLog, PhysicsPlane, SceneDir, Stage, TileAccess, TileCell, TileResolve};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Color, QuadContext, SpriteBatch, SpriteDrawHooks, Transform, Vec2, Vec3};
@@ -135,6 +136,10 @@ pub struct TileWorld {
     maps: BTreeMap<u64, MapState>,
     /// Built per (map, layer, chunk): drawn batches.
     draws: BTreeMap<ChunkKey, DrawChunk>,
+    /// Built per (map, layer, chunk): outline edges of solid cells, for 2D shadows
+    /// (decision 0445). Built with the batches, whether a scene has lights or not, so lights
+    /// added later need no rebuild.
+    shades: BTreeMap<ChunkKey, ShadeChunk>,
     /// Built per (map, layer, chunk): game bodies. Saved in snapshots.
     bodies: BTreeMap<ChunkKey, BodyChunk>,
     /// Tileset sizes by image name (read once).
@@ -165,6 +170,15 @@ struct DrawChunk {
     phase: u64,
     entity: Entity,
     batch: Option<SpriteBatch>,
+}
+
+struct ShadeChunk {
+    /// Over the chunk and the ring of cells round it: a border depends on both its sides.
+    hash: u64,
+    look: u64,
+    entity: Entity,
+    /// World-space edges; `None` for a chunk without solid cells.
+    edges: Option<Arc<[Segment2d]>>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -248,6 +262,7 @@ impl Module for TileMapModule {
             return Ok(());
         }
         SpriteDrawHooks::add(world, draw);
+        Occluder2dHooks::add(world, shade);
         world.insert_resource(TileWorld::default());
         let errors = refresh(world);
         if errors.is_empty() {
@@ -346,6 +361,7 @@ fn tilemap_tick(world: &mut World, present: &mut QueryState<(), With<TileMap>>) 
 pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
     if !world.contains_resource::<TileWorld>() {
         SpriteDrawHooks::add(world, draw);
+        Occluder2dHooks::add(world, shade);
         world.insert_resource(TileWorld::default());
     }
     let Some(mut tw) = world.remove_resource::<TileWorld>() else {
@@ -534,6 +550,7 @@ fn build_map(
         .collect();
     for k in old_draws {
         tw.draws.remove(&k);
+        tw.shades.remove(&k);
     }
     let old_bodies: Vec<ChunkKey> = tw
         .bodies
@@ -598,6 +615,39 @@ fn build_map(
                 } else if let Some(d) = tw.draws.get_mut(&key) {
                     d.entity = entity;
                 }
+                let ring = if rules.set.has_edges() {
+                    draw_hash
+                } else {
+                    build::chunk_hash_ring(&layer.rows, size, cx, cy)
+                };
+                match tw.shades.get_mut(&key) {
+                    Some(sh) if sh.hash == ring && sh.look == look => sh.entity = entity,
+                    _ => {
+                        let edges = build::chunk_edges(map, &layer.rows, &look_up, size, cx, cy);
+                        let world_xy = |x: u32, y: u32| {
+                            let p = at.world(x as f32 * at.cell[0], -(y as f32) * at.cell[1], 0.0);
+                            [p[0], p[1]]
+                        };
+                        let edges = (!edges.is_empty()).then(|| {
+                            edges
+                                .iter()
+                                .map(|e| {
+                                    let (a, b) = (world_xy(e[0], e[1]), world_xy(e[2], e[3]));
+                                    [a[0], a[1], b[0], b[1]]
+                                })
+                                .collect::<Arc<[Segment2d]>>()
+                        });
+                        tw.shades.insert(
+                            key,
+                            ShadeChunk {
+                                hash: ring,
+                                look,
+                                entity,
+                                edges,
+                            },
+                        );
+                    }
+                }
                 if !colliders || tw.bodies.get(&key).is_some_and(|b| fresh(b.hash, b.look)) {
                     continue;
                 }
@@ -660,6 +710,10 @@ fn drop_map(tw: &mut TileWorld, id: u64) -> Vec<u64> {
     let keys: Vec<ChunkKey> = tw.draws.range(range.clone()).map(|(k, _)| *k).collect();
     for k in keys {
         tw.draws.remove(&k);
+    }
+    let keys: Vec<ChunkKey> = tw.shades.range(range.clone()).map(|(k, _)| *k).collect();
+    for k in keys {
+        tw.shades.remove(&k);
     }
     let keys: Vec<ChunkKey> = tw.bodies.range(range).map(|(k, _)| *k).collect();
     let mut out = Vec::new();
@@ -798,6 +852,23 @@ fn draw(world: &World, ctx: &QuadContext, out: &mut Vec<SpriteBatch>) {
                 .map_or([0.0; 3], |p| p.offset(ctx.eye)),
             vertices: Arc::clone(&batch.vertices),
         });
+    }
+}
+
+/// The occluder hook (decision 0445): the outline edges of every map that is not hidden, one
+/// shared slice per chunk (a reference count each).
+fn shade(world: &World, out: &mut Vec<Arc<[Segment2d]>>) {
+    let Some(tw) = world.get_resource::<TileWorld>() else {
+        return;
+    };
+    for sh in tw.shades.values() {
+        let Some(edges) = &sh.edges else {
+            continue;
+        };
+        if world.get::<engine_core::spatial::Hidden>(sh.entity).is_some() {
+            continue;
+        }
+        out.push(Arc::clone(edges));
     }
 }
 

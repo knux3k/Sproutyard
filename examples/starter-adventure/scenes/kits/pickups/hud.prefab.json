@@ -1,0 +1,40 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/pickups/hud.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"hud\":{\"item\":\"coin\",\"tag\":\"player\",\"label\":\"Coins\"}}"
+        },
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 12.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 240.0,
+            "y": 16.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.9,
+            "r": 1.0
+          },
+          "size": 16.0,
+          "text": "Coins 0"
+        }
+      },
+      "id": 1,
+      "name": "hud"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

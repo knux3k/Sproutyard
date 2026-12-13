@@ -3,6 +3,11 @@
   "name": "modded-lantern",
   "version": 1,
   "mods": {
-    "replace": ["assets/generated/keeper.png"]
+    "replace": [
+      "assets/generated/keeper.png"
+    ],
+    "tables": [
+      "scenes/main.scene.json"
+    ]
   }
 }

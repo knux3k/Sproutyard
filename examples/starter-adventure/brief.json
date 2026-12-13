@@ -1,0 +1,34 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Keys of the Old Keep",
+  "pitch": "Play as a little knight: find the keys, open the doors and collect the gems and reach an iron-bound dungeon door. From the prompt: \"a third-person adventure: a little knight collects gems and finds keys that open locked doors in an old castle\"",
+  "template": "adventure",
+  "view": "3d",
+  "style": "chunky fantasy cartoon, torchlight",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 4311,
+  "words": {
+    "pickups": "gems",
+    "win": "YOU MADE IT",
+    "lose": "GAME OVER"
+  },
+  "colors": {
+    "background": "#120e14",
+    "accent": "#ffb347"
+  },
+  "assets": {
+    "goal": {
+      "describe": "an iron-bound dungeon door"
+    },
+    "pickup": {
+      "describe": "a gem"
+    },
+    "player": {
+      "describe": "a little knight"
+    },
+    "wall": {
+      "describe": "a square block of grey stone brick wall"
+    }
+  }
+}

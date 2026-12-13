@@ -264,7 +264,9 @@ budgets recorded.
 
 ## SHP-11 Data packs: checked, ordered, and conflicts named
 
-- Status (SHP-11): open
+- Status (SHP-11): done 2026-12-13, PR 424, level slice
+- Proof (SHP-11): `cargo test -p engine-agent --test mods` (night-garden, cool-hud, warm-floor in three list orders load as night-garden, cool-hud, warm-floor with one content id; `mods_check` names the HUD colour, winner warm-floor; bad scene refused `mods.bad_file` with its file, game starts; save with warm-floor refused `save.packs` without it; native and wasm refused by `mods_check`); `-p engine-mods --lib`; `-p engine-save --lib`; frozen `patch.v1.json`. Linux cloud container. Decision 0625.
+- Unchecked (SHP-11): Windows run of the pinned order; the menus kit's mods page not drawn in a test; packs in a player's data folder not seen by `mods_check`.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: SHP-7 (layering and safety).
 - Decisions: 0625.

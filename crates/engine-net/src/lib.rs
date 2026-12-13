@@ -6,6 +6,9 @@
 //!   or a backend with its own reliability (the optional `engine-steam` crate).
 //! - [`lockstep`]: host-stamped lockstep sessions with state hash checks, late join by
 //!   snapshot and resync.
+//! - [`rollback`]: rollback sessions for fast action (decision 0566): local input runs at
+//!   once, remote input is guessed and corrected; [`RollbackSim`] runs one on a sim with
+//!   snapshots, [`EffectFeed`] presents its events once.
 //! - [`hosted`]: host-owned sessions (the host runs the world and streams it; guests send
 //!   their pose and requests): handshake, keep-alives, time-outs, who is connected.
 //! - [`lan`]: finding games on the local network (a beacon and a browser).
@@ -27,6 +30,8 @@ pub mod lobby;
 pub mod lockstep;
 pub mod loopback;
 pub mod reliable;
+pub mod rollback;
+pub mod rollback_sim;
 pub mod sim;
 pub mod simulate;
 pub mod transport;
@@ -40,11 +45,15 @@ pub use lobby::{Lobbies, LobbyEvent, LobbyId, LobbyInfo, LocalLobbies, Visibilit
 pub use lockstep::{Client, Frame, Host, LockstepConfig, RosterEvent, SessionEvent};
 pub use loopback::{LinkConditions, LoopbackNet, LoopbackSocket};
 pub use reliable::{DEFAULT_MAX_MESSAGE, Endpoint};
+pub use rollback::{RollbackConfig, RollbackEvent, RollbackSession, RollbackStats, Step};
+pub use rollback_sim::{EffectFeed, Effects, RollbackSim};
 pub use sim::{
     NetModule, NetPlayers, apply_frame, decode_snapshot, encode_snapshot, module_names, player_action,
     restore_snapshot,
 };
-pub use simulate::{PeerReport, SimulateOptions, SimulateReport, simulate, simulate_each};
+pub use simulate::{
+    NetMode, PeerReport, RollbackReport, SimulateOptions, SimulateReport, simulate, simulate_each,
+};
 pub use transport::{
     Datagram, Delivery, MAX_UNRELIABLE, Micros, NetError, Packet, PeerId, Transport, TransportStats, codes,
 };

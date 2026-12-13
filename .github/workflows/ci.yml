@@ -2,11 +2,16 @@ name: CI
 
 # Decision 0260: a pull request runs the fast Linux check; the full suite (Windows, stability,
 # budgets, valgrind, simulated headset) runs on main (and in a merge queue, if one is ever turned on). Pushes to other branches do not run a second copy.
+# Decision 0746: the tests are cut into four shares that run side by side, on pull requests
+# and on main alike; nothing is left out. A release tag and a run started by hand (Actions,
+# "Run workflow", any branch) run the full suite, Windows included.
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
   merge_group:
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.event.merge_group.head_ref || github.head_ref || github.ref }}
@@ -16,12 +21,17 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Every test of the workspace, cut into four shares by cargo-nextest (`--partition
+  # hash:k/4`: by test name, the same cut on every machine). The debug stability test that runs every mode
+  # (`fast_suite_passes_for_every_mode`, a quarter of the time on its own) is cut by mode
+  # instead: each share runs its quarter of the modes. Keep the 4s below equal to the matrix.
   test:
-    name: ${{ matrix.os }}
+    name: ${{ matrix.os }} tests ${{ matrix.shard }}/4
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
+        shard: [1, 2, 3, 4]
         exclude:
           - os: ${{ github.event_name == 'pull_request' && 'windows-latest' || 'none' }}
     runs-on: ${{ matrix.os }}
@@ -32,16 +42,22 @@ jobs:
       # (nothing shipped depends on it). It turns the `tsc` tests from skipped to required.
       TYPESCRIPT_VERSION: "5.9.3"
       SPROUTYARD_REQUIRE_TSC: ${{ matrix.os == 'ubuntu-latest' && '1' || '' }}
+      # GPU tests on lavapipe / WARP; a test that cannot draw fails instead of skipping.
+      SPROUTYARD_REQUIRE_GPU: "1"
+      WGPU_BACKEND: ${{ matrix.os == 'windows-latest' && 'dx12' || 'vulkan' }}
+      WGPU_ADAPTER_NAME: ${{ matrix.os == 'windows-latest' && 'basic render' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      # The four shares build the same thing, so they share one cache; one of them saves it.
       - uses: Swatinem/rust-cache@v2
         with:
-          save-if: ${{ github.ref == 'refs/heads/main' }}
+          save-if: ${{ github.ref == 'refs/heads/main' && matrix.shard == 1 }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-nextest@0.9.152
       - name: System libraries on Linux (ALSA for audio, software Vulkan for GPU tests)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev pkg-config
@@ -52,17 +68,48 @@ jobs:
       # so the crates of other platforms must be on disk before the tests run.
       - name: Fetch every platform's crates
         run: cargo fetch --locked
-      - run: cargo fmt --all -- --check
-      # Decision 0260, update "a red run names everything": every test file runs after one
-      # has failed, and the checks below run after a failed step. One run then shows all
-      # that is broken, and a red main no longer hides the tests behind the first failure.
-      - name: Test (GPU tests on lavapipe / WARP, one thread)
+      # Decision 0260, update "a red run names everything": every test runs after one has
+      # failed (profile `ci` in .config/nextest.toml), and the steps below run after a failed
+      # step. One test at a time, as before (software rasterizers).
+      - name: Tests, share ${{ matrix.shard }} of 4
         if: ${{ !cancelled() }}
-        run: cargo test --locked --no-fail-fast -- --test-threads=1
+        run: >-
+          cargo nextest run --locked --workspace --profile ci --partition hash:${{ matrix.shard }}/4
+          -E 'not (binary_id(engine-cli::stability) & test(=fast_suite_passes_for_every_mode))'
+      - name: Stability fast suite in debug, modes of share ${{ matrix.shard }} of 4
+        if: ${{ !cancelled() }}
+        run: >-
+          cargo nextest run --locked --workspace --profile ci
+          -E 'binary_id(engine-cli::stability) & test(=fast_suite_passes_for_every_mode)'
         env:
-          SPROUTYARD_REQUIRE_GPU: "1"
-          WGPU_BACKEND: ${{ runner.os == 'Windows' && 'dx12' || 'vulkan' }}
-          WGPU_ADAPTER_NAME: ${{ runner.os == 'Windows' && 'basic render' || '' }}
+          SPROUTYARD_STABILITY_SHARD: ${{ matrix.shard }}/4
+      # cargo-nextest does not run doc tests; the first share does.
+      - name: Doc tests
+        if: ${{ !cancelled() && matrix.shard == 1 }}
+        run: cargo test --locked --workspace --doc
+
+  # Format, lints, the feature builds and the drift hash: one job per system, beside the tests.
+  checks:
+    name: ${{ matrix.os }} checks
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        exclude:
+          - os: ${{ github.event_name == 'pull_request' && 'windows-latest' || 'none' }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - name: System libraries on Linux (ALSA for audio)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
+      - run: cargo fmt --all -- --check
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Network transport (feature net; local server only, no outside calls)
@@ -85,11 +132,16 @@ jobs:
   # budgets are checked. The same suite also runs in debug inside `cargo test` (no timing).
   stability:
     if: github.event_name != 'pull_request'
-    name: stability ${{ matrix.os }}
+    name: stability ${{ matrix.os }} ${{ matrix.shard }}
     strategy:
       fail-fast: false
+      # Decision 0746: Windows runners take about three times as long, so their suite is cut
+      # in two (`--shard`, the soak's cut); Linux runs it whole.
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - { os: ubuntu-latest, shard: 1/1 }
+          - { os: windows-latest, shard: 1/2 }
+          - { os: windows-latest, shard: 2/2 }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -102,7 +154,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev mesa-vulkan-drivers
       - name: Stability suite (fast)
-        run: cargo run --release --locked -q -p engine-cli -- stability --out target/stability
+        run: cargo run --release --locked -q -p engine-cli -- stability --shard ${{ matrix.shard }} --out target/stability
         env:
           SPROUTYARD_BUDGET_SCALE: "2"
           SPROUTYARD_REQUIRE_GPU: "1"
@@ -112,7 +164,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: stability-fast-${{ matrix.os }}
+          name: stability-fast-${{ matrix.os }}-${{ strategy.job-index }}
           path: target/stability
           if-no-files-found: ignore
 
@@ -147,7 +199,7 @@ jobs:
           cargo build --release --locked -p engine-cli
           scripts/perf-history.sh
         env:
-          PERF_HISTORY_PUSH: ${{ github.event_name == 'push' && '1' || '' }}
+          PERF_HISTORY_PUSH: ${{ github.ref == 'refs/heads/main' && github.event_name == 'push' && '1' || '' }}
       - name: Factory benchmark numbers (for the log)
         run: |
           cargo run --release --locked -q -p sproutyard-example-factory --bin factory-bench -- op perf_factory_scene '{"out":"target/factory4.scene.json","scale":4}'
@@ -172,6 +224,11 @@ jobs:
         run: cargo test --locked --no-fail-fast -p engine-core -p engine-host -p engine-script -- --test-threads=1
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --leak-check=full --errors-for-leak-kinds=definite --show-leak-kinds=definite --error-exitcode=9 -q
+          # The hostile-input tests (decision 0642) run 10,000 cases per reader in the gate, which
+          # takes minutes under valgrind (about fifty times slower): here a few hundred cases are
+          # enough to look for leaks, and the gate and the nightly run cover the rest.
+          HOSTILE_CASES: "300"
+          HOSTILE_CASE_SECS: "120"
 
   # Decision 0190: the OpenXR path end to end on Monado's simulated headset (Xvfb for its
   # compositor window, lavapipe for Vulkan). No real headset: comfort and devices are checked
@@ -236,7 +293,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [test, stability, perf, leaks, xr, secrets]
+    needs: [test, checks, stability, perf, leaks, xr, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: All needed jobs passed or were skipped

@@ -781,20 +781,86 @@ pub fn capture(world: &mut World, registry: &Registry) -> Capture {
 impl Capture {
     /// The captured state as a scene. Needs only the registry, so it can run on any thread.
     pub fn into_scene(self, registry: &Registry) -> Scene {
+        self.to_scene(registry)
+    }
+
+    /// [`Capture::into_scene`] keeping the capture, so it can still be restored
+    /// ([`Capture::insert_into`]) or hashed later (decision 0567).
+    pub fn to_scene(&self, registry: &Registry) -> Scene {
         let mut scene = Scene::default();
-        for (name, value) in self.resources {
+        for (name, value) in &self.resources {
             scene
                 .resources
                 .insert(name.to_string(), registry.to_json(value.as_partial_reflect()));
         }
-        for (id, name, list) in self.entities {
+        for (id, name, list) in &self.entities {
             let mut components = BTreeMap::new();
             for (n, v) in list {
                 put_component(&mut components, n, v.as_partial_reflect(), registry);
             }
-            scene.entities.push(SceneEntity { id, name, components });
+            scene.entities.push(SceneEntity {
+                id: *id,
+                name: name.clone(),
+                components,
+            });
         }
         scene
+    }
+
+    /// Entities in the capture.
+    pub fn entity_count(&self) -> usize {
+        self.entities.len()
+    }
+
+    /// Puts copies of the captured values into `world`, as [`instantiate`] puts the values of
+    /// the same state read from scene text, without writing or reading any text (decision
+    /// 0567). The order is the one `instantiate` uses: resources by name, entities by id,
+    /// each entity's components by name with the game's store last, so the world is laid out
+    /// as a load from text lays it out. Values are exact copies: nothing is made canonical
+    /// again, so a restored world is the world that was captured. The capture is kept and can
+    /// be inserted again.
+    pub fn insert_into(&self, world: &mut World, registry: &Registry) -> Result<()> {
+        let failed = |name: &str, e: String| -> Errors {
+            Diagnostic::error(codes::SCENE_INSERT, format!("cannot insert `{name}`: {e}")).into()
+        };
+        let dup = |name: &'static str, value: &dyn Reflect| -> Result<(&TypeEntry, Box<dyn Reflect>)> {
+            let entry = registry
+                .get(name)
+                .ok_or_else(|| failed(name, "the type is not registered".into()))?;
+            let copy = entry
+                .dup(value)
+                .ok_or_else(|| failed(name, "the value is another type's".into()))?;
+            Ok((entry, copy))
+        };
+        let mut resources: Vec<&Copied> = self.resources.iter().collect();
+        resources.sort_by_key(|(n, _)| *n);
+        for (name, value) in resources {
+            let (entry, copy) = dup(name, value.as_ref())?;
+            entry.insert(world, None, copy).map_err(|e| failed(name, e))?;
+        }
+        // One index buffer for every entity: sorting indices allocates nothing per entity.
+        let mut order: Vec<usize> = Vec::new();
+        for (id, name, list) in &self.entities {
+            let mut e = world.spawn(SceneId(*id));
+            if let Some(name) = name {
+                e.insert(SceneName(name.clone()));
+            }
+            let entity = e.id();
+            order.clear();
+            order.extend(0..list.len());
+            order.sort_by_key(|i| {
+                let n = list[*i].0;
+                (n == crate::game_data::STORE, n)
+            });
+            for i in order.iter().copied() {
+                let (n, v) = &list[i];
+                let (entry, copy) = dup(n, v.as_ref())?;
+                entry
+                    .insert(world, Some(entity), copy)
+                    .map_err(|e| failed(n, e))?;
+            }
+        }
+        Ok(())
     }
 }
 

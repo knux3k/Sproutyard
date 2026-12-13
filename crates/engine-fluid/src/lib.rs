@@ -2490,6 +2490,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 shader: Some(shader.clone()), // the frame owns its draws
                 palettes: Vec::new(),
                 values: vec![[ctx.alpha, 0.0, 0.0, 0.0]],
+                no_shadows: false,
             });
         };
         for (c, p) in fd.chunks.iter().enumerate() {

@@ -1186,8 +1186,9 @@ fn crowd_draw_budgets() {
                 "projection": { "Perspective": { "far": 300.0, "fov_y_degrees": 60.0, "near": 0.1 } } },
             "Transform": { "translation": { "x": 0, "y": 1.7, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
                 "scale": { "x": 1, "y": 1, "z": 1 } } } },
+        // The far mesh past 40 m, as when this was measured (cards: `crowd_card_budgets`).
         { "id": 2, "name": "crowd", "components": { "CrowdDraw": { "bake": "assets/knight.crowd",
-            "near": 12.0, "mid": 40.0, "far": 0.0, "shadows": false, "copies": [] } } }
+            "near": 12.0, "mid": 40.0, "far": 0.0, "shadows": false, "copies": [] }, "CrowdFarMesh": {} } }
     ] });
     let path = d.join("crowd.scene.json");
     std::fs::write(&path, scene.to_string()).unwrap();
@@ -1224,6 +1225,110 @@ fn crowd_draw_budgets() {
         "10,000 crowd copies, render CPU over an empty frame, both eyes",
         (full - empty).max(0.0),
         CROWD_10K_RENDER_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
+/// 100,000 knights on a 316 by 316 grid from 45 m out, every one past the mid edge (40 m).
+fn hundred_thousand_far_knights(
+    _: &bevy_ecs::world::World,
+    _: &engine_core::spatial::BulkDrawContext,
+    out: &mut Vec<engine_core::spatial::CrowdCopies>,
+) {
+    let mut copies = Vec::with_capacity(100_000);
+    for i in 0..100_000u32 {
+        let (row, col) = (i / 316, i % 316);
+        copies.push(engine_core::spatial::CrowdCopy {
+            position: engine_core::spatial::Vec3::new(
+                col as f32 * 1.5 - 237.0,
+                0.0,
+                -45.0 - row as f32 * 1.5,
+            ),
+            yaw_degrees: (i % 36) as f32 * 10.0,
+            clip: i % 8,
+            phase: (i % 97) as f32 / 97.0,
+            ..Default::default()
+        });
+    }
+    out.push(engine_core::spatial::CrowdCopies { entity: 2, copies });
+}
+
+/// Package ANI-10 (decision 0469): 100,000 far knights as image cards, both eyes. The CPU
+/// writes one 52-byte instance per card and records one draw for all of them; the cards' GPU
+/// time on real hardware is an owner check. Budget as `CROWD_10K_RENDER_MS`: render CPU over
+/// the same frame without the crowd, median of 20 frames. Measured on 4 cloud cores with
+/// lavapipe: 4.84 ms (about 48 ns a card).
+const CROWD_CARDS_100K_RENDER_MS: f64 = 6.5;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn crowd_card_budgets() {
+    let gpu = match engine_render::Gpu::headless() {
+        Ok(g) => g,
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping GPU budget: {e}");
+            return;
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    };
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("crowd-cards");
+    std::fs::create_dir_all(d.join("assets")).unwrap();
+    for f in ["knight.glb", "knight.crowd"] {
+        std::fs::copy(repo.join("examples/assets").join(f), d.join("assets").join(f)).unwrap();
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1, "resources": {}, "entities": [
+        { "id": 1, "name": "camera", "components": {
+            "Camera": { "clear_color": { "r": 0.5, "g": 0.6, "b": 0.8, "a": 1.0 },
+                "projection": { "Perspective": { "far": 1000.0, "fov_y_degrees": 60.0, "near": 0.1 } } },
+            "Transform": { "translation": { "x": 0, "y": 1.7, "z": 0 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+                "scale": { "x": 1, "y": 1, "z": 1 } } } },
+        { "id": 2, "name": "crowd", "components": { "CrowdDraw": { "bake": "assets/knight.crowd",
+            "near": 12.0, "mid": 40.0, "far": 0.0, "shadows": false, "copies": [] } } }
+    ] });
+    let path = d.join("crowd.scene.json");
+    std::fs::write(&path, scene.to_string()).unwrap();
+    let mut sim = engine_agent::engine::load_file(&path, "crowd", 1).unwrap();
+    let mut off = engine_render::Offscreen::new(&gpu, 64, 64, 1, d.clone());
+    let frame_ms = |sim: &mut engine_core::Sim, off: &mut engine_render::Offscreen| {
+        let (mut extract, mut record) = (Vec::new(), Vec::new());
+        let mut stats = engine_render::RenderStats::default();
+        for _ in 0..22 {
+            sim.step();
+            let t = Instant::now();
+            let frame = engine_render::extract(&sim.world);
+            extract.push(t.elapsed().as_secs_f64() * 1000.0);
+            stats = off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+            record.push(off.last_timing.record_ms);
+        }
+        // The first two frames draw the atlas and grow buffers.
+        let median = |v: Vec<f64>| {
+            let mut v = v[2..].to_vec();
+            v.sort_by(f64::total_cmp);
+            v[v.len() / 2]
+        };
+        let (e, r) = (median(extract), median(record));
+        println!("extract (with the game's hook) {e:.3} ms, prepare and record {r:.3} ms");
+        (e + r, stats)
+    };
+    let (empty, none) = frame_ms(&mut sim, &mut off);
+    engine_core::spatial::CrowdDrawHooks::add(&mut sim.world, hundred_thousand_far_knights);
+    let (full, stats) = frame_ms(&mut sim, &mut off);
+    assert_eq!(
+        stats.instances - none.instances,
+        100_000,
+        "every copy one card: {stats:?}"
+    );
+    assert_eq!(
+        stats.triangles - none.triangles,
+        200_000,
+        "two triangles a card: {stats:?}"
+    );
+    println!("frame render CPU without the crowd {empty:.3} ms, with 100,000 cards {full:.3} ms");
+    check(
+        "100,000 far crowd copies as cards, render CPU over an empty frame, both eyes",
+        (full - empty).max(0.0),
+        CROWD_CARDS_100K_RENDER_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
 }
@@ -1559,6 +1664,42 @@ fn tilemap_budgets() {
         TILEMAP_EXTRACT_MS,
     );
     let _ = std::fs::remove_dir_all(&d);
+}
+
+/// Package TWO-3 (decisions 0444, 0445): the CPU part of a frame of 64 2D lights, all with
+/// shadows, over a 64 by 36 hall of pillars (`examples/lantern-2d-many.scene.json`):
+/// extracting the frame (lights, sprites, tile batches and occluder edges) and building the
+/// lights' shadow rows and grid.
+const LIGHTS_2D_64_MS: f64 = 1.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn lights_2d_budgets() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let text = std::fs::read_to_string(root.join("lantern-2d-many.scene.json")).unwrap();
+    let engine = engine_agent::engine::Engine::standard();
+    let sim = engine
+        .load_text(&text, None, 1, &root)
+        .unwrap_or_else(|e| panic!("{e}"));
+    let mut gpu = engine_render::light2d::Light2dGpu::default();
+    let mut rows = 0;
+    // Warm: the first build sizes the vectors that later frames reuse.
+    for _ in 0..10 {
+        let frame = engine_render::extract::extract(&sim.world);
+        gpu.build(frame.light2d.as_ref().unwrap());
+    }
+    let started = Instant::now();
+    for _ in 0..100 {
+        let frame = engine_render::extract::extract(&sim.world);
+        gpu.build(frame.light2d.as_ref().unwrap());
+        rows = gpu.shadow_rows();
+    }
+    assert_eq!(rows, 64);
+    check(
+        "extracting and building a frame of 64 2D lights with shadows",
+        started.elapsed().as_secs_f64() * 1000.0 / 100.0,
+        LIGHTS_2D_64_MS,
+    );
 }
 
 /// Package WLD-16 (decisions 0579, 0580): a tick of a 1 km terrain whose ground store of
@@ -2916,4 +3057,109 @@ fn line_budgets() {
     );
     check("a tick that records 1,000 trails", tick, TRAILS_1000_TICK_MS);
     let _ = std::fs::remove_dir_all(&d);
+}
+
+#[cfg(feature = "script")]
+/// Rollback snapshots (decision 0567, roadmap NET-2) of a 1,000-entity scene (999 falling
+/// physics cubes on a floor, one script): one checkpoint ([`engine_core::Sim::checkpoint`],
+/// taken every tick a rollback game runs), median.
+const ROLLBACK_CAPTURE_1K_MS: f64 = 1.0;
+#[cfg(feature = "script")]
+/// Restoring that snapshot ([`engine_core::Sim::rewind`]: the world, physics and
+/// scripts built again from copies), median.
+const ROLLBACK_RESTORE_1K_MS: f64 = 8.0;
+
+#[cfg(feature = "script")]
+fn rigid_body(kind: &str) -> Value {
+    json!({ "kind": kind, "linear_damping": 0.0, "angular_damping": 0.0, "gravity_scale": 1.0, "lock_rotations": false })
+}
+
+#[cfg(feature = "script")]
+fn collider(half: f64, half_y: f64) -> Value {
+    json!({ "density": 1.0, "friction": 0.6, "restitution": 0.0, "sensor": false,
+        "shape": { "Cuboid": { "half_extents": { "x": half, "y": half_y, "z": half } } } })
+}
+
+#[cfg(feature = "script")]
+/// The scene of [`rollback_budgets`]: a floor and `n - 2` dynamic cubes in a grid above it,
+/// and one entity with a script.
+fn rollback_scene(n: u32) -> String {
+    let mut entities = vec![json!({ "id": 1, "name": "floor", "components": {
+        "Transform": { "translation": { "x": 0, "y": -0.5, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+        "RigidBody": rigid_body("Fixed"),
+        "Collider": collider(100.0, 0.5) } })];
+    entities.push(json!({ "id": 2, "name": "ticker", "components": {
+        "Transform": { "translation": { "x": 0, "y": 0, "z": 0 },
+            "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+        "Script": { "path": "ticker.ts" } } }));
+    for i in 0..n.saturating_sub(2) {
+        entities.push(json!({ "id": 3 + i, "components": {
+            "Transform": { "translation": { "x": (i % 32) as f32 * 1.5 - 24.0, "y": 1.0 + (i / 1024) as f32 * 1.5,
+                "z": ((i / 32) % 32) as f32 * 1.5 - 24.0 },
+                "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } },
+            "Model": { "asset": "primitive:cube" },
+            "RigidBody": rigid_body("Dynamic"),
+            "Velocity": { "x": 0, "y": 0, "z": 0 },
+            "Collider": collider(0.5, 0.5) } }));
+    }
+    json!({ "format": "marionette.scene", "version": 1, "entities": entities, "resources": {} }).to_string()
+}
+
+#[cfg(feature = "script")]
+fn median(mut v: Vec<f64>) -> f64 {
+    v.sort_by(f64::total_cmp);
+    v[v.len() / 2]
+}
+
+#[test]
+#[cfg(feature = "script")]
+#[ignore = "timing: release builds only, see the file header"]
+fn rollback_budgets() {
+    let d = dir().join("rollback");
+    std::fs::create_dir_all(&d).unwrap();
+    std::fs::write(
+        d.join("ticker.ts"),
+        "export function update(self: Entity): void {\n  self.state.n = (self.state.n ?? 0) + 1;\n}\n",
+    )
+    .unwrap();
+    let path = d.join("rollback.scene.json");
+    std::fs::write(&path, rollback_scene(1000)).unwrap();
+    let mut sim = engine_agent::engine::load_file(&path, "rollback.scene.json", 1).unwrap();
+    sim.run(60);
+    let (mut capture, mut restore, mut text_save, mut text_restore) = (vec![], vec![], vec![], vec![]);
+    for _ in 0..30 {
+        let t = Instant::now();
+        let snap = sim.checkpoint();
+        capture.push(t.elapsed().as_secs_f64() * 1000.0);
+        assert_eq!(snap.entity_count(), 1000);
+        sim.run(2);
+        let t = Instant::now();
+        sim.rewind(&snap).unwrap();
+        restore.push(t.elapsed().as_secs_f64() * 1000.0);
+        sim.run(3);
+    }
+    for _ in 0..10 {
+        let t = Instant::now();
+        let snap = sim.save_state();
+        text_save.push(t.elapsed().as_secs_f64() * 1000.0);
+        let t = Instant::now();
+        sim.restore(&snap).unwrap();
+        text_restore.push(t.elapsed().as_secs_f64() * 1000.0);
+        sim.run(1);
+    }
+    let mut steps = vec![];
+    for _ in 0..30 {
+        let t = Instant::now();
+        sim.step();
+        steps.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    println!(
+        "rollback 1k: tick {:.3} ms; scene-text snapshot {:.3} ms, restore {:.3} ms (for comparison)",
+        median(steps),
+        median(text_save),
+        median(text_restore)
+    );
+    check("rollback capture 1k", median(capture), ROLLBACK_CAPTURE_1K_MS);
+    check("rollback restore 1k", median(restore), ROLLBACK_RESTORE_1K_MS);
 }

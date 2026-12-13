@@ -252,6 +252,12 @@
       "format": "sproutyard.mod",
       "version": 1,
       "sha256": "f84b8586f2b0d9d881c610002eb9b278a96eae5575b12aee61b262451f0e80bd"
+    },
+    {
+      "file": "patch.v1.json",
+      "format": "sproutyard.patch",
+      "version": 1,
+      "sha256": "427e9e5857315e040f26e233b28b2ee66a905350a5dd2a0526ae222827e4c02a"
     }
   ],
   "runs": [

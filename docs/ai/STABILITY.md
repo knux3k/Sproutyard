@@ -77,8 +77,8 @@ then gives the first run's state hash (test
 
 | Where | Length | Timing |
 | --- | --- | --- |
-| `cargo test` (`crates/engine-cli/tests/stability.rs`) | fast, every mode | not checked (debug) |
-| CI job `stability` in `.github/workflows/ci.yml`, Linux and Windows | fast | checked, `SPROUTYARD_BUDGET_SCALE=2` |
+| `cargo test` (`crates/engine-cli/tests/stability.rs`) | fast, every mode; in CI each of the four test shares runs its quarter of the modes (`SPROUTYARD_STABILITY_SHARD=k/4`, decision 0746) | not checked (debug) |
+| CI job `stability` in `.github/workflows/ci.yml`, Linux whole, Windows in two shards | fast | checked, `SPROUTYARD_BUDGET_SCALE=2` |
 | `.github/workflows/stability-soak.yml`, nightly and on demand | long, 3 seeds, first seed = run number, 1 seed per mode per night (the seed moves with the run number), 6 cost-balanced shards per system, runs expected to end by minute 55 of the soak itself (the job limit of 85 minutes also holds checkout and build) | checked, scale 2 |
 
 Reports are kept as workflow artifacts (`stability-fast-*`, `stability-long-<system>-<shard>`).

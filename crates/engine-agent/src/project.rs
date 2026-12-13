@@ -396,7 +396,11 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
 
 /// Validates a scene file; returns (entity count, canonical?).
 /// Warnings (`lint.rs`) come back beside the result; they never make it an error.
-fn check_scene(agent: &Agent, path: &Path, shown: &str) -> Result<(usize, bool, Vec<Diagnostic>), Errors> {
+pub(crate) fn check_scene(
+    agent: &Agent,
+    path: &Path,
+    shown: &str,
+) -> Result<(usize, bool, Vec<Diagnostic>), Errors> {
     let text = read_text(path, shown)?;
     let registry = agent.registry_for(path.parent().unwrap_or(Path::new("")))?;
     let formatted = scene::format_text(&text, &registry).map_err(|e| e.with_file(shown))?;

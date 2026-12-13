@@ -386,3 +386,12 @@ fn a_frozen_mod_manifest_still_reads() {
         ("night-garden", "Night garden", "1.0")
     );
 }
+
+/// A data patch of version 1 still reads (decision 0625).
+#[test]
+fn a_frozen_data_patch_still_reads() {
+    let p = engine_mods::patch::parse(&bytes(&file_of("sproutyard.patch"))).unwrap();
+    assert_eq!(p.file, "scenes/main.scene.json");
+    assert_eq!(p.ops.len(), 1);
+    assert_eq!(p.ops[0].kind, engine_mods::patch::Kind::Set);
+}

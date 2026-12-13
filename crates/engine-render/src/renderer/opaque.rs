@@ -538,7 +538,10 @@ pub(super) fn prepare<'a>(
                     crate::occlusion::box_corners(part.extent.0, part.extent.1, &model_m)
                 });
                 stats.occluded += u32::from(occluded);
-                if class == crate::cull::Class::Hidden {
+                // A copy that casts no shadow and is outside every view draws nowhere.
+                if class == crate::cull::Class::Hidden
+                    || (bulk.no_shadows && class == crate::cull::Class::ShadowOnly)
+                {
                     stats.culled += 1;
                     continue;
                 }
@@ -589,10 +592,12 @@ pub(super) fn prepare<'a>(
                     emissive,
                 });
                 gid.push(g);
-                class_of.push((
-                    class,
-                    culler.shadow_maps(&sphere, class == crate::cull::Class::Seen),
-                ));
+                let maps = if bulk.no_shadows {
+                    0
+                } else {
+                    culler.shadow_maps(&sphere, class == crate::cull::Class::Seen)
+                };
+                class_of.push((class, maps));
             }
         }
     }

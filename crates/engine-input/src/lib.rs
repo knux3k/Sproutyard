@@ -560,6 +560,16 @@ pub fn recording(world: &World) -> EventsFile {
 
 pub struct InputModule;
 
+/// [`Saved`] for a rollback checkpoint: the recording by its length only.
+#[derive(Serialize, Deserialize)]
+struct Checkpoint {
+    queue: InputQueue,
+    devices: DeviceState,
+    recorded: usize,
+    #[serde(default, skip_serializing_if = "options::ToggleLatch::is_empty")]
+    toggles: options::ToggleLatch,
+}
+
 #[derive(Serialize, Deserialize)]
 struct Saved {
     queue: InputQueue,
@@ -684,6 +694,47 @@ impl Module for InputModule {
                 .unwrap_or_default(),
         };
         Some(serde_json::to_vec(&saved).unwrap_or_default())
+    }
+
+    /// Like `save`, but the recording only by its length: it only grows during a run, so a
+    /// rewind cuts the one of the world being left back to it (decision 0567). Copying the whole
+    /// recording every tick made a ten-minute rollback match slower by the minute.
+    fn checkpoint(&self, world: &World) -> Option<Vec<u8>> {
+        let c = Checkpoint {
+            queue: world.get_resource::<InputQueue>().cloned().unwrap_or_default(),
+            devices: world.get_resource::<DeviceState>().cloned().unwrap_or_default(),
+            recorded: world
+                .get_resource::<InputRecording>()
+                .map_or(0, |r| r.events.len()),
+            toggles: world
+                .get_resource::<options::ToggleLatch>()
+                .cloned()
+                .unwrap_or_default(),
+        };
+        Some(serde_json::to_vec(&c).unwrap_or_default())
+    }
+
+    fn rewind(&self, old: &mut World, new: &mut World, bytes: &[u8]) -> Result<()> {
+        let c: Checkpoint = serde_json::from_slice(bytes).map_err(|e| {
+            Errors::from(Diagnostic::error(
+                codes::EVENTS,
+                format!("cannot restore input state: {e}"),
+            ))
+        })?;
+        let mut recording = old
+            .get_resource_mut::<InputRecording>()
+            .map(|mut r| std::mem::take(&mut *r))
+            .unwrap_or_default();
+        recording.events.truncate(c.recorded);
+        new.insert_resource(c.queue);
+        new.insert_resource(c.devices);
+        new.insert_resource(recording);
+        if c.toggles.is_empty() {
+            new.remove_resource::<options::ToggleLatch>();
+        } else {
+            new.insert_resource(c.toggles);
+        }
+        Ok(())
     }
 
     fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {

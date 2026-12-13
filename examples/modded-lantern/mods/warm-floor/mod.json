@@ -1,0 +1,10 @@
+{
+  "format": "sproutyard.mod",
+  "version": 1,
+  "id": "warm-floor",
+  "title": "Warm floor",
+  "mod_version": "1.0",
+  "game_versions": [
+    "1"
+  ]
+}
