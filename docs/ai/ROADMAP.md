@@ -169,7 +169,7 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | NET | [network.md](roadmap/network.md) | 0565-0584 | real sockets, rollback, relay, servers, replays, desync reports |
 | PLT, XR | [platforms.md](roadmap/platforms.md) | 0585-0609 | macOS, web, Android, devices; headset cost, hands, standalone |
 | SHP | [shipping.md](roadmap/shipping.md) | 0610-0629 | settings, crash reports, icons, stores, CI for games, variants, mods |
-| TLS | [tools.md](roadmap/tools.md) | 0630-0654 | nightly soak, debug shapes, profiles, diagnostics, state diff, fuzzing |
+| TLS | [tools.md](roadmap/tools.md), [tools-2.md](roadmap/tools-2.md) | 0630-0654 | nightly soak, debug shapes, profiles, diagnostics, state diff, fuzzing |
 | AI | [ai-first.md](roadmap/ai-first.md) | 0655-0679 | agent benchmark, output budgets, orientation, kits, starters, skills |
 | KIT, TPL | [kits.md](roadmap/kits.md) | AI spare | gameplay kits and starter templates |
 | L10N, A11Y | [l10n-a11y.md](roadmap/l10n-a11y.md) | 0680-0694 | languages, captions, checks and filters, input options |

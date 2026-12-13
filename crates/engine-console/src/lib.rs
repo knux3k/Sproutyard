@@ -14,6 +14,9 @@
 //! `Transform`, prefab spawns), the way a script does. Debug layers are presentation: they go
 //! into [`ConsoleLayers`], which only the window reads.
 
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
+
 mod commands;
 
 use bevy_ecs::prelude::*;
@@ -28,10 +31,12 @@ use engine_ui3d::{UiContent, UiEventKind, UiEvents, UiInputSet, UiItem, UiPanel,
 use std::collections::VecDeque;
 use std::sync::{Arc, OnceLock};
 
-/// The action that opens (and closes) the console. A scene's action map that has no action of
-/// this name gets `key:Backquote` bound to it when the scene loads.
+/// The action that opens (and closes) the console. A game may bind it; the window sets it from
+/// Backquote itself when the module is there (the way it sets the `ui.screen.*` actions), so
+/// the scene's action map is never touched and a replay sees the action, not the key.
 pub const OPEN_ACTION: &str = "console";
-/// The action that closes it: Escape stays a device key while a text field is edited.
+/// The action that closes it: the window sets it from Escape, which stays a device key while a
+/// text field is edited.
 pub const CLOSE_ACTION: &str = "console_close";
 /// Name of the panel entity; a scene restored while the console was open drops it.
 pub const PANEL_NAME: &str = "__console";
@@ -114,25 +119,7 @@ impl Module for ConsoleModule {
         world.insert_resource(ConsoleLayers::default());
         // The layers the `layer` command offers (idempotent: hosts that observe install them).
         engine_core::debug::install(world);
-        bind_keys(world);
         Ok(())
-    }
-}
-
-/// Gives the scene's action map the two console actions when it has none of that name, so a
-/// game needs no setup (a game that binds them itself keeps its own keys).
-fn bind_keys(world: &mut World) {
-    use engine_input::{ActionDef, ActionMap, Binding};
-    let Some(mut map) = world.get_resource_mut::<ActionMap>() else {
-        return;
-    };
-    for (action, key) in [(OPEN_ACTION, "key:Backquote"), (CLOSE_ACTION, "key:Escape")] {
-        map.actions
-            .entry(action.to_string())
-            .or_insert_with(|| ActionDef {
-                bindings: vec![Binding::new(key)],
-                set: String::new(),
-            });
     }
 }
 

@@ -23,11 +23,14 @@ behind the game's back. Release packages must hold no console.
 
 Option 3, in the new crate `engine-console` behind the cargo feature `console`.
 
-- Opening and closing are the recorded actions `console` (bound to Backquote when the scene's
-  action map has no such action) and `console_close` (Escape). The panel is an entity named
-  `__console` that exists only while the console is open, so a scene that never opens it has
-  the hash it had before (a test holds 30 ticks equal with and without the module). Output
-  rows, kept in the unregistered resource `Console`, are rebuilt by a replay.
+- Opening and closing are the recorded actions `console` and `console_close`. The window sets
+  them from Backquote and Escape (the way it sets the `ui.screen.*` actions) when the module is
+  in the build, so a replay sees the action and the scene's action map is never touched: a first
+  version that added the actions to the map changed a pinned hash (`scene-with-input.v1`) and
+  was dropped. The panel is an entity named `__console` that exists only while the console is
+  open, so a scene that never opens it has the hash it had before (a test holds 30 ticks equal
+  with and without the module). Output rows, kept in the unregistered resource `Console`, are
+  rebuilt by a replay.
 - Commands: `help`, `pause`, `resume`, `speed <scale>` (`TimeControl`), `res [Name]`,
   `set <Name> <json>` (a resource, checked like `resource_set`), `tp x y z` (the entity named
   `player`), `spawn <prefab> [x y z]` (`PrefabSet`), `layer [name|labels|off]`. A refused
