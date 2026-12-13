@@ -96,7 +96,7 @@ reference docs updated.
 
 ## TWO-3 Lights and shadows in 2D
 
-- Status (TWO-3): open
+- Status (TWO-3): open; claimed 2026-12-13, PR to follow
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: TWO-1 (tile occluders).
 - Decisions: 0444, 0445.
