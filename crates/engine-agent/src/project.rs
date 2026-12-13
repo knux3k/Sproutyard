@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "project_validate",
-            "Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.humanoid.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
+            "Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
             false,
             validate_all,
         ),

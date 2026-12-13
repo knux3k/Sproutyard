@@ -7,7 +7,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | Operation | Mutating | Summary |
 | --- | --- | --- |
 | `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.humanoid.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
+| `project_validate` | no | Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
 | `project_ci` | yes | Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
 | `project_schema` | no | Component and resource types: counts per group, then a page of names; `types` for their schemas. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
@@ -271,7 +271,7 @@ Output:
 
 ## `project_validate`
 
-Validate every *.scene.json, *.prefab.json, *.animgraph.json, *.animevents.json, *.humanoid.json, *.timeline.json and *.test.json under the project, with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
+Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
 
 Mutating: no.
 
