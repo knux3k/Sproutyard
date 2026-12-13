@@ -734,6 +734,18 @@ Rust type: `engine_physics::planet::GravityZone`.
 | `gravity` | object {x, y, z} | yes | Acceleration in m/s² (for example 0, -12, 0). |
 | `radius` | number | yes |  |
 
+### `GridMap`
+
+A grid level on one entity. Cell (column 0, layer 0, row 0) has its lowest corner at the entity's position; columns go along local +X, layers along +Y and rows along +Z, each cell `cell_size` world units. Seen from above with -Z up the screen, the rows read as written: row 0 is the far edge.
+
+Rust type: `engine_tilemap::grid::GridMap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cell_size` | object {x, y, z} | yes | One cell in world units: x across columns, y per layer, z along rows. |
+| `layers` | array of {rows: array of string} | yes | Layers bottom first, all the same size. |
+| `palette` | array of object {block, color, model, offset, prefab, scale, solid, symbol, turn} | yes | What each character means. Characters not listed are empty cells ('.' or ' ' by habit). |
+
 ### `GroundStores`
 
 Named amounts in the ground beside a `Terrain` or `TerrainTiles` on the same entity.

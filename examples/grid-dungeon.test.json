@@ -1,0 +1,14 @@
+{
+  "scene": "examples/grid-dungeon.scene.json",
+  "seed": 1,
+  "ticks": 240,
+  "assertions": [
+    { "event": { "kind": "gridmap_error", "at_most": 0 } },
+    { "count": { "with": ["GridMap"], "equals": 1 } },
+    { "field": { "entity": 12, "path": "Transform.translation.y", "op": "gt", "value": 1.49 } },
+    { "field": { "entity": 12, "path": "Transform.translation.y", "op": "lt", "value": 1.51 } },
+    { "field": { "entity": 13, "path": "Transform.translation.y", "op": "gt", "value": 1.49 } },
+    { "state_hash": "bcb55b8502c04aa9f7bf61ffc3140fd4f90198114fae4cc4faae79dab7e0a99c" }
+  ],
+  "image": { "reference": "examples/reference/grid-dungeon.png", "camera": 1, "size": "480x270" }
+}

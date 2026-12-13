@@ -1,0 +1,4 @@
+# Listing bytes of the `gridmap_*` tools per preset (decision 0725). A `#` line per raise says why.
+# First listing: WLD-7 grid map operations (decision 0436).
+all 6500
+all_lean 4500
