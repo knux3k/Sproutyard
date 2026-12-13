@@ -151,7 +151,7 @@ crossing the body in pinned poses; the kit's locomotion graph works on all three
 
 ## ANI-6 Ragdolls and springy bones
 
-- Status (ANI-6): open
+- Status (ANI-6): open; claimed 2026-12-13
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: ANI-1, PHY-4 (child colliders).
 - Decisions: 0461, 0462.
