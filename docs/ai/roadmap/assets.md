@@ -54,7 +54,9 @@ reloads is flat (stability mode).
 
 ## AST-2 Importers against real-world files
 
-- Status (AST-2): open
+- Status (AST-2): done 2026-12-13, PR PRNUM, level usable
+- Proof (AST-2): corpus of 1,781 files from 7 sources (`python3 -I tools/corpus/fetch.py <dir>`, then `SPROUTYARD_CORPUS=<dir> SPROUTYARD_REQUIRE_CORPUS=1 cargo test -p engine-import --test corpus`, 2 s): 0 failures, 83 refusals listed in `corpus-known.txt`; `committed_real_world_fixtures_import`; nightly `.github/workflows/corpus.yml`; Linux cloud machine.
+- Unchecked (AST-2): nightly run on GitHub; FBX 6.x (215 files, refused) and big-endian FBX; glTF KHR_animation_pointer; no check that a model looks right, only sane numbers.
 - Tier: Sonnet. Size: M. Wave: 1. Escalate importer bugs that need a design change.
 - Needs: none.
 - Decisions: 0542.

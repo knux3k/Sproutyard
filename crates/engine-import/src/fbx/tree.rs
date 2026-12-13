@@ -227,6 +227,9 @@ impl Bin<'_> {
         Ok(match t {
             b'Y' => Prop::I16(i16::from_le_bytes(self.bytes()?)),
             b'C' => Prop::Bool(self.u8()? != 0),
+            // One-byte numbers some writers use (`B`, and `Z` in Maya's audio nodes): read as
+            // 16-bit so the value is kept whole.
+            b'B' | b'Z' => Prop::I16(i16::from(self.u8()?)),
             b'I' => Prop::I32(i32::from_le_bytes(self.bytes()?)),
             b'F' => Prop::F32(f32::from_le_bytes(self.bytes()?)),
             b'D' => Prop::F64(f64::from_le_bytes(self.bytes()?)),
@@ -236,6 +239,9 @@ impl Bin<'_> {
             b'l' => Prop::I64Arr(self.array(i64::from_le_bytes)?),
             b'i' => Prop::I32Arr(self.array(i32::from_le_bytes)?),
             b'b' => Prop::BoolArr(self.array(|[b]: [u8; 1]| b != 0)?),
+            // A byte array (`c`: thumbnails in MotionBuilder and test files). Nothing reads
+            // its content; it is parsed so the nodes after it stay in step.
+            b'c' => Prop::BoolArr(self.array(|[b]: [u8; 1]| b != 0)?),
             b'S' => {
                 let n = self.u32()? as usize;
                 Prop::Str(binary_name(self.take(n)?))
@@ -412,17 +418,40 @@ fn tokenize(text: &str) -> Result<Vec<(Tok, usize)>, String> {
             c if c.is_ascii_digit() || c == b'-' || c == b'+' || c == b'.' => {
                 let s = i;
                 i += 1;
-                while i < b.len() && (b[i].is_ascii_alphanumeric() || matches!(b[i], b'.' | b'-' | b'+')) {
+                // `1.#INF`, `-1.#IND`, `-nan(ind)` and `+INFINITY` are how some writers spell
+                // a number that is not finite; they stay one token and read as 0 (see `finite`).
+                while i < b.len()
+                    && (b[i].is_ascii_alphanumeric() || matches!(b[i], b'.' | b'-' | b'+' | b'#'))
+                {
                     i += 1;
+                }
+                if i < b.len() && b[i] == b'(' {
+                    while i < b.len() && b[i] != b')' && b[i] != b'\n' {
+                        i += 1;
+                    }
+                    i = (i + 1).min(b.len());
                 }
                 out.push((Tok::Num(text[s..i].to_string()), line));
             }
             c if c.is_ascii_alphabetic() || c == b'_' || c == b'|' => {
                 let s = i;
-                while i < b.len() && (b[i].is_ascii_alphanumeric() || matches!(b[i], b'_' | b'|')) {
+                while i < b.len() && (b[i].is_ascii_alphanumeric() || matches!(b[i], b'_' | b'|' | b'-')) {
                     i += 1;
                 }
-                out.push((Tok::Word(text[s..i].to_string()), line));
+                let word = &text[s..i];
+                let lower = word.to_ascii_lowercase();
+                if matches!(lower.as_str(), "inf" | "infinity" | "nan") && !matches!(b.get(i), Some(b':')) {
+                    // A bare non-finite number (`inf`, `nan`, `nan(12345)`).
+                    if i < b.len() && b[i] == b'(' {
+                        while i < b.len() && b[i] != b')' && b[i] != b'\n' {
+                            i += 1;
+                        }
+                        i = (i + 1).min(b.len());
+                    }
+                    out.push((Tok::Num(text[s..i].to_string()), line));
+                } else {
+                    out.push((Tok::Word(word.to_string()), line));
+                }
             }
             _ => return Err(format!("line {line}: unexpected character `{}`", c as char)),
         }
@@ -454,7 +483,7 @@ impl Ascii {
         if let Ok(v) = s.parse::<i64>() {
             Prop::I64(v)
         } else {
-            Prop::F64(s.parse::<f64>().unwrap_or(0.0))
+            Prop::F64(finite(s))
         }
     }
 
@@ -523,9 +552,7 @@ impl Ascii {
                     {
                         props.push(Prop::I64Arr(ints));
                     } else {
-                        props.push(Prop::F64Arr(
-                            vals.iter().map(|v| v.parse().unwrap_or(0.0)).collect(),
-                        ));
+                        props.push(Prop::F64Arr(vals.iter().map(|v| finite(v)).collect()));
                     }
                 }
                 Some(Tok::Num(_)) => {
@@ -613,9 +640,23 @@ fn is_array_node(name: &str) -> bool {
     )
 }
 
+/// A number from ASCII FBX. Text that is not a finite number (`1.#INF`, `nan`, garbage) reads
+/// as 0, so one bad value cannot put infinity into a mesh bound (AST-2, decision 0542).
+fn finite(s: &str) -> f64 {
+    s.parse::<f64>().ok().filter(|v| v.is_finite()).unwrap_or(0.0)
+}
+
 fn parse_ascii(bytes: &[u8], limits: TreeLimits) -> Result<Document, String> {
-    let text = std::str::from_utf8(bytes)
-        .map_err(|_| "not an FBX file: neither binary FBX nor UTF-8 text".to_string())?;
+    // Text FBX written on a machine with a legacy code page (file names with accents in the
+    // comments and paths) is not UTF-8: read it as Latin-1, which keeps every ASCII byte.
+    let latin1;
+    let text = match std::str::from_utf8(bytes) {
+        Ok(t) => t,
+        Err(_) => {
+            latin1 = bytes.iter().map(|&b| b as char).collect::<String>();
+            &latin1
+        }
+    };
     if !text.contains("FBXHeaderExtension") {
         return Err("not an FBX file: no binary header and no FBXHeaderExtension".into());
     }

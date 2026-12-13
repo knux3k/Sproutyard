@@ -1,0 +1,43 @@
+name: Corpus
+
+# Nightly: the importers against real-world files (AST-2, decision 0542). tools/corpus/fetch.py
+# fetches public FBX and glTF files at pinned commits (never committed); the engine-import
+# `corpus` test imports every one and fails on a panic, a broken invariant, or a refusal that
+# crates/engine-import/tests/corpus-known.txt does not list. The per-file report is kept as an
+# artifact. Never a pull request gate.
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SPROUTYARD_CORPUS: ${{ github.workspace }}/corpus-cache
+      SPROUTYARD_REQUIRE_CORPUS: "1"
+      SPROUTYARD_CORPUS_REPORT: ${{ github.workspace }}/corpus-report.tsv
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: corpus
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev
+      - name: Fetch the corpus
+        run: python3 -I tools/corpus/fetch.py "$SPROUTYARD_CORPUS"
+      - name: Import every file
+        run: cargo test --release -p engine-import --test corpus -- --nocapture
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: corpus-report
+          path: corpus-report.tsv
+          if-no-files-found: ignore
+          retention-days: 30
