@@ -1,0 +1,13 @@
+{
+  "format": "marionette.recipe/1",
+  "name": "background",
+  "notes": "Starter slot `background` of \"The Lamp Keeper\" (game_make, decision 0150).",
+  "output": "texture",
+  "prompt": "rolling hills under a bright sky, bright friendly cartoon, clean shapes, wide side-scrolling game background landscape, no characters, no text",
+  "texture": {
+    "resize": [
+      1024,
+      512
+    ]
+  }
+}

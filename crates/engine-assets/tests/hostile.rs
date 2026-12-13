@@ -34,6 +34,29 @@ fn png_never_panics() {
     });
 }
 
+/// JPEG, WebP and KTX2 files, read by content (AST-6, decision 0550).
+#[test]
+fn other_image_formats_never_panic() {
+    use engine_assets::formats::decode_image;
+    let mut names = vec!["formats/quad-bc1.ktx2", "formats/quad-rgb8.ktx2"];
+    if cfg!(feature = "jpeg") {
+        names.push("formats/quad.jpg");
+    }
+    if cfg!(feature = "webp") {
+        names.extend(["formats/quad.webp", "formats/quad-alpha.webp"]);
+    }
+    let corpus = files(&names);
+    for c in &corpus {
+        assert!(
+            decode_image(c).is_ok() || !cfg!(feature = "ktx2"),
+            "the seeds decode"
+        );
+    }
+    hostile::run("images", &corpus, 1 << 17, |b| {
+        let _ = decode_image(b);
+    });
+}
+
 #[test]
 fn radiance_never_panics() {
     let corpus = files(&["flat-2.hdr", "sky-sun.hdr"]);
@@ -56,7 +79,11 @@ fn crowd_bakes_never_panic() {
 
 #[test]
 fn models_never_panic() {
-    let corpus = files(&["gem.glb", "lamp.glb"]);
+    let mut names = vec!["gem.glb", "lamp.glb"];
+    if cfg!(feature = "quantized") {
+        names.push("formats/quantized-triangle.glb");
+    }
+    let corpus = files(&names);
     let dir = engine_host::temp_dir("hostile-glb").unwrap();
     let path = dir.path().join("m.glb");
     for c in &corpus {

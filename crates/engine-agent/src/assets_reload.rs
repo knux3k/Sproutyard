@@ -175,7 +175,7 @@ fn check(dir: &Path, path: &str) -> Result<(), String> {
     let lower = path.to_ascii_lowercase();
     let ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
     match ext {
-        "png" => engine_assets::load_image(path, dir).map(|_| ()),
+        "png" | "jpg" | "jpeg" | "webp" | "ktx2" => engine_assets::load_image(path, dir).map(|_| ()),
         "hdr" | "exr" => engine_assets::load_hdr_image(path, dir).map(|_| ()),
         "glb" | "gltf" => engine_assets::load_gltf(&file).map(|_| ()),
         #[cfg(feature = "audio")]
