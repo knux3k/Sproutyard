@@ -387,6 +387,12 @@ declare const engine: {
    *  linear gain, `pitch` a playback rate (0 to 8). The player may drop it when too many voices
    *  play (`audio_render` counts them). Throws `script.bad_value` or `script.no_entity`. */
   playSound(sound: string, options?: { at?: Vec3; follow?: Entity | number; volume?: number; pitch?: number; bus?: string }): void;
+  /** Posts a caption with no sound for players who cannot hear (decision 0687). `key` is a
+   *  string-table key; `text` shows when the game has no tables. `speaker` names who speaks,
+   *  `importance` is 0 to 3 (longer and kept longer), `seconds` how long it shows (0 to 30),
+   *  `pan` -1 (left) to 1 (right) for a direction mark. Shown only when the player has captions
+   *  on and the scene draws `{captions}`; never changes the game. Throws `script.bad_value`. */
+  caption(key: string, options?: { text?: string; speaker?: string; importance?: number; seconds?: number; pan?: number }): void;
   /** Stops the sounds playing from an entity (its `AudioSource` or `playSound` with `follow`),
    *  fading out over `fade` seconds (default 0: a short ramp so it does not click). */
   stopSound(entity: Entity | number, fade?: number): void;
@@ -1021,6 +1027,9 @@ type CameraView = {
     y: number;
   };
 };
+
+/** Marks the nodes of the caption area: the `UiText` with `{captions}` and the panel behind it. They are drawn only while a caption shows, the text at the player's caption size and the panel at the player's background opacity. Presentation only: no system reads it. */
+type CaptionBox = Record<string, never>;
 
 /** Put on an entity with a `PointLight` or `SpotLight` to make that light cast shadows. A spot light uses one shadow map, a point light six (one per cube face); at most 24 maps per frame, given to lights in entity id order (decision 0065). A model on the same entity (a lantern around its light) does not block its own light. */
 type CastShadows = {
@@ -3668,6 +3677,22 @@ type SoundBus = {
   bus: string;
 };
 
+/** The sounds that get a caption (a scene resource). Without it nothing is captioned from sounds; posted captions still show. */
+type SoundCaptions = {
+  entries: Array<{
+    /** 0 to 3: how long it shows and how late it is dropped when the lines are full. */
+    importance: number;
+    /** The text key (`{t:key}`, decision 0680) drawn for it. */
+    key: string;
+    /** The sound it is for: a file, `builtin:` or `bank:` name, as the sound event names it. */
+    sound: string;
+    /** Who speaks, for a spoken line: text or a `{t:key}`. Empty for none. */
+    speaker: string;
+    /** The text drawn when the game has no string tables (the key itself when empty). */
+    text: string;
+  }>;
+};
+
 /** Counts per cell that `SoundField`s read (decision 0507). A crowd module, a weather field or the game writes them; they are scene data like any other (hashed, saved). Absent, every field counts zero and is silent. */
 type SoundCounts = {
   layers: Array<{
@@ -5376,6 +5401,7 @@ interface Components {
   Camera: Camera;
   CameraTarget: CameraTarget;
   CameraView: CameraView;
+  CaptionBox: CaptionBox;
   CastShadows: CastShadows;
   CellArriving: CellArriving;
   CellPosition: CellPosition;
@@ -5658,6 +5684,7 @@ interface Resources {
   SkyLight: SkyLight;
   SlowCursors: SlowCursors;
   SlowSystems: SlowSystems;
+  SoundCaptions: SoundCaptions;
   SoundCounts: SoundCounts;
   SpawnIds: SpawnIds;
   StructureLimits: StructureLimits;

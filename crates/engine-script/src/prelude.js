@@ -538,6 +538,14 @@
         JSON.stringify({ sound: String(sound), at, entity: follow, volume: o.volume, pitch: o.pitch, bus: o.bus === undefined ? null : String(o.bus) }),
       );
     },
+    // A caption with no sound (decision 0687): `key` is a string-table key (`text` is shown when
+    // the game has no tables); options: { speaker, importance 0..3, seconds, pan -1..1 }.
+    caption: (key, options) => {
+      const o = options ?? {};
+      h.caption(
+        JSON.stringify({ key: String(key), text: o.text === undefined ? "" : String(o.text), speaker: o.speaker === undefined ? "" : String(o.speaker), importance: o.importance, seconds: o.seconds, pan: o.pan }),
+      );
+    },
     stopSound: (entity, fade) => h.stop_sound(idOf(entity), fade === undefined ? 0 : fade),
     setResource: (name, value) => h.set_resource(String(name), JSON.stringify(value === undefined ? null : value)),
     // Scene composition (decisions 0348, 0349). Game state is one JSON object in the

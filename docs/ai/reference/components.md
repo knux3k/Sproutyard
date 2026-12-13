@@ -205,6 +205,15 @@ Rust type: `engine_core::spatial::CameraView`.
 | `order` | integer | yes |  |
 | `rect` | object {height, width, x, y} | yes | A rectangle of the window as fractions of its width and height, from the top-left corner (`x` right, `y` down): `{0, 0, 1, 1}` is the whole window, `{0.5, 0, 0.5, 1}` its right half. |
 
+### `CaptionBox`
+
+Marks the nodes of the caption area: the `UiText` with `{captions}` and the panel behind it. They are drawn only while a caption shows, the text at the player's caption size and the panel at the player's background opacity. Presentation only: no system reads it.
+
+Rust type: `engine_core::captions::CaptionBox`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `CastShadows`
 
 Put on an entity with a `PointLight` or `SpotLight` to make that light cast shadows. A spot light uses one shadow map, a point light six (one per cube face); at most 24 maps per frame, given to lights in entity id order (decision 0065). A model on the same entity (a lantern around its light) does not block its own light.
@@ -3631,6 +3640,16 @@ Rust type: `engine_core::slow::SlowSystems`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `budget_units` | integer | yes |  |
+
+### `SoundCaptions`
+
+The sounds that get a caption (a scene resource). Without it nothing is captioned from sounds; posted captions still show.
+
+Rust type: `engine_core::captions::SoundCaptions`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `entries` | array of object {importance, key, sound, speaker, text} | yes |  |
 
 ### `SoundCounts`
 

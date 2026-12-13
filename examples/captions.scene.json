@@ -1,0 +1,281 @@
+{
+  "entities": [
+    {
+      "components": {
+        "AudioListener": {
+          "volume": 1.0
+        },
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.12,
+            "g": 0.07,
+            "r": 0.06
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "AudioSource": {
+          "looping": false,
+          "sound": "builtin:thud",
+          "trigger": "OnStart",
+          "volume": 1.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -8.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "door"
+    },
+    {
+      "components": {
+        "AudioSource": {
+          "looping": true,
+          "sound": "builtin:beep",
+          "trigger": "OnStart",
+          "volume": 1.0
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "wind"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/captions-demo.ts"
+        }
+      },
+      "id": 4,
+      "name": "director"
+    },
+    {
+      "components": {
+        "CaptionBox": {},
+        "UiNode": {
+          "anchor": "Bottom",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": -16.0
+          },
+          "size": {
+            "x": 520.0,
+            "y": 172.0
+          }
+        },
+        "UiRect": {
+          "color": {
+            "a": 0.6,
+            "b": 0.0,
+            "g": 0.0,
+            "r": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "caption panel"
+    },
+    {
+      "components": {
+        "CaptionBox": {},
+        "UiNode": {
+          "anchor": "Bottom",
+          "layer": 3,
+          "offset": {
+            "x": 0.0,
+            "y": -22.0
+          },
+          "size": {
+            "x": 500.0,
+            "y": 160.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "size": 18.0,
+          "text": "{captions}"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 6
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 16.0
+          },
+          "size": {
+            "x": 500.0,
+            "y": 30.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.82,
+            "r": 1.0
+          },
+          "size": 24.0,
+          "text": "Captions"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 7,
+      "name": "title"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "SoundCaptions": {
+      "entries": [
+        {
+          "importance": 1,
+          "key": "sfx.door",
+          "sound": "builtin:thud",
+          "speaker": "",
+          "text": "A door slams"
+        },
+        {
+          "importance": 1,
+          "key": "sfx.steps",
+          "sound": "builtin:jump",
+          "speaker": "",
+          "text": "Footsteps"
+        },
+        {
+          "importance": 0,
+          "key": "sfx.wind",
+          "sound": "builtin:beep",
+          "speaker": "",
+          "text": "Wind howls"
+        }
+      ]
+    }
+  },
+  "version": 1
+}

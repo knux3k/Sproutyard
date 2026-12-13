@@ -1190,8 +1190,14 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             .components()
             .component_id::<engine_core::ui::UiView>()
             .is_some();
+        // The caption area follows the player's captions (decision 0687).
+        let captions = engine_core::captions::Look::of(world);
         for (e, id, node, r, t, i, clip, rotate) in q.iter(world) {
             if !engine_core::ui::ScreenUiCutoff::shows(cutoff, node.layer) {
+                continue;
+            }
+            let caption = captions.for_entity(world, e);
+            if matches!(caption, Some(None)) {
                 continue;
             }
             let motion = engine_core::ui_motion::motion_of(&motions, id.0);
@@ -1199,13 +1205,17 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
                 continue;
             }
             let look = if let Some(r) = r {
+                let mut color = rgba(r.color);
+                if let Some(Some(c)) = caption {
+                    color[3] = c.background;
+                }
                 Some(UiLook::Rect {
-                    color: motion.color(rgba(r.color)),
+                    color: motion.color(color),
                 })
             } else if let Some(t) = t {
                 Some(UiLook::Text {
                     text: labels.resolve(&t.text).into_owned(),
-                    size: t.size * motion.scale,
+                    size: t.size * motion.scale * caption.flatten().map_or(1.0, |c| c.size),
                     color: motion.color(rgba(t.color)),
                 })
             } else {

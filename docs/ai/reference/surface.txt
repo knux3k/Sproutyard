@@ -267,6 +267,7 @@ component CameraTarget: fields
 component CameraView.order: integer
 component CameraView.rect: object {height, width, x, y}
 component CameraView: fields
+component CaptionBox: fields
 component CastShadows.resolution: integer
 component CastShadows.softness: number
 component CastShadows: fields
@@ -2730,6 +2731,7 @@ op net_simulate out.rollback: RollbackReport | null
 op net_simulate out.seconds: number
 op net_simulate: read-only
 op observe_describe in.camera?: integer | null
+op observe_describe in.captions?: boolean
 op observe_describe in.input?: string | null
 op observe_describe in.limit?: integer | null
 op observe_describe in.scene?: string | null
@@ -2738,6 +2740,7 @@ op observe_describe in.session?: string | null
 op observe_describe in.size?: string | null
 op observe_describe in.ticks?: integer
 op observe_describe out.camera: integer
+op observe_describe out.captions: array of string
 op observe_describe out.far_outside: integer
 op observe_describe out.in_view: integer
 op observe_describe out.more: integer
@@ -4542,6 +4545,8 @@ resource SlowCursors.list: array of object {call, count, done, elapsed, entity, 
 resource SlowCursors: fields
 resource SlowSystems.budget_units: integer
 resource SlowSystems: fields
+resource SoundCaptions.entries: array of object {importance, key, sound, speaker, text}
+resource SoundCaptions: fields
 resource SoundCounts.layers: array of object {cell, cells, name}
 resource SoundCounts: fields
 resource SpawnIds.next: integer
@@ -4749,6 +4754,7 @@ script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unk
 script engine.blast: blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number
+script engine.caption: caption(key: string, options?: { text?: string; speaker?: string; importance?: number; seconds?: number; pan?: number }): void
 script engine.cells: readonly cells: {
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.command: command(name: string, help?: string): void

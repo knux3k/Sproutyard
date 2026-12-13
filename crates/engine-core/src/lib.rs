@@ -12,6 +12,7 @@ pub mod active;
 pub mod bodies;
 pub mod brand;
 pub mod builtin;
+pub mod captions;
 pub mod cells;
 pub mod climate;
 pub mod clouds;

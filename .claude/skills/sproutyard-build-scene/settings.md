@@ -10,7 +10,8 @@ hash, and no system or script reads them.
    between `auto_scale.min`, 0.5 to 1, and `auto_scale.max`, 1 to 2, to hold
    `auto_scale.fps`; 0 = the cap, else the display), `quality` (low,
    medium, high), render_scale and `brightness` (0.5 to 2), ui_scale (0.75 to 2),
-   `language`, `a11y.subtitles`, a11y.reduce_motion, `volume.<bus>` (0 to 1; `master`,
+   `language`, `a11y.subtitles`, a11y.reduce_motion, `a11y.captions`, `a11y.caption_size`
+   (0.75 to 2), `a11y.caption_background` (0 to 1; page `captions.md`), `volume.<bus>` (0 to 1; `master`,
    `music`, `effects`, `voice` or any `AudioMix` bus), `audio.direction` (auto, pan, head:
    sound round the head, page `head-sound.md` of the VR skill), `audio.buffer` (auto, 64 to
    2048 frames: the sound device's buffer).
