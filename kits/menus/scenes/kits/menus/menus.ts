@@ -229,7 +229,7 @@ export function update(self: Entity): void {
   } else if (engine.justPressed("menu.rebind_reset")) {
     engine.setResource("RebindRequest", { action: "*", reset: true, slot: 0, swap: false });
   }
-  for (const page of ["video", "sound", "controls", "language", "access"]) {
+  for (const page of ["video", "sound", "controls", "language", "access", "mods"]) {
     if (engine.justPressed("menu.page." + page)) open(m, page);
   }
   // Slot buttons: `menu.load.<slot>` loads it, `menu.save.<slot>` writes it (names as in SaveFormat).

@@ -501,7 +501,9 @@ fn templates_make_the_same_games_as_before() {
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "3fc1fe41ae25f064", "starter output moved");
+    // Decision 0625 moved it from `3fc1fe41ae25f064`: the menus kit has a `mods` page, one more
+    // kit file name. With that file taken out the old digest comes back.
+    assert_eq!(format!("{h:016x}"), "515d57197fe9c544", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game

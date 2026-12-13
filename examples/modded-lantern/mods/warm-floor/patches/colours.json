@@ -1,0 +1,27 @@
+{
+  "format": "sproutyard.patch",
+  "version": 1,
+  "file": "scenes/main.scene.json",
+  "ops": [
+    {
+      "op": "set",
+      "path": "/entities/id=2/components/Sprite/color",
+      "value": {
+        "r": 0.09,
+        "g": 0.05,
+        "b": 0.03,
+        "a": 1.0
+      }
+    },
+    {
+      "op": "set",
+      "path": "/entities/id=5/components/UiText/color",
+      "value": {
+        "r": 1.0,
+        "g": 0.7,
+        "b": 0.3,
+        "a": 1.0
+      }
+    }
+  ]
+}
