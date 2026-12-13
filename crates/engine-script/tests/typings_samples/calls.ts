@@ -41,6 +41,7 @@ export function update(self: Entity): void {
   engine.removeScene("hud");
   engine.playSound("builtin:click", { at: { x: 0, y: 1, z: 0 }, volume: 0.5, pitch: 1 });
   engine.playSound("builtin:click", { follow: self, bus: "sfx" });
+  engine.caption("npc.hello", { text: "Hello", speaker: "Mara", importance: 2, seconds: 3, pan: -0.5 });
   engine.stopSound(self, 0.1);
   const at = { x: 0, y: 0, z: 0 };
   const hits: Entity[] = engine.overlap({ Ball: { radius: 1 } }, at, { skipSensors: true });

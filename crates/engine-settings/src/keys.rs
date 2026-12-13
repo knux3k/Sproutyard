@@ -217,6 +217,18 @@ pub fn builtin() -> Vec<Key> {
         Key::new("language", Kind::Text, s("")),
         Key::new("a11y.subtitles", Kind::Bool, Value::Bool(false)),
         Key::new("a11y.reduce_motion", Kind::Bool, Value::Bool(false)),
+        // Captions for sounds (decision 0687): on or off, the text scale and the opacity of
+        // the panel behind the text.
+        Key::new("a11y.captions", Kind::Bool, Value::Bool(false)),
+        Key::new(
+            "a11y.caption_size",
+            num(
+                f64::from(engine_core::captions::SIZE.0),
+                f64::from(engine_core::captions::SIZE.1),
+            ),
+            one(),
+        ),
+        Key::new("a11y.caption_background", num(0.0, 1.0), Value::from(0.6)),
         // Colour filter, high-contrast widgets and shares of shake and flashes (decision 0688).
         Key::new(
             "a11y.color_filter",

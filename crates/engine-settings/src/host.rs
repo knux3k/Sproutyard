@@ -11,6 +11,7 @@ use crate::{ANSWER_ACTION, SettingsRequest, VALUE_ACTION, answer};
 use bevy_ecs::world::World;
 use engine_core::Errors;
 use engine_core::access::{AccessOptions, ColorFilter};
+use engine_core::captions::CaptionOptions;
 use engine_core::quality::QualityOverrides;
 use engine_core::tokens::SettingLabels;
 use engine_core::ui::UiPlayerScale;
@@ -185,6 +186,17 @@ impl HostSettings {
             .collect()
     }
 
+    /// The player's caption choices (`a11y.captions` and its two looks, decision 0687).
+    pub fn caption_options(&self) -> CaptionOptions {
+        let s = &self.settings;
+        CaptionOptions {
+            on: s.get("a11y.captions") == Some(Value::Bool(true)),
+            size: s.number("a11y.caption_size", 1.0) as f32,
+            background: s.number("a11y.caption_background", 0.6) as f32,
+            volumes: self.volumes().into_iter().collect(),
+        }
+    }
+
     /// The player's input options (`input.*`, decision 0689).
     pub fn input_options(&self) -> InputOptions {
         let s = &self.settings;
@@ -313,6 +325,7 @@ impl HostSettings {
             self.attach(world);
         }
         let mut events: Vec<InputEvent> = self.game_speed(world, tick).into_iter().collect();
+        engine_core::captions::update(world, tick, &self.caption_options());
         // A copy of the (small) request, so the world can be changed while acting on it.
         let request = world
             .get_resource::<SettingsRequest>()

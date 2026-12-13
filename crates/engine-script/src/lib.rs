@@ -2785,6 +2785,41 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             },
         )?,
     )?;
+    // `engine.caption`: a caption with no sound, in the event log for the host to show
+    // (decision 0687). Never simulation state: nothing reads it back.
+    let b = Arc::clone(bridge);
+    h.set(
+        "caption",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<()> {
+                try_world(&ctx, &b, |world, br| {
+                    let req: serde_json::Value = serde_json::from_str(&json)
+                        .map_err(|err| throw(&ctx, format!("script.bad_value: {err}")))?;
+                    let bad = |m: &str| throw(&ctx, format!("script.bad_value: caption {m}"));
+                    if req["key"].as_str().is_none_or(str::is_empty) {
+                        return Err(bad("needs a text key"));
+                    }
+                    for (key, lo, hi) in [
+                        ("importance", 0.0, 3.0),
+                        ("seconds", 0.0, 30.0),
+                        ("pan", -1.0, 1.0),
+                    ] {
+                        if let Some(v) = req.get(key).filter(|v| !v.is_null())
+                            && !v.as_f64().is_some_and(|v| v.is_finite() && v >= lo && v <= hi)
+                        {
+                            return Err(bad(&format!("`{key}` must be a number from {lo} to {hi}")));
+                        }
+                    }
+                    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+                    if let Some(mut log) = world.get_resource_mut::<EventLog>() {
+                        log.push(tick, "caption_request", Some(br.current), None, req);
+                    }
+                    Ok(())
+                })
+            },
+        )?,
+    )?;
     let b = Arc::clone(bridge);
     h.set(
         "stop_sound",

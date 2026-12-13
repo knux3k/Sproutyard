@@ -1226,6 +1226,15 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "captions",
+      "description": "Sounds from both sides, a loop, a repeat and a script-posted spoken line with a caption table (decision 0687): the simulation side of captions, which the player's host reads from the event log.",
+      "kind": "sim",
+      "scene": "examples/captions.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "music-flow",
       "description": "Music on the bar line (decision 0504) going on across scene changes (decision 0503): a town and a field change places every 600 ticks, sections and stingers asked by scripts land on the bar and beat, and the field cross-fades to a second piece.",
       "kind": "sim",
