@@ -109,14 +109,17 @@ fn fs_precip(in: PrecipOut) -> @location(0) vec4<f32> {
     let up = vec3<f32>(0.0, 1.0, 0.0);
     let l = main_light_direction();
     var a = in.alpha;
+    // Read once for both kinds: an inlining compiler (FXC) would copy the layer's density into
+    // each branch.
+    let shade = cloud_shade(in.world, l);
     var color: vec3<f32>;
     if (precip.misc.y > 0.5) {
         a = a * clamp(1.0 - dot(in.uv, in.uv), 0.0, 1.0);
-        color = 0.9 * (sky_light(up) + main_light_color() * max(l.y, 0.0) * cloud_shade(in.world, l));
+        color = 0.9 * (sky_light(up) + main_light_color() * max(l.y, 0.0) * shade);
     } else {
         // Water lets light through: a streak shows the sky and a little of the sun.
         a = a * (1.0 - abs(in.uv.x)) * (0.35 + 0.65 * (in.uv.y * 0.5 + 0.5));
-        color = 0.7 * sky_light(up) + 0.2 * main_light_color() * cloud_shade(in.world, l);
+        color = 0.7 * sky_light(up) + 0.2 * main_light_color() * shade;
     }
     let ray = in.world - view.eye.xyz;
     let dist = max(length(ray), 1e-4);

@@ -71,3 +71,11 @@ other, and none of them could say how much land, or how much of it was dry.
 Towns, roads and content; a history of the world; a single `Terrain` from a recipe (only
 tiled grounds); layer blending between rules (each vertex takes one layer and the shader
 blends between vertices).
+
+## Later
+
+- 2026-12-12: the stability mode `world-recipe-render` waits up to 90 s for its first tick
+  (`hang_s`). The 20 s default counts scene load, renderer setup (about 43 pipelines, the
+  water's see-through ones among them) and the first frame; on Windows' software GPU that
+  start took over 20 s although every later frame was quick, while on Linux it takes about
+  3 s.

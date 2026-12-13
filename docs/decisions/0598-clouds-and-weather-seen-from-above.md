@@ -95,6 +95,29 @@ ground (a scale height or a top), and a centre and radius to draw it round (toda
 a backdrop at infinity for an eye on flat ground). Either `Sky` reads `RoundWorld` and gains
 a thickness, or a resource of its own holds both.
 
+## Later: Windows start-up (2026-12-12)
+
+On main's Windows stability job every render mode started slower after this landed (Linux
+did not move), and five to ten modes went past the 20 s hang limit at tick 0. Timed on one
+Windows runner (WARP, FXC as wgpu's DX12 compiler), the first frame took 1.7 to 2 times as
+long; frames after it were unchanged. Half of that was the 9 KB of far cells added to the
+lights uniform, which every shader declaring it pays for; half was the far-cloud code in the
+lit shader, which FXC inlines and unrolls into every lit pipeline. Changed, with the same
+pictures (the six `clouds-above-*` references bit for bit on lavapipe):
+
+- The far cells are a read-only storage buffer of their own (group 1, binding 18,
+  `Shared::cloud_far_buffer`), written only on frames with a far grid.
+- `cloud_noise_lod` reads its octave count (always 4) from `cloud_far_size.y`, so compilers
+  keep one loop body instead of four copies of the 3D and 2D noise.
+- `cloud_shade` and `cloud_cover_any` pick their inputs per kind (flat, round) and read the
+  density, the warp and the four cells at one call site each; the rain and snow streaks read
+  `cloud_shade` once.
+
+First frame on that runner, before this package / with it / now: game shaders 10.3 / 20.0 /
+14.3 s, round world 7.1 / 13.9 / 10.3 s, 2D 2.3 / 4.4 / 3.1 s. The rest (about 40% over
+before) would go only by building the far-cloud code into the pipelines of scenes that use
+it. The stability harness now gives the first tick up to 120 s (decision 0745).
+
 ## Focuses
 
 - Graphics (4): fronts, showers and a round world's weather are seen from above, inside and

@@ -200,3 +200,4 @@ Numbers (decision 0330):
 | 0738 | Release 0.2.0: version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
 | 0737 | Kinematic floors at rest (and the ground a rider rides) are fixed for each character move, so characters walk on child and kinematic floors as on fixed ones (Rapier's controller dropped its slide push on kinematic surfaces) | accepted |
 | 0736 | Mechanisms kit (KIT-4): switches, combiners and movers talk on named level channels sent as `signal` messages to entities tagged `mech`; a mover's pose is a pure function of its saved progress so riders are carried and saves continue | accepted |
+| 0745 | The first tick of a stability run may take up to 120 s before it counts as a hang (load, setup and the first frame's pipeline builds; WARP with FXC on Windows runners); later ticks keep `hang_s` | accepted |

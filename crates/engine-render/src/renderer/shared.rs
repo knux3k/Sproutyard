@@ -69,6 +69,9 @@ pub(crate) struct Shared {
     /// Both eyes' world views as one array, for single-pass stereo (decision 0285).
     pub stereo_group: wgpu::BindGroup,
     pub lights_buffer: wgpu::Buffer,
+    /// Far cloud cells (REN-16): cover and rain packed in one `u32` each, read by
+    /// `cloud_far_cell` in `pbr.wgsl`. Written only on frames that have a far grid.
+    pub cloud_far_buffer: wgpu::Buffer,
     /// The device draws both eyes in one pass (`MULTIVIEW`).
     pub multiview: bool,
 }
@@ -150,6 +153,12 @@ impl Shared {
             view_group,
             stereo_group,
             lights_buffer,
+            cloud_far_buffer: device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("cloud far cells"),
+                size: (crate::clouds::FAR_CELLS * size_of::<u32>()) as u64,
+                usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+                mapped_at_creation: false,
+            }),
             // Multisampled two-layer targets need MULTISAMPLE_ARRAY (Vulkan, Metal; not DX12).
             multiview: device.features().contains(wgpu::Features::MULTIVIEW)
                 && device.limits().max_multiview_view_count >= 2

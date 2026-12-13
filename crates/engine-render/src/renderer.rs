@@ -928,7 +928,7 @@ impl Renderer {
         let traced = rt_cfg.is_some();
         let mut lu = lights::prepare(frame);
         lights::under_water(frame, views, &mut lu);
-        clouds::prepare(&mut self.cloud_drift, frame, &mut lu);
+        clouds::prepare(&mut self.cloud_drift, frame, &mut lu, &self.shared);
         let capturing = self.capturing;
         precipitation::prepare(self, frame, views, capturing, &mut lu);
         lu.count[2] |= self.debug.map_or(0, |d| d.code() << lights::DEBUG_SHIFT);

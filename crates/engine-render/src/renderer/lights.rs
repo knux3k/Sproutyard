@@ -94,10 +94,11 @@ pub(crate) struct LightsUniform {
     pub cloud_far: [f32; 4],
     /// Round world under the layer (REN-16): centre (view frame), radius (0: flat ground).
     pub cloud_planet: [f32; 4],
-    /// Rows of the far grid, then unused.
+    /// Rows of the far grid, octaves of its noise ([`super::clouds::FAR_OCTAVES`]), then
+    /// unused. The far cells themselves are in their own storage
+    /// buffer (`Shared::cloud_far_buffer`, binding 18): 9 KB more in this uniform made every
+    /// shader that declares it slower to build on DX12 (decision 0598, Later).
     pub cloud_far_size: [f32; 4],
-    /// Far cells, four to a vector: cover and rain (mm/h, negative for snow) as two halves.
-    pub cloud_far_cells: [[u32; 4]; crate::clouds::FAR_CELLS / 4],
 }
 
 /// The environment texture (prefiltered mips) and its irradiance.
@@ -515,6 +516,8 @@ pub(crate) fn lights_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
             count: None,
         },
         sampler_entry(17),
+        // The far cloud cells (REN-16, decision 0598).
+        storage_entry(18),
     ]
 }
 
@@ -585,6 +588,10 @@ fn lights_bind_group(
             },
             view(16, decal_images),
             sampler(17, &decals.sampler),
+            wgpu::BindGroupEntry {
+                binding: 18,
+                resource: shared.cloud_far_buffer.as_entire_binding(),
+            },
         ],
     })
 }
