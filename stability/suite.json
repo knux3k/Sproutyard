@@ -1153,6 +1153,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "knight-ragdoll",
+      "description": "Ragdolls and springy bones: a CC0 knight's ragdoll (12 bodies, cone and hinge joints) falls down a flight of stairs and comes to rest, and a running knight's arms swing on springs.",
+      "kind": "sim",
+      "scene": "examples/knight-ragdoll.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "puppet-stride",
       "description": "Clip events and root motion: three puppets walk at speeds 1, 2 and -1 with the hips' travel moving them, footstep marks counted by their scripts through onAnimEvent.",
       "kind": "sim",

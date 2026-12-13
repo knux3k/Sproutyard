@@ -1,0 +1,1598 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 40.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 0.7,
+            "z": 1.8
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 7.5,
+            "y": 3.0,
+            "z": 3.4
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.96,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.5,
+            "y": -1.0,
+            "z": -0.6
+          },
+          "illuminance": 1.1
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.5,
+            "r": 0.4
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 30.0,
+            "y": 0.2,
+            "z": 30.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": -0.1,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 1.5,
+            "z": 2.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.75,
+            "z": -0.5
+          }
+        }
+      },
+      "id": 4,
+      "name": "landing"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.58
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 1.25,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.625,
+            "z": 0.7
+          }
+        }
+      },
+      "id": 5,
+      "name": "step 1"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 1.0,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.5,
+            "z": 1.1
+          }
+        }
+      },
+      "id": 6,
+      "name": "step 2"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.58
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 0.75,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.375,
+            "z": 1.5
+          }
+        }
+      },
+      "id": 7,
+      "name": "step 3"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.55
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 0.5,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.25,
+            "z": 1.9
+          }
+        }
+      },
+      "id": 8,
+      "name": "step 4"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.42,
+            "g": 0.5,
+            "r": 0.58
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 2.0,
+            "y": 0.25,
+            "z": 0.4
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.125,
+            "z": 2.3
+          }
+        }
+      },
+      "id": 9,
+      "name": "step 5"
+    },
+    {
+      "components": {
+        "Animator": {
+          "layers": [
+            {
+              "clip": "Idle",
+              "fade": 0.0,
+              "looping": true,
+              "speed": 1.0,
+              "target_weight": 1.0,
+              "time": 0.0,
+              "weight": 1.0
+            }
+          ]
+        },
+        "Model": {
+          "asset": "assets/knight.glb"
+        },
+        "Ragdoll": {
+          "blend": 0.0,
+          "blend_time": 0.5,
+          "parts": [
+            {
+              "body": 11,
+              "bone": "hips"
+            },
+            {
+              "body": 12,
+              "bone": "spine"
+            },
+            {
+              "body": 13,
+              "bone": "chest"
+            },
+            {
+              "body": 14,
+              "bone": "head"
+            },
+            {
+              "body": 15,
+              "bone": "upperarm.l"
+            },
+            {
+              "body": 16,
+              "bone": "upperarm.r"
+            },
+            {
+              "body": 17,
+              "bone": "lowerarm.l"
+            },
+            {
+              "body": 18,
+              "bone": "lowerarm.r"
+            },
+            {
+              "body": 19,
+              "bone": "upperleg.l"
+            },
+            {
+              "body": 20,
+              "bone": "upperleg.r"
+            },
+            {
+              "body": 21,
+              "bone": "lowerleg.l"
+            },
+            {
+              "body": 22,
+              "bone": "lowerleg.r"
+            }
+          ],
+          "physics": true
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9689124,
+            "x": 0.24740396,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.5,
+            "z": 0.15
+          }
+        }
+      },
+      "id": 10,
+      "name": "falling knight"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.0,
+              "radius": 0.14207953
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.09598875,
+            "z": 0.0
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9689124,
+            "x": 0.24740396,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1.8560032,
+            "z": 0.3444854
+          }
+        }
+      },
+      "id": 11,
+      "name": "falling knight hips"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.13860232,
+              "radius": 0.04889166
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.18749398,
+            "z": 0.0
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Cone": {
+              "axis": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              },
+              "swing": 0.5,
+              "twist_max": 0.35,
+              "twist_min": -0.35
+            }
+          },
+          "other": 11,
+          "other_anchor": {
+            "x": 0.0,
+            "y": 0.1919775,
+            "z": 0.0
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9689124,
+            "x": 0.24740396,
+            "y": 6.884537e-15,
+            "z": 1.7579109e-15
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.0244794,
+            "z": 0.43652433
+          }
+        }
+      },
+      "id": 12,
+      "name": "falling knight spine"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.0,
+              "radius": 0.16715239
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.13439825,
+            "z": 0.0
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Cone": {
+              "axis": {
+                "x": 0.0,
+                "y": 1.0,
+                "z": 0.0
+              },
+              "swing": 0.5,
+              "twist_max": 0.35,
+              "twist_min": -0.35
+            }
+          },
+          "other": 12,
+          "other_anchor": {
+            "x": 0.0,
+            "y": 0.37498796,
+            "z": 0.0
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9689124,
+            "x": 0.24740396,
+            "y": 6.884537e-15,
+            "z": 1.7579109e-15
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.353562,
+            "z": 0.61630315
+          }
+        }
+      },
+      "id": 13,
+      "name": "falling knight chest"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Ball": {
+              "radius": 0.09167187
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "translation": {
+            "x": 1.711917e-6,
+            "y": -0.09167187,
+            "z": -3.896832e-7
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Cone": {
+              "axis": {
+                "x": 0.000018674398,
+                "y": -1.0,
+                "z": -4.250848e-6
+              },
+              "swing": 0.7,
+              "twist_max": 0.7,
+              "twist_min": -0.7
+            }
+          },
+          "other": 13,
+          "other_anchor": {
+            "x": 0.0,
+            "y": 0.2687965,
+            "z": 0.0
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9689124,
+            "x": 0.24740396,
+            "y": 6.884537e-15,
+            "z": 1.7579109e-15
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 2.5894532,
+            "z": 0.74517107
+          }
+        }
+      },
+      "id": 14,
+      "name": "falling knight head"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.054087617,
+              "radius": 0.06686096
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": -2.3841852e-7,
+            "y": 0.0,
+            "z": 5.960463e-8
+          },
+          "translation": {
+            "x": -1.441819e-8,
+            "y": 0.120948575,
+            "z": -5.767276e-8
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Cone": {
+              "axis": {
+                "x": -1.1920926e-7,
+                "y": 1.0,
+                "z": -4.7683704e-7
+              },
+              "swing": 1.6,
+              "twist_max": 0.8,
+              "twist_min": -0.8
+            }
+          },
+          "other": 13,
+          "other_anchor": {
+            "x": 0.21200737,
+            "y": 0.13413209,
+            "z": 8.402462e-8
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.62533474,
+            "x": -0.3709429,
+            "y": -0.35026914,
+            "z": -0.5904824
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.21200737,
+            "y": 2.4712741,
+            "z": 0.6806096
+          }
+        }
+      },
+      "id": 15,
+      "name": "falling knight upperarm.l"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.054087646,
+              "radius": 0.06686096
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": -2.3841852e-7,
+            "y": 0.0,
+            "z": -5.960463e-8
+          },
+          "translation": {
+            "x": 1.4418194e-8,
+            "y": 0.120948605,
+            "z": -5.7672775e-8
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Cone": {
+              "axis": {
+                "x": 1.1920926e-7,
+                "y": 1.0,
+                "z": -4.7683704e-7
+              },
+              "swing": 1.6,
+              "twist_max": 0.8,
+              "twist_min": -0.8
+            }
+          },
+          "other": 13,
+          "other_anchor": {
+            "x": -0.21200737,
+            "y": 0.13413209,
+            "z": 8.402462e-8
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.6253348,
+            "x": -0.37094283,
+            "y": 0.35026908,
+            "z": 0.5904824
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.21200737,
+            "y": 2.4712741,
+            "z": 0.6806096
+          }
+        }
+      },
+      "id": 16,
+      "name": "falling knight upperarm.r"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.07151847,
+              "radius": 0.058503337
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 1.4901161e-8,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.13002181,
+            "z": 3.874952e-9
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Hinge": {
+              "axis": {
+                "x": 3.2782555e-7,
+                "y": 0.0,
+                "z": -1.0
+              },
+              "max": 2.4,
+              "min": -0.1,
+              "motor_force": 0.0,
+              "motor_speed": 0.0
+            }
+          },
+          "other": 15,
+          "other_anchor": {
+            "x": -2.9802322e-8,
+            "y": 0.24189718,
+            "z": -1.0430813e-7
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.5917332,
+            "x": -0.35101077,
+            "y": -0.37024122,
+            "z": -0.6241513
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.4535073,
+            "y": 2.4779174,
+            "z": 0.6684489
+          }
+        }
+      },
+      "id": 17,
+      "name": "falling knight lowerarm.l"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.07151847,
+              "radius": 0.058503337
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": -5.9604638e-8
+          },
+          "translation": {
+            "x": 1.5499806e-8,
+            "y": 0.13002181,
+            "z": 0.0
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Hinge": {
+              "axis": {
+                "x": 5.066395e-7,
+                "y": 5.9604645e-8,
+                "z": 1.0000002
+              },
+              "max": 2.4,
+              "min": -0.1,
+              "motor_force": 0.0,
+              "motor_speed": 0.0
+            }
+          },
+          "other": 16,
+          "other_anchor": {
+            "x": 2.9802322e-8,
+            "y": 0.24189723,
+            "z": -1.1920929e-7
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.5917332,
+            "x": -0.35101068,
+            "y": 0.37024114,
+            "z": 0.62415123
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.45350736,
+            "y": 2.4779174,
+            "z": 0.6684489
+          }
+        }
+      },
+      "id": 18,
+      "name": "falling knight lowerarm.r"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.02996254,
+              "radius": 0.083576195
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": -1.4901161e-8,
+            "y": 0.0,
+            "z": -5.4860863e-9
+          },
+          "translation": {
+            "x": 1.2457666e-9,
+            "y": 0.113538735,
+            "z": -3.383718e-9
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Cone": {
+              "axis": {
+                "x": 1.09721725e-8,
+                "y": 1.0,
+                "z": -2.9802322e-8
+              },
+              "swing": 1.2,
+              "twist_max": 0.4,
+              "twist_min": -0.4
+            }
+          },
+          "other": 11,
+          "other_anchor": {
+            "x": 0.17094506,
+            "y": 0.11358726,
+            "z": 1.3923272e-8
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.23053353,
+            "x": 0.9730644,
+            "y": -6.6130745e-8,
+            "z": -2.931508e-8
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.17094506,
+            "y": 1.9556854,
+            "z": 0.39894208
+          }
+        }
+      },
+      "id": 19,
+      "name": "falling knight upperleg.l"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.02996254,
+              "radius": 0.083576195
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": -1.4901161e-8,
+            "y": 0.0,
+            "z": 9.1841414e-9
+          },
+          "translation": {
+            "x": -2.0855115e-9,
+            "y": 0.113538735,
+            "z": -3.383718e-9
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Cone": {
+              "axis": {
+                "x": -1.8368283e-8,
+                "y": 1.0,
+                "z": -2.9802322e-8
+              },
+              "swing": 1.2,
+              "twist_max": 0.4,
+              "twist_min": -0.4
+            }
+          },
+          "other": 11,
+          "other_anchor": {
+            "x": -0.17094506,
+            "y": 0.11358726,
+            "z": 1.3923272e-8
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.23053353,
+            "x": 0.9730644,
+            "y": 7.9806114e-8,
+            "z": -1.2366366e-8
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.17094506,
+            "y": 1.9556854,
+            "z": 0.39894208
+          }
+        }
+      },
+      "id": 20,
+      "name": "falling knight upperleg.r"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.0,
+              "radius": 0.07521858
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 1.9371501e-7,
+            "y": -0.0,
+            "z": 8.336913e-9
+          },
+          "translation": {
+            "x": -1.2458439e-9,
+            "y": 0.074718535,
+            "z": 2.8948204e-8
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Hinge": {
+              "axis": {
+                "x": 1.0,
+                "y": 1.6673779e-8,
+                "z": 1.2493831e-7
+              },
+              "max": 2.3,
+              "min": -0.1,
+              "motor_force": 0.0,
+              "motor_speed": 0.0
+            }
+          },
+          "other": 19,
+          "other_anchor": {
+            "x": 2.491534e-9,
+            "y": 0.2270775,
+            "z": -7.450581e-9
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.33259308,
+            "x": 0.9430704,
+            "y": -1.2914528e-8,
+            "z": 6.16856e-8
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.17094503,
+            "y": 1.7527442,
+            "z": 0.29706424
+          }
+        }
+      },
+      "id": 21,
+      "name": "falling knight lowerleg.l"
+    },
+    {
+      "components": {
+        "Collider": {
+          "density": 1191.3552,
+          "friction": 0.8,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "Capsule": {
+              "half_height": 0.0,
+              "radius": 0.07521858
+            }
+          }
+        },
+        "ColliderOffset": {
+          "rotation": {
+            "w": 1.0,
+            "x": 1.9371501e-7,
+            "y": 0.0,
+            "z": -1.3956284e-8
+          },
+          "translation": {
+            "x": 2.0855861e-9,
+            "y": 0.074718535,
+            "z": 2.8948204e-8
+          }
+        },
+        "Joint": {
+          "anchor": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "collide_connected": false,
+          "kind": {
+            "Hinge": {
+              "axis": {
+                "x": 1.0,
+                "y": -2.7912485e-8,
+                "z": -2.1195056e-7
+              },
+              "max": 2.3,
+              "min": -0.1,
+              "motor_force": 0.0,
+              "motor_speed": 0.0
+            }
+          },
+          "other": 20,
+          "other_anchor": {
+            "x": -4.1710244e-9,
+            "y": 0.2270775,
+            "z": -7.450581e-9
+          }
+        },
+        "KinematicHold": {},
+        "RigidBody": {
+          "angular_damping": 2.0,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.1,
+          "lock_rotations": false
+        },
+        "Transform": {
+          "rotation": {
+            "w": -0.33259308,
+            "x": 0.9430704,
+            "y": 2.2084912e-8,
+            "z": -1.0458388e-7
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.17094503,
+            "y": 1.7527442,
+            "z": 0.29706424
+          }
+        }
+      },
+      "id": 22,
+      "name": "falling knight lowerleg.r"
+    },
+    {
+      "components": {
+        "Animator": {
+          "layers": [
+            {
+              "clip": "Running_A",
+              "fade": 0.0,
+              "looping": true,
+              "speed": 1.0,
+              "target_weight": 1.0,
+              "time": 0.0,
+              "weight": 1.0
+            }
+          ]
+        },
+        "Model": {
+          "asset": "assets/knight.glb"
+        },
+        "SpringBones": {
+          "chains": [
+            {
+              "bones": [
+                "upperarm.l",
+                "lowerarm.l"
+              ],
+              "damping": 5.0,
+              "gravity": {
+                "x": 0.0,
+                "y": -9.81,
+                "z": 0.0
+              },
+              "stiffness": 60.0
+            },
+            {
+              "bones": [
+                "upperarm.r",
+                "lowerarm.r"
+              ],
+              "damping": 5.0,
+              "gravity": {
+                "x": 0.0,
+                "y": -9.81,
+                "z": 0.0
+              },
+              "stiffness": 60.0
+            }
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.70710677,
+            "x": 0.0,
+            "y": 0.70710677,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": -0.6,
+            "y": 0.0,
+            "z": 3.6
+          }
+        }
+      },
+      "id": 23,
+      "name": "springy knight"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "PhysicsSettings": {
+      "gravity": {
+        "x": 0.0,
+        "y": -9.81,
+        "z": 0.0
+      },
+      "mode": "Dim3"
+    }
+  },
+  "version": 1
+}

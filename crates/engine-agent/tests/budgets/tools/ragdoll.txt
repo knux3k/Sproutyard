@@ -1,0 +1,4 @@
+# Listing bytes of the `ragdoll_*` tools per preset (decision 0725). A `#` line per raise says why.
+# New group: ragdoll_build (ANI-6, decision 0461).
+all 3500
+all_lean 2000

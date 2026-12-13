@@ -430,6 +430,17 @@ pub enum JointKind {
         stiffness: f32,
         damping: f32,
     },
+    /// A ball joint with limits (decision 0461; Unity's CharacterJoint): `axis` (in this
+    /// body's space, a limb's length) may lean at most `swing` radians away from where it
+    /// pointed when the joint was built, in any direction (a cone), and turn about itself
+    /// between `twist_min` and `twist_max` radians. Shoulders, hips, necks and spines of
+    /// ragdolls. 2D: a hinge within -`swing` to `swing`.
+    Cone {
+        axis: Vec3,
+        swing: f32,
+        twist_min: f32,
+        twist_max: f32,
+    },
 }
 
 /// Joins this entity's body to another body (or to a fixed point in the world). Both need

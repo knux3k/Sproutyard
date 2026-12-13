@@ -1024,9 +1024,18 @@ Rust type: `engine_physics::components::Joint`.
 | --- | --- | --- | --- |
 | `anchor` | object {x, y, z} | yes | Where the joint sits, in this body's space (before scale). |
 | `collide_connected` | boolean | yes | Let the two joined bodies collide with each other (Unity's `enableCollision`). |
-| `kind` | "Fixed" \| "Ball" \| {Hinge: object {axis, max, min, motor_force, motor_speed}} \| {Slider: object {axis, max, min, motor_force, motor_speed}} \| {Rope: {max_length: number}} \| {Spring: object {damping, rest_length, stiffness}} | yes | What a [`Joint`] allows between its two bodies. |
+| `kind` | "Fixed" \| "Ball" \| {Hinge: object {axis, max, min, motor_force, motor_speed}} \| {Slider: object {axis, max, min, motor_force, motor_speed}} \| {Rope: {max_length: number}} \| {Spring: object {damping, rest_length, stiffness}} \| {Cone: object {axis, swing, twist_max, twist_min}} | yes | What a [`Joint`] allows between its two bodies. |
 | `other` | integer | yes | Scene id of the other entity; 0 joins to the world at `other_anchor` (world space). |
 | `other_anchor` | object {x, y, z} | yes | Where it sits in the other body's space (world space when `other` is 0). |
+
+### `KinematicHold`
+
+Holds a `Dynamic` physics body to its `Transform`, as a `Kinematic` one is moved, until the component goes away; then gravity, contacts and joints move it again from where it is, at the speed it had (decision 0461). Ragdolls use it: their bodies follow the animation while it is on and fall when it is taken off. Defined here so modules other than physics can add it; the physics module registers it. No effect on other bodies.
+
+Rust type: `engine_core::spatial::KinematicHold`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
 
 ### `Light2d`
 
@@ -1650,6 +1659,29 @@ Rust type: `engine_core::prefab::PrefabLink`.
 | `prefab` | string | yes |  |
 | `root` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 
+### `Ragdoll`
+
+A character whose main bones can be handed to physics (falls, hits) and back. Made by `ragdoll_build`; a model without it animates as before.
+
+Rust type: `engine_anim::ragdoll::Ragdoll`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `blend` | number | yes | How much of the pose comes from the bodies, 0 to 1. Written by the engine: 1 as soon as `physics` turns on, then down to 0 over `blend_time` once it turns off. |
+| `blend_time` | number | yes | Seconds from lying where physics left it back to the animation; 0: at once. |
+| `parts` | array of object {body, bone} | yes | Parents before children; the first is the root (usually the hips). |
+| `physics` | boolean | yes | On: physics moves the parts and the pose follows them. Off: the animation moves them. |
+
+### `RagdollState`
+
+Written by the engine: the parts' poses when `physics` last turned off, one per part in order, blended from while `blend` falls.
+
+Rust type: `engine_anim::ragdoll::RagdollState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `held` | array of object {position, rotation} | yes |  |
+
 ### `RandomImpulse`
 
 Adds a seeded random velocity change of up to `strength` per axis each tick.
@@ -2013,6 +2045,27 @@ Rust type: `engine_core::spatial::SpotLight`.
 | `intensity` | number | yes | Brightness at 1 m on the axis. |
 | `outer_angle_degrees` | number | yes |  |
 | `range` | number | yes |  |
+
+### `SpringBones`
+
+Springy bones on an animated model. A model without it animates as before.
+
+Rust type: `engine_anim::spring::SpringBones`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `chains` | array of object {bones, damping, gravity, stiffness} | yes |  |
+
+### `SpringBonesState`
+
+Written by the engine: each springy bone's tip and its speed (world space), chain by chain, bone by bone.
+
+Rust type: `engine_anim::spring::SpringBonesState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `speeds` | array of object {x, y, z} | yes |  |
+| `tips` | array of object {x, y, z} | yes |  |
 
 ### `Sprite`
 

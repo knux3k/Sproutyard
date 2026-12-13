@@ -202,6 +202,30 @@ pub mod d3 {
                     .local_anchor2(a2)
                     .build()
                     .into(),
+                JointKind::Cone {
+                    axis: x,
+                    swing,
+                    twist_min,
+                    twist_max,
+                } => {
+                    // The joint frame's x is the limb: twist is a limit about x, swing the
+                    // angle between the two bodies' x axes (Rapier's coupled y-z limit, a
+                    // true cone). The cone's lower bound is below 0, which an angle never
+                    // reaches, so a limb at the cone's centre is not held there.
+                    let swing = swing.clamp(0.0, std::f32::consts::PI);
+                    let x = axis([x.x, x.y, x.z]);
+                    let mut b = GenericJointBuilder::new(JointAxesMask::LIN_AXES)
+                        .local_axis1(x)
+                        .local_axis2(x)
+                        .local_anchor1(a1)
+                        .local_anchor2(a2)
+                        .coupled_axes(JointAxesMask::ANG_Y | JointAxesMask::ANG_Z)
+                        .limits(JointAxis::AngY, [-swing, swing]);
+                    if twist_min < twist_max {
+                        b = b.limits(JointAxis::AngX, [twist_min, twist_max]);
+                    }
+                    b.build()
+                }
             };
             j.set_contacts_enabled(contacts);
             // The kind's frame on the second body is in that body's space; the first body's
@@ -599,6 +623,15 @@ pub mod d2 {
                     .local_anchor2(a2)
                     .build()
                     .into(),
+                JointKind::Cone { swing, .. } => {
+                    let swing = swing.clamp(0.0, std::f32::consts::PI);
+                    RevoluteJointBuilder::new()
+                        .local_anchor1(a1)
+                        .local_anchor2(a2)
+                        .limits([-swing, swing])
+                        .build()
+                        .into()
+                }
             };
             j.set_contacts_enabled(contacts);
             // The kind's frame on the second body is in that body's space; the first body's

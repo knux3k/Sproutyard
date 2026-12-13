@@ -115,6 +115,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
+| `ragdoll_build` | yes | Give humanoid entity `id` a ragdoll: a body per main bone (hips, spine, chest, head, arms, legs; found by name or given in `bones` by role) with limited joints, and a Ragdoll. Set `Ragdoll.physics` true to fall, false to blend back over `blend_time`. |
 | `ui3d_point` | yes | Set UI pointers of a live session, run `ticks` ticks (default 1), return the UI events. World pointers: rays or touches; `[]` lifts them. `screen` presses a screen panel at `at` (panel meters). Press, then release, to click. |
 | `ui3d_panels` | no | List widget panels: id, `on_screen`, items (id, kind, rect in panel meters, value), `overflow`; `focus` per player under `UiNavigation`. `session` or `scene`. |
 | `audio_music` | yes | Steer an entity's layered Music: `intensity` (layers whose `at` is at most it fade in), `playing`, `volume`, `fade` seconds. With MusicCues `section` and intensity land on the next bar line, `stinger` on the next beat, `crossfade_to` (a Music id) on the next bar (at once without cues). Target: `scene` or `session`. |
@@ -3119,6 +3120,36 @@ Output:
 | --- | --- | --- | --- |
 | `nodes` | array of NodePose | yes |  |
 | `tick` | integer | yes |  |
+
+## `ragdoll_build`
+
+Give humanoid entity `id` a ragdoll: a body per main bone (hips, spine, chest, head, arms, legs; found by name or given in `bones` by role) with limited joints, and a Ragdoll. Set `Ragdoll.physics` true to fall, false to blend back over `blend_time`.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `blend_time` | number \| null |  | Seconds back from physics to animation. Default 0.5. |
+| `bones` | object |  | Bones by role (`hips`, `spine`, `chest`, `head`, `upperarm_l`, `lowerarm_r`, `upperleg_l`, `lowerleg_r`, ...) where names do not say it. |
+| `forward` | array \| null |  | The way the model faces in its own axes. Default +z (glTF). |
+| `id` | integer | yes |  |
+| `layers` | array \| null |  | `CollisionLayers` for the bodies (`member`, `collides_with`), for example to keep them off the character's own controller. Default: none (they touch everything). |
+| `mass` | number \| null |  | Total mass in kg. Default 70. |
+| `physics` | boolean |  | Start in physics (falls at once). Default false: the animation moves the bodies. |
+| `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
+| `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `id` | integer | yes |  |
+| `mass` | number | yes |  |
+| `parts` | array of PartRow | yes |  |
+| `replaced` | array of integer | yes | Bodies of an earlier ragdoll of this entity that were replaced. |
+| `target` | string | yes |  |
 
 ## `ui3d_point`
 

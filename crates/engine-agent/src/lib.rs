@@ -85,6 +85,8 @@ pub mod project;
 pub mod project_ci;
 #[cfg(feature = "generate")]
 pub mod providers;
+#[cfg(all(feature = "anim", feature = "physics"))]
+pub mod ragdoll;
 pub mod replay;
 #[cfg(feature = "save")]
 pub mod replay_seek;
@@ -336,6 +338,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         providers::ops(),
         #[cfg(feature = "anim")]
         anim::ops(),
+        #[cfg(all(feature = "anim", feature = "physics"))]
+        ragdoll::ops(),
         #[cfg(feature = "ui3d")]
         ui3d::ops(),
         #[cfg(feature = "audio")]

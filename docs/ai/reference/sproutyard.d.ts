@@ -2311,6 +2311,17 @@ type Joint = {
       rest_length: number;
       stiffness: number;
     };
+  } | {
+    Cone: {
+      axis: {
+        x: number;
+        y: number;
+        z: number;
+      };
+      swing: number;
+      twist_max: number;
+      twist_min: number;
+    };
   };
   /** Scene id of the other entity; 0 joins to the world at `other_anchor` (world space). */
   other: number;
@@ -2321,6 +2332,9 @@ type Joint = {
     z: number;
   };
 };
+
+/** Holds a `Dynamic` physics body to its `Transform`, as a `Kinematic` one is moved, until the component goes away; then gravity, contacts and joints move it again from where it is, at the speed it had (decision 0461). Ragdolls use it: their bodies follow the animation while it is on and fall when it is taken off. Defined here so modules other than physics can add it; the physics module registers it. No effect on other bodies. */
+type KinematicHold = Record<string, never>;
 
 /** Turns on level of detail (decision 0080): a model part far enough away to look small draws a reduced version of its mesh (about half, then a quarter of the triangles, made when the model loads), and one smaller than `hide_below` is not drawn in views at all. Sizes are the part's bounding sphere diameter as a share of the screen height (1.0 fills it). Good start: 0.2, 0.06, 0.0 (never hide); 0.004 hides bolts at a distance. Parts under 64 triangles and skinned parts keep one level. Shadow maps keep far casters. */
 type LevelOfDetail = {
@@ -3101,6 +3115,41 @@ type PrefabSet = {
   files: Array<string>;
 };
 
+/** A character whose main bones can be handed to physics (falls, hits) and back. Made by `ragdoll_build`; a model without it animates as before. */
+type Ragdoll = {
+  /** How much of the pose comes from the bodies, 0 to 1. Written by the engine: 1 as soon as `physics` turns on, then down to 0 over `blend_time` once it turns off. */
+  blend: number;
+  /** Seconds from lying where physics left it back to the animation; 0: at once. */
+  blend_time: number;
+  /** Parents before children; the first is the root (usually the hips). */
+  parts: Array<{
+    /** Scene id of the entity with the body (its origin sits on the bone's origin, turned as the bone is). */
+    body: number;
+    /** Bone (node) name in the character's model. */
+    bone: string;
+  }>;
+  /** On: physics moves the parts and the pose follows them. Off: the animation moves them. */
+  physics: boolean;
+};
+
+/** Written by the engine: the parts' poses when `physics` last turned off, one per part in order, blended from while `blend` falls. */
+type RagdollState = {
+  held: Array<{
+    position: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Rotation as a unit quaternion (x, y, z, w). Identity is (0, 0, 0, 1). */
+    rotation: {
+      w: number;
+      x: number;
+      y: number;
+      z: number;
+    };
+  }>;
+};
+
 /** Adds a seeded random velocity change of up to `strength` per axis each tick. */
 type RandomImpulse = {
   strength: number;
@@ -3691,6 +3740,38 @@ type SpotLight = {
   intensity: number;
   outer_angle_degrees: number;
   range: number;
+};
+
+/** Springy bones on an animated model. A model without it animates as before. */
+type SpringBones = {
+  chains: Array<{
+    /** Bone (node) names, root first, each the child of the one before. The last bone needs a child node: its tip. */
+    bones: Array<string>;
+    /** Share of the speed lost per second (0: swings for ever; 10: barely swings). */
+    damping: number;
+    /** Acceleration on the tips in world axes, m/s² (for example 0, -9.81, 0 to sag). */
+    gravity: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Pull back toward the animated pose, per second squared (higher: stiffer). 0 or more. */
+    stiffness: number;
+  }>;
+};
+
+/** Written by the engine: each springy bone's tip and its speed (world space), chain by chain, bone by bone. */
+type SpringBonesState = {
+  speeds: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
+  tips: Array<{
+    x: number;
+    y: number;
+    z: number;
+  }>;
 };
 
 /** A textured, camera-independent quad in the XY plane at the entity's translation. `image` is a PNG file relative to the scene file or a built-in image (`builtin:white`, `builtin:circle`, `builtin:checker`, `builtin:atlas`). Higher `layer` draws on top; equal layers draw in entity-id order. */
@@ -5305,6 +5386,7 @@ interface Components {
   JobDraw: JobDraw;
   JobSchedule: JobSchedule;
   Joint: Joint;
+  KinematicHold: KinematicHold;
   Light2d: Light2d;
   Line: Line;
   LineBetween: LineBetween;
@@ -5355,6 +5437,8 @@ interface Components {
   PointLight: PointLight;
   Position: Position;
   PrefabLink: PrefabLink;
+  Ragdoll: Ragdoll;
+  RagdollState: RagdollState;
   RandomImpulse: RandomImpulse;
   ReflectionProbe: ReflectionProbe;
   RefuseDecals: RefuseDecals;
@@ -5385,6 +5469,8 @@ interface Components {
   SoundVariants: SoundVariants;
   SphereFluid: SphereFluid;
   SpotLight: SpotLight;
+  SpringBones: SpringBones;
+  SpringBonesState: SpringBonesState;
   Sprite: Sprite;
   SpriteAnchor: SpriteAnchor;
   SpriteAnim: SpriteAnim;

@@ -222,6 +222,7 @@ impl Module for PhysicsModule {
         r.register_component::<ExternalForce>();
         r.register_component::<ExternalImpulse>();
         r.register_component::<Joint>();
+        r.register_component::<engine_core::spatial::KinematicHold>();
         r.register_component::<planet::GravityWell>();
         r.register_component::<planet::SphereFluid>();
         r.register_component::<planet::GravityZone>();
