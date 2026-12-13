@@ -1286,7 +1286,7 @@ type Crowd = {
   state: Array<string>;
 };
 
-/** Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it. */
+/** Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than `mid` play one clip on the mid mesh, and the rest are image cards (decision 0469; the far mesh with [`CrowdFarMesh`] or when the bake's atlas does not fit). The copies are `copies` plus those that game code or a crowd module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws never enters the state hash, and no system reads it. */
 type CrowdDraw = {
   /** Bake file made by `anim_bake_crowd`, relative to the scene file. It names its model. */
   bake: string;
@@ -1321,13 +1321,16 @@ type CrowdDraw = {
   }>;
   /** Metres from the camera past which copies are not drawn (0: no limit). */
   far: number;
-  /** Metres from the camera within which copies use the mid mesh; past it, the far mesh. */
+  /** Metres from the camera within which copies use the mid mesh; past it, image cards. */
   mid: number;
   /** Metres from the camera within which copies blend two clips on the full mesh. */
   near: number;
   /** Near and mid copies cast shadows (far ones never do). */
   shadows: boolean;
 };
+
+/** Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`. */
+type CrowdFarMesh = Record<string, never>;
 
 /** On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row. */
 type CrowdMember = {
@@ -5181,6 +5184,7 @@ interface Components {
   ContinuousCollision: ContinuousCollision;
   Crowd: Crowd;
   CrowdDraw: CrowdDraw;
+  CrowdFarMesh: CrowdFarMesh;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;

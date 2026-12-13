@@ -794,7 +794,8 @@ impl Default for CrowdCopy {
 /// Many copies of one skinned model drawn from a crowd bake (decision 0466): the vertex stage
 /// reads each copy's pose from the bake's pose image, so the CPU skins nothing. By distance from
 /// the camera, copies nearer than `near` blend two clips on the full mesh, copies nearer than
-/// `mid` play one clip on the mid mesh, and the rest play one clip on the far mesh. The copies are `copies` plus those that game code or a crowd
+/// `mid` play one clip on the mid mesh, and the rest are image cards (decision 0469; the far
+/// mesh with [`CrowdFarMesh`] or when the bake's atlas does not fit). The copies are `copies` plus those that game code or a crowd
 /// module adds for this entity through [`CrowdDrawHooks`]. Presentation only: what it draws
 /// never enters the state hash, and no system reads it.
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
@@ -803,7 +804,7 @@ pub struct CrowdDraw {
     pub bake: String,
     /// Metres from the camera within which copies blend two clips on the full mesh.
     pub near: f32,
-    /// Metres from the camera within which copies use the mid mesh; past it, the far mesh.
+    /// Metres from the camera within which copies use the mid mesh; past it, image cards.
     pub mid: f32,
     /// Metres from the camera past which copies are not drawn (0: no limit).
     pub far: f32,
@@ -825,6 +826,12 @@ impl Default for CrowdDraw {
         }
     }
 }
+
+/// Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards
+/// (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the
+/// renderer draws from the bake, cross-faded with the mid mesh just past `mid`.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdFarMesh;
 
 /// Copies a [`CrowdDrawHook`] adds to the `CrowdDraw` of the entity with scene id `entity`.
 #[derive(Debug, Clone, PartialEq, Default)]

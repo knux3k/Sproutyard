@@ -557,7 +557,7 @@ fn knight_renders_posed_and_matches_the_reference() {
 // ---- Crowds from baked poses (ANI-8) ----
 //
 // `examples/knight-crowd.scene.json`: 51 knights from `examples/assets/knight.crowd`, five near
-// (blending walk into run), ten mid and 36 far (cards). Decisions 0465 and 0466. The hand-over
+// (blending walk into run), ten mid and 36 far (image cards, ANI-10, decision 0469). Decisions 0465 and 0466. The hand-over
 // to a full character is measured in `crates/engine-anim/tests/crowd.rs`.
 
 const CROWD: &str = "examples/knight-crowd.scene.json";
@@ -591,6 +591,12 @@ fn bake_crowd_writes_the_committed_knight_bake_and_lists_its_clips() {
         "the bake is deterministic and the committed file is current"
     );
     assert_eq!(r["bytes"], committed.len());
+    // The card atlas the renderer will draw from it (decision 0469): 8 clips, 8 frames each,
+    // 12 directions, under 16 MiB.
+    assert_eq!(
+        r["cards"],
+        json!({ "cells": 768, "cell": [64, 40], "size": [4096, 480], "bytes": 15_728_640 })
+    );
     // A clip the model lacks is refused with the clip list.
     let e = a
         .call(
@@ -617,9 +623,10 @@ fn knight_crowd_renders_the_same_twice_and_matches_the_reference() {
     let (later, _) = render(&gpu, &scene, 25, size);
     let moved = diff(&img, &later, REFERENCE_THRESHOLD);
     assert!(moved.over_threshold > 0.002, "the crowd moves: {moved:?}");
-    // 51 copies of 15 parts, in at most one draw per part and level, whatever the count.
-    assert_eq!(stats.instances, 1 + 51 * 15, "{stats:?}");
-    assert!(stats.draw_calls <= 2 + 15 * 3, "{stats:?}");
+    // 15 near and mid copies of 15 parts and 36 cards, in at most one draw per part and level
+    // and one for the cards, whatever the count.
+    assert_eq!(stats.instances, 1 + 15 * 15 + 36, "{stats:?}");
+    assert!(stats.draw_calls <= 2 + 15 * 2 + 1, "{stats:?}");
     let reference = repo().join("examples/reference/knight-crowd.png");
     if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
         std::fs::write(&reference, encode_png(size.0, size.1, &img)).unwrap();
@@ -630,12 +637,14 @@ fn knight_crowd_renders_the_same_twice_and_matches_the_reference() {
 }
 
 /// One knight running at `distance` metres, the camera's view narrowed to keep it the same
-/// size, with the crowd's level edges at `near` and `mid`.
+/// size, with the crowd's level edges at `near` and `mid`; far copies as the far mesh when
+/// `far_mesh`, else as image cards.
 fn crowd_shot(
     gpu: &Gpu,
     dir: &Path,
     distance: f64,
     (near, mid): (f64, f64),
+    far_mesh: bool,
 ) -> (Vec<u8>, engine_render::RenderStats) {
     let fov = 2.0 * (1.4f64 / distance).atan().to_degrees();
     let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
@@ -643,7 +652,7 @@ fn crowd_shot(
         json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
         "scale": { "x": 1, "y": 1, "z": 1 } })
     };
-    let scene = json!({ "format": "marionette.scene", "version": 1,
+    let mut scene = json!({ "format": "marionette.scene", "version": 1,
         "resources": { "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1.0 }, "intensity": 0.35 } },
         "entities": [
             { "id": 1, "name": "camera", "components": {
@@ -660,7 +669,10 @@ fn crowd_shot(
                     "phase": 0.3, "speed": 1.0, "tint": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 },
                     "blend_clip": 0, "blend": 0.0 }] } } }
         ] });
-    let path = dir.join(format!("shot-{distance}-{near}.scene.json"));
+    if far_mesh {
+        scene["entities"][2]["components"]["CrowdFarMesh"] = json!({});
+    }
+    let path = dir.join(format!("shot-{distance}-{near}-{far_mesh}.scene.json"));
     std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
     render(gpu, &path, 10, (160, 160))
 }
@@ -671,7 +683,9 @@ fn a_crowd_copy_draws_at_three_levels_and_each_matches_its_reference() {
     let dir = crowd_project("levels");
     let mut triangles = Vec::new();
     for (name, distance) in [("near", 4.0), ("mid", 16.0), ("far", 60.0)] {
-        let (img, stats) = crowd_shot(&gpu, &dir, distance, (8.0, 25.0));
+        // The far level as the far mesh; cards are compared at the size they are drawn in
+        // `far_crowd_cards_look_like_the_far_meshes`.
+        let (img, stats) = crowd_shot(&gpu, &dir, distance, (8.0, 25.0), true);
         triangles.push(stats.triangles);
         let reference = repo().join(format!("examples/reference/knight-crowd-{name}.png"));
         if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
@@ -683,7 +697,7 @@ fn a_crowd_copy_draws_at_three_levels_and_each_matches_its_reference() {
         // Seen far larger than they will be, the reduced meshes still keep the full mesh's
         // outline and colours: under 6 % (mid) and 15 % (far) of the pixels differ.
         if name != "near" {
-            let (full, _) = crowd_shot(&gpu, &dir, distance, (1000.0, 2000.0));
+            let (full, _) = crowd_shot(&gpu, &dir, distance, (1000.0, 2000.0), true);
             let d = diff(&img, &full, REFERENCE_THRESHOLD);
             println!("{name} level against the full mesh at {distance} m: {d:?}");
             let limit = if name == "mid" { 0.06 } else { 0.15 };
@@ -694,6 +708,99 @@ fn a_crowd_copy_draws_at_three_levels_and_each_matches_its_reference() {
         triangles[0] > triangles[1] && triangles[1] > triangles[2],
         "each level draws fewer triangles: {triangles:?}"
     );
+}
+
+/// 14 rows of 12 knights from 30 m away on, all past the mid edge (25 m); far copies as the
+/// far mesh when `far_mesh`, else as image cards.
+fn far_crowd_scene(dir: &Path, far_mesh: bool) -> PathBuf {
+    let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
+    let place = |t: Value| {
+        json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+        "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let mut copies = Vec::new();
+    for row in 0..14 {
+        for col in 0..12 {
+            let i = row * 12 + col;
+            let (clip, g, b) = [(6, 1.0, 1.0), (7, 0.8, 0.8), (2, 0.9, 0.7)][i % 3];
+            copies.push(
+                json!({ "position": at(-16.5 + 3.0 * col as f64, 0.0, -30.0 - 4.0 * row as f64),
+                "yaw_degrees": (i * 47 % 360) as f64, "scale": 1.0, "clip": clip,
+                "phase": (i * 13 % 100) as f64 / 100.0, "speed": 1.0,
+                "tint": { "r": 1.0, "g": g, "b": b, "a": 1.0 },
+                "blend_clip": 0, "blend": 0.0 }),
+            );
+        }
+    }
+    let mut crowd = json!({ "CrowdDraw": { "bake": "assets/knight.crowd", "near": 8.0, "mid": 25.0,
+        "far": 0.0, "shadows": false, "copies": copies } });
+    if far_mesh {
+        crowd["CrowdFarMesh"] = json!({});
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1.0 }, "intensity": 0.35 } },
+        "entities": [
+            { "id": 1, "name": "camera", "components": {
+                "Camera": { "clear_color": { "r": 0.55, "g": 0.68, "b": 0.85, "a": 1.0 },
+                    "projection": { "Perspective": { "far": 300.0, "fov_y_degrees": 30.0, "near": 0.1 } } },
+                "LookAt": { "target": at(0.0, 0.0, -60.0), "up": at(0.0, 1.0, 0.0) },
+                "Transform": place(at(0.0, 4.0, 0.0)) } },
+            { "id": 2, "name": "sun", "components": { "DirectionalLight": {
+                "color": { "r": 1.0, "g": 0.96, "b": 0.9, "a": 1.0 },
+                "direction": at(-0.5, -1.0, -0.6), "illuminance": 1.1 } } },
+            { "id": 3, "name": "crowd", "components": crowd }
+        ] });
+    let path = dir.join(format!("far-{far_mesh}.scene.json"));
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    path
+}
+
+#[test]
+fn far_crowd_cards_look_like_the_far_meshes() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("cards");
+    let size = (320, 180);
+    let (cards, a) = render(&gpu, &far_crowd_scene(&dir, false), 10, size);
+    let (meshes, b) = render(&gpu, &far_crowd_scene(&dir, true), 10, size);
+    // 168 copies: one card draw of two triangles each against 15 part draws of the far mesh.
+    assert_eq!((a.instances, a.draw_calls), (168, 1), "{a:?}");
+    assert_eq!(b.instances, 168 * 15, "{b:?}");
+    assert!(a.triangles * 20 < b.triangles, "cards: {a:?}, meshes: {b:?}");
+    let d = diff(&cards, &meshes, REFERENCE_THRESHOLD);
+    // Measured 6.9 % of pixels and a mean of 2.7 on lavapipe: the cell nearest the camera's
+    // direction is up to 15 degrees off, and card edges are cut at half coverage. The far
+    // mesh against the full mesh is allowed 15 % and 8 (above).
+    println!("cards against far meshes: {d:?}");
+    assert!(d.over_threshold < 0.1 && d.mean < 4.0, "{d:?}");
+    let reference = repo().join("examples/reference/knight-crowd-cards.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &cards)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&cards, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight-crowd-cards.png: {d:?}");
+}
+
+#[test]
+fn the_mid_edge_does_not_pop_as_it_moves_past_a_copy() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("edge");
+    // One copy at 30 m on a pinned frame; the mid edge moves from 26.6 m to 30.4 m in 0.2 m
+    // steps, so the copy goes from card to mid mesh and nothing else changes. It fades over
+    // 27.3 to 30 m (`CARD_FADE`), about 13 steps: no step may carry a large share of the
+    // change. A swap without the fade puts all of it in one step.
+    let shots: Vec<Vec<u8>> = (0..20)
+        .map(|k| crowd_shot(&gpu, &dir, 30.0, (8.0, 26.6 + 0.2 * k as f64), false).0)
+        .collect();
+    let total = diff(&shots[0], &shots[19], REFERENCE_THRESHOLD).over_threshold;
+    let steps: Vec<f64> = shots
+        .windows(2)
+        .map(|w| diff(&w[0], &w[1], REFERENCE_THRESHOLD).over_threshold)
+        .collect();
+    let worst = steps.iter().cloned().fold(0.0, f64::max);
+    println!("card to mid mesh: {total:.4} of the pixels change; largest step {worst:.4}");
+    assert!(total > 0.02, "the copy changes level: {steps:?}");
+    assert!(worst < 0.25 * total, "steps {steps:?}, total {total}");
 }
 
 #[test]
