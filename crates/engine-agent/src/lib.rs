@@ -8,6 +8,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod a11y;
 #[cfg(feature = "anim")]
 pub mod anim;
 pub mod asset_bench;
@@ -318,6 +319,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         replay_seek::ops(),
         observe::ops(),
         ui_layout::ops(),
+        a11y::ops(),
         ui_preview::ops(),
         assets_reload::ops(),
         asset_list::ops(),

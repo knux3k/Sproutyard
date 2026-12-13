@@ -2,7 +2,7 @@
 // sampler, bloom settings, glow) and helpers it uses. One pass, in this fixed order:
 // chromatic aberration (where the scene is read), exposure (ToneMapping, AutoExposure,
 // ColorGrading), white balance, contrast and saturation, the tone curve, the lookup image,
-// sharpening, vignette, grain. Each step is skipped by a flag that is the same for the whole
+// sharpening, vignette, grain, the player's colour filter. Each step is skipped by a flag that is the same for the whole
 // draw, so the branches cost next to nothing; a step left out by the scene is never run.
 
 struct EffectsU {
@@ -15,6 +15,8 @@ struct EffectsU {
     // chromatic aberration (uv offset at the corner), sharpen amount, grain seed
     lens: vec4<f32>,
     flags: vec4<u32>,
+    // colour filter rows (linear colour in, linear colour out)
+    cvd: array<vec4<f32>, 3>,
 };
 
 @group(1) @binding(0) var<uniform> fx: EffectsU;
@@ -30,6 +32,7 @@ const FX_ABERRATION: u32 = 8u;
 const FX_SHARPEN: u32 = 16u;
 const FX_AUTO: u32 = 32u;
 const FX_LUT: u32 = 64u;
+const FX_FILTER: u32 = 128u;
 
 fn fx_on(bit: u32) -> bool {
     return (fx.flags.x & bit) != 0u;
@@ -141,6 +144,11 @@ fn fs_effects(in: FullOut) -> @location(0) vec4<f32> {
         // shadows as in the mids; weaker in the highlights, as on film.
         let e = srgb_encode(clamp(d, vec3<f32>(0.0), vec3<f32>(1.0)));
         d = srgb_decode(clamp(e + n * 0.25 * fx.look.z * (1.0 - 0.5 * luma(e)), vec3<f32>(0.0), vec3<f32>(1.0)));
+    }
+    if (fx_on(FX_FILTER)) {
+        // The player's colour filter (A11Y-2): last, so it sees what is drawn.
+        let k = clamp(d, vec3<f32>(0.0), vec3<f32>(1.0));
+        d = vec3<f32>(dot(fx.cvd[0].xyz, k), dot(fx.cvd[1].xyz, k), dot(fx.cvd[2].xyz, k));
     }
     return vec4<f32>(clamp(d, vec3<f32>(0.0), vec3<f32>(1.0)), 1.0);
 }

@@ -588,6 +588,28 @@ impl Default for UiTheme {
     }
 }
 
+impl UiTheme {
+    /// `theme` (or the default look) in the high-contrast colours of the player's options
+    /// (decision 0688). Only colours change: sizes, fonts and images stay, so every layout and
+    /// every click lands where it did and no hash moves.
+    pub fn high_contrast(theme: Option<&UiTheme>) -> UiTheme {
+        let h = &engine_core::access::HIGH_CONTRAST;
+        UiTheme {
+            background: h.background,
+            text: h.text,
+            widget: h.widget,
+            hover: h.hover,
+            accent: h.accent,
+            focus: h.focus,
+            focus_width: h.focus_width,
+            // Plain fills: an image under a widget would hide the contrast.
+            panel_image: UiSkin::default(),
+            widget_image: UiSkin::default(),
+            ..theme.cloned().unwrap_or_default()
+        }
+    }
+}
+
 /// A nine-slice image of a [`UiTheme`] (decision 0533): its four corners keep their size, its
 /// edges stretch along and its middle both ways. Colour images are tinted by the fill colour.
 #[derive(Reflect, Debug, Clone, PartialEq, Default)]

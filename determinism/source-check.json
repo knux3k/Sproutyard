@@ -136,6 +136,16 @@
       "file": "crates/engine-nav/src/crowd.rs",
       "token": ".atan2(",
       "reason": "crowd draw hook only: the facing of drawn copies is read from row velocity for the renderer and never written to the world (decision 0492)"
+    },
+    {
+      "file": "crates/engine-core/src/access.rs",
+      "token": ".powf(",
+      "reason": "colour filters and the checks of a11y_check turn colours into pictures and numbers for an agent or a player's screen: presentation only, never written to the world (decision 0688)"
+    },
+    {
+      "file": "crates/engine-core/src/access.rs",
+      "token": ".powi(",
+      "reason": "colour filters and the checks of a11y_check turn colours into pictures and numbers for an agent or a player's screen: presentation only, never written to the world (decision 0688)"
     }
   ]
 }

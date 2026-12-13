@@ -29,6 +29,8 @@ pub struct Effects {
     pub sharpen: Option<Sharpen>,
     pub auto_exposure: Option<AutoExposure>,
     pub shader: Option<PostShader>,
+    /// The player's colour filter as a matrix on linear colour (decision 0688).
+    pub filter: Option<engine_core::access::Matrix>,
 }
 
 impl Effects {
@@ -63,6 +65,9 @@ impl Effects {
                 .get_resource::<PostShader>()
                 .filter(|p| !p.shader.is_empty())
                 .cloned(),
+            filter: world
+                .get_resource::<engine_core::access::AccessOptions>()
+                .and_then(engine_core::access::AccessOptions::filter_matrix),
         }
     }
 
@@ -80,6 +85,7 @@ const FX_ABERRATION: u32 = 8;
 const FX_SHARPEN: u32 = 16;
 const FX_AUTO: u32 = 32;
 const FX_LUT: u32 = 64;
+const FX_FILTER: u32 = 128;
 
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Debug, PartialEq)]
@@ -89,6 +95,8 @@ struct EffectsUniform {
     look: [f32; 4],
     lens: [f32; 4],
     flags: [u32; 4],
+    /// Colour filter rows (the fourth lane is unused).
+    filter: [[f32; 4]; 3],
 }
 
 #[repr(C)]
@@ -130,6 +138,7 @@ fn effects_uniform(e: &Effects, lut_squares: Option<u32>, time: f64) -> EffectsU
         look: [0.0, 1.0, 0.0, 1.0],
         lens: [0.0; 4],
         flags: [0; 4],
+        filter: [[0.0; 4]; 3],
     };
     if let Some(g) = &e.grading {
         let b = white_balance(g.temperature, g.tint);
@@ -165,6 +174,12 @@ fn effects_uniform(e: &Effects, lut_squares: Option<u32>, time: f64) -> EffectsU
     }
     if e.auto_exposure.is_some() {
         u.flags[0] |= FX_AUTO;
+    }
+    if let Some(m) = e.filter {
+        for (row, r) in u.filter.iter_mut().zip(m) {
+            *row = [r[0], r[1], r[2], 0.0];
+        }
+        u.flags[0] |= FX_FILTER;
     }
     u
 }
