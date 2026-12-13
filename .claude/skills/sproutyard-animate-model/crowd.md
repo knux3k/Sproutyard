@@ -5,10 +5,14 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
 
 1. Bake: `sproutyard op anim_bake_crowd '{"asset": "assets/hero.glb"}'` writes
    `assets/hero.crowd` and lists clips by number (pass `clips` to choose and order them).
-   Bake again whenever the model's clips change.
+   Bake again whenever the model's clips change. Its `cards` field gives the size of the
+   image card atlas drawn for far copies (12 directions, 8 frames a clip, at most 16 MiB).
 2. Add `CrowdDraw` to one entity: `bake` (relative to the scene), level edges `near` (two
-   clips, full mesh), `mid` (one clip, reduced mesh), `far` (0: draw at any distance) in
-   metres from the camera, `shadows`, and a few `copies`.
+   clips, full mesh), `mid` (one clip, reduced mesh; past it two-triangle image cards,
+   cross-faded over the next 10 %), `far` (0: draw at any distance) in metres from the
+   camera, `shadows`, and a few `copies`. `CrowdFarMesh` beside it keeps a reduced mesh
+   instead of cards. Cards suit 100,000 copies; they are drawn from the side, so keep the
+   camera low over a far crowd.
 3. A copy: `position`, `yaw_degrees`, `scale`, `clip` (number), `phase` (0 to 1, so copies do
    not move in step), `speed`, `tint`, `blend_clip` and `blend` (near copies mix in a second
    clip, for example walk into run).

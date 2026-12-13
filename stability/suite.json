@@ -1588,6 +1588,42 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "lantern-2d",
+      "description": "2D lights and shadows (package TWO-3): a lantern and a blue glow in a tile-map room with an outlined crate; the lights are presentation, so headless it runs the map alone, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/lantern-2d.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "lantern-2d-render",
+      "description": "The lantern room rendered every tick: darkness, two lights with shadows from the walls and the crate, lit wall faces and a normal-mapped crate.",
+      "kind": "render",
+      "scene": "examples/lantern-2d.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "lantern-2d-open",
+      "description": "The lantern room with shadows off on both lights (package TWO-3); headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/lantern-2d-open.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
+      "name": "lantern-2d-many-render",
+      "description": "64 2D lights, all with shadows, over a 64 by 36 hall of pillars (package TWO-3), rendered every tick.",
+      "kind": "render",
+      "scene": "examples/lantern-2d-many.scene.json",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "proof-cloudstep",
       "description": "Proof game cloudstep: played with random input, headless.",
       "kind": "sim",

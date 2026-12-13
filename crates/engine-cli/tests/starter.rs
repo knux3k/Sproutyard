@@ -503,7 +503,7 @@ fn templates_make_the_same_games_as_before() {
     // Decision 0742 moved it from `494dd40b1bf03bbc`: the interview lists a ninth genre and the
     // tower's, the arena's and the physics toy's meaning lines were shortened. Levels, scripts
     // and tests of the older templates are not touched.
-    // Decision 0744 moved it from `3fc1fe41ae25f064`: the interview lists a tenth genre and the
+    // Decision 0744 moved it from `515d57197fe9c544`: the interview lists a tenth genre and the
     // maze's, the platformer's and the physics toy's meaning lines were shortened. With the
     // adventure template unregistered and those lines as they were, the old digest comes back,
     // so no made game changed.
@@ -511,7 +511,9 @@ fn templates_make_the_same_games_as_before() {
     // AGENTS.md and handoff files) names the engine by its new name; nothing else changed.
     // Decision 0640 moved it from `48040b89df8f783c`: made games carry
     // `tests/main.playtest.json` and the README names it; levels, scripts and hashes stay.
-    assert_eq!(format!("{h:016x}"), "451bd9ca6793fe30", "starter output moved");
+    // Decision 0625 moved it from `3fc1fe41ae25f064`: the menus kit has a `mods` page, one more
+    // kit file name. With that file taken out the old digest comes back.
+    assert_eq!(format!("{h:016x}"), "bd7535907e7bca20", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game

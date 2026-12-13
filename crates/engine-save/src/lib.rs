@@ -57,6 +57,8 @@ pub mod codes {
     pub const MIGRATION: &str = "save.migration";
     pub const FORMAT: &str = "save.format";
     pub const META: &str = "save.meta";
+    /// The save was made with packs (mods) that are not active now (decision 0625).
+    pub const PACKS: &str = "save.packs";
 }
 
 /// How a game's saves are named and versioned. Put it in the game's scene; a world without
@@ -318,6 +320,7 @@ pub fn prepare_with_parts(
         .fix("load it with the game that wrote it")
         .into());
     }
+    check_packs(&h.packs, &engine_host::packs::packs())?;
     let from = h.version;
     if from > current.version {
         return Err(Diagnostic::error(
@@ -348,6 +351,35 @@ pub fn prepare_with_parts(
     }
     snap.scene = scene.to_text();
     Ok((snap, from, exact))
+}
+
+/// Refuses a save made with packs (`id@version` or `id`) that `active` lacks, or has in
+/// another version, naming each (decision 0625). Packs active now that the save did not have
+/// are allowed: a pack may be added to a game in progress.
+pub fn check_packs(saved: &[String], active: &[String]) -> Result<(), Errors> {
+    let missing: Vec<String> = saved
+        .iter()
+        .filter(|s| !active.contains(s))
+        .map(|s| {
+            let id = engine_host::packs::id_of(s);
+            match active.iter().find(|a| engine_host::packs::id_of(a) == id) {
+                Some(now) => format!("{s} (active: {now})"),
+                None => s.clone(),
+            }
+        })
+        .collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    Err(Diagnostic::error(
+        codes::PACKS,
+        format!(
+            "save was made with packs that are not active now: {}",
+            missing.join(", ")
+        ),
+    )
+    .fix("enable those packs (the `mods` setting) in these versions, then load it")
+    .into())
 }
 
 /// Gives each module its parts (sorted by key) to put back into `scene`.
@@ -406,6 +438,24 @@ mod module_tests {
         assert_eq!(
             SaveModule::with(Migrations::new()).reload_on_edit(),
             &["SaveFormat"]
+        );
+    }
+
+    #[test]
+    fn a_save_names_the_packs_it_misses() {
+        let saved = vec!["night-garden@1.0".to_string(), "cool-hud".to_string()];
+        assert!(check_packs(&saved, &saved).is_ok());
+        assert!(check_packs(&[], &saved).is_ok());
+        let more = vec!["a".to_string(), "night-garden@1.0".into(), "cool-hud".into()];
+        assert!(check_packs(&saved, &more).is_ok());
+        let e = check_packs(&saved, &["night-garden@2.0".to_string()]).unwrap_err();
+        assert_eq!(e.0[0].code, codes::PACKS);
+        assert!(
+            e.0[0]
+                .message
+                .ends_with("night-garden@1.0 (active: night-garden@2.0), cool-hud"),
+            "{}",
+            e.0[0].message
         );
     }
 }

@@ -23,8 +23,11 @@ pub(crate) fn build<'a>(
     snap: Option<Snap>,
     sv: &mut Vec<SpriteVertex>,
     si: &mut Vec<u32>,
-    runs: &mut Vec<(&'a str, Range<u32>)>,
+    runs: &mut Vec<SpriteRun<'a>>,
 ) {
+    // Under `Darkness2d` (decision 0444) a sprite or batch on a layer up to `top_layer` is lit.
+    let top = frame.light2d.as_ref().map(|l| l.top_layer);
+    let lit = |layer: i32| top.is_some_and(|t| layer <= t);
     let frustums: Vec<Frustum> = views.iter().map(Frustum::from_view_proj).collect();
     let mut batches = frame.sprite_batches.iter().peekable();
     let mut sprites = frame.sprites.iter().peekable();
@@ -69,17 +72,27 @@ pub(crate) fn build<'a>(
                 }));
                 si.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
             }
-            push_run(runs, &b.image, start, si.len() as u32);
+            let key = RunKey {
+                image: &b.image,
+                normal: None,
+                lit: lit(b.layer),
+            };
+            push_run(runs, key, start, si.len() as u32);
             continue;
         }
         let Some(s) = sprites.next() else { break };
+        let key = RunKey {
+            image: &s.image,
+            normal: s.normal.as_deref().filter(|_| lit(s.layer)),
+            lit: lit(s.layer),
+        };
         let Some((w, h)) = size(&s.image) else {
             continue;
         };
         if frame.pixel_art || s.look != SpriteLook::default() {
             let start = si.len() as u32;
             look_quads(s, (w, h), frame.pixel_art, snap.as_ref(), sv, si);
-            push_run(runs, &s.image, start, si.len() as u32);
+            push_run(runs, key, start, si.len() as u32);
             continue;
         }
         // The plain sprite: built exactly as before decision 0442.
@@ -112,8 +125,24 @@ pub(crate) fn build<'a>(
         }
         let start = si.len() as u32;
         si.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
-        push_run(runs, &s.image, start, si.len() as u32);
+        push_run(runs, key, start, si.len() as u32);
     }
+}
+
+/// What a run of quads shares: its image, its normal map and whether it is lit (decision
+/// 0444). Without `Darkness2d` only the image differs between runs, as before.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RunKey<'a> {
+    pub image: &'a str,
+    pub normal: Option<&'a str>,
+    pub lit: bool,
+}
+
+/// Consecutive quads drawn with one image, in the sprite index buffer.
+#[derive(Debug, Clone)]
+pub(crate) struct SpriteRun<'a> {
+    pub key: RunKey<'a>,
+    pub range: Range<u32>,
 }
 
 /// The first view of a frame and its size in pixels, for moving pixel art onto whole pixels.
@@ -269,9 +298,12 @@ fn pixel_shift(snap: &Snap, corner: Vec3) -> Vec3 {
 }
 
 /// Extends the last run when it has the same image, else starts a new one.
-fn push_run<'a>(runs: &mut Vec<(&'a str, Range<u32>)>, image: &'a str, start: u32, end: u32) {
+fn push_run<'a>(runs: &mut Vec<SpriteRun<'a>>, key: RunKey<'a>, start: u32, end: u32) {
     match runs.last_mut() {
-        Some((img, range)) if *img == image => range.end = end,
-        _ => runs.push((image, start..end)),
+        Some(run) if run.key == key => run.range.end = end,
+        _ => runs.push(SpriteRun {
+            key,
+            range: start..end,
+        }),
     }
 }

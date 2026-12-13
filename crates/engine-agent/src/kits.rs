@@ -307,6 +307,7 @@ pub const ALL: &[Kit] = &[
             "scenes/kits/menus/menus.actions.json",
             "scenes/kits/menus/menus.prefab.json",
             "scenes/kits/menus/menus.ts",
+            "scenes/kits/menus/mods.prefab.json",
             "scenes/kits/menus/pause.prefab.json",
             "scenes/kits/menus/settings.prefab.json",
             "scenes/kits/menus/slots.prefab.json",

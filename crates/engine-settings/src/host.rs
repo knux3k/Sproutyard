@@ -235,9 +235,11 @@ impl HostSettings {
         } else {
             world.insert_resource(input);
         }
-        world.insert_resource(SettingLabels {
-            labels: self.settings.labels(),
-        });
+        let mut labels = self.settings.labels();
+        // The laid packs' report (decision 0625): `{setting:mods.active}`, `mods.conflicts`,
+        // `mods.refused` on the settings screen. Empty without mods.
+        labels.extend(engine_host::packs::labels());
+        world.insert_resource(SettingLabels { labels });
         // A packaged variant: its name and constant, before the first tick (SHP-6).
         if let Some(v) = &self.variant {
             world.insert_resource(v.clone());

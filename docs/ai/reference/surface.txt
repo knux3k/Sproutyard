@@ -336,6 +336,7 @@ component CrowdDraw.mid: number
 component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
+component CrowdFarMesh: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
@@ -585,6 +586,12 @@ component Joint.kind: "Fixed" | "Ball" | {Hinge: object {axis, max, min, motor_f
 component Joint.other: integer
 component Joint.other_anchor: object {x, y, z}
 component Joint: fields
+component Light2d.color: object {a, b, g, r}
+component Light2d.falloff: number
+component Light2d.intensity: number
+component Light2d.radius: number
+component Light2d.shadows: boolean
+component Light2d: fields
 component Line.closed: boolean
 component Line.color: object {a, b, g, r}
 component Line.end_color: object {a, b, g, r}
@@ -699,6 +706,9 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component Occluder2d.closed: boolean
+component Occluder2d.points: array of object {x, y}
+component Occluder2d: fields
 component OnPath.distance: number
 component OnPath.face: boolean
 component OnPath.mode: "Once" | "Loop" | "BackAndForth"
@@ -943,6 +953,8 @@ component SpriteFlip: fields
 component SpriteFrame.atlas: string
 component SpriteFrame.name: string
 component SpriteFrame: fields
+component SpriteNormal.image: string
+component SpriteNormal: fields
 component SpriteRegion.height: integer
 component SpriteRegion.width: integer
 component SpriteRegion.x: integer
@@ -1373,13 +1385,18 @@ error look.tiny_object
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
+error mods.bad_file
+error mods.cycle
+error mods.game_version
 error mods.link
 error mods.list
 error mods.manifest
 error mods.missing
 error mods.native_code
+error mods.needs
 error mods.off
 error mods.outside
+error mods.patch
 error mods.replace_refused
 error mods.reserved_file
 error mods.rules
@@ -1483,6 +1500,7 @@ error save.migration
 error save.newer
 error save.not_found
 error save.other_game
+error save.packs
 error scatter.scatter
 error scatter.state
 error scene.dangling_ref
@@ -1600,6 +1618,7 @@ op anim_bake_crowd in.fps?: number | null
 op anim_bake_crowd in.mid?: number | null
 op anim_bake_crowd in.out?: string | null
 op anim_bake_crowd out.bytes: integer
+op anim_bake_crowd out.cards: CardAtlasInfo | null
 op anim_bake_crowd out.clips: array of BakedClipInfo
 op anim_bake_crowd out.file: string
 op anim_bake_crowd out.fps: number
@@ -2500,6 +2519,18 @@ op mesh_sweep out.target: string
 op mesh_sweep out.triangles: integer
 op mesh_sweep out.vertices: integer
 op mesh_sweep: mutating
+op mods_check in.game?: string | null
+op mods_check in.mods?: array | null
+op mods_check in.settings?: string | null
+op mods_check out.conflicts: array of ConflictOut
+op mods_check out.conflicts_total: integer
+op mods_check out.content: string
+op mods_check out.files: array of FileOut
+op mods_check out.files_total: integer
+op mods_check out.ok: boolean
+op mods_check out.order: array of string
+op mods_check out.refused: array of any
+op mods_check: read-only
 op mods_list in.game?: string | null
 op mods_list in.settings?: string | null
 op mods_list out.active: array of ActiveOut
@@ -2510,6 +2541,13 @@ op mods_list out.refused: array of any
 op mods_list out.replace: array of string
 op mods_list out.takes_mods: boolean
 op mods_list: read-only
+op mods_order in.game?: string | null
+op mods_order in.mods?: array | null
+op mods_order in.settings?: string | null
+op mods_order out.content: string
+op mods_order out.order: array of OrderRow
+op mods_order out.refused: array of any
+op mods_order: read-only
 op nav_agents in.input?: string | null
 op nav_agents in.limit?: integer | null
 op nav_agents in.scene?: string | null
@@ -4074,10 +4112,12 @@ op weather_set out.queued: boolean
 op weather_set out.target: string
 op weather_set: mutating
 op world_cells_bake in.cell_m: number
+op world_cells_bake in.far?: boolean | null
 op world_cells_bake in.folder?: string | null
 op world_cells_bake in.out?: string | null
 op world_cells_bake in.scene: string
 op world_cells_bake out.cells: integer
+op world_cells_bake out.far: FarOutput | null
 op world_cells_bake out.folder: string
 op world_cells_bake out.groups: integer
 op world_cells_bake out.kept_in_main: integer
@@ -4086,6 +4126,15 @@ op world_cells_bake out.moved: integer
 op world_cells_bake out.out: string
 op world_cells_bake out.stale_files: integer
 op world_cells_bake: mutating
+op world_cells_far in.scene: string
+op world_cells_far out.added_far_views: boolean
+op world_cells_far out.bytes: integer
+op world_cells_far out.ground_cells: integer
+op world_cells_far out.ground_skipped: string | null
+op world_cells_far out.stale_files: integer
+op world_cells_far out.triangles: integer
+op world_cells_far out.written: array of integer
+op world_cells_far: mutating
 op world_cells_info in.face?: integer | null
 op world_cells_info in.input?: string | null
 op world_cells_info in.limit?: integer | null
@@ -4174,6 +4223,10 @@ resource ColorGrading: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
+resource Darkness2d.ambient: object {a, b, g, r}
+resource Darkness2d.edge_light: number
+resource Darkness2d.top_layer: integer
+resource Darkness2d: fields
 resource DepthOfField.aperture: number
 resource DepthOfField.focus_distance: number
 resource DepthOfField.max_blur: number
@@ -4182,6 +4235,12 @@ resource Environment.background: boolean
 resource Environment.image: string
 resource Environment.intensity: number
 resource Environment: fields
+resource FarViews.detail: number
+resource FarViews.fade_ticks: integer
+resource FarViews.loads_per_frame: integer
+resource FarViews.range_m: number
+resource FarViews.rebuilds_per_frame: integer
+resource FarViews: fields
 resource FilmGrain.intensity: number
 resource FilmGrain.size: number
 resource FilmGrain: fields

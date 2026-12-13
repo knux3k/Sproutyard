@@ -84,6 +84,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `settings_get` | no | Read a player settings file. |
 | `settings_set` | yes | Change a player settings file. |
 | `mods_list` | no | List a game's installed mods, the ones a settings file enables in load order, and why any is refused. |
+| `mods_order` | no | Load order of a game's packs (mods) from their needs, after and ids, and the ones refused. |
+| `mods_check` | no | Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins. |
 | `library_info` | no | Where the user's owned library is (operation input, SPROUTYARD_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
@@ -109,7 +111,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_stop` | yes | Fade out one clip, or every clip when `clip` is omitted, over `fade` seconds. |
 | `anim_space` | yes | Define or steer a blend space: clips mixed by parameter `x` (and `y`), e.g. idle at 0, walk at 1.5, run at 4 by speed. `points` (re)defines it; `x`/`y` set where it goes (gliding at `rate` units/s). Play it with anim_play using its `name` as clip. |
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
-| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames and bytes. |
+| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. |
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
@@ -162,7 +164,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `fluid_edit` | yes | Change fluid in an area (`at` + `radius`, `rect`, or the whole field): `add` `volume` m3 of `kind`, `remove` up to `volume` (all) of `kind` (every type), or `fill` to world height `level`. |
 | `fluid_read` | no | A field's size, chunks awake, per type m3 stored/added/removed and `conserved`; m3 per type in an area; at `points` [x, z] ground, surface, depth per type, flow m/s. |
 | `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state. |
-| `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. |
+| `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins. |
+| `world_cells_far` | yes | Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing. |
 | `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
 | `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
@@ -2307,6 +2310,55 @@ Output:
 | `replace` | array of string | yes | Game files mods may replace (names, or folders ending in `/`). |
 | `takes_mods` | boolean | yes | The game takes mods (a `mods` section in its marionette.json). |
 
+## `mods_order`
+
+Load order of a game's packs (mods) from their needs, after and ids, and the ones refused.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `game` | string \| null |  | A scene or folder of the game; default: the project. |
+| `mods` | array \| null |  | The packs to take, by id. Default: the settings file's `mods`, else every installed pack. |
+| `settings` | string \| null |  | A player's settings file whose `mods` key lists the packs. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `content` | string | yes |  |
+| `order` | array of OrderRow | yes | Bottom first: a later pack wins. |
+| `refused` | array of any | yes |  |
+
+## `mods_check`
+
+Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `game` | string \| null |  | A scene or folder of the game; default: the project. |
+| `mods` | array \| null |  | The packs to take, by id. Default: the settings file's `mods`, else every installed pack. |
+| `settings` | string \| null |  | A player's settings file whose `mods` key lists the packs. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `conflicts` | array of ConflictOut | yes |  |
+| `conflicts_total` | integer | yes |  |
+| `content` | string | yes |  |
+| `files` | array of FileOut | yes | Pack files with problems. |
+| `files_total` | integer | yes |  |
+| `ok` | boolean | yes | No pack is refused and no file has an error. |
+| `order` | array of string | yes | Active packs, load order. |
+| `refused` | array of any | yes |  |
+
 ## `library_info`
 
 Where the user's owned library is (operation input, SPROUTYARD_LIBRARY, or the user config file) and how many assets it holds.
@@ -2962,7 +3014,7 @@ Output:
 
 ## `anim_bake_crowd`
 
-Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames and bytes.
+Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas.
 
 Mutating: yes.
 
@@ -2982,6 +3034,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `bytes` | integer | yes |  |
+| `cards` | CardAtlasInfo \| null |  | Far-copy card atlas (absent: does not fit, far mesh kept). |
 | `clips` | array of BakedClipInfo | yes | At most 32 clips; `more` counts the rest. |
 | `file` | string | yes | The bake file written (set it as `CrowdDraw.bake`, relative to the scene file). |
 | `fps` | number | yes |  |
@@ -4409,7 +4462,7 @@ Output:
 
 ## `world_cells_bake`
 
-Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`.
+Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins.
 
 Mutating: yes.
 
@@ -4418,6 +4471,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cell_m` | number | yes |  |
+| `far` | boolean \| null |  | Also bake far stand-ins and add `FarViews` (as `world_cells_far`). |
 | `folder` | string \| null |  | Relative to `out` (default `cells`). |
 | `out` | string \| null |  | Default: `scene`. |
 | `scene` | string | yes |  |
@@ -4427,6 +4481,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cells` | integer | yes |  |
+| `far` | FarOutput \| null |  |  |
 | `folder` | string | yes |  |
 | `groups` | integer | yes |  |
 | `kept_in_main` | integer | yes |  |
@@ -4434,6 +4489,30 @@ Output:
 | `moved` | integer | yes |  |
 | `out` | string | yes |  |
 | `stale_files` | integer | yes | Older `.cell.json` files left in the folder. |
+
+## `world_cells_far`
+
+Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `scene` | string | yes | A scene with `WorldCells` whose cell files are written. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `added_far_views` | boolean | yes | True when `FarViews` was added to the scene. |
+| `bytes` | integer | yes |  |
+| `ground_cells` | integer | yes |  |
+| `ground_skipped` | string \| null |  | Why there is no ground, when the scene has tiled terrain that could not be read. |
+| `stale_files` | integer | yes | Older `.far` files left in the folder. |
+| `triangles` | integer | yes |  |
+| `written` | array of integer | yes | Stand-ins written: cells, 4x4 groups, 16x16 groups. |
 
 ## `weather_read`
 

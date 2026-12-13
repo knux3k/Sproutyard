@@ -232,6 +232,7 @@ pub fn draw_job_data(world: &World, _frame: &BulkDrawContext, out: &mut Vec<Bulk
                 shader: None,
                 palettes: Vec::new(),
                 values: Vec::new(),
+                no_shadows: false,
             });
         }
     }

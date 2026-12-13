@@ -39,6 +39,7 @@ mod file;
 pub mod files;
 mod later;
 pub mod machine;
+pub mod packs;
 mod report;
 mod run;
 

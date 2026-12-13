@@ -246,7 +246,9 @@ across a save; cost for 2 hands and 100 characters recorded.
 
 ## ANI-10 Image cards for far crowds
 
-- Status (ANI-10): open
+- Status (ANI-10): done 2026-12-13, PR 428, level usable, OWN-1 pending
+- Proof (ANI-10): `--test animation` (cards against far meshes 6.9 % of pixels, mean 2.7, `knight-crowd-cards.png`; mid edge moved past one copy: largest step 1.1 % of 13.5 %; knight atlas 768 cells of 64x40, 15.7 MB, in `anim_bake_crowd`'s `cards`); `engine_budgets crowd_card_budgets` (100,000 cards, one draw, 4.84 ms render CPU, both eyes, budget 6.5); decision 0469; cloud Linux, lavapipe.
+- Unchecked (ANI-10): GPU time of 100,000 cards on a mid-range card (2 ms target); headset; Windows (CI only); cameras high above a far crowd (cells are side views).
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: ANI-8. Unlocks: crowds of 100,000 that stay cheap on the GPU.
 - Decisions: 0469.

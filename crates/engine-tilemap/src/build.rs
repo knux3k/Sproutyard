@@ -184,6 +184,68 @@ pub fn chunk_hash_ring(rows: &[String], size: Size, cx: usize, cy: usize) -> u64
     h
 }
 
+/// The outline of a layer's solid cells (not one-way) that falls to chunk `(cx, cy)`, for 2D
+/// shadows (decision 0445): every border between a solid cell and a cell that is not solid
+/// (or the map's edge), merged into straight runs. A chunk owns the top and left borders of
+/// its cells, and the bottom and right borders of the map where it touches them, so no
+/// border is listed twice. In map-local cell units: `[x0, y0, x1, y1]`, rows down.
+pub fn chunk_edges(
+    map: &TileMap,
+    rows: &[String],
+    look: &Lookup,
+    size: Size,
+    cx: usize,
+    cy: usize,
+) -> Vec<[u32; 4]> {
+    let solid = |x: usize, y: usize| -> bool {
+        rows.get(y)
+            .and_then(|r| r.as_bytes().get(x))
+            .and_then(|b| look.kind(&map.palette, *b))
+            .is_some_and(|k| k.solid && !k.one_way)
+    };
+    // `x` and `y` may be one past the map; `None` below 0.
+    let at = |x: Option<usize>, y: Option<usize>| match (x, y) {
+        (Some(x), Some(y)) if x < size.width && y < size.height => solid(x, y),
+        _ => false,
+    };
+    let (x0, y0) = (cx * CHUNK, cy * CHUNK);
+    let (x1, y1) = ((x0 + CHUNK).min(size.width), (y0 + CHUNK).min(size.height));
+    let last_row = if y1 == size.height { y1 } else { y1 - 1 };
+    let last_col = if x1 == size.width { x1 } else { x1 - 1 };
+    let mut out = Vec::new();
+    // Horizontal borders: line `y` lies between rows `y - 1` and `y`.
+    for y in y0..=last_row {
+        let mut run: Option<usize> = None;
+        for x in x0..=x1 {
+            let edge = x < x1 && at(Some(x), y.checked_sub(1)) != at(Some(x), Some(y));
+            match (edge, run) {
+                (true, None) => run = Some(x),
+                (false, Some(s)) => {
+                    out.push([s as u32, y as u32, x as u32, y as u32]);
+                    run = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    // Vertical borders: line `x` lies between columns `x - 1` and `x`.
+    for x in x0..=last_col {
+        let mut run: Option<usize> = None;
+        for y in y0..=y1 {
+            let edge = y < y1 && at(x.checked_sub(1), Some(y)) != at(Some(x), Some(y));
+            match (edge, run) {
+                (true, None) => run = Some(y),
+                (false, Some(s)) => {
+                    out.push([x as u32, s as u32, x as u32, y as u32]);
+                    run = None;
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
 /// A rectangle of solid cells: first column, first row, columns, rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Rect {
@@ -434,6 +496,44 @@ mod tests {
             }
         }
         out
+    }
+
+    fn edges(rows: &[&str]) -> Vec<[u32; 4]> {
+        let m = map(rows);
+        let size = check(&m).unwrap();
+        let look = Lookup::new(&m.palette);
+        let (nx, ny) = size.chunks();
+        let mut out = Vec::new();
+        for cy in 0..ny {
+            for cx in 0..nx {
+                out.extend(chunk_edges(&m, &m.layers[0].rows, &look, size, cx, cy));
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn edges_outline_solid_cells_once() {
+        // One 2 x 2 block: four merged sides.
+        let got = edges(&["....", ".##.", ".##.", "...."]);
+        assert_eq!(got.len(), 4, "{got:?}");
+        assert!(got.contains(&[1, 1, 3, 1]) && got.contains(&[1, 3, 3, 3]));
+        assert!(got.contains(&[1, 1, 1, 3]) && got.contains(&[3, 1, 3, 3]));
+        // One-way cells cast no shadow; a block on the map's edge is closed by its border.
+        assert!(edges(&["==", ".."]).is_empty());
+        assert_eq!(edges(&["#"]).len(), 4);
+    }
+
+    #[test]
+    fn edges_across_chunk_borders_are_not_doubled() {
+        // A wall row 40 cells long crosses the border of the first two chunks.
+        let row: String = "#".repeat(40);
+        let dots: String = ".".repeat(40);
+        let got = edges(&[&dots, &row, &dots]);
+        // Top and bottom, each cut at the chunk border, and the two ends.
+        let total: u32 = got.iter().filter(|e| e[1] == e[3]).map(|e| e[2] - e[0]).sum();
+        assert_eq!(total, 80, "{got:?}");
+        assert_eq!(got.iter().filter(|e| e[0] == e[2]).count(), 2, "{got:?}");
     }
 
     /// Every solid cell is in exactly one rectangle and no rectangle holds an empty cell.

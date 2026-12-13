@@ -45,10 +45,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 pub mod bake;
+pub mod far;
+pub mod far_draw;
 pub mod parts;
 pub mod round;
 mod stream;
 
+pub use far_draw::{FarRuntime, FarStats, FarViews};
 pub use stream::{ReadResult, cell_path, read_file};
 
 /// Stable error codes.
@@ -363,13 +366,16 @@ impl Module for CellsModule {
         r.register_component::<CellPosition>();
         r.register_resource::<WorldCells>();
         r.register_resource::<WorldCellState>();
+        // Far stand-ins (WLD-13, decision 0448): presentation settings, read by nothing in the
+        // simulation.
+        r.register_resource::<FarViews>();
         // Kept cells are written as save parts (decision 0624).
         r.add_parts(parts::PARTS);
     }
 
     /// The hook and its checks are set up only by `init`.
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["WorldCells", "WorldCellState"]
+        &["WorldCells", "WorldCellState", "FarViews"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -378,6 +384,7 @@ impl Module for CellsModule {
         world.remove_resource::<CellAccess>();
         world.remove_resource::<CellFrame>();
         let Some(cells) = world.get_resource::<WorldCells>().cloned() else {
+            far_draw::init(world, None);
             return check_no_positions(world);
         };
         check_settings(&cells)?;
@@ -397,6 +404,7 @@ impl Module for CellsModule {
             world.insert_resource(CellReader::default());
         }
         stream::refresh_view(world, &cells);
+        far_draw::init(world, Some(&cells));
         Ok(())
     }
 

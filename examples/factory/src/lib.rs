@@ -641,6 +641,7 @@ fn draw_items(world: &World, frame: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
             shader: None,
             palettes: Vec::new(),
             values: Vec::new(),
+            no_shadows: false,
         });
     }
 }

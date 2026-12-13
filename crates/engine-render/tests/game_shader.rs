@@ -340,6 +340,7 @@ fn bulk_draws_take_a_game_shader() {
         }),
         palettes: Vec::new(),
         values: Vec::new(),
+        no_shadows: false,
     });
     let mut off = Offscreen::new(&gpu, W, H, 4, repo().join("examples"));
     off.render(&gpu, &frame, None).unwrap();

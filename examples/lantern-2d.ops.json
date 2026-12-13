@@ -1,0 +1,357 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json",
+    "resource": "Darkness2d",
+    "value": {
+     "ambient": {
+      "r": 0.03,
+      "g": 0.03,
+      "b": 0.05,
+      "a": 1.0
+     },
+     "top_layer": 10,
+     "edge_light": 0.35
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0,
+       "g": 0,
+       "b": 0,
+       "a": 1.0
+      },
+      "projection": {
+       "Orthographic": {
+        "height": 12.0,
+        "near": 0.1,
+        "far": 100.0
+       }
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json",
+    "name": "dungeon",
+    "components": {
+     "TileMap": {
+      "tileset": "assets/dungeon-16.png",
+      "tile_size": {
+       "width": 16,
+       "height": 16
+      },
+      "cell_size": {
+       "x": 1.0,
+       "y": 1.0
+      },
+      "depth": 0.0,
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "palette": [
+       {
+        "symbol": ".",
+        "tile": 0,
+        "solid": false,
+        "one_way": false,
+        "flip_x": false,
+        "flip_y": false
+       },
+       {
+        "symbol": "#",
+        "tile": 1,
+        "solid": true,
+        "one_way": false,
+        "flip_x": false,
+        "flip_y": false
+       }
+      ],
+      "layers": [
+       {
+        "rows": [
+         "####################",
+         "#..................#",
+         "#..................#",
+         "#....##......#.....#",
+         "#....##......#.....#",
+         "#............#.....#",
+         "#..................#",
+         "#.......####.......#",
+         "#..................#",
+         "#..##..............#",
+         "#..................#",
+         "####################"
+        ],
+        "layer": 0
+       }
+      ]
+     },
+     "Transform": {
+      "translation": {
+       "x": -10,
+       "y": 6,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json",
+    "name": "lantern",
+    "components": {
+     "Sprite": {
+      "image": "assets/lantern-16.png",
+      "size": {
+       "x": 0.8,
+       "y": 0.8
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": 2
+     },
+     "Light2d": {
+      "color": {
+       "r": 1.0,
+       "g": 0.8,
+       "b": 0.5,
+       "a": 1.0
+      },
+      "intensity": 1.4,
+      "radius": 9.0,
+      "falloff": 1.5,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": -2.5,
+       "y": 0.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json",
+    "name": "blue glow",
+    "components": {
+     "Light2d": {
+      "color": {
+       "r": 0.4,
+       "g": 0.6,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "intensity": 1.0,
+      "radius": 6.0,
+      "falloff": 2.0,
+      "shadows": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 6.0,
+       "y": -3.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json",
+    "name": "crate",
+    "components": {
+     "Sprite": {
+      "image": "assets/crate-16.png",
+      "size": {
+       "x": 1.0,
+       "y": 1.0
+      },
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1
+      },
+      "layer": 1
+     },
+     "SpriteNormal": {
+      "image": "assets/crate-16-normal.png"
+     },
+     "Occluder2d": {
+      "points": [
+       {
+        "x": -0.5,
+        "y": -0.5
+       },
+       {
+        "x": 0.5,
+        "y": -0.5
+       },
+       {
+        "x": 0.5,
+        "y": 0.5
+       },
+       {
+        "x": -0.5,
+        "y": 0.5
+       }
+      ],
+      "closed": true
+     },
+     "Transform": {
+      "translation": {
+       "x": 1.5,
+       "y": 2.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json",
+    "name": "sign",
+    "components": {
+     "Sprite": {
+      "image": "assets/lantern-16.png",
+      "size": {
+       "x": 0.6,
+       "y": 0.6
+      },
+      "color": {
+       "r": 0.6,
+       "g": 0.9,
+       "b": 1.0,
+       "a": 1.0
+      },
+      "layer": 20
+     },
+     "Transform": {
+      "translation": {
+       "x": 8.5,
+       "y": 4.5,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "scene_validate",
+   "input": {
+    "scene": "examples/lantern-2d.scene.json"
+   }
+  }
+ ]
+}
