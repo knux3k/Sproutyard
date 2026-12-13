@@ -254,6 +254,10 @@ fn import_root(path: &Path) -> Result<Option<Mat4>, String> {
 /// buffers only: no image is decoded, so it is cheap beside `load_model`. A skinned part
 /// counts in its rest pose, before any clip runs. Built-in shapes answer from their mesh.
 pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String> {
+    gltf_file::guarded(&base_dir.join(asset), || load_bounds_checked(asset, base_dir))
+}
+
+fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String> {
     let mut lo = Vec3::splat(f32::MAX);
     let mut hi = Vec3::splat(f32::MIN);
     let mut grow = |m: Mat4, p: [f32; 3]| {
@@ -535,8 +539,14 @@ fn uv_sphere(segments: u32, rings: u32) -> MeshData {
     m
 }
 
-/// Loads every mesh of the default scene of a glTF 2.0 file (`.gltf` or `.glb`).
+/// Loads every mesh of the default scene of a glTF 2.0 file (`.gltf` or `.glb`). A file the
+/// `gltf` crate panics on (TLS-8) is an error sentence.
 pub fn load_gltf(path: &Path) -> Result<ModelData, String> {
+    gltf_file::guarded(path, || load_gltf_checked(path))
+}
+
+/// Loads every mesh of the default scene of a glTF 2.0 file (`.gltf` or `.glb`).
+fn load_gltf_checked(path: &Path) -> Result<ModelData, String> {
     let mut model = load_gltf_plain(path)?;
     if let Some(root) = import_root(path)? {
         // Baked into the vertices. A skin, a clip or a morph target moves vertices by

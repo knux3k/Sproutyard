@@ -92,6 +92,10 @@ pub fn level_of(name: &str) -> Option<u32> {
 /// Reads the structure and vertex buffers of a `.gltf` or `.glb` file through the file layer.
 /// A missing image file is reported, not an error (the whole point is to name it).
 pub fn model_detail(path: &Path) -> Result<ModelDetail, String> {
+    crate::gltf_file::guarded(path, || model_detail_checked(path))
+}
+
+fn model_detail_checked(path: &Path) -> Result<ModelDetail, String> {
     let (doc, buffers) = crate::gltf_file::open(path)?;
     let dir = path.parent().unwrap_or(Path::new(""));
     let mut out = ModelDetail {

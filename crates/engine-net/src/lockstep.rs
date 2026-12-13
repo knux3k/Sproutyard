@@ -1207,6 +1207,11 @@ impl Client {
                     return;
                 };
                 self.unacked.retain(|&s, _| s.wrapping_sub(acked) < u32::MAX / 2);
+                // A first tick near the end of u64 would overflow below; no real session
+                // gets there (found by the hostile-input test, TLS-8).
+                if first.checked_add(count as u64).is_none() {
+                    return;
+                }
                 for i in 0..count as u64 {
                     let Some(f) = decode_frame(&mut r, first + i) else {
                         return;
