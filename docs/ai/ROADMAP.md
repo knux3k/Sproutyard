@@ -155,7 +155,7 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | --- | --- | --- | --- |
 | CORE | [core.md](roadmap/core.md) | 0340-0359 | time control, inactive entities, prefabs, scene composition, live edits, curves, slow systems |
 | SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
-| REN | [rendering.md](roadmap/rendering.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light, game shader gaps, weather from above |
+| REN | [rendering.md](roadmap/rendering.md), [rendering-2.md](roadmap/rendering-2.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light, game shader gaps, weather from above; shader snippet library, stylised surfaces |
 | FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
 | WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes |
 | TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
