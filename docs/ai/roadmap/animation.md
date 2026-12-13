@@ -246,7 +246,7 @@ across a save; cost for 2 hands and 100 characters recorded.
 
 ## ANI-10 Image cards for far crowds
 
-- Status (ANI-10): open
+- Status (ANI-10): open; claimed 2026-12-13
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: ANI-8. Unlocks: crowds of 100,000 that stay cheap on the GPU.
 - Decisions: 0469.
