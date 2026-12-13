@@ -224,6 +224,11 @@ jobs:
         run: cargo test --locked --no-fail-fast -p engine-core -p engine-host -p engine-script -- --test-threads=1
         env:
           CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER: valgrind --leak-check=full --errors-for-leak-kinds=definite --show-leak-kinds=definite --error-exitcode=9 -q
+          # The hostile-input tests (decision 0642) run 10,000 cases per reader in the gate, which
+          # takes minutes under valgrind (about fifty times slower): here a few hundred cases are
+          # enough to look for leaks, and the gate and the nightly run cover the rest.
+          HOSTILE_CASES: "300"
+          HOSTILE_CASE_SECS: "120"
 
   # Decision 0190: the OpenXR path end to end on Monado's simulated headset (Xvfb for its
   # compositor window, lavapipe for Vulkan). No real headset: comfort and devices are checked

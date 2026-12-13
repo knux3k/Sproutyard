@@ -1,0 +1,64 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 0.5,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.2,
+            "g": 0.78,
+            "r": 1.0
+          },
+          "metallic": 0.9,
+          "roughness": 0.3
+        },
+        "Model": {
+          "asset": "primitive:sphere"
+        },
+        "Script": {
+          "path": "kits/pickups/pickup.ts"
+        },
+        "ScriptInit": {
+          "data": "{\"pickup\":{\"item\":\"coin\",\"count\":1,\"tag\":\"player\"}}"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 0.45,
+            "y": 0.45,
+            "z": 0.45
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 4.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "coin"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

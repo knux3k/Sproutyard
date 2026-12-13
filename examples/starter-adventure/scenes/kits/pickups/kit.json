@@ -1,0 +1,25 @@
+{
+  "format": "marionette.kit",
+  "name": "pickups",
+  "version": 1,
+  "purpose": "Things to collect, a counted inventory in script state, items that unlock something, a HUD count.",
+  "parameters": {
+    "pickup": { "item": "coin", "count": 1, "tag": "player" },
+    "lock": { "item": "key", "count": 1, "consume": true, "tag": "player" },
+    "hud": { "item": "coin", "tag": "player", "label": "Coins" }
+  },
+  "set_parameters": "starting state in the entity's ScriptInit, e.g. {\"data\":\"{\\\"pickup\\\":{\\\"item\\\":\\\"gem\\\"}}\"}",
+  "files": {
+    "inventory.ts": "import into your collector script: init, onMessage, count, add, take",
+    "collector.ts": "whole script for an entity that only collects",
+    "pickup.ts": "whole script: a tagged toucher collects it",
+    "lock.ts": "whole script: switches off when a holder of the item touches it",
+    "hud.ts": "whole script on a UiText: shows the count",
+    "coin, key, locked_door, hud .prefab.json": "ready parts"
+  },
+  "messages": { "in": ["pickup {item, count}", "take {item, count}"], "out": ["pickup, take: to the collector"] },
+  "events": ["pickup.taken", "inventory.changed", "lock.opened"],
+  "needs": { "components": ["Script", "ScriptInit", "Collider", "Tags"], "actions": [], "kits": [] },
+  "example": "tag the player `player`; prefab_instantiate {scene, file: kits/pickups/coin.prefab.json, at}; the player's script imports ../kits/pickups/inventory",
+  "cost": "100 collectors, 100 coins: 0.92 ms a tick collecting, 0.42 ms after, 4-core cloud CPU"
+}

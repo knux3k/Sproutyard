@@ -1,0 +1,26 @@
+{
+  "format": "marionette.input-map",
+  "version": 1,
+  "actions": {
+    "look_x": {
+      "bindings": [
+        { "input": "axis:RightStickX", "scale": 1 }
+      ]
+    },
+    "look_y": {
+      "bindings": [
+        { "input": "axis:RightStickY", "scale": 1 }
+      ]
+    },
+    "mouse_x": {
+      "bindings": [
+        { "input": "axis:MouseX", "scale": 1 }
+      ]
+    },
+    "mouse_y": {
+      "bindings": [
+        { "input": "axis:MouseY", "scale": 1 }
+      ]
+    }
+  }
+}
