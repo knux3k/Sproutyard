@@ -5,7 +5,7 @@ it is read at the start of every session.
 
 ## Every session starts by
 
-1. Reading `PROTOCOL.md` (the owner's rules), this file and [STATE.md](STATE.md).
+1. Reading `PROTOCOL.md` (the owner's rules, if the project has one), this file and [STATE.md](STATE.md).
 2. Running `handoff_status`: work in progress (claims), the latest session notes, the next free
    decision number, and problems to fix first.
 3. Claiming the work with `handoff_claim` before changing anything, when anyone else (a person
