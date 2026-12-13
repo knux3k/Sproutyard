@@ -57,3 +57,8 @@ wrong guess, with input delay and a largest rollback as settings, and `net_simul
 - What is not here: joining a running rollback match, spectators of one (lockstep has both),
   a player's own input lag shown to the player, and real sockets between machines (NET-1's
   harness runs lockstep only).
+
+The rollback page's `resources/list` entry took the whole listing to 16,133 bytes against the
+16,000 ceiling of decision 0725, with the newest main already at 15,978. The ceiling rises to
+17,000: one more page entry is about 140 bytes, and folding the page into the skill body would
+push that body past its 4,000-byte limit. Per-skill budgets still pin each skill's share.
