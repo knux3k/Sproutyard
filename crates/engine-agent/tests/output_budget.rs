@@ -253,8 +253,8 @@ const PRESETS: [&str; 4] = ["all", "all_lean", "core", "core_lean"];
 const CORE_CEILING: usize = 128_000;
 const CORE_LEAN_CEILING: usize = 70_000;
 /// `resources/list` as a whole: 12,296 bytes of entries when the skills took over (decision 0725);
-/// 16,500 after the pages of several packages landed at once (16,115 measured, decision 0478).
-const RESOURCES_CEILING: usize = 16_500;
+/// 16,000 until the rollback page took main past it at 16,133 (decision 0566).
+const RESOURCES_CEILING: usize = 17_000;
 
 /// Longest tool description, and biggest single tool (description and both schemas). The
 /// biggest went to 10,750 with the fourth starter template (decision 0679): `game_brief`

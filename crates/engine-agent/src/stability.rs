@@ -169,6 +169,21 @@ pub struct Mode {
     /// step, to check that repeated reloads keep memory flat (decision 0540).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub reload_assets: Vec<String>,
+    /// `sim` kind: roll back as a rollback game does (decision 0567): keep a snapshot of every
+    /// tick and every `every` ticks restore the one from `depth` ticks ago and run those
+    /// ticks again. The replay check then compares with a run that never rolled back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rollback: Option<RollbackStress>,
+}
+
+/// How often and how far a `sim` mode rolls back ([`Mode::rollback`]).
+#[derive(Deserialize, Serialize, JsonSchema, Clone, Copy, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct RollbackStress {
+    /// Ticks between rollbacks (1 or more).
+    pub every: u64,
+    /// Ticks each rollback goes back and runs again (1 to 60).
+    pub depth: u64,
 }
 
 /// Reads and checks a suite file.
@@ -199,6 +214,14 @@ pub fn load_suite(agent: &Agent, path: &str) -> Result<Suite, Errors> {
         }
         if m.views.unwrap_or(1) == 2 && m.kind != Kind::Render {
             problems.push(format!("mode `{}`: views 2 needs kind `render`", m.name));
+        }
+        if let Some(r) = m.rollback
+            && (m.kind != Kind::Sim || r.every == 0 || !(1..=60).contains(&r.depth))
+        {
+            problems.push(format!(
+                "mode `{}`: rollback needs kind `sim`, every >= 1 and depth 1 to 60",
+                m.name
+            ));
         }
     }
     if problems.is_empty() {
@@ -1274,10 +1297,25 @@ fn inject_tick(job: &Job, tick: u64, progress: &Progress, meter: &mut Meter) {
     }
 }
 
+/// Feeds the input events of `sim`'s current tick (a rollback mode's input, fed tick by tick).
+fn feed_tick(sim: &mut Sim, by_tick: &BTreeMap<u64, Vec<engine_input::InputEvent>>) -> Result<(), Errors> {
+    match by_tick.get(&sim.tick()) {
+        Some(events) => engine_input::feed(&mut sim.world, events),
+        None => Ok(()),
+    }
+}
+
 fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(), Errors> {
     let mut sim = load(job)?;
     let events = inputs_for(job, &sim)?;
-    if !events.is_empty() {
+    // A rollback mode feeds each tick's input just before the tick, as a rollback game does
+    // (the queue of every future tick would be copied into every checkpoint otherwise).
+    let mut by_tick: BTreeMap<u64, Vec<engine_input::InputEvent>> = BTreeMap::new();
+    if job.mode.rollback.is_some() {
+        for e in &events {
+            by_tick.entry(e.tick).or_default().push(e.clone());
+        }
+    } else if !events.is_empty() {
         engine_input::feed(&mut sim.world, &events)?;
     }
     {
@@ -1316,10 +1354,35 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
     let sample_every = (job.ticks / 50).max(1);
     let half = job.ticks / 2;
     let mut snapshot = None;
+    // Rollback snapshots, oldest first (one per tick, `depth` of them).
+    // Checked when the suite is read; a mode built in code with other values does not roll back.
+    let rollback = job
+        .mode
+        .rollback
+        .filter(|r| r.every > 0 && (1..=60).contains(&r.depth));
+    let mut ring: std::collections::VecDeque<engine_core::Checkpoint> = std::collections::VecDeque::new();
     for t in 0..job.ticks {
         let start = Instant::now();
         inject_tick(job, t, progress, &mut meter);
+        if let Some(r) = rollback {
+            if ring.len() as u64 == r.depth {
+                ring.pop_front();
+            }
+            ring.push_back(sim.checkpoint());
+            feed_tick(&mut sim, &by_tick)?;
+        }
         sim.step();
+        if let Some(r) = rollback
+            && (t + 1) % r.every == 0
+            && ring.len() as u64 == r.depth
+            && let Some(back) = ring.front()
+        {
+            sim.rewind(back)?;
+            for _ in 0..r.depth {
+                feed_tick(&mut sim, &by_tick)?;
+                sim.step();
+            }
+        }
         meter.ticks.push(start.elapsed().as_secs_f64() * 1000.0);
         if let Some((gpu, off)) = render.as_mut() {
             let frame = engine_render::extract(&sim.world);
@@ -1403,6 +1466,14 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
         let mut resumed = load(job)?;
         resumed.restore(&snap)?;
         let from = resumed.tick();
+        // A rollback mode fed input tick by tick, so the snapshot holds none of later ticks.
+        let later: Vec<InputEvent> = by_tick
+            .range(from..)
+            .flat_map(|(_, e)| e.iter().cloned())
+            .collect();
+        if !later.is_empty() {
+            engine_input::feed(&mut resumed.world, &later)?;
+        }
         for t in from..job.ticks {
             resumed.step();
             progress.ticks.store(2 * job.ticks + t + 1, Ordering::Relaxed);

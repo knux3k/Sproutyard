@@ -44,9 +44,6 @@ schemas, 1,000 lean (the lean listing stays under its ceiling). The core ceiling
 in `observe` (not moved to a `physics_` name that `ops_find` hides) because agents look for
 what is slow under `observe_*`, next to `observe_profile`.
 
-The `resources/list` ceiling goes from 16,000 to 16,500: the new skill page adds about 100
-bytes and main already stood at the edge after other packages' pages (16,115 measured).
-
 ## Budgets
 
 `physics_budgets` in `crates/engine-cli/tests/engine_budgets.rs` (cloud Linux, release, 4

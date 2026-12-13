@@ -1,6 +1,6 @@
 ---
 name: sproutyard-multiplayer
-description: Co-op lockstep with hash checks, lobbies, late join, Steam, achievements, cloud saves. Use when a task mentions multiplayer, co-op, netcode, lobby, desync, Steam, achievements or cloud saves.
+description: Co-op lockstep with hash checks, rollback, lobbies, late join, Steam, achievements, cloud saves. Use when a task mentions multiplayer, co-op, netcode, rollback, lobby, desync, Steam, achievements or cloud saves.
 ---
 
 # Co-op, Steam, achievements, cloud saves
@@ -16,9 +16,8 @@ input into a frame, clients run frames in order, state hashes are compared every
 2. Prove it, no Steam or second machine needed:
    `sproutyard op net_simulate '{"scene":"scenes/main.scene.json","players":4,"late_join_at":200,"link":{"latency_ms":80,"loss":0.1}}'`.
    `all_equal` must be true. A non-empty `desyncs` gives the first tick where a peer differed:
-   look for clock reads, unseeded randomness, hash map iteration or float maths that differ
-   between machines in what ran before that tick (the determinism rules in the engine docs).
-   Which field: page `desync.md`.
+   look for clock reads, unseeded randomness, hash map iteration or platform float maths
+   before that tick. Which field: page `desync.md`.
 3. Over real sockets, one process per peer (decision 0565):
    `sproutyard --json netplay host <scene> --wait-for 1 --addr-file host.addr --ticks 3600 --latency-ms 150 --loss 0.05`,
    then `sproutyard --json netplay join <scene> --host <address in host.addr>` with the same
@@ -39,14 +38,16 @@ input into a frame, clients run frames in order, state hashes are compared every
   `record_hash` when `should_hash`, `provide_snapshot` when `needs_snapshot`, `flush`.
   Client: `poll`, `set_local`, run `frames_due` frames the same way, `flush`; on
   `SessionEvent::Welcomed` with a snapshot, `restore_snapshot` first.
-- The local player's own avatar and camera should move outside the sim at once and follow the
-  sim's result (client input takes a round trip).
+- Lockstep input takes a round trip: move the local avatar outside the sim, or use rollback.
+
+## Fast action: rollback
+
+Each press runs on the next tick, others' input is guessed and corrected: `rollback.md`.
 
 ## Host-owned worlds (hosted sessions)
 
 Host runs the world and streams it: `engine_net::HostedHost` and `engine_net::HostedGuest`, not
-lockstep (0214). Protocol text changes with the wire format; poll transport then session each
-frame; game messages off channel 255; `engine_net::Endpoint::set_max_message` caps size.
+lockstep (0214). Poll transport then session each frame; game messages off channel 255; `engine_net::Endpoint::set_max_message` caps size.
 LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 
 ## Watching and replays (decision 0573)
@@ -64,4 +65,5 @@ LAN: `engine_net::LanBeacon` (host), `engine_net::LanBrowser` (join page).
 - `desync.md`: desync reports (the first tick, component and field two peers differ in).
 - `platform.md`: achievements, stats, leaderboards, cloud saves and Steam setup.
 - `serve.md`: the dedicated server and its package target.
+- `rollback.md`: rollback sessions and the duel example.
 - `migration.md`: the host leaves (the lowest slot takes over), a dropped player rejoins its slot.
