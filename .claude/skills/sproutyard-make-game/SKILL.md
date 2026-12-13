@@ -14,12 +14,15 @@ rerolled, so a made game is always winnable.
 1. Interview the person before building: `game_interview` with `prompt` returns the open
    questions (genre, view, setting, player, pickups, enemy, goal, style, difficulty, length,
    title, extra), each with choices or examples and the guess used if unanswered. Ask them in
-   your own words, several at once, offering the guess as the default. Raise its `notes` (an
+   your own words, several at once, offering the guess as the default. The guesses come from a
+   keyword reader and its theme's examples: where the idea names a character, enemy, place or
+   count, answer with that, never with the guess. Raise its `notes` (an
    idea no template fits). Only if the person says to just build it, set `skip_interview`.
 2. Draft the design: `game_brief` with `prompt` and `answers` (replies by question id). It
    writes nothing and returns a brief plus its art slots.
 3. Improve the brief if needed: title, pitch, `style`, one `describe` per slot, `words`,
-   `colors`. Point a slot at existing art with `use` (a project path or `pool:<id>`) or give it
+   `colors` (background and accent only: placeholder art has fixed colors per slot). Keep any
+   `pickup_count` and `enemy_count`; left out, they silently become defaults. Point a slot at existing art with `use` (a project path or `pool:<id>`) or give it
    `search` words for the lookup.
 4. Make it: `game_make` with `path` and `brief` (or `prompt` plus `answers`). CLI:
    `sproutyard make "<idea>"` asks on a terminal; else `--answer id=value` or `--yes`.
@@ -53,5 +56,5 @@ rerolled, so a made game is always winnable.
 - Refresh refuses a script whose CONFIG markers were removed.
 - A level the autopilot cannot win after `tries` seeds fails with `starter.unwinnable`: change
   difficulty or size.
-- Check with `test_run` after any edit: the autopilot test must still win and the idle test
+- Check with `sproutyard --project <path> op test_run '{"path": "tests"}'` after any edit: the autopilot test must still win and the idle test
   must still lose.
