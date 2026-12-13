@@ -586,6 +586,12 @@ component Joint.kind: "Fixed" | "Ball" | {Hinge: object {axis, max, min, motor_f
 component Joint.other: integer
 component Joint.other_anchor: object {x, y, z}
 component Joint: fields
+component Light2d.color: object {a, b, g, r}
+component Light2d.falloff: number
+component Light2d.intensity: number
+component Light2d.radius: number
+component Light2d.shadows: boolean
+component Light2d: fields
 component Line.closed: boolean
 component Line.color: object {a, b, g, r}
 component Line.end_color: object {a, b, g, r}
@@ -700,6 +706,9 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component Occluder2d.closed: boolean
+component Occluder2d.points: array of object {x, y}
+component Occluder2d: fields
 component OnPath.distance: number
 component OnPath.face: boolean
 component OnPath.mode: "Once" | "Loop" | "BackAndForth"
@@ -944,6 +953,8 @@ component SpriteFlip: fields
 component SpriteFrame.atlas: string
 component SpriteFrame.name: string
 component SpriteFrame: fields
+component SpriteNormal.image: string
+component SpriteNormal: fields
 component SpriteRegion.height: integer
 component SpriteRegion.width: integer
 component SpriteRegion.x: integer
@@ -4187,6 +4198,10 @@ resource ColorGrading: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
+resource Darkness2d.ambient: object {a, b, g, r}
+resource Darkness2d.edge_light: number
+resource Darkness2d.top_layer: integer
+resource Darkness2d: fields
 resource DepthOfField.aperture: number
 resource DepthOfField.focus_distance: number
 resource DepthOfField.max_blur: number

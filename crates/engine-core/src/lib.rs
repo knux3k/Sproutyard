@@ -31,6 +31,7 @@ pub mod hierarchy;
 pub mod image;
 pub mod jobdata;
 pub mod json_span;
+pub mod light2d;
 pub mod live_edit;
 pub mod mesh;
 pub mod migrate;

@@ -1,0 +1,12 @@
+{
+  "scene": "examples/lantern-2d.scene.json",
+  "seed": 1,
+  "ticks": 30,
+  "assertions": [
+    { "event": { "kind": "tilemap_error", "at_most": 0 } },
+    { "count": { "with": ["Light2d"], "equals": 2 } },
+    { "count": { "with": ["Occluder2d"], "equals": 1 } },
+    { "state_hash": "2140f1be56bfc198846f9a68c7c2777b3b54c5ecd0e881b680fb64da0bff5f2e" }
+  ],
+  "image": { "reference": "examples/reference/lantern-2d.png", "camera": 1, "size": "480x270" }
+}

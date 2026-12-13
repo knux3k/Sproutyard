@@ -58,6 +58,7 @@ mod see_through;
 mod shadows;
 mod sky;
 mod sky_dome;
+mod sprite_light;
 mod sprites;
 mod stereo;
 mod surfaces;
@@ -635,6 +636,7 @@ impl Renderer {
             .chain(frame.ui.iter().map(|u| u.look.image()))
             .chain(crate::worldquads::WorldQuadPass::images(&frame.quads))
             .chain(frame.sprite_batches.iter().map(|b| b.image.as_str()))
+            .chain(frame.sprites.iter().filter_map(|s| s.normal.as_deref()))
             .chain(crate::particles::Particles::images(&frame.particles))
             .collect();
         let before = self.cached_assets();
@@ -736,6 +738,20 @@ impl Renderer {
                         .entity(sprite.entity)
                         .component("Sprite")
                         .fix("check the PNG path (relative to the scene file) or use a builtin: image"),
+                );
+            }
+        }
+        // Normal maps of lit sprites (TWO-3, decision 0444).
+        for sprite in &frame.sprites {
+            let Some(normal) = sprite.normal.as_deref() else {
+                continue;
+            };
+            if let Some(msg) = self.ensure_texture(normal) {
+                errors.push(
+                    Diagnostic::error(codes::ASSET, msg.clone())
+                        .entity(sprite.entity)
+                        .component("SpriteNormal")
+                        .fix("check the normal map's PNG path (relative to the scene file)"),
                 );
             }
         }
