@@ -79,7 +79,7 @@ child processes, storage caps) are documented.
 
 ## PLT-3 Android phones, tablets and standalone headsets
 
-- Status (PLT-3): open; touch as recorded input (PR NNN) done; Android activity glue (owner review), package target, ETC2/ASTC textures, phone presets, emulator CI next
+- Status (PLT-3): open; touch as recorded input (PR 470) done; Android activity glue (owner review), package target, ETC2/ASTC textures, phone presets, emulator CI next
 - Proof (PLT-3): `cargo test -p engine-core --lib touch` (tap, drag, pinch, slots); `cargo test -p engine-web --test browser` (a finger's tap in headless Chromium lands as `touch.tap` in the page's recording). Linux x86-64. Decision 0591.
 - Unchecked (PLT-3): a real phone or tablet browser; any Android device or emulator.
 - Tier: Opus. Size: L. Wave: 3.
