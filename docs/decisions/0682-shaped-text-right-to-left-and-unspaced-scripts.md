@@ -83,3 +83,7 @@ this package makes those languages draw.
 - Not done: world panels (`engine-ui3d`) keep their own text path; vertical text; Thai-style
   dictionary breaks; mirrored widget panels, focus order and rotated nodes keep their own
   sides.
+- Reference images: the library page (440 Han characters at 14 px, nearly all edge) is
+  compared softened (`compare::soften`), as the foliage references are (0384): a glyph
+  edge's one-pixel ramp comes from the GPU's `fwidth` and filtering precision, which made
+  1.7% of its pixels differ on the Windows runner. The menus are compared plainly.
