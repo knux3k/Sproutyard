@@ -16,7 +16,7 @@
 use engine_agent::{Agent, engine};
 use engine_render::assets::text::{Align, Fonts, TextParams};
 use engine_render::assets::{decode_png, encode_png};
-use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+use engine_render::compare::{REFERENCE_THRESHOLD, diff, soften, within_reference_tolerance};
 use engine_render::extract::UiLook;
 use engine_render::{Gpu, Offscreen, extract, window::button_at};
 use engine_settings::HostSettings;
@@ -253,13 +253,26 @@ fn gpu() -> Option<Gpu> {
     }
 }
 
-fn matches_reference(pixels: &[u8], name: &str) {
+/// `softened` compares both images through `compare::soften`. The library page needs it: its
+/// 440 Han characters at 14 px are nearly all edge, and an edge's one-pixel ramp comes from
+/// the GPU's `fwidth` and filtering precision, which differ between drivers (1.7% of pixels
+/// on the Windows runner, decision 0682). Softened, a 1.5x or 0.66x edge width stays under
+/// 0.02% of pixels while a wrong glyph still fails.
+fn matches_reference(pixels: &[u8], name: &str, softened: bool) {
     let path = repo().join("examples/reference").join(name);
     if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
         std::fs::write(&path, encode_png(W, H, pixels)).unwrap();
     }
     let expected = decode_png(&std::fs::read(&path).unwrap()).unwrap();
-    let d = diff(pixels, &expected.rgba, REFERENCE_THRESHOLD);
+    let d = if softened {
+        diff(
+            &soften(pixels, W),
+            &soften(&expected.rgba, W),
+            REFERENCE_THRESHOLD,
+        )
+    } else {
+        diff(pixels, &expected.rgba, REFERENCE_THRESHOLD)
+    };
     assert!(within_reference_tolerance(&d), "{name}: {d:?}");
 }
 
@@ -275,10 +288,10 @@ fn each_menu_and_the_library_page_match_their_reference_images() {
     let _turn = one_at_a_time();
     for lang in ["en", "ar", "zh"] {
         let sim = menu(Some(lang));
-        matches_reference(&draw(&gpu, &sim), &format!("l10n-scripts-{lang}.png"));
+        matches_reference(&draw(&gpu, &sim), &format!("l10n-scripts-{lang}.png"), false);
     }
     engine_host::files::set_language(&game(), "");
     let mut page = engine::load_file(&game().join(LIBRARY), LIBRARY, 1).unwrap();
     page.run(1);
-    matches_reference(&draw(&gpu, &page), "l10n-scripts-library.png");
+    matches_reference(&draw(&gpu, &page), "l10n-scripts-library.png", true);
 }
