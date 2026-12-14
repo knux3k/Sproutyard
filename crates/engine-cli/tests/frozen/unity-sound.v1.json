@@ -1,0 +1,11 @@
+{
+  "compression": "vorbis",
+  "force_mono": true,
+  "format": "sproutyard.unity-sound",
+  "load": "streaming",
+  "load_in_background": false,
+  "normalize": true,
+  "preload": true,
+  "quality": 0.7,
+  "version": 1
+}

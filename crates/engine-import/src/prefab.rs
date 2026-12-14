@@ -15,11 +15,14 @@
 //! mirroring its X axis, so a converted glTF model needs an extra half turn about Y to face the
 //! way it faced in Unity.
 
+use crate::library::AssetKind;
 use crate::unity_yaml::{self, UnityDoc, num, object_ref, ref_file_id};
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const PREFAB_FORMAT: &str = "marionette.prefab/1";
+/// The native prefab file inside an imported prefab's library folder (decision 0543).
+pub const NATIVE_FILE: &str = "unity.prefab.json";
 
 /// Unity's built-in meshes and materials live in this pseudo-asset.
 const BUILTIN_EXTRA: &str = "0000000000000000e000000000000000";
@@ -56,15 +59,25 @@ pub trait PrefabEnv {
     fn material(&self, guid: &str) -> Option<MaterialInfo>;
     /// Path inside the source of the file with this GUID (scripts, audio clips), if any.
     fn asset_path(&self, guid: &str) -> Option<String>;
+    /// A library asset of this import or an earlier one by Unity GUID: its kind, id and main
+    /// file (sounds for `AudioSource`, graphs for `Animator`, decision 0543).
+    fn library_asset(&self, _guid: &str) -> Option<(crate::library::AssetKind, String, String)> {
+        None
+    }
 }
 
 /// A converted prefab.
 #[derive(Debug, Clone)]
 pub struct Converted {
-    /// The `prefab.json` document.
+    /// The `prefab.json` document (flat, decision 0040).
     pub doc: Value,
+    /// The native prefab file (`marionette.prefab` version 1) with `ChildOf` (decision 0543),
+    /// written as [`NATIVE_FILE`]; library files are named `library:<id>/<file>`.
+    pub native: Value,
     /// Library ids the prefab refers to.
     pub uses: Vec<String>,
+    /// What did not map, by kind, with counts.
+    pub unsupported: BTreeMap<String, usize>,
     /// Prefab-wide notes (also in the document).
     pub notes: Vec<String>,
     pub entities: usize,
@@ -340,6 +353,8 @@ fn set_path(body: &mut Value, path: &str, value: Value) {
 
 struct Builder<'a> {
     env: &'a dyn PrefabEnv,
+    /// A scene file: several roots, and none is not an error.
+    scene: bool,
 }
 
 impl Builder<'_> {
@@ -645,7 +660,7 @@ impl Builder<'_> {
                     })
                     .find_map(|i| i.root)
             });
-        if tree.root.is_none() {
+        if tree.root.is_none() && !self.scene {
             return Err("no root object found".into());
         }
         Ok(tree)
@@ -660,8 +675,8 @@ fn builtin_mesh(file_id: i64) -> Option<(&'static str, &'static str)> {
         10202 => ("Cube", "primitive:cube"),
         10207 => ("Sphere", "primitive:sphere"),
         10209 => ("Plane", "primitive:plane"),
-        10206 => ("Cylinder", ""),
-        10208 => ("Capsule", ""),
+        10206 => ("Cylinder", "primitive:cylinder"),
+        10208 => ("Capsule", "primitive:capsule"),
         10210 => ("Quad", ""),
         _ => return None,
     })
@@ -692,6 +707,8 @@ fn stem(path: &str) -> String {
 
 struct Out {
     entities: Vec<Value>,
+    /// Per entity: switched off in Unity itself (not only through a parent).
+    own_off: Vec<bool>,
     notes: Vec<String>,
     uses: BTreeSet<String>,
 }
@@ -775,7 +792,7 @@ fn map_node(
                     model = Some((asset.to_string(), false));
                 }
                 Some((name, _)) => out.unmapped.push(format!(
-                    "built-in {name} mesh (Sproutyard has cube, sphere and plane primitives)"
+                    "built-in {name} mesh (Sproutyard has cube, sphere, plane, cylinder and capsule primitives)"
                 )),
                 None => out.unmapped.push(format!("built-in mesh {fid}")),
             },
@@ -1075,28 +1092,71 @@ fn map_node(
                             "illuminance": b.get("m_Intensity").and_then(num).unwrap_or(1.0),
                         }),
                     );
+                } else if kind == 2 || kind == 0 {
+                    let color = srgb_color(&b["m_Color"]);
+                    let intensity = b.get("m_Intensity").and_then(num).unwrap_or(1.0);
+                    let range = b.get("m_Range").and_then(num).unwrap_or(10.0);
+                    if kind == 2 {
+                        out.components.insert(
+                            "PointLight".into(),
+                            json!({"color": color, "intensity": intensity, "range": range}),
+                        );
+                    } else {
+                        let d = qrot(world.r, [0.0, 0.0, 1.0]);
+                        let outer = b.get("m_SpotAngle").and_then(num).unwrap_or(30.0) / 2.0;
+                        let inner = b
+                            .get("m_InnerSpotAngle")
+                            .and_then(num)
+                            .map_or(outer * 0.75, |a| (a / 2.0).min(outer));
+                        out.components.insert(
+                            "SpotLight".into(),
+                            json!({
+                                "direction": {"x": d[0], "y": d[1], "z": -d[2]},
+                                "color": color,
+                                "intensity": intensity,
+                                "range": range,
+                                "inner_angle_degrees": inner,
+                                "outer_angle_degrees": outer,
+                            }),
+                        );
+                    }
+                    out.notes.push(
+                        "lamp brightness copied as Unity's intensity; Unity's falloff differs, check it by eye".into(),
+                    );
                 } else {
-                    let name = match kind {
-                        0 => "Spot",
-                        2 => "Point",
-                        _ => "Area",
-                    };
-                    out.unmapped.push(format!(
-                        "{name} light (Sproutyard has directional and ambient light)"
-                    ));
+                    out.unmapped
+                        .push("Area light (baked only in Unity; Sproutyard has no area lights)".into());
                 }
             }
             81 => {
                 out.components
                     .insert("AudioListener".into(), json!({"volume": 1.0}));
             }
-            82 => {
-                let clip = object_ref(&b["m_audioClip"])
+            82 => map_audio(b, env, uses, &mut out),
+            95 => {
+                let graph = object_ref(&b["m_Controller"])
                     .and_then(|(_, g)| g)
-                    .and_then(|g| env.asset_path(&g))
-                    .unwrap_or_else(|| "no clip".into());
-                out.unmapped
-                    .push(format!("AudioSource `{clip}` (audio import is not built yet)"));
+                    .and_then(|g| env.library_asset(&g));
+                match graph {
+                    Some((AssetKind::Graph, id, main))
+                        if model.as_ref().is_some_and(|(a, _)| a.starts_with("library:")) && !needs_split =>
+                    {
+                        uses.insert(id.clone());
+                        out.components
+                            .insert("AnimGraph".into(), json!({"file": library_ref(&id, &main)}));
+                        out.notes.push(
+                            "Animator: its controller drives the model's clips of the same names".into(),
+                        );
+                    }
+                    Some((AssetKind::Graph, ..)) => out.unmapped.push(
+                        "Animator on an object without an imported model (the graph runs on a model's clips)"
+                            .into(),
+                    ),
+                    _ if object_ref(&b["m_Controller"]).is_some_and(|(f, _)| f != 0) => out
+                        .unmapped
+                        .push("Animator whose controller was not imported".into()),
+                    _ => {}
+                }
             }
             114 => {
                 let script = object_ref(&b["m_Script"])
@@ -1124,14 +1184,79 @@ fn map_node(
     out
 }
 
+/// An `AudioSource`: the sound from the library, volume, loop, play on start, pitch and 3D
+/// settings (Unity's logarithmic rolloff is Sproutyard's inverse rolloff).
+fn map_audio(b: &Value, env: &dyn PrefabEnv, uses: &mut BTreeSet<String>, out: &mut Mapped) {
+    let guid = object_ref(&b["m_audioClip"]).and_then(|(_, g)| g);
+    let Some((AssetKind::Sound, id, main)) = guid.as_deref().and_then(|g| env.library_asset(g)) else {
+        let clip = guid
+            .and_then(|g| env.asset_path(&g))
+            .unwrap_or_else(|| "no clip".into());
+        out.unmapped
+            .push(format!("AudioSource `{clip}` (its sound was not imported)"));
+        return;
+    };
+    uses.insert(id.clone());
+    let g = |k: &str, d: f64| b.get(k).and_then(num).unwrap_or(d);
+    let on_start = g("m_PlayOnAwake", 1.0) != 0.0;
+    if !on_start {
+        out.notes.push(
+            "AudioSource does not play on awake in Unity: it plays on start here; change its trigger".into(),
+        );
+    }
+    out.components.insert(
+        "AudioSource".into(),
+        json!({
+            "sound": library_ref(&id, &main),
+            "volume": g("m_Volume", 1.0),
+            "looping": g("Loop", 0.0) != 0.0,
+            "trigger": "OnStart",
+        }),
+    );
+    let pitch = g("m_Pitch", 1.0);
+    if (pitch - 1.0).abs() > 1e-6 {
+        out.components.insert("SoundPitch".into(), json!({"rate": pitch}));
+    }
+    // Spatial blend lives on the panning curve; any 3D part makes the sound 3D here.
+    let spatial = b["panLevelCustomCurve"]["m_Curve"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|k| k.get("value").and_then(num).unwrap_or(0.0) > 0.0);
+    if spatial {
+        let rolloff = match g("rolloffMode", 0.0) as i64 {
+            1 => "Linear",
+            0 => "Inverse",
+            _ => {
+                out.notes
+                    .push("custom rolloff curve drawn as inverse rolloff".into());
+                "Inverse"
+            }
+        };
+        out.components.insert(
+            "SoundSpatial".into(),
+            json!({
+                "min_distance": g("MinDistance", 1.0),
+                "max_distance": g("MaxDistance", 500.0),
+                "rolloff": rolloff,
+                "rear_muffle": 0.0,
+                "doppler": g("DopplerLevel", 1.0).clamp(0.0, 1.0),
+            }),
+        );
+    }
+}
+
 fn name_of(n: &Node) -> String {
     let s = str_of(&n.go["m_Name"]);
     if s.is_empty() { "GameObject".into() } else { s }
 }
 
-fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
+/// Flattens the tree under `roots` (in order) into entities. A prefab has one root whose own
+/// placement is the instantiation point; a scene (`scene` true) keeps every root's placement.
+fn flatten(tree: &Tree, env: &dyn PrefabEnv, roots: &[usize], scene: bool) -> Result<Out, String> {
     let mut out = Out {
         entities: Vec::new(),
+        own_off: Vec::new(),
         notes: Vec::new(),
         uses: tree.uses.clone(),
     };
@@ -1146,11 +1271,16 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
     for c in &mut children {
         c.sort_by_key(|&i| (tree.nodes[i].order.unwrap_or(usize::MAX), i));
     }
-    let root = tree.root.ok_or("the prefab has no root object")?;
+    if roots.is_empty() {
+        return Err("no root object found".into());
+    }
     let mut sheared = false;
     // (node, parent key, parent world, path, active, under a body)
-    let mut stack: Vec<(usize, Option<u64>, Trs, String, bool, bool)> =
-        vec![(root, None, Trs::IDENTITY, String::new(), true, false)];
+    let mut stack: Vec<(usize, Option<u64>, Trs, String, bool, bool)> = roots
+        .iter()
+        .rev()
+        .map(|&r| (r, None, Trs::IDENTITY, String::new(), true, false))
+        .collect();
     let mut visited = vec![false; tree.nodes.len()];
     while let Some((i, parent_key, parent_world, parent_path, parent_active, under_body)) = stack.pop() {
         if visited[i] {
@@ -1163,7 +1293,7 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
         }
         // The root's own placement is the instantiation point: only its scale is kept.
         let mut local = local_trs(&n.tr);
-        if parent_key.is_none() {
+        if parent_key.is_none() && !scene {
             local.t = [0.0; 3];
             local.r = [0.0, 0.0, 0.0, 1.0];
         }
@@ -1175,7 +1305,8 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
         } else {
             format!("{parent_path}/{name}")
         };
-        let active = parent_active && n.go.get("m_IsActive").and_then(num).is_none_or(|v| v != 0.0);
+        let own_active = n.go.get("m_IsActive").and_then(num).is_none_or(|v| v != 0.0);
+        let active = parent_active && own_active;
         let mapped = map_node(n, &world, under_body, env, &mut out.uses);
         let key = out.entities.len() as u64 + 1;
         let mut components = mapped.components;
@@ -1194,6 +1325,18 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
             if components.contains_key("Collider") {
                 out.notes.push(format!(
                     "`{path}`: plane scaled 10x for Unity's 10 m plane; its collider is scaled too"
+                ));
+            }
+        }
+        if components
+            .get("Model")
+            .is_some_and(|m| m["asset"] == "primitive:cylinder")
+        {
+            // Unity's cylinder is 2 m tall, Sproutyard's 1 m (both 1 m across).
+            t.s = [t.s[0], t.s[1] * 2.0, t.s[2]];
+            if components.contains_key("Collider") {
+                out.notes.push(format!(
+                    "`{path}`: cylinder scaled 2x on Y for Unity's 2 m cylinder; its collider is scaled too"
                 ));
             }
         }
@@ -1218,6 +1361,7 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
             "components": components,
             "unity": unity,
         }));
+        out.own_off.push(!own_active);
         for (suffix, t, comps) in mapped.extra {
             let mut comps = comps;
             comps.insert("Transform".into(), t.to_json());
@@ -1230,6 +1374,7 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
                 "components": comps,
                 "unity": {"origin": n.origin, "notes": ["split off: Sproutyard allows one of these per entity"]},
             }));
+            out.own_off.push(false);
         }
         for &c in children[i].iter().rev() {
             stack.push((c, Some(key), world, path.clone(), active, under_body || has_body));
@@ -1243,7 +1388,7 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
         .count();
     if orphans > 0 {
         out.notes.push(format!(
-            "{orphans} objects are not under the prefab root and were left out"
+            "{orphans} objects are not under a root object and were left out"
         ));
     }
     if sheared {
@@ -1255,19 +1400,140 @@ fn flatten(tree: &Tree, env: &dyn PrefabEnv) -> Result<Out, String> {
     Ok(out)
 }
 
+impl Trs {
+    /// The local placement under `parent` that puts an entity at `self`: the inverse of the
+    /// engine's `ChildOf` placement (scales per axis, parent rotation, then translation).
+    /// `None` when a scale of the parent is zero.
+    fn local_under(&self, parent: &Trs) -> Option<Trs> {
+        if parent.s.iter().any(|v| v.abs() < 1e-12) {
+            return None;
+        }
+        let inv = [-parent.r[0], -parent.r[1], -parent.r[2], parent.r[3]];
+        let d = qrot(
+            inv,
+            [
+                self.t[0] - parent.t[0],
+                self.t[1] - parent.t[1],
+                self.t[2] - parent.t[2],
+            ],
+        );
+        Some(Trs {
+            t: [d[0] / parent.s[0], d[1] / parent.s[1], d[2] / parent.s[2]],
+            r: qnorm(qmul(inv, self.r)),
+            s: [
+                self.s[0] / parent.s[0],
+                self.s[1] / parent.s[1],
+                self.s[2] / parent.s[2],
+            ],
+        })
+    }
+}
+
+/// Native entities (scene entity shape) from flattened ones: ids are the keys, names the
+/// object's own name, Unity's own inactive flag becomes `Inactive`, and every entity under a
+/// parent gets a `ChildOf` whose local placement reproduces its `Transform`, so models turned
+/// or scaled for Sproutyard (a half turn, a 10 m plane) still carry their children correctly.
+/// A dynamic body stays free: physics moves it, as in Unity.
+fn native_entities(out: &Out, notes: &mut Vec<String>) -> Vec<Value> {
+    let place: Vec<Trs> = out
+        .entities
+        .iter()
+        .map(|e| Trs::from_json(&e["components"]["Transform"]))
+        .collect();
+    let mut free = 0usize;
+    let mut flat = 0usize;
+    let mut native = Vec::with_capacity(out.entities.len());
+    for (i, e) in out.entities.iter().enumerate() {
+        let mut components = e["components"].as_object().cloned().unwrap_or_default();
+        if out.own_off.get(i).copied().unwrap_or(false) {
+            components.insert("Inactive".into(), json!({}));
+        }
+        let parent = e["parent"].as_u64();
+        let dynamic = components
+            .get("RigidBody")
+            .is_some_and(|b| b["kind"] == "Dynamic");
+        if let Some(pk) = parent {
+            let pi = (pk as usize).saturating_sub(1);
+            match place.get(pi).and_then(|p| place[i].local_under(p)) {
+                Some(_) if dynamic => free += 1,
+                Some(l) => {
+                    let j = l.to_json();
+                    components.insert(
+                        "ChildOf".into(),
+                        json!({
+                            "parent": pk,
+                            "translation": j["translation"],
+                            "rotation": j["rotation"],
+                            "scale": j["scale"],
+                        }),
+                    );
+                }
+                None => flat += 1,
+            }
+        }
+        let name = e["name"].as_str().unwrap_or("");
+        let own = name.rsplit('/').next().unwrap_or(name);
+        native.push(json!({
+            "id": e["key"],
+            "name": own,
+            "components": components,
+        }));
+    }
+    if free > 0 {
+        notes.push(format!(
+            "{free} dynamic bodies under a parent are left free (no `ChildOf`): physics moves them, as in Unity"
+        ));
+    }
+    if flat > 0 {
+        notes.push(format!(
+            "{flat} objects under a parent scaled to zero are placed without `ChildOf`"
+        ));
+    }
+    native
+}
+
+/// What did not map, by kind, with counts: each entity's `unmapped` lines cut before their
+/// details, and its scripts.
+fn unsupported_kinds(entities: &[Value]) -> BTreeMap<String, usize> {
+    let mut out: BTreeMap<String, usize> = BTreeMap::new();
+    for e in entities {
+        for u in e["unity"]["unmapped"].as_array().into_iter().flatten() {
+            let s = u.as_str().unwrap_or("");
+            let cut = [" (", ": ", " `"]
+                .iter()
+                .filter_map(|p| s.find(p))
+                .min()
+                .unwrap_or(s.len());
+            *out.entry(s[..cut].to_string()).or_default() += 1;
+        }
+        let scripts = e["unity"]["scripts"].as_array().map_or(0, Vec::len);
+        if scripts > 0 {
+            *out.entry("scripts (listed for port_scan)".into()).or_default() += scripts;
+        }
+    }
+    out
+}
+
 /// Converts the text of a Unity prefab at `rel` (path inside its source) and its nested
 /// prefabs into a Sproutyard prefab document.
 pub fn convert(rel: &str, text: &str, env: &dyn PrefabEnv) -> Result<Converted, String> {
-    let b = Builder { env };
+    let b = Builder { env, scene: false };
     let mut stack = Vec::new();
     let tree = b.build(rel, text, &mut stack)?;
-    let flat = flatten(&tree, env)?;
+    let roots: Vec<usize> = tree.root.into_iter().collect();
+    let flat = flatten(&tree, env, &roots, false)?;
     let mut notes = tree.notes;
-    notes.extend(flat.notes);
-    notes.push(
-        "Sproutyard has no parent-child transforms: entities are placed relative to the prefab root and do not follow their parent when it moves"
-            .into(),
-    );
+    notes.extend(flat.notes.iter().cloned());
+    let mut native_notes = Vec::new();
+    let native = json!({
+        "format": engine_core::prefab::FORMAT,
+        "version": engine_core::prefab::VERSION,
+        "entities": native_entities(&flat, &mut native_notes),
+    });
+    notes.extend(native_notes);
+    notes.push(format!(
+        "`{NATIVE_FILE}` keeps the hierarchy (`ChildOf`) as a native prefab file: place it with prefab_instantiate `linked`; `prefab.json` is flat, placed relative to the root"
+    ));
     let root_name = flat
         .entities
         .first()
@@ -1275,6 +1541,7 @@ pub fn convert(rel: &str, text: &str, env: &dyn PrefabEnv) -> Result<Converted, 
         .unwrap_or("Prefab")
         .to_string();
     let entities = flat.entities.len();
+    let unsupported = unsupported_kinds(&flat.entities);
     let uses: Vec<String> = flat.uses.into_iter().collect();
     let doc = json!({
         "format": PREFAB_FORMAT,
@@ -1286,9 +1553,198 @@ pub fn convert(rel: &str, text: &str, env: &dyn PrefabEnv) -> Result<Converted, 
     });
     Ok(Converted {
         doc,
+        native,
+        unsupported,
         uses,
         notes,
         entities,
+    })
+}
+
+/// A converted Unity scene (decision 0543).
+#[derive(Debug, Clone)]
+pub struct ConvertedScene {
+    /// The scene document (`marionette.scene` version 1); library files are named
+    /// `library:<id>/<file>` until the scene is written into a project.
+    pub scene: Value,
+    /// What did not map, per entity id (scripts for `port_scan`, unmapped components, notes).
+    pub sidecar: Value,
+    pub uses: Vec<String>,
+    pub notes: Vec<String>,
+    pub entities: usize,
+    /// Script components listed in the sidecar.
+    pub scripts: usize,
+    /// What did not map, by kind, with counts.
+    pub unsupported: BTreeMap<String, usize>,
+}
+
+/// The format of a scene's sidecar file.
+pub const SCENE_SIDECAR_FORMAT: &str = "sproutyard.unity-scene";
+/// Unity's `SceneRoots` object (2022 and later): the order of the scene's root objects.
+const SCENE_ROOTS: u32 = 1_660_057_539;
+
+/// Scene-wide settings: ambient light, fog and shadows from `RenderSettings` and the lights.
+fn scene_resources(docs: &[UnityDoc], notes: &mut Vec<String>) -> Map<String, Value> {
+    let mut res = Map::new();
+    if let Some(rs) = docs.iter().find(|d| d.class_id == 104).map(|d| &d.body) {
+        let mode = rs.get("m_AmbientMode").and_then(num).unwrap_or(0.0) as i64;
+        let intensity = rs.get("m_AmbientIntensity").and_then(num).unwrap_or(1.0);
+        let sky = srgb_color(&rs["m_AmbientSkyColor"]);
+        if mode == 3 {
+            res.insert(
+                "AmbientLight".into(),
+                json!({"color": sky, "intensity": intensity}),
+            );
+        } else {
+            res.insert(
+                "SkyLight".into(),
+                json!({"sky": sky, "ground": srgb_color(&rs["m_AmbientGroundColor"]), "intensity": intensity}),
+            );
+            notes.push(if mode == 0 {
+                "ambient from the skybox: approximated by the stored sky and ground colours (SkyLight)"
+                    .to_string()
+            } else {
+                "gradient ambient: sky and ground colours kept, the equator colour dropped (SkyLight)"
+                    .to_string()
+            });
+        }
+        if rs.get("m_Fog").and_then(num).unwrap_or(0.0) != 0.0 {
+            let fog_mode = rs.get("m_FogMode").and_then(num).unwrap_or(3.0) as i64;
+            let density = if fog_mode == 1 {
+                let end = rs.get("m_LinearFogEnd").and_then(num).unwrap_or(300.0).max(1e-3);
+                notes.push(format!(
+                    "linear fog: Sproutyard fog is exponential squared, thick by about {end} m"
+                ));
+                2.0 / end
+            } else {
+                if fog_mode == 2 {
+                    notes.push("exponential fog drawn as exponential squared".into());
+                }
+                rs.get("m_FogDensity").and_then(num).unwrap_or(0.01)
+            };
+            res.insert(
+                "Fog".into(),
+                json!({"color": srgb_color(&rs["m_FogColor"]), "density": density}),
+            );
+        }
+        if object_ref(&rs["m_SkyboxMaterial"]).is_some_and(|(f, _)| f != 0) {
+            notes.push("skybox material not converted (set the sky with the scene's look)".into());
+        }
+    }
+    let shadowed = docs.iter().any(|d| {
+        d.class_id == 108
+            && !d.stripped
+            && d.body.get("m_Type").and_then(num) == Some(1.0)
+            && d.body["m_Shadows"].get("m_Type").and_then(num).unwrap_or(0.0) != 0.0
+    });
+    if shadowed {
+        res.insert(
+            "Shadows".into(),
+            json!({"distance": 50.0, "resolution": 2048, "softness": 1.0}),
+        );
+        notes.push(
+            "the sun casts shadows: Shadows set to 50 m, 2048 px (Unity's distance is a quality setting)"
+                .into(),
+        );
+    }
+    if docs
+        .iter()
+        .any(|d| d.class_id == 157 && object_ref(&d.body["m_LightingDataAsset"]).is_some_and(|(f, _)| f != 0))
+    {
+        notes.push("baked lighting (lightmaps, light probes) not read: bake again with light_bake".into());
+    }
+    res
+}
+
+/// Converts the text of a Unity scene file (`.unity`) at `rel` into a Sproutyard scene: every
+/// root object with its children (`ChildOf`), nested prefabs expanded with their overrides,
+/// and scene-wide light and fog (decision 0543).
+pub fn convert_scene(rel: &str, text: &str, env: &dyn PrefabEnv) -> Result<ConvertedScene, String> {
+    let b = Builder { env, scene: true };
+    let mut stack = Vec::new();
+    let tree = b.build(rel, text, &mut stack)?;
+    let docs = unity_yaml::parse(text)?;
+    // Roots: the scene's own list when it has one, else by root order, then file order.
+    let mut roots: Vec<usize> = Vec::new();
+    if let Some(list) = docs
+        .iter()
+        .find(|d| d.class_id == SCENE_ROOTS)
+        .and_then(|d| d.body["m_Roots"].as_array())
+    {
+        for r in list {
+            if let Some(Target::Tr(n) | Target::Go(n)) =
+                ref_file_id(r).and_then(|id| tree.ids.get(&id).copied())
+                && tree.nodes[n].parent.is_none()
+                && !roots.contains(&n)
+            {
+                roots.push(n);
+            }
+        }
+    }
+    let mut rest: Vec<(i64, usize)> = tree
+        .nodes
+        .iter()
+        .enumerate()
+        .filter(|(i, n)| n.parent.is_none() && !n.removed && !roots.contains(i))
+        .map(|(i, n)| (n.tr.get("m_RootOrder").and_then(num).unwrap_or(0.0) as i64, i))
+        .collect();
+    rest.sort();
+    roots.extend(rest.into_iter().map(|(_, i)| i));
+    let mut side = Vec::new();
+    let mut scripts = 0;
+    let mut unsupported = BTreeMap::new();
+    let (entities, flat_notes, uses) = if roots.is_empty() {
+        (Vec::new(), Vec::new(), BTreeSet::new())
+    } else {
+        let flat = flatten(&tree, env, &roots, true)?;
+        unsupported = unsupported_kinds(&flat.entities);
+        let mut native_notes = Vec::new();
+        let native = native_entities(&flat, &mut native_notes);
+        for e in &flat.entities {
+            let u = &e["unity"];
+            if ["scripts", "unmapped", "notes"]
+                .iter()
+                .any(|k| u.get(*k).is_some())
+            {
+                scripts += u["scripts"].as_array().map_or(0, Vec::len);
+                let mut o = u.as_object().cloned().unwrap_or_default();
+                o.insert("id".into(), e["key"].clone());
+                o.insert("path".into(), e["name"].clone());
+                side.push(Value::Object(o));
+            }
+        }
+        let mut fnotes = flat.notes;
+        fnotes.extend(native_notes);
+        (native, fnotes, flat.uses)
+    };
+    let mut notes = tree.notes;
+    let resources = scene_resources(&docs, &mut notes);
+    notes.extend(flat_notes);
+    let count = entities.len();
+    let uses: Vec<String> = uses.into_iter().collect();
+    let mut scene = json!({
+        "format": "marionette.scene",
+        "version": 1,
+        "entities": entities,
+    });
+    if !resources.is_empty() {
+        scene["resources"] = Value::Object(resources);
+    }
+    let sidecar = json!({
+        "format": SCENE_SIDECAR_FORMAT,
+        "version": 1,
+        "source": rel,
+        "notes": notes,
+        "entities": side,
+    });
+    Ok(ConvertedScene {
+        scene,
+        sidecar,
+        uses,
+        notes,
+        entities: count,
+        scripts,
+        unsupported,
     })
 }
 

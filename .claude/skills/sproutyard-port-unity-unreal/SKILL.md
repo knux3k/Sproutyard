@@ -50,11 +50,14 @@ There is no frame-rate update: everything runs in fixed ticks and must be determ
 - Coroutines split at each wait into exported step functions chained with `engine.after`.
 - Component access returns copies: get, change, set.
 - Parenting: give the child `ChildOf` (`entity_attach` keeps its place); local position is
-  `self.get("ChildOf").translation`. Children are not listed.
+  `self.get("ChildOf").translation`.
 - Pushing a dynamic body from a script is a gap: use a kinematic body or
   `CharacterController`.
 - Burst jobs become systems of the game's own Rust module (skill
   `sproutyard-add-rust-code`), or a job file when they are plain number loops
   (skill `sproutyard-write-job`).
-- Assets do not come through these tools: skill `sproutyard-find-assets`
-  (`library_import`, `prefab_instantiate`).
+- Content does not come through these tools: `library_import` reads a Unity project
+  (skill `sproutyard-find-assets`). Scenes: `library_scene` writes one as a scene file and
+  `unity.json`, whose `scripts` are the classes to port. Prefabs: `prefab_instantiate` with
+  `linked` keeps parents. Controllers become graphs, `.anim` clips glTF clips. The report's
+  `unsupported` lists what is left out, once per kind; PORTING.md says what is read.

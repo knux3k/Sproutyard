@@ -11,7 +11,10 @@
 //! - [`fbx`]: FBX (2011+, binary or ASCII) to binary glTF conversion (decision 0027).
 //! - [`import`]: the import pipeline that applies every rule and writes the import report.
 //! - [`prefab`]: Unity prefabs (text YAML, nested prefabs, variants) to Sproutyard prefabs
-//!   (decision 0040); [`unity_yaml`] reads Unity's text serialization.
+//!   (decision 0040) with their hierarchy, and Unity scenes to scene files (decision 0543);
+//!   [`unity_yaml`] reads Unity's text serialization.
+//! - [`unity_anim`] and [`unity_controller`]: Unity clips to glTF clips and controllers to
+//!   animation graphs (decision 0544); [`psd`]: the merged picture of layered images (0545).
 //! - [`pool`]: the admission gate the CC0 pool must call; it refuses owned assets.
 //!
 //! The rules are normative in `docs/ai/ASSETS-AND-LICENSES.md`; the design is decision 0018.
@@ -24,8 +27,11 @@ pub mod library;
 pub mod license;
 pub mod pool;
 pub mod prefab;
+pub mod psd;
 pub mod tar;
 pub mod unity;
+pub mod unity_anim;
+pub mod unity_controller;
 pub mod unity_yaml;
 pub mod unreal;
 

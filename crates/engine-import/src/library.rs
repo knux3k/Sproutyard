@@ -29,6 +29,15 @@ pub enum AssetKind {
     Material,
     /// A Unity prefab converted to `prefab.json` (decision 0040).
     Prefab,
+    // Decisions 0543 to 0545. Plain comments: a doc comment would grow the listed schema.
+    // A Unity scene: a scene file plus a sidecar of what did not map.
+    Scene,
+    // A Unity animation clip as a glTF clip.
+    Clip,
+    // A Unity animator controller as an animation graph.
+    Graph,
+    // A sound file with its Unity import settings.
+    Sound,
 }
 
 /// One file of an asset.

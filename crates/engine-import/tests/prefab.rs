@@ -3,6 +3,7 @@
 //! who bought the pack.
 
 use engine_import::library::{AssetKind, ConfiguredFrom, Library};
+use engine_import::prefab::Trs;
 use engine_import::{ImportOptions, ImportReport, codes, import};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -375,6 +376,12 @@ fn prefab_doc(lib: &Library, report: &ImportReport, rel: &str) -> Value {
     serde_json::from_slice(&bytes).unwrap()
 }
 
+fn native_doc(lib: &Library, report: &ImportReport, rel: &str) -> Value {
+    let a = report.imported.iter().find(|a| a.path == rel).unwrap();
+    let bytes = std::fs::read(lib.asset_dir(&a.id).join(engine_import::prefab::NATIVE_FILE)).unwrap();
+    serde_json::from_slice(&bytes).unwrap()
+}
+
 fn entity<'a>(doc: &'a Value, name: &str) -> &'a Value {
     doc["entities"]
         .as_array()
@@ -492,7 +499,48 @@ fn nested_prefabs_and_models_follow_their_overrides() {
     // The override of a part inside the model is reported, not lost.
     let notes = doc["notes"].to_string();
     assert!(notes.contains("model part -8679921383154817045"), "{notes}");
-    assert!(notes.contains("no parent-child transforms"));
+    assert!(notes.contains("keeps the hierarchy"), "{notes}");
+
+    // The native file keeps the hierarchy: same entities, ids are the keys, and each child's
+    // `ChildOf` placed under its parent's `Transform` lands where the flat file put it
+    // (decision 0543), the turned model included.
+    let native = native_doc(&lib, &r, "Assets/Prefabs/Cart.prefab");
+    assert_eq!(native["format"], "marionette.prefab");
+    let flat = doc["entities"].as_array().unwrap();
+    let ents = native["entities"].as_array().unwrap();
+    assert_eq!(ents.len(), flat.len());
+    for (n, f) in ents.iter().zip(flat) {
+        assert_eq!(n["id"], f["key"]);
+        let dynamic = n["components"]["RigidBody"]["kind"] == "Dynamic";
+        let Some(parent) = f["parent"].as_u64().filter(|_| !dynamic) else {
+            assert!(n["components"].get("ChildOf").is_none(), "{}", f["name"]);
+            continue;
+        };
+        let c = &n["components"]["ChildOf"];
+        assert_eq!(c["parent"].as_u64(), Some(parent), "{}", f["name"]);
+        let p = &flat[parent as usize - 1]["components"]["Transform"];
+        let placed = Trs::from_json(p).then(&Trs::from_json(c)).0;
+        let want = Trs::from_json(&f["components"]["Transform"]);
+        for k in 0..3 {
+            assert!(
+                (placed.t[k] - want.t[k]).abs() < 1e-4,
+                "{}: {:?} {:?}",
+                f["name"],
+                placed.t,
+                want.t
+            );
+            assert!((placed.s[k] - want.s[k]).abs() < 1e-4);
+        }
+        let dot: f64 = (0..4).map(|k| placed.r[k] * want.r[k]).sum();
+        assert!(dot.abs() > 1.0 - 1e-6, "{}", f["name"]);
+    }
+    // The cargo is a dynamic body: physics moves it, so it stays free, as in Unity; its lamp
+    // follows it.
+    let cargo_native = ents.iter().find(|e| e["name"] == "Cargo").unwrap();
+    assert!(cargo_native["components"].get("ChildOf").is_none());
+    let lamp_native = ents.iter().find(|e| e["name"] == "Lamp").unwrap();
+    assert_eq!(lamp_native["components"]["ChildOf"]["parent"], cargo["key"]);
+    assert!(native["entities"].to_string().contains("ChildOf"));
     let rec = lib
         .records()
         .into_iter()

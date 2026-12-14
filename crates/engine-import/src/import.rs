@@ -9,6 +9,8 @@ use crate::prefab::{self, MaterialInfo, PrefabEnv, Resolved};
 use crate::sha256_hex;
 use crate::tar::Limits;
 use crate::unity::{self, BadEntry, MetalLayout, PbrMapping, SourceEntry};
+use crate::unity_anim;
+use crate::unity_controller::{self, ClipInfo, ClipTable};
 use crate::unreal;
 use engine_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
@@ -74,6 +76,15 @@ pub struct NotImported {
     pub reason: String,
 }
 
+/// One kind of thing not imported or not converted.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct UnsupportedKind {
+    pub kind: String,
+    pub count: usize,
+    /// Path inside the source of the first file it was seen in.
+    pub example: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, JsonSchema)]
 pub struct Counts {
     pub imported: usize,
@@ -98,6 +109,9 @@ pub struct ImportReport {
     pub refused: Vec<NotImported>,
     /// Not imported for other reasons (unsupported type, binary serialization, ...).
     pub skipped: Vec<NotImported>,
+    /// Everything not imported or not converted, once per kind with a count and the first
+    /// file it was seen in: skipped files and what converted files left out (decision 0545).
+    pub unsupported: Vec<UnsupportedKind>,
 }
 
 enum Class {
@@ -105,7 +119,11 @@ enum Class {
     Model,
     Material,
     Prefab,
-    Companion,
+    Scene,
+    Clip,
+    Controller,
+    Sound,
+    Companion(&'static str),
     Unsupported(&'static str),
 }
 
@@ -117,22 +135,30 @@ fn ext_of(rel: &str) -> String {
 
 fn classify(rel: &str) -> Class {
     match ext_of(rel).as_str() {
-        "png" | "jpg" | "jpeg" | "tga" | "psd" | "tif" | "tiff" | "exr" | "hdr" | "bmp" | "gif" => {
+        "png" | "jpg" | "jpeg" | "tga" | "psd" | "psb" | "tif" | "tiff" | "exr" | "hdr" | "bmp" | "gif" => {
             Class::Texture
         }
         "gltf" | "glb" | "fbx" | "obj" | "blend" | "dae" | "3ds" | "max" => Class::Model,
         "mat" => Class::Material,
-        "bin" => Class::Companion,
+        "bin" => Class::Companion("glTF buffer; imported together with the model that uses it"),
+        "mask" => Class::Companion("avatar mask; read by the controllers that use it"),
         "cs" | "js" | "dll" | "shader" | "shadergraph" | "hlsl" | "cginc" | "compute" => {
             Class::Unsupported("code and shaders are not imported")
         }
         "prefab" => Class::Prefab,
-        "unity" | "asset" | "controller" | "anim" | "overridecontroller" | "mask" | "physicmaterial" => {
-            Class::Unsupported("Unity scenes and editor data are not imported yet")
+        "unity" => Class::Scene,
+        "anim" => Class::Clip,
+        "controller" => Class::Controller,
+        "overridecontroller" => {
+            Class::Unsupported("override controllers are not imported; import the controller they override")
         }
-        "wav" | "ogg" | "mp3" | "aif" | "aiff" | "flac" => {
-            Class::Unsupported("audio import is not built yet")
+        "physicmaterial" => {
+            Class::Unsupported("physic materials are not imported; colliders get friction 0.6 and no bounce")
         }
+        "asset" => Class::Unsupported(
+            "Unity data assets (settings, terrain, timelines, scriptable objects) are not imported",
+        ),
+        "wav" | "ogg" | "mp3" | "flac" | "aif" | "aiff" => Class::Sound,
         _ => Class::Unsupported("file type not imported"),
     }
 }
@@ -266,11 +292,102 @@ impl Ctx<'_> {
     }
 
     fn skip(&mut self, rel: &str, code: &str, reason: impl Into<String>) {
+        let ext = ext_of(rel);
+        self.unsupported(&format!(".{ext} files not imported ({code})"), 1, rel);
         self.report.skipped.push(NotImported {
             path: rel.into(),
             code: code.into(),
             reason: reason.into(),
         });
+    }
+
+    /// Counts `n` things of `kind` that were not converted, remembering the first file.
+    fn unsupported(&mut self, kind: &str, n: usize, rel: &str) {
+        let list = &mut self.report.unsupported;
+        match list.iter_mut().find(|u| u.kind == kind) {
+            Some(u) => u.count += n,
+            None => list.push(UnsupportedKind {
+                kind: kind.to_string(),
+                count: n,
+                example: rel.to_string(),
+            }),
+        }
+    }
+}
+
+/// Pretty JSON for a file. Serializing a `Value` cannot fail; an empty file would be refused
+/// by the engine when read, never silently used.
+fn pretty(v: &Value) -> Vec<u8> {
+    serde_json::to_vec_pretty(v).unwrap_or_default()
+}
+
+/// The graph file inside an imported controller's library folder.
+pub const GRAPH_FILE: &str = "graph.animgraph.json";
+/// The scene file and its sidecar inside an imported scene's library folder.
+pub const SCENE_FILE: &str = "unity.scene.json";
+pub const SCENE_SIDECAR: &str = "unity.json";
+/// The format of an imported sound's `sound.json` (its Unity import settings).
+pub const SOUND_FORMAT: &str = "sproutyard.unity-sound";
+/// The file id Unity gives the clip of a `.anim` file.
+const MAIN_CLIP_ID: i64 = 7_400_000;
+
+/// A sound file, kept as it is, with its Unity import settings in `sound.json`
+/// (decision 0545). The engine plays WAV, OGG, MP3 and FLAC.
+fn sound(entry: &SourceEntry, bytes: Vec<u8>) -> Pending {
+    let ext = ext_of(&entry.rel);
+    let ready = matches!(ext.as_str(), "wav" | "ogg" | "mp3" | "flac");
+    let mut notes = Vec::new();
+    if !ready {
+        notes.push(format!(
+            ".{ext} is kept as it is; convert it to WAV or OGG before the engine can play it"
+        ));
+    }
+    let meta = entry.meta.as_deref().unwrap_or("");
+    let v = |k: &str| unity::meta_value(meta, k).unwrap_or("");
+    let flag = |k: &str, d: bool| match v(k) {
+        "1" => true,
+        "0" => false,
+        _ => d,
+    };
+    let load = match v("loadType") {
+        "1" => "compressed_in_memory",
+        "2" => "streaming",
+        _ => "decompress_on_load",
+    };
+    if load == "streaming" {
+        notes.push(
+            "streamed in Unity: long music or ambience; play it as music (Music) rather than as an effect"
+                .into(),
+        );
+    }
+    let settings = json!({
+        "format": SOUND_FORMAT,
+        "version": 1,
+        "load": load,
+        "compression": match v("compressionFormat") { "0" => "pcm", "2" => "adpcm", _ => "vorbis" },
+        "quality": v("quality").parse::<f64>().unwrap_or(1.0),
+        "force_mono": flag("forceToMono", false),
+        "normalize": flag("normalize", true),
+        "preload": flag("preloadAudioData", true),
+        "load_in_background": flag("loadInBackground", false),
+    });
+    if flag("forceToMono", false) {
+        notes.push("forced to mono in Unity; the file is kept as recorded".into());
+    }
+    let main = format!("sound.{ext}");
+    Pending {
+        kind: AssetKind::Sound,
+        name: stem(&entry.rel),
+        rel: entry.rel.clone(),
+        guid: entry.guid(),
+        original_sha: sha256_hex(&bytes),
+        files: vec![(main.clone(), bytes), ("sound.json".into(), pretty(&settings))],
+        main: Some(main),
+        engine_ready: ready,
+        notes,
+        uses: Vec::new(),
+        validate_gltf: false,
+        unreal_path: None,
     }
 }
 
@@ -344,6 +461,57 @@ fn texture(entry: &SourceEntry, bytes: Vec<u8>) -> Pending {
                 }
             }
         }
+        "psd" | "psb" => match crate::psd::decode(&bytes) {
+            Ok(img) => {
+                let png = engine_assets::encode_png(img.width, img.height, &img.rgba);
+                notes.push(format!(
+                    "the merged picture of the layered file, as Unity reads it; original kept as source.{ext}"
+                ));
+                if img.uniform {
+                    notes.push(
+                        "every pixel is the same colour: the file may be saved without \"maximize compatibility\"".into(),
+                    );
+                }
+                (
+                    vec![(format!("source.{ext}"), bytes), ("texture.png".to_string(), png)],
+                    Some("texture.png"),
+                    true,
+                )
+            }
+            Err(e) => {
+                notes.push(format!("{ext} could not be read: {e}"));
+                (vec![(format!("source.{ext}"), bytes)], None, false)
+            }
+        },
+        "exr" | "hdr" => {
+            let decoded = if ext == "exr" {
+                engine_assets::hdr::decode_exr(&bytes)
+            } else {
+                engine_assets::hdr::decode_radiance(&bytes)
+            };
+            match decoded {
+                Ok(img) => {
+                    let hdr = engine_assets::hdr::encode_radiance(img.width, img.height, &img.rgb);
+                    let png = engine_assets::encode_png(img.width, img.height, &preview_rgba(&img.rgb));
+                    notes.push(format!(
+                        "floating-point image: `environment.hdr` keeps the full range (skies, environment light); `texture.png` is clamped to 0..1 for materials; original kept as source.{ext}"
+                    ));
+                    (
+                        vec![
+                            (format!("source.{ext}"), bytes),
+                            ("environment.hdr".to_string(), hdr),
+                            ("texture.png".to_string(), png),
+                        ],
+                        Some("texture.png"),
+                        true,
+                    )
+                }
+                Err(e) => {
+                    notes.push(format!("{ext} could not be decoded: {e}"));
+                    (vec![(format!("source.{ext}"), bytes)], None, false)
+                }
+            }
+        }
         _ => {
             notes.push(format!(
                 "{ext} is kept as source.{ext}; convert it to PNG before the engine can use it"
@@ -365,6 +533,22 @@ fn texture(entry: &SourceEntry, bytes: Vec<u8>) -> Pending {
         validate_gltf: false,
         unreal_path: None,
     }
+}
+
+/// Linear floats to 8-bit sRGB, clamped to 0..1, opaque.
+fn preview_rgba(rgb: &[[f32; 3]]) -> Vec<u8> {
+    let enc = |v: f32| -> u8 {
+        let v = v.clamp(0.0, 1.0);
+        let s = if v <= 0.003_130_8 {
+            v * 12.92
+        } else {
+            1.055 * v.powf(1.0 / 2.4) - 0.055
+        };
+        (s * 255.0 + 0.5) as u8
+    };
+    rgb.iter()
+        .flat_map(|p| [enc(p[0]), enc(p[1]), enc(p[2]), 255])
+        .collect()
 }
 
 /// Resolves a relative glTF URI against the model's folder inside the source.
@@ -821,6 +1005,7 @@ pub fn import(library: &Library, opts: &ImportOptions) -> Result<ImportReport, E
             already_in_library: Vec::new(),
             refused: Vec::new(),
             skipped: Vec::new(),
+            unsupported: Vec::new(),
         },
     };
     for b in bad {
@@ -852,6 +1037,9 @@ pub fn import(library: &Library, opts: &ImportOptions) -> Result<ImportReport, E
 
     let mut materials: Vec<(&SourceEntry, usize)> = Vec::new();
     let mut prefabs: Vec<(&SourceEntry, usize)> = Vec::new();
+    let mut scenes: Vec<(&SourceEntry, usize)> = Vec::new();
+    let mut clips: Vec<(&SourceEntry, usize)> = Vec::new();
+    let mut controllers: Vec<(&SourceEntry, usize)> = Vec::new();
     let mut unreal_materials: Vec<(&SourceEntry, usize)> = Vec::new();
     let mut by_guid: BTreeMap<String, String> = BTreeMap::new();
     // Unreal object path (lowercase) to library id, and texture file stem to ids.
@@ -903,11 +1091,32 @@ pub fn import(library: &Library, opts: &ImportOptions) -> Result<ImportReport, E
         }
         match classify(&e.rel) {
             Class::Unsupported(why) => ctx.skip(&e.rel, codes::SKIPPED_UNSUPPORTED, why),
-            Class::Companion => ctx.skip(
-                &e.rel,
-                codes::SKIPPED_COMPANION,
-                "glTF buffer; imported together with the model that uses it",
-            ),
+            Class::Companion(why) => ctx.skip(&e.rel, codes::SKIPPED_COMPANION, why),
+            Class::Scene => {
+                if let Some(i) = gate_report(&mut ctx, e) {
+                    scenes.push((e, i));
+                }
+            }
+            Class::Clip => {
+                if let Some(i) = gate_report(&mut ctx, e) {
+                    clips.push((e, i));
+                }
+            }
+            Class::Controller => {
+                if let Some(i) = gate_report(&mut ctx, e) {
+                    controllers.push((e, i));
+                }
+            }
+            Class::Sound => {
+                let Some(i) = gate_report(&mut ctx, e) else {
+                    continue;
+                };
+                let p = sound(e, read(&e.data, &e.rel)?);
+                let id = ctx.put(p, &decls[i])?;
+                if let Some(g) = e.guid() {
+                    by_guid.insert(g, id);
+                }
+            }
             Class::Material => {
                 if let Some(i) = gate_report(&mut ctx, e) {
                     materials.push((e, i));
@@ -954,7 +1163,7 @@ pub fn import(library: &Library, opts: &ImportOptions) -> Result<ImportReport, E
 
     // Materials last, so their textures resolve to library ids (this import first, then any
     // earlier import that recorded the same Unity GUID).
-    if !materials.is_empty() || !prefabs.is_empty() {
+    if !materials.is_empty() || !prefabs.is_empty() || !scenes.is_empty() || !controllers.is_empty() {
         for r in library.records() {
             if let Some(g) = r.source.unity_guid {
                 by_guid.entry(g).or_insert(r.id);
@@ -982,23 +1191,160 @@ pub fn import(library: &Library, opts: &ImportOptions) -> Result<ImportReport, E
         }
     }
 
+    // Clips, then the controllers that name them (decision 0544).
+    let mut clip_table = ClipTable::new();
+    for (e, i) in clips {
+        let bytes = read(&e.data, &e.rel)?;
+        let c = match unity_anim::convert_clip(&String::from_utf8_lossy(&bytes)) {
+            Ok(c) => c,
+            Err(why) => {
+                ctx.skip(
+                    &e.rel,
+                    codes::SKIPPED_BINARY_SERIALIZED,
+                    format!("clip not read: {why}"),
+                );
+                continue;
+            }
+        };
+        for (kind, n) in &c.unsupported {
+            ctx.unsupported(kind, *n, &e.rel);
+        }
+        let mut notes = vec![format!(
+            "clip `{}`: {:.3} s, {} nodes, {} channels ({} sampled), loop {}",
+            c.name, c.duration, c.nodes, c.channels, c.baked, c.looping
+        )];
+        notes.extend(
+            c.unsupported
+                .iter()
+                .map(|(k, n)| format!("not converted: {n} {k}")),
+        );
+        let pending = Pending {
+            kind: AssetKind::Clip,
+            name: c.name.clone(),
+            rel: e.rel.clone(),
+            guid: e.guid(),
+            original_sha: sha256_hex(&bytes),
+            files: vec![("clip.glb".into(), c.glb), ("source.anim".into(), bytes)],
+            main: Some("clip.glb".into()),
+            engine_ready: true,
+            notes,
+            uses: Vec::new(),
+            validate_gltf: false,
+            unreal_path: None,
+        };
+        let id = ctx.put(pending, &decls[i])?;
+        if let Some(g) = e.guid() {
+            by_guid.insert(g.clone(), id);
+            clip_table.insert(
+                (g, MAIN_CLIP_ID),
+                ClipInfo {
+                    name: c.name,
+                    looping: c.looping,
+                    duration: c.duration,
+                },
+            );
+        }
+    }
+    if !controllers.is_empty() {
+        for e in &entries {
+            if let (Some(g), Some(meta), Class::Model) = (e.guid(), &e.meta, classify(&e.rel)) {
+                for (id, info) in unity_controller::model_clips(meta) {
+                    clip_table.entry((g.clone(), id)).or_insert(info);
+                }
+            }
+        }
+    }
+    let masks: BTreeMap<String, String> = entries
+        .iter()
+        .filter(|e| ext_of(&e.rel) == "mask" && !controllers.is_empty())
+        .filter_map(|e| {
+            Some((
+                e.guid()?,
+                String::from_utf8_lossy(&std::fs::read(&e.data).ok()?).into_owned(),
+            ))
+        })
+        .collect();
+    for (e, i) in controllers {
+        let bytes = read(&e.data, &e.rel)?;
+        let c =
+            match unity_controller::convert_controller(&String::from_utf8_lossy(&bytes), &clip_table, &masks)
+            {
+                Ok(c) => c,
+                Err(why) => {
+                    ctx.skip(
+                        &e.rel,
+                        codes::SKIPPED_BINARY_SERIALIZED,
+                        format!("controller not read: {why}"),
+                    );
+                    continue;
+                }
+            };
+        for (kind, n) in &c.unsupported {
+            ctx.unsupported(kind, *n, &e.rel);
+        }
+        let mut notes = vec![format!(
+            "controller `{}`: {} states, {} transitions; the model that runs it needs clips {}",
+            c.name,
+            c.states,
+            c.transitions,
+            if c.clips.is_empty() {
+                "(none)".to_string()
+            } else {
+                c.clips.join(", ")
+            }
+        )];
+        notes.extend(c.notes);
+        notes.extend(
+            c.unsupported
+                .iter()
+                .map(|(k, n)| format!("not converted: {n} {k}")),
+        );
+        let pending = Pending {
+            kind: AssetKind::Graph,
+            name: c.name,
+            rel: e.rel.clone(),
+            guid: e.guid(),
+            original_sha: sha256_hex(&bytes),
+            files: vec![
+                (GRAPH_FILE.into(), pretty(&c.graph)),
+                ("source.controller".into(), bytes),
+            ],
+            main: Some(GRAPH_FILE.into()),
+            engine_ready: true,
+            notes,
+            uses: Vec::new(),
+            validate_gltf: false,
+            unreal_path: None,
+        };
+        let id = ctx.put(pending, &decls[i])?;
+        if let Some(g) = e.guid() {
+            by_guid.insert(g, id);
+        }
+    }
+
     // Prefabs after everything they can refer to (decision 0040).
     for (e, i) in prefabs {
         let bytes = read(&e.data, &e.rel)?;
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        let env = PrefabSources {
-            library,
-            dry_run: opts.dry_run,
-            gate: &gate,
-            decl: i,
-            entries: &entries,
-            by_guid: &by_guid,
-            report: &ctx.report,
+        let converted = {
+            let env = PrefabSources {
+                library,
+                dry_run: opts.dry_run,
+                gate: &gate,
+                decl: i,
+                entries: &entries,
+                by_guid: &by_guid,
+                report: &ctx.report,
+            };
+            prefab::convert(&e.rel, &text, &env)
         };
-        match prefab::convert(&e.rel, &text, &env) {
+        match converted {
             Ok(c) => {
+                for (kind, n) in &c.unsupported {
+                    ctx.unsupported(kind, *n, &e.rel);
+                }
                 let mut notes = vec![format!("converted from a Unity prefab: {} entities", c.entities)];
-                notes.extend(c.notes.iter().cloned());
+                notes.extend(c.notes);
                 let pending = Pending {
                     kind: AssetKind::Prefab,
                     name: stem(&e.rel),
@@ -1006,10 +1352,8 @@ pub fn import(library: &Library, opts: &ImportOptions) -> Result<ImportReport, E
                     guid: e.guid(),
                     original_sha: sha256_hex(&bytes),
                     files: vec![
-                        (
-                            "prefab.json".to_string(),
-                            serde_json::to_vec_pretty(&c.doc).unwrap_or_default(),
-                        ),
+                        ("prefab.json".to_string(), pretty(&c.doc)),
+                        (prefab::NATIVE_FILE.to_string(), pretty(&c.native)),
                         ("source.prefab".to_string(), bytes),
                     ],
                     main: Some("prefab.json".into()),
@@ -1027,6 +1371,62 @@ pub fn import(library: &Library, opts: &ImportOptions) -> Result<ImportReport, E
                 format!("prefab not read: {why}"),
             ),
         }
+    }
+
+    // Scenes last: they place prefabs, models, sounds and graphs (decision 0543).
+    for (e, i) in scenes {
+        let bytes = read(&e.data, &e.rel)?;
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        let converted = {
+            let env = PrefabSources {
+                library,
+                dry_run: opts.dry_run,
+                gate: &gate,
+                decl: i,
+                entries: &entries,
+                by_guid: &by_guid,
+                report: &ctx.report,
+            };
+            prefab::convert_scene(&e.rel, &text, &env)
+        };
+        let c = match converted {
+            Ok(c) => c,
+            Err(why) => {
+                ctx.skip(
+                    &e.rel,
+                    codes::SKIPPED_BINARY_SERIALIZED,
+                    format!("scene not read: {why}"),
+                );
+                continue;
+            }
+        };
+        for (kind, n) in &c.unsupported {
+            ctx.unsupported(kind, *n, &e.rel);
+        }
+        let mut notes = vec![format!(
+            "converted from a Unity scene: {} entities, {} scripts listed in `{SCENE_SIDECAR}`; write it into a project with library_scene",
+            c.entities, c.scripts
+        )];
+        notes.extend(c.notes);
+        let pending = Pending {
+            kind: AssetKind::Scene,
+            name: stem(&e.rel),
+            rel: e.rel.clone(),
+            guid: e.guid(),
+            original_sha: sha256_hex(&bytes),
+            files: vec![
+                (SCENE_FILE.into(), pretty(&c.scene)),
+                (SCENE_SIDECAR.into(), pretty(&c.sidecar)),
+                ("source.unity".into(), bytes),
+            ],
+            main: Some(SCENE_FILE.into()),
+            engine_ready: true,
+            notes,
+            uses: c.uses,
+            validate_gltf: false,
+            unreal_path: None,
+        };
+        ctx.put(pending, &decls[i])?;
     }
 
     if !unreal_materials.is_empty() {
@@ -1407,5 +1807,12 @@ impl PrefabEnv for PrefabSources<'_> {
 
     fn asset_path(&self, guid: &str) -> Option<String> {
         self.entry(guid).map(|e| e.rel.clone())
+    }
+
+    fn library_asset(&self, guid: &str) -> Option<(AssetKind, String, String)> {
+        let id = self.by_guid.get(guid)?;
+        let (kind, main, ready, _) = self.record(id)?;
+        // A dry run has no records yet: the main file is not known, so nothing is placed.
+        Some((kind, id.clone(), main.filter(|_| ready)?))
     }
 }

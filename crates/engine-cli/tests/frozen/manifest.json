@@ -276,6 +276,18 @@
       "format": "marionette.strings",
       "version": 1,
       "sha256": "b27c3f7dc888b6dbc93aa86de8ec7c778b30408b3289173c66b997098b5db77d"
+    },
+    {
+      "file": "unity-scene.v1.json",
+      "format": "sproutyard.unity-scene",
+      "version": 1,
+      "sha256": "8f5ccff3b2d9628afee8abfe313dc4be1ec0258fd008bf8fa0d866a29de54e68"
+    },
+    {
+      "file": "unity-sound.v1.json",
+      "format": "sproutyard.unity-sound",
+      "version": 1,
+      "sha256": "2d2af7869009d68315e5e54e7a9193d290cbb0418b4f1dbac065040b381d5c23"
     }
   ],
   "runs": [

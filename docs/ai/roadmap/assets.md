@@ -81,7 +81,9 @@ only).
 
 ## AST-3 Unity content: more of a project
 
-- Status (AST-3): open
+- Status (AST-3): done 2026-12-14, PR 463, level usable
+- Proof (AST-3): `cargo test -p engine-cli --test unity_import` on a hand-made project (scene within tolerance of `examples/reference/unity-yard.png`, `ChildOf` placed by the engine; linked prefab keeps parents and overrides; the converted controller drives the knight through the 6 transitions of the hand-written graph at the same ticks; clip, sound, PSD, HDR, per-kind counts); `engine-import --test prefab` (native file reproduces every flat transform); unit tests for clips, controllers, masks, PSD; Linux cloud container, lavapipe.
+- Unchecked (AST-3): a project made in Unity itself; hardware GPU; skinned clips on an imported FBX character; Windows (CI).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: CORE-4 (prefabs), CORE-3 (children), ANI-2 for controllers.
 - Decisions: 0543, 0544, 0545.
