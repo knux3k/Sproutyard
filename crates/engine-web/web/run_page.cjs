@@ -2,7 +2,7 @@
 // #out (decision 0589). Used by `cargo test -p engine-web --test browser` for pages that draw:
 // they wait on the GPU in real time, which Chrome's own --dump-dom does not wait for.
 // Usage: node run_page.cjs <url> [keys]. With `keys` (for example `ArrowRight,Space`) the
-// page plays live: the mouse moves over the canvas, each key is held for 0.7 s, then the input recording is printed.
+// page plays live: the mouse moves over the canvas, each key is held for 0.7 s and 40 ticks, then the input recording is printed.
 // SPROUTYARD_CHROME names the browser binary.
 const { chromium } = require("playwright");
 
@@ -26,25 +26,33 @@ const { chromium } = require("playwright");
     const page = await browser.newPage();
     const logs = [];
     page.on("console", (m) => logs.length < 20 && logs.push(m.text().slice(0, 400)));
+    page.on("pageerror", (e) => logs.length < 20 && logs.push(String(e).slice(0, 400)));
     await page.goto(process.argv[2]);
     const keys = process.argv[3];
     if (keys) {
       await page.waitForFunction(() => window.sproutyard !== undefined, null, { timeout: 600000 });
-      // Let the game settle (a character lands before it can jump).
-      await page.waitForTimeout(1000);
+      // Let the game settle (a character lands before it can jump). Counted in ticks, not
+      // time: on a slow machine the first frames (shader compiles) take seconds.
+      await page.waitForFunction(() => Number(window.sproutyard.game.tick()) >= 60, null, { timeout: 600000 });
       // The cursor over the canvas: the pointer actions follow it.
       await page.mouse.move(100, 80);
       for (const key of keys.split(",")) {
         await page.keyboard.down(key);
+        // Held for at least 0.7 s and 40 ticks, however slow the frames are.
+        const from = await page.evaluate(() => Number(window.sproutyard.game.tick()));
         await page.waitForTimeout(700);
+        await page.waitForFunction((t) => Number(window.sproutyard.game.tick()) >= t + 40, from, { timeout: 600000 });
         await page.keyboard.up(key);
       }
-      await page.waitForTimeout(200);
+      // The last key's release must reach a tick before the recording is read.
+      const after = await page.evaluate(() => Number(window.sproutyard.game.tick()));
+      await page.waitForFunction((t) => Number(window.sproutyard.game.tick()) > t + 10, after, { timeout: 600000 });
       const [recording, sounds] = await page.evaluate(() => [
         window.sproutyard.game.recording(),
         Number(window.sproutyard.game.sounds_started()),
       ]);
       process.stdout.write(JSON.stringify({ ok: true, recording, sounds }));
+      if (logs.length) process.stderr.write(logs.join("\n") + "\n");
       return;
     }
     await page.waitForFunction(() => document.getElementById("out").textContent !== "running", null, {
