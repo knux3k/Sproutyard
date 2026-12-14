@@ -103,6 +103,10 @@ struct InstantiateInput {
     /// Also place objects that were inactive in Unity.
     #[serde(default)]
     include_inactive: bool,
+    /// Library prefab as linked copies of its native file, hierarchy kept (`ChildOf`); the
+    /// file is written under `assets_dir`. Inactive objects get `Inactive`.
+    #[serde(default)]
+    linked: bool,
     /// Folder, relative to the scene file, that receives copied library files. Default `library`.
     #[serde(default)]
     assets_dir: Option<String>,
@@ -138,14 +142,14 @@ fn bad(msg: String, fix: &str) -> Errors {
 }
 
 #[cfg(feature = "import")]
-fn safe_dir(dir: &str) -> bool {
+pub(crate) fn safe_dir(dir: &str) -> bool {
     let p = Path::new(dir);
     !dir.is_empty() && p.components().all(|c| matches!(c, Component::Normal(_)))
 }
 
 /// Rewrites every `library:<id>/<file>` string to `<dir>/<id>/<file>` and collects the ids.
 #[cfg(feature = "import")]
-fn rewrite(v: &mut Value, dir: &str, ids: &mut BTreeSet<String>) -> Result<(), Errors> {
+pub(crate) fn rewrite(v: &mut Value, dir: &str, ids: &mut BTreeSet<String>) -> Result<(), Errors> {
     match v {
         Value::String(s) => {
             if let Some(rest) = s.strip_prefix("library:") {
@@ -237,6 +241,9 @@ fn instantiate_library(
             "use a plain relative folder such as `library` or `assets/owned`",
         ));
     }
+    if input.linked {
+        return instantiate_linked(agent, input, &lib, &rec, &dir);
+    }
     let at = input.at.as_ref().map(Trs::from_json).unwrap_or(Trs::IDENTITY);
 
     // Entities to place, with library references rewritten.
@@ -272,31 +279,7 @@ fn instantiate_library(
     // Copy the library files the entities use (never the originals kept as `source.*`).
     let scene_path = agent.resolve(&input.scene)?;
     let scene_dir = scene_path.parent().map(Path::to_path_buf).unwrap_or_default();
-    let mut copied = Vec::new();
-    for id in &ids {
-        let r = lib.get(id)?;
-        // `record.json` goes too: a package credits the asset from its license record and
-        // refuses an asset without one (decision 0621).
-        let record = "record.json";
-        for path in r.files.iter().map(|f| f.path.as_str()).chain([record]) {
-            if path.starts_with("source.") || !safe_dir(path) {
-                continue;
-            }
-            let rel = format!("{dir}/{id}/{path}");
-            let dest = scene_dir.join(&rel);
-            let bytes = std::fs::read(lib.asset_dir(id).join(path)).map_err(|e| {
-                Errors::from(Diagnostic::error(
-                    engine_core::error::codes::IO_READ,
-                    format!("cannot read library file {id}/{path}: {e}"),
-                ))
-            })?;
-            if std::fs::read(&dest).is_ok_and(|b| b == bytes) {
-                continue;
-            }
-            write_atomic(&dest, &rel, &bytes)?;
-            copied.push(rel);
-        }
-    }
+    let copied = copy_library_files(&lib, &ids, &scene_dir, &dir)?;
 
     // Add the entities in one validated edit.
     let target = EditTarget {
@@ -334,6 +317,85 @@ fn instantiate_library(
         diff,
         notes,
     })
+}
+
+/// Copies the files of library assets `ids` to `<dir>/<id>/` beside the scene, with their
+/// license records; files already there with the same content are not listed.
+#[cfg(feature = "import")]
+pub(crate) fn copy_library_files(
+    lib: &engine_import::Library,
+    ids: &BTreeSet<String>,
+    scene_dir: &Path,
+    dir: &str,
+) -> Result<Vec<String>, Errors> {
+    let mut copied = Vec::new();
+    for id in ids {
+        let r = lib.get(id)?;
+        // `record.json` goes too: a package credits the asset from its license record and
+        // refuses an asset without one (decision 0621).
+        let record = "record.json";
+        for path in r.files.iter().map(|f| f.path.as_str()).chain([record]) {
+            if path.starts_with("source.") || !safe_dir(path) {
+                continue;
+            }
+            let rel = format!("{dir}/{id}/{path}");
+            let dest = scene_dir.join(&rel);
+            let bytes = std::fs::read(lib.asset_dir(id).join(path)).map_err(|e| {
+                Errors::from(Diagnostic::error(
+                    engine_core::error::codes::IO_READ,
+                    format!("cannot read library file {id}/{path}: {e}"),
+                ))
+            })?;
+            if std::fs::read(&dest).is_ok_and(|b| b == bytes) {
+                continue;
+            }
+            write_atomic(&dest, &rel, &bytes)?;
+            copied.push(rel);
+        }
+    }
+    Ok(copied)
+}
+
+/// Places a library prefab's native file (decision 0543) as linked copies: the file, with its
+/// library references rewritten to the copied files, is written to `<dir>/<id>/`, then placed
+/// like any project prefab file.
+#[cfg(feature = "import")]
+fn instantiate_linked(
+    agent: &mut Agent,
+    mut input: InstantiateInput,
+    lib: &engine_import::Library,
+    rec: &engine_import::library::AssetRecord,
+    dir: &str,
+) -> Result<InstantiateOutput, Errors> {
+    use engine_import::prefab::NATIVE_FILE;
+    if !rec.files.iter().any(|f| f.path == NATIVE_FILE) {
+        return Err(bad(
+            format!(
+                "prefab `{}` has no `{NATIVE_FILE}`: it was imported before hierarchies were kept",
+                rec.id
+            ),
+            "import its source again (library_import), or place it without `linked`",
+        ));
+    }
+    let shown = format!("{}/{NATIVE_FILE}", rec.id);
+    let text = crate::read_text(&lib.asset_dir(&rec.id).join(NATIVE_FILE), &shown)?;
+    let mut doc: Value = serde_json::from_str(&text)
+        .map_err(|e| bad(format!("`{shown}` is unreadable: {e}"), "re-import the prefab"))?;
+    let mut ids = BTreeSet::new();
+    rewrite(&mut doc, dir, &mut ids)?;
+    let scene_dir = scene_dir(agent, &input.scene)?;
+    let mut copied = copy_library_files(lib, &ids, &scene_dir, dir)?;
+    let file = format!("{dir}/{}/{NATIVE_FILE}", rec.id);
+    let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| bad(e.to_string(), "re-import the prefab"))?;
+    if std::fs::read(scene_dir.join(&file)).ok().as_deref() != Some(bytes.as_slice()) {
+        write_atomic(&scene_dir.join(&file), &file, &bytes)?;
+        copied.push(file.clone());
+    }
+    input.file = Some(file);
+    let mut out = instantiate_file(agent, input)?;
+    out.copied = copied;
+    out.notes = rec.notes.clone(); // the record keeps them; the output shows them once
+    Ok(out)
 }
 
 // Project prefab files and linked copies (decisions 0345 to 0347). Prefab paths are relative to
@@ -967,6 +1029,7 @@ pub(crate) fn place_copy(
             at,
             name,
             include_inactive: false,
+            linked: false,
             assets_dir: None,
             library: None,
         },

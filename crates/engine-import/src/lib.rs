@@ -24,8 +24,11 @@ pub mod library;
 pub mod license;
 pub mod pool;
 pub mod prefab;
+pub mod psd;
 pub mod tar;
 pub mod unity;
+pub mod unity_anim;
+pub mod unity_controller;
 pub mod unity_yaml;
 pub mod unreal;
 

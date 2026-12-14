@@ -27,6 +27,12 @@ pub(crate) fn ops() -> Vec<Op> {
             import,
         ),
         op(
+            "library_scene",
+            "Writes an imported Unity scene (kind `scene`) as a project scene file: hierarchy as `ChildOf`, library files and license records copied under `assets_dir` beside it, and `unity.json` listing scripts (for port_scan) and what did not map.",
+            true,
+            scene,
+        ),
+        op(
             "library_list",
             "Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged.",
             false,
@@ -178,6 +184,108 @@ struct GetInput {
 
 fn get(agent: &mut Agent, input: GetInput) -> Result<AssetRecord, Errors> {
     library(agent, input.library.as_deref())?.get(&input.id)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SceneInput {
+    /// Library id of an imported scene.
+    id: String,
+    /// Scene file to write (`*.scene.json`, project-relative).
+    scene: String,
+    /// Folder, relative to the scene file, that receives library files. Default `library`.
+    #[serde(default)]
+    assets_dir: Option<String>,
+    /// Write over an existing scene file.
+    #[serde(default)]
+    replace: bool,
+    #[serde(default)]
+    library: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+struct SceneOutput {
+    scene: String,
+    entities: usize,
+    /// Files copied beside the scene (relative to it).
+    copied: Vec<String>,
+    /// Scripts and what did not map, per entity (relative to the scene).
+    sidecar: String,
+    notes: Vec<String>,
+}
+
+/// Writes an imported scene into the project (decision 0543): its `library:` references become
+/// copied files under `assets_dir`, and the scene is validated before it is written.
+fn scene(agent: &mut Agent, input: SceneInput) -> Result<SceneOutput, Errors> {
+    use crate::prefab::{copy_library_files, rewrite, safe_dir};
+    use engine_core::Diagnostic;
+    use engine_import::import::{SCENE_FILE, SCENE_SIDECAR};
+    let bad = |msg: String, fix: &str| -> Errors {
+        Diagnostic::error(crate::codes::BAD_INPUT, msg).fix(fix).into()
+    };
+    let lib = library(agent, input.library.as_deref())?;
+    let rec = lib.get(&input.id)?;
+    if rec.kind != AssetKind::Scene {
+        return Err(bad(
+            format!("`{}` is a {:?}, not a scene", rec.id, rec.kind),
+            "pick an asset of kind scene (library_list with kind `scene`)",
+        ));
+    }
+    if !input.scene.ends_with(".scene.json") {
+        return Err(bad(
+            "scene files end in `.scene.json`".into(),
+            "name the file `<name>.scene.json`",
+        ));
+    }
+    let dir = input.assets_dir.clone().unwrap_or_else(|| "library".into());
+    if !safe_dir(&dir) {
+        return Err(bad(
+            format!("assets_dir `{dir}` must be a relative folder below the scene"),
+            "use a plain relative folder such as `library`",
+        ));
+    }
+    let path = agent.resolve(&input.scene)?;
+    if path.exists() && !input.replace {
+        return Err(bad(
+            format!("`{}` already exists", input.scene),
+            "pick another name, or set `replace`",
+        ));
+    }
+    let text = crate::read_text(
+        &lib.asset_dir(&rec.id).join(SCENE_FILE),
+        &format!("{}/{SCENE_FILE}", rec.id),
+    )?;
+    let mut doc: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
+        bad(
+            format!("scene `{}` is unreadable: {e}", rec.id),
+            "re-import the scene",
+        )
+    })?;
+    let mut ids = std::collections::BTreeSet::new();
+    rewrite(&mut doc, &dir, &mut ids)?;
+    let canonical = engine_core::scene::format_text(&doc.to_string(), agent.registry())?;
+    let scene_dir = path
+        .parent()
+        .map(std::path::Path::to_path_buf)
+        .unwrap_or_default();
+    let mut copied = copy_library_files(&lib, &ids, &scene_dir, &dir)?;
+    let sidecar = format!("{dir}/{}/{SCENE_SIDECAR}", rec.id);
+    let side = std::fs::read(lib.asset_dir(&rec.id).join(SCENE_SIDECAR)).map_err(|e| {
+        Errors::from(Diagnostic::error(
+            engine_core::error::codes::IO_READ,
+            format!("cannot read {}/{SCENE_SIDECAR}: {e}", rec.id),
+        ))
+    })?;
+    crate::write_atomic(&scene_dir.join(&sidecar), &sidecar, &side)?;
+    copied.push(sidecar.clone());
+    crate::write_atomic(&path, &input.scene, canonical.as_bytes())?;
+    Ok(SceneOutput {
+        scene: input.scene,
+        entities: doc["entities"].as_array().map_or(0, Vec::len),
+        copied,
+        sidecar,
+        notes: rec.notes,
+    })
 }
 
 #[derive(Deserialize, JsonSchema)]

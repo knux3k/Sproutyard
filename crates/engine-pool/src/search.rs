@@ -79,7 +79,8 @@ fn library_kind(k: AssetKind) -> PoolKind {
         AssetKind::Texture => PoolKind::Texture,
         AssetKind::Model => PoolKind::Model,
         AssetKind::Material => PoolKind::Material,
-        AssetKind::Prefab => PoolKind::Other,
+        AssetKind::Sound => PoolKind::Sound,
+        AssetKind::Prefab | AssetKind::Scene | AssetKind::Clip | AssetKind::Graph => PoolKind::Other,
     }
 }
 

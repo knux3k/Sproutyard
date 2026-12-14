@@ -29,11 +29,17 @@ pub fn load_hdr_image(name: &str, base_dir: &Path) -> Result<HdrImage, String> {
     decode_radiance(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
 }
 
-#[cfg(feature = "exr")]
 fn load_exr(path: &Path) -> Result<HdrImage, String> {
-    use exr::prelude::*;
-    // Read through the game file layer, then decoded as `read_first_rgba_layer_from_file` does.
+    // Read through the game file layer, then decoded from memory.
     let bytes = engine_host::files::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    decode_exr(&bytes).map_err(|e| format!("cannot decode {}: {e}", path.display()))
+}
+
+/// Decodes an OpenEXR file held in memory: the first valid layer's RGB at its largest
+/// resolution (the importer uses it for Unity's floating-point textures, decision 0545).
+#[cfg(feature = "exr")]
+pub fn decode_exr(bytes: &[u8]) -> Result<HdrImage, String> {
+    use exr::prelude::*;
     let image = read()
         .no_deep_data()
         .largest_resolution_level()
@@ -46,7 +52,7 @@ fn load_exr(path: &Path) -> Result<HdrImage, String> {
         .first_valid_layer()
         .all_attributes()
         .from_buffered(std::io::Cursor::new(bytes))
-        .map_err(|e| format!("cannot decode {}: {e}", path.display()))?;
+        .map_err(|e| e.to_string())?;
     let size = image.layer_data.size;
     Ok(HdrImage {
         width: size.width() as u32,
@@ -56,11 +62,8 @@ fn load_exr(path: &Path) -> Result<HdrImage, String> {
 }
 
 #[cfg(not(feature = "exr"))]
-fn load_exr(path: &Path) -> Result<HdrImage, String> {
-    Err(format!(
-        "cannot decode {}: this build has no OpenEXR support (cargo feature `exr`); use a .hdr file",
-        path.display()
-    ))
+pub fn decode_exr(_: &[u8]) -> Result<HdrImage, String> {
+    Err("this build has no OpenEXR support (cargo feature `exr`); use a .hdr file".into())
 }
 
 /// Decodes a Radiance RGBE file (`#?RADIANCE` or `#?RGBE`, 32-bit_rle_rgbe, `-Y h +X w`).

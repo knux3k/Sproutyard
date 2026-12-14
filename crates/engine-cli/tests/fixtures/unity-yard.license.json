@@ -1,0 +1,10 @@
+{
+  "format": "marionette.license_declaration/1",
+  "store": "Made for the test",
+  "product": "Unity yard test project",
+  "license_type": "Written for the engine's tests",
+  "other_engines_allowed": "yes",
+  "covers": [
+    "Assets/"
+  ]
+}
