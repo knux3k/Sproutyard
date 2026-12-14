@@ -16,9 +16,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 #[derive(Default, Serialize, Deserialize)]
-struct State {
-    unlocked: BTreeSet<String>,
-    stats: BTreeMap<String, StatValue>,
+pub(crate) struct State {
+    pub unlocked: BTreeSet<String>,
+    pub stats: BTreeMap<String, StatValue>,
 }
 
 pub struct OfflinePlatform {
@@ -73,6 +73,11 @@ impl OfflinePlatform {
     /// The id and name the offline leaderboards file the player's rows under.
     pub fn set_player(&mut self, id: u64, name: &str) {
         self.player = (id, name.to_string());
+    }
+
+    /// The unlocked ids and stats as the JSON the HTTP backend sends (`PUT /v1/achievements`).
+    pub(crate) fn state_json(&self) -> Vec<u8> {
+        serde_json::to_vec(&self.state).unwrap_or_default()
     }
 
     /// What [`Presence`] was last given (offline nobody sees it; tests read it here).

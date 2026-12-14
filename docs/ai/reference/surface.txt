@@ -1475,6 +1475,7 @@ error platform.definitions
 error platform.io
 error platform.kind
 error platform.name
+error platform.too_big
 error platform.unavailable
 error platform.unknown
 error pool.bad_file
