@@ -37,7 +37,7 @@ impl Hasher for KeyHash {
 pub static DEF: TemplateDef = TemplateDef {
     name: "puzzle",
     describe: "Grid puzzle, 3D from above: push every crate onto a target; a solver proves each level.",
-    means: "3D from above: push crates onto targets",
+    means: "3D top-down: push crates onto targets",
     verb: "push all the",
     keywords: &["puzzle", "sokoban", "crates", "crate", "boxes", "warehouse"],
     views: &[View::ThreeD],

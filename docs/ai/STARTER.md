@@ -42,13 +42,13 @@ title scene is rebuilt by refresh together with `main`; change the look in
 
 ## Brief (`brief.json`)
 
-`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `rooms` | `adventure` | `village` | `story`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
+`template` `maze` | `runner` | `platformer` | `physics` | `tower` | `puzzle` | `cards` | `arena` | `rooms` | `adventure` | `village` | `story` | `racing`; `view` `2d` | `3d` (maze only); `difficulty` easy | normal |
 hard; `size` small | medium | large; `seed`; `style` (added to every art prompt); `words`
 {`pickups`, `win`, `lose`}; `colors` {`background`, `accent`} as `#rrggbb`; `assets.<slot>`
 {`describe`, `use` (path or `pool:<id>`), `search` (lookup words)}. Slots: maze 2D player,
 enemy, pickup, goal, wall, floor; maze 3D player, enemy, pickup, goal, wall (models); platformer
 player, enemy, pickup, goal, spikes, ground, background; physics player, pickup, goal, plank,
-spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); rooms pickup (the key), goal (the exit), wall (models); adventure player, pickup, goal, wall (models); story player, guide (portraits), background; village player, pickup, villager (sprites), wall, ground (tiles); runner as the platformer.
+spring, background; tower player (the tower), enemy, pickup (coin) (models); puzzle player, pickup (the crate) (models); cards player, enemy (the two figures) (models); arena player, enemy, pickup, wall (models); rooms pickup (the key), goal (the exit), wall (models); adventure player, pickup, goal, wall (models); story player, guide (portraits), background; racing player, enemy (cars) (models); village player, pickup, villager (sprites), wall, ground (tiles); runner as the platformer.
 
 ## Physics toy (decision 0672)
 
@@ -148,6 +148,19 @@ guide hints at it. Slots: `player` and `guide` portraits (a lit speaker, the oth
 interpreter of the kit's rules and finds a route to every ending: F1 plays the true one, F2 to F4 the
 others (`routes` in CONFIG; the autopilot jumps to the node each route names and lets lines run on).
 R plays again; the HUD counts the endings found. Example: `examples/starter-story`.
+
+## Racing (decision 0753)
+
+Template `racing`: 3D, a car race on a generated track, built on the `car` kit (KIT-19) and the swept
+road of WLD-2. The map has one row per control point of the track: its distance from the middle in
+metres (52 to 76; 8, 10 or 12 points by size), the points standing at equal angles, so the loop is
+star-shaped and cannot cross itself. A closed curve through them is the `Path` of the road, a
+12 m ribbon with two kerbs, and gates (`gate0` is the line) stand across it about every 22 m. Laps are 2, 3 and 3
+by size; rivals are 2, 3 and 4. A rival is the kit's driver (`bot`) at a top speed set by the
+difficulty (14 to 21 m/s; the autopilot is 22), so the autopilot (F1, the same driver) is the
+proof. A countdown of three seconds holds every car; the first car to finish the laps decides the
+race (`won` if it is yours, `lost` if not); R races again. Slots: `player` and `enemy` cars
+(models; paint for the shape placeholders). Example: `examples/starter-racing`.
 
 ## A made game
 
