@@ -9,6 +9,59 @@
 
 use crate::Image;
 
+/// What a pack names a prepared chain (`mips/<key>`, decision 0559).
+pub const PREPARED: &str = "mips";
+/// Changes when [`chain`] would make other texels from the same image: old prepared chains
+/// are then not found and the chain is made again.
+const PREPARED_VERSION: u32 = 1;
+
+fn prepared_key(image: &Image, kind: MipKind) -> String {
+    let (tag, cutoff) = match kind {
+        MipKind::Color { coverage } => (0u8, coverage.map_or(u32::MAX, f32::to_bits)),
+        MipKind::Linear => (1, 0),
+        MipKind::Normal => (2, 0),
+    };
+    engine_host::pack::key(&[
+        &PREPARED_VERSION.to_le_bytes(),
+        &[tag, image.srgb as u8],
+        &cutoff.to_le_bytes(),
+        &image.width.to_le_bytes(),
+        &image.height.to_le_bytes(),
+        &image.rgba,
+    ])
+}
+
+/// [`chain`], taken from a mounted pack when it was prepared at build time (decision 0559).
+pub fn chain_prepared(image: &Image, kind: MipKind) -> Vec<Vec<u8>> {
+    if engine_host::files::mounted()
+        && let Some(levels) = engine_host::files::prepared(PREPARED, &prepared_key(image, kind))
+            .and_then(|b| split_levels(&b, image.width, image.height))
+    {
+        return levels;
+    }
+    chain(image, kind)
+}
+
+/// The prepared form of `image`'s chain for a pack: its key, and the levels back to back.
+pub fn prepare(image: &Image, kind: MipKind) -> (String, Vec<u8>) {
+    (prepared_key(image, kind), chain(image, kind).concat())
+}
+
+/// Levels back to back, cut at the sizes [`chain`] makes; `None` when the bytes do not fit.
+fn split_levels(bytes: &[u8], width: u32, height: u32) -> Option<Vec<Vec<u8>>> {
+    let (mut w, mut h) = (width.max(1), height.max(1));
+    let mut rest = bytes;
+    let mut out = Vec::new();
+    while w > 1 || h > 1 {
+        w = (w / 2).max(1);
+        h = (h / 2).max(1);
+        let (level, more) = rest.split_at_checked(4 * w as usize * h as usize)?;
+        out.push(level.to_vec());
+        rest = more;
+    }
+    rest.is_empty().then_some(out)
+}
+
 /// How a texture's texels are averaged.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MipKind {

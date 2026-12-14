@@ -290,7 +290,7 @@ pub(crate) fn load(
             dynamic_import,
             module_state,
             lines,
-        } = strip::strip_module(&text, &name).map_err(|e| -> Errors {
+        } = strip::strip_module_prepared(&text, &name).map_err(|e| -> Errors {
             Diagnostic::error(codes::SYNTAX, format!("{}{}", e.message, from(&by)))
                 .file(name.clone())
                 .at(e.line, e.column)

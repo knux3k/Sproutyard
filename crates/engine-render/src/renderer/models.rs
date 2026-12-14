@@ -354,10 +354,21 @@ fn pack_images(_: &ModelData, _: &[Vec<Vec<u8>>], _: bool) -> Vec<Option<Vec<Vec
     Vec::new()
 }
 
-/// Mipmap chains of a model's images, each averaged the way its materials use it: normal
-/// maps as vectors, data as numbers, colors in linear light keeping cut-out coverage.
+/// Mipmap chains of a model's images, each averaged as [`mip_kinds`] says; prepared chains
+/// come from a mounted pack (decision 0559).
 fn texture_mips(model: &ModelData) -> Vec<Vec<Vec<u8>>> {
-    use assets::mips::{MipKind, chain};
+    model
+        .images
+        .iter()
+        .zip(mip_kinds(model))
+        .map(|(img, kind)| assets::mips::chain_prepared(img, kind))
+        .collect()
+}
+
+/// How each of a model's images is averaged the way its materials use it: normal maps as
+/// vectors, data as numbers, colors in linear light keeping cut-out coverage.
+pub(crate) fn mip_kinds(model: &ModelData) -> Vec<assets::mips::MipKind> {
+    use assets::mips::MipKind;
     let mut kinds: Vec<Option<MipKind>> = vec![None; model.images.len()];
     let mut set = |i: Option<usize>, kind: MipKind| {
         if let Some(k) = i.and_then(|i| kinds.get_mut(i)) {
@@ -386,37 +397,27 @@ fn texture_mips(model: &ModelData) -> Vec<Vec<Vec<u8>>> {
         .iter()
         .zip(kinds)
         .map(|(img, kind)| {
-            let kind = kind.unwrap_or(if img.srgb {
+            kind.unwrap_or(if img.srgb {
                 MipKind::Color { coverage: None }
             } else {
                 MipKind::Linear
-            });
-            chain(img, kind)
+            })
         })
         .collect()
 }
 
 pub(super) fn decode_model(asset: &str, base: &std::path::Path, want: Want) -> Result<Decoded, String> {
     let mut model = assets::load_model(asset, base)?;
-    for p in &mut model.parts {
-        let count = p.mesh.positions.len();
-        crate::cull::cache_order(&mut p.mesh.indices, count);
-    }
-    let lods = if want.lod {
-        model
-            .parts
-            .iter()
-            .map(|p| {
-                if p.skin.is_none() && p.mesh.morph_targets.is_empty() {
-                    crate::cull::reduced_levels(&p.mesh.indices, &p.mesh.positions)
-                } else {
-                    Vec::new()
-                }
-            })
-            .collect()
-    } else {
-        Vec::new()
-    };
+    // Vertex-cache order and reduced levels, prepared in a pack or made here (decision 0559).
+    let lods: Vec<Vec<Vec<u32>>> = model
+        .parts
+        .iter_mut()
+        .map(|p| {
+            let lod = want.lod && p.skin.is_none() && p.mesh.morph_targets.is_empty();
+            crate::prepared::mesh(&mut p.mesh.indices, &p.mesh.positions, lod)
+        })
+        .collect();
+    let lods = if want.lod { lods } else { Vec::new() };
     let mips = texture_mips(&model);
     // A sidecar `compression: none` keeps the model's textures as they are (decision 0551).
     let keep = assets::import_settings::load_or_default(&base.join(assets::piece::file_of(asset)))

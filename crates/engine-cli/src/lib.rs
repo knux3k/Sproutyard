@@ -487,8 +487,9 @@ enum Command {
         lean: bool,
     },
     /// Package a game for players (operation `package_build`, decision 0140): a folder and a
-    /// zip per target with the game binary, its runtime files, licenses and a manifest. The
-    /// binary plays the entry scene when started with no arguments.
+    /// zip per target with the game binary, its runtime files in one pack with prepared
+    /// textures, meshes and scripts (decision 0560), licenses and a manifest. The binary plays
+    /// the entry scene when started with no arguments.
     #[cfg(feature = "package")]
     Package {
         /// Game folder (holds marionette.json), e.g. games/cloudstep.
@@ -512,6 +513,9 @@ enum Command {
         /// Debug build (quick to build, slow to play).
         #[arg(long)]
         debug: bool,
+        /// Keep the runtime files loose beside the binary: no pack, nothing prepared.
+        #[arg(long)]
+        loose: bool,
         /// List targets and what this machine can build (operation `package_targets`).
         #[arg(long)]
         list: bool,
@@ -649,6 +653,12 @@ pub fn main() -> ExitCode {
 /// The `sproutyard` tool with a game's engine (its own modules and operations added with
 /// [`engine_agent::EngineBuilder`]). Every command, the MCP server included, uses it.
 pub fn main_with(engine: Engine) -> ExitCode {
+    // A packaged game's pack is mounted before anything loads, whatever the command
+    // (decision 0560); a damaged one ends the run with its error instead of a half-read game.
+    if let Err(e) = packaged::mount_beside_exe() {
+        eprintln!("error: {e}");
+        return ExitCode::FAILURE;
+    }
     // A packaged game started with no arguments plays its entry scene (decision 0140).
     if std::env::args_os().len() == 1
         && let Some(game) = packaged::find()
@@ -801,6 +811,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             no_smoke,
             variant,
             debug,
+            loose,
             list,
         } => match (list, game) {
             (true, game) | (false, game @ None) => agent
@@ -810,7 +821,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 .call(
                     "package_build",
                     json!({ "game": game, "targets": targets, "out": out, "archive": !no_zip,
-                            "smoke": !no_smoke, "debug": debug, "variant": variant }),
+                            "smoke": !no_smoke, "debug": debug, "variant": variant, "loose": loose }),
                 )
                 .map(|v| merge("package_build", v)),
         },
