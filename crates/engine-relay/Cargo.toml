@@ -1,0 +1,28 @@
+[package]
+name = "engine-relay"
+description = "Sproutyard relay and meeting point for players who connect by join code (rooms, datagram forwarding, rate limits, bounded memory). A small program a game maker runs; no service is run by the project."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "sproutyard-relay"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+ctrlc = { version = "3.5.4", features = ["termination"] }
+engine-net = { path = "../engine-net" }
+getrandom = "0.3"
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+engine-host.workspace = true
+serde_json.workspace = true
+engine-net = { path = "../engine-net", features = ["join-code"] }
+snow = "0.10"
+
+[lints]
+workspace = true

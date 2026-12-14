@@ -213,6 +213,12 @@ impl<D: Datagram> Datagram for Conditioned<D> {
         self.release();
         self.inner.recv_from()
     }
+
+    /// Passes time to the wrapped source only; this wrapper's own clock stays with
+    /// [`Conditioned::set_now`], as before.
+    fn tick(&mut self, now: Micros) {
+        self.inner.tick(now);
+    }
 }
 
 #[cfg(test)]

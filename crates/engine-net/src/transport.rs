@@ -114,4 +114,8 @@ pub trait Datagram {
     fn local(&self) -> PeerId;
     fn send_to(&mut self, to: PeerId, bytes: &[u8]) -> Result<(), NetError>;
     fn recv_from(&mut self) -> Option<(PeerId, Vec<u8>)>;
+    /// Time passes: a backend with its own timers (keep-alives, handshakes, the by-code
+    /// link of decision 0570) runs them here. [`crate::Endpoint`] calls it at the start of
+    /// every poll, before reading. The default does nothing.
+    fn tick(&mut self, _now: Micros) {}
 }

@@ -316,6 +316,7 @@ impl<D: Datagram> Transport for Endpoint<D> {
 
     fn poll(&mut self, now: Micros) {
         self.now = now;
+        self.socket.tick(now);
         while let Some((from, bytes)) = self.socket.recv_from() {
             self.handle(from, &bytes);
         }
