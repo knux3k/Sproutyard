@@ -99,6 +99,12 @@ same. Some read the lights (the table under "Your own lighting"), so they work o
 | Snippet | What it gives | Main functions |
 | --- | --- | --- |
 | `color` | colour maths, no texture reads | `color_luma`, `color_to_linear`, `color_to_srgb`, `color_hsv`, `color_from_hsv`, `color_saturate`, `color_palette` |
+| `toon` | toonish but detailed light: bands from the shape, normal-map bumps and texture kept, shadows, sky and local lights, sharp highlight; sets `unlit` | `toon_surface(s, i, bands, soft, detail)`, `toon_step`, `toon_highlight` |
+| `rim` | light round the silhouette; hit or selection flash | `rim_light(s, i, color, width, soft)`, `rim_flash(s, i, color, k)`, `rim_amount` |
+| `outline` | inverted-hull outline: a second model with `// @cull front` | `outline_push(v, width)` or `outline_push_far(v, width, near)` in `vertex`, `outline_color(s, color)` |
+| `dissolve` | burn away along noise with a glowing edge (add `// @cut_shadows`) | `dissolve_cut(s, n, amount, edge, glow)`, `dissolve_noise(p)` |
+| `matcap` | a lit-sphere image instead of lights (clay, chrome, painted) | `matcap_surface(s, i, tex1, game_samp, strength)`, `matcap_uv`, `matcap_color` |
+| `gradient` | gradient maps: a value picks a colour on a ramp | `gradient_3(x, a, b, c)`, `gradient_image(t, samp, x)`, `gradient_light(s, i)` |
 
 ### Images of numbers, layers and smaller levels (decision 0596)
 
