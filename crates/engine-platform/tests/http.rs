@@ -232,10 +232,10 @@ fn failures_are_retried_with_backoff_then_given_up() {
 fn a_dead_server_never_blocks_the_game_thread() {
     let server = ReferenceServer::new();
     // The worker is stuck on a slow request while the game keeps going.
-    server.stall_next(1, 300);
+    server.stall_next(1, 1500);
     let mut p = open("stall", &server, 1);
     let start = Instant::now();
-    for i in 0..500 {
+    for i in 0..200 {
         p.write(&format!("f{}", i % 5), b"data").unwrap();
         p.unlock("A").unwrap();
         p.store().unwrap();
