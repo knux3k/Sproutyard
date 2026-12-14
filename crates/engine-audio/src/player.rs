@@ -558,6 +558,19 @@ impl Player<DefaultBackend> {
 }
 
 impl<B: Backend> Player<B> {
+    /// A player on an output the caller supplies: any kira [`Backend`], for example a console's
+    /// audio service, a headless sink or a test double (PLT-5, decision 0595). The backend
+    /// type is the audio-device seam; the player's code does not change. The backend's
+    /// settings are whatever its own `Backend::Settings` asks for.
+    pub fn with_backend(base_dir: PathBuf, backend_settings: B::Settings) -> Result<Self, String>
+    where
+        B::Error: std::fmt::Debug,
+    {
+        let manager = AudioManager::<B>::new(settings(backend_settings))
+            .map_err(|e| format!("cannot start the audio output: {e:?}"))?;
+        Ok(Self::with_manager(manager, base_dir))
+    }
+
     pub(crate) fn with_manager(manager: AudioManager<B>, base_dir: PathBuf) -> Self {
         Self {
             manager,

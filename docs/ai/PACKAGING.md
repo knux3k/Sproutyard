@@ -81,6 +81,26 @@ builds `<game>-<target>-demo` with that entry, the extra excludes and `variant` 
 The packaged game has the resource `BuildVariant {name, constant}` (a script reads it with
 `engine.resource("BuildVariant")`) and its session peers refuse peers of another variant.
 
+## Checking a package on a device
+
+One command per device (PLT-4, decision 0594). A person puts the package folder on the device
+and runs, in it:
+
+```bash
+./cloudstep device-check            # Windows: cloudstep.exe device-check
+```
+
+It runs four checks (the listed files are there with their sizes; the entry scene runs to one
+hash twice; a scenario test agrees with that hash; a short seeded stability run, rendered when
+the scene has a camera and a GPU answers) and writes `device-report.json` in the current
+folder. Send that file back. Exit code 1 means a check failed; the file says which. The hash is
+the same on every platform: compare it with the one from another machine. It holds no host
+name, user name or path. Flags: `--out`, `--ticks` (default 600), a folder argument for a
+package that is not beside the program. A game folder works too (no `files` check).
+
+Not covered: gamepads (a person presses buttons), a high-refresh screen, a headset. OWN-8 lists
+those.
+
 ## Build machine setup
 
 - Windows target: Rust (MSVC) on Windows. A Linux machine cannot build it.
@@ -113,7 +133,8 @@ headless for 60 ticks (`package.smoke`).
 
 - Gamepads never tested on a Deck or Frame: Steam Input may present the built-in controls as a
   virtual pad; keyboard-and-mouse layouts also work.
-- VR packages never ran on a real headset or in the Frame's runtime.
+- VR packages never ran on a real headset or in the Frame's runtime. `device-check` exists
+  (above); no report from a real device has come back yet (OWN-8).
 - Ray tracing is not tested on ARM64: Mesa's llvmpipe crashes in its JIT with ray queries
   on, so the ARM64 CI job sets `SPROUTYARD_RAY_TRACING=0`. The Frame's own GPU is unchecked.
 - No code signing (Windows SmartScreen warns on first start), no macOS target, no Steam depot

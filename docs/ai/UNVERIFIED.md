@@ -127,8 +127,8 @@ Read your area before building on it.
 ## Platforms and headsets (PLT, XR)
 
 - Game packages (decision 0140): never run on a Deck, a Frame, a headset or a screen; Frame
-  binaries ran headless on generic ARM64 Linux (CI) only, not in the Steam runtime.
-  (PLT-4, OWN-8)
+  binaries ran headless on generic ARM64 Linux (CI) only, not in the Steam runtime. The
+  command `device-check` (PLT-4) is ready; no device report has come back. (OWN-8)
 - Headsets (0190): only a simulated headset; never worn (SteamVR, hands, haptics, 90 Hz).
   (OWN-3)
 

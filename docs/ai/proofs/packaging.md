@@ -12,6 +12,13 @@
 | Full test suite on ARM64, GPU tests on lavapipe | job `test-arm64` | passes; drift hash equal |
 | Windows package | job `windows` | builds, smoke run passes |
 
+## Device check (PLT-4, decision 0594)
+
+`sproutyard device-check` (also `<game> device-check` in a package) writes `device-report.json`. CI proof:
+`cargo test -p engine-cli --test device_check`. Cloudstep's game folder on the x86-64 Linux container:
+all checks pass, run hash `331d72c7...d642` (equal to the ARM64 row above). Real-device reports (OWN-8):
+none yet; record each here with its machine class and the hash.
+
 ## Gamepads in packages (2026-11-13)
 
 After windowed play (decision 0172) landed, packages carry the `gamepad` feature. Linux sysroots
