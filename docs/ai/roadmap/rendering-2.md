@@ -73,7 +73,15 @@ snippet compiles alone and together with the others.
 
 ## REN-19 Stylised surfaces
 
-- Status (REN-19): open
+- Status (REN-19): done 2026-12-13, PR 453, level usable, OWN-1 pending
+- Proof (REN-19): cloud Linux, lavapipe: `--test stylised_surfaces` (references
+  stylised-toon, -toon-flat, -rim-outline, -flash, -dissolve, -matcap, -gradient, -all;
+  detail keeps the bumps, flash 0 equals plain toon, dissolve 1 equals an empty scene);
+  every snippet validated by naga in `--lib shader_lib`. Release, 1080p, ball filling the
+  frame vs 58.9 ms standard: toon +1.0, rim -0.3, outline +9.4, flash +3.0, dissolve +3.7,
+  matcap -1.6, gradient +3.1 ms.
+- Unchecked (REN-19): hardware cost and look (OWN-1); skinned and stereo draws with the
+  snippets; dissolve with REN-18's noise.
 - Tier: Sonnet. Size: M. Wave: 3.
 - Needs: REN-17. REN-18 for the dissolve's noise (until then it reads a texture).
 - Decision numbers: 0752.
