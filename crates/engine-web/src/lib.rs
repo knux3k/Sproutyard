@@ -22,6 +22,8 @@ use engine_core::module::{Module, Modules, registry_with};
 
 #[cfg(target_arch = "wasm32")]
 mod bind;
+#[cfg(target_arch = "wasm32")]
+pub mod play;
 
 /// The folder a page's game is mounted on. A page has no disk, so any absolute path would
 /// do; one fixed name keeps error messages the same between runs.
@@ -118,21 +120,27 @@ impl Outcome {
     }
 }
 
+/// Loads `scene` (relative to the game folder `root`) as an observing host does
+/// (`Engine::load_text` in the agent crate), so the worlds and their hashes are alike.
+pub fn load(root: &Path, scene: &str, seed: u64) -> Result<engine_core::Sim, String> {
+    let scene_path = root.join(scene);
+    let text =
+        engine_host::files::read_to_string(&scene_path).map_err(|e| format!("cannot read {scene}: {e}"))?;
+    let dir = scene_path
+        .parent()
+        .map_or_else(|| root.to_path_buf(), Path::to_path_buf);
+    let mut sim = engine_core::Sim::with_modules(&text, Some(scene), seed, modules(), dir)
+        .map_err(|e| e.to_string())?;
+    engine_core::debug::install(&mut sim.world);
+    sim.world.init_resource::<engine_core::debug::DebugShapes>();
+    Ok(sim)
+}
+
 /// Runs a scenario of the game in `root`: loads the scene, queues the input recording, runs
 /// the ticks, hashes the state. The same steps as the `scenario_run` operation, without the
 /// assertions.
 pub fn run(root: &Path, s: &Scenario) -> Result<Outcome, String> {
-    let scene_path = root.join(&s.scene);
-    let text = engine_host::files::read_to_string(&scene_path)
-        .map_err(|e| format!("cannot read {}: {e}", s.scene))?;
-    let dir = scene_path
-        .parent()
-        .map_or_else(|| root.to_path_buf(), Path::to_path_buf);
-    let mut sim = engine_core::Sim::with_modules(&text, Some(&s.scene), s.seed, modules(), dir)
-        .map_err(|e| e.to_string())?;
-    // As an observing host loads a scene (`Engine::load_text`), so the worlds are alike.
-    engine_core::debug::install(&mut sim.world);
-    sim.world.init_resource::<engine_core::debug::DebugShapes>();
+    let mut sim = load(root, &s.scene, s.seed)?;
     if let Some(input) = &s.input {
         let events = engine_input::load_events(&root.join(input), input).map_err(|e| e.to_string())?;
         if !events.is_empty() {
@@ -145,6 +153,30 @@ pub fn run(root: &Path, s: &Scenario) -> Result<Outcome, String> {
         tick: sim.tick(),
         entities: usize::try_from(sim.world.entities().len()).unwrap_or(usize::MAX),
     })
+}
+
+/// A picture of `sim` as it is now, `width` by `height`, drawn offscreen from its first
+/// camera and read back as tight RGBA8 rows (sRGB). The same code natively and in a page, so
+/// the browser test compares like with like (decision 0589). Awaits the GPU instead of
+/// blocking, which a page cannot do.
+pub async fn picture(
+    gpu: &engine_render::Gpu,
+    sim: &engine_core::Sim,
+    width: u32,
+    height: u32,
+) -> Result<Vec<u8>, String> {
+    let frame = engine_render::extract(&sim.world);
+    let cam = engine_render::gpu::pick_camera(&frame, None).map_err(|e| e.to_string())?;
+    // The renderer keeps its own base folder for the files it loads: one short path, copied.
+    let dir = sim
+        .world
+        .get_resource::<engine_core::module::SceneDir>()
+        .map(|d| d.0.clone())
+        .unwrap_or_default();
+    let mut off = engine_render::Offscreen::new(gpu, width, height, 1, dir);
+    off.render_view(gpu, &frame, cam.view(width as f32 / height as f32))
+        .map_err(|e| e.to_string())?;
+    off.read_pixels_async(gpu).await.map_err(|e| e.to_string())
 }
 
 /// Runs the scenario file `test` (relative to the game folder `root`).

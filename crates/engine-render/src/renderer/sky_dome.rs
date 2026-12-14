@@ -340,7 +340,7 @@ fn build(r: &Renderer, layout: &wgpu::PipelineLayout, source: &str) -> Result<Do
         pipeline(r, layout, &module, r.color_format, None, PLAIN),
         pipeline(r, layout, &module, crate::post::HDR_FORMAT, None, PLAIN),
     ];
-    if let Some(err) = pollster::block_on(scope.pop()) {
+    if let Some(err) = crate::gpu::scope_error(scope) {
         return Err(err.to_string());
     }
     Ok(DomePipelines {

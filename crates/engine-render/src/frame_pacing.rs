@@ -14,7 +14,8 @@
 use crate::extract::FrameData;
 use crate::frame_stats::FrameStats;
 use crate::scale::{MAX_SCALE, MIN_SCALE, ScaleSettings};
-use std::time::{Duration, Instant};
+use engine_host::time::Instant;
+use std::time::Duration;
 
 /// How long before a capped frame's start the loop stops sleeping and spins instead. OS
 /// timers wake late by a part of a millisecond; spinning the last stretch starts the frame on

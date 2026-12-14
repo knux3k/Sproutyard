@@ -5,6 +5,21 @@ use crate::renderer::{self, DEPTH_FORMAT, RenderStats, Renderer, Target};
 use engine_core::{Diagnostic, Errors};
 use std::path::PathBuf;
 
+/// The validation error an error scope caught, if any. Natively the answer is waited for;
+/// a web page cannot wait, so there the scope is dropped and a validation error reaches the
+/// browser's console instead of the caller (decision 0589).
+pub(crate) fn scope_error(scope: wgpu::ErrorScopeGuard) -> Option<wgpu::Error> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        pollster::block_on(scope.pop())
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        drop(scope);
+        None
+    }
+}
+
 /// The offscreen color format. Screenshots are 8-bit sRGB.
 pub const OFFSCREEN_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 
@@ -34,8 +49,18 @@ impl Gpu {
     /// Picks a high-performance adapter. `surface` makes it compatible with a window.
     /// The backend can be forced with `WGPU_BACKEND` and the adapter with `WGPU_ADAPTER_NAME`
     /// (substring, e.g. "Basic Render" for the WARP software rasterizer on Windows).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(instance: wgpu::Instance, surface: Option<&wgpu::Surface<'_>>) -> Result<Self, Errors> {
-        let adapter = pollster::block_on(async {
+        pollster::block_on(Self::request(instance, surface))
+    }
+
+    /// [`Gpu::new`] without blocking: a web page cannot wait on the browser's answer, so it
+    /// awaits this instead (decision 0589).
+    pub async fn request(
+        instance: wgpu::Instance,
+        surface: Option<&wgpu::Surface<'_>>,
+    ) -> Result<Self, Errors> {
+        let adapter = (async {
             match wgpu::util::initialize_adapter_from_env(&instance, surface).await {
                 Ok(adapter) => Ok(adapter),
                 Err(_) => {
@@ -49,6 +74,7 @@ impl Gpu {
                 }
             }
         })
+        .await
         .map_err(|e| {
             Errors::from(
                 Diagnostic::error(renderer::codes::NO_ADAPTER, format!("no usable GPU adapter: {e}")).fix(
@@ -61,14 +87,15 @@ impl Gpu {
         let ray_query = wgpu::Features::EXPERIMENTAL_RAY_QUERY;
         let rt = adapter.features().contains(ray_query)
             && std::env::var("SPROUTYARD_RAY_TRACING").map_or(true, |v| v != "0");
-        let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
-            label: Some("sproutyard"),
-            // BC7 model textures under `TextureCompression` (decision 0283) where supported.
-            // Both eyes in one pass (decision 0285) where supported; MSAA two-layer targets
-            // need multisampled arrays.
-            // GPU pass timing for benchmarks (decision 0103) where supported; unused otherwise.
-            required_features: (adapter.features()
-                & (wgpu::Features::TEXTURE_COMPRESSION_BC
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor {
+                label: Some("sproutyard"),
+                // BC7 model textures under `TextureCompression` (decision 0283) where supported.
+                // Both eyes in one pass (decision 0285) where supported; MSAA two-layer targets
+                // need multisampled arrays.
+                // GPU pass timing for benchmarks (decision 0103) where supported; unused otherwise.
+                required_features: (adapter.features()
+                    & (wgpu::Features::TEXTURE_COMPRESSION_BC
                     | wgpu::Features::MULTIVIEW
                     | wgpu::Features::MULTISAMPLE_ARRAY
                     | wgpu::Features::TIMESTAMP_QUERY
@@ -76,26 +103,27 @@ impl Gpu {
                     | wgpu::Features::INDIRECT_FIRST_INSTANCE
                     // The wireframe debug view (decision 0420).
                     | wgpu::Features::POLYGON_MODE_LINE))
-                | if rt { ray_query } else { wgpu::Features::empty() },
-            required_limits: wgpu::Limits {
-                max_multiview_view_count: adapter.limits().max_multiview_view_count.min(2),
-                ..if rt {
-                    wgpu::Limits::default().using_acceleration_structure_values(adapter.limits())
+                    | if rt { ray_query } else { wgpu::Features::empty() },
+                required_limits: wgpu::Limits {
+                    max_multiview_view_count: adapter.limits().max_multiview_view_count.min(2),
+                    ..if rt {
+                        wgpu::Limits::default().using_acceleration_structure_values(adapter.limits())
+                    } else {
+                        wgpu::Limits::default()
+                    }
+                },
+                // SAFETY: wgpu marks ray queries experimental: its API may change and may have
+                // bugs. Only ray query use is enabled; it runs only when a scene asks for
+                // `RayTracing`, and SPROUTYARD_RAY_TRACING=0 turns it off entirely.
+                experimental_features: if rt {
+                    unsafe { wgpu::ExperimentalFeatures::enabled() }
                 } else {
-                    wgpu::Limits::default()
-                }
-            },
-            // SAFETY: wgpu marks ray queries experimental: its API may change and may have
-            // bugs. Only ray query use is enabled; it runs only when a scene asks for
-            // `RayTracing`, and SPROUTYARD_RAY_TRACING=0 turns it off entirely.
-            experimental_features: if rt {
-                unsafe { wgpu::ExperimentalFeatures::enabled() }
-            } else {
-                wgpu::ExperimentalFeatures::disabled()
-            },
-            ..Default::default()
-        }))
-        .map_err(|e| device_error(format!("cannot open GPU device: {e}")))?;
+                    wgpu::ExperimentalFeatures::disabled()
+                },
+                ..Default::default()
+            })
+            .await
+            .map_err(|e| device_error(format!("cannot open GPU device: {e}")))?;
         Ok(Self {
             instance,
             adapter,
@@ -104,6 +132,7 @@ impl Gpu {
         })
     }
 
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn headless() -> Result<Self, Errors> {
         Self::new(
             wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env()),
@@ -113,6 +142,14 @@ impl Gpu {
 
     /// Live GPU objects the application holds, counted by wgpu. Leak tests compare these
     /// before and after repeated work (decision 0032). `None` on backends without counts.
+    #[cfg(target_arch = "wasm32")]
+    pub fn live_objects(&self) -> Option<GpuObjects> {
+        None
+    }
+
+    /// Live GPU objects the application holds, counted by wgpu. Leak tests compare these
+    /// before and after repeated work (decision 0032). `None` on backends without counts.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn live_objects(&self) -> Option<GpuObjects> {
         let hub = self.instance.generate_report()?.hub;
         Some(GpuObjects {
@@ -521,7 +558,7 @@ impl Offscreen {
         frame: &FrameData,
         cam: &CameraData,
     ) -> Result<RenderStats, Errors> {
-        let started = std::time::Instant::now();
+        let started = engine_host::time::Instant::now();
         let errors = self.renderer.prepare(frame);
         if !errors.is_empty() {
             return Err(Errors(errors));
@@ -570,7 +607,7 @@ impl Offscreen {
         eyes: u32,
         ipd: f32,
     ) -> Result<RenderStats, Errors> {
-        let started = std::time::Instant::now();
+        let started = engine_host::time::Instant::now();
         let errors = self.renderer.prepare(frame);
         if !errors.is_empty() {
             return Err(Errors(errors));
@@ -642,10 +679,10 @@ impl Offscreen {
         &mut self,
         gpu: &Gpu,
         encoder: wgpu::CommandEncoder,
-        started: std::time::Instant,
+        started: engine_host::time::Instant,
     ) -> Result<(), Errors> {
         let index = gpu.queue.submit([encoder.finish()]);
-        let submitted = std::time::Instant::now();
+        let submitted = engine_host::time::Instant::now();
         self.pending.push_back(index);
         // Wait for the frame `in_flight - 1` frames back (all of them when 1), so the CPU can
         // record the next frame while the GPU draws this one.
@@ -671,8 +708,27 @@ impl Offscreen {
         Ok(())
     }
 
-    /// Copies the last rendered image to the CPU as tightly packed RGBA8 (sRGB).
-    pub fn read_pixels(&self, gpu: &Gpu) -> Result<Vec<u8>, Errors> {
+    /// [`Offscreen::read_pixels`] without blocking: a web page cannot wait for the GPU, so it
+    /// awaits the mapping instead (decision 0589). Natively it polls as `read_pixels` does.
+    pub async fn read_pixels_async(&self, gpu: &Gpu) -> Result<Vec<u8>, Errors> {
+        self.copy_to_readback(gpu);
+        let slice = self.readback.slice(..);
+        let (tx, rx) = futures_channel::oneshot::channel();
+        slice.map_async(wgpu::MapMode::Read, move |r| {
+            // The receiver waits below; if it is gone there is nobody to tell.
+            let _ = tx.send(r);
+        });
+        #[cfg(not(target_arch = "wasm32"))]
+        gpu.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| device_error(format!("GPU wait failed: {e}")))?;
+        rx.await
+            .map_err(|_| device_error("readback was dropped".into()))?
+            .map_err(|e| device_error(format!("readback failed: {e}")))?;
+        self.take_pixels()
+    }
+
+    fn copy_to_readback(&self, gpu: &Gpu) {
         let mut encoder = gpu.device.create_command_encoder(&Default::default());
         encoder.copy_texture_to_buffer(
             self.resolve.as_image_copy(),
@@ -691,11 +747,11 @@ impl Offscreen {
             },
         );
         gpu.queue.submit([encoder.finish()]);
+    }
+
+    /// The mapped readback as tight rows; unmaps it.
+    fn take_pixels(&self) -> Result<Vec<u8>, Errors> {
         let slice = self.readback.slice(..);
-        slice.map_async(wgpu::MapMode::Read, |_| {});
-        gpu.device
-            .poll(wgpu::PollType::wait_indefinitely())
-            .map_err(|e| device_error(format!("GPU wait failed: {e}")))?;
         let mut pixels = Vec::with_capacity((self.width * self.height * 4) as usize);
         {
             let data = slice
@@ -707,5 +763,15 @@ impl Offscreen {
         }
         self.readback.unmap();
         Ok(pixels)
+    }
+
+    /// Copies the last rendered image to the CPU as tightly packed RGBA8 (sRGB).
+    pub fn read_pixels(&self, gpu: &Gpu) -> Result<Vec<u8>, Errors> {
+        self.copy_to_readback(gpu);
+        self.readback.slice(..).map_async(wgpu::MapMode::Read, |_| {});
+        gpu.device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|e| device_error(format!("GPU wait failed: {e}")))?;
+        self.take_pixels()
     }
 }

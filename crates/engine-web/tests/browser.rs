@@ -1,6 +1,9 @@
 //! The web build in a headless browser reaches the native hashes (PLT-2 stage one, decision
 //! 0588): the drift scene, the scripted example and two proof games, each from a pack fetched
-//! by the page `web/check.html`.
+//! by the page `web/check.html`. And it draws (stage two, decision 0589): `web/play.html`
+//! pictures Cloudstep through WebGPU, and the picture is within the reference-image
+//! tolerance of a native one (`browser_draws_like_native`, which also needs Node with
+//! Playwright: `NODE_PATH` pointing at a `node_modules` that has it).
 //!
 //! Needs the WebAssembly build: `SPROUTYARD_WEB_PKG` names a folder with the output of
 //! `wasm-bindgen --target web` for `engine_web.wasm` (`tools/web-build.sh` makes it), and a
@@ -196,4 +199,126 @@ fn browser_hashes_equal_native() {
     }
     eprintln!("all pages in {:?}", started.elapsed().max(Duration::ZERO));
     let _ = std::fs::remove_dir_all(&site);
+}
+
+/// Runs `web/run_page.cjs` (Playwright) on `url` and returns what the page wrote into `#out`,
+/// or `None` when Node or Playwright is missing.
+fn page_drawn(url: &str, keys: Option<&str>) -> Option<serde_json::Value> {
+    let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("web/run_page.cjs");
+    let has = Command::new("node")
+        .args(["-e", "require('playwright')"])
+        .output()
+        .ok()?;
+    if !has.status.success() {
+        return None;
+    }
+    let out = Command::new("node")
+        .arg(&script)
+        .arg(url)
+        .args(keys)
+        .output()
+        .unwrap();
+    let text = String::from_utf8_lossy(&out.stdout);
+    let v = serde_json::from_str(&text).unwrap_or_else(|e| {
+        panic!(
+            "page wrote no result ({e}): {text}\nstderr: {}",
+            String::from_utf8_lossy(&out.stderr)
+        )
+    });
+    eprintln!("page console: {}", String::from_utf8_lossy(&out.stderr));
+    Some(v)
+}
+
+/// Standard base64, as `btoa` writes it.
+fn unbase64(text: &str) -> Vec<u8> {
+    let value = |c: u8| match c {
+        b'A'..=b'Z' => c - b'A',
+        b'a'..=b'z' => c - b'a' + 26,
+        b'0'..=b'9' => c - b'0' + 52,
+        b'+' => 62,
+        _ => 63,
+    };
+    let bytes: Vec<u8> = text.bytes().filter(|&c| c != b'=').collect();
+    let mut out = Vec::with_capacity(bytes.len() * 3 / 4);
+    for chunk in bytes.chunks(4) {
+        let mut n = 0u32;
+        for (i, &c) in chunk.iter().enumerate() {
+            n |= u32::from(value(c)) << (18 - 6 * i);
+        }
+        out.extend_from_slice(&n.to_be_bytes()[1..chunk.len()]);
+    }
+    out
+}
+
+#[test]
+fn browser_draws_like_native() {
+    let Some(pkg) = std::env::var_os("SPROUTYARD_WEB_PKG").map(|p| repo().join(p)) else {
+        return missing("SPROUTYARD_WEB_PKG is not set (no WebAssembly build)");
+    };
+    let (ticks, width, height) = (60u64, 320u32, 180u32);
+    let root = repo().join("games/cloudstep");
+    // The native picture first: no GPU, no comparison.
+    let gpu = match engine_render::Gpu::headless() {
+        Ok(g) => g,
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            return eprintln!("skipped: no GPU ({e})");
+        }
+        Err(e) => panic!("SPROUTYARD_REQUIRE_GPU=1 and no GPU: {e}"),
+    };
+    let mut sim = engine_web::load(&root, "scenes/main.scene.json", 1).unwrap();
+    sim.run(ticks);
+    let native_hash = sim.state_hash();
+    let native = pollster::block_on(engine_web::picture(&gpu, &sim, width, height)).unwrap();
+
+    let site = std::env::temp_dir().join(format!("sproutyard-web-draw-{}", std::process::id()));
+    std::fs::create_dir_all(&site).unwrap();
+    for f in ["engine_web.js", "engine_web_bg.wasm"] {
+        std::fs::copy(pkg.join(f), site.join(f)).unwrap();
+    }
+    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+    for f in ["play.html", "env.js"] {
+        std::fs::copy(web.join(f), site.join(f)).unwrap();
+    }
+    std::fs::write(site.join("game.pack"), engine_web::pack_folder(&root).unwrap()).unwrap();
+    let port = serve(site.clone());
+    let url = format!(
+        "http://127.0.0.1:{port}/play.html?pack=game.pack&scene=scenes/main.scene.json&ticks={ticks}&size={width}x{height}"
+    );
+    let Some(got) = page_drawn(&url, None) else {
+        return missing("Node with Playwright is missing (NODE_PATH)");
+    };
+    // Live play: keys pressed on the page reach the game's actions through its bindings, as
+    // the desktop window's do, and land in the recording (Cloudstep binds ArrowRight to
+    // `move_x` and Space to `jump`); the cursor over the canvas sets the pointer actions.
+    let live = format!("http://127.0.0.1:{port}/play.html?pack=game.pack&scene=scenes/main.scene.json");
+    let played = page_drawn(&live, Some("Space,ArrowRight")).unwrap_or_default();
+    let _ = std::fs::remove_dir_all(&site);
+    let recording = played["recording"].as_str().unwrap_or_default();
+    // Sound starts on the first key and plays the jump (Web Audio, no speakers needed).
+    eprintln!("sounds started in the page: {}", played["sounds"]);
+    assert!(
+        played["sounds"].as_u64().unwrap_or(0) > 0,
+        "no sound started: {played}"
+    );
+    for action in [
+        r#""action":"move_x","value":1.0"#,
+        r#""action":"jump","value":1.0"#,
+        r#""action":"pointer.inside","value":1.0"#,
+    ] {
+        assert!(
+            recording.contains(action),
+            "{action} not in the page's recording: {recording}"
+        );
+    }
+    assert_eq!(got["ok"], true, "{got}");
+    assert_eq!(got["state_hash"], native_hash.as_str());
+    let web_rgba = unbase64(got["rgba"].as_str().unwrap());
+    let d = engine_render::compare::diff(&web_rgba, &native, engine_render::compare::REFERENCE_THRESHOLD);
+    let out = std::env::temp_dir().join("sproutyard-web-cloudstep.png");
+    let file = std::fs::File::create(&out).unwrap();
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), width, height);
+    enc.set_color(png::ColorType::Rgba);
+    enc.write_header().unwrap().write_image_data(&web_rgba).unwrap();
+    eprintln!("browser picture {} vs native: {d:?}", out.display());
+    assert!(engine_render::compare::within_reference_tolerance(&d), "{d:?}");
 }

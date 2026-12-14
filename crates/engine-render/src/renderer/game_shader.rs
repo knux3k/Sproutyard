@@ -185,7 +185,7 @@ impl StereoRecipe {
                 mask,
             )
         };
-        match pollster::block_on(scope.pop()) {
+        match crate::gpu::scope_error(scope) {
             Some(_) => None,
             None => Some(pipeline),
         }
@@ -895,7 +895,7 @@ impl Renderer {
                 cache: None,
             })
         });
-        if let Some(err) = pollster::block_on(scope.pop()) {
+        if let Some(err) = crate::gpu::scope_error(scope) {
             return Err(included.explain(
                 &format!("{err} (the game source starts at line {line} of the composed shader)"),
                 block_line,
@@ -969,7 +969,7 @@ impl Renderer {
             spec.pipeline(pipes, &module, entry, &buffers, self.color_format, None),
             spec.pipeline(pipes, &module, entry, &buffers, crate::post::HDR_FORMAT, None),
         ];
-        match pollster::block_on(scope.pop()) {
+        match crate::gpu::scope_error(scope) {
             Some(_) => None,
             None => Some(lit),
         }
