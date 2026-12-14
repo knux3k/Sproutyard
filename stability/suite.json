@@ -2062,6 +2062,27 @@
       "memory_growth_mib": 64
     },
     {
+      "name": "starter-racing",
+      "description": "Game starter, racing template (the car kit: a Vehicle on ray-cast wheels, a swept road, gates, rival drivers): played with random input, headless.",
+      "kind": "sim",
+      "scene": "examples/starter-racing/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 4.0
+    },
+    {
+      "name": "starter-racing-render",
+      "description": "Game starter, racing template (the car kit: a Vehicle on ray-cast wheels, a swept road, gates, rival drivers): played with random input and rendered every tick.",
+      "kind": "render",
+      "scene": "examples/starter-racing/scenes/main.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1,
+      "memory_growth_mib": 64
+    },
+    {
       "name": "proof-gearbug-garden",
       "description": "Game starter demo, maze template in 3D (models, shadows, bloom): played with random input, headless.",
       "kind": "sim",
@@ -2125,6 +2146,7 @@
     "examples/starter-adventure/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-village/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-story/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
+    "examples/starter-racing/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/starter-runner/scenes/title.scene.json": "the menus kit's title screen as game_make writes it (decision 0717); the kit-menus mode plays the kit's screens",
     "examples/rust-module/spring.scene.json": "needs the example game's own binary (Spring is its component, decision 0062); examples/rust-module/tests/spring.rs checks determinism"
   }

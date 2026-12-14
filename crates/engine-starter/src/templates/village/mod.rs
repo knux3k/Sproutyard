@@ -17,7 +17,7 @@ use std::collections::VecDeque;
 pub static DEF: TemplateDef = TemplateDef {
     name: "village",
     describe: "Top-down role-playing game on tile maps: talk to the villager, fetch what they ask for\nfrom the field and bring it back.",
-    means: "2D tile-map RPG: talk, fetch, return",
+    means: "2D RPG: talk, fetch, return",
     verb: "gather the",
     keywords: &[
         "rpg",

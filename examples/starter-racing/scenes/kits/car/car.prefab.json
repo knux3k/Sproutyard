@@ -1,0 +1,161 @@
+{
+  "entities": [
+    {
+      "components": {
+        "AngularVelocity": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "Collider": {
+          "density": 1500.0,
+          "friction": 0.3,
+          "restitution": 0.0,
+          "sensor": false,
+          "shape": {
+            "RoundCuboid": {
+              "border": 0.1,
+              "half_extents": {
+                "x": 0.8,
+                "y": 0.2,
+                "z": 1.3
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.15,
+            "g": 0.25,
+            "r": 0.9
+          },
+          "metallic": 0.0,
+          "roughness": 0.5
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "ModelPlacement": {
+          "offset": {
+            "x": 0,
+            "y": 0,
+            "z": 0
+          },
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.6,
+            "y": 0.5,
+            "z": 2.6
+          }
+        },
+        "RigidBody": {
+          "angular_damping": 0.8,
+          "gravity_scale": 1.0,
+          "kind": "Dynamic",
+          "linear_damping": 0.15,
+          "lock_rotations": false
+        },
+        "Script": {
+          "path": "kits/car/car.ts"
+        },
+        "Tags": {
+          "tags": [
+            "player"
+          ]
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1,
+            "y": 1,
+            "z": 1
+          },
+          "translation": {
+            "x": 0,
+            "y": 0.36,
+            "z": 0
+          }
+        },
+        "Vehicle": {
+          "brake": "",
+          "brake_force": 8000.0,
+          "engine_force": 4000.0,
+          "grip": 1.6,
+          "max_steer": 28.0,
+          "side_grip": 1.0,
+          "steer": "steer",
+          "suspension_damping": 5.0,
+          "suspension_stiffness": 40.0,
+          "suspension_travel": 0.15,
+          "throttle": "throttle",
+          "wheels": [
+            {
+              "driven": false,
+              "position": {
+                "x": -0.7,
+                "y": 0.1,
+                "z": -0.9
+              },
+              "radius": 0.25,
+              "rest_length": 0.25,
+              "steered": true
+            },
+            {
+              "driven": false,
+              "position": {
+                "x": 0.7,
+                "y": 0.1,
+                "z": -0.9
+              },
+              "radius": 0.25,
+              "rest_length": 0.25,
+              "steered": true
+            },
+            {
+              "driven": true,
+              "position": {
+                "x": -0.7,
+                "y": 0.1,
+                "z": 0.9
+              },
+              "radius": 0.25,
+              "rest_length": 0.25,
+              "steered": false
+            },
+            {
+              "driven": true,
+              "position": {
+                "x": 0.7,
+                "y": 0.1,
+                "z": 0.9
+              },
+              "radius": 0.25,
+              "rest_length": 0.25,
+              "steered": false
+            }
+          ]
+        },
+        "Velocity": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        }
+      },
+      "id": 1,
+      "name": "player"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

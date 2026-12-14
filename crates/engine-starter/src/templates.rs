@@ -88,7 +88,7 @@ macro_rules! templates {
 
 // The registration line: one name per template folder.
 templates![
-    maze, runner, platformer, physics, tower, puzzle, cards, arena, rooms, adventure, village, story
+    maze, runner, platformer, physics, tower, puzzle, cards, arena, rooms, adventure, village, story, racing
 ];
 
 #[cfg(test)]

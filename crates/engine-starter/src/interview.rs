@@ -611,6 +611,8 @@ mod tests {
     /// them within `GENRE_BYTES`.
     /// With the twelfth (decision 0747) it is 144 names: 3,330 bytes, so the bound is 3,400; five
     /// more means lines were shortened.
+    /// With the thirteenth (decision 0753) it is 156 names: 3,558 bytes, so the bound is 3,600;
+    /// seven more means lines were shortened.
     #[test]
     fn many_templates_keep_the_genre_choices_small() {
         let today = genres();
@@ -620,7 +622,7 @@ mod tests {
             let fitted = fit_means(many);
             let bytes = serde_json::to_string(&fitted).unwrap().len();
             assert_eq!(fitted.len(), times * today.len());
-            assert!(bytes <= 3400, "{times}x: {bytes} bytes");
+            assert!(bytes <= 3600, "{times}x: {bytes} bytes");
             assert!(
                 fitted[..today.len()].iter().all(|c| !c.means.is_empty()),
                 "{fitted:?}"
@@ -682,7 +684,7 @@ mod tests {
     #[test]
     fn bad_answers_are_listed_together() {
         let e = check(&answers(&[
-            ("genre", "racing"),
+            ("genre", "sailing"),
             ("colour", "red"),
             ("length", "huge"),
         ]))
@@ -694,7 +696,7 @@ mod tests {
     #[test]
     fn other_genres_get_a_note_and_forced_choices_are_not_asked() {
         let (qs, notes) = questions(
-            "a racing game with cars",
+            "a golf game with clubs",
             &Answers::new(),
             Template::named("maze"),
             Some(View::TwoD),

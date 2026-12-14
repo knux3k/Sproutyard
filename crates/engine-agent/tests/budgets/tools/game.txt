@@ -7,5 +7,6 @@
 # 2026-12-13 (decision 0744): the tenth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 29011 (was under 28500) and all_lean 17485 (game_brief 12381).
 # 2026-12-13 (decision 0748): the eleventh starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 29881 and all_lean 18007 (game_brief 12729).
 # 2026-12-13 (decision 0747): the twelfth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 30556 (game_brief 12999).
-all 31000
-all_lean 18500
+# 2026-12-14 (decision 0753): the thirteenth starter template adds its name and one line to the `Template` choices of `game_interview`, `game_brief` and `game_make`: all 31316 and all_lean 18868.
+all 31500
+all_lean 19000

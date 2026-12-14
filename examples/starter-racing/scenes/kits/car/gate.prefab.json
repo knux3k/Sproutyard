@@ -1,0 +1,58 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Collider": {
+          "density": 1.0,
+          "friction": 0.0,
+          "restitution": 0.0,
+          "sensor": true,
+          "shape": {
+            "Cuboid": {
+              "half_extents": {
+                "x": 0.5,
+                "y": 40.0,
+                "z": 0.5
+              }
+            }
+          }
+        },
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 0.95
+          },
+          "metallic": 0.0,
+          "roughness": 0.6
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 12,
+            "y": 0.02,
+            "z": 0.6
+          },
+          "translation": {
+            "x": 0,
+            "y": 0.01,
+            "z": 0
+          }
+        }
+      },
+      "id": 1,
+      "name": "gate"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

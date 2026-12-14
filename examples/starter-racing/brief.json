@@ -1,0 +1,28 @@
+{
+  "format": "marionette.brief/1",
+  "title": "Sunset Circuit",
+  "pitch": "Race round the track and win. From the prompt: \"a sunset car race: three laps round a winding track against rival drivers\"",
+  "template": "racing",
+  "view": "3d",
+  "style": "bright friendly cartoon, clean shapes",
+  "difficulty": "normal",
+  "size": "medium",
+  "seed": 1616,
+  "words": {
+    "pickups": "lap",
+    "win": "YOU WON THE RACE",
+    "lose": "A RIVAL WON"
+  },
+  "colors": {
+    "background": "#4a6fa5",
+    "accent": "#ffd166"
+  },
+  "assets": {
+    "enemy": {
+      "describe": "a small blue racing car seen from behind, nose pointing away"
+    },
+    "player": {
+      "describe": "a small red racing car seen from behind, nose pointing away"
+    }
+  }
+}
