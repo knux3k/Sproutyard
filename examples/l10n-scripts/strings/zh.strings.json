@@ -1,0 +1,13 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "zh",
+  "strings": {
+    "menu.title": "灯塔",
+    "menu.hint": "在夜晚结束前点亮每一盏灯，然后找到回家的路。",
+    "menu.start": "开始",
+    "menu.continue": "继续",
+    "menu.story": "塔里有一百盏灯。你点亮的每一盏灯都会照亮更多的道路。",
+    "hud.record": "最佳：{day,date} 获得 {n,number} 分"
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "ar",
+  "strings": {
+    "menu.title": "برج الفوانيس",
+    "menu.hint": "أشعل كل الفوانيس قبل أن ينتهي الليل، ثم جد طريق العودة.",
+    "menu.start": "ابدأ",
+    "menu.continue": "تابع",
+    "menu.story": "في البرج مئة فانوس. كل فانوس تشعله يكشف جزءًا من الطريق.",
+    "hud.record": "الأفضل: {n,number} نقطة في {day,date}"
+  }
+}

@@ -65,6 +65,7 @@ pub mod json_span;
 pub mod light2d;
 #[allow(missing_docs)]
 pub mod live_edit;
+pub mod local_format;
 #[allow(missing_docs)]
 pub mod mesh;
 #[allow(missing_docs)]

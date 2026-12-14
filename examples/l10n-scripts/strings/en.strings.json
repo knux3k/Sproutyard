@@ -1,0 +1,34 @@
+{
+  "format": "marionette.strings",
+  "version": 1,
+  "language": "en",
+  "strings": {
+    "menu.title": {
+      "text": "Lantern Tower",
+      "note": "game title on the main menu",
+      "max_chars": 24
+    },
+    "menu.hint": {
+      "text": "Light every lantern before the night ends, then find the way home.",
+      "note": "line under the title"
+    },
+    "menu.start": {
+      "text": "Start",
+      "note": "button: begin a new game",
+      "max_chars": 16
+    },
+    "menu.continue": {
+      "text": "Continue",
+      "note": "button: load the last save",
+      "max_chars": 16
+    },
+    "menu.story": {
+      "text": "The tower keeps one hundred lanterns. Each one you light shows a little more of the way.",
+      "note": "panel beside the buttons"
+    },
+    "hud.record": {
+      "text": "Best: {n,number} points on {day,date}",
+      "note": "bottom line; n is a score, day a date"
+    }
+  }
+}

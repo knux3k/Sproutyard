@@ -116,6 +116,9 @@ pub(super) fn prepare<'a>(
     let mut ui_batches: Vec<Vec<UiBatch>> = Vec::with_capacity(views.len());
     ui.text.scratch_v.clear();
     ui.text.scratch_i.clear();
+    // A new frame for the glyph atlas: it may make room by dropping glyphs not drawn last
+    // frame (decision 0682), so it comes before any text of this frame is laid out.
+    ui.text.fonts.frame();
     ui.quads.clear();
     for (vi, (_, target)) in views.iter().enumerate() {
         let (sw, sh) = (target.width as f32, target.height as f32);

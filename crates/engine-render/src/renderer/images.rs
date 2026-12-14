@@ -43,6 +43,17 @@ impl Renderer {
     /// frame's `GameImages` and is kept current by `sync_game_images`.
     pub(super) fn ensure_texture(&mut self, image: &str) -> Option<&String> {
         const GENERATED: &str = "generated:";
+        // The player's language changed: image files are read again, so one with a version for
+        // the new language (`logo.ar.png`, decision 0683) shows from the next frame.
+        let serial = engine_host::files::language_serial();
+        if serial != self.language_serial {
+            self.language_serial = serial;
+            let live = &self.live_views;
+            self.sprite_textures.retain(|k, _| {
+                live.contains_key(k)
+                    || !engine_host::files::per_language_kind(std::path::Path::new(k.as_str()))
+            });
+        }
         if !self.sprite_textures.contains_key(image) {
             // A new run-time image: GPU copies of generated images the registry has dropped go
             // too, so the cache stays within the registry's bound (decision 0286).

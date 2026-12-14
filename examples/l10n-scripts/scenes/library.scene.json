@@ -1,0 +1,217 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.95,
+            "r": 0.97
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 20.0,
+            "y": 10.0
+          },
+          "size": {
+            "x": 300.0,
+            "y": 90.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.14,
+            "g": 0.1,
+            "r": 0.1
+          },
+          "size": 64.0,
+          "text": "كِتَابُنَا"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "fonts/library/kufi-subset.ttf",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 2,
+      "name": "library arabic"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopRight",
+          "layer": 1,
+          "offset": {
+            "x": -20.0,
+            "y": 22.0
+          },
+          "size": {
+            "x": 300.0,
+            "y": 70.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.14,
+            "g": 0.1,
+            "r": 0.1
+          },
+          "size": 56.0,
+          "text": "你好，"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "fonts/library/cjk-subset.otf",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 3,
+      "name": "library cjk"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 1,
+          "offset": {
+            "x": 0.0,
+            "y": 104.0
+          },
+          "size": {
+            "x": 600.0,
+            "y": 250.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.14,
+            "g": 0.1,
+            "r": 0.1
+          },
+          "size": 14.0,
+          "text": "一丁七万丈三上下不与丑专且世丘丙业丛东丝丢两严丧个丫中丰串临丸丹为主丽举乃久么义之乌乍乎乏乐乒乓乔乖乘乙九乞也习乡书买乱乳乾了予争事二于亏云互五井亚些亡亢交亥亦产亨亩享京亭亮亲人亿什仁仅仆仇今介仍从仑仓仔仕他仗付仙仟代令以仪们仰仲件价任份仿企伊伍伎伏伐休众优伙会伞伟传伤伦伪伯估伴伶伸伺似佃但位低住佐佑体何余佛作你佣佩佬佯佰佳使侄侈例侍侗供依侠侣侥侦侧侨侩侮侯侵便促俄俊俏俐俗俘保俞信俩俭修俯俱俺倍倒倔倘候倚借倡倦倪债值倾假偏做停健偶偷偿傀傅傈傍傣储催傲傻像僚僧僳僵僻儒儡儿允元兄充兆先光克免兑兔党兜兢入全八公六兰共关兴兵其具典兹养兼兽冀内冈冉册再冒冕冗写军农冠冤冬冯冰冲决况冶冷冻净凄准凉凋凌减凑凛凝几凡凤凭凯凰凳凶凸凹出击函凿刀刁刃分切刊刑划列刘则刚创初删判刨利别刮到制刷券刹刺刻刽剁剂剃削前剐剑剔剖剥剧剩剪副割剿劈力劝办功加务劣动助努劫励劲劳势勃勇勉勋勒勘募勤勺勾勿匀包匆匈化北匙匝匠匡匣匪匹区医匿十千升午卉半华协卑卒卓单卖南博卜卞占卡卢卤卧卫卯印危即却卵卷卸卿厂厄厅历厉压"
+        },
+        "UiTextStyle": {
+          "align": "Left",
+          "font": "fonts/chinese.ttf",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": true
+        }
+      },
+      "id": 4,
+      "name": "many characters"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "UiFontsReady": {
+      "fonts": [
+        "fonts/chinese.ttf"
+      ]
+    }
+  },
+  "version": 1
+}

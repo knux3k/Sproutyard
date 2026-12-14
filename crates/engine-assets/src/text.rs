@@ -10,8 +10,18 @@
 //! [`ATLAS_MAX_HEIGHT`] (2 MB at most). Glyphs are baked a block of 128 code points at a time,
 //! the first time any character of the block is drawn in that font. A character no font in the
 //! chain has, or one that no longer fits in a full atlas, is drawn as a box.
+//!
+//! Text in a script that joins, runs right to left or is written without spaces (feature
+//! `scripts`, decision 0682) takes a second path, `text_shape.rs`: it is shaped, its runs put
+//! in visual order and broken by the Unicode line rules, and its glyphs are baked one at a time
+//! by glyph id. Those glyphs may be dropped again: [`Fonts::frame`] repacks a nearly full atlas
+//! with only the glyphs the last frame drew, so a language with thousands of characters stays
+//! inside the same 2 MB. Text in the other scripts lays out exactly as before.
 
 use crate::sdf::sdf_from_coverage;
+#[cfg(feature = "scripts")]
+#[path = "text_shape.rs"]
+mod shape;
 use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -30,6 +40,13 @@ pub const MAX_FACES: usize = 16;
 const KERN_CACHE_LIMIT: usize = 16_384;
 /// Code points per baked block.
 const BLOCK_SHIFT: u32 = 7;
+/// Pixels per em for glyphs of the scripts with thousands of characters (Han, kana, Hangul,
+/// Yi), baked one at a time (decision 0682). Smaller than [`BAKE_PX`] so about 1,100 of them fit
+/// beside the Latin blocks; the spread is scaled with it, so the field is the same in em and
+/// outlines and shadows keep their width.
+pub const DENSE_BAKE_PX: f32 = 32.0;
+/// Shaped layouts remembered (by text, fonts and parameters) before the memory is cleared.
+const LAYOUT_CACHE_LIMIT: usize = 512;
 /// Blocks [`Fonts::ready`] bakes: Basic Latin and Latin-1 (U+0000 to U+00FF), where common
 /// signs such as the middle dot, the degree sign and accented letters live (decision 0715).
 const READY_BLOCKS: [u32; 2] = [0, 1];
@@ -105,10 +122,16 @@ pub struct TextLayout {
     pub ascent: f32,
     /// Characters drawn as a box because no font in the chain has them.
     pub missing: u32,
+    /// Glyphs left out because the atlas was full this frame (decision 0682); the next
+    /// [`Fonts::frame`] makes room for them.
+    pub unbaked: u32,
+    /// The glyph id of each entry of `glyphs`, in the same order (the box is 0): with
+    /// [`Fonts::glyph_name`] it shows the order shaping chose.
+    pub ids: Vec<u16>,
 }
 
 /// Index of a loaded font in its [`Fonts`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FaceId(u8);
 
 /// Where a baked glyph sits: `rect` in em relative to the pen on the baseline (x right,
@@ -322,6 +345,42 @@ impl GlyphAtlas {
         self.version += 1;
         Some((px, py))
     }
+
+    /// Copies a glyph's field out of `old` into this atlas (a repack, decision 0682) and
+    /// returns its new place; the rectangle in em does not change.
+    fn copy_in(&mut self, old: &GlyphAtlas, q: GlyphQuad) -> Option<GlyphQuad> {
+        let [x, y, w, h] = q.texels;
+        if x + w > old.width || y + h > old.height {
+            return None;
+        }
+        let mut field = Vec::with_capacity((w * h) as usize);
+        for row in y..y + h {
+            let start = (row * old.width + x) as usize;
+            field.extend_from_slice(&old.pixels[start..start + w as usize]);
+        }
+        let (nx, ny) = self.insert(&field, w, h)?;
+        Some(GlyphQuad {
+            rect: q.rect,
+            texels: [nx, ny, w, h],
+        })
+    }
+
+    /// Whether the atlas is at its largest height and past half of it, or a glyph already did
+    /// not fit: the point where [`Fonts::frame`] repacks. Half, so one frame can still bring
+    /// about 600 new glyphs of a dense script without running out.
+    fn crowded(&self) -> bool {
+        self.full || (self.height >= ATLAS_MAX_HEIGHT && self.y > ATLAS_MAX_HEIGHT / 2)
+    }
+}
+
+/// A glyph baked by id for shaped text (decision 0682).
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Shaped {
+    /// None for a glyph with no ink, or one that did not fit (`ink` set).
+    quad: Option<GlyphQuad>,
+    ink: bool,
+    /// The last frame ([`Fonts::frame`]) that drew it.
+    used: u64,
 }
 
 /// Loaded fonts and their shared glyph atlas.
@@ -336,6 +395,17 @@ pub struct Fonts {
     tofu: Glyph,
     /// Why fonts failed to load (bounded); the renderer reports them once.
     pub errors: Vec<String>,
+    /// Glyphs of shaped text by font and glyph id (decision 0682). Bounded by the atlas: a
+    /// repack drops the ones the last frame did not draw.
+    shaped: HashMap<(FaceId, u16), Shaped>,
+    /// Frames counted by [`Fonts::frame`]; 0 until a renderer calls it.
+    frame: u64,
+    /// Times the atlas was repacked to make room.
+    pub repacks: u32,
+    /// Shaped layouts by what they were made from, so a text that stays on screen is shaped
+    /// once. Cleared by a repack (texels move) and when it reaches its limit.
+    #[cfg(feature = "scripts")]
+    cache: HashMap<shape::LayoutKey, TextLayout>,
 }
 
 impl Default for Fonts {
@@ -356,7 +426,139 @@ impl Fonts {
             atlas,
             tofu,
             errors: Vec::new(),
+            shaped: HashMap::new(),
+            frame: 0,
+            repacks: 0,
+            #[cfg(feature = "scripts")]
+            cache: HashMap::new(),
         }
+    }
+
+    /// Starts a frame (the renderer calls it once before laying out the frame's text). When
+    /// the atlas is nearly full and holds shaped glyphs the last frame did not draw, it is
+    /// repacked with only the rest (decision 0682): the memory stays inside
+    /// [`ATLAS_MAX_HEIGHT`] for any number of characters over time. Layouts made before this
+    /// call hold texels that may have moved.
+    pub fn frame(&mut self) {
+        self.frame += 1;
+        if !self.atlas.crowded() {
+            return;
+        }
+        let last = self.frame - 1;
+        let stale = |g: &Shaped| g.used < last || (g.ink && g.quad.is_none());
+        if self.shaped.values().any(stale) {
+            self.repack(last);
+        }
+    }
+
+    /// A new atlas with the box, every block-baked glyph and the shaped glyphs drawn since
+    /// frame `keep_from`, copied from the old one (no glyph is rasterised again). Keys are
+    /// sorted so the new places do not depend on hash order.
+    fn repack(&mut self, keep_from: u64) {
+        let fresh = GlyphAtlas {
+            version: self.atlas.version + 1,
+            ..GlyphAtlas::new()
+        };
+        let old = std::mem::replace(&mut self.atlas, fresh);
+        self.tofu.quad = self.tofu.quad.and_then(|q| self.atlas.copy_in(&old, q));
+        let mut keys: Vec<(FaceId, char)> = self.glyphs.keys().copied().collect();
+        keys.sort_unstable();
+        for key in keys {
+            let Some(g) = self.glyphs.get_mut(&key) else {
+                continue;
+            };
+            if let Some(q) = g.quad {
+                match self.atlas.copy_in(&old, q) {
+                    Some(moved) => g.quad = Some(moved),
+                    None => {
+                        // Cannot happen with the same capacity; bake its block again if it does.
+                        self.glyphs.remove(&key);
+                        self.blocks.remove(&(key.0, (key.1 as u32) >> BLOCK_SHIFT));
+                    }
+                }
+            }
+        }
+        self.shaped
+            .retain(|_, g| g.used >= keep_from && !(g.ink && g.quad.is_none()));
+        let mut keys: Vec<(FaceId, u16)> = self.shaped.keys().copied().collect();
+        keys.sort_unstable();
+        for key in keys {
+            if let Some(g) = self.shaped.get_mut(&key)
+                && let Some(q) = g.quad
+            {
+                g.quad = self.atlas.copy_in(&old, q);
+            }
+        }
+        #[cfg(feature = "scripts")]
+        self.cache.clear();
+        self.repacks += 1;
+    }
+
+    /// A glyph of a shaped text by id, baked on first use at [`BAKE_PX`] or, for a `dense`
+    /// script, [`DENSE_BAKE_PX`]; marks it drawn in this frame.
+    fn shaped_glyph(&mut self, face: FaceId, gid: u16, dense: bool) -> Shaped {
+        let frame = self.frame;
+        if let Some(g) = self.shaped.get_mut(&(face, gid)) {
+            g.used = frame;
+            return *g;
+        }
+        let Some(f) = self.faces.get(face.0 as usize) else {
+            return Shaped {
+                quad: None,
+                ink: false,
+                used: frame,
+            };
+        };
+        let px = if dense { DENSE_BAKE_PX } else { BAKE_PX };
+        // The same spread in em as the block bakes: SPREAD / BAKE_PX.
+        let spread = SPREAD as f32 * px / BAKE_PX;
+        let pad = spread.ceil() as usize;
+        let (m, bitmap) = f.raster.rasterize_indexed(gid, px);
+        let g = if m.width == 0 || m.height == 0 {
+            Shaped {
+                quad: None,
+                ink: false,
+                used: frame,
+            }
+        } else {
+            let (w, h) = (m.width + 2 * pad, m.height + 2 * pad);
+            let mut cov = vec![0u8; w * h];
+            for y in 0..m.height {
+                let dst = (y + pad) * w + pad;
+                cov[dst..dst + m.width].copy_from_slice(&bitmap[y * m.width..(y + 1) * m.width]);
+            }
+            let field = sdf_from_coverage(&cov, w, h, spread);
+            let (x0, y0) = (
+                (m.xmin as f32 - pad as f32) / px,
+                (m.ymin as f32 - pad as f32) / px,
+            );
+            let quad = self
+                .atlas
+                .insert(&field, w as u32, h as u32)
+                .map(|(x, y)| GlyphQuad {
+                    rect: [x0, y0, x0 + w as f32 / px, y0 + h as f32 / px],
+                    texels: [x, y, w as u32, h as u32],
+                });
+            Shaped {
+                quad,
+                ink: true,
+                used: frame,
+            }
+        };
+        self.shaped.insert((face, gid), g);
+        g
+    }
+
+    /// The name a font gives glyph `gid` (`uniFE8E`), when it names its glyphs.
+    pub fn glyph_name(&self, face: FaceId, gid: u16) -> Option<String> {
+        let f = self.faces.get(face.0 as usize)?;
+        let parsed = ttf_parser::Face::parse(&f.bytes, 0).ok()?;
+        parsed.glyph_name(ttf_parser::GlyphId(gid)).map(str::to_string)
+    }
+
+    /// Shaped glyphs held now (decision 0682), for bounds in tests and reports.
+    pub fn shaped_glyphs(&self) -> usize {
+        self.shaped.len()
     }
 
     /// The font named `name` (`builtin:sans`, `builtin:mono`, or a file relative to
@@ -493,8 +695,14 @@ impl Fonts {
         (self.faces.len() + self.blocks.len()) as u32
     }
 
-    /// Lays out `text` with the fonts of `chain` (first font sets the line spacing).
+    /// Lays out `text` with the fonts of `chain` (first font sets the line spacing). Text with
+    /// a character of a script that joins, runs right to left or has no spaces is shaped
+    /// (decision 0682); the rest is laid out a character at a time.
     pub fn layout(&mut self, text: &str, chain: &[FaceId], p: &TextParams) -> TextLayout {
+        #[cfg(feature = "scripts")]
+        if shape::needs_shaping(text) {
+            return self.layout_shaped(text, chain, p);
+        }
         let mut out = TextLayout::default();
         let Some(primary) = chain.first().and_then(|id| self.faces.get(id.0 as usize)) else {
             return out;
@@ -617,6 +825,7 @@ impl Fonts {
                     pen += it.kern;
                 }
                 if let Some(q) = it.glyph.quad {
+                    out.ids.push(it.glyph.index);
                     out.glyphs.push(PlacedGlyph {
                         rect: [
                             pen + q.rect[0] * size,

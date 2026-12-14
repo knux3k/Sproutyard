@@ -1,0 +1,10 @@
+{
+  "engine": "0.8.0",
+  "format": "marionette.project",
+  "name": "l10n-scripts",
+  "strings": {
+    "base": "en",
+    "dir": "strings"
+  },
+  "version": 1
+}

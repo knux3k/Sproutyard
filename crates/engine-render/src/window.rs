@@ -254,6 +254,10 @@ fn button_top(
     };
     // A node in a transition is hit where it is drawn (decision 0531).
     let motions = engine_core::ui_motion::motions(world);
+    // ...and a mirrored one (a language written right to left, decision 0682) likewise.
+    let mirror = world
+        .get_resource::<engine_core::strings::Translations>()
+        .is_some_and(|t| t.mirror);
     // Off buttons take no clicks (decision 0342).
     let mut q = world.query_filtered::<(
         &SceneId,
@@ -270,8 +274,13 @@ fn button_top(
         .filter(|(_, n, ..)| engine_core::ui::ScreenUiCutoff::shows(cutoff.as_ref(), n.layer))
         .filter(|(id, n, _, clip, rotate, view)| {
             let (x, y, w, h) = space(*view);
-            let n = engine_core::ui_motion::motion_of(&motions, id.0).node(n);
-            hit_turned(&n, *clip, *rotate, x, y, w, h)
+            let mut n = engine_core::ui_motion::motion_of(&motions, id.0).node(n);
+            let mut clip = clip.copied();
+            if mirror {
+                n = n.mirrored();
+                clip = clip.map(|c| c.mirrored());
+            }
+            hit_turned(&n, clip.as_ref(), *rotate, x, y, w, h)
         })
         .max_by_key(|(id, n, ..)| (n.layer, id.0))
         .map(|(id, n, b, ..)| (b.action.clone(), n.layer, id.0))
