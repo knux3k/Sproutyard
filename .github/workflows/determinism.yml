@@ -8,8 +8,8 @@ name: Determinism
 # reads every trace with `against`, which names each run's first different tick through
 # `state_bisect`.
 #
-# Heavy, so it runs nightly (about 80 runner minutes in all; the debug axis is the longest at
-# about 31, measured 2026-12-06), on demand, and on a pull request that changes this file or the set. Not part of
+# Heavy, so it runs nightly (about 100 runner minutes in all; the debug axis is the longest at
+# about 45, measured 2026-12-14), on demand, and on a pull request that changes this file or the set. Not part of
 # the pull request gate (decision 0260).
 #
 # A red night: the summary names the run, the axis and the tick window. Start the workflow by
@@ -83,7 +83,10 @@ jobs:
             threads: "3"
             rustflags: ""
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    # The debug axis builds for about 10 minutes and then runs the set for 35 or more
+    # (2026-12-14: cut off at 45 minutes; 42 minutes the day before). 75 leaves room as the set
+    # grows; the release axes finish in about 20.
+    timeout-minutes: 75
     env:
       RUSTFLAGS: ${{ matrix.rustflags }}
       SPROUTYARD_JOB_THREADS: ${{ matrix.threads }}
