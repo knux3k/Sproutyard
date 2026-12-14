@@ -16,4 +16,5 @@
   `server.json`; started with no arguments it serves that file. It has no gamepad code and opens no
   window, GPU, sound or headset device (audio and xr are linked only so scenes with those
   components load). `--target all` leaves it out.
-- No relay yet: a config with `relay` is refused (NET-4).
+- A config with `relay` is refused: the server cannot register with a relay yet (players
+  can, `join-code.md`).

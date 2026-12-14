@@ -4,6 +4,8 @@
 //!
 //! Bounds: memory as [`Relay::memory_bytes`] says plus a fixed 64 KiB receive buffer; no log
 //! file; output is one short line per status period.
+#![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
 
 use clap::Parser;
 use engine_net::{Datagram, UdpDatagram};

@@ -19,6 +19,7 @@
 //! tag); a [`Room`] owns a small `Vec` of members. Nothing is shared or reference counted.
 //! The socket is borrowed for each call (`&mut dyn Datagram`, a vtable call per send).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
 
 use engine_net::meet::{FromRelay, MAX_MEMBERS, MemberAddr, ROOM_BITS, Refusal, ToRelay, VERSION};
 use engine_net::{Datagram, Micros, PeerId};

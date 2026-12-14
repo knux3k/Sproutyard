@@ -94,7 +94,9 @@ for the next plan refresh.
 
 ## NET-4 Connecting without a store
 
-- Status (NET-4): open
+- Status (NET-4): done 2026-12-14, PR 461, level slice, OWN-6 pending
+- Proof (NET-4): cloud Linux, 4 cores. `cargo test -p engine-relay`: `--test join_code` (8: two cone routers go direct, a symmetric one stays on the relay, 20 s of reliable traffic both ways; tampered and replayed packets dropped; wrong code, full room, host leaving; Noise matches `snow` both ways), `--test relay_memory` (1,000 idle rooms: 230 KB of tables, bound 320 KiB; all expire after), `--test relay_process` (the program on 127.0.0.1, two UDP players, direct, SIGTERM), `--test hostile` (3 x 10,000 cases). Decisions 0570, 0571.
+- Unchecked (NET-4): real routers and two networks (OWN-6); Windows; IPv6 direct paths; `serve` registering with a relay (NET-5's pending part).
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: TLS-13 (licence and safety check of a crypto dependency).
 - Decisions: 0570, 0571.
