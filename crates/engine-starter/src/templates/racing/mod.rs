@@ -306,7 +306,7 @@ const GRID_SIDE: f64 = 2.2;
 fn slot(t: &Track, i: usize) -> [f64; 4] {
     let back = GRID_BACK + GRID_ROW * (i / 2) as f64;
     let (p, dir) = t.at(-back);
-    let side = if i % 2 == 0 { -GRID_SIDE } else { GRID_SIDE };
+    let side = if i.is_multiple_of(2) { -GRID_SIDE } else { GRID_SIDE };
     // The right of the direction of travel, seen from above with +Y up.
     let right = [-dir[1], dir[0]];
     let (qy, qw) = car_yaw(dir);

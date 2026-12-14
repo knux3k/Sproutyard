@@ -171,7 +171,7 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | SHP | [shipping.md](roadmap/shipping.md) | 0610-0629 | settings, crash reports, icons, stores, CI for games, variants, mods |
 | TLS | [tools.md](roadmap/tools.md), [tools-2.md](roadmap/tools-2.md) | 0630-0654 | nightly soak, debug shapes, profiles, diagnostics, state diff, fuzzing |
 | AI | [ai-first.md](roadmap/ai-first.md) | 0655-0679 | agent benchmark, output budgets, orientation, kits, starters, skills |
-| KIT, TPL | [kits.md](roadmap/kits.md) | AI spare | gameplay kits and starter templates |
+| KIT, TPL | [kits.md](roadmap/kits.md), [kits-2.md](roadmap/kits-2.md) | AI spare | gameplay kits and starter templates |
 | L10N, A11Y | [l10n-a11y.md](roadmap/l10n-a11y.md) | 0680-0694 | languages, captions, checks and filters, input options |
 | DOC | [docs-releases.md](roadmap/docs-releases.md) | 0695-0704 | compatibility promise, migrations, manuals, releases |
 | OWN | [owner.md](roadmap/owner.md) | - | what only the owner can do, grouped into sessions |
