@@ -61,6 +61,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `observe_overlap` | no | Every entity and game body overlapping a shape at a pose, sorted; optional layer mask. |
 | `observe_shape_cast` | no | Sweep a shape along a direction; returns the first entity or game body hit, distance, point and normal. |
 | `observe_events` | no | Engine events so far (sound, jump, collision_started, collision_stopped), filtered and paged. Sounds carry gain and pan: this is the headless audio log. |
+| `light_bake` | yes | Bake the scene's LightProbes grid into its file (deterministic, off the tick); `check` only says if the file is missing, stale or current (0398). |
 | `ui_layout` | no | Lay out screen UI at window sizes as the renderer does (ScreenUiScale, a player's `player_scale`, UiClip, UiRotate): each node's rectangle per size (paged) and warnings ui.text_overflow, ui.outside_window, ui.buttons_overlap, ui.panel_* (0522, 0532). |
 | `a11y_check` | no | Check a game for players with less sight, a pad or a small screen: text contrast and size, pointer targets, states told apart by colour alone, flashes in a run, controls a pad cannot reach. Warnings a11y.* (0688). |
 | `a11y_view` | no | Draw a scene as a player with protanopia, deuteranopia, tritanopia or no colour at all sees it (the filters a player can turn on), to a PNG (0688). |
@@ -1691,6 +1692,37 @@ Output:
 | `next_offset` | integer \| null |  |  |
 | `tick` | integer | yes |  |
 | `total` | integer | yes |  |
+
+## `light_bake`
+
+Bake the scene's LightProbes grid into its file (deterministic, off the tick); `check` only says if the file is missing, stale or current (0398).
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `check` | boolean |  | Only compare the bake file with the scene: no drawing, no GPU, nothing written. |
+| `input` | string \| null |  | Scripted input for a `scene` target (`*.inputs.json`); ignored for sessions. |
+| `scene` | string \| null |  |  |
+| `seed` | integer |  |  |
+| `session` | string \| null |  |  |
+| `ticks` | integer |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounces` | integer | yes |  |
+| `bytes` | integer | yes | Size of the file in bytes (0 when there is none). |
+| `file` | string | yes | `LightProbes.file`, relative to the scene file. |
+| `gpu` | string \| null |  | The GPU that drew the bake. |
+| `ms` | number | yes | Milliseconds the bake took (0 for `check`). |
+| `note` | string \| null |  | Why the file is stale, missing or damaged. |
+| `probes` | array of integer | yes | Probes along x, y and z. |
+| `sha256` | string | yes | First 16 hex digits of the file's SHA-256: equal for equal bakes. |
+| `state` | string | yes | `baked` (written now), `current` (the file matches the scene), `stale` (made for other probes or before the scene changed), `missing` or `damaged`. |
 
 ## `ui_layout`
 

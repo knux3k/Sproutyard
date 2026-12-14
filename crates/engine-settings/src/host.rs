@@ -78,6 +78,8 @@ pub struct HostSettings {
     /// The game's string tables (L10N-1); empty for a game without any, which then draws
     /// `{t:..}` as written.
     strings: engine_l10n::Library,
+    /// The game folder, for its images and sounds per language (decision 0683).
+    project: Option<PathBuf>,
 }
 
 /// The variant named in the `game.package.json` in `dir`, if there is one (decision 0618).
@@ -127,6 +129,7 @@ impl HostSettings {
             last: None,
             variant: None,
             strings: engine_l10n::Library::default(),
+            project: None,
         }
     }
 
@@ -142,6 +145,7 @@ impl HostSettings {
             }
         };
         host.variant = variant_in(project);
+        host.project = Some(project.to_path_buf());
         match engine_l10n::Library::open(project) {
             Ok(lib) => host.strings = lib,
             Err(e) => host.note(e.to_string()),
@@ -294,7 +298,12 @@ impl HostSettings {
         // The player's language (decision 0680): built again on each change, so a switch
         // shows at the next frame without a restart. Nothing for a game without tables.
         if !self.strings.is_empty() {
-            world.insert_resource(self.strings.translations(self.settings.text("language")));
+            let t = self.strings.translations(self.settings.text("language"));
+            // Images and sounds of that language (`name.<language>.png`, decision 0683).
+            if let Some(p) = &self.project {
+                engine_host::files::set_language(p, &t.language);
+            }
+            world.insert_resource(t);
         }
         // A packaged variant: its name and constant, before the first tick (SHP-6).
         if let Some(v) = &self.variant {

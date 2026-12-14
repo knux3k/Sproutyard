@@ -825,6 +825,26 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-ui-scripts-menu",
+      "description": "The menu of the sample l10n-scripts (L10N-2, decision 0682): keys drawn as written without a host, buttons on both sides, a banner image, random player input.",
+      "kind": "render",
+      "scene": "examples/l10n-scripts/scenes/menu.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
+      "name": "render-ui-scripts",
+      "description": "Shaped text (L10N-2, decisions 0682, 0683): joined Arabic running right to left, a CJK line and 440 distinct Chinese characters wrapped without spaces, all in glyphs baked one at a time into the bounded atlas.",
+      "kind": "render",
+      "scene": "examples/l10n-scripts/scenes/library.scene.json",
+      "random_input": true,
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-raytracing",
       "description": "3D rendering with ray-traced shadows and reflections where the GPU has ray queries, else shadow cascades, a reflection probe and the rest of the fallback; HDR environment file (decisions 0090 to 0093), both eyes of an emulated headset.",
       "kind": "render",

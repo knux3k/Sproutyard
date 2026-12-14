@@ -45,7 +45,7 @@ pub(crate) fn face_views(position: Vec3, far: f32) -> Vec<View> {
 }
 
 /// Half floats to f32.
-fn f16_to_f32(h: u16) -> f32 {
+pub(crate) fn f16_to_f32(h: u16) -> f32 {
     let sign = if h & 0x8000 != 0 { -1.0 } else { 1.0 };
     let exp = ((h >> 10) & 0x1f) as i32;
     let frac = (h & 0x3ff) as f32;
@@ -220,16 +220,15 @@ impl Probes {
         })
     }
 
-    /// Reads the six captured faces back (the frame must be recorded into `encoder`), then
-    /// prefilters them into `layer`. Blocks until the GPU is done.
-    pub fn finish_capture(
-        &mut self,
+    /// Reads the six captured faces back (the frame must be recorded into `encoder`): row-major
+    /// RGBA16F per face, and the face size. Blocks until the GPU is done. Light bakes (REN-11)
+    /// use it too.
+    pub fn read_faces(
+        &self,
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         mut encoder: wgpu::CommandEncoder,
-        layer: usize,
-        views: &[View],
-    ) -> Result<(), String> {
+    ) -> Result<(Vec<Vec<u16>>, u32), String> {
         let t = self.targets.as_ref().ok_or("no capture targets")?;
         let size = t.size;
         encoder.copy_texture_to_buffer(
@@ -265,6 +264,20 @@ impl Probes {
                 .collect()
         };
         t.readback.unmap();
+        Ok((faces, size))
+    }
+
+    /// Reads the six captured faces back (the frame must be recorded into `encoder`), then
+    /// prefilters them into `layer`. Blocks until the GPU is done.
+    pub fn finish_capture(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        encoder: wgpu::CommandEncoder,
+        layer: usize,
+        views: &[View],
+    ) -> Result<(), String> {
+        let (faces, size) = self.read_faces(device, queue, encoder)?;
         let filtered = env::prefilter(faces_to_equirect(&faces, size, views));
         for (mip, level) in filtered.levels.iter().enumerate() {
             let data: Vec<u16> = level
