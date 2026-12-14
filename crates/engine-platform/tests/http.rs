@@ -63,7 +63,7 @@ fn cloud_files_round_trip_and_newer_local_copy_stays() {
     server.set_clock(1_000);
     let mut a = open("files-a", &server, 1);
     a.write("slot1.sav", b"one").unwrap();
-    a.write("odd name?.sav", b"two").unwrap();
+    a.write("odd name #1.sav", b"two").unwrap();
     assert!(a.wait_idle(WAIT));
     assert_eq!(a.write("../x", b"no").unwrap_err().code, codes::NAME);
     let mut b = open("files-b", &server, 1);
@@ -74,16 +74,16 @@ fn cloud_files_round_trip_and_newer_local_copy_stays() {
     b.pull();
     assert!(b.wait_idle(WAIT));
     b.pump();
-    assert_eq!(b.read("odd name?.sav").unwrap().as_deref(), Some(&b"two"[..]));
+    assert_eq!(b.read("odd name #1.sav").unwrap().as_deref(), Some(&b"two"[..]));
     assert_eq!(b.read("slot1.sav").unwrap().as_deref(), Some(&b"newer here"[..]));
-    b.delete("odd name?.sav").unwrap();
+    b.delete("odd name #1.sav").unwrap();
     assert!(b.wait_idle(WAIT));
     let mut c = open("files-c", &server, 1);
     c.pull();
     assert!(c.wait_idle(WAIT));
     c.pump();
     assert!(
-        c.read("odd name?.sav").unwrap().is_none(),
+        c.read("odd name #1.sav").unwrap().is_none(),
         "deleted on the server too"
     );
 }
