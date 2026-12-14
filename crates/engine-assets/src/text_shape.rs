@@ -41,8 +41,9 @@ pub(super) fn needs_shaping(text: &str) -> bool {
         match u {
             // Marks of direction and the embedding, override and isolate controls.
             0x200E | 0x200F | 0x202A..=0x202E | 0x2066..=0x2069 => true,
-            // Phonetic and Latin and Greek extensions; punctuation, symbols, arrows, shapes.
-            0x1D00..=0x1FFF | 0x2000..=0x2BFF => false,
+            // Phonetic and Latin and Greek extensions (to U+1FFF); punctuation, symbols, arrows,
+            // shapes (from U+2000).
+            0x1D00..=0x2BFF => false,
             // Latin extensions C, D and E, Cyrillic extensions, Latin ligatures.
             0x2C60..=0x2C7F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F | 0xA720..=0xA7FF | 0xAB30..=0xAB6F => false,
             0xFB00..=0xFB06 => false,

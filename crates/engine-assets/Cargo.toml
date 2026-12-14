@@ -23,7 +23,7 @@ image-webp = { version = "0.2.5", optional = true }
 ktx2 = { version = "0.5", optional = true }
 texture2ddecoder = { version = "0.1.2", optional = true }
 fontdue = { version = "0.9", optional = true }
-ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "no-std-float"], optional = true }
+ttf-parser = { version = "0.25", default-features = false, features = ["opentype-layout", "glyph-names", "no-std-float"], optional = true }
 # Joined and right-to-left scripts (decision 0682): shaping (a safe-Rust port of HarfBuzz on the
 # same ttf-parser), the bidirectional algorithm, line breaks and script runs.
 rustybuzz = { version = "0.20", optional = true }

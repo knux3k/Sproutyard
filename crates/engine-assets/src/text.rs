@@ -46,6 +46,7 @@ const BLOCK_SHIFT: u32 = 7;
 /// outlines and shadows keep their width.
 pub const DENSE_BAKE_PX: f32 = 32.0;
 /// Shaped layouts remembered (by text, fonts and parameters) before the memory is cleared.
+#[cfg(feature = "scripts")]
 const LAYOUT_CACHE_LIMIT: usize = 512;
 /// Blocks [`Fonts::ready`] bakes: Basic Latin and Latin-1 (U+0000 to U+00FF), where common
 /// signs such as the middle dot, the degree sign and accented letters live (decision 0715).
@@ -496,6 +497,7 @@ impl Fonts {
 
     /// A glyph of a shaped text by id, baked on first use at [`BAKE_PX`] or, for a `dense`
     /// script, [`DENSE_BAKE_PX`]; marks it drawn in this frame.
+    #[cfg(feature = "scripts")]
     fn shaped_glyph(&mut self, face: FaceId, gid: u16, dense: bool) -> Shaped {
         let frame = self.frame;
         if let Some(g) = self.shaped.get_mut(&(face, gid)) {
