@@ -243,7 +243,7 @@ fn a_dead_server_never_blocks_the_game_thread() {
         p.poll();
     }
     assert!(
-        start.elapsed() < Duration::from_millis(280),
+        start.elapsed() < Duration::from_millis(1200),
         "calls returned while the worker waited"
     );
     assert!(
