@@ -48,6 +48,7 @@ A game's own components (`components.json`) and events (`engine.listen`): `game-
 - Pointer (recorded, 0 to 1 from the top-left): `engine.pointer` (`x`, `y`, `inside`, `hover`).
   Click: `const r = engine.screenRay(p.x, p.y)`, then `engine.raycast(r.origin,
   r.direction)`; `engine.worldToScreen(pos)` places a marker.
+- Touch, taps, drags, pinches: `touch.md`.
 - Timers: `engine.after(seconds, fn, arg)`, `engine.every(...)`, `engine.cancel(...)`; `fn` is
   an exported function of the same script. No generators or async.
 - Other entities: `engine.find(name)`, `engine.entity(id)`, `engine.query("Collider")`,

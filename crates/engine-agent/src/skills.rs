@@ -169,6 +169,7 @@ pub const ALL: &[Skill] = &[
             "shared-code.md",
             "slow-systems.md",
             "time.md",
+            "touch.md",
             "tweens.md"
         ]
     ),

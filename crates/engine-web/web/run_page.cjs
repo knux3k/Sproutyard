@@ -2,7 +2,7 @@
 // #out (decision 0589). Used by `cargo test -p engine-web --test browser` for pages that draw:
 // they wait on the GPU in real time, which Chrome's own --dump-dom does not wait for.
 // Usage: node run_page.cjs <url> [keys]. With `keys` (for example `ArrowRight,Space`) the
-// page plays live: the mouse moves over the canvas, each key is held for 0.7 s and 40 ticks, then the input recording is printed.
+// page plays live: the mouse moves over the canvas, a finger taps it, each key is held for 0.7 s and 40 ticks, then the input recording is printed.
 // SPROUTYARD_CHROME names the browser binary.
 const { chromium } = require("playwright");
 
@@ -23,7 +23,8 @@ const { chromium } = require("playwright");
     ],
   });
   try {
-    const page = await browser.newPage();
+    // A touch screen as well, so the live run can tap (decision 0591).
+    const page = await browser.newPage({ hasTouch: true });
     const logs = [];
     page.on("console", (m) => logs.length < 20 && logs.push(m.text().slice(0, 400)));
     page.on("pageerror", (e) => logs.length < 20 && logs.push(String(e).slice(0, 400)));
@@ -36,6 +37,8 @@ const { chromium } = require("playwright");
       await page.waitForFunction(() => Number(window.sproutyard.game.tick()) >= 60, null, { timeout: 600000 });
       // The cursor over the canvas: the pointer actions follow it.
       await page.mouse.move(100, 80);
+      // A finger taps the canvas: the touch actions follow it.
+      await page.touchscreen.tap(120, 90);
       for (const key of keys.split(",")) {
         await page.keyboard.down(key);
         // Held for at least 0.7 s and 40 ticks, however slow the frames are.

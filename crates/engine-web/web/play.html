@@ -11,7 +11,8 @@
 <script type="importmap">{ "imports": { "env": "./env.js" } }</script>
 <style>
   html, body { margin: 0; height: 100%; background: #111; color: #ddd; font: 16px sans-serif; }
-  canvas { display: block; width: 100vw; height: 100vh; outline: none; }
+  /* The page takes every finger: no scrolling or zooming the page while playing. */
+  canvas { display: block; width: 100vw; height: 100vh; outline: none; touch-action: none; }
   #status { position: fixed; inset: 0; display: grid; place-items: center; pointer-events: none; }
   #out { display: none; }
 </style>
@@ -89,6 +90,21 @@ try {
       if (e.button === 0) game.left(false);
     });
     canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    // Fingers (decision 0591): each change of each finger, in canvas pixels. Not cancelled, so
+    // the browser still makes a tap into mouse events and a tap presses a button.
+    const fingers = (phase) => (e) => {
+      if (!sound) { sound = true; try { game.enable_sound(); } catch (err) { console.warn(String(err)); } }
+      const r = canvas.getBoundingClientRect();
+      for (const t of e.changedTouches) {
+        game.touch(t.identifier >>> 0, phase, (t.clientX - r.left) * canvas.width / r.width, (t.clientY - r.top) * canvas.height / r.height);
+      }
+    };
+    canvas.addEventListener("touchstart", fingers(0), { passive: true });
+    canvas.addEventListener("touchmove", fingers(1), { passive: true });
+    canvas.addEventListener("touchend", fingers(2), { passive: true });
+    canvas.addEventListener("touchcancel", fingers(3), { passive: true });
+    // Back from another tab or app: no burst of catch-up ticks.
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) game.resume(); });
     // Like a desktop window losing focus: every held key is released.
     addEventListener("blur", () => { for (const name of [...held]) set(name, false); game.left(false); });
     addEventListener("resize", () => {
