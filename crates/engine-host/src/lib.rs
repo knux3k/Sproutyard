@@ -26,7 +26,8 @@
 //!
 //! Loaders read a game's own files through [`files`]: folders laid over the game folder, which
 //! root a file came from, reads off the calling thread and a bound on open files (decision
-//! 0563).
+//! 0563), and packs mounted on it: a game's files in one checked file, or in memory ([`pack`],
+//! decision 0558).
 //!
 //! [`alloc::Counting`] is an opt-in global allocator that counts live bytes, used by the
 //! leak tests and by anything that wants a cheap heap probe.
@@ -39,6 +40,7 @@ mod file;
 pub mod files;
 mod later;
 pub mod machine;
+pub mod pack;
 pub mod packs;
 mod report;
 mod run;

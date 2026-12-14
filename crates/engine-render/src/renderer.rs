@@ -73,7 +73,7 @@ pub(crate) use lights::lights_layout_entries;
 pub(crate) use meshes::DrawCall;
 pub(crate) use models::{
     GpuModel, GpuPart, INSTANCE_ATTRS, InstanceData, MESH_ATTRS, MESH_VERTEX_STRIDE, MeshVertex, color8,
-    copy_value, decal_bit, instance_material, part_look,
+    copy_value, decal_bit, instance_material, mip_kinds, part_look,
 };
 pub(crate) use pipelines::{LitPipelines, depth_fragment, depth_pipeline, depth_targets, lit_pipelines};
 pub(crate) use shadows::shadow_depth_state;

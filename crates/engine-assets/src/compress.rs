@@ -155,8 +155,12 @@ pub fn cache_dir() -> Option<PathBuf> {
     Some(base.join("sproutyard").join("textures"))
 }
 
-/// [`compress`] through the disk cache in `dir` (none: no cache), which is kept under
-/// `limit` bytes by deleting the least recently used files.
+/// What a pack names prepared BC7 blocks (`bc7/<key>`, decision 0559).
+pub const PREPARED: &str = "bc7";
+
+/// [`compress`] through the blocks a mounted pack prepared at build time (decision 0559),
+/// then the disk cache in `dir` (none: no cache), which is kept under `limit` bytes by
+/// deleting the least recently used files.
 pub fn compress_cached(
     image: &Image,
     mips: &[Vec<u8>],
@@ -164,12 +168,21 @@ pub fn compress_cached(
     dir: Option<&Path>,
     limit: u64,
 ) -> Option<Blocks> {
+    let packed = engine_host::files::mounted();
+    if dir.is_none() && !packed {
+        return compress(image, mips, codec);
+    }
+    let key = key(image, mips, codec);
+    if packed
+        && let Some(b) = engine_host::files::prepared(PREPARED, &key).and_then(|b| parse(&b, image, codec))
+    {
+        return Some(b);
+    }
     let Some(dir) = dir else {
         return compress(image, mips, codec);
     };
-    let key = key(image, mips, codec);
     let path = dir.join(format!("{key}.mtxc"));
-    if let Some(b) = read(&path, image, codec) {
+    if let Some(b) = std::fs::read(&path).ok().and_then(|b| parse(&b, image, codec)) {
         // Mark it used, so eviction keeps it.
         if let Ok(f) = std::fs::File::options().write(true).open(&path) {
             let _ = f.set_modified(std::time::SystemTime::now());
@@ -181,6 +194,13 @@ pub fn compress_cached(
         evict(dir, limit);
     }
     Some(blocks)
+}
+
+/// The prepared form of `image` for a pack (decision 0559): its key and the bytes
+/// [`compress_cached`] finds under `bc7/<key>`, or `None` when it stays uncompressed.
+pub fn prepare(image: &Image, mips: &[Vec<u8>], codec: Codec) -> Option<(String, Vec<u8>)> {
+    let blocks = compress(image, mips, codec)?;
+    Some((key(image, mips, codec), to_bytes(&blocks)))
 }
 
 fn key(image: &Image, mips: &[Vec<u8>], codec: Codec) -> String {
@@ -197,8 +217,7 @@ fn key(image: &Image, mips: &[Vec<u8>], codec: Codec) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn read(path: &Path, image: &Image, codec: Codec) -> Option<Blocks> {
-    let bytes = std::fs::read(path).ok()?;
+fn parse(bytes: &[u8], image: &Image, codec: Codec) -> Option<Blocks> {
     let (head, mut rest) = bytes.split_at_checked(13)?;
     if &head[..4] != MAGIC
         || u32::from_le_bytes(head[4..8].try_into().ok()?) != VERSION
@@ -223,18 +242,25 @@ fn read(path: &Path, image: &Image, codec: Codec) -> Option<Blocks> {
     })
 }
 
+/// The cache file's bytes: magic, version, codec, level count, then the levels.
+fn to_bytes(b: &Blocks) -> Vec<u8> {
+    let mut out = Vec::with_capacity(13 + b.bytes());
+    out.extend_from_slice(MAGIC);
+    out.extend_from_slice(&VERSION.to_le_bytes());
+    out.push(b.codec.tag());
+    out.extend_from_slice(&(b.levels.len() as u32).to_le_bytes());
+    for l in &b.levels {
+        out.extend_from_slice(l);
+    }
+    out
+}
+
 /// Writes to a temporary name, then renames, so a crash never leaves a half file.
 fn write(dir: &Path, path: &Path, b: &Blocks) -> std::io::Result<()> {
     std::fs::create_dir_all(dir)?;
     let tmp = path.with_extension(format!("tmp{}", std::process::id()));
     let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(MAGIC)?;
-    f.write_all(&VERSION.to_le_bytes())?;
-    f.write_all(&[b.codec.tag()])?;
-    f.write_all(&(b.levels.len() as u32).to_le_bytes())?;
-    for l in &b.levels {
-        f.write_all(l)?;
-    }
+    f.write_all(&to_bytes(b))?;
     drop(f);
     std::fs::rename(&tmp, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&tmp);

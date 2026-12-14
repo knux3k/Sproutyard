@@ -32,6 +32,7 @@ pub mod particles;
 mod pass_timer;
 mod pipeline_maker;
 mod post;
+pub mod prepared;
 mod probes;
 mod quality;
 mod raytrace;
