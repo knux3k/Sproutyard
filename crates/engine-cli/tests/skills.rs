@@ -22,8 +22,17 @@ const PAGE_LIMIT: usize = 4000;
 
 /// Backticked words that look like an operation (`group_word`) but are not.
 /// (`input_latency` is a frame statistic beside the `input_` operations; `engine_rev` is an
-/// input of `project_ci` beside `engine_changes`.)
-const NOT_OPERATIONS: &[&str] = &["engine_rev", "input_latency", "script_error", "state_hash"];
+/// input of `project_ci` beside `engine_changes`; `light_count` is a debug view,
+/// `light_overflow` a frame statistic and `light_scale` a field, beside `light_bake`.)
+const NOT_OPERATIONS: &[&str] = &[
+    "engine_rev",
+    "input_latency",
+    "light_count",
+    "light_overflow",
+    "light_scale",
+    "script_error",
+    "state_hash",
+];
 /// Backticked capitalized words that are not scene types: Rust and TypeScript names the
 /// skills use on purpose.
 const NOT_TYPES: &[&str] = &[

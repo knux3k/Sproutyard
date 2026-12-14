@@ -3,7 +3,8 @@
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Frame delivery and frame cost are in [frame.md](frame.md). Decision
 numbers for this area: 0380 to 0409 (spare: none; REN-14 took the last, and REN-15 and
-REN-16 hold numbers lent by PLT, decision 0334). REN-17 on: [rendering-2.md](rendering-2.md).
+REN-16 hold numbers lent by PLT, decision 0334). REN-11 (moved at the size limit) and REN-17 on:
+[rendering-2.md](rendering-2.md).
 
 ## Area rules
 
@@ -316,22 +317,6 @@ thins with height and warms toward the sun. Applies to particles too (sprites an
 quads stay unfogged: labels and UI, decision 0397).
 
 **Done when.** Reference image of a valley; `Fog` alone gives the old pixels.
-
-## REN-11 Baked light for still scenes
-
-- Status (REN-11): open
-- Tier: Opus. Size: L. Wave: 3.
-- Needs: REN-1.
-- Decisions: 0398, 0399, 0400.
-- Touches: `crates/engine-render/src/probes.rs`, a new bake operation.
-
-**Build.** A grid of light probes (`LightProbes { extent, spacing }`) baked by an operation
-(`light_bake`, deterministic, off the tick) so moving objects are lit by bounced light in a
-static scene; more than four reflection probes, blended by distance. Light maps for static
-meshes need a second UV set made by the engine: write that as an open question, not code.
-
-**Done when.** A room lit only through a door shows colour bleed on a moving ball in
-reference images; bake output is the same bytes twice; cost per frame recorded.
 
 ## REN-12 Materials on entities: tint, textures, world-space tiling
 
