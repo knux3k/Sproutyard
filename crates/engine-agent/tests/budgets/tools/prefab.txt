@@ -1,3 +1,4 @@
 # Listing bytes of the `prefab_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 10000
-all_lean 5000
+all 10500
+all_lean 5500
+# AST-3 (decision 0543): prefab_instantiate `linked` places a Unity prefab with its hierarchy.

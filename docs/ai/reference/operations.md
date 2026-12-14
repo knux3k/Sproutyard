@@ -96,7 +96,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `mods_order` | no | Load order of a game's packs (mods) from their needs, after and ids, and the ones refused. |
 | `mods_check` | no | Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins. |
 | `library_info` | no | Where the user's owned library is (operation input, SPROUTYARD_LIBRARY, or the user config file) and how many assets it holds. |
-| `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
+| `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder (models, images, materials, prefabs, scenes, clips, controllers, sounds), an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
+| `library_scene` | yes | Writes an imported Unity scene (kind `scene`) as a project scene file: hierarchy as `ChildOf`, library files and license records copied under `assets_dir` beside it, and `unity.json` listing scripts (for port_scan) and what did not map. |
 | `library_list` | no | Lists owned library assets (id, kind, name, license, engine readiness), sorted by id, paged. |
 | `library_get` | no | Reads one owned asset's full record (license, source, files, notes). |
 | `license_check_text` | no | Checks license text a person pasted in for phrases that limit use to one engine. Finding none never grants permission; a declaration is still required. |
@@ -224,7 +225,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crash_replay` | no | Replay a crash or report folder a packaged game wrote: load its snapshot, feed its inputs headless and return whether the same error (a report: its state hash) came back, the tick, the error and the last engine events. |
 | `report_capture` | yes | Write a problem report of a live session (a crash folder with the state hash now) under `reports/`, newest 5 kept; `crash_replay` replays it. |
 | `prefab_create` | yes | Turns an entity and its `ChildOf` descendants in a scene file into a prefab file (`*.prefab.json`, path relative to the scene's folder) and links them to it as the first copy. References must stay inside the entities taken. |
-| `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set. |
+| `prefab_instantiate` | yes | Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set; with `linked`, as linked copies that keep the hierarchy. |
 | `prefab_status` | no | Prefab copies in a scene file, paged: file, root, entity count, owned components and state (current, stale, missing_file, bad_file). |
 | `prefab_sync` | yes | Brings copies in a scene file up to date with their prefab files: rewrites every component a copy does not own, adds entities the file gained and removes those it lost. All copies, or only `root`, or only copies of `file`. |
 | `prefab_apply` | yes | Writes one copy (by `root`) back to its prefab file, so the file matches the copy, and clears that copy's overrides. Other copies of the file become stale until prefab_sync. |
@@ -2654,7 +2655,7 @@ Output:
 
 ## `library_import`
 
-Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason.
+Imports owned assets from a .unitypackage, a Unity project folder (models, images, materials, prefabs, scenes, clips, controllers, sounds), an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason.
 
 Mutating: yes.
 
@@ -2680,6 +2681,33 @@ Output:
 | `refused` | array of NotImported | yes | Refused for license or engine-content reasons. |
 | `skipped` | array of NotImported | yes | Not imported for other reasons (unsupported type, binary serialization, ...). |
 | `source_name` | string | yes | File or folder name of the source. |
+| `unsupported` | array of UnsupportedKind | yes | Everything not imported or not converted, once per kind with a count and the first file it was seen in: skipped files and what converted files left out (decision 0545). |
+
+## `library_scene`
+
+Writes an imported Unity scene (kind `scene`) as a project scene file: hierarchy as `ChildOf`, library files and license records copied under `assets_dir` beside it, and `unity.json` listing scripts (for port_scan) and what did not map.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `assets_dir` | string \| null |  | Folder, relative to the scene file, that receives library files. Default `library`. |
+| `id` | string | yes | Library id of an imported scene. |
+| `library` | string \| null |  |  |
+| `replace` | boolean |  | Write over an existing scene file. |
+| `scene` | string | yes | Scene file to write (`*.scene.json`, project-relative). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `copied` | array of string | yes | Files copied beside the scene (relative to it). |
+| `entities` | integer | yes |  |
+| `notes` | array of string | yes |  |
+| `scene` | string | yes |  |
+| `sidecar` | string | yes | Scripts and what did not map, per entity (relative to the scene). |
 
 ## `library_list`
 
@@ -2691,7 +2719,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `kind` | AssetKind \| null |  | Only this kind: texture, model or material. |
+| `kind` | AssetKind \| null |  | Only this kind. |
 | `library` | string \| null |  |  |
 | `limit` | integer \| null |  | Default 50, at most 500. |
 | `offset` | integer |  |  |
@@ -6085,7 +6113,7 @@ Output:
 
 ## `prefab_instantiate`
 
-Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set.
+Places a prefab into a scene file. `file`: a project prefab (`*.prefab.json`, relative to the scene's folder): linked copies with fresh ids, root at `at`. `prefab`: an imported owned-library prefab (from a Unity .prefab), placed as plain entities; its library files and their license records (record.json) are copied beside the scene (default folder `library/`) and inactive objects are left out unless `include_inactive` is set; with `linked`, as linked copies that keep the hierarchy.
 
 Mutating: yes.
 
@@ -6098,6 +6126,7 @@ Input:
 | `file` | string \| null |  | A project prefab file, relative to the scene's folder (as in `PrefabLink.prefab`). |
 | `include_inactive` | boolean |  | Also place objects that were inactive in Unity. |
 | `library` | string \| null |  | Absolute path of the owned library; defaults to SPROUTYARD_LIBRARY, then the user config file. |
+| `linked` | boolean |  | Library prefab as linked copies of its native file, hierarchy kept (`ChildOf`); the file is written under `assets_dir`. Inactive objects get `Inactive`. |
 | `name` | string \| null |  | Name for the root entity; child names keep their paths under it (library prefabs). |
 | `prefab` | string |  | Library id of an imported prefab (see `library_list` with kind `prefab`). Exactly one of `prefab` and `file` (an empty `prefab` counts as not given; the field stays a string so older calls keep their shape). |
 | `scene` | string | yes | Scene file to add the entities to. |

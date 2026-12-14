@@ -326,6 +326,8 @@ pub const GRAPH_FILE: &str = "graph.animgraph.json";
 /// The scene file and its sidecar inside an imported scene's library folder.
 pub const SCENE_FILE: &str = "unity.scene.json";
 pub const SCENE_SIDECAR: &str = "unity.json";
+/// The format of an imported sound's `sound.json` (its Unity import settings).
+pub const SOUND_FORMAT: &str = "sproutyard.unity-sound";
 /// The file id Unity gives the clip of a `.anim` file.
 const MAIN_CLIP_ID: i64 = 7_400_000;
 
@@ -359,7 +361,7 @@ fn sound(entry: &SourceEntry, bytes: Vec<u8>) -> Pending {
         );
     }
     let settings = json!({
-        "format": "sproutyard.unity-sound",
+        "format": SOUND_FORMAT,
         "version": 1,
         "load": load,
         "compression": match v("compressionFormat") { "0" => "pcm", "2" => "adpcm", _ => "vorbis" },

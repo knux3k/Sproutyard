@@ -1,0 +1,37 @@
+{
+  "entities": [
+    {
+      "id": 9,
+      "notes": [
+        "lamp brightness copied as Unity's intensity; Unity's falloff differs, check it by eye"
+      ],
+      "origin": "Assets/Scenes/Yard.unity",
+      "path": "Lamp"
+    },
+    {
+      "id": 11,
+      "origin": "Assets/Scenes/Yard.unity",
+      "path": "Hero",
+      "scripts": [
+        {
+          "enabled": true,
+          "fields": {
+            "speed": "45"
+          },
+          "path": "Assets/Scripts/Spin.cs",
+          "script": "Spin"
+        }
+      ],
+      "unmapped": [
+        "Animator on an object without an imported model (the graph runs on a model's clips)"
+      ]
+    }
+  ],
+  "format": "sproutyard.unity-scene",
+  "notes": [
+    "gradient ambient: sky and ground colours kept, the equator colour dropped (SkyLight)",
+    "the sun casts shadows: Shadows set to 50 m, 2048 px (Unity's distance is a quality setting)"
+  ],
+  "source": "Assets/Scenes/Yard.unity",
+  "version": 1
+}

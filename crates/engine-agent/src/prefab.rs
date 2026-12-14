@@ -48,7 +48,8 @@ pub(crate) fn ops() -> Vec<Op> {
              imported owned-library prefab (from a Unity .prefab), placed as plain entities; its \
              library files and their license records (record.json) are copied beside the scene \
              (default folder `library/`) and inactive \
-             objects are left out unless `include_inactive` is set.",
+             objects are left out unless `include_inactive` is set; with `linked`, as linked \
+             copies that keep the hierarchy.",
             true,
             instantiate,
         ),

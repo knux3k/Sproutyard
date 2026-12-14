@@ -114,8 +114,8 @@ fn eval(keys: &[Key], width: usize, t: f64) -> [f64; 4] {
     let h01 = -2.0 * s3 + 3.0 * s2;
     let h11 = s3 - s2;
     let mut out = [0.0; 4];
-    for c in 0..width {
-        out[c] = if a.out[c].is_finite() && b.inn[c].is_finite() {
+    for (c, o) in out.iter_mut().enumerate().take(width) {
+        *o = if a.out[c].is_finite() && b.inn[c].is_finite() {
             h00 * a.v[c] + h10 * dt * a.out[c] + h01 * b.v[c] + h11 * dt * b.inn[c]
         } else {
             a.v[c]

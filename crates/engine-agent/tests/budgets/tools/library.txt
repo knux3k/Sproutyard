@@ -1,3 +1,4 @@
 # Listing bytes of the `library_*` tools per preset (decision 0725). A `#` line per raise says why.
-all 11500
-all_lean 3500
+all 13500
+all_lean 4500
+# AST-3 (decision 0543): library_scene writes an imported Unity scene; new asset kinds.

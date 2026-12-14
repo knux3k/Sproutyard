@@ -117,10 +117,17 @@ fn psd() -> Vec<u8> {
 }
 
 struct Yard {
+    base: PathBuf,
     project: PathBuf,
     library: String,
     agent: Agent,
     report: Value,
+}
+
+impl Drop for Yard {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.base);
+    }
 }
 
 fn by_path<'a>(report: &'a Value, path: &str) -> &'a Value {
@@ -179,6 +186,7 @@ fn yard(tag: &str) -> Yard {
     );
     assert_eq!(report["counts"]["refused"], 0, "{report:#}");
     Yard {
+        base,
         project,
         library,
         agent,

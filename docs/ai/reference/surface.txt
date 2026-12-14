@@ -2685,6 +2685,7 @@ op library_import out.importer: string
 op library_import out.refused: array of NotImported
 op library_import out.skipped: array of NotImported
 op library_import out.source_name: string
+op library_import out.unsupported: array of UnsupportedKind
 op library_import: mutating
 op library_info in.library?: string | null
 op library_info out.assets: integer
@@ -2700,6 +2701,17 @@ op library_list out.assets: array of AssetSummary
 op library_list out.next: integer | null
 op library_list out.total: integer
 op library_list: read-only
+op library_scene in.assets_dir?: string | null
+op library_scene in.id: string
+op library_scene in.library?: string | null
+op library_scene in.replace?: boolean
+op library_scene in.scene: string
+op library_scene out.copied: array of string
+op library_scene out.entities: integer
+op library_scene out.notes: array of string
+op library_scene out.scene: string
+op library_scene out.sidecar: string
+op library_scene: mutating
 op license_check_text in.text: string
 op license_check_text out.limits_to_one_engine: boolean
 op license_check_text out.matches: array of EngineLimit
@@ -3482,6 +3494,7 @@ op prefab_instantiate in.at?: any
 op prefab_instantiate in.file?: string | null
 op prefab_instantiate in.include_inactive?: boolean
 op prefab_instantiate in.library?: string | null
+op prefab_instantiate in.linked?: boolean
 op prefab_instantiate in.name?: string | null
 op prefab_instantiate in.prefab?: string
 op prefab_instantiate in.scene: string

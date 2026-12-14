@@ -22,7 +22,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "library_import",
-            "Imports owned assets from a .unitypackage, a Unity project folder, an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason.",
+            "Imports owned assets from a .unitypackage, a Unity project folder (models, images, materials, prefabs, scenes, clips, controllers, sounds), an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason.",
             true,
             import,
         ),
@@ -119,7 +119,7 @@ fn import(agent: &mut Agent, input: ImportInput) -> Result<ImportReport, Errors>
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListInput {
-    /// Only this kind: texture, model or material.
+    /// Only this kind.
     #[serde(default)]
     kind: Option<AssetKind>,
     #[serde(default)]

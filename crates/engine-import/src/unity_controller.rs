@@ -422,14 +422,13 @@ pub fn convert_controller(
             if l.get("m_BlendingMode").and_then(num).unwrap_or(0.0) == 1.0 {
                 layer["additive"] = json!(true);
             }
-            match object_ref(&l["m_Mask"]).and_then(|(_, g)| g) {
-                Some(g) => match masks.get(&g).map(|t| mask_bones(t)) {
+            if let Some(g) = object_ref(&l["m_Mask"]).and_then(|(_, g)| g) {
+                match masks.get(&g).map(|t| mask_bones(t)) {
                     Some(Ok(bones)) if !bones.is_empty() => layer["mask"] = json!(bones),
                     _ => ctx.notes.push(format!(
                         "layer `{lname}`: its avatar mask was not read; the layer covers the whole body"
                     )),
-                },
-                None => {}
+                }
             }
         }
         if l.get("m_IKPass").and_then(num).unwrap_or(0.0) != 0.0 {

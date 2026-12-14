@@ -116,7 +116,8 @@ hooks. The other side is an `Entity`, not a Collision or hit result.
   library (`library_import`, decision 0040) and `prefab_instantiate` places them in a scene; for
   spawning at run time, place one as a template entity (out of view, no body or script) and
   `engine.clone` it, or keep a components object in the script. Imported prefabs keep each
-  MonoBehaviour's serialized fields under `unity.scripts` in `prefab.json`. New entities get a new id (ids are never reused); their script
+  MonoBehaviour's serialized fields under `unity.scripts` in `prefab.json`; with `linked`
+  it is placed from its native file with its hierarchy. New entities get a new id (ids are never reused); their script
   starts on the next tick; physics gives them a body in the same tick.
 - **Destroying** (`Destroy(obj, t)`, `K2_DestroyActor`): `engine.destroy(entity, seconds?)`;
   the entity is removed at the end of the script stage after its `onDestroy`.
@@ -124,8 +125,35 @@ hooks. The other side is an `Entity`, not a Collision or hit result.
 - **Parenting** (`SetParent`, `SetupAttachment`, decision 0272): the child gets a `ChildOf`
   component (`parent` id and local `translation`, `rotation`, `scale`); the engine writes its
   world `Transform` every tick. `entity_attach` attaches an entity where it stands. Local
-  position is `self.get("ChildOf").translation`. Children are not listed, a script cannot
-  detach yet, and imported prefabs are still flattened to world transforms.
+  position is `self.get("ChildOf").translation`. Imported scenes and linked prefabs keep their
+  parents as `ChildOf`; a dynamic body under a parent stays free, as physics moves it.
+
+## Unity content: what is read (decisions 0040, 0543 to 0545)
+
+`library_import` on a Unity project or `.unitypackage` reads text-serialized files only.
+
+| File | Becomes |
+| --- | --- |
+| `.fbx`, `.gltf`/`.glb`, `.obj` | glTF models: skins, blend shapes, the first animation layer |
+| `.png` `.jpg` `.tga` `.bmp`, `.psd`/`.psb` | PNG; for a layered file its merged picture (RGB, gray, 8 or 16 bit) |
+| `.exr`, `.hdr` | `environment.hdr` (full range, for skies) and a clamped `texture.png` |
+| `.mat` | PBR material (built-in Standard, URP Lit and Unlit, HDRP Lit) |
+| `.prefab` | `prefab.json` (flat) and `unity.prefab.json` (native, `ChildOf`); nested prefabs and variants expanded with their overrides |
+| `.unity` | scene file and `unity.json` (scripts, what did not map); place with `library_scene` |
+| `.anim` | glTF clip: position, rotation, Euler and scale curves; Unity's X mirror undone |
+| `.controller` | animation graph: parameters, layers (mask from `.mask`), states, 1D and 2D blend trees, transitions |
+| `.wav` `.ogg` `.mp3` `.flac` | the file, with its import settings in `sound.json` |
+
+Mapped components: transforms, built-in cube, sphere, plane (10 m), cylinder (2 m tall) and
+capsule meshes, model meshes, materials, box, sphere, capsule and mesh colliders, rigid
+bodies, cameras, directional, point and spot lights, audio sources and listeners, animators
+whose object has an imported model. Scene settings: ambient light, fog, sun shadows.
+
+Not read, each counted in the report's `unsupported` with an example file: scripts (listed for
+`port_scan`), binary-serialized files, `.asset` data (terrain, timelines, settings),
+override controllers, physic materials, humanoid muscle, material and script curves, animation
+events, sub-state machines, synced layers, direct and nested blend trees, area lights, baked
+lighting and the skybox material.
 
 ## Coordinates and units
 
