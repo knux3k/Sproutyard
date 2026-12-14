@@ -1,6 +1,8 @@
 <!doctype html>
 <!-- Plays a packed game on a canvas (PLT-2 stage two, decision 0589). Query: pack=<file>,
-     scene=<scene in the pack>, optional seed=. With ticks=N (and size=WxH) it runs
+     scene=<scene in the pack>, optional seed=. Without them, the pack and entry scene named in
+     game.package.json beside the page (a `web` package, decision 0590), else game.pack and
+     scenes/main.scene.json. With ticks=N (and size=WxH) it runs
      exactly N ticks, draws one picture offscreen and writes {state_hash, tick, rgba} into #out
      instead of playing (the browser test). -->
 <html>
@@ -28,7 +30,9 @@ const check = q.has("ticks");
 try {
   if (!navigator.gpu) throw new Error("this browser has no WebGPU");
   await init();
-  const pack = q.get("pack") ?? "game.pack";
+  // A web package names its pack and entry scene; a development folder has no manifest.
+  const manifest = await fetch("game.package.json").then((r) => (r.ok ? r.json() : {})).catch(() => ({}));
+  const pack = q.get("pack") ?? manifest.pack ?? "game.pack";
   const fetched = await fetch(pack);
   if (!fetched.ok) throw new Error(`cannot fetch ${pack}: ${fetched.status}`);
   mount_pack(new Uint8Array(await fetched.arrayBuffer()));
@@ -39,15 +43,17 @@ try {
     };
     fit();
   }
-  const game = await Game.start(canvas, q.get("scene") ?? "scenes/main.scene.json", BigInt(q.get("seed") ?? "1"));
+  const game = await Game.start(canvas, q.get("scene") ?? manifest.entry ?? "scenes/main.scene.json", BigInt(q.get("seed") ?? "1"));
   status.remove();
+  // Milliseconds from opening the page to a game ready to play: the start time WEB.md records.
+  const started_ms = Math.round(performance.now());
   if (check) {
     const [w, h] = (q.get("size") ?? "320x180").split("x").map(Number);
     const rgba = await game.capture(BigInt(q.get("ticks")), w, h);
     // Base64 of the raw pixels: the test decodes and compares them with a native picture.
     let bin = "";
     for (let i = 0; i < rgba.length; i += 0x8000) bin += String.fromCharCode(...rgba.subarray(i, i + 0x8000));
-    out.textContent = JSON.stringify({ ok: true, state_hash: game.state_hash(), tick: Number(game.tick()), width: w, height: h, rgba: btoa(bin) });
+    out.textContent = JSON.stringify({ ok: true, started_ms, state_hash: game.state_hash(), tick: Number(game.tick()), width: w, height: h, rgba: btoa(bin) });
   } else {
     // Keys by their position (KeyboardEvent.code), as the desktop window names them.
     const held = new Set();
@@ -97,7 +103,7 @@ try {
     requestAnimationFrame(loop);
     canvas.focus();
     // For tools that drive the page (the browser test presses keys, then reads this).
-    window.sproutyard = { game };
+    window.sproutyard = { game, started_ms };
   }
 } catch (e) {
   status.textContent = String(e);

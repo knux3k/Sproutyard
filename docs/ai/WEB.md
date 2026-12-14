@@ -2,7 +2,15 @@
 
 A game runs in a web page as WebAssembly: the same state hashes as a native build, drawn by
 the engine's renderer through WebGPU, played with keys and mouse, with sound. Decisions
-0587 (scripts), 0588 (simulation, files, clock) and 0589 (drawing, input, sound).
+0587 (scripts), 0588 (simulation, files, clock), 0589 (drawing, input, sound) and 0590
+(the `web` package target).
+
+## Ship a game as a web page
+
+`sproutyard package <game> --target web` writes `dist/<game>-web/`: upload the folder to any
+static host (it must serve `.wasm` as `application/wasm`; gzip or brotli quarters the
+download) and open `index.html` over http or https, not from disk. `docs/ai/PACKAGING.md` lists
+what the folder holds and what is refused.
 
 ## Build and check
 
@@ -44,5 +52,7 @@ reject a shader that does not, though wgpu's native compiler accepts it.
 - One camera to the screen: camera layouts, camera images and shots are not drawn yet.
 - No gamepads, touch or text entry in a page yet; no child processes, no threads (one core),
   no ray tracing (WebGPU has none), no BC7 textures (the compressor is C).
-- Module size: about 23 MB, 6.5 MB gzipped with the renderer and sound; the simulation
-  alone started in about 80 ms in Node on a cloud machine.
+- Size and start (Cloudstep): module 23.8 MB, 6.7 MB gzipped, pack 12.4 MB; ready to play
+  about 0.6 s after the page opened from a local server, download excluded. The simulation
+  alone starts in about 80 ms in Node.
+- Storage: no saves yet; when they come, browsers cap a site's storage and may clear it.

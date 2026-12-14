@@ -14,7 +14,7 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "package_targets",
-            "List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64) and whether this \
+            "List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64, web) and whether this \
              machine can build each; with `game`, also the files a package of it would hold and \
              any asset without a license record (`unlicensed`), which package_build refuses.",
             false,

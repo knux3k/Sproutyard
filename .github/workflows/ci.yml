@@ -310,10 +310,15 @@ jobs:
           target/web/node/node_modules/.bin/playwright install --with-deps chromium
       - name: Web build
         run: scripts/web-build.sh
-      - name: Native hashes, then the same in Chrome, then drawing, keys and sound
+      - name: Web package of Cloudstep (package_build target web, the same module from the cache)
+        run: >-
+          cargo run --locked -q -p engine-cli -- op package_build
+          '{"game":"games/cloudstep","targets":["web"],"out":"target/web/dist","archive":false}'
+      - name: Native hashes, then the same in Chrome, drawing, keys and sound, and the package
         run: |
           cargo test --locked -p engine-web --test native
           NODE_PATH="$PWD/target/web/node/node_modules" SPROUTYARD_WEB_PKG=target/web/pkg \
+            SPROUTYARD_WEB_PACKAGE=target/web/dist/cloudstep-web \
             cargo test --locked -p engine-web --test browser -- --nocapture --test-threads=1
 
   secrets:
