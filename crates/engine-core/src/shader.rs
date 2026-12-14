@@ -160,6 +160,8 @@ impl ShaderOptions {
                 (Some("cull"), Some("back")) => o.cull_front = false,
                 (Some("cut_shadows"), None) => o.cut_shadows = true,
                 (Some("sorted"), None) => o.sorted = true,
+                // Snippets (decision 0751): the renderer pastes them; nothing to set here.
+                (Some("include"), _) => continue,
                 (Some("texture"), Some(slot)) => {
                     let k = ["tex0", "tex1", "tex2", "tex3"]
                         .iter()
@@ -191,7 +193,7 @@ impl ShaderOptions {
                 }
                 _ => {
                     return Err(format!(
-                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, texture texN data|layers)",
+                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, texture texN data|layers, include <snippet>)",
                         n + 1
                     ));
                 }
@@ -271,6 +273,9 @@ mod tests {
         assert!(v.has_vertex && v.casts_shadows() && !v.no_fog);
         let f = ShaderOptions::parse("// @no_fog\nfn surface() {}").unwrap();
         assert!(f.no_fog && f.casts_shadows() && !f.backdrop);
+        // Snippet lines (decision 0751) set no option; the renderer pastes the snippet.
+        let inc = ShaderOptions::parse("// @include color\nfn surface() {}").unwrap();
+        assert_eq!(inc, ShaderOptions::parse("fn surface() {}").unwrap());
         let b = ShaderOptions::parse("// @backdrop\n// @no_fog\nfn surface() {}").unwrap();
         assert!(b.backdrop && b.no_fog);
         assert!(!has_fn("// fn surface(\nfn my_surface() {}", "surface"));

@@ -267,16 +267,18 @@ fn fs_post(f: PostFullOut) -> @location(0) vec4<f32> {
 // ---- game source ----
 ";
 
-/// The composed post shader source and the line where the game's source starts.
-pub(crate) fn compose_shader(source: &str, multisampled: bool) -> (String, usize) {
+/// The composed post shader source, the line where the game's source starts and the line
+/// where the `// @include` block `snippets` starts (decision 0751).
+pub(crate) fn compose_shader(source: &str, snippets: &str, multisampled: bool) -> (String, usize, usize) {
     let depth = if multisampled {
         "texture_depth_multisampled_2d"
     } else {
         "texture_depth_2d"
     };
     let prelude = SHADER_PRELUDE.replace("DEPTH_TYPE", depth);
-    let line = prelude.lines().count() + 1;
-    (format!("{prelude}{source}"), line)
+    let block_line = prelude.lines().count() + 1;
+    let line = block_line + snippets.lines().count();
+    (format!("{prelude}{snippets}{source}"), line, block_line)
 }
 
 /// Auto exposure state of one size: the meter grid and two frames of adapted exposure.
@@ -329,6 +331,8 @@ struct CompiledShader {
     name: String,
     source: Arc<str>,
     pipeline: Result<wgpu::RenderPipeline, String>,
+    /// The `game:` snippets it included, as they were (decision 0751).
+    stamp: crate::shader_lib::Stamp,
 }
 
 pub(crate) struct EffectsGpu {
@@ -670,6 +674,7 @@ impl EffectsGpu {
         effects: &Effects,
         base_dir: &std::path::Path,
         shader_source: Option<Result<Arc<str>, String>>,
+        stored: &std::collections::BTreeMap<String, Arc<str>>,
     ) -> Vec<(&'static str, String)> {
         let mut problems = Vec::new();
         let lookup = effects.grading.as_ref().map_or("", |g| g.lookup.as_str());
@@ -701,12 +706,15 @@ impl EffectsGpu {
                     }
                     Ok(source) => {
                         let same = self.shader.as_ref().is_some_and(|c| {
-                            c.name == p.shader && (Arc::ptr_eq(&c.source, &source) || *c.source == *source)
+                            c.name == p.shader
+                                && (Arc::ptr_eq(&c.source, &source) || *c.source == *source)
+                                && crate::shader_lib::stamp_is_current(&c.stamp, stored)
                         });
                         if !same {
-                            let pipeline = self.compile(pipes, &source);
+                            let pipeline = self.compile(pipes, &source, stored, base_dir);
                             self.shader = Some(CompiledShader {
                                 name: p.shader.clone(),
+                                stamp: crate::shader_lib::stamp(&source, stored),
                                 source,
                                 pipeline,
                             });
@@ -728,8 +736,11 @@ impl EffectsGpu {
         &self,
         pipes: &crate::pipeline_maker::PipelineMaker,
         source: &str,
+        stored: &std::collections::BTreeMap<String, Arc<str>>,
+        base_dir: &std::path::Path,
     ) -> Result<wgpu::RenderPipeline, String> {
-        let (wgsl, line) = compose_shader(source, self.sample_count > 1);
+        let included = crate::shader_lib::resolve(source, stored, base_dir)?;
+        let (wgsl, line, block_line) = compose_shader(source, &included.block, self.sample_count > 1);
         let device = &pipes.device;
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
@@ -749,8 +760,9 @@ impl EffectsGpu {
             },
         );
         match pollster::block_on(scope.pop()) {
-            Some(err) => Err(format!(
-                "{err} (the game source starts at line {line} of the composed shader)"
+            Some(err) => Err(included.explain(
+                &format!("{err} (the game source starts at line {line} of the composed shader)"),
+                block_line,
             )),
             None => Ok(pipeline),
         }
@@ -1135,7 +1147,7 @@ mod tests {
 
     #[test]
     fn the_shader_prelude_names_the_game_source_line() {
-        let (wgsl, line) = compose_shader("fn post(i: PostIn) -> vec3<f32> { return i.color; }", true);
+        let (wgsl, line, _) = compose_shader("fn post(i: PostIn) -> vec3<f32> { return i.color; }", "", true);
         assert_eq!(
             wgsl.lines().nth(line - 1),
             Some("fn post(i: PostIn) -> vec3<f32> { return i.color; }")

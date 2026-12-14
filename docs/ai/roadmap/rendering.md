@@ -3,7 +3,7 @@
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Frame delivery and frame cost are in [frame.md](frame.md). Decision
 numbers for this area: 0380 to 0409 (spare: none; REN-14 took the last, and REN-15 and
-REN-16 hold numbers lent by PLT, decision 0334).
+REN-16 hold numbers lent by PLT, decision 0334). REN-17 on: [rendering-2.md](rendering-2.md).
 
 ## Area rules
 

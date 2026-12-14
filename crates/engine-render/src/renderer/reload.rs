@@ -10,6 +10,7 @@ use super::{Renderer, codes};
 use crate::extract::FrameData;
 use engine_core::Diagnostic;
 use engine_core::reload::{AssetChanges, AssetReloads};
+use std::sync::Arc;
 
 impl Renderer {
     /// Runs the frame's reload batch once (the first frame that carries a new generation).
@@ -123,12 +124,23 @@ impl Renderer {
         let Some(game) = self.game.as_ref() else {
             return false;
         };
+        // A `.wgsl` snippet file (decision 0751) counts as part of each shader that includes it.
+        let snippet_touched = |src: &str| crate::shader_lib::files(src).any(|f| changes.touches(f));
         let shaders: Vec<String> = game
             .shaders
-            .keys()
-            .filter(|k| k.ends_with(".wgsl") && changes.touches(k))
-            .cloned()
+            .iter()
+            .filter(|(k, (src, ..))| k.ends_with(".wgsl") && (changes.touches(k) || snippet_touched(src)))
+            .map(|(k, _)| k.clone())
             .collect();
+        // A stored shader is rebuilt from its stored source at the next frame.
+        let dropped: Vec<String> = game
+            .shaders
+            .iter()
+            .filter(|(k, (src, ..))| !k.ends_with(".wgsl") && snippet_touched(src))
+            .map(|(k, _)| k.clone())
+            .collect();
+        // The last frame's stored sources, for `game:` snippets: a reference count.
+        let stored = Arc::clone(&game.stored);
         let textures: Vec<String> = game
             .textures
             .keys()
@@ -140,13 +152,14 @@ impl Renderer {
             let built = engine_host::files::read_to_string(&self.base_dir.join(&name))
                 .map_err(|e| format!("cannot read shader {name}: {e}"))
                 .and_then(|source| {
-                    let gpu = self.build_game_shader(&source)?;
-                    Ok((std::sync::Arc::<str>::from(source), gpu))
+                    let gpu = self.build_game_shader(&source, &stored)?;
+                    Ok((Arc::<str>::from(source), gpu))
                 });
             match built {
                 Ok((source, gpu)) => {
+                    let stamp = crate::shader_lib::stamp(&source, &stored);
                     if let Some(g) = self.game.as_mut() {
-                        g.replace_shader(&name, source, Ok(gpu));
+                        g.replace_shader(&name, source, Ok(gpu), stamp);
                     }
                     any = true;
                 }
@@ -156,6 +169,12 @@ impl Renderer {
                         .component("ShaderMaterial")
                         .fix("fix the shader; the old one stays in use"),
                 ),
+            }
+        }
+        if let Some(g) = self.game.as_mut() {
+            for name in &dropped {
+                g.shaders.remove(name);
+                any = true;
             }
         }
         let mut images = false;

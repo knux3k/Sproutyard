@@ -462,7 +462,14 @@ pub(super) fn sync_effects(r: &mut Renderer, frame: &FrameData) -> Vec<engine_co
             r.post.composite_depth(),
         )
     });
-    fx.sync(&r.shared.pipes, &r.shared.queue, &frame.effects, &r.base_dir, source)
+    fx.sync(
+        &r.shared.pipes,
+        &r.shared.queue,
+        &frame.effects,
+        &r.base_dir,
+        source,
+        &frame.game_shaders,
+    )
         .into_iter()
         .map(|(resource, msg)| match resource {
             "PostShader" => Diagnostic::error(super::codes::SHADER, format!("PostShader: {msg}"))
