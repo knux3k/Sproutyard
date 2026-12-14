@@ -104,7 +104,7 @@ pub(crate) fn hooks(world: &mut World, host: &mut ScriptHost, tick: u64) {
             };
             lender.current(c.id);
             fuel.store(0, Ordering::Relaxed);
-            let started = std::time::Instant::now();
+            let started = engine_host::time::Instant::now();
             let out = outcome(guarded(&ctx, fuel, || {
                 let a = switch.call((module, c.id as f64, state, c.on, c.timers.take()))?;
                 while ctx.execute_pending_job() {}

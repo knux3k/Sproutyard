@@ -1,0 +1,39 @@
+[package]
+name = "engine-web"
+description = "Sproutyard in a web page: the simulation built for WebAssembly, game files read from a pack held in memory, and the same state hashes as a native build."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+# `cdylib` is the WebAssembly module a page loads; `rlib` lets native tests run the same code.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+engine-core.workspace = true
+engine-host.workspace = true
+engine-input = { path = "../engine-input" }
+engine-settings = { path = "../engine-settings" }
+engine-physics = { path = "../engine-physics" }
+engine-audio = { path = "../engine-audio" }
+engine-script = { path = "../engine-script" }
+engine-anim = { path = "../engine-anim" }
+engine-xr = { path = "../engine-xr" }
+engine-hands = { path = "../engine-hands" }
+engine-ui3d = { path = "../engine-ui3d" }
+engine-save.workspace = true
+engine-line = { path = "../engine-line" }
+engine-nav = { path = "../engine-nav" }
+engine-path = { path = "../engine-path" }
+engine-timeline = { path = "../engine-timeline" }
+engine-tilemap = { path = "../engine-tilemap" }
+engine-cells = { path = "../engine-cells" }
+engine-net = { path = "../engine-net" }
+serde_json.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2.130"
+
+[lints]
+workspace = true

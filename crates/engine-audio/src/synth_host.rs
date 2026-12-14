@@ -5,12 +5,12 @@
 //! underrun signal a device run reports.
 
 use crate::player::Player;
+use engine_host::time::Instant;
 use engine_synth::{Synth, SynthHandle, create};
 use kira::sound::{Sound, SoundData};
 use kira::{Frame, info::Info};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::Instant;
 
 /// Frames rendered per inner step (the callback buffer is split into pieces this big).
 const SCRATCH: usize = 1024;

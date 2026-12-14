@@ -8,11 +8,11 @@
 use crate::Pending;
 use crate::store::{SaveStore, check_slot};
 use engine_core::{Diagnostic, Errors, Registry};
+use engine_host::time::{Instant, SystemTime, UNIX_EPOCH};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
-use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 /// The outcome of one background write.
 #[derive(Debug, Clone, PartialEq, Serialize)]

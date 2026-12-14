@@ -5,7 +5,9 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::time::Duration;
+
+use crate::time::SystemTime;
 
 /// Environment variable that moves the runs root (tests use it to stay isolated).
 pub const RUN_ROOT_ENV: &str = "SPROUTYARD_RUN_ROOT";
@@ -47,7 +49,7 @@ pub fn run_dir() -> io::Result<PathBuf> {
     std::fs::create_dir_all(&root)?;
     static N: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()
-        .duration_since(SystemTime::UNIX_EPOCH)
+        .duration_since(crate::time::UNIX_EPOCH)
         .map(|d| d.subsec_nanos())
         .unwrap_or(0);
     let path = root.join(format!(
@@ -129,7 +131,8 @@ pub fn sweep_stale_in(root: &Path) -> Vec<PathBuf> {
         let old_enough = judged
             .and_then(|m| m.modified())
             .ok()
-            .and_then(|t| SystemTime::now().duration_since(t).ok())
+            // A file time is the standard library's type; a page has no folders, so this never runs there.
+            .and_then(|t| std::time::SystemTime::now().duration_since(t).ok())
             .is_some_and(|age| age >= GRACE);
         if !old_enough {
             continue;

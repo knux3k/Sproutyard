@@ -48,6 +48,7 @@ members = [
     "crates/engine-timeline",
     "crates/engine-ui3d",
     "crates/engine-weather",
+    "crates/engine-web",
     "crates/engine-xr",
     "examples/factory",
     "examples/rust-module",

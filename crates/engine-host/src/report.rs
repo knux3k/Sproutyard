@@ -4,10 +4,10 @@
 //! A report is a file the player may choose to send, so it holds no user name, no machine
 //! name and no absolute path ([`scrub`]).
 
+use crate::time::SystemTime;
 use std::fs::{File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 /// A log file that never grows past twice its bound: `<name>.log` is renamed to
 /// `<name>.1.log` (replacing the older one) when the next line would pass `max_bytes`.
@@ -59,7 +59,7 @@ impl RollingLog {
     /// line breaks replaced). Write errors are returned and the log keeps trying later.
     pub fn line(&mut self, text: &str) -> io::Result<()> {
         let secs = SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH)
+            .duration_since(crate::time::UNIX_EPOCH)
             .map_or(0, |d| d.as_secs());
         let mut cut = text.len().min(Self::LINE_MAX);
         while !text.is_char_boundary(cut) {

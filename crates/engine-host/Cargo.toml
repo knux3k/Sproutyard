@@ -12,6 +12,10 @@ crc32fast = "1.5"
 miniz_oxide = "0.8"
 sha2.workspace = true
 
+# A clock that works in a web page too (decision 0588): `performance.now()` there, std elsewhere.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+web-time = "1.1"
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

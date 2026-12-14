@@ -1688,6 +1688,7 @@ dependencies = [
  "libc",
  "miniz_oxide 0.8.9",
  "sha2 0.11.1",
+ "web-time",
  "windows-sys 0.61.2",
 ]
 
@@ -2147,6 +2148,33 @@ dependencies = [
  "libm",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "engine-web"
+version = "0.8.0"
+dependencies = [
+ "engine-anim",
+ "engine-audio",
+ "engine-cells",
+ "engine-core",
+ "engine-hands",
+ "engine-host",
+ "engine-input",
+ "engine-line",
+ "engine-nav",
+ "engine-net",
+ "engine-path",
+ "engine-physics",
+ "engine-save",
+ "engine-script",
+ "engine-settings",
+ "engine-tilemap",
+ "engine-timeline",
+ "engine-ui3d",
+ "engine-xr",
+ "serde_json",
+ "wasm-bindgen",
 ]
 
 [[package]]
