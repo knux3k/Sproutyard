@@ -107,7 +107,8 @@ impl Renderer {
             return;
         }
         let path = self.base_dir.join(&grid.file);
-        let read = std::fs::read(&path)
+        // Through the file layer (decision 0563): a mod folder may replace the bake.
+        let read = engine_host::files::read(&path)
             .map_err(|e| format!("{}: {e}; run `light_bake`", grid.file))
             .and_then(|bytes| Bake::decode(&bytes).map_err(|e| format!("{}: {e}", grid.file)))
             .and_then(|bake| {
