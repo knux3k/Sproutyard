@@ -354,7 +354,7 @@ fn parse_table(
         .filter(|n| *n <= table.len())
         .ok_or_else(|| bad(label, "more blobs than the table holds"))?;
     let mut blobs = Vec::with_capacity(blob_count);
-    for r in table[..blob_bytes].chunks_exact(BLOB_RECORD) {
+    for r in table[..blob_bytes].as_chunks::<BLOB_RECORD>().0 {
         let codec = Codec::from_tag(r[24]).ok_or_else(|| bad(label, "unknown codec"))?;
         let mut sha256 = [0u8; 32];
         sha256.copy_from_slice(&r[32..64]);
