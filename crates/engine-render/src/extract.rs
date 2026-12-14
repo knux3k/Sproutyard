@@ -1242,6 +1242,17 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         }
     }
     font_text(world, &mut frame.ui);
+    // A language written right to left mirrors the screen UI (decision 0682); a node that
+    // follows a point in the world stays on it.
+    if world
+        .get_resource::<engine_core::strings::Translations>()
+        .is_some_and(|t| t.mirror)
+    {
+        for u in frame.ui.iter_mut().filter(|u| u.follow.is_none()) {
+            u.node = u.node.mirrored();
+            u.clip = u.clip.map(|c| c.mirrored());
+        }
+    }
     frame.fonts_ready = fonts_ready(world);
     if let Some(r) = world.get_resource::<engine_core::ready::RenderReady>() {
         frame.render_ready = r.clone();

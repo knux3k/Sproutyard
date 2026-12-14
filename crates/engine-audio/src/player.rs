@@ -33,7 +33,7 @@ use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
 use kira::track::{TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, Capacities, Panning, PlaybackRate, StartTime, Tween};
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -423,6 +423,8 @@ struct MusicVoice {
 pub struct Player<B: Backend = DefaultBackend> {
     manager: AudioManager<B>,
     cache: BTreeMap<String, StaticSoundData>,
+    /// The `engine_host::files::language_serial` the cached files were read under.
+    language_serial: u64,
     base_dir: PathBuf,
     seen: u64,
     voices: Vec<Voice>,
@@ -575,6 +577,7 @@ impl<B: Backend> Player<B> {
         Self {
             manager,
             cache: BTreeMap::new(),
+            language_serial: engine_host::files::language_serial(),
             base_dir,
             seen: 0,
             voices: Vec::new(),
@@ -772,6 +775,13 @@ impl<B: Backend> Player<B> {
     }
 
     fn data(&mut self, sound: &str) -> Result<StaticSoundData, String> {
+        // A new language reads sound files again for their own versions (decision 0683).
+        let serial = engine_host::files::language_serial();
+        if serial != self.language_serial {
+            self.language_serial = serial;
+            self.cache
+                .retain(|k, _| !engine_host::files::per_language_kind(Path::new(k.as_str())));
+        }
         if let Some(d) = self.cache.get(sound) {
             return Ok(d.clone());
         }

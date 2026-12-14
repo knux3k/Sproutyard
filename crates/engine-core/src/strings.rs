@@ -2,7 +2,9 @@
 //! drawn as the player's language's text for that key. Arguments follow the key after `|`:
 //! `{t:hud.coins|n={state:coins}}` fills the `{n}` placeholder and picks the plural form by
 //! `n`. The text of a translation may itself hold other tokens (`{bind:jump}`), which are
-//! resolved after it.
+//! resolved after it. A placeholder may name a format, `{n,number}`, `{day,date}` or
+//! `{at,time}`, to write its value the way the language does (decision 0683,
+//! [`crate::local_format`]).
 //!
 //! [`Translations`] is filled by the settings host from the game's string tables (crate
 //! `engine-l10n`) for the language the player picked. Like the other label sets it differs per
@@ -15,6 +17,18 @@
 
 use bevy_ecs::prelude::*;
 use std::collections::BTreeMap;
+
+/// Whether `language` is written right to left (decision 0682): Arabic, Hebrew, Persian,
+/// Urdu, Pashto, Sindhi, Uyghur, Yiddish, Dhivehi, Central Kurdish and Syriac, by primary
+/// subtag.
+pub fn right_to_left(language: &str) -> bool {
+    let lower = language.to_ascii_lowercase();
+    let primary = lower.split(['-', '_']).next().unwrap_or("");
+    matches!(
+        primary,
+        "ar" | "he" | "iw" | "fa" | "ur" | "ps" | "sd" | "ug" | "yi" | "dv" | "ckb" | "syr"
+    )
+}
 
 /// The token that opens a translated text.
 pub const OPEN: &str = "{t:";
@@ -207,6 +221,9 @@ pub struct Translations {
     /// The language drawn (a tag such as `fr`), for reports.
     pub language: String,
     pub messages: BTreeMap<String, Message>,
+    /// Whether screen UI is drawn and hit mirrored left to right (decision 0682): set for a
+    /// language written right to left unless the game turned it off.
+    pub mirror: bool,
 }
 
 impl Translations {
@@ -248,7 +265,7 @@ impl Translations {
             .map(|(n, v)| (n.trim(), rest(v)))
             .collect();
         let before = out.len();
-        fill(message.form(&args), &args, out);
+        fill(message.form(&args), &args, &self.language, out);
         if out.len() - before > MAX_TEXT {
             let mut cut = before + MAX_TEXT;
             while !out.is_char_boundary(cut) {
@@ -303,16 +320,29 @@ pub fn placeholder_name(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
 }
 
-/// The placeholder names in `text` (`{n}`, `{name}`), in order, repeats kept. Tokens with a
-/// colon (`{bind:jump}`) are not placeholders.
+/// A placeholder body: `name`, or `name,format` with a format of [`crate::local_format`].
+/// Returns the name and the format (empty for none).
+pub fn placeholder(body: &str) -> Option<(&str, &str)> {
+    let (name, kind) = match body.split_once(',') {
+        Some((n, k)) => (n, k.trim()),
+        None => (body, ""),
+    };
+    (placeholder_name(name) && (kind.is_empty() || crate::local_format::known(kind))).then_some((name, kind))
+}
+
+/// The placeholder names in `text` (`{n}`, `{name}`, `{n,number}`), in order, repeats kept.
+/// Tokens with a colon (`{bind:jump}`) are not placeholders.
 pub fn placeholders(text: &str) -> Vec<&str> {
     let mut out = Vec::new();
     let mut tail = text;
     while let Some(start) = tail.find('{') {
         let after = &tail[start + 1..];
-        match after.find('}') {
-            Some(end) if placeholder_name(&after[..end]) => {
-                out.push(&after[..end]);
+        match after
+            .find('}')
+            .and_then(|end| placeholder(&after[..end]).map(|(n, _)| (n, end)))
+        {
+            Some((name, end)) => {
+                out.push(name);
                 tail = &after[end + 1..];
             }
             _ => tail = after,
@@ -321,23 +351,24 @@ pub fn placeholders(text: &str) -> Vec<&str> {
     out
 }
 
-/// Appends `text` to `out` with each `{name}` that has an argument replaced by its value.
-fn fill(text: &str, args: &[(&str, String)], out: &mut String) {
+/// Appends `text` to `out` with each `{name}` that has an argument replaced by its value,
+/// written as its format asks in `language`.
+fn fill(text: &str, args: &[(&str, String)], language: &str, out: &mut String) {
     let mut tail = text;
     while let Some(start) = tail.find('{') {
         out.push_str(&tail[..start]);
         let after = &tail[start + 1..];
         let value = after.find('}').and_then(|end| {
-            let name = &after[..end];
-            if !placeholder_name(name) {
-                return None;
-            }
+            let (name, kind) = placeholder(&after[..end])?;
             let (_, v) = args.iter().find(|(n, _)| *n == name)?;
-            Some((v, end))
+            Some((v, kind, end))
         });
         match value {
-            Some((v, end)) => {
-                out.push_str(v);
+            Some((v, kind, end)) => {
+                match crate::local_format::format(language, kind, v) {
+                    Some(formatted) => out.push_str(&formatted),
+                    None => out.push_str(v),
+                }
                 tail = &after[end + 1..];
             }
             None => {
@@ -427,6 +458,28 @@ mod tests {
         assert_eq!(PluralRule::of("pt-BR"), PluralRule::ZeroOneIsOne);
         assert_eq!(PluralRule::of("pt-PT"), PluralRule::OneOther);
         assert_eq!(PluralRule::of("xx"), PluralRule::OneOther);
+    }
+
+    #[test]
+    fn placeholders_may_name_a_format_of_the_language() {
+        let mut t = table();
+        t.messages.insert(
+            "score".into(),
+            Message::plain("{n,number} очков к {day,date}, {at,time}"),
+        );
+        assert_eq!(
+            t.resolve("{t:score|n=1234567.5|day=2026-12-04|at=21:07}", |v| v.to_string())
+                .unwrap(),
+            "1\u{a0}234\u{a0}567,5 очков к 04.12.2026, 21:07"
+        );
+        t.language = "ar".into();
+        assert_eq!(
+            t.resolve("{t:score|n=12|day=2026-12-04|at=21:07}", |v| v.to_string())
+                .unwrap(),
+            "١٢ очков к ٤/١٢/٢٠٢٦, ٢١:٠٧"
+        );
+        assert_eq!(placeholders("{n,number} {d,date} {x,money}"), ["n", "d"]);
+        assert!(right_to_left("ar-EG") && right_to_left("he") && !right_to_left("en"));
     }
 
     #[test]

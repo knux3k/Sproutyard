@@ -30,6 +30,9 @@ pub struct Config {
     pub dir: String,
     /// The language every key is written in first.
     pub base: String,
+    /// Whether screen UI mirrors for a language written right to left (decision 0682);
+    /// `"mirror": false` keeps every node where the scene puts it.
+    pub mirror: bool,
 }
 
 impl Default for Config {
@@ -37,6 +40,7 @@ impl Default for Config {
         Self {
             dir: DEFAULT_DIR.into(),
             base: DEFAULT_BASE.into(),
+            mirror: true,
         }
     }
 }
@@ -66,9 +70,10 @@ impl Config {
             match (k.as_str(), v.as_str()) {
                 ("dir", Some(d)) if safe_dir(d) => c.dir = d.to_string(),
                 ("base", Some(b)) if language_tag(b) => c.base = b.to_string(),
+                ("mirror", None) if v.is_boolean() => c.mirror = v.as_bool().unwrap_or(true),
                 _ => {
                     return Err(bad(format!(
-                        "`strings.{k}` is not a folder in the project or a language tag"
+                        "`strings.{k}` is not a folder in the project, a language tag or (mirror) true or false"
                     )));
                 }
             }
@@ -189,8 +194,10 @@ impl Library {
     pub fn translations(&self, language: &str) -> Translations {
         let base = self.base();
         let own = self.pick(language);
+        let language = own.or(base).map_or_else(String::new, |t| t.language.clone());
         let mut t = Translations {
-            language: own.or(base).map_or_else(String::new, |t| t.language.clone()),
+            mirror: self.config.mirror && engine_core::strings::right_to_left(&language),
+            language,
             ..Translations::default()
         };
         for table in [base, own].into_iter().flatten() {

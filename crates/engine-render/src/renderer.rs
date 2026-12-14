@@ -242,6 +242,9 @@ pub struct Renderer {
     /// Textures for `Material` overrides (all defaults).
     plain_material: wgpu::BindGroup,
     sprite_textures: BTreeMap<String, Result<images::GpuTexture, String>>,
+    /// The `engine_host::files::language_serial` the image files were read under: a new
+    /// language reads them again for their own versions (decision 0683).
+    language_serial: u64,
     /// Bind groups of `MaterialTextures` and `WorldTiling` (decision 0401).
     surfaces: surfaces::Surfaces,
     sprites: sprites::Sprites,
@@ -525,6 +528,7 @@ impl Renderer {
             model_cap: MODEL_CACHE_CAP,
             plain_material,
             sprite_textures: BTreeMap::new(),
+            language_serial: engine_host::files::language_serial(),
             surfaces: surfaces::Surfaces::default(),
             sprites,
             ui,

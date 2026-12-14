@@ -37,6 +37,19 @@ impl Anchor {
             Anchor::BottomRight => (1.0, 1.0),
         }
     }
+
+    /// The anchor on the other side, left for right (decision 0682).
+    pub fn mirrored(self) -> Anchor {
+        match self {
+            Anchor::TopLeft => Anchor::TopRight,
+            Anchor::TopRight => Anchor::TopLeft,
+            Anchor::Left => Anchor::Right,
+            Anchor::Right => Anchor::Left,
+            Anchor::BottomLeft => Anchor::BottomRight,
+            Anchor::BottomRight => Anchor::BottomLeft,
+            same => same,
+        }
+    }
 }
 
 /// Placement in screen pixels. The node's own anchor point (same `anchor`) is put at the
@@ -47,6 +60,22 @@ pub struct UiNode {
     pub offset: Vec2,
     pub size: Vec2,
     pub layer: i32,
+}
+
+impl UiNode {
+    /// The node as a layout for a language written right to left draws it (decision 0682):
+    /// the anchor on the other side and the offset turned, so its rectangle is the mirror image
+    /// of its own across the screen's middle. Applied by the host at draw and hit only.
+    pub fn mirrored(&self) -> UiNode {
+        UiNode {
+            anchor: self.anchor.mirrored(),
+            offset: Vec2 {
+                x: -self.offset.x,
+                y: self.offset.y,
+            },
+            ..*self
+        }
+    }
 }
 
 /// A filled rectangle.
@@ -91,6 +120,18 @@ impl UiClip {
             layer: 0,
         };
         layout(&node, w, h)
+    }
+
+    /// The clip mirrored like [`UiNode::mirrored`].
+    pub fn mirrored(&self) -> UiClip {
+        UiClip {
+            anchor: self.anchor.mirrored(),
+            offset: Vec2 {
+                x: -self.offset.x,
+                y: self.offset.y,
+            },
+            size: self.size,
+        }
     }
 
     /// [`UiClip::rect`] on a `w` x `h` window drawn `k` window pixels per layout pixel.
