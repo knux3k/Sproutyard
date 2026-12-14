@@ -17,7 +17,7 @@ with no arguments.
    `unlicensed` must be empty: each image, model, sound or font needs a license record.
 2. Build: `sproutyard package <game-folder> --target <t> --json` (operation `package_build`),
    `--target` repeatable, or `all`. Targets: `windows-x64`, `linux-x64`, `steamdeck`,
-   `steam-frame`. Output: `dist/<game>-<target>/` and `dist/<game>-<target>.zip`.
+   `steam-frame`, `web` (a folder for a web host). Output: `dist/<game>-<target>/` and `.zip`.
 3. Read each result: `smoke` is `passed` when the binary ran the entry scene headless here;
    other targets say `skipped`. `glibc_required` must be 2.31 or lower. `pack` counts what
    went into `game.pack`: the files plus textures, mesh levels and scripts prepared for a

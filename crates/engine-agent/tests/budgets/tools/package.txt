@@ -2,5 +2,6 @@
 # 0614 (SHP-3): three optional settings (icon, splash, version_name) in the package schema, about 80 bytes over.
 # 0618 (SHP-6): `package.variants` (entry, exclude, constant) in the package schema and a `variant` input, about 450 bytes over.
 # 0558-0560 (AST-12): operation `package_pack_check`, a `loose` input, and the `pack` counts in each built package, about 1,600 bytes over.
-all 10500
+# 0590 (PLT-2 stage three): target `web` in the targets description and the `wasm_bindgen` builder, about 120 bytes over.
+all 11000
 all_lean 3500

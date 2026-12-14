@@ -3,10 +3,11 @@
 //! by the page `web/check.html`. And it draws (stage two, decision 0589): `web/play.html`
 //! pictures Cloudstep through WebGPU, and the picture is within the reference-image
 //! tolerance of a native one (`browser_draws_like_native`, which also needs Node with
-//! Playwright: `NODE_PATH` pointing at a `node_modules` that has it).
+//! Playwright: `NODE_PATH` pointing at a `node_modules` that has it). And a `web` package
+//! plays from its folder (stage three, decision 0590, `packaged_folder_plays`).
 //!
 //! Needs the WebAssembly build: `SPROUTYARD_WEB_PKG` names a folder with the output of
-//! `wasm-bindgen --target web` for `engine_web.wasm` (`tools/web-build.sh` makes it), and a
+//! `wasm-bindgen --target web` for `engine_web.wasm` (`scripts/web-build.sh` makes it), and a
 //! Chromium or Chrome (`SPROUTYARD_CHROME`, else the first one found on the path). Without
 //! them the test says so and passes, unless `SPROUTYARD_REQUIRE_WEB=1`, which fails it (the
 //! CI job sets it).
@@ -82,6 +83,7 @@ fn answer(mut stream: TcpStream, root: &Path) {
         Some("html") => "text/html",
         Some("js") => "text/javascript",
         Some("wasm") => "application/wasm",
+        Some("json") => "application/json",
         _ => "application/octet-stream",
     };
     let head = format!(
@@ -321,4 +323,35 @@ fn browser_draws_like_native() {
     enc.write_header().unwrap().write_image_data(&web_rgba).unwrap();
     eprintln!("browser picture {} vs native: {d:?}", out.display());
     assert!(engine_render::compare::within_reference_tolerance(&d), "{d:?}");
+}
+
+/// A `web` package (decision 0590) plays from its folder as a static host serves it: the page
+/// finds the pack and entry scene in `game.package.json`, and Cloudstep reaches its native
+/// hash. `SPROUTYARD_WEB_PACKAGE` names the folder `package_build` wrote for Cloudstep (CI job
+/// `web`); without it the test skips like the others.
+#[test]
+fn packaged_folder_plays() {
+    let Some(dir) = std::env::var_os("SPROUTYARD_WEB_PACKAGE").map(|p| repo().join(p)) else {
+        return missing("SPROUTYARD_WEB_PACKAGE is not set (no packaged web folder)");
+    };
+    let ticks = 60u64;
+    let mut sim = engine_web::load(&repo().join("games/cloudstep"), "scenes/main.scene.json", 1).unwrap();
+    sim.run(ticks);
+    let native_hash = sim.state_hash();
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("game.package.json")).unwrap()).unwrap();
+    assert_eq!(manifest["target"], "web", "{manifest}");
+    assert_eq!(manifest["binary"], "index.html");
+    let port = serve(dir);
+    let url = format!("http://127.0.0.1:{port}/index.html?ticks={ticks}&size=320x180");
+    let Some(got) = page_drawn(&url, None) else {
+        return missing("Node with Playwright is missing (NODE_PATH)");
+    };
+    assert_eq!(got["ok"], true, "{got}");
+    assert_eq!(got["state_hash"], native_hash.as_str());
+    // The numbers WEB.md records: download size and time to a game ready to play.
+    eprintln!(
+        "web package: module {} bytes ({} gzipped), ready {} ms after opening the page",
+        manifest["module_bytes"], manifest["module_gzip_bytes"], got["started_ms"]
+    );
 }

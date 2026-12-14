@@ -7,6 +7,7 @@
 //! | `linux-x64` | `x86_64-unknown-linux-gnu` | needs glibc 2.31 or newer |
 //! | `steamdeck` | `x86_64-unknown-linux-gnu` | same binary as `linux-x64`; Steam Linux Runtime 3.0 (sniper) |
 //! | `steam-frame` | `aarch64-unknown-linux-gnu` | Linux ARM64; Steam Linux Runtime 3.0 ARM64 (sniper) |
+//! | `web` | `wasm32-unknown-unknown` | a folder for a static web host; WebGPU browsers ([`web`]) |
 //!
 //! A package holds the game binary (named after the game), the game's runtime files (scenes,
 //! scripts, assets), `game.package.json` (entry scene, window, per-file SHA-256), the engine
@@ -37,6 +38,7 @@ pub mod face;
 mod files;
 pub mod licenses;
 pub mod pack;
+pub mod web;
 pub mod zip;
 
 pub use files::{DEFAULT_EXCLUDES, PackageFile, glob_match};
@@ -168,7 +170,22 @@ pub const TARGETS: &[Target] = &[
         summary: "Dedicated server, Linux x86-64, glibc 2.31 or newer; no window or device; serves server.json",
         server: true,
     },
+    Target {
+        name: "web",
+        triple: web::TRIPLE,
+        linux: false,
+        window: "page",
+        summary: "Folder for a static web host; WebGPU browsers (Chrome, Edge); no jobs or saves yet",
+        server: false,
+    },
 ];
+
+impl Target {
+    /// The `web` target: a page, not a binary (decision 0590).
+    pub fn is_web(&self) -> bool {
+        self.triple == web::TRIPLE
+    }
+}
 
 /// Looks a target up by name; `all` is handled by [`targets`].
 pub fn target(name: &str) -> Result<Target, Errors> {
@@ -182,7 +199,8 @@ pub fn target(name: &str) -> Result<Target, Errors> {
     })
 }
 
-/// Resolves target names (`all` = every target this machine can build, see [`can_build`]).
+/// Resolves target names (`all` = every desktop target this machine can build, see
+/// [`can_build`]; the server and `web` are asked for by name).
 pub fn targets(names: &[String]) -> Result<Vec<Target>, Errors> {
     let mut out = Vec::new();
     for name in names {
@@ -191,7 +209,7 @@ pub fn targets(names: &[String]) -> Result<Vec<Target>, Errors> {
                 TARGETS
                     .iter()
                     .copied()
-                    .filter(|t| !t.server && can_build(t).is_ok()),
+                    .filter(|t| !t.server && !t.is_web() && can_build(t).is_ok()),
             );
         } else {
             out.push(target(name)?);
@@ -222,10 +240,15 @@ pub enum Builder {
     Cargo,
     /// `cargo zigbuild --target <triple>.2.31` (glibc floor, cross-architecture).
     Zigbuild,
+    /// `web`: cargo, then wasm-bindgen.
+    WasmBindgen,
 }
 
 /// Picks the builder for `target` on this machine, or says why it cannot be built here.
 pub fn can_build(target: &Target) -> Result<Builder, Errors> {
+    if target.is_web() {
+        return web::can_build().map(|()| Builder::WasmBindgen);
+    }
     let host = host_triple();
     if !target.linux {
         return if host == target.triple {
@@ -581,13 +604,13 @@ fn cargo_package_name(dir: &Path) -> Result<String, Errors> {
         .ok_or_else(|| toolchain("cargo metadata did not list the game's package".into()))
 }
 
-fn toolchain(msg: String) -> Errors {
+pub(crate) fn toolchain(msg: String) -> Errors {
     Diagnostic::error(codes::TOOLCHAIN, msg)
         .fix("install Rust with rustup (docs/ai/ENVIRONMENT.md)")
         .into()
 }
 
-fn build_error(what: &str, stderr: &[u8]) -> Errors {
+pub(crate) fn build_error(what: &str, stderr: &[u8]) -> Errors {
     let text = String::from_utf8_lossy(stderr);
     // The last lines carry the error; keep the result small (focus 2).
     let tail: Vec<&str> = text.lines().rev().take(12).collect();
@@ -657,6 +680,9 @@ pub fn package_with(
             .fix("serve with the game's own binary (`<binary> serve server.json`) or package a game without a Cargo.toml")
             .into());
         }
+        if target.is_web() {
+            web::check_game(&game, opts.loose)?;
+        }
         let builder = can_build(target)?;
         let binary = match binaries.get(&(target.triple, target.server)) {
             Some(b) => b.clone(),
@@ -709,6 +735,8 @@ fn build_binary(opts: &Options, game: &Game, target: &Target, builder: &Builder)
             cmd.arg("zigbuild");
             format!("{}.{}.{}", target.triple, GLIBC_FLOOR.0, GLIBC_FLOOR.1)
         }
+        // The page's module and its glue, not an executable (decision 0590).
+        Builder::WasmBindgen => return web::build(opts),
     };
     cmd.args([
         "--locked",
@@ -935,6 +963,9 @@ fn fill(
     binary: &Binary,
     dir: &Path,
 ) -> Result<(Value, usize, Option<pack::PackStats>), Errors> {
+    if target.is_web() {
+        return fill_web(opts, game, credits, target, &binary.path, dir);
+    }
     let bin_name = if target.server {
         format!("{}-server", game.name)
     } else if target.linux {
@@ -1068,10 +1099,67 @@ fn fill(
     Ok((manifest, crates, packed))
 }
 
+/// [`fill`] for the `web` target (decision 0590): the page, glue, module and pack from
+/// [`web::fill`], then the same licenses, credits and manifest as a desktop package.
+fn fill_web(
+    opts: &Options,
+    game: &Game,
+    credits: &credits::Credits,
+    target: &Target,
+    built: &Path,
+    dir: &Path,
+) -> Result<(Value, usize, Option<pack::PackStats>), Errors> {
+    let packed = web::fill(opts, game, built, dir)?;
+    let crates = licenses::write(opts, game, target, &dir.join("licenses"))?;
+    let title = game.settings.title.as_deref().unwrap_or(&game.name);
+    credits::write(credits, title, crates, dir)?;
+    std::fs::write(dir.join("README.txt"), web::readme(title, target))
+        .map_err(|e| io(&dir.join("README.txt"), e))?;
+    let listed = files::list(dir)?;
+    let mut manifest = json!({
+        "format": FORMAT,
+        "version": 1,
+        "game": game.name,
+        "game_version": game.version,
+        "title": title,
+        "target": target.name,
+        "triple": target.triple,
+        "binary": web::PAGE,
+        "entry": game.entry,
+        "window": target.window,
+        "vr": false,
+        "server": false,
+        "engine_version": env!("CARGO_PKG_VERSION"),
+        "features": Value::Null,
+        "glibc_required": Value::Null,
+        "files": listed,
+        "pack": pack::PACK_FILE,
+    });
+    if let (Some(map), Value::Object(extra)) = (manifest.as_object_mut(), web::manifest_extra(dir)?) {
+        map.extend(extra);
+        for (key, value) in [
+            ("icon", &game.settings.icon),
+            ("version_name", &game.settings.version_name),
+        ] {
+            if let Some(v) = value {
+                map.insert(key.into(), json!(v));
+            }
+        }
+    }
+    let text = serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n";
+    std::fs::write(dir.join(MANIFEST), text).map_err(|e| io(&dir.join(MANIFEST), e))?;
+    Ok((manifest, crates, Some(packed)))
+}
+
 /// Ticks the smoke run simulates.
 pub const SMOKE_TICKS: u64 = 60;
 
 fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, Errors> {
+    if target.is_web() {
+        return Ok(
+            "skipped: a web package plays in a browser (the engine-web browser test loads one)".into(),
+        );
+    }
     if target.triple != host_triple() {
         return Ok(format!("skipped: {} cannot run on this machine", target.triple));
     }

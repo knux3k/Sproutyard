@@ -22,11 +22,19 @@ Same as operations `package_build` and `package_targets` (MCP group `package`). 
 | `steamdeck` | `x86_64-unknown-linux-gnu` | same binary as `linux-x64` | Steam Linux Runtime 3.0 (sniper) |
 | `steam-frame` | `aarch64-unknown-linux-gnu` | cargo zigbuild (glibc 2.31) | Steam Linux Runtime 3.0 ARM64 (sniper) |
 | `server-linux-x64` | `x86_64-unknown-linux-gnu` | same as `linux-x64`, with `netplay` and no `gamepad` | any Linux with glibc >= 2.31; opens no GPU, window, sound or headset device |
+| `web` | `wasm32-unknown-unknown` | cargo (profile `web`), then `wasm-bindgen` at the `Cargo.lock` version | a WebGPU browser, from any static web host |
 
 A server package (decision 0572) holds `<game>-server` and `server.json` (the game's own, else its
 entry scene on UDP 27015 for one player) beside the usual files; started with no arguments it
 serves that session, and `sproutyard serve <config>` is the same command. `--target all` leaves it
 out; a game with its own Rust binary cannot use it.
+
+A web package (decision 0590, docs/ai/WEB.md) is a folder to upload: `index.html` (the page),
+`engine_web.js` and `engine_web_bg.wasm` (the engine's modules, about 24 MB, 6.7 MB gzipped),
+`env.js`, `game.pack`, licenses, credits, `game.package.json` (with `page`, `module_bytes`,
+`module_gzip_bytes`) and a README on hosting. `--target all` leaves it out. Refused: a game with
+its own Rust binary, TypeScript jobs, or `--loose`. No smoke run: the engine-web browser test
+plays one.
 
 ## What a package holds
 

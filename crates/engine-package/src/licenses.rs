@@ -13,7 +13,12 @@ use std::process::Command;
 /// Returns how many third-party crates were listed.
 pub(crate) fn write(opts: &Options, game: &Game, target: &Target, dir: &Path) -> Result<usize, Errors> {
     let manifest = game.rust_package.as_ref().map(|_| opts.game.join("Cargo.toml"));
-    let root_name = game.rust_package.as_deref().unwrap_or("engine-cli");
+    let engine = if target.is_web() {
+        "engine-web"
+    } else {
+        "engine-cli"
+    };
+    let root_name = game.rust_package.as_deref().unwrap_or(engine);
     write_for(
         &opts.workspace,
         manifest.as_deref(),

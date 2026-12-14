@@ -234,7 +234,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `kit_info` | no | A kit's kit.json and its files. |
 | `kit_add` | yes | Copy a kit into the project. Again: updates untouched files, keeps edits (new file beside, `.kit-new`). |
 | `kit_status` | no | Added kits: files untouched, edited or missing. |
-| `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64) and whether this machine can build each; with `game`, also the files a package of it would hold and any asset without a license record (`unlicensed`), which package_build refuses. |
+| `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64, web) and whether this machine can build each; with `game`, also the files a package of it would hold and any asset without a license record (`unlicensed`), which package_build refuses. |
 | `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and a zip. Game files go into one checked game.pack with prepared textures, mesh levels and stripped scripts, after every scene validates (`loose` keeps them as loose files). The binary plays the entry scene when started with no arguments. Takes minutes. |
 | `package_pack_check` | no | Check a pack file (game.pack, or a package folder holding one): its counts and size, and every blob read back against its SHA-256. Lists at most 20 damaged entries. |
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
@@ -6333,7 +6333,7 @@ Output:
 
 ## `package_targets`
 
-List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64) and whether this machine can build each; with `game`, also the files a package of it would hold and any asset without a license record (`unlicensed`), which package_build refuses.
+List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64, web) and whether this machine can build each; with `game`, also the files a package of it would hold and any asset without a license record (`unlicensed`), which package_build refuses.
 
 Mutating: no.
 
