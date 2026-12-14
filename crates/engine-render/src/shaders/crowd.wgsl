@@ -170,8 +170,9 @@ fn fs_crowd_atlas(in: VsOut, @builtin(front_facing) front: bool) -> CrowdAtlasOu
     if (!front) {
         n = -n;
     }
+    let slopes = normal_slopes(in.world_pos, uv);
     if ((bits & PARAM_NORMAL_MAP) != 0u) {
-        n = perturb_normal(n, in.world_pos, uv, nm, in.params.z);
+        n = perturb_normal(n, slopes, nm, in.params.z);
     }
     let metallic = clamp(in.params.x * mr.b, 0.0, 1.0);
     let roughness = clamp(in.params.y * mr.g, 0.045, 1.0);

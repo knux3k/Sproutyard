@@ -759,7 +759,7 @@ impl EffectsGpu {
                 samples: 1,
             },
         );
-        match pollster::block_on(scope.pop()) {
+        match crate::gpu::scope_error(scope) {
             Some(err) => Err(included.explain(
                 &format!("{err} (the game source starts at line {line} of the composed shader)"),
                 block_line,

@@ -13,6 +13,11 @@
 //! every held key and button; a minimized or hidden window sleeps instead of spinning; every run
 //! measures its frame pacing and input latency into a [`FrameStats`].
 
+// The desktop loop (`run_windowed`, `App`) needs a blocking GPU start and an OS window; a
+// web page runs its own loop in `engine-web` and uses the shared pieces here (key names,
+// buttons, `Presenter`'s drawing), so on that target the desktop-only imports go unused.
+#![cfg_attr(target_arch = "wasm32", allow(unused_imports))]
+
 use crate::extract::{FrameData, View};
 use crate::frame_stats::FrameStats;
 use crate::gpu::{Gpu, pick_camera};
@@ -23,10 +28,11 @@ use engine_core::console::ConsoleLayers;
 use engine_core::scene::SceneId;
 use engine_core::ui::{UiButton, UiClip, UiNode, UiOnCanvas, UiRotate, WindowControl, hit_turned};
 use engine_core::{Diagnostic, Errors, Sim};
+use engine_host::time::Instant;
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
 use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
@@ -223,8 +229,9 @@ pub fn button_at(world: &mut bevy_ecs::world::World, x: f32, y: f32, w: f32, h: 
 }
 
 /// [`button_at`] with the button's layer and scene id, so a screen widget panel above it can
-/// take the click instead (decision 0525).
-fn button_top(
+/// take the click instead (decision 0525). Public for hosts other than the desktop window (a
+/// web page's canvas) that decide the same press the same way.
+pub fn button_top(
     world: &mut bevy_ecs::world::World,
     x: f32,
     y: f32,
@@ -286,6 +293,7 @@ fn button_top(
         .map(|(id, n, b, ..)| (b.action.clone(), n.layer, id.0))
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct Running {
     window: Arc<Window>,
     surface: wgpu::Surface<'static>,
@@ -304,6 +312,7 @@ struct Running {
     watch: crate::device_lost::DeviceWatch,
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 struct App<'h> {
     sim: Sim,
     hooks: &'h mut dyn WindowHooks,
@@ -366,7 +375,9 @@ struct App<'h> {
 pub const WARMUP_FRAMES: u64 = 30;
 
 /// Opens a window and runs the simulation until the window closes (or `max_ticks`,
-/// `max_seconds`). Returns the simulation and the frame numbers.
+/// `max_seconds`). Returns the simulation and the frame numbers. A web page runs its own
+/// loop (`engine-web`), so this is for desktop builds.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn run_windowed(
     mut sim: Sim,
     opts: WindowOptions,
@@ -448,7 +459,8 @@ pub fn snap_to_refresh(elapsed: f64, refresh_hz: Option<f64>) -> f64 {
     }
 }
 
-fn attachments(
+/// The multisampled color (when `samples` > 1) and depth attachments for a surface of this size.
+pub fn attachments(
     device: &wgpu::Device,
     config: &wgpu::SurfaceConfiguration,
     samples: u32,
@@ -477,6 +489,7 @@ fn attachments(
     )
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl App<'_> {
     /// Opens the window (or keeps `window`, after a lost device) and its GPU side.
     fn start(
@@ -992,6 +1005,7 @@ pub fn cursor_locked(control: Option<&WindowControl>, option: bool, focused: boo
     focused && control.map_or(option, |c| c.lock_cursor)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 /// Hides and locks (or confines, where locking is unsupported) the cursor, or frees it.
 fn grab(window: &Window, on: bool) {
     if on {
@@ -1004,6 +1018,7 @@ fn grab(window: &Window, on: bool) {
     window.set_cursor_visible(!on);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl ApplicationHandler for App<'_> {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
         if self.running.is_none() {
@@ -1251,6 +1266,7 @@ pub struct Presenter {
 impl Presenter {
     /// Sets up the GPU for `window`: an sRGB surface with vsync, a renderer that streams
     /// models first seen mid-game (decision 0068), and the attachments.
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn new(window: Arc<Window>, sample_count: u32, base_dir: PathBuf) -> Result<Self, Errors> {
         let surface_err = |msg: String| Errors::from(Diagnostic::error(renderer::codes::SURFACE, msg));
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle_from_env());

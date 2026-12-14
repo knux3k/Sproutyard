@@ -76,7 +76,10 @@ impl Staging {
         usage: wgpu::BufferUsages,
     ) -> Option<Upload> {
         let len = (count * size) as u64;
-        if len == 0 {
+        // In a web page the queue path is used (decision 0589): kept buffers did not come back
+        // there and a new mapped one each frame ran the browser out of mapping memory within
+        // a second (wgpu's web backend leaves dropped buffers to the garbage collector).
+        if len == 0 || cfg!(target_arch = "wasm32") {
             return None;
         }
         let buffer = self.take(device, len);

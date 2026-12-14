@@ -50,9 +50,9 @@ in the `Unchecked` line.
 
 ## PLT-2 The web
 
-- Status (PLT-2): open; spike and stage one done (PR 462), part `jobs`, stages two and three next
-- Proof (PLT-2): `cargo test -p engine-web --test native` (drift and Cloudstep/Lantern Keeper play hashes pinned) and `--test browser` (CI job `web`): drift, scripted example and both proof games equal native in headless Chromium. Module 5.6 MB gzipped; Node start ~80 ms. Linux x86-64 container. Decisions 0587, 0588, page WEB.md.
-- Unchecked (PLT-2): TypeScript jobs in a page (`jobs`); Firefox and Safari; a phone browser.
+- Status (PLT-2): open; spike, stage one (PR 462) and stage two (PR 463) done; parts `jobs`, `saves` and stage three next
+- Proof (PLT-2): `cargo test -p engine-web --test native` and `--test browser` (CI job `web`): drift, scripted example, Cloudstep and Lantern Keeper hashes equal native in headless Chromium; Cloudstep drawn through WebGPU within reference tolerance of native, keys reach its actions, a sound plays. Linux x86-64, SwiftShader/lavapipe. Decisions 0587-0589, WEB.md.
+- Unchecked (PLT-2): jobs and saves in a page; a real GPU, Firefox, Safari, phones; camera layouts and shots in a page.
 - Tier: Opus. Size: L (three stages, each its own pull request). Wave: 3.
 - Needs: AST-12 (file layer and packs); TLS-12 (determinism matrix).
 - Decisions: 0587, 0588, 0589, 0590.

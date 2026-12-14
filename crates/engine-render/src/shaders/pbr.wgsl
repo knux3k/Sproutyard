@@ -361,11 +361,25 @@ fn rt_reflect(p: vec3<f32>, ng: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec4
 
 // Tangent frame from screen-space derivatives (no tangents needed in the mesh).
 // glTF normal maps use +Y toward the top of the image (decreasing v), hence -b.
-fn perturb_normal(n: vec3<f32>, p: vec3<f32>, uv: vec2<f32>, sample: vec3<f32>, scale: f32) -> vec3<f32> {
-    let dp1 = dpdx(p);
-    let dp2 = dpdy(p);
-    let duv1 = dpdx(uv);
-    let duv2 = dpdy(uv);
+// The screen derivatives `perturb_normal` needs, taken where every pixel of the quad runs:
+// WGSL allows derivatives only in uniform control flow, and browsers enforce it (PLT-2,
+// decision 0589), so they are taken before the branch on the material's normal-map bit.
+struct NormalSlopes {
+    dp1: vec3<f32>,
+    dp2: vec3<f32>,
+    duv1: vec2<f32>,
+    duv2: vec2<f32>,
+}
+
+fn normal_slopes(p: vec3<f32>, uv: vec2<f32>) -> NormalSlopes {
+    return NormalSlopes(dpdx(p), dpdy(p), dpdx(uv), dpdy(uv));
+}
+
+fn perturb_normal(n: vec3<f32>, d: NormalSlopes, sample: vec3<f32>, scale: f32) -> vec3<f32> {
+    let dp1 = d.dp1;
+    let dp2 = d.dp2;
+    let duv1 = d.duv1;
+    let duv2 = d.duv2;
     let dp2perp = cross(dp2, n);
     let dp1perp = cross(n, dp1);
     let t = dp2perp * duv1.x + dp1perp * duv2.x;
@@ -1326,8 +1340,9 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     }
     var n0 = geo;
     let nm = textureSample(normal_tex, samp, uv).xyz;
+    let slopes = normal_slopes(in.world_pos, uv);
     if ((bits & PARAM_NORMAL_MAP) != 0u) {
-        n0 = perturb_normal(n0, in.world_pos, uv, nm, in.params.z);
+        n0 = perturb_normal(n0, slopes, nm, in.params.z);
     }
     // Screen-space changes for edge quality (REN-2), taken here while every pixel of the
     // quad still runs (a game's surface function may discard): the alpha's change for

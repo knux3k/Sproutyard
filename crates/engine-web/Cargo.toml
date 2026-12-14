@@ -31,9 +31,23 @@ engine-tilemap = { path = "../engine-tilemap" }
 engine-cells = { path = "../engine-cells" }
 engine-net = { path = "../engine-net" }
 serde_json.workspace = true
+# Pictures of a scene, the same code natively and in a page (decision 0589). Without its
+# desktop extras (BC7 compressor, meshoptimizer, clipboard: C or OS code).
+engine-render = { path = "../engine-render", default-features = false }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 wasm-bindgen = "0.2.130"
+wasm-bindgen-futures = "0.4"
+# WebGPU on a canvas (stage two, decision 0589).
+wgpu = { version = "30.0.1", default-features = false, features = ["webgpu", "wgsl", "fragile-send-sync-non-atomic-wasm"] }
+web-sys = { version = "0.3", features = ["HtmlCanvasElement", "console"] }
+# Sound through the browser's Web Audio: the audio crate's device library needs this feature
+# to find an output in a page (decision 0589).
+cpal = { version = "0.18", features = ["wasm-bindgen"] }
+
+[dev-dependencies]
+pollster = "1.0.1"
+png = "0.18.1"
 
 [lints]
 workspace = true

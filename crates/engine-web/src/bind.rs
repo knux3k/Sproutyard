@@ -5,6 +5,15 @@ use std::path::Path;
 
 use wasm_bindgen::prelude::*;
 
+/// Runs when the module loads: a panic's message goes to the browser console (a page would
+/// otherwise see only "unreachable").
+#[wasm_bindgen(start)]
+pub fn started() {
+    std::panic::set_hook(Box::new(|info| {
+        web_sys::console::error_1(&JsValue::from_str(&format!("sproutyard panicked: {info}")));
+    }));
+}
+
 /// Mounts the game's pack (the bytes of `game.pack`, fetched by the page).
 #[wasm_bindgen]
 pub fn mount_pack(bytes: Vec<u8>) -> Result<(), JsError> {
@@ -31,4 +40,89 @@ pub fn run_scene(scene: &str, ticks: u64, seed: u64) -> Result<String, JsError> 
     crate::run(Path::new(crate::GAME_ROOT), &s)
         .map(|o| o.to_json())
         .map_err(|e| JsError::new(&e))
+}
+
+/// A game playing on a canvas (stage two). The page calls `frame(performance.now())` from
+/// `requestAnimationFrame` and `device("key:KeyW", 1)` from its key and mouse listeners.
+#[wasm_bindgen]
+pub struct Game(crate::play::Player);
+
+#[wasm_bindgen]
+impl Game {
+    /// Loads `scene` from the mounted pack and opens WebGPU on `canvas`.
+    pub async fn start(
+        canvas: web_sys::HtmlCanvasElement,
+        scene: String,
+        seed: u64,
+    ) -> Result<Game, JsError> {
+        crate::play::Player::start(canvas, &scene, seed)
+            .await
+            .map(Game)
+            .map_err(|e| JsError::new(&e))
+    }
+
+    /// Starts sound; call from a click or key handler (browsers refuse audio before one).
+    pub fn enable_sound(&mut self) -> Result<(), JsError> {
+        self.0.enable_sound().map_err(|e| JsError::new(&e))
+    }
+
+    /// A key or button changed: `input` is `key:<KeyboardEvent.code>` or `mouse:Left`.
+    pub fn device(&mut self, input: &str, value: f32) -> Result<(), JsError> {
+        self.0.device(input, value).map_err(|e| JsError::new(&e))
+    }
+
+    /// The cursor moved to canvas pixel (`x`, `y`) (device pixels), or left (`inside` false).
+    pub fn pointer(&mut self, x: f32, y: f32, inside: bool) -> Result<(), JsError> {
+        self.0.pointer(x, y, inside).map_err(|e| JsError::new(&e))
+    }
+
+    /// The left button went down or up at the cursor: screen panels and `UiButton` clicks.
+    pub fn left(&mut self, down: bool) -> Result<(), JsError> {
+        self.0.left(down).map_err(|e| JsError::new(&e))
+    }
+
+    /// One animation frame at the page's clock `now_ms`; returns the ticks that ran.
+    pub fn frame(&mut self, now_ms: f64) -> Result<u32, JsError> {
+        self.0.frame(now_ms).map_err(|e| JsError::new(&e))
+    }
+
+    /// Exactly `ticks` ticks, then one drawn frame (tests).
+    pub fn step(&mut self, ticks: u64) -> Result<(), JsError> {
+        self.0.step(ticks).map_err(|e| JsError::new(&e))
+    }
+
+    /// Exactly `ticks` ticks, then a `width` by `height` RGBA picture drawn offscreen (tests).
+    pub async fn capture(&mut self, ticks: u64, width: u32, height: u32) -> Result<Vec<u8>, JsError> {
+        self.0
+            .capture(ticks, width, height)
+            .await
+            .map_err(|e| JsError::new(&e))
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        self.0.resize(width, height);
+    }
+
+    /// The input recording so far, as `*.inputs.json` text.
+    pub fn recording(&self) -> String {
+        self.0.recording()
+    }
+
+    /// Sounds started since sound was enabled.
+    pub fn sounds_started(&self) -> u64 {
+        self.0.sounds_started()
+    }
+
+    pub fn state_hash(&mut self) -> String {
+        self.0.state_hash()
+    }
+
+    pub fn tick(&self) -> u64 {
+        self.0.tick()
+    }
+
+    /// Frames drawn so far (a frame the canvas could not take is not counted).
+    pub fn frames(&self) -> u64 {
+        self.0.frames()
+    }
 }

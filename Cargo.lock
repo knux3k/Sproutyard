@@ -1936,6 +1936,7 @@ dependencies = [
  "engine-host",
  "engine-jobs",
  "engine-weather",
+ "futures-channel",
  "glam 0.34.3",
  "libm",
  "meshopt",
@@ -2158,6 +2159,7 @@ dependencies = [
 name = "engine-web"
 version = "0.8.0"
 dependencies = [
+ "cpal",
  "engine-anim",
  "engine-audio",
  "engine-cells",
@@ -2170,6 +2172,7 @@ dependencies = [
  "engine-net",
  "engine-path",
  "engine-physics",
+ "engine-render",
  "engine-save",
  "engine-script",
  "engine-settings",
@@ -2177,8 +2180,13 @@ dependencies = [
  "engine-timeline",
  "engine-ui3d",
  "engine-xr",
+ "png",
+ "pollster",
  "serde_json",
  "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+ "wgpu",
 ]
 
 [[package]]

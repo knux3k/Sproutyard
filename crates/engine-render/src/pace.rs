@@ -15,9 +15,9 @@ use engine_core::builtin::{DEFAULT_DT, FixedStep, Position, SimClock};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{FrameInterpolation, LookAt, Model, MotionSnap, Pose, Transform};
 use engine_core::time::{FrameShare, SHARE_SCREEN};
+use engine_host::time::Instant;
 use glam::{Quat, Vec3};
 use std::collections::HashMap;
-use std::time::Instant;
 
 /// Where an entity was drawn at a tick: its own translation, rotation and scale (before
 /// `LookAt`), the `LookAt` target, and its `MotionSnap` count.

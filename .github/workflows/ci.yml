@@ -278,13 +278,19 @@ jobs:
 
   # The one check to require on main and in the merge queue. It passes when every job it
   # needs passed or was skipped on purpose (the heavy jobs skip on pull requests).
-  # PLT-2, decision 0588: the simulation built as WebAssembly reaches the native hashes in
-  # headless Chrome (drift, the scripted example, two proof games). The runner has Chrome.
+  # PLT-2, decisions 0588 and 0589: the simulation built as WebAssembly reaches the native
+  # hashes in headless Chrome (drift, the scripted example, two proof games), and the page
+  # draws Cloudstep through WebGPU (SwiftShader) within the reference tolerance of a native
+  # picture (lavapipe), takes keys and plays sound. The runner has Chrome; Playwright drives
+  # its own Chromium for the drawing test.
   web:
     name: web (WebAssembly in Chrome)
     runs-on: ubuntu-latest
     env:
       SPROUTYARD_REQUIRE_WEB: "1"
+      SPROUTYARD_REQUIRE_GPU: "1"
+      WGPU_BACKEND: vulkan
+      PLAYWRIGHT_VERSION: "1.63.0"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -296,14 +302,19 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: wasm-bindgen@0.2.130
-      - name: System libraries (ALSA headers for the native side, clang for QuickJS)
-        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev clang
+      - name: System libraries (ALSA headers and software Vulkan for the native side, clang for QuickJS)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev clang mesa-vulkan-drivers
+      - name: Playwright and its Chromium (drives the drawing test only; nothing shipped uses it)
+        run: |
+          npm install --no-save --prefix target/web/node "playwright@$PLAYWRIGHT_VERSION"
+          target/web/node/node_modules/.bin/playwright install --with-deps chromium
       - name: Web build
         run: scripts/web-build.sh
-      - name: Native hashes, then the same in Chrome
+      - name: Native hashes, then the same in Chrome, then drawing, keys and sound
         run: |
           cargo test --locked -p engine-web --test native
-          SPROUTYARD_WEB_PKG=target/web/pkg cargo test --locked -p engine-web --test browser -- --nocapture
+          NODE_PATH="$PWD/target/web/node/node_modules" SPROUTYARD_WEB_PKG=target/web/pkg \
+            cargo test --locked -p engine-web --test browser -- --nocapture --test-threads=1
 
   secrets:
     name: secret scan

@@ -540,7 +540,7 @@ impl Renderer {
     /// upload budget is spent (decision 0412). At least one model goes per call, so a model
     /// bigger than the budget still arrives; the rest wait in the channel for later frames.
     pub(super) fn receive_models(&mut self) {
-        let start = std::time::Instant::now();
+        let start = engine_host::time::Instant::now();
         loop {
             let Some(loader) = self.loader.as_mut() else {
                 return;

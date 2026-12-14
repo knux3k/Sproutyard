@@ -20,9 +20,16 @@ arboard = { version = "3", default-features = false, optional = true }
 bytemuck = { version = "1.25", features = ["derive"] }
 glam = "0.34"
 pollster = "1.0.1"
+# Awaiting a readback where nothing may block (a web page; decision 0589).
+futures-channel = "0.3"
 serde.workspace = true
 serde_json.workspace = true
 meshopt = { version = "0.7.0", optional = true }
+
+# In a web page (PLT-2 stage two, decision 0589): WebGPU, and wgpu's handles are Send there
+# (a page's WebAssembly has one thread, so nothing is shared for real).
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wgpu = { version = "30.0.1", default-features = false, features = ["webgpu", "wgsl", "fragile-send-sync-non-atomic-wasm"] }
 
 [features]
 default = ["lod", "compress", "clipboard"]
