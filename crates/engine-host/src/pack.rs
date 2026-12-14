@@ -422,6 +422,17 @@ fn parse_table(
     Ok((entries, blobs))
 }
 
+/// The key of a prepared result (decision 0559): the SHA-256, in hex, of its inputs in order,
+/// each with its length before it so two splits of the same bytes differ.
+pub fn key(parts: &[&[u8]]) -> String {
+    let mut h = Sha256::new();
+    for p in parts {
+        h.update((p.len() as u64).to_le_bytes());
+        h.update(p);
+    }
+    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// Collects files and prepared results, then writes a pack.
 #[derive(Default)]
 pub struct Writer {

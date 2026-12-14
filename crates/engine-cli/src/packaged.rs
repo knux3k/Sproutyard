@@ -33,6 +33,32 @@ pub(crate) struct Packaged {
     pub(crate) server: bool,
 }
 
+/// Mounts the pack the manifest beside the running executable names (decision 0560) on the
+/// package folder. Nothing to do without a manifest or a pack; an error for a pack that is
+/// missing or damaged.
+pub(crate) fn mount_beside_exe() -> Result<(), String> {
+    let Some(dir) = std::env::current_exe()
+        .ok()
+        .and_then(|e| e.parent().map(Path::to_path_buf))
+    else {
+        return Ok(());
+    };
+    mount(&dir)
+}
+
+/// [`mount_beside_exe`] for the package folder `dir`.
+pub(crate) fn mount(dir: &Path) -> Result<(), String> {
+    let Ok(text) = std::fs::read_to_string(dir.join(MANIFEST)) else {
+        return Ok(());
+    };
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let Some(pack) = v["pack"].as_str().filter(|_| v["format"] == FORMAT) else {
+        return Ok(());
+    };
+    engine_host::files::mount_pack(dir, &dir.join(pack))
+        .map_err(|e| format!("{e} (the game's files are damaged: install the game again)"))
+}
+
 /// The manifest beside the running executable, if any.
 pub(crate) fn find() -> Option<Packaged> {
     let exe = std::env::current_exe().ok()?;

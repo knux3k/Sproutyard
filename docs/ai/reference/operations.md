@@ -233,7 +233,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `kit_add` | yes | Copy a kit into the project. Again: updates untouched files, keeps edits (new file beside, `.kit-new`). |
 | `kit_status` | no | Added kits: files untouched, edited or missing. |
 | `package_targets` | no | List package targets (windows-x64, linux-x64, steamdeck, steam-frame, server-linux-x64) and whether this machine can build each; with `game`, also the files a package of it would hold and any asset without a license record (`unlicensed`), which package_build refuses. |
-| `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes. |
+| `package_build` | yes | Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and a zip. Game files go into one checked game.pack with prepared textures, mesh levels and stripped scripts, after every scene validates (`loose` keeps them as loose files). The binary plays the entry scene when started with no arguments. Takes minutes. |
+| `package_pack_check` | no | Check a pack file (game.pack, or a package folder holding one): its counts and size, and every blob read back against its SHA-256. Lists at most 20 damaged entries. |
 | `game_interview` | no | Step one of making a game from an idea: returns the questions to ask the person (genre, view, setting, player, pickups, enemy, goal, art style, difficulty, length, title, anything else), each with choices or examples and the guess used if unanswered. Ask the person the open ones, call again with `answers` to see the guesses follow, then pass the same `answers` to game_brief or game_make. Writes nothing. |
 | `game_brief` | no | Turns a one-line game idea (plus game_interview `answers`) into a game brief (marionette.brief/1: template, title, style, colors, one description per asset slot) without writing anything, or checks a brief you wrote. Read it, improve it (you write better briefs than the keyword reader), then pass it to game_make. |
 | `game_make` | yes | Makes a playable game project from a brief or from a prompt plus the person's game_interview `answers` (a bare prompt is refused unless `skip_interview` says the person declined the questions): level from the brief's seed, the template's TypeScript game script, scene recipe, input map, generation recipes for art not found by the asset lookup order (project files, CC0 pool), and tests. The template's autopilot must win the level (other seeds are tried if not), and doing nothing must not. `refresh` re-reads the project's brief.json, swaps in art built since, keeps edits outside the script's CONFIG block and re-pins the tests. `generate` runs generate_run for missing art first. |
@@ -6293,7 +6294,7 @@ Output:
 
 ## `package_build`
 
-Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and a zip. The binary plays the entry scene when started with no arguments. Takes minutes.
+Package a game: build its binary for each target (release, glibc 2.31 floor on Linux), copy its runtime files, licenses, credits (CREDITS.txt from every asset's license record; an asset without one refuses the build) and a game.package.json, then write <out>/<game>-<target>/ and a zip. Game files go into one checked game.pack with prepared textures, mesh levels and stripped scripts, after every scene validates (`loose` keeps them as loose files). The binary plays the entry scene when started with no arguments. Takes minutes.
 
 Mutating: yes.
 
@@ -6304,6 +6305,7 @@ Input:
 | `archive` | boolean |  | Write a zip next to each folder (default true). |
 | `debug` | boolean |  | Debug build instead of release (faster to build, slow to play). |
 | `game` | string | yes | Game folder (holds marionette.json), relative to the project root. |
+| `loose` | boolean |  | Keep every runtime file loose, with no pack and nothing prepared (the layout before decision 0560). |
 | `out` | string |  | Output folder, relative to the project root. |
 | `smoke` | boolean |  | Run the packaged binary headless for a few ticks when this machine can (default true). |
 | `sysroots` | object |  | Link-time sysroots by architecture (`x86_64`, `aarch64`) for zigbuild builds (default: SPROUTYARD_SYSROOT_X86_64 / SPROUTYARD_SYSROOT_AARCH64; scripts/package-sysroots.sh makes them). |
@@ -6315,6 +6317,29 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `packages` | array of Built | yes |  |
+
+## `package_pack_check`
+
+Check a pack file (game.pack, or a package folder holding one): its counts and size, and every blob read back against its SHA-256. Lists at most 20 damaged entries.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pack` | string | yes | A pack file, or a package folder holding game.pack, relative to the project root. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `blobs` | integer | yes |  |
+| `bytes` | integer | yes |  |
+| `damaged` | array of string | yes | Damaged entries with why, at most 20. |
+| `files` | integer | yes |  |
+| `ok` | boolean | yes | True when every blob reads back and matches its SHA-256. |
+| `prepared` | integer | yes |  |
 
 ## `game_interview`
 

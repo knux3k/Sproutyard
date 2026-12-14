@@ -79,6 +79,14 @@ struct Mount {
 
 /// True while any game folder has a pack mounted: the fast path skips the mount table.
 static MOUNTED: AtomicBool = AtomicBool::new(false);
+/// Prepared results found so far in this process ([`prepared_found`]).
+static PREPARED_FOUND: AtomicUsize = AtomicUsize::new(0);
+
+/// How many prepared results [`prepared`] has found in this process: a test or a report can
+/// tell that a packed game used what its build prepared.
+pub fn prepared_found() -> usize {
+    PREPARED_FOUND.load(Ordering::Relaxed)
+}
 
 fn mounts() -> &'static RwLock<Vec<Mount>> {
     static MOUNTS: RwLock<Vec<Mount>> = RwLock::new(Vec::new());
@@ -113,6 +121,11 @@ fn mount(base: &Path, pack: Pack) {
     MOUNTED.store(true, Ordering::Release);
 }
 
+/// Whether any pack is mounted now: loaders look for prepared results only then.
+pub fn mounted() -> bool {
+    MOUNTED.load(Ordering::Acquire)
+}
+
 /// Takes every pack off the game folder `base`.
 pub fn unmount(base: &Path) {
     let base = normalize(base);
@@ -137,7 +150,9 @@ pub fn prepared(what: &str, key: &str) -> Option<Vec<u8>> {
             .find_map(|p| p.find(Kind::Prepared, &name).map(|e| (Arc::clone(p), e.clone())))
     };
     let (pack, entry) = found?;
-    pack.read(&entry).ok()
+    let bytes = pack.read(&entry).ok()?;
+    PREPARED_FOUND.fetch_add(1, Ordering::Relaxed);
+    Some(bytes)
 }
 
 /// The pack and entry that hold `wanted` (normalized), if a pack mounted on its game folder
