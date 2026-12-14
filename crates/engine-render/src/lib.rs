@@ -25,6 +25,7 @@ pub mod frame_stats;
 mod fxaa;
 pub mod gpu;
 pub mod light2d;
+pub mod light_grid;
 pub mod loading;
 pub mod occlusion;
 pub mod pace;

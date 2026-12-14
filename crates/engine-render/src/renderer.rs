@@ -35,6 +35,7 @@ mod game_image;
 mod game_mesh;
 mod image_levels;
 mod images;
+mod light_grid;
 mod light_lists;
 mod lights;
 mod meshes;
@@ -812,6 +813,7 @@ impl Renderer {
                     .fix("see docs/ai/SHADERS.md, \"Game skies\"; nothing is drawn behind the scene until this is fixed"),
             );
         }
+        self.prepare_light_grid(frame);
         if let Err(msg) = self.update_probes(frame) {
             errors.push(Diagnostic::error(codes::DEVICE, msg).component("ReflectionProbe"));
         }

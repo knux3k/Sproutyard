@@ -110,8 +110,12 @@ pub struct FrameData {
     pub scale: Option<crate::scale::ScaleSettings>,
     /// Sun shadow cascades: count (2 to 4) and how far they reach (decision 0090).
     pub cascades: Option<(u32, f32)>,
-    /// Reflection probes, sorted by entity id, at most four (decision 0092).
+    /// Reflection probes, sorted by entity id, at most [`MAX_PROBES`] (decision 0092).
     pub probes: Vec<ProbeData>,
+    /// The baked light probe grid of the lowest `LightProbes` entity (REN-11, decision 0398).
+    pub light_grid: Option<crate::light_grid::LightGridData>,
+    /// Scene ids of entities with `NotBaked`, sorted: what a light bake leaves out.
+    pub not_baked: Vec<u64>,
     /// Ray-traced lighting, when the scene asks for it (decision 0093).
     pub ray_tracing: Option<RayTracing>,
     /// Meshes the game built in code, drawn by `mesh:<name>` assets (decision 0180). One
@@ -193,8 +197,8 @@ pub struct ProbeData {
     pub resolution: u32,
 }
 
-/// Most reflection probes a frame uses (lowest entity ids win).
-pub const MAX_PROBES: usize = 4;
+/// Most reflection probes a frame uses (lowest entity ids win; REN-11 raised it from four).
+pub const MAX_PROBES: usize = 16;
 
 /// The `Environment` resource plus the sky colors a generated environment is made from.
 #[derive(Debug, Clone, PartialEq)]
@@ -535,6 +539,38 @@ impl Blend<'_> {
             None
         };
         (snap == prev.snap).then_some(prev)
+    }
+}
+
+/// The baked light probe grid of the lowest `LightProbes` entity that is not off, and the
+/// `NotBaked` entities (REN-11, decision 0398). Looked up only once a world has them.
+fn light_grid(
+    world: &bevy_ecs::world::World,
+    places: (Option<&Blend>, Option<&ViewShift>),
+    off: &impl Fn(bevy_ecs::entity::Entity) -> bool,
+    frame: &mut FrameData,
+) {
+    use engine_core::light_probes::{LightProbes, NotBaked};
+    type Place<'a> = (Option<&'a Transform>, Option<&'a Position>, Option<&'a LookAt>);
+    if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &LightProbes, Place)>() {
+        let lowest = q
+            .iter(world)
+            .filter(|(e, ..)| !off(*e))
+            .min_by_key(|(_, id, ..)| id.0);
+        frame.light_grid = lowest.map(|(e, id, grid, pl)| {
+            let center = place(world, places, e, id.0, pl).w_axis.truncate();
+            let spacing = grid.spacing.max(engine_core::light_probes::MIN_SPACING);
+            crate::light_grid::LightGridData {
+                file: grid.file.clone(),
+                bounces: grid.bounces,
+                ..crate::light_grid::LightGridData::centred(id.0, center, spacing, grid.counts())
+            }
+        });
+    }
+    if let Some(mut q) = world.try_query::<(&SceneId, &NotBaked)>() {
+        let mut ids: Vec<u64> = q.iter(world).map(|(id, _)| id.0).collect();
+        ids.sort_unstable();
+        frame.not_baked = ids;
     }
 }
 
@@ -913,6 +949,7 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         probes.truncate(MAX_PROBES);
         frame.probes = probes;
     }
+    light_grid(world, (blend, shift), &off, &mut frame);
 
     if let Some(mut q) = world.try_query::<(bevy_ecs::entity::Entity, &SceneId, &Camera, Place)>() {
         // Looked up per camera only once a world has the component (decisions 0413, 0414).
@@ -1723,7 +1760,7 @@ pub struct FogHeightData {
 }
 
 /// Names of the core types this module reads, for documentation and tests.
-pub const READS: [(&str, Kind); 79] = [
+pub const READS: [(&str, Kind); 81] = [
     ("Transform", Kind::Component),
     ("LookAt", Kind::Component),
     ("Camera", Kind::Component),
@@ -1789,6 +1826,8 @@ pub const READS: [(&str, Kind); 79] = [
     ("Foveation", Kind::Resource),
     ("ShadowCascades", Kind::Resource),
     ("ReflectionProbe", Kind::Component),
+    ("LightProbes", Kind::Component),
+    ("NotBaked", Kind::Component),
     ("RayTracing", Kind::Resource),
     ("ShaderMaterial", Kind::Component),
     ("ParticleEmitter", Kind::Component),

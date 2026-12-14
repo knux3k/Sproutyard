@@ -39,6 +39,9 @@ pub(super) const FLAG_DECALS: u32 = 8192;
 /// A cloud layer (REN-14, decision 0408): the sun's light is shaded by it, and the sky pass
 /// draws it; `cloud`, `cloud_grid` and `cloud_cover` hold it.
 pub(super) const FLAG_CLOUDS: u32 = 16384;
+/// A baked light probe grid (REN-11, decision 0398): `grid_min` and `grid_size` place it and
+/// binding 19 holds it.
+const FLAG_LIGHT_GRID: u32 = 32768;
 /// Bits from here hold the debug view's code (decision 0420; `DEBUG_SHIFT` in `pbr.wgsl`).
 pub(super) const DEBUG_SHIFT: u32 = 16;
 
@@ -99,6 +102,10 @@ pub(crate) struct LightsUniform {
     /// buffer (`Shared::cloud_far_buffer`, binding 18): 9 KB more in this uniform made every
     /// shader that declares it slower to build on DX12 (decision 0598, Later).
     pub cloud_far_size: [f32; 4],
+    /// Light probe grid (REN-11): lowest probe (view frame), metres between probes.
+    pub grid_min: [f32; 4],
+    /// Probes along x, y and z, then unused.
+    pub grid_size: [f32; 4],
 }
 
 /// The environment texture (prefiltered mips) and its irradiance.
@@ -134,6 +141,8 @@ pub(super) struct Lighting {
     /// stand-ins for the shadow maps, which the pass draws into and so cannot read. Made when
     /// a frame first needs it, dropped with every rebuild of `group`.
     pub cut_group: Option<wgpu::BindGroup>,
+    /// The baked light probe grid (REN-11), binding 19.
+    pub light_grid: super::light_grid::GridGpu,
 }
 
 impl Lighting {
@@ -164,6 +173,7 @@ impl Lighting {
         let lists = super::light_lists::LightBuffers::new(&shared.device);
         let decals = super::decals::DecalGpu::new(&shared.device);
         let decal_images = super::decals::DecalImages::new(&shared.device);
+        let light_grid = super::light_grid::GridGpu::new(&shared.device, &shared.queue);
         let group = lights_bind_group(
             shared,
             [
@@ -172,6 +182,7 @@ impl Lighting {
                 &no_environment,
                 probes,
                 &occlusion_view,
+                &light_grid.view,
             ],
             [&shadows.sampler, &env_sampler],
             (&lists, &decals, &decal_images.view),
@@ -179,6 +190,7 @@ impl Lighting {
         Self {
             group,
             cut_group: None,
+            light_grid,
             environment: None,
             no_environment,
             env_sampler,
@@ -276,6 +288,20 @@ pub(super) fn finish(
     if !frame.probes.is_empty() && !r.capturing && !r.probes.is_stand_in() {
         lu.count[2] |= FLAG_PROBES;
         (lu.probe_pos, lu.probe_ext) = crate::probes::uniform(&frame.probes, &r.probes.held);
+        lu.env[3] = frame.probes.len().min(crate::extract::MAX_PROBES) as f32;
+    }
+    // The baked grid (REN-11): also while baking its next bounce.
+    if let Some(grid) = &frame.light_grid
+        && r.lighting.light_grid.holds(grid)
+    {
+        lu.count[2] |= FLAG_LIGHT_GRID;
+        lu.grid_min = grid.min.extend(grid.spacing).to_array();
+        lu.grid_size = [
+            grid.counts[0] as f32,
+            grid.counts[1] as f32,
+            grid.counts[2] as f32,
+            0.0,
+        ];
     }
     env
 }
@@ -408,6 +434,7 @@ impl Renderer {
                 self.lighting.environment_view(),
                 &self.probes.view,
                 &self.lighting.occlusion_view,
+                &self.lighting.light_grid.view,
             ],
             [&self.shadows.sampler, &self.lighting.env_sampler],
             (
@@ -436,6 +463,7 @@ impl Renderer {
                 self.lighting.environment_view(),
                 &self.probes.view,
                 &self.lighting.occlusion_view,
+                &self.lighting.light_grid.view,
             ],
             [&self.shadows.sampler, &self.lighting.env_sampler],
             (
@@ -518,6 +546,17 @@ pub(crate) fn lights_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
         sampler_entry(17),
         // The far cloud cells (REN-16, decision 0598).
         storage_entry(18),
+        // The baked light probe grid (REN-11, decision 0398).
+        wgpu::BindGroupLayoutEntry {
+            binding: 19,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D3,
+                multisampled: false,
+            },
+            count: None,
+        },
     ]
 }
 
@@ -539,7 +578,7 @@ fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
 /// environment texture and its sampler, probe pictures, light lists.
 fn lights_bind_group(
     shared: &Shared,
-    [shadow, local, env, probes, occlusion]: [&wgpu::TextureView; 5],
+    [shadow, local, env, probes, occlusion, grid]: [&wgpu::TextureView; 6],
     [compare, env_sampler]: [&wgpu::Sampler; 2],
     (lists, decals, decal_images): (
         &super::light_lists::LightBuffers,
@@ -592,6 +631,7 @@ fn lights_bind_group(
                 binding: 18,
                 resource: shared.cloud_far_buffer.as_entire_binding(),
             },
+            view(19, grid),
         ],
     })
 }

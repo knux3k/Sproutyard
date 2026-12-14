@@ -91,6 +91,8 @@ pub mod l10n;
 #[allow(missing_docs)]
 pub mod library;
 #[allow(missing_docs)]
+pub mod light;
+#[allow(missing_docs)]
 pub mod lint;
 #[allow(missing_docs)]
 pub mod listing;
@@ -426,6 +428,7 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
         #[cfg(feature = "save")]
         replay_seek::ops(),
         observe::ops(),
+        light::ops(),
         ui_layout::ops(),
         a11y::ops(),
         ui_preview::ops(),

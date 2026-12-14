@@ -602,6 +602,11 @@ component Light2d.intensity: number
 component Light2d.radius: number
 component Light2d.shadows: boolean
 component Light2d: fields
+component LightProbes.bounces: integer
+component LightProbes.extent: object {x, y, z}
+component LightProbes.file: string
+component LightProbes.spacing: number
+component LightProbes: fields
 component Line.closed: boolean
 component Line.color: object {a, b, g, r}
 component Line.end_color: object {a, b, g, r}
@@ -716,6 +721,7 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component NotBaked: fields
 component Occluder2d.closed: boolean
 component Occluder2d.points: array of object {x, y}
 component Occluder2d: fields
@@ -1406,6 +1412,9 @@ error library.no_asset
 error library.not_a_library
 error library.not_configured
 error library.relative_path
+error light.bad_file
+error light.bake_failed
+error light.no_grid
 error light.none
 error line.line
 error look.black_frame
@@ -2688,6 +2697,22 @@ op license_check_text in.text: string
 op license_check_text out.limits_to_one_engine: boolean
 op license_check_text out.matches: array of EngineLimit
 op license_check_text: read-only
+op light_bake in.check?: boolean
+op light_bake in.input?: string | null
+op light_bake in.scene?: string | null
+op light_bake in.seed?: integer
+op light_bake in.session?: string | null
+op light_bake in.ticks?: integer
+op light_bake out.bounces: integer
+op light_bake out.bytes: integer
+op light_bake out.file: string
+op light_bake out.gpu: string | null
+op light_bake out.ms: number
+op light_bake out.note: string | null
+op light_bake out.probes: array of integer
+op light_bake out.sha256: string
+op light_bake out.state: string
+op light_bake: mutating
 op merge_scene in.base: string
 op merge_scene in.keep_ours?: boolean
 op merge_scene in.ours: string

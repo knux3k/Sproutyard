@@ -253,6 +253,10 @@ pub fn register_builtins(registry: &mut Registry) {
     // Remaining lighting (decisions 0090 to 0093).
     registry.register_resource::<spatial::ShadowCascades>();
     registry.register_component::<spatial::ReflectionProbe>();
+    // Baked light probes (REN-11, decision 0398).
+    registry.register_component::<crate::light_probes::LightProbes>();
+    registry.set_check("LightProbes", crate::light_probes::check_light_probes);
+    registry.register_component::<crate::light_probes::NotBaked>();
     registry.register_resource::<spatial::RayTracing>();
     registry.register_component::<ui::UiNode>();
     registry.register_component::<ui::UiRect>();

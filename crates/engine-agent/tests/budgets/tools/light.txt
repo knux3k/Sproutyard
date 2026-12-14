@@ -1,0 +1,4 @@
+# Listing bytes of the `light_*` tools per preset (decision 0725). A `#` line per raise says why.
+# light_bake added (REN-11, decision 0398): bake a light probe grid, or check it.
+all 2500
+all_lean 1500

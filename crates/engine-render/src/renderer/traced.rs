@@ -90,6 +90,7 @@ pub(super) fn trace(
                 &probes.view,
                 &lighting.occlusion_view,
                 &lighting.decal_images.view,
+                &lighting.light_grid.view,
             ],
             samplers: [&shadows.sampler, &lighting.env_sampler, &lighting.decals.sampler],
             instances: ib,

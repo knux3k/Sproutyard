@@ -26,7 +26,14 @@ The rules of [rendering.md](rendering.md) apply, and:
 
 ## REN-11 Baked light for still scenes
 
-- Status (REN-11): open
+- Status (REN-11): done 2026-12-14, PR 455, level usable, OWN-1 pending
+- Proof (REN-11): lavapipe (cloud, 4 cores): `engine-render --test baked_light` (ball in a room
+  lit through a door turns red from the floor: refs `baked-light-far`, `-near`, `-none`; bake
+  same bytes twice, `NotBaked` ball outside it; missing bake draws as before; fifth
+  reflection probe used), `engine-cli --test light_bake`, `--lib light_grid`. Bake 147
+  probes x 2 bounces 2.5 s. 1080p MSAA 4 frame, grid on every pixel: 74 to 90 ms (+16).
+- Unchecked (REN-11): hardware GPU cost and bake bytes (OWN-1); headset; game shaders and
+  snippets do not read the grid unless they call `grid_light`; light leaks through thin walls.
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: REN-1.
 - Decisions: 0398, 0399, 0400.
@@ -39,6 +46,15 @@ meshes need a second UV set made by the engine: write that as an open question, 
 
 **Done when.** A room lit only through a door shows colour bleed on a moving ball in
 reference images; bake output is the same bytes twice; cost per frame recorded.
+
+**Open question (REN-11): light maps.** Light maps (per-texel light on still meshes) need a
+second UV set where no two triangles overlap and texels are spread evenly. glTF models may
+bring one (`TEXCOORD_1`), built-in shapes and generated models do not. Choices: (1) an
+engine unwrapper at import (chart by normal, pack with a skyline packer; a few hundred
+lines, deterministic, adds a vertex attribute to every model that is baked); (2) take
+`TEXCOORD_1` only and refuse models without it (no work, but most models have none);
+(3) stay with probes and add a finer grid per room. Measured need first: a scene whose
+still walls look wrong with the grid alone.
 
 ## REN-17 Shader snippets and `// @include`
 
