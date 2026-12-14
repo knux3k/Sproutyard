@@ -58,8 +58,18 @@ the player's settings file keeps it. Headless: `scene_run` with `settings` (a fi
 
 Sounds as text for players who cannot hear: page `access.md`.
 
-## Fonts
+## Scripts, formats, files per language
 
-`builtin:sans` has Latin, Greek and Cyrillic (page `fonts.md`). Right-to-left and joined
-scripts are not drawn yet. The engine repository has an example game, `l10n` (English,
-French, Russian).
+- Arabic, Hebrew (joined, right to left) and Chinese, Japanese (no spaces) draw when the
+  node's font chain has them: `"font": "builtin:sans, fonts/arabic.ttf, fonts/chinese.ttf"`
+  (page `fonts.md`); list those fonts in `UiFontsReady`. Align `"Left"` and `"Right"` mean the
+  start and end of the text's own direction.
+- A right-to-left language mirrors the screen UI, drawn and clicked; `"strings": {"mirror":
+  false}` in `marionette.json` keeps it as built.
+- `{n,number}`, `{day,date}`, `{at,time}` in a translation write the argument the language's
+  way: `1234567` as `1 234 567`, `2026-12-04` as `04.12.2026`, `21:07` as `9:07 PM`.
+- An image or sound `logo.png` is read as `logo.ar.png` while the language is Arabic, when
+  that file exists.
+
+Example games in the engine repository: `l10n` (English, French, Russian) and `l10n-scripts`
+(English, Arabic, Chinese).

@@ -1,11 +1,12 @@
-# Roadmap: how the picture looks, second page: the shader library (REN)
+# Roadmap: how the picture looks, second page: baked light and the shader library (REN)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. Started 2026-12-13 when [rendering.md](rendering.md) had reached the size
 limit. These packages come from a desk study of shader techniques for game makers (the owner
 chose on 2026-12-13 to take the first three into the current queue and the rest after 1.0).
 Decision numbers: the area's own are used; these packages take numbers from 0705 up ("other
-new work"), named on their `Decision numbers` line.
+new work"), named on their `Decision numbers` line. REN-11 moved here from rendering.md
+when that page reached its limit, with its own numbers.
 
 ## Area rules
 
@@ -22,6 +23,38 @@ The rules of [rendering.md](rendering.md) apply, and:
   `docs/ai/ASSETS-AND-LICENSES.md`.
 - Every snippet states its cost per pixel, avoids unbounded loops and has a test that
   compiles it; a look snippet also has a reference image.
+
+## REN-11 Baked light for still scenes
+
+- Status (REN-11): done 2026-12-14, PR 455, level usable, OWN-1 pending
+- Proof (REN-11): lavapipe (cloud, 4 cores): `engine-render --test baked_light` (ball in a room
+  lit through a door turns red from the floor: refs `baked-light-far`, `-near`, `-none`; bake
+  same bytes twice, `NotBaked` ball outside it; missing bake draws as before; fifth
+  reflection probe used), `engine-cli --test light_bake`, `--lib light_grid`. Bake 147
+  probes x 2 bounces 2.5 s. 1080p MSAA 4 frame, grid on every pixel: 74 to 90 ms (+16).
+- Unchecked (REN-11): hardware GPU cost and bake bytes (OWN-1); headset; game shaders and
+  snippets do not read the grid unless they call `grid_light`; light leaks through thin walls.
+- Tier: Opus. Size: L. Wave: 3.
+- Needs: REN-1.
+- Decisions: 0398, 0399, 0400.
+- Touches: `crates/engine-render/src/probes.rs`, a new bake operation.
+
+**Build.** A grid of light probes (`LightProbes { extent, spacing }`) baked by an operation
+(`light_bake`, deterministic, off the tick) so moving objects are lit by bounced light in a
+static scene; more than four reflection probes, blended by distance. Light maps for static
+meshes need a second UV set made by the engine: write that as an open question, not code.
+
+**Done when.** A room lit only through a door shows colour bleed on a moving ball in
+reference images; bake output is the same bytes twice; cost per frame recorded.
+
+**Open question (REN-11): light maps.** Light maps (per-texel light on still meshes) need a
+second UV set where no two triangles overlap and texels are spread evenly. glTF models may
+bring one (`TEXCOORD_1`), built-in shapes and generated models do not. Choices: (1) an
+engine unwrapper at import (chart by normal, pack with a skyline packer; a few hundred
+lines, deterministic, adds a vertex attribute to every model that is baked); (2) take
+`TEXCOORD_1` only and refuse models without it (no work, but most models have none);
+(3) stay with probes and add a finer grid per room. Measured need first: a scene whose
+still walls look wrong with the grid alone.
 
 ## REN-17 Shader snippets and `// @include`
 

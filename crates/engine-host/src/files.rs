@@ -18,6 +18,9 @@
 //!   threads and returns at once.
 //! - **A bound on open files**: at most [`MAX_OPEN`] files are open through this module at a
 //!   time; one more waits for a free place, and fails after [`OPEN_WAIT`].
+//! - **Images and sounds per language** (decision 0683, roadmap L10N-2): with a language set
+//!   for a game folder ([`set_language`]), a read of `name.png` (or another image or sound)
+//!   reads `name.<language>.png` instead when that file exists in any root.
 //!
 //! With nothing laid over (the default, and every game today) a read costs one relaxed atomic
 //! load more than `std::fs::read`, so loading is unchanged in what it reads and how fast.
@@ -35,7 +38,7 @@
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_channel};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, RwLock};
 
@@ -277,9 +280,92 @@ enum Found {
     Packed(Arc<Pack>, Entry),
 }
 
-/// Which root serves `path`: the topmost laid folder that holds the same name, else the
-/// topmost mounted pack that does, else the path itself. Looks at the disk only when
-/// something is laid over the path's game folder.
+/// True while any game folder has a language set ([`set_language`]).
+static LOCALIZED: AtomicBool = AtomicBool::new(false);
+/// Bumped by every [`set_language`] that changes something.
+static LANGUAGE_SERIAL: AtomicU64 = AtomicU64::new(0);
+/// File kinds that may have a file per language: images and sounds.
+const PER_LANGUAGE: [&str; 9] = ["png", "jpg", "jpeg", "webp", "ktx2", "wav", "ogg", "mp3", "flac"];
+
+fn languages() -> &'static RwLock<Vec<(PathBuf, String)>> {
+    static LANGUAGES: RwLock<Vec<(PathBuf, String)>> = RwLock::new(Vec::new());
+    &LANGUAGES
+}
+
+/// Sets the player's language for the game folder `base` (decision 0683): from now on a read
+/// of an image or sound `name.<ext>` there reads `name.<language>.<ext>` when it exists, else
+/// `name.<primary subtag>.<ext>` (`pt` for `pt-BR`), else the file itself. An empty language,
+/// or one that is not a tag of letters, digits and `-`, clears it. Loaders that cache files by
+/// name compare [`language_serial`] to know when to read again.
+pub fn set_language(base: &Path, language: &str) {
+    let tag = language.trim();
+    let valid =
+        !tag.is_empty() && tag.len() <= 16 && tag.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-');
+    let base = normalize(base);
+    let mut all = languages().write().unwrap_or_else(|e| e.into_inner());
+    let before = all.iter().find(|(b, _)| *b == base).map(|(_, l)| l.clone());
+    all.retain(|(b, _)| *b != base);
+    if valid {
+        all.push((base, tag.to_string()));
+    }
+    let after = valid.then(|| tag.to_string());
+    if before != after {
+        LANGUAGE_SERIAL.fetch_add(1, Ordering::AcqRel);
+    }
+    LOCALIZED.store(!all.is_empty(), Ordering::Release);
+}
+
+/// Changes each time a [`set_language`] changes a game folder's language.
+pub fn language_serial() -> u64 {
+    LANGUAGE_SERIAL.load(Ordering::Acquire)
+}
+
+/// Whether `path` is of a kind that may have a file per language (an image or a sound).
+pub fn per_language_kind(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| PER_LANGUAGE.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+/// The file of the player's language for an image or sound `path`, when one exists.
+fn per_language(path: &Path) -> Option<(usize, Found)> {
+    if !per_language_kind(path) {
+        return None;
+    }
+    let stem = path.file_stem()?.to_str()?;
+    let wanted = normalize(path);
+    let language = {
+        let all = languages().read().unwrap_or_else(|e| e.into_inner());
+        all.iter()
+            .filter(|(b, _)| wanted.starts_with(b))
+            .max_by_key(|(b, _)| b.components().count())
+            .map(|(_, l)| l.clone())?
+    };
+    let primary = language.split('-').next().unwrap_or(&language).to_string();
+    let mut tags = vec![language.clone()];
+    if primary != language {
+        tags.push(primary);
+    }
+    let raw_ext = path.extension()?.to_str()?;
+    tags.into_iter().find_map(|tag| {
+        // A file that already names this language is not looked up again.
+        if stem.ends_with(&format!(".{tag}")) {
+            return None;
+        }
+        let candidate = path.with_file_name(format!("{stem}.{tag}.{raw_ext}"));
+        let (root, found) = locate_laid(&candidate);
+        let here = match &found {
+            Found::Disk(p) => p.is_file(),
+            Found::Packed(..) => true,
+        };
+        here.then_some((root, found))
+    })
+}
+
+/// Which root serves `path`: the file of the player's language when one is set and exists
+/// (decision 0683), else the topmost laid folder that holds the same name, else the topmost
+/// mounted pack that does, else the path itself. Looks at the disk only when a language is
+/// set or something is laid over the path's game folder.
 pub fn which(path: &Path) -> Origin {
     let (root, found) = locate(path);
     let path = match found {
@@ -291,6 +377,16 @@ pub fn which(path: &Path) -> Origin {
 
 /// [`which`], keeping a packed file's pack and entry.
 fn locate(path: &Path) -> (usize, Found) {
+    if LOCALIZED.load(Ordering::Acquire)
+        && let Some(found) = per_language(path)
+    {
+        return found;
+    }
+    locate_laid(path)
+}
+
+/// [`locate`] without the language's own files.
+fn locate_laid(path: &Path) -> (usize, Found) {
     if !LAID.load(Ordering::Acquire) && !MOUNTED.load(Ordering::Acquire) {
         return (0, Found::Disk(path.to_path_buf()));
     }
@@ -633,6 +729,38 @@ mod tests {
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_language_picks_its_own_images_and_sounds() {
+        let dir = crate::temp_dir("files-language").unwrap();
+        let game = dir.path().join("game");
+        write(&game.join("ui/logo.png"), "logo");
+        write(&game.join("ui/logo.ar.png"), "logo ar");
+        write(&game.join("ui/logo.pt.png"), "logo pt");
+        write(&game.join("voice/hello.ogg"), "hello");
+        write(&game.join("voice/hello.ar.ogg"), "hello ar");
+        write(&game.join("story.ar.json"), "not per language");
+        write(&game.join("story.json"), "story");
+        let serial = language_serial();
+        set_language(&game, "ar");
+        assert!(language_serial() > serial);
+        assert_eq!(read_to_string(&game.join("ui/logo.png")).unwrap(), "logo ar");
+        assert_eq!(read_to_string(&game.join("voice/hello.ogg")).unwrap(), "hello ar");
+        assert_eq!(read_to_string(&game.join("story.json")).unwrap(), "story");
+        assert_eq!(read_to_string(&game.join("ui/logo.ar.png")).unwrap(), "logo ar");
+        // The primary subtag serves a regional tag; a language without its own file reads the file.
+        set_language(&game, "pt-BR");
+        assert_eq!(read_to_string(&game.join("ui/logo.png")).unwrap(), "logo pt");
+        set_language(&game, "fr");
+        assert_eq!(read_to_string(&game.join("ui/logo.png")).unwrap(), "logo");
+        let before = language_serial();
+        set_language(&game, "fr");
+        assert_eq!(language_serial(), before, "the same language changes nothing");
+        // Not a language tag: cleared, nothing outside the folder is reached.
+        set_language(&game, "../x");
+        assert_eq!(read_to_string(&game.join("ui/logo.png")).unwrap(), "logo");
+        set_language(&game, "");
     }
 
     #[test]

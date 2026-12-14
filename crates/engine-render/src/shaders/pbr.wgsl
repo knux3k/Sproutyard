@@ -43,6 +43,8 @@ const FLAG_AO: u32 = 4096u;
 const FLAG_DECALS: u32 = 8192u;
 // A cloud layer (REN-14, decision 0408): it shades the main light, and the sky draws it.
 const FLAG_CLOUDS: u32 = 16384u;
+// A baked light probe grid (REN-11, decision 0398): `grid_light` stands in for ambient light.
+const FLAG_LIGHT_GRID: u32 = 32768u;
 // Light grid per view: tiles across, tiles down (slices are in `ViewU::cluster`).
 const TILES_X: u32 = 16u;
 const TILES_Y: u32 = 9u;
@@ -68,8 +70,8 @@ struct LightsU {
     cascade_mats: array<mat4x4<f32>, 3>, // sun shadow cascades 1 to 3 (decision 0090)
     cascade_offsets: vec4<f32>,          // normal offset (m) per cascade
     rt: vec4<f32>,                       // reflection roughness limit, tan(sun disc radius)
-    probe_pos: array<vec4<f32>, 4>,      // probe center, w = 1 when captured
-    probe_ext: array<vec4<f32>, 4>,      // probe box half size
+    probe_pos: array<vec4<f32>, 16>,     // probe center, w = 1 when captured
+    probe_ext: array<vec4<f32>, 16>,     // probe box half size
     local_fade: array<vec4<f32>, 4>,     // shadow strength of the 16 lights (decision 0381)
     clusters: vec4<u32>,                 // lights in `cluster_lights`
     fog_height: vec4<f32>,               // base height (m), falloff per meter (FLAG_FOG_HEIGHT)
@@ -81,6 +83,8 @@ struct LightsU {
     cloud_far: vec4<f32>,                // far grid corner x, z, cell side (m), columns (0: none)
     cloud_planet: vec4<f32>,             // round world centre xyz, radius (0: flat ground)
     cloud_far_size: vec4<f32>,           // x = far grid rows, y = octaves of the far noise (4)
+    grid_min: vec4<f32>,                 // light probe grid: lowest probe, w = spacing (REN-11)
+    grid_size: vec4<f32>,                // probes along x, y, z (FLAG_LIGHT_GRID)
 };
 
 // One point or spot light, from the uniform arrays or the clustered list.
@@ -138,6 +142,9 @@ struct Decal {
 // 16, four cells to a vector. A storage buffer, not part of `LightsU`: 9 KB more in that
 // uniform made every shader declaring it slower to build on DX12.
 @group(1) @binding(18) var<storage, read> cloud_far_cells: array<vec4<u32>>;
+// Baked light probe grid (REN-11, decision 0398): x holds three blocks of probes (red, green,
+// blue), each texel a colour's [a, bx, by, bz]; `grid_light` reads it.
+@group(1) @binding(19) var light_grid: texture_3d<f32>;
 @group(2) @binding(0) var<uniform> material: MaterialU;
 @group(2) @binding(1) var base_tex: texture_2d<f32>;
 @group(2) @binding(2) var mr_tex: texture_2d<f32>;
@@ -488,11 +495,18 @@ fn env_uv(d: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(u, v);
 }
 
-// Reflection from the first captured probe whose box holds `p` (decision 0092): the mirror
+// Reflection from the captured probes whose boxes hold `p` (decision 0092): the mirror
 // direction `r` is corrected for the box (it hits the box's wall, and the probe is looked up
 // toward that point), and blurred to the roughness. a = weight, fading out just outside the box.
+// Where boxes overlap (REN-11), the pictures are blended by how deep `p` is inside each box, so
+// the nearer probe counts more; a point in one box reads it exactly as before.
 fn probe_reflection(p: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec4<f32> {
-    for (var i = 0u; i < 4u; i = i + 1u) {
+    var sum = vec3<f32>(0.0);
+    var weights = 0.0;
+    var first = vec4<f32>(0.0);
+    var found = 0u;
+    let count = min(u32(lights.env.w), 16u);
+    for (var i = 0u; i < count; i = i + 1u) {
         let c = lights.probe_pos[i];
         let e = lights.probe_ext[i].xyz;
         let d = p - c.xyz;
@@ -510,9 +524,42 @@ fn probe_reflection(p: vec3<f32>, r: vec3<f32>, roughness: f32) -> vec4<f32> {
         let w = clamp(1.0 + edge / margin, 0.0, 1.0);
         let level = roughness * lights.env.y;
         let rgb = textureSampleLevel(probe_tex, env_samp, env_uv(dir), i32(i), level).rgb;
-        return vec4<f32>(rgb, w);
+        if (found == 0u) {
+            first = vec4<f32>(rgb, w);
+        }
+        found = found + 1u;
+        // Depth inside the box, 0 at a face and 1 at the centre; a little for the margin.
+        let depth = max(1.0 - max(max(abs(d.x) / e.x, abs(d.y) / e.y), abs(d.z) / e.z), 0.01) * w;
+        sum = sum + rgb * depth;
+        weights = weights + depth;
+        first.a = max(first.a, w);
     }
-    return vec4<f32>(0.0);
+    if (found <= 1u) {
+        return first;
+    }
+    return vec4<f32>(sum / weights, first.a);
+}
+
+// Light a white diffuse surface at `p` facing `n` reflects, from the baked probe grid
+// (REN-11, decision 0398): three trilinear reads (one per colour) of four L1 numbers, a + b.n.
+// a = weight: 1 inside the grid, fading to 0 one probe spacing outside it.
+fn grid_light(p: vec3<f32>, n: vec3<f32>) -> vec4<f32> {
+    let size = lights.grid_size.xyz;
+    let f = (p - lights.grid_min.xyz) / lights.grid_min.w;
+    let fc = clamp(f, vec3<f32>(0.0), size - vec3<f32>(1.0));
+    let w = clamp(1.0 - length(f - fc), 0.0, 1.0);
+    if (w <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    // Texel centres of the red block; green and blue sit one and two blocks along x.
+    let texels = vec3<f32>(size.x * 3.0, size.y, size.z);
+    let uvw = (fc + vec3<f32>(0.5)) / texels;
+    let block = vec3<f32>(size.x / texels.x, 0.0, 0.0);
+    let dir = vec4<f32>(1.0, n);
+    let r = textureSampleLevel(light_grid, env_samp, uvw, 0.0);
+    let g = textureSampleLevel(light_grid, env_samp, uvw + block, 0.0);
+    let b = textureSampleLevel(light_grid, env_samp, uvw + 2.0 * block, 0.0);
+    return vec4<f32>(max(vec3<f32>(dot(r, dir), dot(g, dir), dot(b, dir)), vec3<f32>(0.0)), w);
 }
 
 // Irradiance / PI from the environment's nine spherical harmonics coefficients.
@@ -1416,6 +1463,33 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     if ((surface_bits & SURFACE_OCCLUSION) != 0u || (flags & FLAG_AO) != 0u) {
         ambient_light = ambient_light * ao;
         env_strength = env_strength * ao;
+    }
+    if ((flags & FLAG_LIGHT_GRID) != 0u) {
+        let g = grid_light(in.world_pos, n);
+        if (g.a > 0.0) {
+            // Baked grid (REN-11): its light replaces the flat ambient or the environment's
+            // irradiance, and dims the sky's reflection where the grid is darker than the sky.
+            var occl = 1.0;
+            if ((surface_bits & SURFACE_OCCLUSION) != 0u || (flags & FLAG_AO) != 0u) {
+                occl = ao;
+            }
+            let baked = g.rgb * occl;
+            if ((flags & FLAG_ENV) != 0u) {
+                let sky_d = env_strength * sh_irradiance(n);
+                let luma = vec3<f32>(0.2126, 0.7152, 0.0722);
+                let dim = mix(1.0, clamp(dot(baked, luma) / max(dot(sky_d, luma), 1e-4), 0.0, 1.0), g.a);
+                let spec = textureSampleLevel(env_tex, env_samp, env_uv(reflect(-v, n)), roughness * lights.env.y).rgb;
+                color += mix(sky_d, baked, g.a) * base.rgb * (1.0 - metallic)
+                    + (env_strength * dim * spec * (1.0 - refl.a) + refl.rgb) * env_brdf(f0, roughness, n_dot_v);
+            } else {
+                let amb = mix(ambient_light, baked, g.a);
+                color += amb * base.rgb * (1.0 - metallic)
+                    + amb * f0 * (1.0 - 0.5 * roughness) * (1.0 - refl.a)
+                    + refl.rgb * env_brdf(f0, roughness, n_dot_v);
+            }
+            color += s.emissive;
+            return finish(color, in.world_pos - view.eye.xyz, GAME_FOG * length(view.eye.xyz - in.world_pos), base.a);
+        }
     }
     if ((flags & FLAG_ENV) != 0u) {
         // Environment: diffuse from its irradiance, specular from the mip blurred to match

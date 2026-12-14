@@ -1072,6 +1072,19 @@ Rust type: `engine_core::light2d::Light2d`.
 | `radius` | number | yes | World units; above 0. |
 | `shadows` | boolean | yes |  |
 
+### `LightProbes`
+
+A grid of baked light probes in a box centred on the entity (decision 0398). - `extent`: half size of the box in metres along x, y and z (the entity's rotation is not used). Keep the probes in the air: a probe inside a wall sees its back faces and darkens what is near it. - `spacing`: metres between probes (0.1 or more); the grid is centred in the box with `floor(2 * extent / spacing) + 1` probes per axis, at most 64 per axis and 8192 in all. - `file`: the bake, relative to the scene file (`room.light`); `light_bake` writes it. A missing or out-of-date file draws the scene without the grid, with a warning. - `bounces`: how often light is passed on between surfaces (1 to 4): 1 is light that hit one surface on its way to the probe, 2 also lights the walls from the grid. One grid per scene: with several, the one with the lowest entity id is used.
+
+Rust type: `engine_core::light_probes::LightProbes`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bounces` | integer | yes |  |
+| `extent` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `file` | string | yes |  |
+| `spacing` | number | yes |  |
+
 ### `Line`
 
 A polyline on this entity: `points` are in the entity's own space (its `Transform`, or `Position` when it has one, but not its parents'). `width` is in meters, seen face on from any direction. The colour runs from `color` at the first point to `end_color` at the last, by distance. Fewer than two distinct points draw nothing.
@@ -1385,6 +1398,15 @@ Rust type: `engine_nav::NavSurface`.
 | `radius` | number | yes | Ground radius in metres where there is no terrain to probe. |
 | `resolution` | integer | yes | Cells per cube-face edge (6 × resolution² cells; 128 gives cells of about radius / 80 metres). 4 to 1024. |
 | `sea_level` | number | yes | Ground below this distance from the centre is water and not walkable (0 = none). |
+
+### `NotBaked`
+
+Keeps an entity's model out of a `light_bake`: put it on what moves through a baked room (a ball, a door, a character), so the grid does not hold its shadow or colour where it stood during the bake. It is still lit by the grid (decision 0398).
+
+Rust type: `engine_core::light_probes::NotBaked`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
 
 ### `Occluder2d`
 
@@ -1715,7 +1737,7 @@ Rust type: `engine_core::builtin::RandomImpulse`.
 
 ### `ReflectionProbe`
 
-A box where shiny surfaces reflect a picture of the scene taken from the entity's position instead of the environment alone: rooms, halls, a car park (decision 0092). The picture is taken when the probe first appears and again when it moves or changes; objects that move later are not in it (`RayTracing` reflections show those). Up to four probes; a point inside several uses the one with the lowest entity id.
+A box where shiny surfaces reflect a picture of the scene taken from the entity's position instead of the environment alone: rooms, halls, a car park (decision 0092). The picture is taken when the probe first appears and again when it moves or changes; objects that move later are not in it (`RayTracing` reflections show those). Up to 16 probes (the lowest entity ids); a point inside several blends them, the one it is deepest inside most (decision 0400).
 
 Rust type: `engine_core::spatial::ReflectionProbe`.
 

@@ -112,6 +112,7 @@ pub const ALL: &[Skill] = &[
         "sproutyard-light-scene",
         None,
         [
+            "baked-light.md",
             "decals.md",
             "glass.md",
             "lights-2d.md",

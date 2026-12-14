@@ -5,9 +5,8 @@ description: Light a 3D scene with looks (shadows, sky, HDR, probes, ray tracing
 
 # Light a scene
 
-Every look is opt-in scene data: nothing changes until a component or resource is added, so
-existing scenes and reference images stay as they were. Add one thing, measure it (below),
-then add the next. `project_schema` with a type name gives its exact fields.
+Every look is opt-in scene data: nothing changes until a component or resource is added.
+Add one thing, measure it (below), then add the next. `project_schema` with a type name gives its exact fields.
 
 ## Order that works
 
@@ -19,7 +18,8 @@ then add the next. `project_schema` with a type name gives its exact fields.
    empty builds one from the sky colours; or a 2:1 PNG, or `.hdr` / `.exr` with real sun
    brightness: then keep its sun small or lower `intensity` beside a `DirectionalLight`).
    Shiny floors and walls that mirror nearby objects: a `ReflectionProbe` entity
-   (`extent` = half the room, at most 4), captured when the scene changes.
+   (`extent` = half the room, at most 16, overlaps blend), captured when the scene changes.
+   Rooms lit through doors, colour bleeding onto what moves: page `baked-light.md`.
    Dark corners and contact under props: resource `AmbientOcclusion` (`radius` m,
    `intensity` about 1, `quality`).
 4. Resource `ToneMapping`: bright light rolls off instead of clipping at white. Add it
@@ -62,6 +62,6 @@ shape; `WorldTiling { metres }` keeps tiles square on a stretched box.
 
 Each look costs frame time, shadows and bloom most; in VR every view pays again. Measure
 it (skill `sproutyard-find-slowdown`) and drop what the budget cannot carry: shadowed local
-lights first, then bloom, then `AmbientOcclusion`. Probes cost nothing after capture.
+lights first, then bloom, then `AmbientOcclusion`.
 
 A scenario `image` reference (skill `sproutyard-test-game`) keeps the look from changing.

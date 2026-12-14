@@ -676,8 +676,9 @@ pub struct Environment {
 /// A box where shiny surfaces reflect a picture of the scene taken from the entity's position
 /// instead of the environment alone: rooms, halls, a car park (decision 0092). The picture is
 /// taken when the probe first appears and again when it moves or changes; objects that move
-/// later are not in it (`RayTracing` reflections show those). Up to four probes; a point
-/// inside several uses the one with the lowest entity id.
+/// later are not in it (`RayTracing` reflections show those). Up to 16 probes (the lowest
+/// entity ids); a point inside several blends them, the one it is deepest inside most
+/// (decision 0400).
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct ReflectionProbe {
     /// Half size of the box in meters along x, y and z, centered on the entity. Reflections

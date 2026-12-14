@@ -496,8 +496,8 @@ pub(crate) struct LightsResources<'a> {
     pub uniform: &'a wgpu::Buffer,
     pub uniform_size: u64,
     /// Sun and local shadow maps, environment, probe pictures, screen occlusion (REN-4),
-    /// decal images (REN-7).
-    pub views: [&'a wgpu::TextureView; 6],
+    /// decal images (REN-7), the light probe grid (REN-11).
+    pub views: [&'a wgpu::TextureView; 7],
     /// Shadow comparison, environment, decal images (REN-7).
     pub samplers: [&'a wgpu::Sampler; 3],
     pub instances: &'a wgpu::Buffer,
@@ -554,6 +554,7 @@ impl<'a> LightsResources<'a> {
                 binding: 18,
                 resource: self.lists[4].as_entire_binding(),
             },
+            view(19, self.views[6]),
         ]
     }
 }
