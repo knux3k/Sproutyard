@@ -185,7 +185,10 @@ pub fn decode(bytes: &[u8]) -> Result<Image, String> {
             px[3] = sample(colour, i);
         }
     }
-    let uniform = rgba.chunks_exact(4).all(|p| p == &rgba[0..4]);
+    let (pixels, _) = rgba.as_chunks::<4>();
+    let uniform = pixels
+        .first()
+        .is_none_or(|first| pixels.iter().all(|p| p == first));
     Ok(Image {
         width,
         height,
