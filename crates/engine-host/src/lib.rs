@@ -44,6 +44,7 @@ pub mod pack;
 pub mod packs;
 mod report;
 mod run;
+pub mod time;
 
 pub use child::{contained, output, spawn};
 pub use file::{sync_dir, write_replacing};

@@ -191,7 +191,7 @@ pub struct SlowStats(pub BTreeMap<String, SlowStat>);
 
 impl SlowStats {
     /// Records a slice's wall time.
-    pub fn cost(world: &mut World, name: &str, started: std::time::Instant) {
+    pub fn cost(world: &mut World, name: &str, started: engine_host::time::Instant) {
         let us = started.elapsed().as_secs_f64() * 1e6;
         let mut stats = world.get_resource_or_insert_with(SlowStats::default);
         match stats.0.get_mut(name) {
@@ -523,7 +523,7 @@ pub fn run(world: &mut World) {
     let slices = std::mem::take(&mut plan.slices);
     for s in &slices {
         let Some(f) = s.run else { continue };
-        let started = std::time::Instant::now();
+        let started = engine_host::time::Instant::now();
         f(world, s.from, s.to);
         if world.contains_resource::<SlowCursors>() {
             world.resource_scope(|world, cursors: Mut<SlowCursors>| {
@@ -805,7 +805,7 @@ mod tests {
             .unwrap();
         }
         let ticks = 2_000u64;
-        let started = std::time::Instant::now();
+        let started = engine_host::time::Instant::now();
         for t in 0..ticks {
             world.resource_mut::<SimClock>().tick = t;
             plan(&mut world);

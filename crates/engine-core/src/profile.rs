@@ -13,10 +13,10 @@
 //! system) through an `Arc` because bevy keeps each condition as its own boxed system. A new
 //! schedule gets new marks.
 
+use engine_host::time::Instant;
 use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Instant;
 
 /// Stage index of work done by the `Sim` itself after the schedule (scene change, compose,
 /// world cells, tracker clean-up).

@@ -342,7 +342,7 @@ struct Bridge {
     current: u64,
     /// When the slice of a script slow system being called started (decision 0355): wall
     /// time for `observe_stats`, never read by the simulation.
-    slow_started: Option<std::time::Instant>,
+    slow_started: Option<engine_host::time::Instant>,
 }
 
 type Shared = Arc<Mutex<Option<Lent>>>;
@@ -2554,7 +2554,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         "slow_begin",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>| {
             in_world(&ctx, &b, |_, br| {
-                br.slow_started = Some(std::time::Instant::now())
+                br.slow_started = Some(engine_host::time::Instant::now())
             })
         })?,
     )?;
@@ -3867,7 +3867,7 @@ fn js_text<'js>(ctx: &Ctx<'js>, text: Option<&str>) -> Option<rquickjs::String<'
 }
 
 /// Wall time since `started` in whole nanoseconds.
-fn nanos_since(started: std::time::Instant) -> u64 {
+fn nanos_since(started: engine_host::time::Instant) -> u64 {
     u64::try_from(started.elapsed().as_nanos()).unwrap_or(u64::MAX)
 }
 
@@ -4007,7 +4007,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                 }),
             };
             fuel.store(0, Ordering::Relaxed);
-            let started = std::time::Instant::now();
+            let started = engine_host::time::Instant::now();
             let out = outcome(guarded(&ctx, fuel, || {
                 let a = run.call((
                     module,
@@ -4178,7 +4178,7 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
                 },
             };
             fuel.store(0, Ordering::Relaxed);
-            let started = std::time::Instant::now();
+            let started = engine_host::time::Instant::now();
             let out = outcome(guarded(&ctx, fuel, || {
                 let a = destroy.call((module, *id as f64, state_in))?;
                 while ctx.execute_pending_job() {}

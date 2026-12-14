@@ -43,7 +43,9 @@ use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_cha
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, RwLock};
 
 use crate::pack::{Entry, Kind, Pack};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::time::Instant;
 
 /// Files open through this module at once, at most. Short reads hold one place while they
 /// read; a streamed file ([`open`]) holds one as long as it is open.
