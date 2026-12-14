@@ -50,7 +50,7 @@ in the `Unchecked` line.
 
 ## PLT-2 The web
 
-- Status (PLT-2): open; spike, stages one (PR 462), two (PR 466) and three (PR NNN) done; parts `jobs` and `saves` next
+- Status (PLT-2): open; spike, stages one (PR 462), two (PR 466) and three (PR 469) done; parts `jobs` and `saves` next
 - Proof (PLT-2): `cargo test -p engine-web --test native` and `--test browser` (CI job `web`): drift, scripted example, Cloudstep and Lantern Keeper hashes equal native in headless Chromium; Cloudstep drawn through WebGPU within reference tolerance of native, keys reach its actions, a sound plays; a `web` package of Cloudstep plays from its folder (module 6.7 MB gzipped, ready ~0.6 s). Linux x86-64, SwiftShader/lavapipe. Decisions 0587-0590, WEB.md.
 - Unchecked (PLT-2): jobs and saves in a page; a real GPU, Firefox, Safari, phones; camera layouts and shots in a page.
 - Tier: Opus. Size: L (three stages, each its own pull request). Wave: 3.
