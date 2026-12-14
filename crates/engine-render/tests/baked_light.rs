@@ -150,7 +150,7 @@ fn check_reference(name: &str, pixels: &[u8], gpu: &Gpu) {
 fn ball_colour(with: &[u8], without: &[u8]) -> [f32; 3] {
     let mut sum = [0.0f64; 3];
     let mut n = 0.0f64;
-    for (a, b) in with.chunks_exact(4).zip(without.chunks_exact(4)) {
+    for (a, b) in with.as_chunks::<4>().0.iter().zip(without.as_chunks::<4>().0) {
         let d: i32 = (0..3).map(|c| (a[c] as i32 - b[c] as i32).abs()).sum();
         if d > 24 {
             for c in 0..3 {
