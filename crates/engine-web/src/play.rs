@@ -38,6 +38,8 @@ pub struct Player {
     cursor: (f32, f32),
     inside: bool,
     pointer_dirty: bool,
+    /// Fingers on the canvas, turned into `touch.*` actions (decision 0591).
+    gestures: engine_core::touch::Gestures,
 }
 
 /// One sample: the canvas is small and a software adapter is slow with more (decision 0589).
@@ -92,6 +94,7 @@ impl Player {
             cursor: (0.0, 0.0),
             inside: false,
             pointer_dirty: true,
+            gestures: engine_core::touch::Gestures::default(),
         })
     }
 
@@ -156,6 +159,28 @@ impl Player {
             }
             None => Ok(()),
         }
+    }
+
+    /// Finger `id` landed (`phase` 0), moved (1), lifted (2) or was cancelled (3) at canvas
+    /// pixel (`x`, `y`): queued as `touch.*` actions (decision 0591). The browser also turns a
+    /// tap into mouse events, so a tap on a `UiButton` presses it through [`Self::left`].
+    pub fn touch(&mut self, id: u64, phase: u8, x: f32, y: f32) -> Result<(), String> {
+        use engine_core::touch::Phase;
+        let phase = match phase {
+            0 => Phase::Down,
+            1 => Phase::Move,
+            2 => Phase::Up,
+            _ => Phase::Cancel,
+        };
+        let (w, h) = (self.config.width as f32, self.config.height as f32);
+        let (now, next) = self.gestures.event(self.sim.tick(), id, phase, x, y, w, h);
+        self.queue_actions(0, &now)?;
+        self.queue_actions(1, &next)
+    }
+
+    /// The page is shown again after being hidden: the time away is not caught up.
+    pub fn resume(&mut self) {
+        self.last_ms = None;
     }
 
     /// The cursor and canvas size, as the pointer functions take them.

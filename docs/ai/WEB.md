@@ -38,7 +38,9 @@ To play: `web/play.html?pack=game.pack&scene=scenes/main.scene.json` next to the
 calls `Game.start(canvas, scene, seed)` and `frame(now)` each animation frame; keys go in by
 `KeyboardEvent.code` (`key:KeyW`), the cursor through `pointer(x, y, inside)` and the left
 button through `left(down)` (screen panels and `UiButton` clicks, as the desktop window does),
-sound starts on the first key or click.
+fingers through `touch(id, phase, x, y)` as recorded `touch.*` actions with tap, drag and
+pinch (decision 0591; a phone browser with WebGPU plays a web package), sound starts on the
+first key, click or touch. `resume()` after the page was hidden skips the catch-up.
 
 Engine code that must run in a page does not block: GPU set-up is `Gpu::request(..).await`,
 readback `read_pixels_async`, error scopes go through `gpu::scope_error`. Shaders take
@@ -50,7 +52,7 @@ reject a shader that does not, though wgpu's native compiler accepts it.
 - No TypeScript jobs yet (they run in wasmtime): part `jobs` pending.
 - No saves yet (part `saves`: the save store writes files; browser storage needs a seam).
 - One camera to the screen: camera layouts, camera images and shots are not drawn yet.
-- No gamepads, touch or text entry in a page yet; no child processes, no threads (one core),
+- No gamepads or text entry in a page yet; no child processes, no threads (one core),
   no ray tracing (WebGPU has none), no BC7 textures (the compressor is C).
 - Size and start (Cloudstep): module 23.8 MB, 6.7 MB gzipped, pack 12.4 MB; ready to play
   about 0.6 s after the page opened from a local server, download excluded. The simulation

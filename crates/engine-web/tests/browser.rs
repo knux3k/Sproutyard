@@ -291,7 +291,8 @@ fn browser_draws_like_native() {
     };
     // Live play: keys pressed on the page reach the game's actions through its bindings, as
     // the desktop window's do, and land in the recording (Cloudstep binds ArrowRight to
-    // `move_x` and Space to `jump`); the cursor over the canvas sets the pointer actions.
+    // `move_x` and Space to `jump`); the cursor over the canvas sets the pointer actions and a
+    // finger's tap the touch actions.
     let live = format!("http://127.0.0.1:{port}/play.html?pack=game.pack&scene=scenes/main.scene.json");
     let played = page_drawn(&live, Some("Space,ArrowRight")).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&site);
@@ -306,6 +307,7 @@ fn browser_draws_like_native() {
         r#""action":"move_x","value":1.0"#,
         r#""action":"jump","value":1.0"#,
         r#""action":"pointer.inside","value":1.0"#,
+        r#""action":"touch.tap","value":1.0"#,
     ] {
         assert!(
             recording.contains(action),

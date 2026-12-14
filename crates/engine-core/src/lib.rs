@@ -141,6 +141,8 @@ pub mod time;
 #[allow(missing_docs)]
 pub mod tokens;
 #[allow(missing_docs)]
+pub mod touch;
+#[allow(missing_docs)]
 pub mod tween;
 #[allow(missing_docs)]
 pub mod ui;

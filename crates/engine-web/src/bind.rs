@@ -81,6 +81,18 @@ impl Game {
         self.0.left(down).map_err(|e| JsError::new(&e))
     }
 
+    /// A finger on the canvas: `phase` 0 down, 1 move, 2 up, 3 cancel; device pixels.
+    pub fn touch(&mut self, id: u32, phase: u8, x: f32, y: f32) -> Result<(), JsError> {
+        self.0
+            .touch(u64::from(id), phase, x, y)
+            .map_err(|e| JsError::new(&e))
+    }
+
+    /// The page is visible again: the time it was hidden is not caught up.
+    pub fn resume(&mut self) {
+        self.0.resume();
+    }
+
     /// One animation frame at the page's clock `now_ms`; returns the ticks that ran.
     pub fn frame(&mut self, now_ms: f64) -> Result<u32, JsError> {
         self.0.frame(now_ms).map_err(|e| JsError::new(&e))
