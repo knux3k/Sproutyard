@@ -21,6 +21,10 @@ cli bench --trace?: value
 cli bench --warmup?: value
 cli bench <scene>: value
 cli bench: command
+cli device-check --out?: value
+cli device-check --ticks?: value
+cli device-check <dir>?: value
+cli device-check: command
 cli docs --check?: switch
 cli docs --out?: value
 cli docs: command

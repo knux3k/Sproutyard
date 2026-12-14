@@ -20,6 +20,7 @@ Commands:
   netplay         One peer of a co-op lockstep session over real UDP, one process per peer (decision 0565): `netplay host` gathers players and runs the session; `netplay join` follows it. Every peer plays seeded random input; each prints its state hash at the last tick, so equal hashes mean the copies stayed in step. The link flags put a bad network (delay, jitter, loss, duplicates) in front of the peer's own socket
   serve           A dedicated server (decision 0572): hosts a co-op lockstep session from a config file (scene, port, players), with no player and no window, until Ctrl-C or SIGTERM. Prints a JSON status line every `status_every_s` seconds and a report on exit
   stability       Stability suite (operation `stability_run`): run every game mode with seeded random input and check no panic, no hang, replay and snapshot determinism, time budgets and memory growth. Writes `report.json` and, per failure, `<mode>-seed<N>.crash.json` and a replayable `<mode>-seed<N>.inputs.json` to --out. Exit code 1 if any mode failed
+  device-check    Check a package on this device (PLT-4): the listed files are there, the entry scene runs to the same hash twice and in a scenario, and a short seeded stability run (headless and rendered; no GPU skips the render mode) is clean. Writes one report file to send back. In a packaged game: `./<game> device-check`. Exit code 1 if any check failed
   stability-join  Join the reports of stability shards (every `report.json` below --in) into a table for a job summary and, when something is red or missing, the text of the nightly issue. Exit code 1 if red
   scene           Scene file tools
   ops             List operations with their descriptions and JSON Schemas. `--brief` gives operations per group, and one line each with `--tools`
@@ -688,6 +689,44 @@ Options:
           Report directory
           
           [default: target/stability]
+
+  -h, --help
+          Print help
+
+```
+
+## `sproutyard device-check`
+
+```text
+Check a package on this device (PLT-4): the listed files are there, the entry scene runs to the same hash twice and in a scenario, and a short seeded stability run (headless and rendered; no GPU skips the render mode) is clean. Writes one report file to send back. In a packaged game: `./<game> device-check`. Exit code 1 if any check failed
+
+Usage: device-check [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]
+          Package folder (default: the folder of this program if it is a package, else --project)
+
+Options:
+      --json
+          Print a single JSON object on stdout instead of human-readable text
+
+      --ticks <TICKS>
+          Ticks of the determinism and scenario runs
+          
+          [default: 600]
+
+      --out <OUT>
+          Report file
+          
+          [default: device-report.json]
+
+      --project <PROJECT>
+          Project root; relative paths in operations resolve against it
+          
+          [default: .]
+
+      --read-only
+          Refuse every operation that changes files or sessions
 
   -h, --help
           Print help

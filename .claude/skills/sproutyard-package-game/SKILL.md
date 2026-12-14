@@ -57,4 +57,5 @@ seen by the reference check: list it in a scene or set `keep_unreferenced`.
   generation, place owned assets with `prefab_instantiate` (brings `record.json`), or ask a
   person for a `*.license.json` declaration covering it (agents must not write one). The
   package's `CREDITS.txt` and `credits.json` list every asset from these records.
+- A package on a real device: the player runs `<game> device-check` in the package folder and sends back `device-report.json` (files, same hash twice, scenario, short stability run).
 - Uploading to Steam, signing, or sending a package to anyone is the owner's call: ask first.

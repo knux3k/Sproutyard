@@ -19,6 +19,7 @@ use std::process::ExitCode;
 
 #[cfg(feature = "audio")]
 mod audio_check;
+mod device_check;
 #[cfg(feature = "editor")]
 mod edit;
 mod interview;
@@ -380,6 +381,20 @@ enum Command {
         inject: Option<String>,
         /// Report directory.
         #[arg(long, default_value = "target/stability")]
+        out: String,
+    },
+    /// Check a package on this device (PLT-4): the listed files are there, the entry scene runs
+    /// to the same hash twice and in a scenario, and a short seeded stability run (headless
+    /// and rendered; no GPU skips the render mode) is clean. Writes one report file to send
+    /// back. In a packaged game: `./<game> device-check`. Exit code 1 if any check failed.
+    DeviceCheck {
+        /// Package folder (default: the folder of this program if it is a package, else --project).
+        dir: Option<String>,
+        /// Ticks of the determinism and scenario runs.
+        #[arg(long, default_value_t = 600)]
+        ticks: u64,
+        /// Report file.
+        #[arg(long, default_value = device_check::REPORT)]
         out: String,
     },
     /// Join the reports of stability shards (every `report.json` below --in) into a table
@@ -1106,6 +1121,28 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             let _ = print_result(cli.json, report);
             std::process::exit(code);
         }
+        Command::DeviceCheck { dir, ticks, out } => {
+            let dir = dir
+                .map(std::path::PathBuf::from)
+                .or_else(device_check::exe_package_dir)
+                .unwrap_or_else(|| std::path::PathBuf::from(&cli.project));
+            let mut checker = Agent::with_engine(&dir, false, engine.clone());
+            let report = device_check::run(
+                &mut checker,
+                &device_check::Options {
+                    dir: &dir,
+                    ticks,
+                    out: std::path::Path::new(&out),
+                },
+            );
+            let code = match &report {
+                Ok(v) if v["passed"] == true => 0,
+                _ => 1,
+            };
+            let _ = print_result(cli.json, report);
+            // A hung stability worker may still be running: end the process (as `stability`).
+            std::process::exit(code);
+        }
         Command::StabilityJoin {
             input,
             summary,
@@ -1767,6 +1804,7 @@ fn human(value: &Value) -> String {
             value["render"]["triangles"]
         ),
         Some("stability") => stability::human(value),
+        Some("device_check") => device_check::human(value),
         Some("stability_join") => stability::join_human(value),
         Some("make") => {
             let placeholders: Vec<&str> = value["assets"]

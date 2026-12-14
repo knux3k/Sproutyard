@@ -92,7 +92,8 @@ so the owner is asked rarely and for a short, exact thing.
 - What: the one-command report of PLT-4 on a handheld PC and on the ARM64 headset
   computer; gamepads; a high-refresh screen; later a phone (PLT-3) and a standalone
   headset (XR-4).
-- Owner does: runs one command per device and sends back the report file.
+- Owner does: runs one command per device and sends back the report file: in the package
+  folder, `./<game> device-check` (PACKAGING.md), which writes `device-report.json`.
 
 ### OWN-9 Publishing, accounts and money
 - Tagging and publishing releases and crates (DOC-5 lists the commands).
