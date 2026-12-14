@@ -156,7 +156,7 @@ in `net_simulate`.
 
 ## NET-7 Achievements, boards and cloud saves without a store
 
-- Status (NET-7): open
+- Status (NET-7): done 2026-12-14, PR 454, level usable
 - Proof (NET-7): `cargo test -p engine-platform --test http` (7 tests, reference server in process: achievements, files, boards, retries 2 then 4, 500 calls in a stalled worker return in under 280 ms, full queue drops) and `--features net --test http_net` (3 tests over 127.0.0.1 sockets: time-out retried, no server fails the job only). 4-core cloud container.
 - Unchecked (NET-7): a real server of anyone's (only the reference server was used); HTTPS (only plain HTTP on 127.0.0.1 ran); no auth beyond a bearer token.
 - Tier: Sonnet. Size: M. Wave: 3.
