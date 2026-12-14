@@ -71,7 +71,7 @@ snippet compiles alone and together with the others.
 
 ## REN-19 Stylised surfaces
 
-- Status (REN-19): done 2026-12-13, PR 452, level usable, OWN-1 pending
+- Status (REN-19): done 2026-12-13, PR 453, level usable, OWN-1 pending
 - Proof (REN-19): cloud Linux, lavapipe: `--test stylised_surfaces` (references
   stylised-toon, -toon-flat, -rim-outline, -flash, -dissolve, -matcap, -gradient, -all;
   detail keeps the bumps, flash 0 equals plain toon, dissolve 1 equals an empty scene);
