@@ -23,8 +23,10 @@ pub const LIBRARY: &[(&str, &str)] = &[
     ("dissolve", include_str!("shaders/lib/dissolve.wgsl")),
     ("gradient", include_str!("shaders/lib/gradient.wgsl")),
     ("matcap", include_str!("shaders/lib/matcap.wgsl")),
+    ("noise", include_str!("shaders/lib/noise.wgsl")),
     ("outline", include_str!("shaders/lib/outline.wgsl")),
     ("rim", include_str!("shaders/lib/rim.wgsl")),
+    ("sdf", include_str!("shaders/lib/sdf.wgsl")),
     ("toon", include_str!("shaders/lib/toon.wgsl")),
 ];
 

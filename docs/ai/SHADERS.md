@@ -99,12 +99,14 @@ same. Some read the lights (the table under "Your own lighting"), so they work o
 | Snippet | What it gives | Main functions |
 | --- | --- | --- |
 | `color` | colour maths, no texture reads | `color_luma`, `color_to_linear`, `color_to_srgb`, `color_hsv`, `color_from_hsv`, `color_saturate`, `color_palette` |
-| `toon` | toonish but detailed light: bands from the shape, normal-map bumps and texture kept, shadows, sky and local lights, sharp highlight; sets `unlit` | `toon_surface(s, i, bands, soft, detail)`, `toon_step`, `toon_highlight` |
-| `rim` | light round the silhouette; hit or selection flash | `rim_light(s, i, color, width, soft)`, `rim_flash(s, i, color, k)`, `rim_amount` |
-| `outline` | inverted-hull outline: a second model with `// @cull front` | `outline_push(v, width)` or `outline_push_far(v, width, near)` in `vertex`, `outline_color(s, color)` |
 | `dissolve` | burn away along noise with a glowing edge (add `// @cut_shadows`) | `dissolve_cut(s, n, amount, edge, glow)`, `dissolve_noise(p)` |
-| `matcap` | a lit-sphere image instead of lights (clay, chrome, painted) | `matcap_surface(s, i, tex1, game_samp, strength)`, `matcap_uv`, `matcap_color` |
 | `gradient` | gradient maps: a value picks a colour on a ramp | `gradient_3(x, a, b, c)`, `gradient_image(t, samp, x)`, `gradient_light(s, i)` |
+| `matcap` | a lit-sphere image instead of lights (clay, chrome, painted) | `matcap_surface(s, i, tex1, game_samp, strength)`, `matcap_uv`, `matcap_color` |
+| `noise` | seeded noise, same number on every machine (decision 0750) | `noise_value2/3` (0..1), `noise_gradient2/3` (-1..1), `noise_cellular2/3` (F1, F2), `noise_fbm2/3`, `noise_gfbm2/3` (octaves 1..8), `noise_warp2`, `noise_hash2/3`, `noise_pcg` |
+| `outline` | inverted-hull outline: a second model with `// @cull front` | `outline_push(v, width)` or `outline_push_far(v, width, near)` in `vertex`, `outline_color(s, color)` |
+| `rim` | light round the silhouette; hit or selection flash | `rim_light(s, i, color, width, soft)`, `rim_flash(s, i, color, k)`, `rim_amount` |
+| `sdf` | signed distances of shapes, combine, pixel cover (decision 0750) | `sdf_circle/box/round_box/segment/ring/triangle`, `sdf_sphere3/box/round_box/capsule/torus`, `sdf_union/subtract/intersect`, `sdf_smooth_union/subtract/intersect`, `sdf_cover`, `sdf_outline` |
+| `toon` | toonish but detailed light: bands from the shape, normal-map bumps and texture kept, shadows, sky and local lights, sharp highlight; sets `unlit` | `toon_surface(s, i, bands, soft, detail)`, `toon_step`, `toon_highlight` |
 
 ### Images of numbers, layers and smaller levels (decision 0596)
 

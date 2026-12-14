@@ -56,7 +56,9 @@ text as before.
 
 ## REN-18 Noise and shape snippets
 
-- Status (REN-18): open
+- Status (REN-18): done 2026-12-14, PR 452, level usable
+- Proof (REN-18): `tests/noise_sdf.rs` (6 compute tests on lavapipe with `SPROUTYARD_REQUIRE_GPU=1`: hashes bit for bit against the CPU, value noise equals the cell hash on the lattice, gradient zero on the lattice and within -1..1, cellular F1/F2 against a CPU search, fractal ranges and octave clamp, 36 SDF and combine values); `shader_lib` unit tests compile both in a surface shader.
+- Unchecked (REN-18): hardware cost (op counts are in the snippet headers, not measured); no reference image, the snippets draw nothing alone (REN-19 uses them); simplex noise left out.
 - Tier: Sonnet. Size: S. Wave: 3.
 - Needs: REN-17 for `// @include` (the snippet files can be written beside it).
 - Decision numbers: 0750.
