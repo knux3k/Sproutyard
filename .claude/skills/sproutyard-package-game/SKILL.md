@@ -19,7 +19,9 @@ with no arguments.
    `--target` repeatable, or `all`. Targets: `windows-x64`, `linux-x64`, `steamdeck`,
    `steam-frame`. Output: `dist/<game>-<target>/` and `dist/<game>-<target>.zip`.
 3. Read each result: `smoke` is `passed` when the binary ran the entry scene headless here;
-   other targets say `skipped`. `glibc_required` must be 2.31 or lower.
+   other targets say `skipped`. `glibc_required` must be 2.31 or lower. `pack` counts what
+   went into `game.pack`: the files plus textures, mesh levels and scripts prepared for a
+   fast first start. `--loose` keeps every file loose instead.
 
 ## Settings (optional, `marionette.json` under `package`)
 
@@ -29,6 +31,9 @@ seen by the reference check: list it in a scene or set `keep_unreferenced`.
 
 ## Traps
 
+- `package.pack`: a model does not load or a script does not strip; every scene must
+  validate too. `pack.corrupt` from a player's game: a damaged install, reinstall it;
+  `package_pack_check` reads a pack back.
 - `windows-x64` builds only on Windows.
 - Linux targets need zig and cargo-zigbuild plus link-time sysroots in
   `SPROUTYARD_SYSROOT_X86_64` / `SPROUTYARD_SYSROOT_AARCH64` (the engine repository has a
@@ -52,4 +57,5 @@ seen by the reference check: list it in a scene or set `keep_unreferenced`.
   generation, place owned assets with `prefab_instantiate` (brings `record.json`), or ask a
   person for a `*.license.json` declaration covering it (agents must not write one). The
   package's `CREDITS.txt` and `credits.json` list every asset from these records.
+- A package on a real device: the player runs `<game> device-check` in the package folder and sends back `device-report.json` (files, same hash twice, scenario, short stability run).
 - Uploading to Steam, signing, or sending a package to anyone is the owner's call: ask first.

@@ -20,6 +20,7 @@ Commands:
   netplay         One peer of a co-op lockstep session over real UDP, one process per peer (decision 0565): `netplay host` gathers players and runs the session; `netplay join` follows it. Every peer plays seeded random input; each prints its state hash at the last tick, so equal hashes mean the copies stayed in step. The link flags put a bad network (delay, jitter, loss, duplicates) in front of the peer's own socket
   serve           A dedicated server (decision 0572): hosts a co-op lockstep session from a config file (scene, port, players), with no player and no window, until Ctrl-C or SIGTERM. Prints a JSON status line every `status_every_s` seconds and a report on exit
   stability       Stability suite (operation `stability_run`): run every game mode with seeded random input and check no panic, no hang, replay and snapshot determinism, time budgets and memory growth. Writes `report.json` and, per failure, `<mode>-seed<N>.crash.json` and a replayable `<mode>-seed<N>.inputs.json` to --out. Exit code 1 if any mode failed
+  device-check    Check a package on this device (PLT-4): the listed files are there, the entry scene runs to the same hash twice and in a scenario, and a short seeded stability run (headless and rendered; no GPU skips the render mode) is clean. Writes one report file to send back. In a packaged game: `./<game> device-check`. Exit code 1 if any check failed
   stability-join  Join the reports of stability shards (every `report.json` below --in) into a table for a job summary and, when something is red or missing, the text of the nightly issue. Exit code 1 if red
   scene           Scene file tools
   ops             List operations with their descriptions and JSON Schemas. `--brief` gives operations per group, and one line each with `--tools`
@@ -28,7 +29,7 @@ Commands:
   generate        Generate assets from recipes (last step of the asset lookup order): plan, run, list, and approve an image for a paid 3D model (a person only)
   make            Make a playable game from one idea (operations `game_interview`, `game_brief` and `game_make`): `sproutyard make "a 3d maze where a moth collects lanterns and avoids bats"`. On a terminal it first asks the game interview (genre, setting, player, art style, ...); elsewhere give `--answer id=value` or `--yes`. The level is proven winnable by the template's autopilot; art not found by the asset lookup order is drawn as placeholders until generated (`--generate`, or later `sproutyard generate run` in the game folder and `make --refresh`)
   mcp             Serve operations as MCP tools over stdio (the `core` groups unless `--tools` says otherwise; every other operation stays callable through `ops_call`)
-  package         Package a game for players (operation `package_build`, decision 0140): a folder and a zip per target with the game binary, its runtime files, licenses and a manifest. The binary plays the entry scene when started with no arguments
+  package         Package a game for players (operation `package_build`, decision 0140): a folder and a zip per target with the game binary, its runtime files in one pack with prepared textures, meshes and scripts (decision 0560), licenses and a manifest. The binary plays the entry scene when started with no arguments
   audio-check     Play a synth stress test through the real audio device and report glitch counters: callbacks that ran longer than the audio they made, stream underruns, dropped commands, stolen voices, clipping. Exit code 1 on any glitch, 2 if there is no audio device
   replay          Replay a crash folder a packaged game wrote (operation `crash_replay`): load its snapshot, feed its inputs headless and say whether the same error came back, and at which tick. Run it from the game folder, or name the scene with --scene
   docs            Write the generated reference docs (operations, components, CLI help)
@@ -694,6 +695,44 @@ Options:
 
 ```
 
+## `sproutyard device-check`
+
+```text
+Check a package on this device (PLT-4): the listed files are there, the entry scene runs to the same hash twice and in a scenario, and a short seeded stability run (headless and rendered; no GPU skips the render mode) is clean. Writes one report file to send back. In a packaged game: `./<game> device-check`. Exit code 1 if any check failed
+
+Usage: device-check [OPTIONS] [DIR]
+
+Arguments:
+  [DIR]
+          Package folder (default: the folder of this program if it is a package, else --project)
+
+Options:
+      --json
+          Print a single JSON object on stdout instead of human-readable text
+
+      --ticks <TICKS>
+          Ticks of the determinism and scenario runs
+          
+          [default: 600]
+
+      --out <OUT>
+          Report file
+          
+          [default: device-report.json]
+
+      --project <PROJECT>
+          Project root; relative paths in operations resolve against it
+          
+          [default: .]
+
+      --read-only
+          Refuse every operation that changes files or sessions
+
+  -h, --help
+          Print help
+
+```
+
 ## `sproutyard stability-join`
 
 ```text
@@ -976,7 +1015,7 @@ Options:
 ## `sproutyard package`
 
 ```text
-Package a game for players (operation `package_build`, decision 0140): a folder and a zip per target with the game binary, its runtime files, licenses and a manifest. The binary plays the entry scene when started with no arguments
+Package a game for players (operation `package_build`, decision 0140): a folder and a zip per target with the game binary, its runtime files in one pack with prepared textures, meshes and scripts (decision 0560), licenses and a manifest. The binary plays the entry scene when started with no arguments
 
 Usage: package [OPTIONS] [GAME]
 
@@ -1015,6 +1054,9 @@ Options:
 
       --debug
           Debug build (quick to build, slow to play)
+
+      --loose
+          Keep the runtime files loose beside the binary: no pack, nothing prepared
 
       --list
           List targets and what this machine can build (operation `package_targets`)

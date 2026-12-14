@@ -7,8 +7,12 @@
 //! - **Roots laid over the game folder.** [`lay_over`] puts more folders over a game folder,
 //!   last one on top. A loader still asks for `<game folder>/<name>` exactly as before; when a
 //!   laid folder holds `<name>`, the topmost one is read instead. A name only a laid folder has
-//!   is found too, so a laid folder can replace a file or add one. Pack files and memory roots
-//!   are a later package (AST-12) and will be one more kind of root here.
+//!   is found too, so a laid folder can replace a file or add one.
+//! - **Packs mounted on the game folder** (decision 0558, roadmap package AST-12).
+//!   [`mount_pack`] puts a pack file ([`crate::pack`]) on a game folder, [`mount_memory`] a
+//!   pack held in memory for a machine with no disk to read. A name a mounted pack holds is
+//!   read from it; laid folders still win over packs, so mods work on a packed game. Packs
+//!   also hold results prepared at build time, found with [`prepared`] (decision 0559).
 //! - **Which root a file came from**: [`which`].
 //! - **Reads off the calling thread**: [`read_later`] hands a read to one of two reader
 //!   threads and returns at once.
@@ -33,7 +37,9 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_channel};
-use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, RwLock};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, OnceLock, RwLock};
+
+use crate::pack::{Entry, Kind, Pack};
 use std::time::{Duration, Instant};
 
 /// Files open through this module at once, at most. Short reads hold one place while they
@@ -63,6 +69,135 @@ struct Layers {
 static LAID: AtomicBool = AtomicBool::new(false);
 /// True while any game folder has mods laid over it ([`lay_mods`]).
 static CONFINED: AtomicBool = AtomicBool::new(false);
+
+/// The packs mounted on one game folder, bottom first: the last one wins.
+struct Mount {
+    base: PathBuf,
+    /// Shared with reads in flight, which hold their pack without holding the table's lock.
+    packs: Vec<Arc<Pack>>,
+}
+
+/// True while any game folder has a pack mounted: the fast path skips the mount table.
+static MOUNTED: AtomicBool = AtomicBool::new(false);
+/// Prepared results found so far in this process ([`prepared_found`]).
+static PREPARED_FOUND: AtomicUsize = AtomicUsize::new(0);
+
+/// How many prepared results [`prepared`] has found in this process: a test or a report can
+/// tell that a packed game used what its build prepared.
+pub fn prepared_found() -> usize {
+    PREPARED_FOUND.load(Ordering::Relaxed)
+}
+
+fn mounts() -> &'static RwLock<Vec<Mount>> {
+    static MOUNTS: RwLock<Vec<Mount>> = RwLock::new(Vec::new());
+    &MOUNTS
+}
+
+/// Opens the pack file `pack` (checking its header and table) and mounts it on the game
+/// folder `base`, over the packs mounted there before. A damaged pack is refused with
+/// [`std::io::ErrorKind::InvalidData`] and a message that starts `pack.corrupt`.
+pub fn mount_pack(base: &Path, pack: &Path) -> std::io::Result<()> {
+    mount(base, Pack::open(pack)?);
+    Ok(())
+}
+
+/// Mounts a pack held in memory on the game folder `base` (a machine with no disk to read
+/// from), checked as [`mount_pack`] checks a file. `label` names it in errors (`memory:<label>`).
+pub fn mount_memory(base: &Path, label: &str, bytes: Vec<u8>) -> std::io::Result<()> {
+    mount(base, Pack::from_bytes(label, bytes)?);
+    Ok(())
+}
+
+fn mount(base: &Path, pack: Pack) {
+    let base = normalize(base);
+    let mut all = mounts().write().unwrap_or_else(|e| e.into_inner());
+    match all.iter_mut().find(|m| m.base == base) {
+        Some(m) => m.packs.push(Arc::new(pack)),
+        None => all.push(Mount {
+            base,
+            packs: vec![Arc::new(pack)],
+        }),
+    }
+    MOUNTED.store(true, Ordering::Release);
+}
+
+/// Whether any pack is mounted now: loaders look for prepared results only then.
+pub fn mounted() -> bool {
+    MOUNTED.load(Ordering::Acquire)
+}
+
+/// Takes every pack off the game folder `base`.
+pub fn unmount(base: &Path) {
+    let base = normalize(base);
+    let mut all = mounts().write().unwrap_or_else(|e| e.into_inner());
+    all.retain(|m| m.base != base);
+    MOUNTED.store(!all.is_empty(), Ordering::Release);
+}
+
+/// A result prepared at build time (decision 0559): the bytes of the prepared entry
+/// `<what>/<key>` in any mounted pack, topmost first. `None` without packs, when no pack has
+/// it, or when its bytes are damaged: the caller then makes the result itself, as it does
+/// in development.
+pub fn prepared(what: &str, key: &str) -> Option<Vec<u8>> {
+    if !MOUNTED.load(Ordering::Acquire) {
+        return None;
+    }
+    let name = format!("{what}/{key}");
+    let found = {
+        let all = mounts().read().unwrap_or_else(|e| e.into_inner());
+        all.iter()
+            .flat_map(|m| m.packs.iter().rev())
+            .find_map(|p| p.find(Kind::Prepared, &name).map(|e| (Arc::clone(p), e.clone())))
+    };
+    let (pack, entry) = found?;
+    let bytes = pack.read(&entry).ok()?;
+    PREPARED_FOUND.fetch_add(1, Ordering::Relaxed);
+    Some(bytes)
+}
+
+/// The pack and entry that hold `wanted` (normalized), if a pack mounted on its game folder
+/// has it.
+fn in_packs(wanted: &Path) -> Option<(usize, Arc<Pack>, Entry)> {
+    if !MOUNTED.load(Ordering::Acquire) {
+        return None;
+    }
+    let all = mounts().read().unwrap_or_else(|e| e.into_inner());
+    let m = all
+        .iter()
+        .filter(|m| wanted.starts_with(&m.base))
+        .max_by_key(|m| m.base.components().count())?;
+    let name = pack_name(wanted.strip_prefix(&m.base).ok()?)?;
+    m.packs
+        .iter()
+        .enumerate()
+        .rev()
+        .find_map(|(i, p)| p.find(Kind::File, &name).map(|e| (i, Arc::clone(p), e.clone())))
+}
+
+/// A path below a game folder as a pack names it: its parts joined with `/`.
+fn pack_name(rest: &Path) -> Option<String> {
+    let mut out = String::new();
+    for part in rest.components() {
+        let Component::Normal(p) = part else { return None };
+        if !out.is_empty() {
+            out.push('/');
+        }
+        out.push_str(p.to_str()?);
+    }
+    (!out.is_empty()).then_some(out)
+}
+
+/// Packs mounted on the game folder `base` (normalized), bottom first.
+fn packs_of(base: &Path) -> Vec<Arc<Pack>> {
+    if !MOUNTED.load(Ordering::Acquire) {
+        return Vec::new();
+    }
+    let all = mounts().read().unwrap_or_else(|e| e.into_inner());
+    all.iter()
+        .find(|m| m.base == base)
+        .map(|m| m.packs.clone())
+        .unwrap_or_default()
+}
 
 fn table() -> &'static RwLock<Vec<Layers>> {
     static TABLE: RwLock<Vec<Layers>> = RwLock::new(Vec::new());
@@ -111,10 +246,12 @@ pub fn confined() -> bool {
     CONFINED.load(Ordering::Acquire)
 }
 
-/// The roots of a game folder, bottom first: the folder itself, then what is laid over it.
+/// The roots of a game folder, bottom first: the folder itself, the packs mounted on it (by
+/// their file, or `memory:<label>`), then the folders laid over it.
 pub fn roots(base: &Path) -> Vec<PathBuf> {
     let base = normalize(base);
     let mut out = vec![base.clone()];
+    out.extend(packs_of(&base).iter().map(|p| p.label().to_path_buf()));
     if LAID.load(Ordering::Acquire) {
         let all = table().read().unwrap_or_else(|e| e.into_inner());
         if let Some(l) = all.iter().find(|l| l.base == base) {
@@ -127,57 +264,77 @@ pub fn roots(base: &Path) -> Vec<PathBuf> {
 /// Where a file is read from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origin {
-    /// 0 for the game folder (or a path in no game folder with anything laid over it), 1 for
-    /// the first folder laid over it, and so on, as [`roots`] lists them.
+    /// 0 for the game folder (or a path in no game folder with anything laid over it), then
+    /// the packs mounted on it and the folders laid over it, as [`roots`] lists them.
     pub root: usize,
-    /// The file that is read.
+    /// The file that is read; for a file in a pack, the pack's label joined with its name.
     pub path: PathBuf,
 }
 
-/// Which root serves `path`: the topmost laid folder that holds the same name, else the path
-/// itself. Looks at the disk only when something is laid over the path's game folder.
+/// Where a file's bytes are.
+enum Found {
+    Disk(PathBuf),
+    Packed(Arc<Pack>, Entry),
+}
+
+/// Which root serves `path`: the topmost laid folder that holds the same name, else the
+/// topmost mounted pack that does, else the path itself. Looks at the disk only when
+/// something is laid over the path's game folder.
 pub fn which(path: &Path) -> Origin {
-    if !LAID.load(Ordering::Acquire) {
-        return Origin {
-            root: 0,
-            path: path.to_path_buf(),
-        };
+    let (root, found) = locate(path);
+    let path = match found {
+        Found::Disk(p) => p,
+        Found::Packed(pack, entry) => pack.label().join(entry.name),
+    };
+    Origin { root, path }
+}
+
+/// [`which`], keeping a packed file's pack and entry.
+fn locate(path: &Path) -> (usize, Found) {
+    if !LAID.load(Ordering::Acquire) && !MOUNTED.load(Ordering::Acquire) {
+        return (0, Found::Disk(path.to_path_buf()));
     }
     let wanted = normalize(path);
+    if let Some((i, packs, laid)) = laid_file(&wanted) {
+        return (1 + packs + i, Found::Disk(laid));
+    }
+    match in_packs(&wanted) {
+        Some((i, pack, entry)) => (1 + i, Found::Packed(pack, entry)),
+        None => (0, Found::Disk(path.to_path_buf())),
+    }
+}
+
+/// The topmost laid folder's copy of `wanted`: (its index among the laid folders, the number
+/// of packs below the laid folders, the file).
+fn laid_file(wanted: &Path) -> Option<(usize, usize, PathBuf)> {
+    if !LAID.load(Ordering::Acquire) {
+        return None;
+    }
     let all = table().read().unwrap_or_else(|e| e.into_inner());
     // The deepest game folder that holds the path decides (a game inside another's folder).
-    let layers = all
+    let l = all
         .iter()
         .filter(|l| wanted.starts_with(&l.base))
-        .max_by_key(|l| l.base.components().count());
-    if let Some(l) = layers
-        && let Ok(rest) = wanted.strip_prefix(&l.base)
-    {
-        for (i, dir) in l.over.iter().enumerate().rev() {
-            let candidate = dir.join(rest);
-            // A mod's file must be its own: a link is not followed (decision 0619).
-            let here = if l.confined {
-                std::fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file())
-            } else {
-                candidate.is_file()
-            };
-            if here {
-                return Origin {
-                    root: i + 1,
-                    path: candidate,
-                };
-            }
+        .max_by_key(|l| l.base.components().count())?;
+    let rest = wanted.strip_prefix(&l.base).ok()?;
+    for (i, dir) in l.over.iter().enumerate().rev() {
+        let candidate = dir.join(rest);
+        // A mod's file must be its own: a link is not followed (decision 0619).
+        let here = if l.confined {
+            std::fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file())
+        } else {
+            candidate.is_file()
+        };
+        if here {
+            return Some((i, packs_of(&l.base).len(), candidate));
         }
     }
-    Origin {
-        root: 0,
-        path: path.to_path_buf(),
-    }
+    None
 }
 
 /// The file `path` is read from, or why it may not be read: while mods are laid
 /// ([`lay_mods`]), a path outside every game folder that has mods is refused.
-fn resolve(path: &Path) -> std::io::Result<PathBuf> {
+fn resolve(path: &Path) -> std::io::Result<Found> {
     if CONFINED.load(Ordering::Acquire) {
         let wanted = normalize(path);
         let all = table().read().unwrap_or_else(|e| e.into_inner());
@@ -191,15 +348,20 @@ fn resolve(path: &Path) -> std::io::Result<PathBuf> {
             ));
         }
     }
-    Ok(which(path).path)
+    Ok(locate(path).1)
 }
 
 /// Reads a whole game file.
 pub fn read(path: &Path) -> std::io::Result<Vec<u8>> {
-    let mut file = open(path)?;
+    let found = match resolve(path)? {
+        Found::Packed(pack, entry) => return pack.read(&entry),
+        Found::Disk(p) => p,
+    };
+    let _place = Place::take()?;
+    let mut file = std::fs::File::open(found)?;
     // Sized from the file so the buffer is allocated once; a file that grows while it is read
     // still reads whole.
-    let len = file.file.metadata().map(|m| m.len()).unwrap_or(0);
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
     let mut bytes = Vec::with_capacity(usize::try_from(len).unwrap_or(0));
     file.read_to_end(&mut bytes)?;
     Ok(bytes)
@@ -212,37 +374,55 @@ pub fn read_to_string(path: &Path) -> std::io::Result<String> {
 
 /// A game file's size in bytes.
 pub fn size(path: &Path) -> std::io::Result<u64> {
-    std::fs::metadata(resolve(path)?).map(|m| m.len())
+    match resolve(path)? {
+        Found::Disk(p) => std::fs::metadata(p).map(|m| m.len()),
+        Found::Packed(pack, entry) => Ok(pack.size_of(&entry)),
+    }
 }
 
 /// Whether a game file exists in any root (and, while mods are laid, may be read).
 pub fn exists(path: &Path) -> bool {
-    resolve(path).is_ok_and(|p| p.is_file())
+    match resolve(path) {
+        Ok(Found::Disk(p)) => p.is_file(),
+        Ok(Found::Packed(..)) => true,
+        Err(_) => false,
+    }
 }
 
-/// A game file held open, for streamed reads. Holds one of the [`MAX_OPEN`] places until it is
-/// dropped.
-pub struct OpenFile {
-    file: std::fs::File,
-    _place: Place,
+/// A game file held open, for streamed reads. A loose file holds one of the [`MAX_OPEN`]
+/// places until it is dropped; a file in a pack is read whole (and checked) when opened.
+pub struct OpenFile(Opened);
+
+enum Opened {
+    Disk { file: std::fs::File, _place: Place },
+    Bytes(std::io::Cursor<Vec<u8>>),
 }
 
 impl Read for OpenFile {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.file.read(buf)
+        match &mut self.0 {
+            Opened::Disk { file, .. } => file.read(buf),
+            Opened::Bytes(c) => c.read(buf),
+        }
     }
 }
 
 impl Seek for OpenFile {
     fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
-        self.file.seek(pos)
+        match &mut self.0 {
+            Opened::Disk { file, .. } => file.seek(pos),
+            Opened::Bytes(c) => c.seek(pos),
+        }
     }
 }
 
 impl OpenFile {
     /// The file's size in bytes.
     pub fn len(&self) -> std::io::Result<u64> {
-        self.file.metadata().map(|m| m.len())
+        match &self.0 {
+            Opened::Disk { file, .. } => file.metadata().map(|m| m.len()),
+            Opened::Bytes(c) => Ok(c.get_ref().len() as u64),
+        }
     }
 
     /// True for an empty file.
@@ -253,10 +433,15 @@ impl OpenFile {
 
 /// Opens a game file for streamed reading (music, long recordings).
 pub fn open(path: &Path) -> std::io::Result<OpenFile> {
-    let found = resolve(path)?;
+    let found = match resolve(path)? {
+        Found::Packed(pack, entry) => {
+            return Ok(OpenFile(Opened::Bytes(std::io::Cursor::new(pack.read(&entry)?))));
+        }
+        Found::Disk(p) => p,
+    };
     let place = Place::take()?;
     let file = std::fs::File::open(found)?;
-    Ok(OpenFile { file, _place: place })
+    Ok(OpenFile(Opened::Disk { file, _place: place }))
 }
 
 /// Files open through this module now.
@@ -478,6 +663,68 @@ mod tests {
         assert_eq!(read_to_string(&game.join("sub/b.txt")).unwrap(), "game b");
         assert!(!exists(&game.join("new.txt")));
         assert!(lay_over(&game, &[dir.path().join("missing")]).is_err());
+    }
+
+    #[test]
+    fn a_mounted_pack_serves_its_files_under_laid_folders() {
+        let dir = crate::temp_dir("files-pack").unwrap();
+        let game = dir.path().join("game");
+        let laid = dir.path().join("laid");
+        write(&game.join("loose.txt"), "loose");
+        write(&laid.join("sub/b.txt"), "laid b");
+        let mut w = crate::pack::Writer::new();
+        w.file("sub/b.txt", b"packed b".to_vec()).unwrap();
+        w.file("only.txt", b"packed only".to_vec()).unwrap();
+        w.prepared("files-test", "k1", b"made".to_vec()).unwrap();
+        let pack = dir.path().join("game.pack");
+        w.write(&pack, true).unwrap();
+
+        assert!(!exists(&game.join("only.txt")));
+        mount_pack(&game, &pack).unwrap();
+        assert_eq!(read_to_string(&game.join("only.txt")).unwrap(), "packed only");
+        assert_eq!(read_to_string(&game.join("sub/./b.txt")).unwrap(), "packed b");
+        assert_eq!(
+            read_to_string(&game.join("loose.txt")).unwrap(),
+            "loose",
+            "the folder is below"
+        );
+        assert_eq!(size(&game.join("only.txt")).unwrap(), 11);
+        assert_eq!(which(&game.join("only.txt")).root, 1);
+        let mut streamed = String::new();
+        open(&game.join("only.txt"))
+            .unwrap()
+            .read_to_string(&mut streamed)
+            .unwrap();
+        assert_eq!(streamed, "packed only");
+        assert_eq!(prepared("files-test", "k1").unwrap(), b"made");
+        assert!(prepared("files-test", "k2").is_none());
+        assert_eq!(read_later(game.join("only.txt")).wait().unwrap(), b"packed only");
+
+        // A laid folder wins over the pack, and counts above it.
+        lay_over(&game, std::slice::from_ref(&laid)).unwrap();
+        assert_eq!(read_to_string(&game.join("sub/b.txt")).unwrap(), "laid b");
+        assert_eq!(which(&game.join("sub/b.txt")).root, 2);
+        assert_eq!(roots(&game).len(), 3);
+        lay_over(&game, &[]).unwrap();
+
+        // A memory pack over the file pack.
+        let mut m = crate::pack::Writer::new();
+        m.file("only.txt", b"memory".to_vec()).unwrap();
+        mount_memory(&game, "test", m.to_bytes(false)).unwrap();
+        assert_eq!(read_to_string(&game.join("only.txt")).unwrap(), "memory");
+        assert_eq!(which(&game.join("only.txt")).root, 2);
+
+        unmount(&game);
+        assert!(!exists(&game.join("only.txt")));
+        assert!(prepared("files-test", "k1").is_none());
+        assert!(
+            mount_memory(
+                &game,
+                "bad",
+                b"not a pack at all, longer than a header .........".to_vec()
+            )
+            .is_err()
+        );
     }
 
     #[test]

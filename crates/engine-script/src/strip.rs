@@ -49,7 +49,7 @@ fn first_error(source: &str, diags: &[OxcDiagnostic]) -> StripError {
 }
 
 /// One static `import` or `export ... from` left after type removal.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Import {
     /// The text between the quotes, as written.
     pub specifier: String,
@@ -59,7 +59,7 @@ pub struct Import {
 }
 
 /// A stripped module and what the loader needs to know about it.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Stripped {
     pub js: String,
     /// Static imports and re-exports, in source order. Imports used only as types are gone.
@@ -159,6 +159,36 @@ pub fn strip_module(source: &str, file: &str) -> Result<Stripped, StripError> {
     convert(source, file, true)
 }
 
+/// What a pack names a prepared module (`js/<key>`, decision 0559).
+pub const PREPARED: &str = "js";
+
+/// The key of a module's prepared form: its source, and the engine version that strips it
+/// (another oxc may write other JavaScript). The module's name is not in it: the output does
+/// not depend on it (tested), and one file has another name from each scene's folder.
+fn prepared_key(source: &str) -> String {
+    engine_host::pack::key(&[env!("CARGO_PKG_VERSION").as_bytes(), source.as_bytes()])
+}
+
+/// [`strip_module`], taken from a mounted pack when the module was prepared at build time
+/// (decision 0559).
+pub fn strip_module_prepared(source: &str, file: &str) -> Result<Stripped, StripError> {
+    if engine_host::files::mounted()
+        && let Some(s) = engine_host::files::prepared(PREPARED, &prepared_key(source))
+            .and_then(|b| serde_json::from_slice::<Stripped>(&b).ok())
+    {
+        return Ok(s);
+    }
+    strip_module(source, file)
+}
+
+/// The prepared form of a module for a pack: its key and bytes, or why it does not strip.
+pub fn prepare(source: &str, file: &str) -> Result<(String, Vec<u8>), StripError> {
+    let s = strip_module(source, file)?;
+    // A plain struct of strings and numbers: serializing cannot fail.
+    let bytes = serde_json::to_vec(&s).unwrap_or_default();
+    Ok((prepared_key(source), bytes))
+}
+
 /// Converts one TypeScript module to JavaScript.
 pub fn strip(source: &str, file: &str) -> Result<String, StripError> {
     convert(source, file, false).map(|s| s.js)
@@ -221,6 +251,17 @@ fn convert(source: &str, file: &str, full: bool) -> Result<Stripped, StripError>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_module_name_does_not_change_the_output() {
+        // Prepared modules are keyed by their source alone (decision 0559).
+        let src = "import { a } from './a.ts';\nlet n: number = a(2) ** 2;\nexport function f(x: string): string { return x + n; }\n";
+        let one = strip_module(src, "scripts/one.ts").unwrap();
+        assert_eq!(one, strip_module(src, "../other/two.ts").unwrap());
+        let (key, bytes) = prepare(src, "x.ts").unwrap();
+        assert_eq!(key, prepared_key(src));
+        assert_eq!(serde_json::from_slice::<Stripped>(&bytes).unwrap(), one);
+    }
 
     #[test]
     fn types_are_removed_and_power_uses_math_pow() {

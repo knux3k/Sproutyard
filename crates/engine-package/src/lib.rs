@@ -36,6 +36,7 @@ pub mod credits;
 pub mod face;
 mod files;
 pub mod licenses;
+pub mod pack;
 pub mod zip;
 
 pub use files::{DEFAULT_EXCLUDES, PackageFile, glob_match};
@@ -51,6 +52,8 @@ pub mod codes {
     pub const IO: &str = "package.io";
     /// An asset in the package has no license record (decision 0621).
     pub const NO_LICENSE_RECORD: &str = "package.no_license_record";
+    /// A file cannot go into the pack, or a prepared result cannot be made (decision 0560).
+    pub const PACK: &str = "package.pack";
 }
 
 /// The file beside a packaged binary that says what to play.
@@ -397,6 +400,11 @@ pub struct Options {
     /// `SPROUTYARD_SYSROOT_X86_64`, `SPROUTYARD_SYSROOT_AARCH64`; made by
     /// `scripts/package-sysroots.sh`).
     pub sysroots: BTreeMap<String, PathBuf>,
+    /// Keep today's layout: every runtime file loose, no pack (decision 0560).
+    pub loose: bool,
+    /// Results prepared from the game's files, stored in the pack (decision 0559); the
+    /// packaging operation makes them, since it links the loaders that use them.
+    pub prepared: Vec<pack::Prepared>,
 }
 
 /// A game folder read for packaging.
@@ -611,6 +619,8 @@ pub struct Built {
     pub credited: usize,
     /// Things the package may miss (for example the OpenXR loader on Windows).
     pub warnings: Vec<String>,
+    /// The pack, unless the package is loose (decision 0560).
+    pub pack: Option<pack::PackStats>,
 }
 
 /// A compiled binary, kept so two targets with the same triple build once.
@@ -849,7 +859,7 @@ fn assemble(
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).map_err(|e| io(&staging, e))?;
     let result = fill(opts, game, credits, target, binary, &staging);
-    let (manifest, crates) = match result {
+    let (manifest, crates, packed) = match result {
         Ok(v) => v,
         Err(e) => {
             let _ = std::fs::remove_dir_all(&staging);
@@ -892,6 +902,7 @@ fn assemble(
         crates,
         credited: credits.assets.len(),
         warnings: warnings(game, target),
+        pack: packed,
     })
 }
 
@@ -923,7 +934,7 @@ fn fill(
     target: &Target,
     binary: &Binary,
     dir: &Path,
-) -> Result<(Value, usize), Errors> {
+) -> Result<(Value, usize, Option<pack::PackStats>), Errors> {
     let bin_name = if target.server {
         format!("{}-server", game.name)
     } else if target.linux {
@@ -961,7 +972,18 @@ fn fill(
         None
     };
     files::write_executable(&dir.join(&bin_name), &bytes).map_err(|e| io(&dir.join(&bin_name), e))?;
-    for f in &game.files {
+    // Packed (the default): the files and what was prepared from them go into one pack, and
+    // only the few opened by path stay loose (decision 0560).
+    let packed = if opts.loose {
+        None
+    } else {
+        Some(pack::write(&opts.game, game, &opts.prepared, dir)?)
+    };
+    for f in game
+        .files
+        .iter()
+        .filter(|f| opts.loose || pack::stays_loose(game, f))
+    {
         let to = dir.join(f);
         if let Some(parent) = to.parent() {
             std::fs::create_dir_all(parent).map_err(|e| io(parent, e))?;
@@ -1020,6 +1042,10 @@ fn fill(
     });
     // Only the keys a game set, so a game without them gets the same manifest as before.
     if let Some(map) = manifest.as_object_mut() {
+        if packed.is_some() {
+            // The binary mounts it before anything loads (decision 0560).
+            map.insert("pack".into(), json!(pack::PACK_FILE));
+        }
         if let Some((name, v)) = &game.variant {
             // Read by the packaged host (`BuildVariant`) and part of what peers compare.
             map.insert(
@@ -1039,7 +1065,7 @@ fn fill(
     }
     let text = serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n";
     std::fs::write(dir.join(MANIFEST), text).map_err(|e| io(&dir.join(MANIFEST), e))?;
-    Ok((manifest, crates))
+    Ok((manifest, crates, packed))
 }
 
 /// Ticks the smoke run simulates.

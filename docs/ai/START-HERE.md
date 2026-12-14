@@ -48,6 +48,7 @@ table below is for everything else.
 | Hot loops in TypeScript | [JOBS-TS.md](JOBS-TS.md) |
 | Game shaders (WGSL) | [SHADERS.md](SHADERS.md) |
 | Unity or Unreal code | [PORTING.md](PORTING.md) |
+| Port the engine to a closed platform (what to replace) | [CLOSED-PLATFORMS.md](CLOSED-PLATFORMS.md) |
 | Stability modes | [STABILITY.md](STABILITY.md) |
 | Package a game (Windows, Linux, Steam Deck, Steam Frame) | [PACKAGING.md](PACKAGING.md) |
 | Generating images and models | [GENERATION.md](GENERATION.md) |

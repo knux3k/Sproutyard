@@ -1,0 +1,14 @@
+# Built by `crates/engine-audio/tests/outside_device.rs`, never as part of the workspace: its own
+# `[workspace]` table keeps cargo from reading it as a member.
+[package]
+name = "outside-device"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+engine-audio = { path = "../../.." }
+engine-core = { path = "../../../../engine-core" }
+kira = { version = "0.12.6", default-features = false }

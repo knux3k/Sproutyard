@@ -94,7 +94,12 @@ run is an owner session; frame budgets for one named device class are recorded.
 
 ## PLT-4 Devices the engine already targets
 
-- Status (PLT-4): open
+- Status (PLT-4): done 2026-12-14, PR 456, level slice, OWN-8 pending
+- Proof (PLT-4): `cargo test -p engine-cli --test device_check` (a whole package passes; a
+  missing listed file fails the exit code and the report still names it); cloudstep folder
+  run by hand: hash `331d72c7...d642`, equal to CI's. Linux x86-64 container, software GPU.
+- Unchecked (PLT-4): never run on a handheld PC, a Frame or any real GPU; pads, high-refresh
+  and headsets are not part of it. Decision 0594, PACKAGING.md "Checking a package on a device".
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: none. The runs on real devices are owner session OWN-8, after this lands.
 - Decisions: 0594.
@@ -113,7 +118,12 @@ the packaging proof file and narrows the UNVERIFIED lines.
 
 ## PLT-5 Seams for closed platforms
 
-- Status (PLT-5): open
+- Status (PLT-5): done 2026-12-14, PR 456, level slice
+- Proof (PLT-5): `cargo test -p engine-audio --test outside_device` builds and runs a project
+  outside the workspace whose own kira `Backend` plays through `Player::with_backend`. Page
+  CLOSED-PLATFORMS.md lists each seam with its file and trait or function. Decision 0595.
+- Unchecked (PLT-5): only the audio output is proven from outside; the page marks window,
+  process and packaging seams as gaps. No console exists in this repository.
 - Tier: Sonnet. Size: S. Wave: 3.
 - Needs: none.
 - Decisions: 0595.

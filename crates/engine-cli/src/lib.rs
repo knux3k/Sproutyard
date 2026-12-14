@@ -19,6 +19,7 @@ use std::process::ExitCode;
 
 #[cfg(feature = "audio")]
 mod audio_check;
+mod device_check;
 #[cfg(feature = "editor")]
 mod edit;
 mod interview;
@@ -382,6 +383,20 @@ enum Command {
         #[arg(long, default_value = "target/stability")]
         out: String,
     },
+    /// Check a package on this device (PLT-4): the listed files are there, the entry scene runs
+    /// to the same hash twice and in a scenario, and a short seeded stability run (headless
+    /// and rendered; no GPU skips the render mode) is clean. Writes one report file to send
+    /// back. In a packaged game: `./<game> device-check`. Exit code 1 if any check failed.
+    DeviceCheck {
+        /// Package folder (default: the folder of this program if it is a package, else --project).
+        dir: Option<String>,
+        /// Ticks of the determinism and scenario runs.
+        #[arg(long, default_value_t = 600)]
+        ticks: u64,
+        /// Report file.
+        #[arg(long, default_value = device_check::REPORT)]
+        out: String,
+    },
     /// Join the reports of stability shards (every `report.json` below --in) into a table
     /// for a job summary and, when something is red or missing, the text of the nightly issue.
     /// Exit code 1 if red.
@@ -487,8 +502,9 @@ enum Command {
         lean: bool,
     },
     /// Package a game for players (operation `package_build`, decision 0140): a folder and a
-    /// zip per target with the game binary, its runtime files, licenses and a manifest. The
-    /// binary plays the entry scene when started with no arguments.
+    /// zip per target with the game binary, its runtime files in one pack with prepared
+    /// textures, meshes and scripts (decision 0560), licenses and a manifest. The binary plays
+    /// the entry scene when started with no arguments.
     #[cfg(feature = "package")]
     Package {
         /// Game folder (holds marionette.json), e.g. games/cloudstep.
@@ -512,6 +528,9 @@ enum Command {
         /// Debug build (quick to build, slow to play).
         #[arg(long)]
         debug: bool,
+        /// Keep the runtime files loose beside the binary: no pack, nothing prepared.
+        #[arg(long)]
+        loose: bool,
         /// List targets and what this machine can build (operation `package_targets`).
         #[arg(long)]
         list: bool,
@@ -649,6 +668,12 @@ pub fn main() -> ExitCode {
 /// The `sproutyard` tool with a game's engine (its own modules and operations added with
 /// [`engine_agent::EngineBuilder`]). Every command, the MCP server included, uses it.
 pub fn main_with(engine: Engine) -> ExitCode {
+    // A packaged game's pack is mounted before anything loads, whatever the command
+    // (decision 0560); a damaged one ends the run with its error instead of a half-read game.
+    if let Err(e) = packaged::mount_beside_exe() {
+        eprintln!("error: {e}");
+        return ExitCode::FAILURE;
+    }
     // A packaged game started with no arguments plays its entry scene (decision 0140).
     if std::env::args_os().len() == 1
         && let Some(game) = packaged::find()
@@ -801,6 +826,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             no_smoke,
             variant,
             debug,
+            loose,
             list,
         } => match (list, game) {
             (true, game) | (false, game @ None) => agent
@@ -810,7 +836,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 .call(
                     "package_build",
                     json!({ "game": game, "targets": targets, "out": out, "archive": !no_zip,
-                            "smoke": !no_smoke, "debug": debug, "variant": variant }),
+                            "smoke": !no_smoke, "debug": debug, "variant": variant, "loose": loose }),
                 )
                 .map(|v| merge("package_build", v)),
         },
@@ -1093,6 +1119,28 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 _ => 1,
             };
             let _ = print_result(cli.json, report);
+            std::process::exit(code);
+        }
+        Command::DeviceCheck { dir, ticks, out } => {
+            let dir = dir
+                .map(std::path::PathBuf::from)
+                .or_else(device_check::exe_package_dir)
+                .unwrap_or_else(|| std::path::PathBuf::from(&cli.project));
+            let mut checker = Agent::with_engine(&dir, false, engine.clone());
+            let report = device_check::run(
+                &mut checker,
+                &device_check::Options {
+                    dir: &dir,
+                    ticks,
+                    out: std::path::Path::new(&out),
+                },
+            );
+            let code = match &report {
+                Ok(v) if v["passed"] == true => 0,
+                _ => 1,
+            };
+            let _ = print_result(cli.json, report);
+            // A hung stability worker may still be running: end the process (as `stability`).
             std::process::exit(code);
         }
         Command::StabilityJoin {
@@ -1756,6 +1804,7 @@ fn human(value: &Value) -> String {
             value["render"]["triangles"]
         ),
         Some("stability") => stability::human(value),
+        Some("device_check") => device_check::human(value),
         Some("stability_join") => stability::join_human(value),
         Some("make") => {
             let placeholders: Vec<&str> = value["assets"]
