@@ -132,6 +132,7 @@ pub const ALL: &[Skill] = &[
         Some("netplay"),
         [
             "desync.md",
+            "join-code.md",
             "migration.md",
             "platform.md",
             "rollback.md",

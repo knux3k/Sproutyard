@@ -33,6 +33,7 @@ members = [
     "crates/engine-pool",
     "crates/engine-port",
     "crates/engine-providers",
+    "crates/engine-relay",
     "crates/engine-render",
     "crates/engine-save",
     "crates/engine-scatter",

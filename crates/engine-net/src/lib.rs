@@ -16,6 +16,9 @@
 //!   the `NetPlayers` resource, snapshots as bytes).
 //! - [`desync`]: desync reports: what a peer keeps, bundles, and the comparison of two.
 //! - [`Lobbies`]: gathering players; [`LocalLobbies`] in process.
+//! - [`meet`], [`code_link`] (feature `join-code`), [`nat`]: connecting by join code
+//!   through a relay, direct where the home routers allow it, encrypted end to end
+//!   (decisions 0570 and 0571); [`nat`] simulates the routers for one-process proofs.
 //! - [`simulate()`]: a whole session in one process for tests and the `net_simulate`
 //!   operation.
 //!
@@ -23,12 +26,18 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+#[cfg(feature = "join-code")]
+pub mod code_link;
 pub mod desync;
 pub mod hosted;
 pub mod lan;
 pub mod lobby;
 pub mod lockstep;
 pub mod loopback;
+pub mod meet;
+pub mod nat;
+#[cfg(feature = "join-code")]
+pub mod noise;
 pub mod reliable;
 pub mod rollback;
 pub mod rollback_sim;

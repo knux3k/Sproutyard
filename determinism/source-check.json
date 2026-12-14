@@ -23,6 +23,11 @@
   ],
   "allow": [
     {
+      "file": "crates/engine-net/src/code_link.rs",
+      "token": "getrandom",
+      "reason": "seeds the session keys of a by-code link (decision 0571); keys only encrypt datagrams and never reach the simulation, and tests pass a fixed seed"
+    },
+    {
       "file": "crates/engine-core/src/hierarchy.rs",
       "token": "HashMap",
       "reason": "lookup only (scene id to entity); the loop runs over a BTreeMap"
