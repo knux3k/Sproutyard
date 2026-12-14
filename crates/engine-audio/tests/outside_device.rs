@@ -18,12 +18,11 @@ fn a_project_outside_the_workspace_supplies_its_own_audio_output() {
     let text = std::fs::read_to_string(&manifest).unwrap();
     // Paths in the copy point back into the tree.
     let root = here.parent().unwrap();
+    // TOML basic strings treat a backslash as an escape: write Windows paths with slashes.
+    let slashed = |p: &std::path::Path| p.display().to_string().replace('\\', "/");
     let text = text
-        .replace("../../..\"", &format!("{}\"", here.display()))
-        .replace(
-            "../../../../engine-core",
-            &root.join("engine-core").display().to_string(),
-        );
+        .replace("../../..\"", &format!("{}\"", slashed(&here)))
+        .replace("../../../../engine-core", &slashed(&root.join("engine-core")));
     std::fs::write(&manifest, text).unwrap();
     std::fs::create_dir_all(work.path().join("src")).unwrap();
     std::fs::copy(fixture.join("src/main.rs"), work.path().join("src/main.rs")).unwrap();
