@@ -40,3 +40,10 @@ against many, or CPUs with and without fused multiply-add.
 
 A difference between builds or machines turns the night red with the run, the axis and the
 window, and one dispatched run names the fields. Adding a run to the set is one line.
+
+## Update 2026-12-14
+
+The debug axis outgrew its 45-minute job limit (about 10 minutes of build and 35 or more of
+hashing; cut off on 2026-12-14, 42 minutes the day before). Its limit is now 75 minutes for
+every axis job. Fewer ticks or a coarser `EVERY` would have shortened it by weakening the
+check, so the limit moved instead.
