@@ -1,14 +1,9 @@
 // snippet: noise
-// cost: value 2D about 4 hashes, 3D 8; gradient 2D 4 hashes, 3D 8; cellular 2D 9 and 3D 27 cells;
-//   fbm costs `octaves` times its base noise (at most 8). Nothing runs unless called.
-// use: noise_value2/3 (0..1), noise_gradient2/3 (-1..1), noise_cellular2/3 (F1, F2 distances),
-//   noise_fbm2/3 and noise_gfbm2/3, noise_warp2, noise_hash2/3 (0..1), noise_pcg (u32)
-//
-// Noise for game shaders (REN-18, decision 0750). Written from the techniques, not copied from
-// any file: the integer hash is the PCG output function (O'Neill, 2014), the blends are the
-// quintic fade of improved gradient noise (Perlin, 2002). Every result depends only on the
-// arguments, so the same cell gives the same number on every machine and in every frame.
-// Cells are whole numbers: scale the point first (`noise_value2(uv * 8.0)` has 8 cells).
+// cost: value 2D 4 hashes, 3D 8; gradient 2D 4, 3D 8; cellular 2D 9 cells, 3D 27; fbm = octaves (1..8) times its noise
+// use: noise_value2/3 (0..1), noise_gradient2/3 (-1..1), noise_cellular2/3 (F1, F2), noise_fbm2/3, noise_gfbm2/3, noise_warp2, noise_hash2/3 (0..1), noise_pcg
+// Noise for game shaders (REN-18, decision 0750), written from the techniques: the integer hash
+// is PCG's output function (O'Neill), the blends use Perlin's quintic fade. Results depend only
+// on the arguments, the same on every machine. Cells are whole numbers: scale the point first.
 
 // One round of the PCG hash: a good spread of 32 bits from any 32 bits.
 fn noise_pcg(v: u32) -> u32 {
@@ -47,7 +42,7 @@ fn noise_fade3(t: vec3<f32>) -> vec3<f32> {
     return t * t * t * (t * (t * 6.0 - 15.0) + 10.0);
 }
 
-// Value noise, 0 to <1: the cell hashes blended smoothly. Equals `noise_hash2` at whole numbers.
+// Value noise, 0 to <1; equals `noise_hash2` at whole numbers.
 fn noise_value2(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = p - i;
@@ -87,12 +82,11 @@ fn noise_grad3(h: u32) -> vec3<f32> {
         select(-1.0, 1.0, (h & 4u) != 0u),
     );
     let k = (h >> 3u) % 3u;
-    // Zero out one axis per direction: x, y or z.
     let m = vec3<f32>(select(1.0, 0.0, k == 0u), select(1.0, 0.0, k == 1u), select(1.0, 0.0, k == 2u));
     return s * m * 0.70710678;
 }
 
-// Gradient (Perlin style) noise, -1 to 1, zero at whole numbers: no blocky look, flowing blobs.
+// Gradient (Perlin style) noise, -1 to 1, zero at whole numbers.
 fn noise_gradient2(p: vec2<f32>) -> f32 {
     let i = floor(p);
     let f = p - i;
@@ -123,8 +117,7 @@ fn noise_gradient3(p: vec3<f32>) -> f32 {
 }
 
 // Cellular (Worley) noise: distances to the nearest (x) and second nearest (y) of one jittered
-// point per cell. x is 0 at a point; y - x is near 0 on the edges between cells (cracks, scales,
-// bubbles). Cells are 1 wide, so x < 1.
+// point per cell; y - x is near 0 on the edges between cells (cracks, scales).
 fn noise_cellular2(p: vec2<f32>) -> vec2<f32> {
     let i = floor(p);
     let c = vec2<i32>(i);
@@ -164,8 +157,8 @@ fn noise_cellular3(p: vec3<f32>) -> vec2<f32> {
     return vec2<f32>(f1, f2);
 }
 
-// Fractal sum of value noise, 0 to <1: each octave twice as fine and half as strong, turned and
-// moved so the cell grid does not show. `octaves` is held to 1..8 (cost grows with it).
+// Fractal sum of value noise, 0 to <1: each octave finer and half as strong, turned and moved
+// so the grid does not show. `octaves` is held to 1..8.
 fn noise_fbm2(p: vec2<f32>, octaves: i32) -> f32 {
     var q = p;
     var sum = 0.0;
@@ -223,8 +216,7 @@ fn noise_gfbm3(p: vec3<f32>, octaves: i32) -> f32 {
     return sum / norm;
 }
 
-// Moves a point by value noise, up to `amount` along each axis: feed the result to another noise
-// for swirled, watery or marbled patterns.
+// Moves a point by up to `amount` per axis with value noise: feed it to another noise.
 fn noise_warp2(p: vec2<f32>, amount: f32) -> vec2<f32> {
     let w = vec2<f32>(noise_value2(p + vec2<f32>(5.2, 1.3)), noise_value2(p + vec2<f32>(1.7, 9.2)));
     return p + (w * 2.0 - 1.0) * amount;

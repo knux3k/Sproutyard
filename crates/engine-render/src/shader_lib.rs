@@ -18,7 +18,11 @@ use std::sync::Arc;
 
 /// The engine's snippets: name and WGSL source. The table in `docs/ai/SHADERS.md`
 /// ("Snippet library") lists the same names.
-pub const LIBRARY: &[(&str, &str)] = &[("color", include_str!("shaders/lib/color.wgsl"))];
+pub const LIBRARY: &[(&str, &str)] = &[
+    ("color", include_str!("shaders/lib/color.wgsl")),
+    ("noise", include_str!("shaders/lib/noise.wgsl")),
+    ("sdf", include_str!("shaders/lib/sdf.wgsl")),
+];
 
 /// The source of a library snippet.
 pub fn library(name: &str) -> Option<&'static str> {

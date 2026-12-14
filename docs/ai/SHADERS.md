@@ -99,6 +99,8 @@ same. Some read the lights (the table under "Your own lighting"), so they work o
 | Snippet | What it gives | Main functions |
 | --- | --- | --- |
 | `color` | colour maths, no texture reads | `color_luma`, `color_to_linear`, `color_to_srgb`, `color_hsv`, `color_from_hsv`, `color_saturate`, `color_palette` |
+| `noise` | seeded noise, same number on every machine (decision 0750) | `noise_value2/3` (0..1), `noise_gradient2/3` (-1..1), `noise_cellular2/3` (F1, F2), `noise_fbm2/3`, `noise_gfbm2/3` (octaves 1..8), `noise_warp2`, `noise_hash2/3`, `noise_pcg` |
+| `sdf` | signed distances of shapes, combine, pixel cover (decision 0750) | `sdf_circle/box/round_box/segment/ring/triangle`, `sdf_sphere3/box/round_box/capsule/torus`, `sdf_union/subtract/intersect`, `sdf_smooth_union/subtract/intersect`, `sdf_cover`, `sdf_outline` |
 
 ### Images of numbers, layers and smaller levels (decision 0596)
 

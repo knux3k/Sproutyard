@@ -1,10 +1,6 @@
 // snippet: sdf
-// cost: a few arithmetic operations per call, no loops and no textures; `sdf_cover` is one
-//   smoothstep.
-// use: 2D sdf_circle, sdf_box, sdf_round_box, sdf_segment, sdf_ring, sdf_triangle; 3D sdf3_sphere,
-//   sdf3_box, sdf3_round_box, sdf3_capsule, sdf3_torus; combine sdf_union/subtract/intersect and
-//   sdf_smooth_union/subtract/intersect; read with sdf_cover, sdf_outline
-//
+// cost: a few arithmetic operations per call, no loops, no textures; sdf_cover is one smoothstep
+// use: sdf_circle/box/round_box/segment/ring/triangle, sdf_sphere3/box/round_box/capsule/torus, sdf_union/subtract/intersect, sdf_smooth_union/subtract/intersect, sdf_cover, sdf_outline
 // Signed distance helpers (REN-18, decision 0750), from the textbook formulas for each shape
 // (the common ones every graphics course gives; none copied from a file). A result is the
 // distance in the units of the arguments: negative inside, 0 on the edge, positive outside.
@@ -58,21 +54,21 @@ fn sdf_triangle(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>, c: vec2<f32>) -> f32 {
     return -sqrt(d.x) * sign(d.y);
 }
 
-fn sdf3_sphere(p: vec3<f32>, r: f32) -> f32 {
+fn sdf_sphere3(p: vec3<f32>, r: f32) -> f32 {
     return length(p) - r;
 }
 
-fn sdf3_box(p: vec3<f32>, b: vec3<f32>) -> f32 {
+fn sdf_box3(p: vec3<f32>, b: vec3<f32>) -> f32 {
     let q = abs(p) - b;
     return length(max(q, vec3<f32>(0.0))) + min(max(q.x, max(q.y, q.z)), 0.0);
 }
 
-fn sdf3_round_box(p: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
-    return sdf3_box(p, b - vec3<f32>(r)) - r;
+fn sdf_round_box3(p: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
+    return sdf_box3(p, b - vec3<f32>(r)) - r;
 }
 
 // Capsule from a to b, radius r.
-fn sdf3_capsule(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
+fn sdf_capsule3(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
     let pa = p - a;
     let ba = b - a;
     let h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-12), 0.0, 1.0);
@@ -80,7 +76,7 @@ fn sdf3_capsule(p: vec3<f32>, a: vec3<f32>, b: vec3<f32>, r: f32) -> f32 {
 }
 
 // Torus lying in the xz plane: `t.x` the radius of the ring, `t.y` the radius of the tube.
-fn sdf3_torus(p: vec3<f32>, t: vec2<f32>) -> f32 {
+fn sdf_torus3(p: vec3<f32>, t: vec2<f32>) -> f32 {
     let q = vec2<f32>(length(p.xz) - t.x, p.y);
     return length(q) - t.y;
 }
