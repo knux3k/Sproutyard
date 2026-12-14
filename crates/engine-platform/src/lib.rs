@@ -7,13 +7,18 @@
 //! - [`OfflinePlatform`]: all of them, stored in a local folder. The default for tests, builds
 //!   without a store, and a store that is not running.
 //!
+//! - [`HttpPlatform`]: all of them against a small documented HTTP interface, for games sold
+//!   outside stores (decision 0574); [`reference::ReferenceServer`] is its server for tests.
+//!
 //! The Steam backend lives in the optional `engine-steam` crate.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
 mod boards;
 mod defs;
+mod http;
 mod offline;
+pub mod reference;
 mod sync;
 
 pub use boards::{
@@ -21,6 +26,9 @@ pub use boards::{
     RowRange, ScoreDisplay, SortOrder, check_board_name, check_presence,
 };
 pub use defs::{AchievementDef, AchievementsFile, StatDef, StatKind, parse_definitions};
+#[cfg(feature = "net")]
+pub use http::Network;
+pub use http::{HttpConfig, HttpPlatform, HttpRequest, HttpResponse, HttpStats, Transport};
 pub use offline::OfflinePlatform;
 pub use sync::{SyncReport, sync_dir};
 
@@ -40,6 +48,8 @@ pub mod codes {
     pub const UNAVAILABLE: &str = "platform.unavailable";
     /// A cloud file name that is empty, too long or has path separators.
     pub const NAME: &str = "platform.name";
+    /// A cloud file larger than the HTTP backend's limit.
+    pub const TOO_BIG: &str = "platform.too_big";
 }
 
 #[derive(Clone, Debug, PartialEq)]

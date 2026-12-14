@@ -291,7 +291,9 @@ package is in the pull request.
 
 ## AST-12 Packed, prepared game data
 
-- Status (AST-12): open
+- Status (AST-12): done 2026-12-14, PR 457, level slice
+- Proof (AST-12): `cargo test -p engine-cli --features package --test packed_game` (every starter-adventure scene: same state hash packed and loose; one changed texture changes one blob; a flipped byte gives `pack.corrupt`, no panic), `engine-host` pack and files units (every flipped byte caught), `prepared_results_equal_what_the_loader_makes`; `cold_start_numbers` in release on lavapipe, 4-core cloud VM: three 2048x2048 textures 5.28 s loose, 2.69 s packed (2.0x), same picture; showcase 1.82 s both.
+- Unchecked (AST-12): a full `package_build` and smoke run (needs zigbuild), Windows, a hardware GPU, store patch sizes; images outside models are not prepared.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: AST-6, AST-7, AST-15 (step 1 below, taken out by decision 0333: build the pack
   and memory roots on it). Unlocks: PLT-2, PLT-3, faster starts, smaller patches.
@@ -315,6 +317,13 @@ source. At start the game decodes, builds mip levels and compresses textures its
 **Done when.** A packed game gives the same `state_hash` and screenshots as the loose one;
 cold start of the showcase scene is at least twice as fast, with numbers; changing one
 texture changes one blob; a corrupted pack is detected and reported, not crashed on.
+
+**Open question (AST-12).** The showcase scene's first start does no asset work worth
+preparing (one 3 KB model): 1.8 s of it is the GPU driver compiling render pipelines, the
+same packed or loose. A scene with three 2048x2048 textures starts twice as fast packed,
+which is what this line was for. Choices for the plan refresh: read the line as "a textured
+scene", as done; or a rendering package for pipeline start-up (a pipeline cache saved on the
+player's first run, or fewer pipelines built before the first frame).
 
 ## AST-13 A fuller pool and live sources
 

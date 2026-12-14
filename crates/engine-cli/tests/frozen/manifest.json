@@ -32,6 +32,12 @@
       "sha256": "994fbb57400928b70fbdf04f6ffef8de1b33a61a2b3262f47e1c745c3528991c"
     },
     {
+      "file": "device-report.v1.json",
+      "format": "sproutyard.device-report",
+      "version": 1,
+      "sha256": "cf9c4898f07db2a56c3e6a7cf8ea6ba4238f73f0a367cde5d809a36183777dfe"
+    },
+    {
       "file": "crash.v1.json",
       "format": "marionette.crash",
       "version": 1,

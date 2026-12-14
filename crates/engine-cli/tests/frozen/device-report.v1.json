@@ -1,0 +1,64 @@
+{
+  "checks": [
+    {
+      "detail": {
+        "scene": "scenes/main.scene.json",
+        "second_run": "331d72c7c8ff5a9f028fa57b85d2c644e1bfb6af999c5a986b26cdb4b7b0d642",
+        "seed": 1,
+        "state_hash": "331d72c7c8ff5a9f028fa57b85d2c644e1bfb6af999c5a986b26cdb4b7b0d642",
+        "ticks": 600
+      },
+      "name": "run",
+      "passed": true
+    },
+    {
+      "detail": {
+        "failed": 0,
+        "passed": 1
+      },
+      "name": "scenario",
+      "passed": true
+    },
+    {
+      "detail": {
+        "modes": [
+          {
+            "failures": [],
+            "gpu": null,
+            "mode": "entry-sim",
+            "passed": true,
+            "skipped": null,
+            "state_hash": "6b03c93504370d2c18a61b3a41675ca51ffd7e5b4a590cc920e1d6bb92bdbd1b",
+            "ticks_done": 300
+          },
+          {
+            "failures": [],
+            "gpu": "llvmpipe (LLVM 20.1.2, 256 bits) (Vulkan)",
+            "mode": "entry-render",
+            "passed": true,
+            "skipped": null,
+            "state_hash": "6b03c93504370d2c18a61b3a41675ca51ffd7e5b4a590cc920e1d6bb92bdbd1b",
+            "ticks_done": 300
+          }
+        ]
+      },
+      "name": "stability",
+      "passed": true
+    }
+  ],
+  "engine_version": "0.8.0",
+  "format": "sproutyard.device-report",
+  "machine": {
+    "arch": "x86_64",
+    "cpus": 4,
+    "os": "linux"
+  },
+  "package": {
+    "entry": "scenes/main.scene.json",
+    "game": null,
+    "target": null,
+    "triple": null
+  },
+  "passed": true,
+  "version": 1
+}

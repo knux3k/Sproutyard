@@ -122,6 +122,8 @@ jobs:
         run: |
           cargo clippy --locked -p engine-providers -p engine-cli --features engine-providers/net,engine-cli/net --all-targets -- -D warnings
           cargo test --locked -p engine-providers --features net --test network
+          cargo clippy --locked -p engine-platform --features net --all-targets -- -D warnings
+          cargo test --locked -p engine-platform --features net --test http_net
       - name: Lean builds, a game with only the engine parts it uses (decision 0062)
         if: ${{ !cancelled() }}
         run: |

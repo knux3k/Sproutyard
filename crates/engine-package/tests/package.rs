@@ -170,6 +170,8 @@ fn every_proof_game_credits_every_asset_and_a_planted_asset_fails() {
         smoke: false,
         variant: None,
         sysroots: Default::default(),
+        loose: false,
+        prepared: Vec::new(),
     };
     let e = engine_package::package(&opts).unwrap_err();
     assert_eq!(e.0.len(), 1, "{e:?}");

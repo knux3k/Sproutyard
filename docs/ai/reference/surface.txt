@@ -21,6 +21,10 @@ cli bench --trace?: value
 cli bench --warmup?: value
 cli bench <scene>: value
 cli bench: command
+cli device-check --out?: value
+cli device-check --ticks?: value
+cli device-check <dir>?: value
+cli device-check: command
 cli docs --check?: switch
 cli docs --out?: value
 cli docs: command
@@ -106,6 +110,7 @@ cli ops --tools?: value
 cli ops: command
 cli package --debug?: switch
 cli package --list?: switch
+cli package --loose?: switch
 cli package --no-smoke?: switch
 cli package --no-zip?: switch
 cli package --out?: value
@@ -1449,6 +1454,7 @@ error package.game
 error package.glibc
 error package.io
 error package.no_license_record
+error package.pack
 error package.smoke
 error package.toolchain
 error package.unknown_target
@@ -1469,6 +1475,7 @@ error platform.definitions
 error platform.io
 error platform.kind
 error platform.name
+error platform.too_big
 error platform.unavailable
 error platform.unknown
 error pool.bad_file
@@ -3143,6 +3150,7 @@ op ops_stats: read-only
 op package_build in.archive?: boolean
 op package_build in.debug?: boolean
 op package_build in.game: string
+op package_build in.loose?: boolean
 op package_build in.out?: string
 op package_build in.smoke?: boolean
 op package_build in.sysroots?: object
@@ -3150,6 +3158,14 @@ op package_build in.targets?: array of string
 op package_build in.variant?: string | null
 op package_build out.packages: array of Built
 op package_build: mutating
+op package_pack_check in.pack: string
+op package_pack_check out.blobs: integer
+op package_pack_check out.bytes: integer
+op package_pack_check out.damaged: array of string
+op package_pack_check out.files: integer
+op package_pack_check out.ok: boolean
+op package_pack_check out.prepared: integer
+op package_pack_check: read-only
 op package_targets in.game?: string | null
 op package_targets out.credited: integer | null
 op package_targets out.game: Game | null
