@@ -195,8 +195,6 @@ pub(crate) fn setting_of(prompt: &str) -> Option<&'static str> {
 pub(crate) fn other_genres(prompt: &str) -> Vec<&'static str> {
     const OTHER: &[&str] = &[
         "shooter",
-        "racing",
-        "racer",
         "rpg",
         "strategy",
         "fighting",

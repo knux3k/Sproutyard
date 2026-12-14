@@ -20,6 +20,7 @@
 //!     its conversation and quest run by hand and by the autopilot.
 //! 18. The story game (decision 0747): its example game draws its reference image.
 //! 19. The story game: each autopilot key plays to its own ending, the first to the true one.
+//! 20. The racing game (decision 0753): its example game draws its reference image.
 
 use engine_agent::Agent;
 use serde_json::{Value, json};
@@ -55,7 +56,7 @@ fn files(dir: &Path, base: &Path, out: &mut Vec<(String, Vec<u8>)>) {
     }
 }
 
-const PROMPTS: [(&str, &str, &str); 13] = [
+const PROMPTS: [(&str, &str, &str); 14] = [
     (
         "maze2d",
         "a cozy game where you play as a moth who collects paper lanterns and avoids bats",
@@ -120,6 +121,11 @@ const PROMPTS: [(&str, &str, &str); 13] = [
         "story",
         "a lighthouse story: talk to the old keeper, choose how to act and find every ending",
         "2d",
+    ),
+    (
+        "racing",
+        "a desert car race: three laps round a dusty track against rival drivers",
+        "3d",
     ),
 ];
 
@@ -335,7 +341,7 @@ fn a_bare_prompt_needs_the_interview() {
     let e = agent
         .call(
             "game_interview",
-            json!({"prompt": "x", "answers": {"genre": "racing"}}),
+            json!({"prompt": "x", "answers": {"genre": "sailing"}}),
         )
         .unwrap_err();
     assert_eq!(e.0[0].code, "starter.bad_answer");
@@ -535,7 +541,11 @@ fn templates_make_the_same_games_as_before() {
     // maze's, the platformer's, the physics toy's, the card game's and the runner's meaning lines
     // were shortened. With the story template unregistered and those lines as they were, the
     // old digest comes back, so no made game changed.
-    assert_eq!(format!("{h:016x}"), "dc7d3dcc4e0799ec", "starter output moved");
+    // Decision 0753 moved it from `dc7d3dcc4e0799ec`: the interview lists a thirteenth genre and the
+    // maze's, tower's, arena's, puzzle's, physics toy's, rooms' and village's meaning lines were
+    // shortened. With the racing template unregistered and those lines as they were, the old
+    // digest comes back (checked), so no made game changed.
+    assert_eq!(format!("{h:016x}"), "80490c406e2afe8e", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
@@ -604,6 +614,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
             PROMPTS[12].1,
             json!({"genre": "story", "length": "small"}),
         ),
+        (
+            "racing",
+            PROMPTS[13].1,
+            json!({"genre": "racing", "length": "small"}),
+        ),
     ] {
         let mut sent = 0;
         let mut read = 0;
@@ -640,9 +655,11 @@ fn the_make_flow_costs_three_calls_and_few_bytes() {
         // tower). With the runner (decision 0690, a sixth genre choice): maze 7240, platformer
         // 7195, physics 6500, arena 7025, tower 6028, runner 408 sent, 7023 read. With the
         // adventure (decision 0744, a tenth genre choice): adventure 435 sent, 7540 read (its
-        // made files list carries six kits).
+        // made files list carries six kits). With the racing template (decision 0753, a
+        // thirteenth genre choice and the car kit's files): adventure 7,600 (a longer list of
+        // genres in each answer), racing the same as the maze's.
         assert!(sent < 460, "{name}: {sent} bytes sent");
-        assert!(read < 7_600, "{name}: {read} bytes read");
+        assert!(read < 7_700, "{name}: {read} bytes read");
     }
     let _ = std::fs::remove_dir_all(&root);
 }
@@ -1122,4 +1139,44 @@ fn every_autopilot_key_plays_to_its_own_ending() {
         assert_eq!(seen.len(), 4, "{difficulty}: {seen:?}");
         let _ = std::fs::remove_dir_all(&root);
     }
+}
+
+/// 20. The racing game (decision 0753): `examples/starter-racing`, made by `game_make`, drawn
+///     after 400 ticks of its autopilot (the lights are out, the grid pulling away behind the
+///     chase camera) matches `examples/reference/starter-racing.png`. Skipped without a GPU
+///     unless SPROUTYARD_REQUIRE_GPU=1; SPROUTYARD_UPDATE_REFERENCES=1 rewrites the image.
+#[test]
+fn the_racing_example_matches_its_reference_image() {
+    use engine_render::assets::{decode_png, encode_png};
+    use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+    if let Err(e) = engine_render::Gpu::headless() {
+        assert!(
+            std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
+            "GPU required but unavailable: {e}"
+        );
+        eprintln!("skipping GPU test: {e}");
+        return;
+    }
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let out = temp_root("racing-shot").join("shot.png");
+    std::fs::create_dir_all(out.parent().unwrap()).unwrap();
+    let mut agent = Agent::new(repo.join("examples/starter-racing"), false);
+    agent
+        .call(
+            "observe_screenshot",
+            json!({"scene": "scenes/main.scene.json", "seed": 1, "ticks": 400,
+                   "input": "tests/autoplay.inputs.json", "size": "640x360",
+                   "out": out.to_string_lossy()}),
+        )
+        .unwrap();
+    let pixels = decode_png(&std::fs::read(&out).unwrap()).unwrap();
+    let reference = repo.join("examples/reference/starter-racing.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(pixels.width, pixels.height, &pixels.rgba)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    assert_eq!((pixels.width, pixels.height), (expected.width, expected.height));
+    let d = diff(&pixels.rgba, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "starter-racing.png: {d:?}");
+    let _ = std::fs::remove_dir_all(out.parent().unwrap());
 }
