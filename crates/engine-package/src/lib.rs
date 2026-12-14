@@ -159,7 +159,7 @@ pub const TARGETS: &[Target] = &[
         triple: "aarch64-unknown-linux-gnu",
         linux: true,
         window: "1920x1080",
-        summary: "Steam Frame (SteamOS on Linux ARM64); runs in Steam Linux Runtime 3.0 ARM64 (sniper); VR through OpenXR when the game has an XrRig, else a flat window",
+        summary: "Steam Frame (SteamOS, Linux ARM64) in Steam Linux Runtime 3.0 ARM64 (sniper); VR through OpenXR with an XrRig, else flat",
         server: false,
     },
     Target {
@@ -175,7 +175,7 @@ pub const TARGETS: &[Target] = &[
         triple: web::TRIPLE,
         linux: false,
         window: "page",
-        summary: "Folder for a static web host; WebGPU browsers (Chrome, Edge); no jobs or saves yet",
+        summary: "Folder for a web host (WebGPU)",
         server: false,
     },
 ];

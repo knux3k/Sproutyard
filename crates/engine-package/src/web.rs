@@ -31,20 +31,20 @@ pub fn can_build() -> Result<(), Errors> {
         .filter(|o| o.status.success())
         .is_some_and(|o| Path::new(String::from_utf8_lossy(&o.stdout).trim()).is_dir());
     if !installed {
-        return Err(missing(format!("the Rust target {TRIPLE} is not installed"))
+        return Err(missing("no wasm32 target".into())
             .fix(format!("rustup target add {TRIPLE}"))
             .into());
     }
     if bindgen_version().is_none() {
-        return Err(missing("no wasm-bindgen command (wasm-bindgen-cli)".into())
-            .fix("cargo install wasm-bindgen-cli --version <the wasm-bindgen version in Cargo.lock> --locked")
+        return Err(missing("no wasm-bindgen".into())
+            .fix("cargo install wasm-bindgen-cli --locked --version <Cargo.lock's>")
             .into());
     }
     Ok(())
 }
 
 fn missing(why: String) -> Diagnostic {
-    Diagnostic::error(codes::TOOLCHAIN, format!("cannot build `web` here: {why}"))
+    Diagnostic::error(codes::TOOLCHAIN, format!("cannot build `web`: {why}"))
 }
 
 fn bindgen_version() -> Option<String> {
