@@ -278,6 +278,33 @@ jobs:
 
   # The one check to require on main and in the merge queue. It passes when every job it
   # needs passed or was skipped on purpose (the heavy jobs skip on pull requests).
+  # PLT-2, decision 0588: the simulation built as WebAssembly reaches the native hashes in
+  # headless Chrome (drift, the scripted example, two proof games). The runner has Chrome.
+  web:
+    name: web (WebAssembly in Chrome)
+    runs-on: ubuntu-latest
+    env:
+      SPROUTYARD_REQUIRE_WEB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: System libraries (ALSA headers for the native side, clang for QuickJS)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev clang
+      - name: Web build
+        run: scripts/web-build.sh
+      - name: Native hashes, then the same in Chrome
+        run: |
+          cargo test --locked -p engine-web --test native
+          SPROUTYARD_WEB_PKG=target/web/pkg cargo test --locked -p engine-web --test browser -- --nocapture
+
   secrets:
     name: secret scan
     # Decision 0142: every pull request and every push to main scans the whole history (about
@@ -300,7 +327,7 @@ jobs:
   gate:
     name: CI gate
     if: always()
-    needs: [test, checks, stability, perf, leaks, xr, secrets]
+    needs: [test, checks, stability, perf, leaks, xr, web, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: All needed jobs passed or were skipped

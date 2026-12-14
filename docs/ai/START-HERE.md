@@ -51,6 +51,7 @@ table below is for everything else.
 | Port the engine to a closed platform (what to replace) | [CLOSED-PLATFORMS.md](CLOSED-PLATFORMS.md) |
 | Stability modes | [STABILITY.md](STABILITY.md) |
 | Package a game (Windows, Linux, Steam Deck, Steam Frame) | [PACKAGING.md](PACKAGING.md) |
+| Run a game in a web page (WebAssembly) | [WEB.md](WEB.md) |
 | Generating images and models | [GENERATION.md](GENERATION.md) |
 | The six proof games and their gaps | [PROOF-SCENES.md](PROOF-SCENES.md) |
 | Add or update a skill | `.claude/skills/engine-add-skill/SKILL.md` |

@@ -97,3 +97,13 @@ opt-level = 1
 inherits = "release"
 lto = "fat"
 codegen-units = 1
+
+# The web build (decision 0588): small to download. Same results as `release` (the browser
+# test compares hashes with a native run); size over speed, no debug info (wasm-bindgen drops the names).
+# `scripts/web-build.sh` -> target/web/pkg
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "debuginfo"
