@@ -13,6 +13,7 @@
 
 use super::{DEPTH_FORMAT, INSTANCE_ATTRS, InstanceData, MESH_ATTRS, MeshVertex, Renderer};
 use crate::extract::FrameData;
+use crate::shader_lib::{self, Stamp, stamp_is_current};
 use engine_core::shader::{
     MAX_SHADER_PARAMS, MAX_SHADER_TEXTURES, ShaderBlend, ShaderMaterial, ShaderOptions,
 };
@@ -46,6 +47,9 @@ struct GameFrameU {
 ";
 
 /// One compiled game shader.
+/// A game shader's source, what was built from it, and the `game:` snippets it included.
+pub(super) type BuiltShader = (Arc<str>, Result<GameShaderGpu, String>, Stamp);
+
 pub(crate) struct GameShaderGpu {
     pub options: ShaderOptions,
     /// Depth pipeline of a shader with `// @cut_shadows` (REN-15, decision 0596): runs the
@@ -338,8 +342,13 @@ pub(crate) struct GameShading {
     frame_values: wgpu::Buffer,
     /// The values last written to `frame_values`, so an unchanged frame writes nothing.
     frame_written: Option<[[f32; 4]; engine_core::shader::MAX_FRAME_VALUES]>,
+    /// The last frame's `GameShaders`, for a reload that rebuilds a shader between frames
+    /// (its `game:` snippets, decision 0751). A shared map: one reference count per frame.
+    pub(super) stored: Arc<BTreeMap<String, Arc<str>>>,
     /// Per shader name: the source it was built from and the result.
-    pub(super) shaders: BTreeMap<String, (Arc<str>, Result<GameShaderGpu, String>)>,
+    /// Per shader name: its source, what was built from it, and the `game:` snippets it
+    /// included as they were (decision 0751), so a changed snippet rebuilds it.
+    pub(super) shaders: BTreeMap<String, BuiltShader>,
     /// Group 3 per distinct material (key: shader, params bits, textures).
     pub(super) groups: BTreeMap<String, wgpu::BindGroup>,
     pub(super) textures: BTreeMap<String, Result<super::game_image::SlotImage, String>>,
@@ -482,6 +491,7 @@ impl GameShading {
         Self {
             frame_values,
             frame_written: None,
+            stored: Arc::default(),
             layouts,
             empty_layout,
             materials: BTreeMap::new(),
@@ -511,6 +521,7 @@ impl GameShading {
         name: &str,
         source: Arc<str>,
         built: Result<GameShaderGpu, String>,
+        stamp: Stamp,
     ) {
         let of_shader = |key: &String| {
             key.strip_prefix(name)
@@ -518,7 +529,7 @@ impl GameShading {
         };
         self.groups.retain(|k, _| !of_shader(k));
         self.materials.retain(|k, _| !of_shader(k));
-        self.shaders.insert(name.to_string(), (source, built));
+        self.shaders.insert(name.to_string(), (source, built, stamp));
     }
 
     /// Whether a shader of this frame casts cut shadows (decision 0596).
@@ -526,7 +537,7 @@ impl GameShading {
         self.frame.iter().flatten().any(|(shader, _)| {
             self.shaders
                 .get(shader)
-                .is_some_and(|(_, b)| b.as_ref().is_ok_and(|g| g.cut_shadow.is_some()))
+                .is_some_and(|(_, b, _)| b.as_ref().is_ok_and(|g| g.cut_shadow.is_some()))
         })
     }
 
@@ -581,7 +592,13 @@ impl GameShading {
 /// these run; this is only the answer if that order ever breaks.
 const NOT_SET_UP: &str = "game shaders are not set up";
 
-pub(crate) fn compose(source: &str, o: &ShaderOptions) -> Result<(String, usize), String> {
+/// `snippets` is the `// @include` block (decision 0751), pasted between the engine's code and
+/// the game's source; the second number returned is the line where it starts.
+pub(crate) fn compose(
+    source: &str,
+    snippets: &str,
+    o: &ShaderOptions,
+) -> Result<(String, usize, usize), String> {
     let (Some(begin), Some(end)) = (PBR.find(HOOKS_BEGIN), PBR.find(HOOKS_END)) else {
         return Err("the engine's PBR shader lost its hook markers (an engine bug)".into());
     };
@@ -606,8 +623,9 @@ pub(crate) fn compose(source: &str, o: &ShaderOptions) -> Result<(String, usize)
         &PBR[..begin],
         &PBR[end..]
     );
-    let line = head.lines().count() + 1;
-    Ok((format!("{head}{source}\n"), line))
+    let block_line = head.lines().count() + 1;
+    let line = block_line + snippets.lines().count();
+    Ok((format!("{head}{snippets}{source}\n"), line, block_line))
 }
 
 fn material_key(m: &ShaderMaterial) -> String {
@@ -647,6 +665,11 @@ impl Renderer {
                 .queue
                 .write_buffer(&g.frame_values, 0, bytemuck::cast_slice(&values));
             g.frame_written = Some(values);
+        }
+        if let Some(g) = self.game.as_mut()
+            && !Arc::ptr_eq(&g.stored, &frame.game_shaders)
+        {
+            g.stored = Arc::clone(&frame.game_shaders);
         }
         let mut problems = Vec::new();
         let materials: Vec<Option<&ShaderMaterial>> = frame
@@ -718,7 +741,11 @@ impl Renderer {
         let Some(game) = self.game.as_ref() else {
             return;
         };
-        for shader in game.shaders.values().filter_map(|(_, built)| built.as_ref().ok()) {
+        for shader in game
+            .shaders
+            .values()
+            .filter_map(|(_, built, _)| built.as_ref().ok())
+        {
             if stereo {
                 let _ = shader.stereo();
                 if shader.skinned.is_some() {
@@ -748,29 +775,43 @@ impl Renderer {
 
     fn ensure_game_shader(&mut self, name: &str, frame: &FrameData) -> Result<(), String> {
         let cached = self.game.as_ref().and_then(|g| g.shaders.get(name));
+        let stored = &frame.game_shaders;
         // Stored sources are compared every frame (a pointer check, rarely a text compare);
-        // a file is read once.
-        let source = match (cached, frame.game_shaders.get(name)) {
-            (Some((old, _)), Some(src)) if Arc::ptr_eq(old, src) || **old == **src => None,
-            (Some(_), None) if name.ends_with(".wgsl") => None,
+        // a file is read once. Either way, a changed `game:` snippet rebuilds (decision 0751).
+        let source = match (cached, stored.get(name)) {
+            (Some((old, _, stamp)), Some(src))
+                if (Arc::ptr_eq(old, src) || **old == **src) && stamp_is_current(stamp, stored) =>
+            {
+                None
+            }
+            (Some((_, _, stamp)), None) if name.ends_with(".wgsl") && stamp_is_current(stamp, stored) => None,
+            // The file as read before; only a snippet it includes changed. A reference count.
+            (Some((old, _, _)), None) if name.ends_with(".wgsl") => Some(Arc::clone(old)),
             _ => Some(self.shader_source(name, frame)?),
         };
         if let Some(source) = source {
-            let built = self.build_game_shader(&source);
+            let stamp = shader_lib::stamp(&source, stored);
+            let built = self.build_game_shader(&source, stored);
             if let Some(game) = self.game.as_mut() {
-                game.replace_shader(name, source, built);
+                game.replace_shader(name, source, built, stamp);
             }
         }
         match self.game.as_ref().and_then(|g| g.shaders.get(name)) {
-            Some((_, Ok(_))) => Ok(()),
-            Some((_, Err(msg))) => Err(msg.clone()),
+            Some((_, Ok(_), _)) => Ok(()),
+            Some((_, Err(msg), _)) => Err(msg.clone()),
             None => Err(format!("no game shader named `{name}`")),
         }
     }
 
-    pub(super) fn build_game_shader(&mut self, source: &str) -> Result<GameShaderGpu, String> {
+    /// `stored` is the frame's `GameShaders`, for `// @include game:` snippets.
+    pub(super) fn build_game_shader(
+        &mut self,
+        source: &str,
+        stored: &BTreeMap<String, Arc<str>>,
+    ) -> Result<GameShaderGpu, String> {
         let options = ShaderOptions::parse(source)?;
-        let (wgsl, line) = compose(source, &options)?;
+        let included = shader_lib::resolve(source, stored, &self.base_dir)?;
+        let (wgsl, line, block_line) = compose(source, &included.block, &options)?;
         let shared = &self.shared;
         let layouts = self
             .game
@@ -855,8 +896,9 @@ impl Renderer {
             })
         });
         if let Some(err) = pollster::block_on(scope.pop()) {
-            return Err(format!(
-                "{err} (the game source starts at line {line} of the composed shader)"
+            return Err(included.explain(
+                &format!("{err} (the game source starts at line {line} of the composed shader)"),
+                block_line,
             ));
         }
         let skinned_wgsl = crate::skinning::skinned_game_source(&wgsl);
@@ -961,7 +1003,7 @@ impl Renderer {
         let game = self.game.as_mut().ok_or(NOT_SET_UP)?;
         // The shader compiled (the caller checked): its slots say which view each image needs.
         let options = match game.shaders.get(&m.shader) {
-            Some((_, Ok(gpu))) => gpu.options,
+            Some((_, Ok(gpu), _)) => gpu.options,
             _ => return Err(format!("game shader `{}` is not built", m.shader)),
         };
         let mut views = Vec::with_capacity(MAX_SHADER_TEXTURES);

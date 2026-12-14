@@ -17,3 +17,6 @@ Page of skill `sproutyard-add-rust-code`.
   `GameShaders::set_in`; add `ShaderMaterial { shader, params, textures }` next to the
   `Model`. Engine lighting still applies. Errors are `render.shader` diagnostics. Full
   contract: the engine's SHADERS guide.
+- Ready effects: `// @include <snippet>` pastes a library snippet (listed in the SHADERS
+  guide, "Snippet library") or your own (`game:<name>` stored with `GameShaders::set_in`, or
+  a `.wgsl` file); name it before writing the same maths again.

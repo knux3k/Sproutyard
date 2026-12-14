@@ -39,6 +39,7 @@ pub mod renderer;
 pub mod scale;
 pub mod screen_pointer;
 mod screen_quads;
+pub mod shader_lib;
 pub mod shots;
 mod skinning;
 mod spritebatch;

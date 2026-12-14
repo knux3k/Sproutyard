@@ -14,9 +14,13 @@
 use super::shared::uniform_entry;
 use super::{At, FramePlan, RenderStats, Renderer, multiview, variants};
 use crate::extract::{FrameData, SkyDomeData};
+use crate::shader_lib::{self, Stamp};
 use bytemuck::{Pod, Zeroable};
 use engine_core::sky::SkyKind;
 use std::sync::{Arc, OnceLock};
+
+/// A game sky: name, source, what was built and the `game:` snippets it included.
+type GameSky = (String, Arc<str>, Result<DomePipelines, String>, Stamp);
 
 pub(super) const PBR: &str = include_str!("../shaders/pbr.wgsl");
 pub(super) const SKY: &str = include_str!("../shaders/sky.wgsl");
@@ -69,7 +73,9 @@ struct DomeGpu {
     group: wgpu::BindGroup,
     builtin: Option<DomePipelines>,
     /// The game sky shader: its name, source and pipelines (or why it failed).
-    game: Option<(String, Arc<str>, Result<DomePipelines, String>)>,
+    /// The game sky: name, source, what was built and the `game:` snippets it included
+    /// (decision 0751).
+    game: Option<GameSky>,
 }
 
 /// The sky pass's state (owned by the `Renderer`).
@@ -91,7 +97,10 @@ impl SkyDome {
         let Some(gpu) = self.gpu.as_mut() else {
             return false;
         };
-        if gpu.game.as_ref().is_some_and(|(name, ..)| changes.touches(name)) {
+        // A `.wgsl` snippet file it includes counts as part of it (decision 0751).
+        if gpu.game.as_ref().is_some_and(|(name, src, ..)| {
+            changes.touches(name) || shader_lib::files(src).any(|f| changes.touches(f))
+        }) {
             gpu.game = None;
             return true;
         }
@@ -132,7 +141,7 @@ pub(super) fn draw(
     };
     let pipelines = if sky.kind == SkyKind::Shader {
         match &gpu.game {
-            Some((_, _, Ok(p))) => p,
+            Some((_, _, Ok(p), _)) => p,
             _ => return,
         }
     } else {
@@ -263,12 +272,16 @@ fn ensure_game(r: &mut Renderer, sky: &SkyDomeData, frame: &FrameData) -> Option
     let stored = frame.game_shaders.get(&sky.shader);
     let current = match (&gpu.game, stored) {
         // A stored source is compared each frame; a file is read once (and again on reload).
-        (Some((name, old, _)), Some(src))
-            if *name == sky.shader && (Arc::ptr_eq(old, src) || **old == **src) =>
+        (Some((name, old, _, stamp)), Some(src))
+            if *name == sky.shader
+                && (Arc::ptr_eq(old, src) || **old == **src)
+                && shader_lib::stamp_is_current(stamp, &frame.game_shaders) =>
         {
             true
         }
-        (Some((name, ..)), None) => *name == sky.shader,
+        (Some((name, _, _, stamp)), None) => {
+            *name == sky.shader && shader_lib::stamp_is_current(stamp, &frame.game_shaders)
+        }
         _ => false,
     };
     if !current {
@@ -277,23 +290,29 @@ fn ensure_game(r: &mut Renderer, sky: &SkyDomeData, frame: &FrameData) -> Option
             None => read_file(r, &sky.shader).map(Arc::from),
         };
         let built = match &source {
-            Ok(src) => {
-                let wgsl = format!("{PBR}\n{SKY}\n{GAME_SCENE}{src}\n");
-                let line = format!("{PBR}\n{SKY}\n{GAME_SCENE}").lines().count() + 1;
+            Ok(src) => shader_lib::resolve(src, &frame.game_shaders, &r.base_dir).and_then(|inc| {
+                let head = format!("{PBR}\n{SKY}\n{GAME_SCENE}");
+                let block_line = head.lines().count() + 1;
+                let line = block_line + inc.block.lines().count();
+                let wgsl = format!("{head}{}{src}\n", inc.block);
                 build(r, &gpu.layout, &wgsl).map_err(|e| {
-                    format!("{e} (the game source starts at line {line} of the composed shader)")
+                    inc.explain(
+                        &format!("{e} (the game source starts at line {line} of the composed shader)"),
+                        block_line,
+                    )
                 })
-            }
+            }),
             Err(e) => Err(e.clone()),
         };
         let text = source.unwrap_or_else(|_| Arc::from(""));
+        let stamp = shader_lib::stamp(&text, &frame.game_shaders);
         if let Some(gpu) = r.sky_dome.gpu.as_mut() {
             // The name is the cache key the next frames compare with: an owned copy.
-            gpu.game = Some((sky.shader.clone(), text, built));
+            gpu.game = Some((sky.shader.clone(), text, built, stamp));
         }
     }
     match r.sky_dome.gpu.as_ref().and_then(|g| g.game.as_ref()) {
-        Some((_, _, Err(e))) => Some(e.clone()),
+        Some((_, _, Err(e), _)) => Some(e.clone()),
         _ => None,
     }
 }
