@@ -47,6 +47,20 @@ fn attribute<const N: usize>(
     let Some(accessor) = prim.get(semantic) else {
         return Ok(None);
     };
+    // The crate's reader steps by the accessor's own size but yields `N` floats per item, so a
+    // `VEC2` position would read past its record: debug builds panic there and release builds
+    // read the neighbours' bytes. Refused in both (found by the nightly hostile-input run).
+    let want = if N == 2 {
+        Dimensions::Vec2
+    } else {
+        Dimensions::Vec3
+    };
+    if accessor.dimensions() != want {
+        return Err(format!(
+            "{semantic:?} is a {:?} accessor, not {want:?}",
+            accessor.dimensions()
+        ));
+    }
     let float = accessor.data_type() == DataType::F32;
     // The `gltf` crate's reader is exact for floats and for sparse accessors.
     if float || accessor.sparse().is_some() {
