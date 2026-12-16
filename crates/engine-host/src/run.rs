@@ -26,8 +26,23 @@ struct Run {
 
 static RUN: Mutex<Option<Run>> = Mutex::new(None);
 
-/// Where run folders live: `$SPROUTYARD_RUN_ROOT` if set, else `<temp>/sproutyard/runs`.
+/// A runs root the host set for this process ([`set_runs_root`]).
+static ROOT: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Sets where run folders live for this whole process, over `$SPROUTYARD_RUN_ROOT` and the
+/// temp folder. An Android app has no writable shared temp folder, so it puts them in its own
+/// cache folder (decision 0592). Only the first call counts (returns false after); call it
+/// before anything asks for a run folder.
+pub fn set_runs_root(path: PathBuf) -> bool {
+    ROOT.set(path).is_ok()
+}
+
+/// Where run folders live: the root [`set_runs_root`] set, else `$SPROUTYARD_RUN_ROOT` if set,
+/// else `<temp>/sproutyard/runs`.
 pub fn runs_root() -> PathBuf {
+    if let Some(root) = ROOT.get() {
+        return root.clone(); // a path the caller keeps: the static stays as it is
+    }
     match std::env::var_os(RUN_ROOT_ENV) {
         Some(p) if !p.is_empty() => PathBuf::from(p),
         _ => std::env::temp_dir().join("sproutyard").join("runs"),

@@ -113,7 +113,40 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
         engine_host::shutdown();
         return code;
     }
-    let data = data_dir(&game.name);
+    let code = play_at(
+        engine,
+        game,
+        Place {
+            data: data_dir(&game.name),
+            event_loop: None,
+            ticks: None,
+        },
+    )
+    .0;
+    engine_host::shutdown();
+    code
+}
+
+/// Where and how long [`play_at`] plays.
+pub(crate) struct Place {
+    /// The player's data folder (saves, settings, bindings, mods, crash folders).
+    pub data: Option<PathBuf>,
+    /// The loop to open the window on (an Android activity's, decision 0592); `None` makes one.
+    pub event_loop: Option<engine_render::window::EventLoop<()>>,
+    /// Stop after this many ticks (a device check); `None` plays until the window closes.
+    pub ticks: Option<u64>,
+}
+
+/// [`play`] without the host set-up around it (the caller has started the host, changed to
+/// the package folder and will shut down): the exit code, and the run's numbers when it ended
+/// without an error.
+pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCode, Option<Value>) {
+    let scene = game.dir.join(&game.entry).display().to_string();
+    let Place {
+        data,
+        event_loop,
+        ticks,
+    } = place;
     let saves = data.as_ref().map(|d| d.join("saves").display().to_string());
     let bindings = data
         .as_ref()
@@ -149,9 +182,10 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
         crate::render::windowed(crate::render::WindowedRun {
             trace: None,
             dev_overlay: false,
+            event_loop,
             engine,
             path: &scene,
-            ticks: None,
+            ticks,
             seed: 0,
             camera: None,
             size: &game.window,
@@ -174,11 +208,13 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
             },
         })
     }));
+    let mut done = None;
     let code = match result {
-        Ok(Ok(_)) => {
+        Ok(Ok(v)) => {
             if let Some(r) = &reporter {
                 r.log("end: the window closed");
             }
+            done = Some(v);
             ExitCode::SUCCESS
         }
         Ok(Err(e)) => {
@@ -199,8 +235,7 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
             ExitCode::FAILURE
         }
     };
-    engine_host::shutdown();
-    code
+    (code, done)
 }
 
 /// Lays the mods the player's settings enable over the package folder, from the player's
@@ -294,6 +329,7 @@ fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> E
     let result = crate::render::windowed(crate::render::WindowedRun {
         trace: None,
         dev_overlay: false,
+        event_loop: None,
         engine,
         path: &scene_path,
         ticks: Some(replay.ticks),

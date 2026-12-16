@@ -3,6 +3,7 @@ resolver = "3"
 exclude = ["spikes"]
 members = [
     "crates/engine-agent",
+    "crates/engine-android",
     "crates/engine-anim",
     "crates/engine-assets",
     "crates/engine-audio",

@@ -101,6 +101,10 @@ pub struct FrameStats {
     pub skipped: u64,
     pub resizes: u64,
     pub focus_losses: u64,
+    /// Times the OS took the window's surface away and gave it back (an Android app sent to
+    /// the background and brought back; decision 0592). The simulation went on from where
+    /// it stopped each time.
+    pub suspends: u64,
     /// Display refresh rate the OS reports for the window's monitor, if any.
     pub refresh_hz: Option<f64>,
     /// Present mode actually in use (after falling back from the requested one).
@@ -174,6 +178,7 @@ impl FrameStats {
             "skipped": self.skipped,
             "resizes": self.resizes,
             "focus_losses": self.focus_losses,
+            "suspends": self.suspends,
         })
     }
 }

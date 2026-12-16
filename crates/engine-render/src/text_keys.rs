@@ -26,7 +26,7 @@ pub struct TextKeys {
     ime: bool,
     /// The last `ClipboardRequest::serial` handled.
     serial: u64,
-    #[cfg(feature = "clipboard")]
+    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
     clipboard: Option<arboard::Clipboard>,
     /// Clipboard reads and writes that failed (no clipboard on this desktop), for the stats.
     pub clipboard_failures: u32,
@@ -102,7 +102,7 @@ impl TextKeys {
         self.read().map_or_else(Vec::new, |t| chunks(&t))
     }
 
-    #[cfg(feature = "clipboard")]
+    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
     fn board(&mut self) -> Option<&mut arboard::Clipboard> {
         if self.clipboard.is_none() {
             match arboard::Clipboard::new() {
@@ -113,14 +113,14 @@ impl TextKeys {
         self.clipboard.as_mut()
     }
 
-    #[cfg(feature = "clipboard")]
+    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
     fn read(&mut self) -> Option<String> {
         let got = self.board()?.get_text();
         got.map_err(|_| self.clipboard_failures = self.clipboard_failures.saturating_add(1))
             .ok()
     }
 
-    #[cfg(feature = "clipboard")]
+    #[cfg(all(feature = "clipboard", not(target_os = "android")))]
     fn write(&mut self, text: String) {
         let failed = self.board().is_none_or(|b| b.set_text(text).is_err());
         if failed {
@@ -128,12 +128,12 @@ impl TextKeys {
         }
     }
 
-    #[cfg(not(feature = "clipboard"))]
+    #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
     fn read(&mut self) -> Option<String> {
         None
     }
 
-    #[cfg(not(feature = "clipboard"))]
+    #[cfg(not(all(feature = "clipboard", not(target_os = "android"))))]
     fn write(&mut self, _text: String) {}
 }
 

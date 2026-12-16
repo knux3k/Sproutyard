@@ -201,7 +201,7 @@ mod tests {
         for (img, kind) in model.images.iter().zip(crate::renderer::mip_kinds(&model)) {
             let chain = assets::mips::chain(img, kind);
             assert_eq!(assets::mips::chain_prepared(img, kind), chain);
-            #[cfg(feature = "compress")]
+            #[cfg(all(feature = "compress", not(target_os = "android")))]
             {
                 use assets::compress::{compress, compress_cached};
                 assert_eq!(

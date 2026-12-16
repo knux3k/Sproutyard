@@ -220,6 +220,20 @@ impl Gestures {
         (out, later)
     }
 
+    /// Every finger is cancelled at `tick` (the view went away, decision 0592): the actions
+    /// to set then. Positions keep their last values; the count, drag and pinch go to 0.
+    pub fn cancel_all(&mut self, tick: u64) -> Actions {
+        let down: Vec<(u64, [f32; 2])> = self.contacts.iter().flatten().map(|c| (c.id, c.at)).collect();
+        let mut out = Actions::new();
+        for (id, [x, y]) in down {
+            // A cancel never taps, so nothing is set at the next tick.
+            let (now, _) = self.event(tick, id, Phase::Cancel, x, y, 0.0, 0.0);
+            out.retain(|(name, _)| !now.iter().any(|(n, _)| n == name));
+            out.extend(now);
+        }
+        out
+    }
+
     fn count(&self) -> usize {
         self.contacts.iter().flatten().count()
     }
@@ -328,6 +342,18 @@ mod tests {
         assert_eq!(get(&one, TOUCH_PINCH), Some(0.0));
         assert_eq!(get(&one, TOUCH_0_X), Some(0.6));
         assert_eq!(get(&one, TOUCH_COUNT), Some(1.0));
+    }
+
+    #[test]
+    fn cancel_all_lifts_every_finger_without_a_tap() {
+        let mut g = Gestures::default();
+        g.event(1, 1, Phase::Down, 100.0, 100.0, W, H);
+        g.event(1, 2, Phase::Down, 300.0, 100.0, W, H);
+        let out = g.cancel_all(2);
+        assert_eq!(get(&out, TOUCH_COUNT), Some(0.0));
+        assert_eq!(get(&out, TOUCH_TAP), None);
+        assert_eq!(out.iter().filter(|(n, _)| *n == TOUCH_COUNT).count(), 1);
+        assert!(g.cancel_all(3).is_empty(), "nothing left to lift");
     }
 
     #[test]

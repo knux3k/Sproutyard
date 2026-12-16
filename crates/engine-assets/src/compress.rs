@@ -48,8 +48,8 @@ impl Codec {
     /// True when this build can encode the codec (not just read prepared blocks).
     pub fn can_encode(self) -> bool {
         match self {
-            Codec::Bc7 => cfg!(feature = "compress"),
-            Codec::Astc | Codec::Etc2 => cfg!(feature = "phone-blocks"),
+            Codec::Bc7 => cfg!(all(feature = "compress", not(target_os = "android"))),
+            Codec::Astc | Codec::Etc2 => cfg!(all(feature = "phone-blocks", not(target_os = "android"))),
         }
     }
 }
@@ -117,7 +117,7 @@ pub fn compress(image: &Image, mips: &[Vec<u8>], codec: Codec) -> Option<Blocks>
 }
 
 /// Encodes every level, or `None` when the encoder refused (only ASTC can).
-#[cfg_attr(not(feature = "phone-blocks"), allow(unused_variables))]
+#[cfg_attr(any(not(feature = "phone-blocks"), target_os = "android"), allow(unused_variables))]
 fn encode_levels(
     levels: &[(u32, u32, &[u8])],
     codec: Codec,
@@ -125,7 +125,7 @@ fn encode_levels(
     srgb: bool,
 ) -> Option<Vec<Vec<u8>>> {
     match codec {
-        #[cfg(feature = "phone-blocks")]
+        #[cfg(all(feature = "phone-blocks", not(target_os = "android")))]
         Codec::Astc => astc::encode_levels(levels, alpha, srgb),
         _ => Some(
             levels
@@ -161,7 +161,10 @@ fn pad(texels: &[u8], w: u32, h: u32) -> (u32, u32, std::borrow::Cow<'_, [u8]>) 
 /// Encodes one padded level (`pw` x `ph`, whole blocks) with a block-at-a-time encoder.
 /// Rows of blocks are split across the CPU's threads.
 #[cfg_attr(
-    not(any(feature = "compress", feature = "phone-blocks")),
+    any(
+        not(any(feature = "compress", feature = "phone-blocks")),
+        target_os = "android"
+    ),
     allow(unused_variables)
 )]
 fn encode_strips(data: &[u8], pw: u32, ph: u32, codec: Codec, alpha: bool) -> Vec<u8> {
@@ -183,12 +186,15 @@ fn encode_strips(data: &[u8], pw: u32, ph: u32, codec: Codec, alpha: bool) -> Ve
 }
 
 #[cfg_attr(
-    not(any(feature = "compress", feature = "phone-blocks")),
+    any(
+        not(any(feature = "compress", feature = "phone-blocks")),
+        target_os = "android"
+    ),
     allow(unused_variables)
 )]
 fn encode_strip(strip: &[u8], width: u32, rows: u32, codec: Codec, alpha: bool, out: &mut [u8]) {
     match codec {
-        #[cfg(feature = "compress")]
+        #[cfg(all(feature = "compress", not(target_os = "android")))]
         Codec::Bc7 => {
             let surface = intel_tex_2::RgbaSurface {
                 data: strip,
@@ -203,7 +209,7 @@ fn encode_strip(strip: &[u8], width: u32, rows: u32, codec: Codec, alpha: bool, 
             };
             intel_tex_2::bc7::compress_blocks_into(&settings, &surface, out);
         }
-        #[cfg(feature = "phone-blocks")]
+        #[cfg(all(feature = "phone-blocks", not(target_os = "android")))]
         Codec::Etc2 => {
             // etcpak reads ETC texels as BGRA (blue in the lowest byte): a swapped copy.
             let mut bgra = strip.to_vec();
@@ -219,7 +225,7 @@ fn encode_strip(strip: &[u8], width: u32, rows: u32, codec: Codec, alpha: bool, 
 }
 
 /// ASTC through Arm's astcenc (decision 0593).
-#[cfg(feature = "phone-blocks")]
+#[cfg(all(feature = "phone-blocks", not(target_os = "android")))]
 mod astc {
     use ctt_astcenc as enc;
 
@@ -455,7 +461,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "compress")]
+    #[cfg(all(feature = "compress", not(target_os = "android")))]
     #[test]
     fn levels_are_whole_blocks_and_odd_sizes_are_refused() {
         let img = image(16, 8, false);
@@ -468,7 +474,7 @@ mod tests {
     }
 
     /// Mean absolute error per channel between `rgba` and what the blocks decode to.
-    #[cfg(feature = "phone-blocks")]
+    #[cfg(all(feature = "phone-blocks", not(target_os = "android")))]
     fn error(rgba: &[u8], w: u32, h: u32, blocks: &[u8], codec: Codec) -> f64 {
         let mut texels = vec![0u32; (w * h) as usize];
         let (w, h) = (w as usize, h as usize);
@@ -490,7 +496,7 @@ mod tests {
 
     /// Phone blocks decode back close to the texels, with alpha, for every level; the
     /// prepared name keeps them apart from BC7 in a pack (decision 0593).
-    #[cfg(feature = "phone-blocks")]
+    #[cfg(all(feature = "phone-blocks", not(target_os = "android")))]
     #[test]
     fn astc_and_etc2_decode_back_to_the_image() {
         let img = image(32, 16, true);
@@ -527,7 +533,7 @@ mod tests {
         }
     }
 
-    #[cfg(feature = "compress")]
+    #[cfg(all(feature = "compress", not(target_os = "android")))]
     #[test]
     fn cache_returns_the_same_blocks_and_stays_under_its_limit() {
         let tmp = engine_host::temp_dir("mtxc").unwrap();
