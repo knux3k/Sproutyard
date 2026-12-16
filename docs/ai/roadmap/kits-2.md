@@ -95,4 +95,4 @@ Grab, throw and press in one room; proven on the simulated headset, worn check l
 an owner session.
 
 **Later, not planned now.** Survival crafting, city builder, rhythm game, fighting game
-(waits for NET-2), battle arena with online play (waits for NET-3).
+(waits for NET-2), battle arena with online play (waits for NET-16).
