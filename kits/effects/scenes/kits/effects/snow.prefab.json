@@ -1,0 +1,162 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/effect.ts"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "snow"
+    },
+    {
+      "components": {
+        "ChildOf": {
+          "parent": 1,
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 3.5,
+            "z": 0.0
+          }
+        },
+        "Inactive": {},
+        "ParticleCurves": {
+          "colors": [
+            {
+              "at": 0.0,
+              "color": {
+                "a": 0.0,
+                "b": 1.0,
+                "g": 1.0,
+                "r": 1.0
+              }
+            },
+            {
+              "at": 0.1,
+              "color": {
+                "a": 0.9,
+                "b": 1.0,
+                "g": 1.0,
+                "r": 1.0
+              }
+            },
+            {
+              "at": 0.85,
+              "color": {
+                "a": 0.9,
+                "b": 1.0,
+                "g": 1.0,
+                "r": 1.0
+              }
+            },
+            {
+              "at": 1.0,
+              "color": {
+                "a": 0.0,
+                "b": 1.0,
+                "g": 1.0,
+                "r": 1.0
+              }
+            }
+          ],
+          "sizes": []
+        },
+        "ParticleEmitter": {
+          "blend": "Alpha",
+          "end_color": {
+            "a": 0.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "end_size": 0.06,
+          "gravity": 1.0,
+          "image": "builtin:circle",
+          "lifetime": 4.5,
+          "radius": 0.0,
+          "rate": 120.0,
+          "seed": 96,
+          "speed": 0.0,
+          "spread_degrees": 0.0,
+          "start_color": {
+            "a": 0.9,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "start_size": 0.06
+        },
+        "ParticleMotion": {
+          "drag": 1.0,
+          "gravity_along_emitter": false,
+          "noise": 0.25,
+          "noise_frequency": 0.6
+        },
+        "ParticleShape": {
+          "kind": "Box",
+          "size": {
+            "x": 1.5,
+            "y": 0.05,
+            "z": 1.5
+          },
+          "wrap": false
+        },
+        "ParticleSizeRange": {
+          "max": 1.4,
+          "min": 0.6
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 3.5,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 2,
+      "name": "flakes"
+    }
+  ],
+  "format": "marionette.prefab",
+  "version": 1
+}

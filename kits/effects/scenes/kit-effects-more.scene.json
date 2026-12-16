@@ -1,0 +1,420 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.06,
+            "r": 0.05
+          },
+          "projection": {
+            "Perspective": {
+              "far": 100.0,
+              "fov_y_degrees": 50.0,
+              "near": 0.1
+            }
+          }
+        },
+        "LookAt": {
+          "target": {
+            "x": 0.0,
+            "y": 1.5,
+            "z": 0.0
+          },
+          "up": {
+            "x": 0.0,
+            "y": 1.0,
+            "z": 0.0
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 3.2,
+            "z": 11.5
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.95,
+            "r": 1.0
+          },
+          "direction": {
+            "x": -0.4,
+            "y": -1.0,
+            "z": -0.5
+          },
+          "illuminance": 0.8
+        }
+      },
+      "id": 2,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.09,
+            "g": 0.075,
+            "r": 0.07
+          },
+          "metallic": 0.0,
+          "roughness": 0.9
+        },
+        "Model": {
+          "asset": "primitive:plane"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 20.0,
+            "y": 1.0,
+            "z": 10.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "ground"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.19,
+            "g": 0.165,
+            "r": 0.16
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.6,
+            "y": 0.04,
+            "z": 1.6
+          },
+          "translation": {
+            "x": -5.1,
+            "y": 0.02,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 4,
+      "name": "pad fire"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.19,
+            "g": 0.165,
+            "r": 0.16
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 0.04,
+            "z": 3.0
+          },
+          "translation": {
+            "x": -1.7,
+            "y": 0.02,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 5,
+      "name": "pad rain"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.19,
+            "g": 0.165,
+            "r": 0.16
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 3.0,
+            "y": 0.04,
+            "z": 3.0
+          },
+          "translation": {
+            "x": 1.7,
+            "y": 0.02,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 6,
+      "name": "pad snow"
+    },
+    {
+      "components": {
+        "Material": {
+          "base_color": {
+            "a": 1.0,
+            "b": 0.19,
+            "g": 0.165,
+            "r": 0.16
+          },
+          "metallic": 0.0,
+          "roughness": 0.8
+        },
+        "Model": {
+          "asset": "primitive:cube"
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.6,
+            "y": 0.04,
+            "z": 1.6
+          },
+          "translation": {
+            "x": 5.1,
+            "y": 0.02,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 7,
+      "name": "pad heal"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 68.0,
+            "y": 300.0
+          },
+          "size": {
+            "x": 54.0,
+            "y": 8.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "size": 8.0,
+          "text": "fire"
+        }
+      },
+      "id": 10,
+      "name": "label fire"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 218.0,
+            "y": 300.0
+          },
+          "size": {
+            "x": 54.0,
+            "y": 8.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "size": 8.0,
+          "text": "rain"
+        }
+      },
+      "id": 11,
+      "name": "label rain"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 368.0,
+            "y": 300.0
+          },
+          "size": {
+            "x": 54.0,
+            "y": 8.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "size": 8.0,
+          "text": "snow"
+        }
+      },
+      "id": 12,
+      "name": "label snow"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "TopLeft",
+          "layer": 1,
+          "offset": {
+            "x": 518.0,
+            "y": 300.0
+          },
+          "size": {
+            "x": 54.0,
+            "y": 8.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.9,
+            "g": 0.85,
+            "r": 0.85
+          },
+          "size": 8.0,
+          "text": "heal"
+        }
+      },
+      "id": 13,
+      "name": "label heal"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "kits/effects/more.ts"
+        }
+      },
+      "id": 20,
+      "name": "demo"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 0.8,
+        "g": 0.65,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
+    "Bloom": {
+      "intensity": 0.5,
+      "threshold": 1.0
+    },
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "PrefabSet": {
+      "files": [
+        "kits/effects/fire.prefab.json",
+        "kits/effects/rain.prefab.json",
+        "kits/effects/snow.prefab.json",
+        "kits/effects/heal.prefab.json"
+      ]
+    },
+    "ScreenUiScale": {
+      "match_height": 0.0,
+      "mode": "MatchWidthOrHeight",
+      "reference": {
+        "x": 640.0,
+        "y": 360.0
+      }
+    },
+    "ToneMapping": {
+      "exposure": 1.0
+    }
+  },
+  "version": 1
+}

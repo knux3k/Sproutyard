@@ -18,6 +18,14 @@
     },
     {
       "length": 1.0,
+      "level": 0.6000000238418579,
+      "path": "heal.wav",
+      "pitch": 1.2000000476837158,
+      "recipe": "power-up",
+      "seed": 17
+    },
+    {
+      "length": 1.0,
       "level": 0.800000011920929,
       "path": "hit_flash.wav",
       "pitch": 1.0,

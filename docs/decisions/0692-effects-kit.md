@@ -59,8 +59,36 @@ the lowest spare of the accessibility range that no package lists.
 - One engine-side effect component: a kit never changes the engine, and REN-13 already gives
   every part an effect needs.
 
+## Streams and the ready effects of REN-13
+
+Added 2026-12-16 (REN-13's pending part "effect prefabs"; the rendering area has no spare
+number left, and the choice is the kit's).
+
+- Four more prefabs with the same script: `heal` (one-shot: a rising green ring, motes and a
+  glow, sound `power-up` pitch 1.2), and three streams: `fire` (additive flames with soft
+  edges, embers, lit soft smoke), `rain` (streaks from a 3 by 3 metre box 3.5 metres up,
+  splashes on the ground) and `snow` (flakes of mixed size drifting down from the same box).
+- A part with `rate` above 0 and no `ParticleBursts` in the file is a stream. A play switches
+  it on and it runs until the message `effect.stop`; `effect.stopped` marks the start of the
+  stop. Rate particles are a closed formula of game time, so a stream switched on shows a
+  full field at once and one switched off loses every particle at once. The script hides both
+  jumps with `ParticleDensity` (decision 0404): the share rises from 0 to 1 over `fade`
+  seconds (default 1) and falls back after a stop. The density hash keeps or skips particles
+  without moving the others, so the field thickens and thins in place. A play or stop in the
+  middle of a fade continues from the share reached.
+- A stream copy without `keep` removes itself once it has thinned out; `life` (seconds) stops
+  it on its own (thinning starts at `life - fade`). With `keep` it stays, off, for another
+  `effect.play`. `count` below 1 thins a stream (it never draws more than tuned).
+- The streams carry no sound: the recipes of `sfx_make` are one-shots, and a crackle or rain
+  loop needs a looping recipe or a pool sound. A game adds an `AudioSource` with `looping` to
+  the root (or a later kit change does).
+- Proof: a second contact sheet (`kit-effects-more`, tick 90, 640x360) and a test of every way
+  a stream ends (`kit-effects-stop`): a stop message, a timed `life`, and a kept copy stopped
+  and played again half way down. The six first prefabs draw as before; their state hashes
+  changed only because the script's state has the stream fields.
+
 ## Not done
 
 Decals (scorch marks), camera shake and a light flash on the explosion (the cameras kit shakes,
-a game adds a light), soft particles (REN-13 waits for REN-9), and rain, snow, fire, heal:
-continuous or other effects a game makes with the same pattern.
+a game adds a light), and looping sounds for the streams. Soft particles came with REN-13
+(PR 375); the fire and its smoke use them.
