@@ -22,6 +22,7 @@ engine-anim = { path = "../engine-anim" }
 engine-xr = { path = "../engine-xr" }
 engine-hands = { path = "../engine-hands" }
 engine-ui3d = { path = "../engine-ui3d" }
+engine-jobs-ts = { path = "../engine-jobs-ts" }
 engine-save.workspace = true
 engine-line = { path = "../engine-line" }
 engine-nav = { path = "../engine-nav" }

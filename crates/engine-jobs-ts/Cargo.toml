@@ -16,10 +16,18 @@ serde.workspace = true
 serde_json.workspace = true
 oxc = { version = "0.158", features = ["ast_visit"] }
 wasm-encoder = "0.243"
-wasmtime = { version = "48", default-features = false, features = ["cranelift", "runtime", "std"] }
 libm = "0.2"
 # Safe byte views of number arrays for copies into job memory (no unsafe in this crate).
 bytemuck = "1.25"
+
+# Natively, job modules run in wasmtime; in a page, in the browser's own WebAssembly through
+# js-sys (decision 0754), since wasmtime does not build for WebAssembly.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmtime = { version = "48", default-features = false, features = ["cranelift", "runtime", "std"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "0.2.130"
+js-sys = "0.3.107"
 
 [dev-dependencies]
 engine-script = { path = "../engine-script" }

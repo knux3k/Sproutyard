@@ -1,9 +1,9 @@
 # The web (PLT-2)
 
 A game runs in a web page as WebAssembly: the same state hashes as a native build, drawn by
-the engine's renderer through WebGPU, played with keys and mouse, with sound. Decisions
-0587 (scripts), 0588 (simulation, files, clock), 0589 (drawing, input, sound) and 0590
-(the `web` package target).
+the engine's renderer through WebGPU, played with keys and mouse, with sound, TypeScript
+jobs and saves. Decisions 0587 (scripts), 0588 (simulation, files, clock), 0589 (drawing,
+input, sound), 0590 (the `web` package target), 0754 (jobs) and 0755 (saves).
 
 ## Ship a game as a web page
 
@@ -42,6 +42,17 @@ fingers through `touch(id, phase, x, y)` as recorded `touch.*` actions with tap,
 pinch (decision 0591; a phone browser with WebGPU plays a web package), sound starts on the
 first key, click or touch. `resume()` after the page was hidden skips the catch-up.
 
+Jobs (decision 0754) run in the browser's own WebAssembly: `engine-jobs-ts` compiles the job
+file as natively and hands the module to `WebAssembly.Module` (`runtime/web.rs`), with the
+same host functions, so results are bit-equal.
+
+Saves (decision 0755) go to the page's save folder in memory, `SaveStore::in_memory`. The
+page puts the stored files back with `saves_restore(name, bytes)` before `Game.start`, and
+after each frame stores what `saves_changed()` names (`saves_get(name)`, or a delete when it
+is `undefined`) in IndexedDB, one transaction per frame. `play.html` does both; keys are
+`<pack path>|<file>`. `Game.slots()` is the slot list as JSON. `check.html?...&saves=1` runs
+scenes saving into a fresh folder in memory.
+
 Engine code that must run in a page does not block: GPU set-up is `Gpu::request(..).await`,
 readback `read_pixels_async`, error scopes go through `gpu::scope_error`. Shaders take
 derivatives (`dpdx`, `textureSample`'s implicit ones) only in uniform control flow: browsers
@@ -49,12 +60,13 @@ reject a shader that does not, though wgpu's native compiler accepts it.
 
 ## Limits
 
-- No TypeScript jobs yet (they run in wasmtime): part `jobs` pending.
-- No saves yet (part `saves`: the save store writes files; browser storage needs a seam).
+- Jobs: no time limit in a page (a call cannot be interrupted), one thread.
+- Saves: no quick save or load keys (F5 and F9 are the browser's).
 - One camera to the screen: camera layouts, camera images and shots are not drawn yet.
 - No gamepads or text entry in a page yet; no child processes, no threads (one core),
   no ray tracing (WebGPU has none), no BC7 textures (the compressor is C).
 - Size and start (Cloudstep): module 23.8 MB, 6.7 MB gzipped, pack 12.4 MB; ready to play
   about 0.6 s after the page opened from a local server, download excluded. The simulation
   alone starts in about 80 ms in Node.
-- Storage: no saves yet; when they come, browsers cap a site's storage and may clear it.
+- Storage: browsers cap a site's storage and may clear it; the page does not ask for
+  persistent storage. A private window may refuse IndexedDB: saves then last the visit.

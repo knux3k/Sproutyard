@@ -4,6 +4,10 @@
 //! a slot that is still waiting replaces the waiting one (counted in `replaced`); a new
 //! save for another slot when the queue is full waits on the calling thread for room.
 //! Dropping the writer finishes every waiting save first, so quitting never loses one.
+//!
+//! Where no thread can start (a web page, decision 0755), the writer writes each save on the
+//! calling thread inside [`SaveWriter::submit`] ([`SaveWriter::on_caller`]): the queue is then
+//! always empty, and results arrive as they do from the thread.
 
 use crate::Pending;
 use crate::store::{SaveStore, check_slot};
@@ -59,6 +63,8 @@ pub struct SaveWriter {
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
     store: SaveStore,
+    /// Set when saves are written on the calling thread: the registry they need.
+    on_caller: Option<Arc<Registry>>,
 }
 
 impl SaveWriter {
@@ -70,6 +76,10 @@ impl SaveWriter {
     /// A writer into `store`. `registry` must be the registry of the simulations whose
     /// captures it gets (e.g. `registry_with(sim.modules())`).
     pub fn new(store: SaveStore, registry: Arc<Registry>) -> Result<Self, Errors> {
+        // A page has one thread and cannot start another.
+        if cfg!(target_arch = "wasm32") {
+            return Ok(Self::on_caller(store, registry));
+        }
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             cv: Condvar::new(),
@@ -86,7 +96,21 @@ impl SaveWriter {
             shared,
             thread: Some(thread),
             store,
+            on_caller: None,
         })
+    }
+
+    /// A writer that writes each save on the calling thread, inside [`SaveWriter::submit`].
+    pub fn on_caller(store: SaveStore, registry: Arc<Registry>) -> Self {
+        Self {
+            shared: Arc::new(Shared {
+                state: Mutex::new(State::default()),
+                cv: Condvar::new(),
+            }),
+            thread: None,
+            store,
+            on_caller: Some(registry),
+        }
     }
 
     pub fn store(&self) -> &SaveStore {
@@ -97,6 +121,11 @@ impl SaveWriter {
     /// of other slots, see the module docs).
     pub fn submit(&self, slot: &str, pending: Pending) -> Result<(), Errors> {
         check_slot(slot)?;
+        if let Some(registry) = &self.on_caller {
+            let result = write_one(&self.store, registry, slot.to_string(), pending);
+            push_result(&mut self.shared.lock(), result);
+            return Ok(());
+        }
         let mut st = self.shared.lock();
         if let Some(waiting) = st.queue.iter_mut().find(|(s, _)| s == slot) {
             waiting.1 = pending;
@@ -158,34 +187,45 @@ fn run(shared: &Shared, store: &SaveStore, registry: &Registry) {
                 st = shared.wait(st);
             }
         };
-        let tick = pending.state.tick;
-        let t = Instant::now();
-        let result = pending
-            .into_file(registry, unix_now())
-            .and_then(|file| store.write_counted(&slot, &file));
-        let ms = t.elapsed().as_secs_f64() * 1000.0;
-        let (written, error) = match result {
-            Ok(w) => (w, None),
-            Err(e) => (
-                crate::store::Written::default(),
-                e.0.first().map(|d| format!("{}: {}", d.code, d.message)),
-            ),
-        };
+        let result = write_one(store, registry, slot, pending);
         let mut st = shared.lock();
-        if st.results.len() >= SaveWriter::RESULTS {
-            st.results.pop_front();
-        }
-        st.results.push_back(WriteResult {
-            slot,
-            tick,
-            bytes: written.bytes,
-            parts: written.parts,
-            ms,
-            error,
-        });
+        push_result(&mut st, result);
         st.busy = false;
         shared.cv.notify_all();
     }
+}
+
+/// Writes one save and says how it went.
+fn write_one(store: &SaveStore, registry: &Registry, slot: String, pending: Pending) -> WriteResult {
+    let tick = pending.state.tick;
+    let t = Instant::now();
+    let result = pending
+        .into_file(registry, unix_now())
+        .and_then(|file| store.write_counted(&slot, &file));
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    let (written, error) = match result {
+        Ok(w) => (w, None),
+        Err(e) => (
+            crate::store::Written::default(),
+            e.0.first().map(|d| format!("{}: {}", d.code, d.message)),
+        ),
+    };
+    WriteResult {
+        slot,
+        tick,
+        bytes: written.bytes,
+        parts: written.parts,
+        ms,
+        error,
+    }
+}
+
+/// Keeps a result, dropping the oldest past [`SaveWriter::RESULTS`].
+fn push_result(st: &mut State, result: WriteResult) {
+    if st.results.len() >= SaveWriter::RESULTS {
+        st.results.pop_front();
+    }
+    st.results.push_back(result);
 }
 
 fn is_zero(n: &u32) -> bool {
