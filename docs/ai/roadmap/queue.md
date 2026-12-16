@@ -213,10 +213,7 @@ when what it waits for is on main.
 | NAV-1: TWO-1 tiles (solid tiles block cells) | nothing: TWO-1 is on main | Opus |
 | ANI-1: FBX route (the same character through the FBX converter) | nothing | Sonnet |
 | INP-1: AST-10 pad glyphs (a `{bind:...}` prompt draws the pad button's picture) | AST-10 | Opus |
-| REN-13: soft particles | REN-9 | Opus |
-| REN-13: effect prefabs | built by KIT-15; its thread takes the part off | Sonnet |
 | UI-2: SHP-1 settings menu (the player's UI scale on a settings screen) | built by UI-6; its thread takes the part off | Sonnet |
-| FRM-2: disk cache | the owner's review (OWN-10); the hardware run (OWN-1, 2026-12-06) found the driver's cache already takes first frames from 8.7 s to 1.7 s | Opus |
 
 Settled by this refresh: the first scheduled results of TLS-1 and TLS-13 (see their
 records), and AUD-2's pause part (pull request 176).

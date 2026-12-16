@@ -177,6 +177,55 @@ fn font_text_matches_its_reference() {
     );
 }
 
+/// Pad button pictures in text (decision 0757): a prompt set in the font list draws the pad
+/// button's character as its picture, in the text colour; the same text without the set is a
+/// box. The scene and a ring-shaped picture are made here, so no files are added.
+#[test]
+fn a_prompt_set_draws_a_pad_button_picture_in_text() {
+    let Some(gpu) = gpu() else { return };
+    let dir = engine_host::temp_dir("pad-prompt-render").unwrap();
+    let mut px = Vec::new();
+    for y in 0..32 {
+        for x in 0..32 {
+            let d = ((x as f32 - 15.5).powi(2) + (y as f32 - 15.5).powi(2)).sqrt();
+            px.extend_from_slice(&[255, 255, 255, if (11.0..15.0).contains(&d) { 255 } else { 0 }]);
+        }
+    }
+    std::fs::write(dir.path().join("ring.png"), encode_png(32, 32, &px)).unwrap();
+    std::fs::write(
+        dir.path().join("pad.prompts.json"),
+        r#"{"format":"sproutyard.prompts","version":1,"pad":{"South":"ring.png"}}"#,
+    )
+    .unwrap();
+    let scene = |text: &str, font: &str| {
+        format!(
+            r#"{{"format":"marionette.scene","version":1,"resources":{{"UiFontDefault":{{"font":"{font}"}}}},"entities":[
+            {{"id":1,"name":"camera","components":{{"Camera":{{"clear_color":{{"r":0.0,"g":0.0,"b":0.0,"a":1.0}},
+              "projection":{{"Orthographic":{{"far":100.0,"height":10.0,"near":0.1}}}}}},
+              "Transform":{{"translation":{{"x":0.0,"y":0.0,"z":10.0}},"rotation":{{"x":0.0,"y":0.0,"z":0.0,"w":1.0}},"scale":{{"x":1.0,"y":1.0,"z":1.0}}}}}}}},
+            {{"id":2,"name":"prompt","components":{{"UiNode":{{"anchor":"TopLeft","layer":1,"offset":{{"x":8.0,"y":8.0}},"size":{{"x":100.0,"y":100.0}}}},
+              "UiText":{{"text":"{text}","size":64.0,"color":{{"r":1.0,"g":1.0,"b":1.0,"a":1.0}}}}}}}}]}}"#
+        )
+    };
+    let bright = |text: &str, font: &str| -> usize {
+        let mut sim = Sim::from_text(&scene(text, font), None, default_registry(), SEED).unwrap();
+        sim.run(1);
+        let mut off = Offscreen::new(&gpu, 128, 128, 1, dir.path().to_path_buf());
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        let pixels = off.read_pixels(&gpu).unwrap();
+        pixels.as_chunks::<4>().0.iter().filter(|p| p[0] > 128).count()
+    };
+    let set = "builtin:sans,pad.prompts.json";
+    let ring = bright("\\ue000", set);
+    let nothing = bright(" ", set);
+    let boxed = bright("\\ue000", "builtin:sans");
+    // A 64 px prompt is about 58 px across and its ring about 10 px thick: some hundreds of
+    // pixels, hollow in the middle.
+    assert_eq!(nothing, 0);
+    assert!((600..2600).contains(&ring), "ring pixels: {ring}");
+    assert_ne!(ring, boxed, "the picture is not the missing-glyph box ({boxed})");
+}
+
 /// Screen UI that fits any window (decisions 0322, 0522, 0523): one layout made for 640 x 360
 /// drawn at three window sizes, each without and with a player's UI scale of 1.25. Anchored
 /// HUD, minimap, centred menu with real-font title, a turned badge and a clipped log.

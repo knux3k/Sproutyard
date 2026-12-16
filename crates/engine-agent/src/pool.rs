@@ -49,7 +49,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "pool_ingest",
-            "Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven or ambientCG by `source_id` (from asset_search), Kenney or Quaternius by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl).",
+            "Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven (textures, models, HDRI skies) or ambientCG by `source_id` (from asset_search), Kenney, Quaternius or KayKit by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl).",
             true,
             pool_ingest,
         ),
@@ -64,6 +64,12 @@ pub(crate) fn ops() -> Vec<Op> {
             "Checks the whole pool without changing it: every record CC0 with proof, every file present with its SHA-256, no unlisted files, no license declarations or provenance records, online assets from a known library's domain, index.json current. Fails with one diagnostic per problem. The assets repository's CI runs it.",
             false,
             verify,
+        ),
+        op(
+            "pool_coverage",
+            "Counts the pool per category a game asks for (rigged characters, environment kits, props, textures, sky images, sounds, music, fonts) against its target, by source, thinnest first. Read-only.",
+            false,
+            coverage,
         ),
         op(
             "pool_index",
@@ -101,8 +107,19 @@ fn optional_library(agent: &Agent, explicit: Option<&str>) -> Result<Option<Libr
     }
 }
 
-fn transport() -> Box<dyn Transport> {
-    Box::new(Curl)
+/// The system curl, or a recorded capture of the real sites when `SPROUTYARD_POOL_REPLAY`
+/// names one (decision 0561).
+fn transport() -> Result<Box<dyn Transport>, Errors> {
+    match std::env::var_os(engine_pool::net::REPLAY_ENV) {
+        Some(dir) => engine_pool::net::Replay::open(Path::new(&dir))
+            .map(|r| Box::new(r) as Box<dyn Transport>)
+            .map_err(|e| {
+                Diagnostic::error(codes::NETWORK, e)
+                    .fix("point SPROUTYARD_POOL_REPLAY at a folder holding capture.json, or unset it")
+                    .into()
+            }),
+        None => Ok(Box::new(Curl)),
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -153,7 +170,7 @@ fn asset_search(agent: &mut Agent, input: SearchInput) -> Result<SearchResult, E
         ),
         Err(e) => return Err(e),
     };
-    let t = transport();
+    let t = transport()?;
     Ok(search(&SearchRequest {
         query: &input.query,
         kind: input.kind,
@@ -427,25 +444,26 @@ fn pool_add(agent: &mut Agent, input: AddInput) -> Result<AddReport, Errors> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct IngestInput {
-    /// polyhaven, ambientcg, kenney or quaternius.
+    /// polyhaven, ambientcg, kenney, quaternius or kaykit.
     library: String,
     /// Poly Haven or ambientCG asset id (from asset_search).
     #[serde(default)]
     source_id: Option<String>,
-    /// Kenney or Quaternius: the archive URL on the library's site.
+    /// Kenney, Quaternius or KayKit: the archive URL on the library's site (KayKit: its GitHub
+    /// organization, such as `.../archive/refs/heads/main.zip`).
     #[serde(default)]
     url: Option<String>,
-    /// Kenney or Quaternius: the pack's page.
+    /// Archive libraries: the pack's page.
     #[serde(default)]
     page: Option<String>,
-    /// Kenney or Quaternius: what the asset is, its name and tags.
+    /// Archive libraries: what the asset is, its name and tags.
     #[serde(default)]
     kind: Option<PoolKind>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
     tags: Vec<String>,
-    /// Kenney or Quaternius: path prefixes inside the archive to keep.
+    /// Archive libraries: path prefixes inside the archive to keep.
     #[serde(default)]
     include: Vec<String>,
     #[serde(default)]
@@ -465,7 +483,7 @@ struct IngestInput {
 fn pool_ingest(agent: &mut Agent, input: IngestInput) -> Result<AddReport, Errors> {
     let p = pool(agent, input.pool.as_deref())?;
     let lib = optional_library(agent, input.owned_library.as_deref())?;
-    let t = transport();
+    let t = transport()?;
     ingest_with(&p, lib.as_ref(), t.as_ref(), &input)
 }
 
@@ -500,7 +518,8 @@ fn ingest_with(
                 sources::ambientcg::ingest(t, id, &res.to_ascii_uppercase()).map_err(net)?
             }
         }
-        "kenney" | "quaternius" => {
+        // KayKit's packs are archives too, on its GitHub organization (decision 0561).
+        "kenney" | "quaternius" | "kaykit" => {
             let url = input.url.as_deref().ok_or_else(|| {
                 bad(
                     "`url` of the archive is required for this library".into(),
@@ -527,7 +546,7 @@ fn ingest_with(
                 codes::UNKNOWN_SOURCE,
                 format!("`{other}` is not a CC0 library the pool knows"),
             )
-            .fix("use polyhaven, ambientcg, kenney or quaternius")
+            .fix("use polyhaven, ambientcg, kenney, quaternius or kaykit")
             .into());
         }
     };
@@ -646,6 +665,11 @@ fn verify(agent: &mut Agent, input: PoolOnly) -> Result<engine_pool::verify::Ver
             })
             .collect(),
     ))
+}
+
+fn coverage(agent: &mut Agent, input: PoolOnly) -> Result<engine_pool::coverage::CoverageReport, Errors> {
+    let p = pool(agent, input.pool.as_deref())?;
+    Ok(engine_pool::coverage::report(&p))
 }
 
 fn index(agent: &mut Agent, input: PoolOnly) -> Result<IndexOutput, Errors> {

@@ -95,6 +95,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `mods_list` | no | List a game's installed mods, the ones a settings file enables in load order, and why any is refused. |
 | `mods_order` | no | Load order of a game's packs (mods) from their needs, after and ids, and the ones refused. |
 | `mods_check` | no | Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins. |
+| `mods_pack` | no | Check a mod folder as a game takes it and write it as one pack file, <id>.pack, that players install in a mods folder. |
 | `library_info` | no | Where the user's owned library is (operation input, SPROUTYARD_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder (models, images, materials, prefabs, scenes, clips, controllers, sounds), an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_scene` | yes | Writes an imported Unity scene (kind `scene`) as a project scene file: hierarchy as `ChildOf`, library files and license records copied under `assets_dir` beside it, and `unity.json` listing scripts (for port_scan) and what did not map. |
@@ -208,9 +209,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `pool_list` | no | Lists pooled CC0 assets (id, kind, name, tags, origin), sorted by id, paged. |
 | `pool_get` | no | Reads one pooled asset's record: files with SHA-256, source, and the proof that it is CC0. |
 | `pool_add` | yes | Adds an asset made for the project (origin `made`, with `method`) or a library archive a person downloaded (origin `online`, with `library` and `page`) to the CC0 pool. Every rule runs: owned-asset gate, generated-asset gate, license files must say CC0, proof of origin, files must load. `dry_run` checks without writing. |
-| `pool_ingest` | yes | Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven or ambientCG by `source_id` (from asset_search), Kenney or Quaternius by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl). |
+| `pool_ingest` | yes | Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven (textures, models, HDRI skies) or ambientCG by `source_id` (from asset_search), Kenney, Quaternius or KayKit by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl). |
 | `pool_fetch` | yes | Copies a pooled CC0 asset and its record (asset.json, which package credits read) into the project (default folder `assets/pool/<id>/`) and returns the path of its main file. |
 | `pool_verify` | no | Checks the whole pool without changing it: every record CC0 with proof, every file present with its SHA-256, no unlisted files, no license declarations or provenance records, online assets from a known library's domain, index.json current. Fails with one diagnostic per problem. The assets repository's CI runs it. |
+| `pool_coverage` | no | Counts the pool per category a game asks for (rigged characters, environment kits, props, textures, sky images, sounds, music, fonts) against its target, by source, thinnest first. Read-only. |
 | `pool_index` | yes | Writes the pool's index.json (one entry per asset, sorted) for publishing the assets repository. |
 | `port_scan` | no | (experimental) Scans Unity C# or Unreal C++ gameplay code (a folder or one file; Blueprint graphs copied as text in .t3d files too) and reports each class (role, fields with TypeScript types, lifecycle methods and the hook they go into, components to add), every engine API call with its Sproutyard equivalent and status (ready, script, rewrite, gap, hazard, unknown), input action names, gaps and determinism hazards. Read-only. |
 | `port_map` | no | (experimental) Looks up the Unity/Unreal to Sproutyard concept tables (base classes, lifecycle hooks, components, types, API calls) by name, section or status. |
@@ -2632,6 +2634,29 @@ Output:
 | `ok` | boolean | yes | No pack is refused and no file has an error. |
 | `order` | array of string | yes | Active packs, load order. |
 | `refused` | array of any | yes |  |
+
+## `mods_pack`
+
+Check a mod folder as a game takes it and write it as one pack file, <id>.pack, that players install in a mods folder.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `game` | string \| null |  | A scene or folder of the game; default: the project. |
+| `mod` | string | yes | The mod's id: its folder `<game>/mods/<id>`. |
+| `out` | string \| null |  | Folder for `<id>.pack`, relative to the project root; default `dist/mods`. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes | Bytes of the pack file. |
+| `file` | string | yes | The pack file written. |
+| `files` | integer | yes | Files in it, `mod.json` included. |
+| `hash` | string | yes | The mod's hash: the same as its folder's, so peers may hold either form. |
 
 ## `library_info`
 
@@ -5687,7 +5712,7 @@ Output:
 
 ## `pool_ingest`
 
-Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven or ambientCG by `source_id` (from asset_search), Kenney or Quaternius by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl).
+Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven (textures, models, HDRI skies) or ambientCG by `source_id` (from asset_search), Kenney, Quaternius or KayKit by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl).
 
 Mutating: yes.
 
@@ -5696,18 +5721,18 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `dry_run` | boolean |  |  |
-| `include` | array of string |  | Kenney or Quaternius: path prefixes inside the archive to keep. |
-| `kind` | PoolKind \| null |  | Kenney or Quaternius: what the asset is, its name and tags. |
-| `library` | string | yes | polyhaven, ambientcg, kenney or quaternius. |
+| `include` | array of string |  | Archive libraries: path prefixes inside the archive to keep. |
+| `kind` | PoolKind \| null |  | Archive libraries: what the asset is, its name and tags. |
+| `library` | string | yes | polyhaven, ambientcg, kenney, quaternius or kaykit. |
 | `main` | string \| null |  |  |
 | `name` | string \| null |  |  |
 | `owned_library` | string \| null |  |  |
-| `page` | string \| null |  | Kenney or Quaternius: the pack's page. |
+| `page` | string \| null |  | Archive libraries: the pack's page. |
 | `pool` | string \| null |  |  |
 | `resolution` | string \| null |  | Texture or model resolution: Poly Haven `1k`/`2k`/`4k`/`8k`, ambientCG `1K`/`2K`/... Default 1k. |
 | `source_id` | string \| null |  | Poly Haven or ambientCG asset id (from asset_search). |
 | `tags` | array of string |  |  |
-| `url` | string \| null |  | Kenney or Quaternius: the archive URL on the library's site. |
+| `url` | string \| null |  | Kenney, Quaternius or KayKit: the archive URL on the library's site (KayKit: its GitHub organization, such as `.../archive/refs/heads/main.zip`). |
 
 Output:
 
@@ -5762,6 +5787,28 @@ Output:
 | `assets` | integer | yes |  |
 | `files` | integer | yes |  |
 | `problems` | array of Problem | yes |  |
+
+## `pool_coverage`
+
+Counts the pool per category a game asks for (rigged characters, environment kits, props, textures, sky images, sounds, music, fonts) against its target, by source, thinnest first. Read-only.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pool` | string \| null |  | The pool folder (a checkout of the assets repository); defaults to SPROUTYARD_POOL, then cc0_pool in the user config file. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `all_met` | boolean | yes | True when every category meets its target. |
+| `assets` | integer | yes |  |
+| `categories` | array of CategoryCoverage | yes |  |
+| `thinnest` | array of string | yes | The categories below target, thinnest first (by share of the target). |
+| `uncounted` | integer | yes | Assets in no category (icons, prompts, clip sets, other). |
 
 ## `pool_index`
 

@@ -12,8 +12,9 @@
 //! switched off ([`Inactive`] plus the marker [`CellArriving`]), at most `per_tick` a tick
 //! across all cells, and are switched on together when it goes live. If the cell file is not
 //! ready when it is needed, the tick waits (decision 0377): the result never depends on disk
-//! speed. A cell's members carry [`InCell`]; a member root whose position crosses into another
-//! cell changes cell (in id order), or is written to that cell's store if it is not loaded.
+//! speed. While frames are drawn, files of cells one cell beyond an anchor's reach are read
+//! and parsed in the background ahead of that tick (decision 0373). A cell's members carry
+//! [`InCell`]; a member root whose position crosses into another cell changes cell (in id order), or is written to that cell's store if it is not loaded.
 //! Unloading compares the cell with what it was when it went live and keeps the cell in
 //! [`WorldCellState`]'s store only when it changed (decision 0378), so memory grows with what
 //! the game changed, not with the world's size.
@@ -44,6 +45,7 @@ use engine_core::spatial::Transform;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+mod ahead;
 pub mod bake;
 pub mod far;
 pub mod far_draw;
@@ -316,6 +318,8 @@ fn access_loaded(world: &World, out: &mut Vec<(i32, i32)>) -> f32 {
 #[derive(Resource, Default)]
 pub struct CellCache {
     pub(crate) pending: BTreeMap<(i32, i32), stream::Pending>,
+    /// Cell files being read ahead in the background (decision 0373).
+    pub(crate) ahead: ahead::Ahead,
     pub stats: CellStats,
 }
 
@@ -335,11 +339,22 @@ pub struct CellStats {
     pub waits: u64,
     /// Member entities moved into another cell's store because that cell was not loaded.
     pub moved_to_store: u64,
+    /// Cell files read and parsed inside the tick that asked for them.
+    pub read_in_tick: u64,
+    /// Background reads started ahead of the asking tick (decision 0373), and how many are
+    /// held now.
+    pub ahead_started: u64,
+    pub ahead_held: u32,
+    /// Cells whose file came from a background read; of those, the ones the tick waited for.
+    pub read_ahead: u64,
+    pub ahead_waits: u64,
+    /// Background reads thrown away because the file changed after them.
+    pub ahead_stale: u64,
 }
 
-/// How cell files are read. Not simulation state. The default reads the disk; a test (or a
-/// background loader, package AST-8) puts its own here. [`ReadResult::NotYet`] makes the tick
-/// wait and ask again.
+/// How cell files are read. Not simulation state. The default reads the disk; a test puts its
+/// own here. Background reads ahead of the asking tick (decision 0373) call it on another
+/// thread. [`ReadResult::NotYet`] makes the tick wait and ask again.
 #[derive(Resource, Clone, Copy)]
 pub struct CellReader(pub fn(&Path) -> ReadResult);
 

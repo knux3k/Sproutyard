@@ -23,6 +23,7 @@ proof games, examples, tests) is updated in the same pull request and gets no pr
 | CLI subcommands and flags | [CLI](reference/cli.md) | stable | Add a subcommand or an optional flag freely. |
 | Script API (`engine`, `Entity`, hooks) and the job prelude | [sproutyard.d.ts](reference/sproutyard.d.ts), [jobs.d.ts](reference/jobs.d.ts) | stable | Add a member or an optional trailing parameter freely; any other signature change needs a migration line. |
 | Save files (header, format number) | `crates/engine-save/src/format.rs` | stable | A save written by an older engine loads; a game's own save versions migrate (SaveFormat). |
+| Mod files: `mod.json`, data patches, mod packs `<id>.pack` (pack format version 1) | `crates/engine-mods/src/`, `crates/engine-host/src/pack.rs` | stable | Add a manifest key freely; a new pack version still opens version 1 packs (decision 0629). |
 | Package settings (`marionette.json` `package`) | `crates/engine-package/src/lib.rs` | stable | Add a key freely; a renamed key is read under both names for one release. |
 | Rust surface for game modules (`engine-sdk`: `Module`, `Engine`, `op`, `Diagnostic`, ...) | `crates/engine-sdk`, lines `rust engine_sdk::...` of the surface file | stable | Add a name freely; a rename or removal needs a row in MIGRATIONS.md (decision 0698). |
 | Any other `pub` item of the crates | the crate roots | experimental | Not in the surface file; becomes stable when `engine-sdk` offers it. |

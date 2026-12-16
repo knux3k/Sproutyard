@@ -1,0 +1,17 @@
+{
+  "scene": "scenes/kit-effects-more.scene.json",
+  "seed": 1,
+  "ticks": 480,
+  "assertions": [
+    { "event": { "kind": "effect.stopped", "tick": 330, "entity": 21 } },
+    { "event": { "kind": "effect.stopped", "tick": 340, "entity": 25 } },
+    { "event": { "kind": "effect.stopped", "tick": 361, "entity": 28 } },
+    { "event": { "kind": "effect.stopped", "at_least": 3, "at_most": 3 } },
+    { "event": { "kind": "effect.played", "tick": 370, "entity": 25 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "count": { "with": ["PrefabLink", "Script"], "equals": 1 } },
+    { "field": { "entity": 26, "path": "ParticleDensity.share", "op": "eq", "value": 1.0 } },
+    { "count": { "with": ["Inactive"], "equals": 0 } },
+    { "state_hash": "cf55dd5f4f984daced80929e628ef28fb71cca1cc3cc76d35902a44420549b01" }
+  ]
+}

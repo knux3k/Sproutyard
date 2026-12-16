@@ -2,7 +2,7 @@
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
 your package only. How the picture looks is in [rendering.md](rendering.md). Decision
-numbers for this area: 0410 to 0424 (spare: none; lent to WLD-14, decision 0333).
+numbers for this area: 0410 to 0424 (spare: none; 0422 taken by FRM-2; lent to WLD-14, decision 0333).
 
 ## Area rules
 
@@ -64,12 +64,12 @@ accumulator is not used for drawing.
 
 ## FRM-2 No hitches: warm-up and caches
 
-- Status (FRM-2): done 2026-12-03, PR 184, level usable, disk cache pending, OWN-10 pending
-- Proof (FRM-2): `cargo test -p engine-render --test warm_up` (showcase: zero pipelines after frame 1 over 240 ticks, equal `state_hash`; fade to see-through, late emitter counted then avoided by `warm_up`, one upload per frame at budget 0, all pipelines through the maker); 17 stability render modes 0 late over 150 ticks; second start with the driver's shader cache 6.3 s to 1.9 s (5 scenes); Linux cloud container, lavapipe.
-- Unchecked (FRM-2): disk cache needs wgpu's `unsafe` call (OWN-10); on a desktop GPU the driver's cache already takes first frames from 8.7 s to 1.7 s (OWN-1); emitters, game shaders or bloom first used in play, prefab-only models and sprite images are not foreseen (counted).
+- Status (FRM-2): done 2026-12-03, PR 184, level usable
+- Proof (FRM-2): `cargo test -p engine-render --test warm_up` (showcase: zero pipelines after frame 1 over 240 ticks, equal `state_hash`; fade to see-through, late emitter counted then avoided by `warm_up`, one upload per frame at budget 0, all pipelines through the maker); 17 stability render modes 0 late over 150 ticks; second start with the driver's shader cache 6.3 s to 1.9 s (5 scenes); disk cache dropped (0422): wgpu's cache kept 96 bytes, first frame 2.0 s with it, 0.86 s with the driver's cache; Linux cloud container, lavapipe.
+- Unchecked (FRM-2): phone Vulkan drivers without their own cache (0422); emitters, game shaders or bloom first used in play, prefab-only models and sprite images are not foreseen (counted).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none.
-- Decisions: 0412.
+- Decisions: 0412, 0422.
 - Touches: pipeline creation (`crates/engine-render/src/renderer/variants.rs`,
   `renderer.rs`), `crates/engine-render/src/frame_stats.rs`.
 

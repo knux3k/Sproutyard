@@ -47,6 +47,8 @@ pub(super) fn needs_shaping(text: &str) -> bool {
             // Latin extensions C, D and E, Cyrillic extensions, Latin ligatures.
             0x2C60..=0x2C7F | 0x2DE0..=0x2DFF | 0xA640..=0xA69F | 0xA720..=0xA7FF | 0xAB30..=0xAB6F => false,
             0xFB00..=0xFB06 => false,
+            // The pad prompt pictures (decision 0757).
+            0xE000..=0xE0FF => false,
             _ => true,
         }
     })

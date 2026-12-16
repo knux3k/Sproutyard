@@ -1063,7 +1063,7 @@ fn the_style_line_joins_every_prompt_unless_a_recipe_opts_out() {
 }
 
 #[test]
-fn a_rig_is_refused_by_a_provider_that_cannot_rig() {
+fn tripo_rigs_a_model_after_checking_it_can() {
     let root = temp_project("rig");
     write(
         &root,
@@ -1077,9 +1077,78 @@ fn a_rig_is_refused_by_a_provider_that_cannot_rig() {
             ..recipe("fox", OutputKind::Model)
         },
     );
-    let none = vars(&[]);
-    let e = generate::plan(&target(&root, &[]), &env(&none, &NoNetwork, SpendCap::ZERO)).unwrap_err();
-    assert_eq!(code(&e), codes::RIG_UNSUPPORTED);
+    let k = keys();
+    // The plan counts the rig on top of the model.
+    let plan = generate::plan(&target(&root, &[]), &env(&k, &NoNetwork, cap(5.0))).unwrap();
+    let rig_price = providers::tripo::PRICE_PER_MODEL + providers::tripo::PRICE_PER_RIG;
+    assert!((plan.total_estimate_usd - rig_price).abs() < 1e-12);
+
+    let rigged = mock_bytes(Request::Model(ModelRequest {
+        prompt: Some("sample download".into()),
+        rig: true,
+        ..Default::default()
+    }));
+    let t = Scripted::new(vec![
+        recorded("tripo_submit.json"),
+        recorded("tripo_status_running.json"),
+        recorded("tripo_status_success.json"),
+        recorded("tripo_prerigcheck_submit.json"),
+        recorded("tripo_prerigcheck_success.json"),
+        recorded("tripo_rig_submit.json"),
+        recorded("tripo_rig_success.json"),
+        bytes(rigged),
+    ]);
+    let r = generate::run(&target(&root, &[]), &env(&k, &t, cap(5.0)), false).unwrap();
+    assert!(r.blocked.is_empty(), "{:?}", r.blocked);
+    let sent = t.sent();
+    let check = sent[3].body_json().unwrap();
+    assert_eq!(check["type"], "animate_prerigcheck");
+    assert_eq!(check["original_model_task_id"], "tripo-task-0001");
+    let rig = sent[5].body_json().unwrap();
+    assert_eq!(rig["type"], "animate_rig");
+    assert_eq!(rig["original_model_task_id"], "tripo-task-0001");
+    assert_eq!(rig["spec"], "mixamo");
+    assert_eq!(rig["out_format"], "glb");
+    assert!(sent[6].url.ends_with("/v2/openapi/task/tripo-task-0003"));
+    assert_eq!(sent[7].url, "https://files.example/tripo/rigged-0003.glb");
+    let rec = provenance::read(&root.join(DIR), "fox").unwrap();
+    assert!((rec.source.cost_usd - rig_price).abs() < 1e-12);
+    let glb = read(&root, "fox.glb");
+    assert!(
+        glb.windows(b"mixamorig:Hips".len())
+            .any(|w| w == b"mixamorig:Hips"),
+        "the written model keeps the rig"
+    );
+}
+
+#[test]
+fn a_model_that_cannot_be_rigged_is_refused_and_not_written() {
+    let root = temp_project("norig");
+    write(
+        &root,
+        &Recipe {
+            prompt: Some("a pile of rocks".into()),
+            provider: pin("tripo"),
+            model: Some(ModelOptions {
+                rig: true,
+                ..ModelOptions::default()
+            }),
+            ..recipe("rocks", OutputKind::Model)
+        },
+    );
+    let k = keys();
+    let no = br#"{"code": 0, "data": {"status": "success", "output": {"riggable": false}}}"#;
+    let t = Scripted::new(vec![
+        recorded("tripo_submit.json"),
+        recorded("tripo_status_success.json"),
+        recorded("tripo_prerigcheck_submit.json"),
+        bytes(no.to_vec()),
+    ]);
+    let e = generate::run(&target(&root, &[]), &env(&k, &t, cap(5.0)), false).unwrap_err();
+    assert_eq!(code(&e), providers::codes::JOB_FAILED);
+    assert!(e.0[0].message.contains("cannot be rigged"));
+    assert_eq!(t.sent().len(), 4, "no rig job after a failed check");
+    assert!(!root.join(DIR).join("rocks.glb").exists());
 }
 
 #[test]

@@ -24,6 +24,10 @@
 //! are then checked against the game's shapes ([`schema`]) and laid as one more folder on top;
 //! and [`ModSet::conflicts`] names every field or file two packs both change and which wins.
 //!
+//! A mod may also ship as one pack file, `<id>.pack` beside the folders (decision 0629,
+//! operation `mods_pack` writes one): it is checked as a folder is, keeps the same hash and
+//! content id, and is laid whole ([`Source::Pack`]), never unpacked.
+//!
 //! Nothing here runs per tick: all of it happens once, before the game loads.
 
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -39,10 +43,13 @@ pub mod patch;
 pub mod schema;
 
 use engine_core::Diagnostic;
+use engine_host::files::Layer;
+use engine_host::pack::{Kind, Pack};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 pub use manifest::{FORMAT, MANIFEST, Manifest};
 
@@ -85,6 +92,9 @@ pub mod codes {
     pub const PATCH: &str = "mods.patch";
     /// A scene, prefab or other JSON file of the pack that does not read as one.
     pub const BAD_FILE: &str = "mods.bad_file";
+    /// A mod pack file (decision 0629) that does not open, is damaged, is not named after its
+    /// id, or holds more than files.
+    pub const PACK: &str = "mods.pack";
 }
 
 /// Mods enabled at once, at most.
@@ -99,6 +109,8 @@ pub const MAX_DEPTH: usize = 16;
 pub const SETTINGS_KEY: &str = "mods";
 /// The folder, in a game folder or a player's data folder, that holds installed mods.
 pub const FOLDER: &str = "mods";
+/// The extension of a mod shipped as one pack file, `<id>.pack` (decision 0629).
+pub const PACK_EXT: &str = "pack";
 /// A pack's notes for people, at its top: hashed with its files, but never counted as
 /// replacing a game file or as a conflict between packs (decision 0625).
 pub const NOTES: &[&str] = &["LICENSE.md", "README.md"];
@@ -205,12 +217,44 @@ impl GameRules {
     }
 }
 
+/// Where an active mod's files are read from.
+#[derive(Clone)]
+pub enum Source {
+    /// Its folder, [`ActiveMod::folder`].
+    Folder,
+    /// The pack file [`ActiveMod::folder`] names, opened once when it was checked: the bytes
+    /// checked are the bytes laid (decision 0629). Shared with the file layer while laid.
+    Pack(Arc<Pack>),
+}
+
+impl std::fmt::Debug for Source {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Source::Folder => f.write_str("Folder"),
+            Source::Pack(p) => write!(f, "Pack({})", p.label().display()),
+        }
+    }
+}
+
+impl PartialEq for Source {
+    /// Two packs are the same source when they are the same file.
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Source::Folder, Source::Folder) => true,
+            (Source::Pack(a), Source::Pack(b)) => a.label() == b.label(),
+            _ => false,
+        }
+    }
+}
+
 /// One active mod.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ActiveMod {
     pub manifest: Manifest,
-    /// The mod's folder.
+    /// The mod's folder, or its pack file (`<id>.pack`, decision 0629).
     pub folder: PathBuf,
+    /// Whether [`Self::folder`] is a folder or a pack, and the opened pack.
+    pub source: Source,
     /// The mod's files relative to its folder (`/` separators), sorted; `mod.json` not
     /// included.
     pub files: Vec<String>,
@@ -220,6 +264,35 @@ pub struct ActiveMod {
     pub patches: Vec<(String, patch::Patch)>,
     /// SHA-256 of the mod's names and bytes (hex).
     pub hash: String,
+}
+
+impl ActiveMod {
+    /// The bytes of the mod's file `rel` (relative to the mod, `/` separators).
+    pub fn read(&self, rel: &str) -> std::io::Result<Vec<u8>> {
+        match &self.source {
+            Source::Folder => std::fs::read(self.folder.join(rel)),
+            Source::Pack(p) => match p.find(Kind::File, rel) {
+                Some(e) => p.read(e),
+                None => Err(std::io::Error::new(
+                    std::io::ErrorKind::NotFound,
+                    format!("{rel} is not in {}", p.label().display()),
+                )),
+            },
+        }
+    }
+
+    /// The mod as the file layer lays it.
+    pub fn layer(&self) -> Layer {
+        match &self.source {
+            Source::Folder => Layer::Folder(self.folder.clone()),
+            Source::Pack(p) => Layer::Pack(Arc::clone(p)),
+        }
+    }
+
+    /// Whether the mod is a pack file.
+    pub fn is_pack(&self) -> bool {
+        matches!(self.source, Source::Pack(_))
+    }
 }
 
 /// Two or more active packs change the same game file or the same field of one; the last in
@@ -421,8 +494,8 @@ impl ModSet {
     /// for saves and the settings screen ([`engine_host::packs`]). Without active mods nothing
     /// is laid and nothing is confined.
     pub fn lay(&self) -> std::io::Result<Laid> {
-        let mut folders: Vec<PathBuf> = self.active.iter().map(|m| m.folder.clone()).collect();
-        if folders.is_empty() {
+        let mut layers: Vec<Layer> = self.active.iter().map(ActiveMod::layer).collect();
+        if layers.is_empty() {
             engine_host::packs::set(Vec::new(), Vec::new());
             return Ok(Laid {
                 game: None,
@@ -440,10 +513,10 @@ impl ModSet {
                 }
                 std::fs::write(&to, &t.bytes)?;
             }
-            folders.push(dir.path().to_path_buf());
+            layers.push(Layer::Folder(dir.path().to_path_buf()));
             Some(dir)
         };
-        engine_host::files::lay_mods(&self.game, &folders)?;
+        engine_host::files::lay_mod_layers(&self.game, &layers)?;
         engine_host::packs::set(self.pack_entries(), self.report_labels());
         Ok(Laid {
             game: Some(self.game.clone()),
@@ -596,7 +669,7 @@ fn patch_one(
     let mut work: BTreeMap<String, Value> = BTreeMap::new();
     let mut keys: Vec<(String, String)> = Vec::new();
     for f in m.files.iter().filter(|f| tables.contains_key(*f)) {
-        let v = read_json(&m.folder.join(f)).map_err(|e| refuse(f, e))?;
+        let v = read_mod_json(m, f).map_err(|e| refuse(f, e))?;
         work.insert(f.clone(), v);
         keys.push((f.clone(), String::new()));
     }
@@ -631,14 +704,20 @@ fn read_json(path: &Path) -> Result<Value, String> {
     serde_json::from_slice(&bytes).map_err(|e| format!("{} is not JSON: {e}", path.display()))
 }
 
+/// The mod's file `rel` as JSON, from its folder or its pack.
+fn read_mod_json(m: &ActiveMod, rel: &str) -> Result<Value, String> {
+    let shown = format!("{}/{rel}", m.manifest.id);
+    let bytes = m.read(rel).map_err(|e| format!("cannot read {shown}: {e}"))?;
+    serde_json::from_slice(&bytes).map_err(|e| format!("{shown} is not JSON: {e}"))
+}
+
 /// A table as it is before any patch: the file of the last pack below that holds it, else the
 /// game's own.
 fn base_of(game: &Path, below: &[ActiveMod], file: &str) -> Result<Value, String> {
-    let from = below
-        .iter()
-        .rev()
-        .find(|m| m.files.iter().any(|f| f == file))
-        .map_or_else(|| game.join(file), |m| m.folder.join(file));
+    if let Some(m) = below.iter().rev().find(|m| m.files.iter().any(|f| f == file)) {
+        return read_mod_json(m, file);
+    }
+    let from = game.join(file);
     if !from.is_file() {
         return Err(format!("it patches `{file}`, which the game does not have"));
     }
@@ -659,32 +738,54 @@ fn fits(game: &Path, file: &str, value: &Value) -> Result<(), String> {
     schema::check(value, &s)
 }
 
-/// The folder of mod `id`: the first of `search` that holds `<id>/mod.json`.
+/// Where mod `id` is in the mods folder `dir`: its folder `<id>/` with a `mod.json`, else its
+/// pack file `<id>.pack` (decision 0629).
+fn in_folder(dir: &Path, id: &str) -> Option<PathBuf> {
+    let folder = dir.join(id);
+    if folder.join(MANIFEST).is_file() {
+        return Some(folder);
+    }
+    let pack = dir.join(format!("{id}.{PACK_EXT}"));
+    // A link is found here and refused by the check, never followed.
+    std::fs::symlink_metadata(&pack)
+        .is_ok_and(|m| !m.is_dir())
+        .then_some(pack)
+}
+
+/// The folder or pack file of mod `id`: the first of `search` that holds it.
 fn find(id: &str, search: &[PathBuf]) -> Option<PathBuf> {
     if !manifest::valid_id(id) {
         return None;
     }
-    search
-        .iter()
-        .map(|dir| dir.join(id))
-        .find(|dir| dir.join(MANIFEST).is_file())
+    search.iter().find_map(|dir| in_folder(dir, id))
 }
 
-/// Installed mods: `(id, folder)` of every `<folder>/<id>/mod.json` in `search`, the first
-/// folder's copy of an id winning, sorted by id; at most `limit`, and how many there were.
+/// Installed mods: `(id, folder or pack file)` of every `<folder>/<id>/mod.json` and
+/// `<folder>/<id>.pack` in `search`, the first folder's copy of an id winning (in one folder,
+/// the folder form before the pack), sorted by id; at most `limit`, and how many there were.
 pub fn installed(search: &[PathBuf], limit: usize) -> (Vec<(String, PathBuf)>, usize) {
     let mut all: Vec<(String, PathBuf)> = Vec::new();
     for dir in search {
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
-        for e in entries.flatten() {
-            let name = e.file_name().to_string_lossy().into_owned();
-            if manifest::valid_id(&name)
-                && e.path().join(MANIFEST).is_file()
-                && !all.iter().any(|(id, _)| *id == name)
+        // Sorted, so a folder `<id>` comes before its pack `<id>.pack` in every listing.
+        let mut names: Vec<String> = entries
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        for name in names {
+            // A pack file names its mod without the extension; a folder by its whole name.
+            let id = match name.strip_suffix(&format!(".{PACK_EXT}")) {
+                Some(stem) if !dir.join(&name).is_dir() => stem.to_string(),
+                _ => name,
+            };
+            if manifest::valid_id(&id)
+                && !all.iter().any(|(have, _)| *have == id)
+                && let Some(place) = in_folder(dir, &id)
             {
-                all.push((name, e.path()));
+                all.push((id, place));
             }
         }
     }

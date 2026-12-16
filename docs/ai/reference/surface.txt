@@ -1448,6 +1448,7 @@ error mods.native_code
 error mods.needs
 error mods.off
 error mods.outside
+error mods.pack
 error mods.patch
 error mods.replace_refused
 error mods.reserved_file
@@ -2804,6 +2805,14 @@ op mods_order out.content: string
 op mods_order out.order: array of OrderRow
 op mods_order out.refused: array of any
 op mods_order: read-only
+op mods_pack in.game?: string | null
+op mods_pack in.mod: string
+op mods_pack in.out?: string | null
+op mods_pack out.bytes: integer
+op mods_pack out.file: string
+op mods_pack out.files: integer
+op mods_pack out.hash: string
+op mods_pack: read-only
 op nav_agents in.input?: string | null
 op nav_agents in.limit?: integer | null
 op nav_agents in.scene?: string | null
@@ -3361,6 +3370,13 @@ op pool_admission_check out.compared_with_library: boolean
 op pool_admission_check out.files_checked: integer
 op pool_admission_check out.refusals: array of PoolRefusal
 op pool_admission_check: read-only
+op pool_coverage in.pool?: string | null
+op pool_coverage out.all_met: boolean
+op pool_coverage out.assets: integer
+op pool_coverage out.categories: array of CategoryCoverage
+op pool_coverage out.thinnest: array of string
+op pool_coverage out.uncounted: integer
+op pool_coverage: read-only
 op pool_fetch in.dir?: string | null
 op pool_fetch in.id: string
 op pool_fetch in.pool?: string | null

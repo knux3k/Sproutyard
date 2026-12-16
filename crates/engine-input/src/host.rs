@@ -75,6 +75,20 @@ pub struct HostBindings {
     pub last: Option<Report>,
 }
 
+/// Whether the scene's text fonts include a prompt set (a `*.prompts.json` name in
+/// `UiFontDefault` or `UiFontsReady`, decision 0757): only then do pad prompts become
+/// picture characters, so a game without a set keeps its text.
+fn uses_prompt_pictures(world: &World) -> bool {
+    use engine_core::ui::{UiFontDefault, UiFontsReady};
+    let named = |list: &str| list.split(',').any(|n| n.trim().ends_with(".prompts.json"));
+    world
+        .get_resource::<UiFontDefault>()
+        .is_some_and(|d| named(&d.font))
+        || world
+            .get_resource::<UiFontsReady>()
+            .is_some_and(|r| r.fonts.iter().any(|f| named(f)))
+}
+
 impl HostBindings {
     /// A host for the player's file at `path` (`None`: changes last for this run only).
     pub fn new(path: Option<PathBuf>) -> Self {
@@ -126,10 +140,11 @@ impl HostBindings {
     /// Recomputes `BindingLabels` from the live map and the device used last, and remembers
     /// the live map.
     fn relabel(&mut self, world: &mut World) {
+        let pictures = uses_prompt_pictures(world);
         let Some(map) = world.get_resource::<ActionMap>() else {
             return;
         };
-        let labels = bindings::labels(map, self.device);
+        let labels = bindings::labels_with(map, self.device, pictures);
         if self.live.as_ref() != Some(map) {
             self.live = Some(map.clone());
         }
@@ -393,6 +408,24 @@ mod tests {
             Some("key:KeyQ")
         );
         assert!(h.poll(&mut w, 6).is_empty());
+    }
+
+    #[test]
+    fn pad_prompts_are_pictures_only_when_a_prompt_set_is_in_the_fonts() {
+        use engine_core::ui::UiFontDefault;
+        let mut w = world();
+        let mut h = HostBindings::new(None);
+        h.attach(&mut w);
+        h.device(&mut w, 1, "pad:South", 1.0);
+        assert_eq!(w.resource::<BindingLabels>().labels["jump"], "A");
+        w.insert_resource(UiFontDefault {
+            font: "builtin:sans, ui/pad.prompts.json".into(),
+        });
+        h.attach(&mut w);
+        assert_eq!(w.resource::<BindingLabels>().labels["jump"], "\u{E000}");
+        // The keyboard still gets its text.
+        h.device(&mut w, 2, "key:Space", 1.0);
+        assert_eq!(w.resource::<BindingLabels>().labels["jump"], "SPACE");
     }
 
     #[test]

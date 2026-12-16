@@ -223,9 +223,9 @@ frame or a hundred (supplied-clock test); memory after ten changes is flat.
 
 ## AST-9 Generation that needs no hand measuring
 
-- Status (AST-9): done 2026-12-06, PR 240, level usable, rig step pending
-- Proof (AST-9): `cargo test -p engine-generate` (sprite box, grounded and turned model, environment seam, texture-set maps, style line, rig refusal); `-p engine-cli --test placed_assets` (ops file rebuilds scene byte for byte, every asset on the ground, reference placed-assets.png on lavapipe); stability `placed-assets` fast and long. Linux cloud container.
-- Unchecked (AST-9): live Qwen and Tripo runs (need the owner's keys); a hardware GPU render of the reference; facing must be given per recipe (not measured).
+- Status (AST-9): done 2026-12-16, PR 484, level usable
+- Proof (AST-9): PR 240 then the rig step; `cargo test -p engine-generate` (sprite box, grounded and turned model, environment seam, texture-set maps, style line; Tripo rig: check, rig, refusal, from recorded answers); `-p engine-cli --test placed_assets` (ops file rebuilds scene byte for byte, every asset on the ground, reference placed-assets.png on lavapipe); stability `placed-assets` fast and long. Linux cloud container.
+- Unchecked (AST-9): live Qwen and Tripo runs, Tripo's rig included (need the owner's keys); a hardware GPU render of the reference; facing must be given per recipe (not measured).
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none; rigging depends on what the chosen provider offers.
 - Decisions: 0554, 0555.
@@ -251,7 +251,7 @@ line). Closes the rest of gap G6 (PROOF-SCENES.md).
 
 - Status (AST-10): done 2026-12-09, PR 297, level usable
 - Proof (AST-10): `cargo test -p engine-pool --test pool fonts_icons_and_prompts_are_found_by_kind`; assets PR 3 adds 12 Kenney fonts, 17 prompt families, 2 icon sets through `pool_add`, then `pool_verify` (238 assets, no problems) and `asset_search` by kind `font`/`prompt`/`icon` (12/17/2). Linux x64 cloud VM.
-- Unchecked (AST-10): no serif CC0 face; prompts are not yet drawn by `{bind:...}` (INP-1 pad glyphs part); packs were downloaded on the owner's PC because the library refuses cloud machines.
+- Unchecked (AST-10): no serif CC0 face; prompts are drawn by `{bind:...}` through a `*.prompts.json` set (decision 0757), but the pool's packs have no set file yet; packs were downloaded on the owner's PC because the library refuses cloud machines.
 - Tier: Sonnet. Size: S. Wave: 1.
 - Needs: access to the assets repository.
 - Decisions: 0556.
@@ -329,7 +329,9 @@ player's first run, or fewer pipelines built before the first frame).
 
 ## AST-13 A fuller pool and live sources
 
-- Status (AST-13): open
+- Status (AST-13): done 2026-12-16, PR 487, level usable, OWN-2 pending
+- Proof (AST-13): Poly Haven and ambientCG search and ingest replayed from a capture of the real sites (283 answers, `SPROUTYARD_POOL_REPLAY`); `pool_coverage` on the assets repository (PR 5): 282 assets, all 8 categories at target (skies 6, music 6, sounds 26, props 31, textures 30); `cargo test -p engine-pool` (coverage rules, replay, HDRI sky). Capture on a desktop PC, the rest on a Linux cloud machine.
+- Unchecked (AST-13): Kenney and Quaternius downloads by URL (browser-only links, other host) and KayKit by URL; nobody has listened to the made music and sounds.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: a machine that can reach the CC0 sources.
 - Decisions: 0561.

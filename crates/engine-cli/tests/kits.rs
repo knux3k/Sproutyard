@@ -180,8 +180,8 @@ fn a_new_project_gets_every_kit_and_their_tests_pass() {
     let results = run_tests(&mut agent, &game);
     assert_eq!(
         results.len(),
-        1 + 62 + 9,
-        "the project's own test, sixty-two of the other kits and nine of the platformer kit"
+        1 + 64 + 9,
+        "the project's own test, sixty-four of the other kits and nine of the platformer kit"
     );
     let valid = call(&mut agent, "project_validate", json!({}));
     assert_eq!(valid["ok"], true, "{valid}");

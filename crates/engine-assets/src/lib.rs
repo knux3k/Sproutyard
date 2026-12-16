@@ -20,6 +20,8 @@ pub mod inspect;
 pub mod mips;
 pub mod model_detail;
 pub mod piece;
+#[cfg(feature = "text")]
+pub mod prompts;
 mod quant;
 pub mod rig;
 #[cfg(feature = "text")]

@@ -20,5 +20,9 @@ schemars = "1.2"
 flate2 = "1.1"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg"] }
 
+[dev-dependencies]
+# The generator of the sounds and music AST-13 added (examples/make_fill.rs).
+engine-synth.workspace = true
+
 [lints]
 workspace = true

@@ -36,6 +36,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   driver (AI-4), a documented Rust surface for game modules, the `engine-sdk` crate (DOC-3).
 - Play: models inside a running game with recorded answers and budgets (AI-7); round worlds
   get far views (WLD-13); translated kit lines and the pending UI-5 parts (KIT-12, UI-5).
+- Large worlds: cell files are read ahead in the background while frames are drawn (WLD-11,
+  decision 0373).
 - Network design: server-authoritative play, design first (NET-3).
 - Fixed: glTF attribute accessors with the wrong dimensions are refused (#477).
 - Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
