@@ -77,8 +77,11 @@ Example: `examples/placed-assets.ops.json` holds no measured number.
   `<name>_metallic_roughness.png` worked out from it, for `MaterialTextures`.
 - `style.txt` in the recipe folder: one line (400 bytes at most) added to every prompt
   (`<prompt>. <style>`); it is part of the cache key, so changing it means new calls.
-- `model.rig`: refused (`generate.rig_unsupported`) until a provider can rig
-  (`provider_list` shows `rigging`). Reduced levels of detail are not a recipe step: the
+- `model.rig`: a skinned humanoid with Mixamo bone names. `mock` makes a box figure; `tripo`
+  runs a free pre-rig check, then its auto-rig (two more jobs, priced on top of the model).
+  A model the check rejects is refused (`provider.job_failed`) and not written. A provider
+  whose `rigging` is false in `provider_list` is refused before any call
+  (`generate.rig_unsupported`). Reduced levels of detail are not a recipe step: the
   renderer makes them when a model loads (`LevelOfDetail`).
 
 Use the outputs like any asset: a texture or image path in a `Sprite` or material, a model path
