@@ -8,15 +8,21 @@
 //! `cancelled`, `banned`, `expired`, `unknown`), and download `data.output.pbr_model` (or
 //! `data.output.model`). The file must be GLB. A local reference image (PNG bytes) is first
 //! uploaded with `POST {BASE}/v2/openapi/upload` (multipart, field `file`; answer
-//! `data.image_token`) and then sent as `file: {type: "png", file_token}`. Rigging (Tripo
-//! auto-rig) is not built yet (decision 0045).
+//! `data.image_token`) and then sent as `file: {type: "png", file_token}`.
+//!
+//! A rigged model (`ModelRequest::rig`, decision 0555) takes two more jobs on the finished
+//! model's task id, polled the same way: `{type: "animate_prerigcheck",
+//! original_model_task_id}`, whose `data.output.riggable` must be true, then `{type:
+//! "animate_rig", original_model_task_id, out_format: "glb", spec: "mixamo"}`, whose
+//! `data.output.model` is the rigged GLB. The Mixamo bone names are the ones the humanoid
+//! roles (`engine_anim::humanoid`) and the recipe's clips step read.
 //!
 //! UNVERIFIED: endpoint, field names and the price are from documentation as remembered, not
 //! checked against the live service (decision 0019).
 
 use crate::http::HttpRequest;
 use crate::{Ctx, Generated, Kind, ModelRequest, Output, Provider, ProviderInfo, Request, net};
-use engine_core::Errors;
+use engine_core::{Diagnostic, Errors};
 use serde_json::{Value, json};
 
 pub struct Tripo;
@@ -25,6 +31,9 @@ pub const BASE: &str = "https://api.tripo3d.ai";
 pub const DEFAULT_MODEL: &str = "default";
 /// Assumed upper price per model, US dollars (UNVERIFIED; Tripo bills in credits).
 pub const PRICE_PER_MODEL: f64 = 0.40;
+/// Assumed upper price of rigging one model, on top of the model, US dollars (UNVERIFIED;
+/// the service's example answer shows 25 credits for a rig job).
+pub const PRICE_PER_RIG: f64 = 0.25;
 
 static INFO: ProviderInfo = ProviderInfo {
     name: "tripo",
@@ -34,8 +43,8 @@ static INFO: ProviderInfo = ProviderInfo {
     network: true,
     default_models: &[(Kind::Model3d, DEFAULT_MODEL)],
     verified: false,
-    rigging: false,
-    notes: "3D models as GLB from text or an image URL. Asynchronous job: submit, poll, download. Model `default` lets the service choose its version.",
+    rigging: true,
+    notes: "3D models as GLB from text or an image URL, rigged (Mixamo bone names) on request. Asynchronous job: submit, poll, download. Model `default` lets the service choose its version.",
 };
 
 fn image_type(url: &str) -> &'static str {
@@ -113,20 +122,81 @@ pub fn build_status(key: &str, task_id: &str) -> HttpRequest {
         .secret_header("authorization", format!("Bearer {key}"))
 }
 
-/// `Some(url)` when the job succeeded, `None` while it runs, an error when it failed.
-pub fn parse_status(v: &Value) -> Result<Option<String>, Errors> {
+/// A job on an earlier job's model: `animate_prerigcheck` or `animate_rig`.
+pub fn build_follow_up(key: &str, kind: &str, model_task_id: &str) -> HttpRequest {
+    let mut body = json!({ "type": kind, "original_model_task_id": model_task_id });
+    if kind == "animate_rig" {
+        body["out_format"] = json!("glb");
+        body["spec"] = json!("mixamo");
+    }
+    HttpRequest::post_json(format!("{BASE}/v2/openapi/task"), &body)
+        .secret_header("authorization", format!("Bearer {key}"))
+}
+
+/// `data.output` when the job succeeded, `None` while it runs, an error when it failed.
+/// The returned value borrows from `v`: the caller keeps the parsed answer alive.
+pub fn parse_output(v: &Value) -> Result<Option<&Value>, Errors> {
     let status = net::str_at(v, "/data/status", "tripo")?;
     match status {
-        "success" => {
-            let url = ["/data/output/pbr_model", "/data/output/model"]
-                .iter()
-                .find_map(|p| v.pointer(p).and_then(Value::as_str))
-                .ok_or_else(|| net::bad_response("tripo", "finished job has no model URL"))?;
-            Ok(Some(url.to_string()))
-        }
+        "success" => v
+            .pointer("/data/output")
+            .map(Some)
+            .ok_or_else(|| net::bad_response("tripo", "finished job has no output")),
         "queued" | "running" => Ok(None),
         other => Err(net::job_failed("tripo", other, None)),
     }
+}
+
+/// The model URL of a finished model or rig job.
+fn model_url(output: &Value) -> Result<String, Errors> {
+    ["pbr_model", "model"]
+        .iter()
+        .find_map(|k| output.get(*k).and_then(Value::as_str))
+        .map(str::to_string)
+        .ok_or_else(|| net::bad_response("tripo", "finished job has no model URL"))
+}
+
+/// `Some(url)` when the job succeeded, `None` while it runs, an error when it failed.
+pub fn parse_status(v: &Value) -> Result<Option<String>, Errors> {
+    parse_output(v)?.map(model_url).transpose()
+}
+
+/// `Ok(())` when the pre-rig check says the model can be rigged.
+pub fn parse_riggable(output: &Value) -> Result<(), Errors> {
+    match output.get("riggable").and_then(Value::as_bool) {
+        Some(true) => Ok(()),
+        Some(false) => Err(Diagnostic::error(
+            crate::codes::JOB_FAILED,
+            "tripo: the pre-rig check says this model cannot be rigged",
+        )
+        .fix("ask for one standing figure with its arms and legs apart, or drop `model.rig`")
+        .into()),
+        None => Err(net::bad_response(
+            "tripo",
+            "pre-rig check answer has no `riggable`",
+        )),
+    }
+}
+
+/// Polls task `task_id` and hands its finished output to `done`. `done` reads from the
+/// parsed answer while it is alive, so nothing is copied out of it but what it returns.
+fn wait_for<T>(
+    ctx: &Ctx,
+    key: &str,
+    task_id: &str,
+    mut done: impl FnMut(&Value) -> Result<T, Errors>,
+) -> Result<T, Errors> {
+    net::poll(ctx.max_polls, ctx.wait, "tripo", || {
+        let resp = net::send(ctx.transport, &build_status(key, task_id), "tripo")?;
+        let v = net::json(&resp, "tripo")?;
+        parse_output(&v)?.map(&mut done).transpose()
+    })
+}
+
+/// Submits a job and returns its task id.
+fn submit(ctx: &Ctx, req: &HttpRequest) -> Result<String, Errors> {
+    let resp = net::send(ctx.transport, req, "tripo")?;
+    Ok(net::str_at(&net::json(&resp, "tripo")?, "/data/task_id", "tripo")?.to_string())
 }
 
 impl Provider for Tripo {
@@ -136,6 +206,7 @@ impl Provider for Tripo {
 
     fn estimate_usd(&self, _: &str, request: &Request) -> f64 {
         match request {
+            Request::Model(m) if m.rig => PRICE_PER_MODEL + PRICE_PER_RIG,
             Request::Model(_) => PRICE_PER_MODEL,
             _ => 0.0,
         }
@@ -163,17 +234,23 @@ impl Provider for Tripo {
             }
             None => build_submit(ctx.model, key, m),
         };
-        let submit = net::send(ctx.transport, &submit_req, "tripo")?;
-        let task_id = net::str_at(&net::json(&submit, "tripo")?, "/data/task_id", "tripo")?.to_string();
-        let url = net::poll(ctx.max_polls, ctx.wait, "tripo", || {
-            let resp = net::send(ctx.transport, &build_status(key, &task_id), "tripo")?;
-            parse_status(&net::json(&resp, "tripo")?)
-        })?;
+        let task_id = submit(ctx, &submit_req)?;
+        let mut url = wait_for(ctx, key, &task_id, model_url)?;
+        let mut cost = PRICE_PER_MODEL;
+        if m.rig {
+            // The check is free and says why a model cannot be rigged; a rig job on such a
+            // model would fail with no reason, or bill for a broken skeleton.
+            let check = submit(ctx, &build_follow_up(key, "animate_prerigcheck", &task_id))?;
+            wait_for(ctx, key, &check, parse_riggable)?;
+            let rig = submit(ctx, &build_follow_up(key, "animate_rig", &task_id))?;
+            url = wait_for(ctx, key, &rig, model_url)?;
+            cost += PRICE_PER_RIG;
+        }
         let glb = net::send(ctx.transport, &HttpRequest::get(url), "tripo")?.body;
         net::check_glb(&glb, "tripo")?;
         Ok(Generated {
             output: Output::Model(glb),
-            cost_usd: PRICE_PER_MODEL,
+            cost_usd: cost,
             usage: None,
         })
     }

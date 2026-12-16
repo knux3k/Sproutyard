@@ -260,7 +260,7 @@ pub struct ProviderInfo {
     /// means they were written from documentation and tested only against recorded shapes.
     pub verified: bool,
     /// Can rig a generated model (add a skeleton and skin weights) so it can be animated.
-    /// Only the mock can yet (decision 0459); a recipe that asks another for a rig is refused.
+    /// The mock and Tripo can (decisions 0459, 0555); a recipe that asks another for a rig is refused.
     pub rigging: bool,
     pub notes: &'static str,
 }

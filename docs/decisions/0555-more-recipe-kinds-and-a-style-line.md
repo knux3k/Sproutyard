@@ -30,3 +30,22 @@ every prompt repeated the project's look by hand.
   as `<prompt>. <style>` to every recipe with a prompt, unless the recipe says
   `"style": false`. It is part of the prompt and so of the cache key: changing the style
   means new calls, never silently reused old pictures.
+
+## Update, 2026-12-16: Tripo rigs
+
+The pending rig step of AST-9. Tripo's `rigging` is now true. A rigged request runs two jobs
+on the finished model's task id, through the same task endpoint and status polling:
+`animate_prerigcheck` (its `output.riggable` must be true) and then `animate_rig` with
+`out_format: "glb"` and `spec: "mixamo"`, whose `output.model` is downloaded.
+
+- Mixamo names, not Tripo's own: the humanoid roles (`engine_anim::humanoid`), the mock's
+  rigged figure and the clip library already read them, so the clips step works unchanged.
+- The pre-rig check is asked first because it costs nothing and gives a reason; a rig job on a
+  model that cannot be rigged fails without one, or bills for a broken skeleton. A refused
+  model is not written. The model job before it was billed by the service but is not in the
+  spend ledger (the ledger records only finished outputs, as for every other failed call).
+- Price: `PRICE_PER_RIG` 0.25 USD on top of the model's 0.40, an upper guess from the
+  documented example answer (25 credits). UNVERIFIED like the rest of the plug-in (decision
+  0019): field names are from the service's v2 documentation and client libraries, and no
+  live call was made.
+- `generate.rig_unsupported` stays for any 3D provider that cannot rig.
