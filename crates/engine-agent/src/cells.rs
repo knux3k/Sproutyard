@@ -80,6 +80,34 @@ pub struct InfoOutput {
     pub arriving_cells: Vec<Arriving>,
 }
 
+/// The face grids of a scene's round world (its first entity with `RoundWorld`, by id) for
+/// cells of `cell_m`: `None` on flat ground, an error when the sizes do not fit.
+fn scene_faces(
+    agent: &Agent,
+    scene: &engine_core::scene::Scene,
+    cell_m: f32,
+) -> Result<Option<engine_cells::round::Faces>, Errors> {
+    let Some(e) = scene
+        .entities
+        .iter()
+        .filter(|e| e.components.contains_key("RoundWorld"))
+        .min_by_key(|e| e.id)
+    else {
+        return Ok(None);
+    };
+    let rw = agent
+        .registry()
+        .value_from_json::<engine_core::round::RoundWorld>("RoundWorld", &e.components["RoundWorld"])
+        .map_err(|m| bad(m, "fix RoundWorld"))?;
+    match engine_cells::round::Faces::of(&rw, f64::from(cell_m)) {
+        Some(f) => Ok(Some(f)),
+        None => Err(bad(
+            engine_core::round::check(&rw, f64::from(cell_m)).unwrap_or_default(),
+            "make face_cells * cell_m a quarter great circle (radius_m * pi / 2) within 2%",
+        )),
+    }
+}
+
 fn bad(message: impl Into<String>, fix: &str) -> Errors {
     Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
@@ -225,7 +253,8 @@ fn bake(agent: &mut Agent, input: BakeInput) -> Result<BakeOutput, Errors> {
     let out = agent.resolve(&out_rel)?;
     let text = read_text(&src, &input.scene)?;
     let scene = engine_core::scene::parse(&text).map_err(|e| e.with_file(&input.scene))?;
-    let baked = engine_cells::bake::bake(&scene, agent.registry(), input.cell_m, &folder)
+    let faces = scene_faces(agent, &scene, input.cell_m).map_err(|e| e.with_file(&input.scene))?;
+    let baked = engine_cells::bake::bake(&scene, agent.registry(), input.cell_m, &folder, faces.as_ref())
         .map_err(|e| e.with_file(&input.scene))?;
     let dir = out
         .parent()
@@ -328,6 +357,7 @@ fn far_bake(agent: &mut Agent, input: FarInput) -> Result<FarOutput, Errors> {
             scene_dir.join(p)
         }
     };
+    let faces = scene_faces(agent, &scene, cells.cell_m).map_err(|e| e.with_file(&input.scene))?;
     let (mut ground, ground_skipped) = ground_of(agent, &scene, &scene_dir);
     let far_dir = engine_cells::far::folder(&cells_dir);
     std::fs::create_dir_all(&far_dir).map_err(|e| {
@@ -350,6 +380,7 @@ fn far_bake(agent: &mut Agent, input: FarInput) -> Result<FarOutput, Errors> {
         &cells_dir,
         &scene_dir,
         cells.cell_m,
+        faces.as_ref(),
         ground
             .as_mut()
             .map(|g| g as &mut dyn engine_cells::far::GroundSource),
@@ -397,6 +428,10 @@ impl engine_cells::far::GroundSource for TileGround {
     fn extent(&self) -> [f64; 4] {
         self.0.extent()
     }
+
+    fn on_face(&mut self, face: usize, u: f64, v: f64) -> Option<(f32, [f32; 4])> {
+        self.0.on_face(face, u, v)
+    }
 }
 
 #[cfg(feature = "terrain")]
@@ -414,13 +449,15 @@ fn ground_of(
     let Some(e) = list.first() else {
         return (None, None);
     };
-    if e.components.contains_key("RoundWorld") {
-        return (
-            None,
-            Some("round worlds have no far ground yet (WLD-13, pending part)".into()),
-        );
-    }
     let made = (|| -> Result<TileGround, String> {
+        let rw = match e.components.get("RoundWorld") {
+            Some(v) => Some(
+                agent
+                    .registry()
+                    .value_from_json::<engine_core::round::RoundWorld>("RoundWorld", v)?,
+            ),
+            None => None,
+        };
         let t = agent
             .registry()
             .value_from_json::<engine_terrain::TerrainTiles>("TerrainTiles", &e.components["TerrainTiles"])?;
@@ -443,7 +480,7 @@ fn ground_of(
             }
             None => None,
         };
-        engine_terrain::tiles::FarGround::new(&t, at, dir, recipe.as_deref()).map(TileGround)
+        engine_terrain::tiles::FarGround::new(&t, at, dir, recipe.as_deref(), rw.as_ref()).map(TileGround)
     })();
     match made {
         Ok(g) => (Some(g), None),

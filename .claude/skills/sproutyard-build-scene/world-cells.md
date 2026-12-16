@@ -56,4 +56,4 @@ ground with `TerrainTiles` as a 16x16 grid) and adds `FarViews` to the scene: `r
 caps for windowed runs. Cells outside the loaded ones then draw their stand-ins (no shadows);
 a cell going live fades its stand-in out; a cell changed while live (kept entities, ground
 edits) gets its stand-in rebuilt when it leaves. Presentation only: no hash changes. Re-run
-the bake after editing cell files. Round worlds and `mesh:` models get no stand-ins.
+the bake after editing cell files. `mesh:` models get no stand-ins.

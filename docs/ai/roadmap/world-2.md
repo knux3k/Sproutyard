@@ -32,9 +32,9 @@ The first five are those of [world.md](world.md), unchanged.
 
 ## WLD-13 Far views: stand-ins for distant cells
 
-- Status (WLD-13): done 2026-12-13, PR 427, level usable, round worlds pending
-- Proof (WLD-13): decision 0448; cli `far_views` (100 km world of 4 km cells on tiled ground: bake 625+49+4 stand-ins; high view 48 draws, hook 0.1 ms; fade over `fade_ticks`; changed tower and raised ground rebuilt; down view pixel-equal with stand-ins off; `far-views-{high,near,fade}.png`); `BulkDraw.no_shadows`; Linux cloud container, lavapipe.
-- Unchecked (WLD-13): a hardware GPU and headset frame; the worker thread in a windowed run; ground painted while loaded keeps its baked colour; edits before a save show after a revisit; no stability mode (stand-ins are made at test time).
+- Status (WLD-13): done 2026-12-16, PR 471, level usable
+- Proof (WLD-13): PRs 427 (flat), 471 (round); decisions 0448, 0754; cli `far_views` (100 km flat world: 48 draws high, hook 0.1 ms; fade; rebuilt tower and ground; pixel-equal inside) and `far_views_round` (20 km planet cut by face: 91 draws whole, none past the horizon; rebuilt tower; pixel-equal inside); images `far-views-{high,near,fade}`, `far-views-round-{high,low}`; Linux cloud, lavapipe.
+- Unchecked (WLD-13): hardware GPU, headset; the worker thread windowed; ground painted while loaded keeps its baked colour; edits before a save show after a revisit; no stability mode; round ground edits are not read back.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-11; WLD-9 for the ground part. FRM-5 helps and is not needed.
 - Decisions: 0448.
@@ -62,7 +62,7 @@ a test.
 
 - Status (WLD-15): done 2026-12-11, PR 385, level slice
 - Proof (WLD-15): `cargo test -p engine-core --lib round`, `-p engine-cells --lib round`, `-p engine-terrain --test round` (edges bit-equal, a hole across an edge, far-side drop, walk through a corner, save parts), `-p engine-cli --test round_world` (`examples/round-world`, references `round-world`, `round-world-whole`, `-whole-far` at view scale 10,000); stability `round-world`, `round-world-render`, drift hash unchanged; cloud container, software GPU.
-- Unchecked (WLD-15): OWN-1 of 2026-12-11: headset frames timed, p50 1.17 to 1.54 ms (one 8.5 ms max in `world`, likely load); the walk closes to 4 mm (the character's 32-bit heading; within 1 mm of a smooth sphere's); crossing cost is zero (decision 0605) but no headset frame was timed; `NavSurface` from tiles; edge normals are one-sided; `world_cells_bake` is flat only.
+- Unchecked (WLD-15): OWN-1 of 2026-12-11: headset frames timed, p50 1.17 to 1.54 ms (one 8.5 ms max in `world`, likely load); the walk closes to 4 mm (the character's 32-bit heading; within 1 mm of a smooth sphere's); crossing cost is zero (decision 0605) but no headset frame was timed; `NavSurface` from tiles; edge normals are one-sided.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing what `CellPosition` or a tile file
   holds.
 - Needs: WLD-9, WLD-11, WLD-12. Unlocks: PHY-15, WLD-18 on a globe, a world that is walked
