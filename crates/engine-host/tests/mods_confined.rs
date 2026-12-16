@@ -1,4 +1,4 @@
-//! Mods laid with `files::lay_mods` confine reads to the game folder (decision 0619, roadmap
+//! Mods laid with `files::lay_mods` (folders) or `files::lay_mod_layers` (packs too) confine reads to the game folder (decision 0619, roadmap
 //! package SHP-7). Its own test binary: the confinement is process-wide while mods are laid.
 
 use engine_host::files;
@@ -58,4 +58,21 @@ fn a_mod_cannot_read_outside_the_game() {
     files::lay_mods(&game, &[]).unwrap();
     assert!(!files::confined());
     assert_eq!(files::read_to_string(&escape).unwrap(), "not the game's");
+
+    // A mod laid as a pack (decision 0629) confines reads the same way.
+    let mut w = engine_host::pack::Writer::new();
+    w.file("scenes/b.txt", b"packed b".to_vec()).unwrap();
+    let pack = dir.path().join("mods/two.pack");
+    w.write(&pack, true).unwrap();
+    let pack = std::sync::Arc::new(engine_host::pack::Pack::open(&pack).unwrap());
+    files::lay_mod_layers(&game, &[files::Layer::Pack(pack)]).unwrap();
+    assert!(files::confined());
+    assert_eq!(
+        files::read_to_string(&game.join("scenes/b.txt")).unwrap(),
+        "packed b"
+    );
+    let e = files::read(&escape).unwrap_err();
+    assert!(e.to_string().starts_with("mods.outside"), "{e}");
+    files::lay_mod_layers(&game, &[]).unwrap();
+    assert!(!files::confined());
 }

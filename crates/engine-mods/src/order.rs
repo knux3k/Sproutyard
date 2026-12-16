@@ -112,6 +112,7 @@ mod tests {
                 ..Manifest::default()
             },
             folder: id.into(),
+            source: crate::Source::Folder,
             files: Vec::new(),
             replaces: Vec::new(),
             patches: Vec::new(),

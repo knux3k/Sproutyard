@@ -1,7 +1,7 @@
 # Roadmap: shipping a game to players (SHP)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0610 to 0629 (spare: 0629; 0626 to 0628
+your package only. Decision numbers for this area: 0610 to 0629 (no spare; 0626 to 0628
 are lent to PHY-16 and AST-16, decision 0334).
 
 ## Area rules
@@ -171,13 +171,13 @@ peers of different variants refuse to connect with a clear message.
 
 ## SHP-7 Mods
 
-- Status (SHP-7): done 2026-12-12, PR 411, level slice, pack files pending
-- Proof (SHP-7): `cargo test -p engine-agent --test mods` (night-garden adds a level, replaces keeper.png in `examples/modded-lantern`; no mods, lantern-keeper hash; native, wasm import, link, replace refused with codes; script loop hits `script.budget`, tick goes on; import and read outside refused); `-p engine-host --test mods_confined`; `-p engine-net --test content`; `-p engine-cli --test netplay_e2e a_client_with`. Decisions 0619, 0620.
-- Unchecked (SHP-7): no in-game mods menu; prebuilt `.wasm` only import-checked, never run; Windows links and paths; packaged play with mods not in a test.
+- Status (SHP-7): done 2026-12-12, PR 411, level slice
+- Proof (SHP-7): `cargo test -p engine-agent --test mods` (night-garden adds a level, replaces keeper.png in `examples/modded-lantern`; no mods, lantern-keeper hash; native, wasm import, link, replace refused with codes; script loop stalls no tick; reads outside refused; as `mods_pack`'s pack: same content id and hash, damaged pack `mods.pack`); `-p engine-host --test mods_confined`; `-p engine-net --test content`; `-p engine-cli --test netplay_e2e a_client_with`, `--test frozen_formats` (v1 mod pack). Linux. PR 482. Decisions 0619, 0620, 0629.
+- Unchecked (SHP-7): no in-game mods menu; prebuilt `.wasm` only import-checked, never run; Windows links and paths; packaged play with mods (folder or pack) not in a test.
 - Tier: Opus. Size: L. Wave: 3.
-- Needs: AST-15 (file layer), SHP-1, SCR-2. Mods as pack files wait for AST-12: name that
-  part in the status line.
-- Decisions: 0619, 0620.
+- Needs: AST-15 (file layer), SHP-1, SCR-2. Mods as pack files waited for AST-12 (built
+  after it, decision 0629).
+- Decisions: 0619, 0620, 0629.
 - Touches: the file layer, packaged start-up, session handshake.
 
 **Why.** Scripts are already sandboxed (no files, no clock, bounded run time), so player

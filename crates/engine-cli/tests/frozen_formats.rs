@@ -181,6 +181,8 @@ fn every_current_version_has_a_fixture_and_none_is_skipped() {
         ("marionette.scene", engine_core::scene::VERSION),
         ("marionette.prefab", engine_core::prefab::VERSION),
         ("MARIONETTE-SAVE", u64::from(engine_save::format::FORMAT_PARTS)),
+        // Mod packs are written by one engine and read by later ones (decision 0629).
+        ("SYPACK", u64::from(engine_host::pack::VERSION)),
     ] {
         let have = by_format(format);
         assert_eq!(
@@ -197,7 +199,7 @@ fn fixtures_name_their_format() {
     for f in fixtures() {
         let file = f["file"].as_str().unwrap();
         let fmt = f["format"].as_str().unwrap();
-        if file.ends_with(".msave") || fmt == "scenario" {
+        if file.ends_with(".msave") || file.ends_with(".pack") || fmt == "scenario" {
             continue;
         }
         let v: Value = serde_json::from_str(&text(file)).unwrap_or_else(|e| panic!("{file}: {e}"));
@@ -393,6 +395,23 @@ fn a_frozen_mod_manifest_still_reads() {
         (m.id.as_str(), m.title.as_str(), m.version.as_str()),
         ("night-garden", "Night garden", "1.0")
     );
+}
+
+/// A mod pack of pack version 1 still opens, checks whole, and is taken by the game it was
+/// made for (decision 0629).
+#[test]
+fn a_frozen_mod_pack_still_reads() {
+    let pack = engine_host::pack::Pack::from_bytes("mod-pack", bytes(&file_of("SYPACK"))).unwrap();
+    assert_eq!(pack.check(), Vec::<String>::new());
+    let dir = engine_host::temp_dir("frozen-mod-pack").unwrap();
+    let file = dir.path().join("cool-hud.pack");
+    std::fs::write(&file, bytes(&file_of("SYPACK"))).unwrap();
+    let game = repo().join("examples/modded-lantern");
+    let rules = engine_mods::GameRules::read(&game).unwrap();
+    let m = engine_mods::check::check(&game, &rules, "cool-hud", &file).unwrap();
+    assert!(m.is_pack());
+    assert_eq!(m.manifest.id, "cool-hud");
+    assert_eq!(m.patches.len(), 1);
 }
 
 /// A data patch of version 1 still reads (decision 0625).

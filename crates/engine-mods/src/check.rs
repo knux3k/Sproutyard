@@ -5,10 +5,12 @@
 
 use crate::manifest::{MANIFEST, Manifest};
 use crate::patch::{self, Patch};
-use crate::{ActiveMod, GameRules, MAX_BYTES, MAX_DEPTH, MAX_FILES, RESERVED, codes, hex};
+use crate::{ActiveMod, GameRules, MAX_BYTES, MAX_DEPTH, MAX_FILES, PACK_EXT, RESERVED, Source, codes, hex};
 use engine_core::Diagnostic;
+use engine_host::pack::{Kind, Pack};
 use sha2::{Digest, Sha256};
 use std::path::{Component, Path};
+use std::sync::Arc;
 
 /// File name endings of native code: libraries and programs for the machine. A file whose
 /// first bytes are those of a native program (ELF, PE, Mach-O) is refused whatever its name.
@@ -38,12 +40,26 @@ pub fn relative_name(name: &str) -> bool {
             .all(|c| matches!(c, Component::Normal(_)))
 }
 
-/// Checks the mod `id` in `folder` for the game in `game`.
-pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<ActiveMod, Diagnostic> {
+/// Checks the mod `id` at `place` for the game in `game`: a folder, or a pack file
+/// `<id>.pack` (decision 0629).
+pub fn check(game: &Path, rules: &GameRules, id: &str, place: &Path) -> Result<ActiveMod, Diagnostic> {
+    let refuse = |code: &'static str, file: &str, m: String| refusal(id, code, file, m);
+    // Not followed: a link is refused, never read.
+    let kind = std::fs::symlink_metadata(place)
+        .map_err(|e| refuse(codes::MANIFEST, "", format!("cannot read: {e}")))?
+        .file_type();
+    if kind.is_file() {
+        return check_pack(game, rules, id, place);
+    }
+    if !kind.is_dir() {
+        return Err(refuse(
+            codes::LINK,
+            "",
+            "it is a link or another kind of file; a mod is a folder or a pack file".into(),
+        ));
+    }
+    let folder = place;
     let manifest = Manifest::read(folder, id)?;
-    let refuse = |code: &'static str, file: &str, m: String| {
-        Diagnostic::error(code, format!("mod `{id}` is refused: {m}")).file(format!("{id}/{file}"))
-    };
     let mut files: Vec<String> = Vec::new();
     // Folders still to read: (path, name relative to the mod, depth).
     let mut todo: Vec<(std::path::PathBuf, String, usize)> = vec![(folder.to_path_buf(), String::new(), 0)];
@@ -92,11 +108,130 @@ pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<
         }
     }
     files.sort();
+    let judged = judge(game, rules, id, &files, |rel| {
+        std::fs::read(folder.join(rel)).map_err(|e| refuse(codes::MANIFEST, rel, format!("cannot read: {e}")))
+    })?;
+    Ok(ActiveMod {
+        manifest,
+        folder: folder.to_path_buf(),
+        source: Source::Folder,
+        files,
+        replaces: judged.replaces,
+        patches: judged.patches,
+        hash: judged.hash,
+    })
+}
+
+fn refusal(id: &str, code: &'static str, file: &str, m: String) -> Diagnostic {
+    Diagnostic::error(code, format!("mod `{id}` is refused: {m}")).file(format!("{id}/{file}"))
+}
+
+/// Checks the mod `id` in the pack file `path` (decision 0629): the same rules as a folder,
+/// read from the pack that will be laid, and every blob's bytes compared with the SHA-256 in
+/// the pack's table.
+fn check_pack(game: &Path, rules: &GameRules, id: &str, path: &Path) -> Result<ActiveMod, Diagnostic> {
+    let refuse = |code: &'static str, file: &str, m: String| refusal(id, code, file, m);
+    if path.file_name().and_then(|n| n.to_str()) != Some(&format!("{id}.{PACK_EXT}")) {
+        return Err(refuse(
+            codes::PACK,
+            "",
+            format!("a mod pack is named after its id: `{id}.{PACK_EXT}`"),
+        ));
+    }
+    let pack =
+        Pack::open(path).map_err(|e| refuse(codes::PACK, "", format!("its pack does not open: {e}")))?;
+    let mut files: Vec<String> = Vec::new();
+    let mut total: u64 = 0;
+    for e in pack.entries() {
+        if e.kind != Kind::File {
+            return Err(refuse(
+                codes::PACK,
+                &e.name,
+                "it holds a prepared result; a mod pack holds files only".into(),
+            ));
+        }
+        // Folder depth as the folder form counts it: one folder per `/`.
+        if e.name.matches('/').count() > MAX_DEPTH {
+            return Err(refuse(
+                codes::TOO_BIG,
+                &e.name,
+                format!("folders deeper than {MAX_DEPTH}"),
+            ));
+        }
+        if files.len() >= MAX_FILES {
+            return Err(refuse(
+                codes::TOO_BIG,
+                &e.name,
+                format!("more than {MAX_FILES} files"),
+            ));
+        }
+        // Bounded before any blob is read, from the sizes in the table.
+        total = total.saturating_add(pack.size_of(e));
+        if total > MAX_BYTES {
+            return Err(refuse(
+                codes::TOO_BIG,
+                &e.name,
+                format!("more than {MAX_BYTES} bytes"),
+            ));
+        }
+        if e.name != MANIFEST {
+            files.push(e.name.clone());
+        }
+    }
+    let read = |rel: &str| -> Result<Vec<u8>, Diagnostic> {
+        let entry = pack
+            .find(Kind::File, rel)
+            .ok_or_else(|| refuse(codes::MANIFEST, rel, "it is not in the pack".into()))?;
+        let bytes = pack
+            .read(entry)
+            .map_err(|e| refuse(codes::PACK, rel, format!("cannot read: {e}")))?;
+        let blob = pack.blobs().get(entry.blob as usize);
+        if blob.is_none_or(|b| Sha256::digest(&bytes).as_slice() != b.sha256) {
+            return Err(refuse(
+                codes::PACK,
+                rel,
+                "its bytes differ from the pack's record of them (a damaged pack)".into(),
+            ));
+        }
+        Ok(bytes)
+    };
+    let manifest = Manifest::parse(&read(MANIFEST)?, id)?;
+    // `files` is sorted: the pack's table is sorted by kind and name.
+    let judged = judge(game, rules, id, &files, read)?;
+    Ok(ActiveMod {
+        manifest,
+        folder: path.to_path_buf(),
+        source: Source::Pack(Arc::new(pack)),
+        files,
+        replaces: judged.replaces,
+        patches: judged.patches,
+        hash: judged.hash,
+    })
+}
+
+/// What [`judge`] finds in a mod's files.
+struct Judged {
+    replaces: Vec<String>,
+    patches: Vec<(String, Patch)>,
+    hash: String,
+}
+
+/// Checks every file of a mod (`files` sorted, `mod.json` left out), reading each once with
+/// `read`, and hashes names and bytes; the same for a folder and a pack, so both forms of one
+/// mod have one hash.
+fn judge(
+    game: &Path,
+    rules: &GameRules,
+    id: &str,
+    files: &[String],
+    mut read: impl FnMut(&str) -> Result<Vec<u8>, Diagnostic>,
+) -> Result<Judged, Diagnostic> {
+    let refuse = |code: &'static str, file: &str, m: String| refusal(id, code, file, m);
     let mut hash = Sha256::new();
     let mut total: u64 = 0;
     let mut replaces = Vec::new();
     let mut patches: Vec<(String, Patch)> = Vec::new();
-    for rel in &files {
+    for rel in files {
         if !relative_name(rel) {
             return Err(refuse(
                 codes::MANIFEST,
@@ -120,8 +255,7 @@ pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<
                     .into(),
             ));
         }
-        let bytes = std::fs::read(folder.join(rel))
-            .map_err(|e| refuse(codes::MANIFEST, rel, format!("cannot read: {e}")))?;
+        let bytes = read(rel)?;
         total += bytes.len() as u64;
         if total > MAX_BYTES {
             return Err(refuse(
@@ -169,10 +303,7 @@ pub fn check(game: &Path, rules: &GameRules, id: &str, folder: &Path) -> Result<
             replaces.push(rel.clone());
         }
     }
-    Ok(ActiveMod {
-        manifest,
-        folder: folder.to_path_buf(),
-        files,
+    Ok(Judged {
         replaces,
         patches,
         hash: hex(&hash.finalize()),
