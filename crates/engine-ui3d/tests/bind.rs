@@ -269,3 +269,125 @@ fn a_bad_binding_is_refused_with_a_reason() {
         .expect("refused");
     assert!(format!("{err:?}").contains("`to` must be"), "{err:?}");
 }
+
+/// The panel's `UiContent` as the scene holds it and as the panel draws it.
+fn held_and_drawn(sim: &mut Sim) -> (UiContent, UiContent) {
+    let e = entity(sim, PANEL);
+    let held = sim.world.get::<UiContent>(e).unwrap().clone();
+    let drawn = sim.world.resource::<UiRuntime>().drawn_content(PANEL, &held);
+    (held, drawn)
+}
+
+fn label_text(c: &UiContent, item: usize) -> String {
+    match &c.items[item].widget {
+        UiWidget::Label { text, .. } | UiWidget::Button { text, .. } => text.clone(),
+        other => panic!("not a label: {other:?}"),
+    }
+}
+
+#[test]
+fn panel_labels_resolve_tokens_when_drawn_and_the_scene_keeps_them() {
+    let mut s = sim(json!([]));
+    let e = entity(&mut s, PANEL);
+    {
+        let mut c = s.world.get_mut::<UiContent>(e).unwrap();
+        c.items[0].widget = UiWidget::Label {
+            text: "SCORE {state:score|000000} {t:title} {state:missing}".into(),
+            size: 0.04,
+            align: UiAlign::Center,
+        };
+    }
+    s.step();
+    let (held, drawn) = held_and_drawn(&mut s);
+    // No tables yet: `{t:..}` is as written, the state is in.
+    assert_eq!(label_text(&drawn, 0), "SCORE 000042 {t:title} {state:missing}");
+    assert!(label_text(&held, 0).starts_with("SCORE {state:score|000000}"));
+    // A language arrives (the host does this): the next frame shows it.
+    let mut t = engine_core::strings::Translations::default();
+    t.messages
+        .insert("title".into(), engine_core::strings::Message::plain("Réglages"));
+    s.world.insert_resource(t);
+    s.step();
+    let (_, drawn) = held_and_drawn(&mut s);
+    assert_eq!(label_text(&drawn, 0), "SCORE 000042 Réglages {state:missing}");
+    s.world
+        .resource_mut::<GameState>()
+        .set("score", json!(7))
+        .unwrap();
+    s.step();
+    let (held, drawn) = held_and_drawn(&mut s);
+    assert_eq!(label_text(&drawn, 0), "SCORE 000007 Réglages {state:missing}");
+    // The panel's picture follows: its cached layout and mesh were made from the drawn text.
+    let mesh_a =
+        s.world
+            .resource::<UiRuntime>()
+            .quads(PANEL, &s.world.get::<UiPanel>(e).unwrap().clone(), &held);
+    s.world
+        .resource_mut::<GameState>()
+        .set("score", json!(8))
+        .unwrap();
+    s.step();
+    let mesh_b =
+        s.world
+            .resource::<UiRuntime>()
+            .quads(PANEL, &s.world.get::<UiPanel>(e).unwrap().clone(), &held);
+    assert!(
+        !std::sync::Arc::ptr_eq(&mesh_a, &mesh_b),
+        "a changed token must draw again"
+    );
+    // Drawing is not state: the scene's content keeps the tokens, and a world with the
+    // language and one without hash the same.
+    assert!(label_text(&held, 0).contains("{t:title}"));
+    let mut a = sim(json!([]));
+    let mut b = sim(json!([]));
+    for w in [&mut a, &mut b] {
+        let e = entity(w, PANEL);
+        w.world.get_mut::<UiContent>(e).unwrap().items[0].widget = UiWidget::Label {
+            text: "{t:title}".into(),
+            size: 0.04,
+            align: UiAlign::Center,
+        };
+    }
+    let mut t = engine_core::strings::Translations::default();
+    t.messages
+        .insert("title".into(), engine_core::strings::Message::plain("Réglages"));
+    a.world.insert_resource(t);
+    a.run(3);
+    b.run(3);
+    assert_eq!(a.state_hash(), b.state_hash());
+}
+
+#[test]
+fn a_widget_bound_to_a_setting_shows_the_players_value_and_the_hash_ignores_it() {
+    let binds = json!([{"item": "volume", "to": "setting:volume.music", "seen": 0.0, "live": false}]);
+    let mut without = sim(binds.clone());
+    without.step();
+    let mut with = sim(binds);
+    with.world.insert_resource(engine_core::tokens::SettingLabels {
+        labels: [("volume.music".to_string(), "0.8".to_string())].into(),
+    });
+    with.step();
+    let (held, drawn) = held_and_drawn(&mut with);
+    assert!(matches!(held.items[4].widget, UiWidget::Slider { value, .. } if value == 0.5));
+    assert!(
+        matches!(drawn.items[4].widget, UiWidget::Slider { value, .. } if value == 0.8),
+        "{:?}",
+        drawn.items[4]
+    );
+    // The player's value is presentation: with or without it the state hashes the same.
+    assert_eq!(with.state_hash(), without.state_hash());
+    // A later change of the setting (the host answered) shows at the next frame.
+    with.world.insert_resource(engine_core::tokens::SettingLabels {
+        labels: [("volume.music".to_string(), "0.2".to_string())].into(),
+    });
+    with.step();
+    let (_, drawn) = held_and_drawn(&mut with);
+    assert!(matches!(drawn.items[4].widget, UiWidget::Slider { value, .. } if value == 0.2));
+    // A setting that is a choice has no number to show: the widget keeps its own value.
+    with.world.insert_resource(engine_core::tokens::SettingLabels {
+        labels: [("volume.music".to_string(), "high".to_string())].into(),
+    });
+    with.step();
+    let (_, drawn) = held_and_drawn(&mut with);
+    assert!(matches!(drawn.items[4].widget, UiWidget::Slider { value, .. } if value == 0.5));
+}

@@ -654,6 +654,9 @@ fn ui_step(world: &mut World) {
         }
         return;
     }
+    if let Some(rt) = world.get_resource::<UiRuntime>() {
+        rt.sync_labels(world);
+    }
 
     let mut infos: Vec<PanelInfo> = Vec::new();
     {
@@ -1625,6 +1628,7 @@ fn quad_hook(world: &World, ctx: &QuadContext, out: &mut Vec<WorldQuads>) {
     let Some(rt) = world.get_resource::<UiRuntime>() else {
         return;
     };
+    rt.sync_labels(world);
     let Some(mut q) = world.try_query_filtered::<(
         &SceneId,
         &UiPanel,

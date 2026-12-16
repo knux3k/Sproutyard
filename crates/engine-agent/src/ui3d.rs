@@ -199,7 +199,8 @@ pub struct ItemOut {
     /// Slider value, toggle 0/1, progress, list, tab, dropdown or radio choice, scroll offset,
     /// text length.
     pub value: Option<f32>,
-    /// A text field's first 120 bytes.
+    /// A label's or button's words as drawn (tokens and the player's language in), or a text
+    /// field's own text: the first 120 bytes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
 }
@@ -260,6 +261,7 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
                 focus: Vec::new(),
             });
         };
+        rt.sync_labels(&sim.world);
         let focus = match sim.world.get_resource::<engine_ui3d::UiFocus>() {
             Some(f) if sim.world.contains_resource::<engine_ui3d::UiNavigation>() => f
                 .players
@@ -283,11 +285,14 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
             .into_iter()
             .map(|(id, panel, content, on_screen)| {
                 let lay = rt.layout(id, &panel, &content);
+                // The words as the player sees them: tokens and the player's language in.
+                let drawn = rt.drawn_content(id, &content);
                 let items = content
                     .items
                     .iter()
+                    .zip(drawn.items.iter())
                     .zip(lay.rects.iter())
-                    .map(|(item, r)| {
+                    .map(|((item, shown), r)| {
                         let (kind, value) = match &item.widget {
                             UiWidget::Label { .. } => ("label", None),
                             UiWidget::Button { .. } => ("button", None),
@@ -315,8 +320,12 @@ fn panels(agent: &mut Agent, input: PanelsInput) -> Result<PanelsOutput, Errors>
                             kind: kind.into(),
                             rect: [r.x, r.y, r.w, r.h],
                             value,
-                            text: match &item.widget {
-                                UiWidget::TextField { text, .. } => Some(shorten(text)),
+                            text: match (&item.widget, &shown.widget) {
+                                (UiWidget::TextField { text, .. }, _) => Some(shorten(text)),
+                                (
+                                    UiWidget::Label { .. } | UiWidget::Button { .. },
+                                    UiWidget::Label { text, .. } | UiWidget::Button { text, .. },
+                                ) => Some(shorten(text)),
                                 _ => None,
                             },
                         }

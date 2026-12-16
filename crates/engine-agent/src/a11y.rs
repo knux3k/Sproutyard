@@ -454,6 +454,7 @@ fn panel_checks(
     let Some(rt) = world.get_resource::<UiRuntime>() else {
         return;
     };
+    rt.sync_labels(world);
     for (id, node, panel, content) in &found {
         let drawn = rt.drawn(panel);
         let text = access::luminance([drawn.text_color.r, drawn.text_color.g, drawn.text_color.b]);
