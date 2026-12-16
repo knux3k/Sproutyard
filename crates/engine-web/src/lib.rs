@@ -32,7 +32,7 @@ pub const GAME_ROOT: &str = "/game";
 /// The simulation modules of a web build, in the order a native build runs them
 /// (`engine-agent`'s standard list). Left out, because a page does not have what it needs:
 /// the development console (a tools feature, never in a shipped game). TypeScript jobs run
-/// in wasmtime natively and in the browser's own WebAssembly in a page (decision 0754).
+/// in wasmtime natively and in the browser's own WebAssembly in a page (decision 0759).
 pub fn modules() -> Modules {
     Arc::new_cyclic(|weak: &std::sync::Weak<Vec<Box<dyn Module>>>| {
         // A weak handle: the list owns the script module, so a strong one would be a cycle.
@@ -50,7 +50,7 @@ pub fn modules() -> Modules {
             Box::new(engine_xr::XrModule),
             Box::new(engine_hands::HandsModule),
             Box::new(engine_ui3d::Ui3dModule),
-            // In a page, job modules run in the browser's own WebAssembly (decision 0754).
+            // In a page, job modules run in the browser's own WebAssembly (decision 0759).
             Box::new(engine_jobs_ts::JobsModule),
             Box::new(engine_save::SaveModule::default()),
             Box::new(engine_line::LineModule),
