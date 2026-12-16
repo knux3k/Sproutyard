@@ -4,6 +4,7 @@
 //!
 //! Values come straight from the scene files through the standard registry, so no scene has
 //! to be built and every type a game author can write today is covered.
+#![cfg(feature = "netplay")]
 
 use bevy_reflect::Reflect;
 use engine_core::Kind;

@@ -3358,7 +3358,6 @@ fn rollback_scene(n: u32) -> String {
     json!({ "format": "marionette.scene", "version": 1, "entities": entities, "resources": {} }).to_string()
 }
 
-#[cfg(feature = "script")]
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v[v.len() / 2]
