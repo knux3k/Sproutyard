@@ -28,6 +28,12 @@ def app_file(app_id, name):
     return r.stdout.decode() if r.returncode == 0 and r.stdout.strip() else None
 
 
+def crashed(app_id):
+    """True once the app's process died with an uncaught error (Android's crash log)."""
+    log = adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace")
+    return app_id in log
+
+
 def main():
     package, desktop, ticks = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
     manifest = json.loads((package / "game.package.json").read_text())
@@ -37,6 +43,7 @@ def main():
     request = json.dumps({"ticks": ticks}).encode()
     adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/error.txt && cat > files/check.json'", input=request)
     activity = f"{app_id}/android.app.NativeActivity"
+    adb("logcat", "-b", "crash", "-c", check=False)
     adb("shell", "am", "start", "-W", "-n", activity)
     deadline = time.monotonic() + 20 * 60
     result = None
@@ -44,7 +51,7 @@ def main():
     while time.monotonic() < deadline:
         time.sleep(5)
         result = app_file(app_id, "check-result.json")
-        if result or app_file(app_id, "error.txt"):
+        if result or app_file(app_id, "error.txt") or crashed(app_id):
             break
         # Home screen, then back: the game must drop its window and go on with a new one.
         adb("shell", "input", "keyevent", "KEYCODE_HOME")
@@ -54,6 +61,7 @@ def main():
     if not result:
         print("no check result after", cycles, "home-and-back cycles")
         print("error.txt:", app_file(app_id, "error.txt"))
+        print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
         print(adb("logcat", "-d", "-t", "300", check=False).stdout.decode(errors="replace"))
         sys.exit(1)
     r = json.loads(result)

@@ -66,12 +66,7 @@ pub fn tools() -> Result<Tools, Errors> {
     let sdk = ["ANDROID_HOME", "ANDROID_SDK_ROOT"]
         .iter()
         .find_map(|v| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_dir()))
-        .ok_or_else(|| {
-            missing(
-                "no Android SDK".into(),
-                "install the Android SDK command-line tools and set ANDROID_HOME (docs/ai/PACKAGING.md, Android)",
-            )
-        })?;
+        .ok_or_else(|| missing("no Android SDK".into(), "set ANDROID_HOME (PACKAGING.md)"))?;
     let ndk = ["ANDROID_NDK_HOME", "ANDROID_NDK_ROOT", "ANDROID_NDK_LATEST_HOME"]
         .iter()
         .find_map(|v| std::env::var_os(v).map(PathBuf::from).filter(|p| p.is_dir()))
@@ -121,8 +116,8 @@ pub fn tools() -> Result<Tools, Errors> {
         .collect();
     if !abis.iter().any(|(_, t)| *t == TRIPLE) {
         return Err(missing(
-            "no Rust target for arm64 Android".into(),
-            &format!("rustup target add {TRIPLE} x86_64-linux-android"),
+            "no arm64 Rust target".into(),
+            &format!("rustup target add {TRIPLE}"),
         ));
     }
     Ok(Tools {
@@ -140,7 +135,7 @@ pub fn can_build() -> Result<(), Errors> {
 }
 
 fn missing(why: String, fix: &str) -> Errors {
-    Diagnostic::error(codes::TOOLCHAIN, format!("cannot build `android`: {why}"))
+    Diagnostic::error(codes::TOOLCHAIN, format!("android: {why}"))
         .fix(fix)
         .into()
 }

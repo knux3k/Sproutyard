@@ -160,7 +160,7 @@ pub const TARGETS: &[Target] = &[
         triple: "aarch64-unknown-linux-gnu",
         linux: true,
         window: "1920x1080",
-        summary: "Steam Frame (SteamOS, Linux ARM64) in Steam Linux Runtime 3.0 ARM64 (sniper); VR through OpenXR with an XrRig, else flat",
+        summary: "Steam Frame (SteamOS ARM64, sniper runtime); VR via OpenXR with an XrRig",
         server: false,
     },
     Target {
@@ -184,7 +184,7 @@ pub const TARGETS: &[Target] = &[
         triple: android::TRIPLE,
         linux: false,
         window: "screen",
-        summary: "Signed APK for Android 8.0+ phones, tablets and standalone headsets (arm64; x86-64 for emulators); Vulkan or GLES 3",
+        summary: "Android 8+ phones and headsets (APK)",
         server: false,
     },
 ];
@@ -289,12 +289,9 @@ pub fn can_build(target: &Target) -> Result<Builder, Errors> {
         } else {
             Err(Diagnostic::error(
                 codes::TOOLCHAIN,
-                format!(
-                    "`{}` packages are built on Windows (this machine is {host})",
-                    target.name
-                ),
+                format!("`{}` builds on Windows only (this is {host})", target.name),
             )
-            .fix("run the same command on a Windows machine, or take the zip from the CI job `package`")
+            .fix("run it on Windows, or take the zip from CI job `package`")
             .into())
         };
     }
@@ -307,7 +304,7 @@ pub fn can_build(target: &Target) -> Result<Builder, Errors> {
     }
     let why = if host == target.triple {
         format!(
-            "this machine's glibc ({}) is newer than the {}.{} floor, so a plain build would not run on older systems or in the Steam runtime",
+            "glibc {} here is newer than the {}.{} floor (older systems, Steam runtime)",
             host_glibc()
                 .map(|(a, b)| format!("{a}.{b}"))
                 .unwrap_or_else(|| "unknown".into()),
@@ -315,14 +312,11 @@ pub fn can_build(target: &Target) -> Result<Builder, Errors> {
             GLIBC_FLOOR.1
         )
     } else {
-        format!(
-            "`{}` is another architecture than this machine ({host})",
-            target.triple
-        )
+        format!("`{}` is not this machine's ({host})", target.triple)
     };
     Err(Diagnostic::error(codes::TOOLCHAIN, format!("cannot build `{}` here: {why}", target.name))
         .fix(format!(
-            "install zig and cargo-zigbuild (`pip install ziglang`, `cargo install cargo-zigbuild --locked`) and `rustup target add {}` (docs/ai/PACKAGING.md)",
+            "`pip install ziglang`, `cargo install cargo-zigbuild --locked`, `rustup target add {}` (PACKAGING.md)",
             target.triple
         ))
         .into())
@@ -412,8 +406,9 @@ pub struct GameSettings {
     // Version text such as `1.2.0`; the default is the game's `version` as `N.0.0`.
     #[serde(default)]
     pub version_name: Option<String>,
-    // Android app id such as `org.example.game` (default `org.sproutyard.<name>`).
-    #[serde(default)]
+    // Android app id such as `org.example.game` (default `org.sproutyard.<name>`). Left out
+    // of listings when unset: their output has a byte budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android_id: Option<String>,
     // Named variants (SHP-6, decision 0618): entry, exclude and constant each. Plain comments:
     // the tool listing counts doc comments (PACKAGING.md describes these keys).
