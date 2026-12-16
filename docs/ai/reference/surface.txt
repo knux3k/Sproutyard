@@ -3355,6 +3355,13 @@ op pool_admission_check out.compared_with_library: boolean
 op pool_admission_check out.files_checked: integer
 op pool_admission_check out.refusals: array of PoolRefusal
 op pool_admission_check: read-only
+op pool_coverage in.pool?: string | null
+op pool_coverage out.all_met: boolean
+op pool_coverage out.assets: integer
+op pool_coverage out.categories: array of CategoryCoverage
+op pool_coverage out.thinnest: array of string
+op pool_coverage out.uncounted: integer
+op pool_coverage: read-only
 op pool_fetch in.dir?: string | null
 op pool_fetch in.id: string
 op pool_fetch in.pool?: string | null

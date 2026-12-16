@@ -2133,6 +2133,7 @@ dependencies = [
  "engine-host",
  "engine-import",
  "engine-providers",
+ "engine-synth",
  "flate2",
  "image",
  "schemars",

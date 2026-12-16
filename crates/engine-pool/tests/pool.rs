@@ -473,6 +473,14 @@ fn polyhaven_fixture() -> Scripted {
         "stool.bin": entry(&format!("{dl}/Models/gltf/8k/wooden_stool_01/stool.bin"), &bin)
     });
     let files_stool = json!({ "gltf": { "1k": { "gltf": g } } });
+    let sky = engine_assets::hdr::encode_radiance(4, 2, &[[2.0, 2.5, 3.0]; 8]);
+    let list_hdris = json!({
+        "hdri_sky": { "name": "Sky", "type": 0, "tags": ["clear"], "categories": ["skies", "outdoor"], "download_count": 700 }
+    });
+    let files_sky = json!({
+        "hdri": { "1k": { "hdr": entry(&format!("{dl}/HDRIs/hdr/1k/hdri_sky_1k.hdr"), &sky) } },
+        "tonemapped": { "url": format!("{dl}/HDRIs/extra/Tonemapped%20JPG/hdri_sky.jpg"), "size": 1, "md5": "0" }
+    });
     let api = "https://api.polyhaven.com";
     Scripted::default()
         .with(&format!("{api}/assets?t=textures"), 200, serde_json::to_vec(&list_textures).unwrap())
@@ -494,7 +502,14 @@ fn polyhaven_fixture() -> Scripted {
         .with(&format!("{dl}/Models/gltf/1k/wooden_stool_01/wooden_stool_01_1k.gltf"), 200, gltf)
         .with(&format!("{dl}/Models/jpg/1k/wooden_stool_01/stool_diff_1k.jpg"), 200, tex)
         .with(&format!("{dl}/Models/gltf/8k/wooden_stool_01/stool.bin"), 200, bin)
-        .with(&format!("{api}/info/hdri_sky"), 200, serde_json::to_vec(&json!({ "name": "Sky", "type": 0 })).unwrap())
+        .with(&format!("{api}/assets?t=hdris"), 200, serde_json::to_vec(&list_hdris).unwrap())
+        .with(
+            &format!("{api}/info/hdri_sky"),
+            200,
+            serde_json::to_vec(&json!({ "name": "Sky", "type": 0, "tags": ["clear"], "categories": ["skies", "outdoor"] })).unwrap(),
+        )
+        .with(&format!("{api}/files/hdri_sky"), 200, serde_json::to_vec(&files_sky).unwrap())
+        .with(&format!("{dl}/HDRIs/hdr/1k/hdri_sky_1k.hdr"), 200, sky)
 }
 
 #[test]
@@ -536,11 +551,29 @@ fn poly_haven_textures_and_models_are_ingested_with_checks() {
             .unwrap();
     assert_eq!(gltf["images"][0]["uri"], "textures/stool_diff_1k.png");
 
-    // HDRIs are not pooled; tampered downloads are caught.
+    // HDRIs are pooled as sky images (decision 0561); tampered downloads are caught.
+    let skies = polyhaven::search(&t, "sky", Some(PoolKind::Texture), 10).unwrap();
     assert!(
-        polyhaven::ingest(&t, "hdri_sky", "1k")
+        skies
+            .iter()
+            .any(|h| h.source_id == "hdri_sky" && h.tags.contains(&"hdri".to_string()))
+    );
+    let c = polyhaven::ingest(&t, "hdri_sky", "1k").unwrap();
+    let r = add(&pool, c, None, false).unwrap();
+    assert!(r.engine_ready, "{r:?}");
+    assert_eq!(r.files, vec!["sky.hdr".to_string()]);
+    let rec = pool.get(&r.id).unwrap();
+    assert_eq!(rec.main.as_deref(), Some("sky.hdr"));
+    assert_eq!(
+        engine_pool::coverage::category(&rec),
+        Some("sky_images"),
+        "{:?}",
+        rec.tags
+    );
+    assert!(
+        polyhaven::ingest(&t, "hdri_sky", "2k")
             .unwrap_err()
-            .contains("HDRI")
+            .contains("no HDR")
     );
     let mut bad = polyhaven_fixture();
     bad.answers.insert(
@@ -775,4 +808,57 @@ fn fonts_icons_and_prompts_are_found_by_kind() {
     assert_eq!(found("test", PoolKind::Prompt).len(), 1);
     // A prompt set is not a texture, and the pool's PNGs are not icons.
     assert!(found("test", PoolKind::Texture).is_empty());
+}
+
+/// Writes a scripted transport's answers as a capture folder (the format the live capture
+/// script writes), with one extra unreachable entry.
+fn write_capture(dir: &Path, t: &Scripted) {
+    std::fs::create_dir_all(dir.join("files")).unwrap();
+    let mut entries = Vec::new();
+    for (i, (url, r)) in t.answers.iter().enumerate() {
+        let file = format!("files/{i:04}");
+        std::fs::write(dir.join(&file), &r.body).unwrap();
+        entries.push(json!({ "url": url, "status": r.status, "file": file, "bytes": r.body.len() }));
+    }
+    std::fs::write(dir.join("files/down"), b"").unwrap();
+    entries.push(json!({ "url": "https://api.polyhaven.com/info/down", "status": 0, "file": "files/down", "bytes": 0 }));
+    let cap = json!({ "format": engine_pool::net::CAPTURE_FORMAT, "entries": entries });
+    std::fs::write(dir.join("capture.json"), serde_json::to_vec(&cap).unwrap()).unwrap();
+}
+
+#[test]
+fn a_recorded_capture_replays_through_the_adapters() {
+    use engine_pool::net::Replay;
+    let base = temp("replay");
+    let cap = base.join("capture");
+    write_capture(&cap, &polyhaven_fixture());
+    let r = Replay::open(&cap).unwrap();
+    assert!(!r.is_empty());
+    let hits = polyhaven::search(&r, "brick wall", None, 10).unwrap();
+    assert_eq!(hits[0].source_id, "brick_wall_001");
+    let pool = new_pool(&base);
+    let c = polyhaven::ingest(&r, "hdri_sky", "1k").unwrap();
+    assert!(add(&pool, c, None, false).unwrap().engine_ready);
+    // Not in the capture, or recorded as unreachable: a network error, never a guess.
+    assert!(
+        polyhaven::ingest(&r, "rock_face", "1k")
+            .unwrap_err()
+            .contains("no answer")
+    );
+    assert!(
+        polyhaven::ingest(&r, "down", "1k")
+            .unwrap_err()
+            .contains("could not be reached")
+    );
+
+    // A body path that leaves the capture folder, or another format, is refused.
+    let bad = base.join("bad");
+    std::fs::create_dir_all(&bad).unwrap();
+    let doc = json!({ "format": engine_pool::net::CAPTURE_FORMAT,
+                      "entries": [{ "url": "https://x", "status": 200, "file": "../secret" }] });
+    std::fs::write(bad.join("capture.json"), serde_json::to_vec(&doc).unwrap()).unwrap();
+    assert!(Replay::open(&bad).unwrap_err().contains("unsafe path"));
+    std::fs::write(bad.join("capture.json"), br#"{"format":"other/1","entries":[]}"#).unwrap();
+    assert!(Replay::open(&bad).unwrap_err().contains("format"));
+    let _ = std::fs::remove_dir_all(&base);
 }

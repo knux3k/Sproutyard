@@ -49,7 +49,7 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "pool_ingest",
-            "Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven or ambientCG by `source_id` (from asset_search), Kenney or Quaternius by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl).",
+            "Downloads an asset from an online CC0 library and adds it to the pool with its source and proof: Poly Haven (textures, models, HDRI skies) or ambientCG by `source_id` (from asset_search), Kenney, Quaternius or KayKit by archive `url` on the library's site. Downloads are checked (size, and MD5 where published). Needs network (the system curl).",
             true,
             pool_ingest,
         ),
@@ -444,25 +444,26 @@ fn pool_add(agent: &mut Agent, input: AddInput) -> Result<AddReport, Errors> {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct IngestInput {
-    /// polyhaven, ambientcg, kenney or quaternius.
+    /// polyhaven, ambientcg, kenney, quaternius or kaykit.
     library: String,
     /// Poly Haven or ambientCG asset id (from asset_search).
     #[serde(default)]
     source_id: Option<String>,
-    /// Kenney or Quaternius: the archive URL on the library's site.
+    /// Kenney, Quaternius or KayKit: the archive URL on the library's site (KayKit: its GitHub
+    /// organization, such as `.../archive/refs/heads/main.zip`).
     #[serde(default)]
     url: Option<String>,
-    /// Kenney or Quaternius: the pack's page.
+    /// Archive libraries: the pack's page.
     #[serde(default)]
     page: Option<String>,
-    /// Kenney or Quaternius: what the asset is, its name and tags.
+    /// Archive libraries: what the asset is, its name and tags.
     #[serde(default)]
     kind: Option<PoolKind>,
     #[serde(default)]
     name: Option<String>,
     #[serde(default)]
     tags: Vec<String>,
-    /// Kenney or Quaternius: path prefixes inside the archive to keep.
+    /// Archive libraries: path prefixes inside the archive to keep.
     #[serde(default)]
     include: Vec<String>,
     #[serde(default)]
@@ -517,7 +518,8 @@ fn ingest_with(
                 sources::ambientcg::ingest(t, id, &res.to_ascii_uppercase()).map_err(net)?
             }
         }
-        "kenney" | "quaternius" => {
+        // KayKit's packs are archives too, on its GitHub organization (decision 0561).
+        "kenney" | "quaternius" | "kaykit" => {
             let url = input.url.as_deref().ok_or_else(|| {
                 bad(
                     "`url` of the archive is required for this library".into(),
@@ -544,7 +546,7 @@ fn ingest_with(
                 codes::UNKNOWN_SOURCE,
                 format!("`{other}` is not a CC0 library the pool knows"),
             )
-            .fix("use polyhaven, ambientcg, kenney or quaternius")
+            .fix("use polyhaven, ambientcg, kenney, quaternius or kaykit")
             .into());
         }
     };
