@@ -72,7 +72,4 @@ thread. Keep `meta` small (slot menu data only, at most 16 KB).
 
 Large worlds save in parts (decision 0623), nothing for the game to do: world cells' kept
 cells go to `<slot>.parts/`, only changed ones are written. Copy a slot with that folder.
-
-In a web page (decision 0755) saves need nothing from the game either: the page's folder is in
-memory, kept in the browser's IndexedDB, written on the tick (no thread). F5 and F9 are the
-browser's, so give the game its own save and load buttons (docs/ai/WEB.md).
+In a web page saves go to IndexedDB; F5/F9 are the browser's (docs/ai/WEB.md).
