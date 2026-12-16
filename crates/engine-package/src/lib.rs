@@ -33,6 +33,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+pub mod android;
 pub mod credits;
 pub mod face;
 mod files;
@@ -159,7 +160,7 @@ pub const TARGETS: &[Target] = &[
         triple: "aarch64-unknown-linux-gnu",
         linux: true,
         window: "1920x1080",
-        summary: "Steam Frame (SteamOS, Linux ARM64) in Steam Linux Runtime 3.0 ARM64 (sniper); VR through OpenXR with an XrRig, else flat",
+        summary: "Steam Frame (SteamOS ARM64, sniper runtime); VR via OpenXR with an XrRig",
         server: false,
     },
     Target {
@@ -178,6 +179,14 @@ pub const TARGETS: &[Target] = &[
         summary: "Folder for a web host (WebGPU)",
         server: false,
     },
+    Target {
+        name: "android",
+        triple: android::TRIPLE,
+        linux: false,
+        window: "screen",
+        summary: "Android 8+ phones and headsets (APK)",
+        server: false,
+    },
 ];
 
 impl Target {
@@ -185,7 +194,26 @@ impl Target {
     pub fn is_web(&self) -> bool {
         self.triple == web::TRIPLE
     }
+
+    /// The `android` target: an APK, not a binary (decision 0592).
+    pub fn is_android(&self) -> bool {
+        self.triple == android::TRIPLE
+    }
+
+    /// The GPU block formats prepared textures are stored in for this target (decision 0593):
+    /// ASTC and ETC2 for phones, BC7 for every other target. Prepared blocks of other formats
+    /// stay out of its pack.
+    pub fn blocks(&self) -> &'static [&'static str] {
+        if self.is_android() {
+            &["astc", "etc2"]
+        } else {
+            &["bc7"]
+        }
+    }
 }
+
+/// The names of prepared GPU blocks in a pack, one per format (see [`Target::blocks`]).
+pub const BLOCK_FORMATS: &[&str] = &["bc7", "astc", "etc2"];
 
 /// Looks a target up by name; `all` is handled by [`targets`].
 pub fn target(name: &str) -> Result<Target, Errors> {
@@ -200,7 +228,7 @@ pub fn target(name: &str) -> Result<Target, Errors> {
 }
 
 /// Resolves target names (`all` = every desktop target this machine can build, see
-/// [`can_build`]; the server and `web` are asked for by name).
+/// [`can_build`]; the server, `web` and `android` are asked for by name).
 pub fn targets(names: &[String]) -> Result<Vec<Target>, Errors> {
     let mut out = Vec::new();
     for name in names {
@@ -209,7 +237,7 @@ pub fn targets(names: &[String]) -> Result<Vec<Target>, Errors> {
                 TARGETS
                     .iter()
                     .copied()
-                    .filter(|t| !t.server && !t.is_web() && can_build(t).is_ok()),
+                    .filter(|t| !t.server && !t.is_web() && !t.is_android() && can_build(t).is_ok()),
             );
         } else {
             out.push(target(name)?);
@@ -242,12 +270,17 @@ pub enum Builder {
     Zigbuild,
     /// `web`: cargo, then wasm-bindgen.
     WasmBindgen,
+    /// `android`: cargo with the NDK's compilers per ABI, then aapt2, zipalign, apksigner.
+    Android,
 }
 
 /// Picks the builder for `target` on this machine, or says why it cannot be built here.
 pub fn can_build(target: &Target) -> Result<Builder, Errors> {
     if target.is_web() {
         return web::can_build().map(|()| Builder::WasmBindgen);
+    }
+    if target.is_android() {
+        return android::can_build().map(|()| Builder::Android);
     }
     let host = host_triple();
     if !target.linux {
@@ -256,12 +289,9 @@ pub fn can_build(target: &Target) -> Result<Builder, Errors> {
         } else {
             Err(Diagnostic::error(
                 codes::TOOLCHAIN,
-                format!(
-                    "`{}` packages are built on Windows (this machine is {host})",
-                    target.name
-                ),
+                format!("`{}` builds on Windows only (this is {host})", target.name),
             )
-            .fix("run the same command on a Windows machine, or take the zip from the CI job `package`")
+            .fix("run it on Windows, or take the zip from CI job `package`")
             .into())
         };
     }
@@ -274,7 +304,7 @@ pub fn can_build(target: &Target) -> Result<Builder, Errors> {
     }
     let why = if host == target.triple {
         format!(
-            "this machine's glibc ({}) is newer than the {}.{} floor, so a plain build would not run on older systems or in the Steam runtime",
+            "glibc {} here is newer than the {}.{} floor (older systems, Steam runtime)",
             host_glibc()
                 .map(|(a, b)| format!("{a}.{b}"))
                 .unwrap_or_else(|| "unknown".into()),
@@ -282,14 +312,11 @@ pub fn can_build(target: &Target) -> Result<Builder, Errors> {
             GLIBC_FLOOR.1
         )
     } else {
-        format!(
-            "`{}` is another architecture than this machine ({host})",
-            target.triple
-        )
+        format!("`{}` is not this machine's ({host})", target.triple)
     };
     Err(Diagnostic::error(codes::TOOLCHAIN, format!("cannot build `{}` here: {why}", target.name))
         .fix(format!(
-            "install zig and cargo-zigbuild (`pip install ziglang`, `cargo install cargo-zigbuild --locked`) and `rustup target add {}` (docs/ai/PACKAGING.md)",
+            "`pip install ziglang`, `cargo install cargo-zigbuild --locked`, `rustup target add {}` (PACKAGING.md)",
             target.triple
         ))
         .into())
@@ -379,6 +406,10 @@ pub struct GameSettings {
     // Version text such as `1.2.0`; the default is the game's `version` as `N.0.0`.
     #[serde(default)]
     pub version_name: Option<String>,
+    // Android app id such as `org.example.game` (default `org.sproutyard.<name>`). Left out
+    // of listings when unset: their output has a byte budget.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub android_id: Option<String>,
     // Named variants (SHP-6, decision 0618): entry, exclude and constant each. Plain comments:
     // the tool listing counts doc comments (PACKAGING.md describes these keys).
     #[serde(default)]
@@ -683,6 +714,9 @@ pub fn package_with(
         if target.is_web() {
             web::check_game(&game, opts.loose)?;
         }
+        if target.is_android() {
+            android::check_game(&game, opts.loose)?;
+        }
         let builder = can_build(target)?;
         let binary = match binaries.get(&(target.triple, target.server)) {
             Some(b) => b.clone(),
@@ -737,6 +771,8 @@ fn build_binary(opts: &Options, game: &Game, target: &Target, builder: &Builder)
         }
         // The page's module and its glue, not an executable (decision 0590).
         Builder::WasmBindgen => return web::build(opts),
+        // One library per ABI, gathered in a folder (decision 0592).
+        Builder::Android => return android::build(opts, game),
     };
     cmd.args([
         "--locked",
@@ -966,6 +1002,9 @@ fn fill(
     if target.is_web() {
         return fill_web(opts, game, credits, target, &binary.path, dir);
     }
+    if target.is_android() {
+        return fill_android(opts, game, credits, target, &binary.path, dir);
+    }
     let bin_name = if target.server {
         format!("{}-server", game.name)
     } else if target.linux {
@@ -1008,7 +1047,13 @@ fn fill(
     let packed = if opts.loose {
         None
     } else {
-        Some(pack::write(&opts.game, game, &opts.prepared, dir)?)
+        Some(pack::write(
+            &opts.game,
+            game,
+            &opts.prepared,
+            target.blocks(),
+            dir,
+        )?)
     };
     for f in game
         .files
@@ -1151,6 +1196,83 @@ fn fill_web(
     Ok((manifest, crates, Some(packed)))
 }
 
+/// The size the app's player asks for when the game names none (Android ignores it).
+const ANDROID_WINDOW: &str = "1280x720";
+
+/// [`fill`] for the `android` target (decision 0592): the signed APK from [`android::fill`],
+/// then the same licenses, credits and manifest as a desktop package. The manifest the app
+/// reads inside the APK is the desktop one for the files in its `assets/`.
+fn fill_android(
+    opts: &Options,
+    game: &Game,
+    credits: &credits::Credits,
+    target: &Target,
+    built: &Path,
+    dir: &Path,
+) -> Result<(Value, usize, Option<pack::PackStats>), Errors> {
+    let title = game.settings.title.as_deref().unwrap_or(&game.name);
+    let apk = android::apk_name(game);
+    let base = |files: Value| {
+        json!({
+            "format": FORMAT,
+            "version": 1,
+            "game": game.name,
+            "game_version": game.version,
+            "title": title,
+            "target": target.name,
+            "triple": target.triple,
+            "entry": game.entry,
+            "window": game.settings.window.as_deref().unwrap_or(target.window),
+            "vr": false,
+            "server": false,
+            "engine_version": env!("CARGO_PKG_VERSION"),
+            "features": android::features(game),
+            "glibc_required": Value::Null,
+            "files": files,
+            "pack": pack::PACK_FILE,
+        })
+    };
+    let inner = |files: &[PackageFile]| {
+        let mut v = base(json!(files));
+        if let Some(map) = v.as_object_mut() {
+            map.insert("binary".into(), json!("libengine_android.so"));
+            // The player reads a size; Android gives the window the whole screen whatever it
+            // asks, so the target's `screen` becomes a plain default here.
+            let window = game.settings.window.as_deref().unwrap_or(ANDROID_WINDOW);
+            map.insert("window".into(), json!(window));
+            for (key, value) in [("icon", &game.settings.icon), ("splash", &game.settings.splash)] {
+                if let Some(f) = value {
+                    map.insert(key.into(), json!(f));
+                }
+            }
+        }
+        serde_json::to_string_pretty(&v).unwrap_or_default() + "\n"
+    };
+    let made = android::fill(opts, game, target, built, dir, inner)?;
+    let crates = licenses::write(opts, game, target, &dir.join("licenses"))?;
+    credits::write(credits, title, crates, dir)?;
+    std::fs::write(
+        dir.join("README.txt"),
+        android::readme(title, target, &apk, made.debug_signed),
+    )
+    .map_err(|e| io(&dir.join("README.txt"), e))?;
+    let mut manifest = base(json!(files::list(dir)?));
+    if let Some(map) = manifest.as_object_mut() {
+        map.insert("binary".into(), json!(apk));
+        map.insert("android_id".into(), json!(made.app_id));
+        map.insert("abis".into(), json!(made.abis));
+        map.insert("min_sdk".into(), json!(android::MIN_SDK));
+        map.insert("target_sdk".into(), json!(made.target_sdk));
+        map.insert("debug_signed".into(), json!(made.debug_signed));
+        if let Some(v) = &game.settings.version_name {
+            map.insert("version_name".into(), json!(v));
+        }
+    }
+    let text = serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n";
+    std::fs::write(dir.join(MANIFEST), text).map_err(|e| io(&dir.join(MANIFEST), e))?;
+    Ok((manifest, crates, Some(made.pack)))
+}
+
 /// Ticks the smoke run simulates.
 pub const SMOKE_TICKS: u64 = 60;
 
@@ -1159,6 +1281,9 @@ fn smoke(dir: &Path, bin: &str, game: &Game, target: &Target) -> Result<String, 
         return Ok(
             "skipped: a web package plays in a browser (the engine-web browser test loads one)".into(),
         );
+    }
+    if target.is_android() {
+        return Ok("skipped: an APK plays on a device or emulator (the android CI job runs one)".into());
     }
     if target.triple != host_triple() {
         return Ok(format!("skipped: {} cannot run on this machine", target.triple));
@@ -1366,6 +1491,36 @@ pub fn smoke_bindings(dir: &Path, bin: &str, entry: &str) -> Result<String, Erro
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A game with no files and default settings, for tests of names and lists.
+    pub(crate) fn game_named(name: &str) -> Game {
+        Game {
+            name: name.into(),
+            version: None,
+            settings: GameSettings::default(),
+            rust_package: None,
+            files: Vec::new(),
+            left_out: Vec::new(),
+            entry: "scenes/main.scene.json".into(),
+            features: Vec::new(),
+            variant: None,
+        }
+    }
+
+    /// PLT-3 (decisions 0592 and 0593): `android` is asked for by name, never by `all`, and
+    /// its packs carry phone blocks while every other target's carry BC7.
+    #[test]
+    fn android_target_is_named_and_takes_phone_blocks() {
+        let a = target("android").unwrap();
+        assert!(a.is_android() && !a.is_web() && !a.linux);
+        assert_eq!(a.blocks(), ["astc", "etc2"]);
+        assert_eq!(target("linux-x64").unwrap().blocks(), ["bc7"]);
+        let all = targets(&["all".to_string()]).unwrap();
+        assert!(all.iter().all(|t| !t.is_android()), "{all:?}");
+        for t in TARGETS {
+            assert!(t.blocks().iter().all(|b| BLOCK_FORMATS.contains(b)));
+        }
+    }
 
     #[test]
     fn glibc_versions_are_read_from_binary_bytes() {

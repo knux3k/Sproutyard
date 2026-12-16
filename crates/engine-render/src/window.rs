@@ -35,7 +35,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use winit::application::ApplicationHandler;
 use winit::event::{DeviceEvent, DeviceId, ElementState, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
+/// The event loop [`run_windowed_on`] takes (an Android app builds it from its activity).
+pub use winit::event_loop::EventLoop;
+use winit::event_loop::{ActiveEventLoop, ControlFlow};
 use winit::keyboard::{Key, ModifiersState, NamedKey, PhysicalKey};
 use winit::window::{CursorGrabMode, Fullscreen, Window, WindowId};
 
@@ -368,6 +370,15 @@ struct App<'h> {
     loading: crate::loading::SceneLoading,
     /// Text fields: typed text, caret keys, the input method and the clipboard (0513, 0514).
     text_keys: crate::text_keys::TextKeys,
+    /// Fingers on the window, turned into `touch.*` actions (decision 0591).
+    gestures: engine_core::touch::Gestures,
+    /// The finger that also acts as the mouse (the first one down while none was), so a tap
+    /// presses a `UiButton` as a click does (decision 0592).
+    primary_touch: Option<u64>,
+    /// The window has been open once: the splash is not shown again after a suspend.
+    opened: bool,
+    /// The OS took the surface away (decision 0592): no frames until it gives one back.
+    suspended: bool,
 }
 
 /// Frames at the start of a run left out of the frame numbers (pipeline compiles, first
@@ -378,13 +389,26 @@ pub const WARMUP_FRAMES: u64 = 30;
 /// `max_seconds`). Returns the simulation and the frame numbers. A web page runs its own
 /// loop (`engine-web`), so this is for desktop builds.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn run_windowed(
+pub fn run_windowed(sim: Sim, opts: WindowOptions, hooks: &mut dyn WindowHooks) -> Result<WindowRun, Errors> {
+    let event_loop = EventLoop::new().map_err(|e| {
+        Errors::from(Diagnostic::error(
+            renderer::codes::SURFACE,
+            format!("cannot create event loop: {e}"),
+        ))
+    })?;
+    run_windowed_on(event_loop, sim, opts, hooks)
+}
+
+/// [`run_windowed`] on an event loop the platform made: an Android app builds its loop from
+/// the activity it was started with (decision 0592); everywhere else `run_windowed` makes one.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn run_windowed_on(
+    event_loop: EventLoop<()>,
     mut sim: Sim,
     opts: WindowOptions,
     hooks: &mut dyn WindowHooks,
 ) -> Result<WindowRun, Errors> {
     let surface_err = |msg: String| Errors::from(Diagnostic::error(renderer::codes::SURFACE, msg));
-    let event_loop = EventLoop::new().map_err(|e| surface_err(format!("cannot create event loop: {e}")))?;
     // Scene changes load while frames go on (decision 0552).
     sim.hold_scene_changes(true);
     let pacing = crate::frame_pacing::FramePacing::new(opts.fps_cap, opts.auto_scale);
@@ -423,6 +447,10 @@ pub fn run_windowed(
         draw_calls: 0,
         loading: crate::loading::SceneLoading::new(),
         text_keys: crate::text_keys::TextKeys::default(),
+        gestures: engine_core::touch::Gestures::default(),
+        primary_touch: None,
+        opened: false,
+        suspended: false,
     };
     if app.opts.dev_overlay && app.opts.overlay_shown {
         app.toggle_overlay();
@@ -498,8 +526,10 @@ impl App<'_> {
         window: Option<Arc<Window>>,
     ) -> Result<Running, Errors> {
         let surface_err = |msg: String| Errors::from(Diagnostic::error(renderer::codes::SURFACE, msg));
-        // The splash shows once, when the window first opens, not after a lost device.
-        let first_open = window.is_none();
+        // The splash shows once, when the window first opens, not after a lost device or a
+        // suspend.
+        let first_open = !self.opened;
+        self.opened = true;
         let window = match window {
             Some(w) => w,
             None => {
@@ -924,6 +954,97 @@ impl App<'_> {
         }
     }
 
+    /// A mouse button went down or up; the left one also presses screen buttons and panels.
+    fn mouse_button(&mut self, button: MouseButton, pressed: bool) {
+        let Some(name) = mouse_name(button) else {
+            return;
+        };
+        self.device(name, pressed);
+        // A locked cursor has no screen position: clicks are not button presses.
+        if pressed
+            && button == MouseButton::Left
+            && !self.locked
+            && let Some(r) = self.running.as_ref()
+        {
+            let (w, h) = (r.config.width as f32, r.config.height as f32);
+            let (x, y) = self.cursor;
+            let hit_button = button_top(&mut self.sim.world, x, y, w, h);
+            let top = hit_button.as_ref().map(|(_, layer, id)| (*layer, *id));
+            // A screen widget panel above the button takes the press (0525).
+            if let Some(down) = self.press.press(&self.sim.world, (x, y, w, h), top) {
+                self.screen_actions(0, &down);
+            } else if let Some((action, ..)) = hit_button {
+                let tick = self.sim.tick();
+                self.hooks.action(&mut self.sim, tick, &action, 1.0);
+                self.hooks.action(&mut self.sim, tick + 1, &action, 0.0);
+            }
+        }
+        if !pressed && button == MouseButton::Left {
+            let up = self.press.release();
+            self.screen_actions(0, &up);
+            // Hover over panels starts again where the press ended.
+            self.pointer_dirty = true;
+        }
+    }
+
+    /// A finger landed, moved, lifted or was cancelled (decisions 0591, 0592): `touch.*`
+    /// actions for the game, and the first finger down also moves the cursor and holds the
+    /// left button, so screen buttons and panels work by touch as by mouse.
+    fn touch(&mut self, t: winit::event::Touch) {
+        use engine_core::touch::Phase;
+        use winit::event::TouchPhase;
+        let Some((w, h)) = self
+            .running
+            .as_ref()
+            .map(|r| (r.config.width as f32, r.config.height as f32))
+        else {
+            return;
+        };
+        let phase = match t.phase {
+            TouchPhase::Started => Phase::Down,
+            TouchPhase::Moved => Phase::Move,
+            TouchPhase::Ended => Phase::Up,
+            TouchPhase::Cancelled => Phase::Cancel,
+        };
+        let (x, y) = (t.location.x as f32, t.location.y as f32);
+        let (now, next) = self.gestures.event(self.sim.tick(), t.id, phase, x, y, w, h);
+        self.screen_actions(0, &now);
+        self.screen_actions(1, &next);
+        if phase == Phase::Down && self.primary_touch.is_none() {
+            self.primary_touch = Some(t.id);
+        }
+        if self.primary_touch != Some(t.id) {
+            return;
+        }
+        self.cursor = (x, y);
+        self.cursor_in = true;
+        self.pointer_dirty = true;
+        match phase {
+            Phase::Down => self.mouse_button(MouseButton::Left, true),
+            Phase::Move => {
+                if self.press.node.is_some()
+                    && let Some(at) = self.window_point()
+                {
+                    let moved = self.press.moved(&self.sim.world, at);
+                    self.screen_actions(0, &moved);
+                }
+            }
+            Phase::Up | Phase::Cancel => {
+                self.primary_touch = None;
+                self.mouse_button(MouseButton::Left, false);
+            }
+        }
+    }
+
+    /// Every finger lifts (the surface went away): the game sees them end, not stay down.
+    fn release_touches(&mut self) {
+        let now = self.gestures.cancel_all(self.sim.tick());
+        self.screen_actions(0, &now);
+        if self.primary_touch.take().is_some() {
+            self.mouse_button(MouseButton::Left, false);
+        }
+    }
+
     fn set_focus(&mut self, focused: bool) {
         self.focused = focused;
         self.pointer_dirty = true;
@@ -1026,10 +1147,29 @@ impl ApplicationHandler for App<'_> {
                 Ok(r) => {
                     self.running = Some(r);
                     self.apply_control(event_loop);
+                    if std::mem::take(&mut self.suspended) {
+                        self.stats.suspends += 1;
+                    }
                 }
                 Err(e) => self.fail(event_loop, e),
             }
         }
+    }
+
+    /// The OS took the surface away (Android sends this when the app leaves the screen;
+    /// decision 0592). The window, surface, GPU device and renderer go, because the surface
+    /// cannot outlive the native window and the renderer's textures belong to the device; the
+    /// simulation stays, so `resumed` opens them again and play goes on from the same tick.
+    /// Models upload again as they are drawn. The clock stops: no ticks are owed for the time
+    /// away, as when a web page is hidden.
+    fn suspended(&mut self, _event_loop: &ActiveEventLoop) {
+        self.release_touches();
+        self.set_focus(false);
+        if self.running.take().is_some() {
+            self.suspended = true;
+        }
+        self.last = None;
+        self.next_frame = None;
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -1151,36 +1291,9 @@ impl ApplicationHandler for App<'_> {
                 self.input_now();
             }
             WindowEvent::MouseInput { state, button, .. } => {
-                if let Some(name) = mouse_name(button) {
-                    let pressed = state == ElementState::Pressed;
-                    self.device(name, pressed);
-                    // A locked cursor has no screen position: clicks are not button presses.
-                    if pressed
-                        && button == MouseButton::Left
-                        && !self.locked
-                        && let Some(r) = self.running.as_ref()
-                    {
-                        let (w, h) = (r.config.width as f32, r.config.height as f32);
-                        let (x, y) = self.cursor;
-                        let hit_button = button_top(&mut self.sim.world, x, y, w, h);
-                        let top = hit_button.as_ref().map(|(_, layer, id)| (*layer, *id));
-                        // A screen widget panel above the button takes the press (0525).
-                        if let Some(down) = self.press.press(&self.sim.world, (x, y, w, h), top) {
-                            self.screen_actions(0, &down);
-                        } else if let Some((action, ..)) = hit_button {
-                            let tick = self.sim.tick();
-                            self.hooks.action(&mut self.sim, tick, &action, 1.0);
-                            self.hooks.action(&mut self.sim, tick + 1, &action, 0.0);
-                        }
-                    }
-                    if !pressed && button == MouseButton::Left {
-                        let up = self.press.release();
-                        self.screen_actions(0, &up);
-                        // Hover over panels starts again where the press ended.
-                        self.pointer_dirty = true;
-                    }
-                }
+                self.mouse_button(button, state == ElementState::Pressed);
             }
+            WindowEvent::Touch(touch) => self.touch(touch),
             WindowEvent::RedrawRequested if !self.hidden => self.frame(event_loop),
             _ => {}
         }

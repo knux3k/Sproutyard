@@ -3,7 +3,7 @@
 //! Decoding a model for drawing does three slow things the result of which only depends on
 //! the file: it reorders each part's triangles for the vertex cache and builds its reduced
 //! levels of detail (decision 0080), it builds every texture's mipmap chain (decision 0280),
-//! and it encodes textures as BC7 blocks (decision 0283). A packed game's build step runs the
+//! and it encodes textures as GPU blocks (BC7, decision 0283; ASTC or ETC2 for phones, 0593). A packed game's build step runs the
 //! same functions once ([`prepare_model`]) and stores what they made in the pack, keyed by a
 //! hash of their input; the loader then looks each result up before making it. So a prepared
 //! model is drawn from exactly the same data as an unprepared one, and a pack built from
@@ -12,7 +12,7 @@
 //! Keys hash the raw bytes of index and position arrays in this machine's byte order; packs
 //! are built and played on little-endian machines (every target is).
 
-use crate::assets::{self, ModelData};
+use crate::assets::{self, ModelData, compress::Codec};
 
 /// What a pack names prepared mesh data (`mesh/<key>`).
 pub const MESH: &str = "mesh";
@@ -107,6 +107,16 @@ fn take_list(words: &[[u8; 4]], at: &mut usize) -> Option<Vec<u32>> {
 /// a scene names it): mesh order and levels per part, the mip chain of every texture, and
 /// its BC7 blocks when the texture is a whole number of blocks. Runs on the CPU only.
 pub fn prepare_model(asset: &str, base: &std::path::Path) -> Result<Vec<Prepared>, String> {
+    prepare_model_for(asset, base, &[Codec::Bc7])
+}
+
+/// [`prepare_model`] with the block codecs of the package's GPUs (decision 0593): BC7 for
+/// desktop targets, ASTC and ETC2 for phones. A codec this build cannot encode is skipped.
+pub fn prepare_model_for(
+    asset: &str,
+    base: &std::path::Path,
+    codecs: &[Codec],
+) -> Result<Vec<Prepared>, String> {
     let model = assets::load_model(asset, base)?;
     let mut out = Vec::new();
     for p in &model.parts {
@@ -124,11 +134,11 @@ pub fn prepare_model(asset: &str, base: &std::path::Path) -> Result<Vec<Prepared
             bytes: mesh_bytes(&ordered, &levels),
         });
     }
-    out.extend(prepare_textures(&model));
+    out.extend(prepare_textures(&model, codecs));
     Ok(out)
 }
 
-fn prepare_textures(model: &ModelData) -> Vec<Prepared> {
+fn prepare_textures(model: &ModelData, codecs: &[Codec]) -> Vec<Prepared> {
     let mut out = Vec::new();
     for (img, kind) in model.images.iter().zip(crate::renderer::mip_kinds(model)) {
         let (key, bytes) = assets::mips::prepare(img, kind);
@@ -137,12 +147,15 @@ fn prepare_textures(model: &ModelData) -> Vec<Prepared> {
             key,
             bytes,
         });
-        #[cfg(feature = "compress")]
-        {
-            let mips = assets::mips::chain(img, kind);
-            if let Some((key, bytes)) = assets::compress::prepare(img, &mips, assets::compress::Codec::Bc7) {
+        let encodable: Vec<Codec> = codecs.iter().copied().filter(|c| c.can_encode()).collect();
+        if encodable.is_empty() {
+            continue;
+        }
+        let mips = assets::mips::chain(img, kind);
+        for codec in encodable {
+            if let Some((key, bytes)) = assets::compress::prepare(img, &mips, codec) {
                 out.push(Prepared {
-                    what: assets::compress::PREPARED,
+                    what: codec.prepared_name(),
                     key,
                     bytes,
                 });
@@ -188,9 +201,9 @@ mod tests {
         for (img, kind) in model.images.iter().zip(crate::renderer::mip_kinds(&model)) {
             let chain = assets::mips::chain(img, kind);
             assert_eq!(assets::mips::chain_prepared(img, kind), chain);
-            #[cfg(feature = "compress")]
+            #[cfg(all(feature = "compress", not(target_os = "android")))]
             {
-                use assets::compress::{Codec, compress, compress_cached};
+                use assets::compress::{compress, compress_cached};
                 assert_eq!(
                     compress_cached(img, &chain, Codec::Bc7, None, 0),
                     compress(img, &chain, Codec::Bc7)

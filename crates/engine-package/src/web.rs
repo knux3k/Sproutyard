@@ -197,7 +197,13 @@ pub fn fill(opts: &Options, game: &Game, built: &Path, dir: &Path) -> Result<pac
     for f in GLUE {
         std::fs::copy(built.join(f), dir.join(f)).map_err(|e| io(&built.join(f), e))?;
     }
-    let stats = pack::write(&opts.game, game, &opts.prepared, dir)?;
+    let stats = pack::write(
+        &opts.game,
+        game,
+        &opts.prepared,
+        crate::target("web")?.blocks(),
+        dir,
+    )?;
     // The icon is the page's tab icon when the game has one; nothing else is opened by path.
     if let Some(icon) = &game.settings.icon {
         let to = dir.join(icon);

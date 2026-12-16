@@ -1,0 +1,40 @@
+[package]
+name = "engine-android"
+description = "Sproutyard on Android phones, tablets and standalone headsets: the activity entry point and the packaged player an APK carries."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[lib]
+# `cdylib` is the library an APK carries (lib/<abi>/libengine_android.so) that Android's
+# NativeActivity loads; `rlib` lets the tests of the plain parts run on any machine.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+engine-host.workspace = true
+engine-agent = { path = "../engine-agent", default-features = false }
+engine-cli = { path = "../engine-cli", default-features = false }
+serde_json.workspace = true
+
+# The activity glue (decision 0592): winit's NativeActivity backend, through the
+# android-activity crate, which owns the Java side and the native window.
+[target.'cfg(target_os = "android")'.dependencies]
+winit = { version = "0.30.13", features = ["android-native-activity"] }
+
+[features]
+# The runtime parts a package's files use, passed to the engine like a desktop package's
+# (engine_package::detect_features). No `gamepad` and no `xr` on a phone yet (decision 0592).
+default = ["save", "physics", "audio", "anim", "ui3d", "script", "jobs-ts"]
+save = ["engine-cli/save"]
+physics = ["engine-cli/physics"]
+audio = ["engine-cli/audio"]
+anim = ["engine-cli/anim"]
+ui3d = ["engine-cli/ui3d"]
+script = ["engine-cli/script"]
+jobs-ts = ["engine-cli/jobs-ts"]
+
+# `android_main` must keep its exact name, which needs `#[unsafe(no_mangle)]`: the one unsafe
+# item, in src/activity.rs, listed in `repo_hygiene` and reviewed by the owner (decision 0592).
+[lints.rust]
+unsafe_code = "allow"

@@ -26,6 +26,8 @@ mod interview;
 #[cfg(feature = "netplay")]
 mod netplay;
 mod packaged;
+// Packages played by a phone app (decision 0592): `engine-android` calls it.
+pub mod phone;
 mod render;
 #[cfg(feature = "netplay")]
 mod serve;
@@ -899,6 +901,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 render::windowed(render::WindowedRun {
                     trace: trace.as_deref(),
                     dev_overlay: true,
+                    event_loop: None,
                     engine: &engine,
                     path: &scene,
                     ticks,

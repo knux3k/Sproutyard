@@ -402,3 +402,51 @@ fn compressed_textures_take_a_quarter_and_look_the_same() {
     eprintln!("BC7 against uncompressed: {d:?}");
     assert!(within_reference_tolerance(&d), "{d:?}");
 }
+
+/// Phone block codecs (decision 0593): with ASTC 4x4 or ETC2 RGBA chosen, the material
+/// ball's textures take a quarter of the bytes and the picture stays within the reference
+/// tolerance of the uncompressed one. Desktop GPUs and lavapipe mostly lack both, so a codec
+/// the GPU does not sample is skipped unless `SPROUTYARD_REQUIRE_PHONE_BLOCKS=1` (a phone, or
+/// SwiftShader once the renderer runs there). The blocks themselves are checked on the CPU
+/// in `engine-assets` (`astc_and_etc2_decode_back_to_the_image`).
+#[test]
+fn phone_block_codecs_take_a_quarter_and_look_the_same() {
+    use engine_render::assets::compress::Codec;
+    let Some(gpu) = gpu() else { return };
+    let text = std::fs::read_to_string(repo().join("examples/materials.scene.json")).unwrap();
+    let draw = |codec: Option<Codec>| {
+        let mut scene: serde_json::Value = serde_json::from_str(&text).unwrap();
+        if codec.is_some() {
+            scene["resources"]["TextureCompression"] = serde_json::json!({ "normal_maps": true });
+        }
+        let sim = Sim::from_text(&scene.to_string(), None, default_registry(), 1).unwrap();
+        let mut off = Offscreen::new(&gpu, 320, 180, 4, repo().join("examples"));
+        if let Some(c) = codec
+            && !off.renderer.set_block_codec(c)
+        {
+            return None;
+        }
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        Some((off.read_pixels(&gpu).unwrap(), off.renderer.texture_bytes()))
+    };
+    let (plain, plain_bytes) = draw(None).unwrap();
+    let mut drawn = 0;
+    for codec in [Codec::Astc, Codec::Etc2] {
+        let Some((packed, packed_bytes)) = draw(Some(codec)) else {
+            assert!(
+                std::env::var("SPROUTYARD_REQUIRE_PHONE_BLOCKS").as_deref() != Ok("1"),
+                "GPU without {codec:?}: {}",
+                gpu.describe()
+            );
+            eprintln!("skipping {codec:?}: not on {}", gpu.describe());
+            continue;
+        };
+        drawn += 1;
+        let share = packed_bytes as f64 / plain_bytes as f64;
+        assert!(share < 0.26, "{codec:?}: {packed_bytes} of {plain_bytes}");
+        let d = diff(&plain, &packed, REFERENCE_THRESHOLD);
+        eprintln!("{codec:?} against uncompressed: {d:?}, bytes {packed_bytes} of {plain_bytes}");
+        assert!(within_reference_tolerance(&d), "{codec:?}: {d:?}");
+    }
+    eprintln!("phone codecs drawn: {drawn}");
+}

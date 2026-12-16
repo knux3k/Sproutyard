@@ -23,6 +23,7 @@ Same as operations `package_build` and `package_targets` (MCP group `package`). 
 | `steam-frame` | `aarch64-unknown-linux-gnu` | cargo zigbuild (glibc 2.31) | Steam Linux Runtime 3.0 ARM64 (sniper) |
 | `server-linux-x64` | `x86_64-unknown-linux-gnu` | same as `linux-x64`, with `netplay` and no `gamepad` | any Linux with glibc >= 2.31; opens no GPU, window, sound or headset device |
 | `web` | `wasm32-unknown-unknown` | cargo (profile `web`), then `wasm-bindgen` at the `Cargo.lock` version | a WebGPU browser, from any static web host |
+| `android` | `aarch64-linux-android` (+ `x86_64-linux-android` when installed) | cargo with the NDK's clang per ABI, then `aapt2`, `zipalign`, `apksigner` | Android 8.0+ phones, tablets, standalone headsets; Vulkan or GLES 3 |
 
 A server package (decision 0572) holds `<game>-server` and `server.json` (the game's own, else its
 entry scene on UDP 27015 for one player) beside the usual files; started with no arguments it
@@ -36,6 +37,24 @@ A web package (decision 0590, docs/ai/WEB.md) is a folder to upload: `index.html
 its own Rust binary, or `--loose`. TypeScript jobs run in the browser's own WebAssembly
 (decision 0759); saves go to the browser's storage (decision 0755). No smoke run: the engine-web browser test
 plays one.
+
+### Android
+
+An Android package (decisions 0592, 0593) holds `<game>.apk`, licenses, credits, README and
+`game.package.json` (plus `android_id`, `abis`, `min_sdk`, `target_sdk`, `debug_signed`). The
+APK has no Java code: `NativeActivity` loads `lib/<abi>/libengine_android.so` (crate
+`engine-android`), which unpacks `assets/` (manifest, `game.pack`, icon, splash) into the app's
+folder once per package and plays it with the desktop player. Its pack holds ASTC and ETC2
+texture blocks instead of BC7; phones get the phone quality presets. Settings: `android_id`
+(default `org.sproutyard.<name>`), `window` (wider than tall locks landscape, taller portrait).
+Signed with the debug key (and debuggable) unless `SPROUTYARD_ANDROID_KEYSTORE`,
+`SPROUTYARD_ANDROID_KEY_ALIAS` and `SPROUTYARD_ANDROID_KEY_PASS` name the owner's key.
+`--target all` leaves it out. Refused: own Rust binary, `--loose`, VR. No smoke run: CI's
+`package` workflow job `android` installs it on an emulator and runs the device check
+(`scripts/android-device-check.py`): `files/check.json` in the app's folder makes it run the
+entry scene headless (hash equal to the desktop's) and then in the window, sent home and back,
+writing `files/check-result.json`. The skill page `android.md` of `sproutyard-package-game`
+has the `adb` commands.
 
 ## What a package holds
 
@@ -118,6 +137,10 @@ those.
   `scripts/package-sysroots.sh target/sysroots` and export the two variables it prints
   (`SPROUTYARD_SYSROOT_X86_64`, `SPROUTYARD_SYSROOT_AARCH64`). The sysroots hold the ALSA
   and udev (gamepad) libraries of Ubuntu 20.04 (glibc 2.31) so the binary never links the build machine's newer one.
+- Android target: the Android SDK (`ANDROID_HOME`) with build-tools and a platform, the NDK
+  r26+ (`ANDROID_NDK_HOME` or under the SDK), Java, libclang, and
+  `rustup target add aarch64-linux-android x86_64-linux-android`. GitHub's Ubuntu runners have
+  the SDK, NDK and Java.
 - A Linux build machine whose own glibc is 2.31 or older builds its own architecture with plain
   cargo and needs neither.
 

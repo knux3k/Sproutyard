@@ -678,6 +678,10 @@ fn components_reference_names_each_types_feature() {
 /// `[workspace.lints]`. Adding a file needs the owner's review first (`docs/ai/RULES.md`).
 const UNSAFE_ALLOWED: &[(&str, &str)] = &[
     (
+        "crates/engine-android/src/activity.rs",
+        "exporting android_main for the Android activity (owner reviewed, decision 0592)",
+    ),
+    (
         "crates/engine-cli/src/packaged.rs",
         "Windows console and message box calls",
     ),
@@ -743,6 +747,8 @@ fn unsafe_code_only_in_listed_ffi_files() {
                 "unsafe fn",
                 "unsafe extern",
                 "allow(unsafe_code)",
+                // Unsafe attributes such as `#[unsafe(no_mangle)]` (Rust 2024).
+                "unsafe(",
             ]
             .iter()
             .any(|p| code.contains(p))

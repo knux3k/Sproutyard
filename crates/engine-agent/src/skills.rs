@@ -139,7 +139,7 @@ pub const ALL: &[Skill] = &[
             "serve.md"
         ]
     ),
-    skill!("sproutyard-package-game", Some("package")),
+    skill!("sproutyard-package-game", Some("package"), ["android.md"]),
     skill!("sproutyard-port-unity-unreal", Some("port")),
     skill!(
         "sproutyard-round-worlds",

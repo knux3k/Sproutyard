@@ -6,7 +6,7 @@
 
 pub use glam;
 
-#[cfg(feature = "compress")]
+#[cfg(feature = "blocks")]
 pub mod compress;
 pub mod crowd;
 pub mod file_scene;

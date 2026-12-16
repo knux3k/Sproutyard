@@ -5,7 +5,7 @@
 //! for one frame through [`Renderer::image_group`].
 
 use super::Renderer;
-use crate::assets::{self, Image};
+use crate::assets::{self, Image, compress::Codec};
 
 pub(crate) struct GpuTexture {
     pub bind_group: wgpu::BindGroup,
@@ -148,21 +148,54 @@ impl Renderer {
     }
 }
 
-/// Uploads BC7 blocks of `img` (`levels`, level 0 first, as
-/// [`assets::compress`] makes them; decision 0283) and returns a view of every level.
-pub(super) fn create_bc7_texture_view(
+/// The block codec a device samples, best first (decisions 0283 and 0593): BC7 on desktop
+/// GPUs, ASTC 4x4 on most phone GPUs, ETC2 on the rest; `None` without any.
+pub fn block_codec(features: wgpu::Features) -> Option<Codec> {
+    Codec::ALL
+        .into_iter()
+        .find(|c| features.contains(codec_feature(*c)))
+}
+
+pub(super) fn codec_feature(codec: Codec) -> wgpu::Features {
+    match codec {
+        Codec::Bc7 => wgpu::Features::TEXTURE_COMPRESSION_BC,
+        Codec::Astc => wgpu::Features::TEXTURE_COMPRESSION_ASTC,
+        Codec::Etc2 => wgpu::Features::TEXTURE_COMPRESSION_ETC2,
+    }
+}
+
+/// The texture format of `codec`'s blocks, sRGB or linear as the image is.
+fn block_format(codec: Codec, srgb: bool) -> wgpu::TextureFormat {
+    use wgpu::TextureFormat as F;
+    match (codec, srgb) {
+        (Codec::Bc7, true) => F::Bc7RgbaUnormSrgb,
+        (Codec::Bc7, false) => F::Bc7RgbaUnorm,
+        (Codec::Astc, true) => F::Astc {
+            block: wgpu::AstcBlock::B4x4,
+            channel: wgpu::AstcChannel::UnormSrgb,
+        },
+        (Codec::Astc, false) => F::Astc {
+            block: wgpu::AstcBlock::B4x4,
+            channel: wgpu::AstcChannel::Unorm,
+        },
+        (Codec::Etc2, true) => F::Etc2Rgba8UnormSrgb,
+        (Codec::Etc2, false) => F::Etc2Rgba8Unorm,
+    }
+}
+
+/// Uploads `codec` blocks of `img` (`levels`, level 0 first, as [`assets::compress`] makes
+/// them; decisions 0283 and 0593) and returns a view of every level. Every codec has 4x4
+/// blocks of 16 bytes.
+pub(super) fn create_block_texture_view(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     img: &Image,
     levels: &[Vec<u8>],
+    codec: Codec,
 ) -> wgpu::TextureView {
-    let format = if img.srgb {
-        wgpu::TextureFormat::Bc7RgbaUnormSrgb
-    } else {
-        wgpu::TextureFormat::Bc7RgbaUnorm
-    };
+    let format = block_format(codec, img.srgb);
     let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some("image bc7"),
+        label: Some("image blocks"),
         size: wgpu::Extent3d {
             width: img.width,
             height: img.height,

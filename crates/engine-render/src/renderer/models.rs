@@ -6,9 +6,9 @@
 //! error). Passes borrow parts and material groups from that map for one frame (`DrawCall`
 //! holds `&GpuPart` and `&wgpu::BindGroup`), so nothing here is reference counted.
 
-use super::images::{create_bc7_texture_view, create_texture_view_mips};
+use super::images::{create_block_texture_view, create_texture_view_mips};
 use super::{Renderer, variants};
-use crate::assets::{self, MaterialData, ModelData};
+use crate::assets::{self, MaterialData, ModelData, compress::Codec};
 use bytemuck::{Pod, Zeroable};
 use glam::Mat4;
 use std::collections::{BTreeMap, BTreeSet};
@@ -315,8 +315,10 @@ pub(super) struct Decoded {
     lods: Vec<Vec<Vec<u32>>>,
     /// Per image, its mipmap levels below the full size (decision 0280).
     mips: Vec<Vec<Vec<u8>>>,
-    /// Per image, its BC7 blocks, level 0 first, when compressed (decision 0283).
+    /// Per image, its blocks in [`Want::codec`], level 0 first, when compressed (0283, 0593).
     packed: Vec<Option<Vec<Vec<u8>>>>,
+    /// The codec of `packed`.
+    codec: Codec,
 }
 
 /// What a model decode builds beside the model.
@@ -324,15 +326,22 @@ pub(super) struct Decoded {
 pub(super) struct Want {
     /// Reduced levels of detail (decision 0080).
     lod: bool,
-    /// BC7 textures, `Some(normal maps too)` (decision 0283).
+    /// Compressed textures, `Some(normal maps too)` (decision 0283).
     compress: Option<bool>,
+    /// The block codec the device samples (decision 0593).
+    codec: Codec,
 }
 
-/// BC7 blocks of the images worth compressing (decision 0283): those with a size in whole
-/// blocks; normal maps only when `normal_maps`. Encoded once, then read from the disk cache.
-#[cfg(feature = "compress")]
-fn pack_images(model: &ModelData, mips: &[Vec<Vec<u8>>], normal_maps: bool) -> Vec<Option<Vec<Vec<u8>>>> {
-    use assets::compress::{CACHE_LIMIT, Codec, cache_dir, compress_cached};
+/// Blocks of the images worth compressing (decisions 0283, 0593): those with a size in whole
+/// blocks; normal maps only when `normal_maps`. Read from a mounted pack, else the disk cache,
+/// else encoded when this build can (a phone build only reads what its pack prepared).
+fn pack_images(
+    model: &ModelData,
+    mips: &[Vec<Vec<u8>>],
+    normal_maps: bool,
+    codec: Codec,
+) -> Vec<Option<Vec<Vec<u8>>>> {
+    use assets::compress::{CACHE_LIMIT, cache_dir, compress_cached};
     let normals: BTreeSet<usize> = model.materials.iter().filter_map(|m| m.normal_texture).collect();
     let dir = cache_dir();
     model
@@ -344,14 +353,9 @@ fn pack_images(model: &ModelData, mips: &[Vec<Vec<u8>>], normal_maps: bool) -> V
                 return None;
             }
             let m = mips.get(i).map_or(&[][..], Vec::as_slice);
-            compress_cached(img, m, Codec::Bc7, dir.as_deref(), CACHE_LIMIT).map(|b| b.levels)
+            compress_cached(img, m, codec, dir.as_deref(), CACHE_LIMIT).map(|b| b.levels)
         })
         .collect()
-}
-
-#[cfg(not(feature = "compress"))]
-fn pack_images(_: &ModelData, _: &[Vec<Vec<u8>>], _: bool) -> Vec<Option<Vec<Vec<u8>>>> {
-    Vec::new()
 }
 
 /// Mipmap chains of a model's images, each averaged as [`mip_kinds`] says; prepared chains
@@ -423,15 +427,15 @@ pub(super) fn decode_model(asset: &str, base: &std::path::Path, want: Want) -> R
     let keep = assets::import_settings::load_or_default(&base.join(assets::piece::file_of(asset)))
         .compression
         == Some(assets::import_settings::Compression::None);
-    let packed = want
-        .compress
-        .filter(|_| !keep)
-        .map_or_else(Vec::new, |normals| pack_images(&model, &mips, normals));
+    let packed = want.compress.filter(|_| !keep).map_or_else(Vec::new, |normals| {
+        pack_images(&model, &mips, normals, want.codec)
+    });
     Ok(Decoded {
         model,
         lods,
         mips,
         packed,
+        codec: want.codec,
     })
 }
 
@@ -443,6 +447,30 @@ impl Renderer {
     /// loop and render stability modes turn it on.
     pub fn set_streaming(&mut self, on: bool) {
         self.streaming = on;
+    }
+
+    /// The block codec of compressed textures (decision 0593); the device's best one is chosen
+    /// at start. Another one is taken only when the device samples it (a test draws ASTC and
+    /// ETC2 on a desktop GPU that has them too); returns whether it was taken. Models loaded
+    /// so far load again.
+    pub fn set_block_codec(&mut self, codec: Codec) -> bool {
+        if !self
+            .shared
+            .device
+            .features()
+            .contains(super::images::codec_feature(codec))
+        {
+            return false;
+        }
+        self.finish_loading();
+        self.models.clear();
+        self.block_codec = Some(codec);
+        true
+    }
+
+    /// The block codec compressed textures use, if the device has one.
+    pub fn block_codec(&self) -> Option<Codec> {
+        self.block_codec
     }
 
     /// Models still decoding in the background.
@@ -474,6 +502,7 @@ impl Renderer {
         Want {
             lod: self.lod_wanted,
             compress: self.compress_wanted,
+            codec: self.block_codec.unwrap_or(Codec::Bc7),
         }
     }
 
@@ -573,7 +602,13 @@ impl Renderer {
             .map(|(i, img)| {
                 if let Some(Some(levels)) = decoded.packed.get(i) {
                     texture_bytes += levels.iter().map(|l| l.len() as u64).sum::<u64>();
-                    return create_bc7_texture_view(&self.shared.device, &self.shared.queue, img, levels);
+                    return create_block_texture_view(
+                        &self.shared.device,
+                        &self.shared.queue,
+                        img,
+                        levels,
+                        decoded.codec,
+                    );
                 }
                 let mips = decoded.mips.get(i).map_or(&[][..], Vec::as_slice);
                 texture_bytes += img.rgba.len() as u64 + mips.iter().map(|m| m.len() as u64).sum::<u64>();

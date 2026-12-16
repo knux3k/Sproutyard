@@ -6,6 +6,7 @@
 use crate::{Agent, Op, op};
 use engine_core::Errors;
 use engine_package as pkg;
+use engine_render::assets::compress::Codec;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -184,18 +185,19 @@ fn build(agent: &mut Agent, input: BuildInput) -> Result<BuildOutput, Errors> {
         input.targets.clone()
     };
     let game_dir = agent.resolve(&input.game)?;
+    let targets = pkg::targets(&names)?;
     let prepared = if input.loose {
         Vec::new()
     } else {
         let game = pkg::read_game_as(&game_dir, input.variant.as_deref())?;
         validate_scenes(agent, &game_dir, &game.files)?;
-        prepare(&game_dir, &game.files)?
+        prepare(&game_dir, &game.files, &codecs_for(&targets))?
     };
     let opts = pkg::Options {
         workspace: agent.root().to_path_buf(),
         game: game_dir,
         out: agent.resolve(&input.out)?,
-        targets: pkg::targets(&names)?,
+        targets,
         release: !input.debug,
         archive: input.archive,
         smoke: input.smoke,
@@ -235,16 +237,31 @@ fn validate_scenes(agent: &mut Agent, dir: &std::path::Path, files: &[String]) -
     }
 }
 
+/// The texture block codecs the packs of `targets` hold (decision 0593): each target's
+/// [`pkg::Target::blocks`], once.
+pub fn codecs_for(targets: &[pkg::Target]) -> Vec<Codec> {
+    Codec::ALL
+        .iter()
+        .copied()
+        .filter(|c| targets.iter().any(|t| t.blocks().contains(&c.prepared_name())))
+        .collect()
+}
+
 /// Results prepared from a game's files for its pack (decision 0559): for each model, its
-/// meshes' vertex-cache order and reduced levels, its textures' mip chains and BC7 blocks;
-/// for each script, its JavaScript. Made by the same functions the loaders call, so a packed
-/// game draws and runs exactly as a loose one.
-pub fn prepare(dir: &std::path::Path, files: &[String]) -> Result<Vec<pkg::pack::Prepared>, Errors> {
+/// meshes' vertex-cache order and reduced levels, its textures' mip chains and GPU blocks in
+/// each of `codecs`; for each script, its JavaScript. Made by the same functions the loaders
+/// call, so a packed game draws and runs exactly as a loose one.
+pub fn prepare(
+    dir: &std::path::Path,
+    files: &[String],
+    codecs: &[Codec],
+) -> Result<Vec<pkg::pack::Prepared>, Errors> {
     let mut out = Vec::new();
     for f in files {
         let lower = f.to_ascii_lowercase();
         if lower.ends_with(".glb") || lower.ends_with(".gltf") {
-            let made = engine_render::prepared::prepare_model(f, dir).map_err(|e| pack_error(f, &e))?;
+            let made =
+                engine_render::prepared::prepare_model_for(f, dir, codecs).map_err(|e| pack_error(f, &e))?;
             out.extend(made.into_iter().map(|p| pkg::pack::Prepared {
                 what: p.what.to_string(),
                 key: p.key,

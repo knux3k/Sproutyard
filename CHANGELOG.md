@@ -11,7 +11,10 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
   a `web` package target), touch as recorded input with tap, drag and pinch (PLT-3), a device
-  check and seams for closed platforms (PLT-4, PLT-5).
+  check and seams for closed platforms (PLT-4, PLT-5). Android phones, tablets and standalone
+  headsets (PLT-3): an `android` package target that makes a signed APK, ASTC and ETC2 texture
+  blocks, phone quality presets, pausing when the app leaves the screen, and a device check run
+  on an emulator in CI.
 - Network: join codes, a relay program `sproutyard-relay` and Noise sessions, so a game connects
   without a store (NET-4); achievements, boards and cloud saves over HTTP without a store
   (NET-7); rollback play with cheap checkpoints (NET-2); a field codec that sends any registered

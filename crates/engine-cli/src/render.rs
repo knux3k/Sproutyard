@@ -639,6 +639,9 @@ pub struct WindowedRun<'a> {
     pub trace: Option<&'a str>,
     /// F3 shows the development overlay (decision 0634); packaged games leave it off.
     pub dev_overlay: bool,
+    /// The event loop to open the window on; `None` makes one. An Android app passes the
+    /// loop built from its activity (decision 0592).
+    pub event_loop: Option<engine_render::window::EventLoop<()>>,
 }
 
 /// The folder of the game a scene belongs to: the nearest folder above it with a
@@ -729,6 +732,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         window: flags,
         trace,
         dev_overlay,
+        event_loop,
     } = run;
     let mut settings_host =
         engine_settings::HostSettings::for_project(settings.map(PathBuf::from), &project_of(path));
@@ -867,7 +871,10 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     // Saves made while frames are drawn go to the writer thread; the queue is flushed before
     // the run returns, so the frame that closes the window still saves (decision 0708).
     // `Jobs::later` work goes to the background as well (decision 0716).
-    let done = while_drawn(|| run_windowed(sim, opts, &mut live));
+    let done = while_drawn(|| match event_loop {
+        Some(l) => engine_render::window::run_windowed_on(l, sim, opts, &mut live),
+        None => run_windowed(sim, opts, &mut live),
+    });
     let done = done.map_err(|e| e.with_file(path))?;
     let mut sim = done.sim;
     let frames = done.stats.summary();

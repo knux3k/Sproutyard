@@ -2,7 +2,7 @@ name: Package
 
 # Game packages (decision 0140, docs/ai/PACKAGING.md): one proof game packaged for every
 # target, the zips kept as workflow artifacts, the Steam Frame package started on a real
-# ARM64 machine, and the full test suite on ARM64.
+# ARM64 machine, the Android package checked on an emulator, and the full test suite on ARM64.
 
 # Decision 0260 holds here too (its update of 2026-12-02): a pushed branch does not run a
 # second copy beside its pull request, and a newer push to a pull request cancels the older
@@ -98,6 +98,53 @@ jobs:
           name: packages-windows
           path: target/packages/*.zip
           if-no-files-found: error
+
+  # PLT-3 (decision 0592): the APK built with the runner's Android SDK and NDK, installed on
+  # an x86-64 emulator, and a device check run there: the entry scene headless (its hash must
+  # equal the desktop's for the same ticks and seed) and then played in the window, sent to
+  # the home screen and brought back halfway (the game must suspend and go on).
+  android:
+    name: package android, device check on an emulator
+    runs-on: ubuntu-latest
+    timeout-minutes: 80
+    env:
+      TICKS: 600
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: package-android
+      - name: System libraries and libclang (QuickJS bindings for Android)
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libclang-dev
+      - name: Package
+        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target android --out target/packages
+      - name: Desktop hash of the entry scene
+        run: |
+          entry=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['entry'])" "target/packages/$(basename "$GAME")-android/game.package.json")
+          (cd "$GAME" && cargo run --locked -q -p engine-cli --manifest-path "$GITHUB_WORKSPACE/Cargo.toml" -- --json run "$entry" --headless --ticks "$TICKS" --seed 0) > target/desktop-run.json
+          cat target/desktop-run.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-android
+          path: target/packages/*.zip
+          if-no-files-found: error
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Device check on the emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-android" target/desktop-run.json "$TICKS"
 
   frame-on-arm64:
     name: steam-frame package on ARM64
