@@ -30,6 +30,8 @@ plays it.
 - A file is opened once when loaded, so a file kira cannot decode is refused then, not when it
   first plays; a decode error later in the file is reported by `Player::update`.
 - Built-in and `bank:` sounds are never streamed: they are made in memory.
+- The web build decodes every file whole: kira has no streaming on WebAssembly (it needs a
+  decoder thread), so the streamed variants are compiled out there.
 
 ## Consequences
 

@@ -7,14 +7,22 @@
 //! play of a streamed clip gives kira a cursor over that shared array (no copy of the file);
 //! kira's decoder thread reads through it while the sound plays and drops its reference when
 //! the sound ends. The player's cache owns one reference per file.
+//!
+//! On WebAssembly kira has no streaming (it needs a decoder thread): there every file is
+//! decoded whole and the streamed variants do not exist.
 
+#[cfg(not(target_arch = "wasm32"))]
+use kira::sound::FromFileError;
 use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+#[cfg(not(target_arch = "wasm32"))]
 use kira::sound::streaming::{StreamingSoundData, StreamingSoundHandle};
-use kira::sound::{FromFileError, PlaybackPosition, PlaybackState};
+use kira::sound::{PlaybackPosition, PlaybackState};
 use kira::track::TrackHandle;
 use kira::{Panning, PlaybackRate, StartTime, Tween};
+#[cfg(not(target_arch = "wasm32"))]
 use std::io::Cursor;
 use std::path::Path;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 
 /// The sidecar's file name suffix (the format is `engine_assets::import_settings`).
@@ -29,6 +37,7 @@ pub enum Clip {
     /// value about 400 bytes, sixteen times the streamed variant.
     Decoded(Box<StaticSoundData>),
     /// Decoded while it plays, from the encoded file kept in memory.
+    #[cfg(not(target_arch = "wasm32"))]
     Streamed { bytes: Arc<[u8]>, seconds: f64 },
 }
 
@@ -46,6 +55,7 @@ pub struct Start {
 /// A playing clip.
 pub enum ClipHandle {
     Decoded(StaticSoundHandle),
+    #[cfg(not(target_arch = "wasm32"))]
     Streamed(StreamingSoundHandle<FromFileError>),
 }
 
@@ -54,12 +64,17 @@ impl Clip {
     pub fn seconds(&self) -> f64 {
         match self {
             Clip::Decoded(d) => d.duration().as_secs_f64(),
+            #[cfg(not(target_arch = "wasm32"))]
             Clip::Streamed { seconds, .. } => *seconds,
         }
     }
 
     pub fn is_streamed(&self) -> bool {
-        matches!(self, Clip::Streamed { .. })
+        match self {
+            Clip::Decoded(_) => false,
+            #[cfg(not(target_arch = "wasm32"))]
+            Clip::Streamed { .. } => true,
+        }
     }
 
     /// Starts the clip on `track`.
@@ -82,6 +97,7 @@ impl Clip {
                 }
                 track.play(data).map(ClipHandle::Decoded).map_err(|e| cant(&e))
             }
+            #[cfg(not(target_arch = "wasm32"))]
             Clip::Streamed { bytes, .. } => {
                 // A second refcounted pointer to the same bytes, not a copy of the file.
                 let cursor = Cursor::new(SharedBytes(Arc::clone(bytes)));
@@ -105,8 +121,10 @@ impl Clip {
 }
 
 /// `Arc<[u8]>` as the `AsRef<[u8]>` a cursor reads.
+#[cfg(not(target_arch = "wasm32"))]
 struct SharedBytes(Arc<[u8]>);
 
+#[cfg(not(target_arch = "wasm32"))]
 impl AsRef<[u8]> for SharedBytes {
     fn as_ref(&self) -> &[u8] {
         &self.0
@@ -117,6 +135,7 @@ impl ClipHandle {
     pub fn set_panning(&mut self, p: Panning, t: Tween) {
         match self {
             ClipHandle::Decoded(h) => h.set_panning(p, t),
+            #[cfg(not(target_arch = "wasm32"))]
             ClipHandle::Streamed(h) => h.set_panning(p, t),
         }
     }
@@ -124,6 +143,7 @@ impl ClipHandle {
     pub fn set_playback_rate(&mut self, r: PlaybackRate, t: Tween) {
         match self {
             ClipHandle::Decoded(h) => h.set_playback_rate(r, t),
+            #[cfg(not(target_arch = "wasm32"))]
             ClipHandle::Streamed(h) => h.set_playback_rate(r, t),
         }
     }
@@ -131,6 +151,7 @@ impl ClipHandle {
     pub fn stop(&mut self, t: Tween) {
         match self {
             ClipHandle::Decoded(h) => h.stop(t),
+            #[cfg(not(target_arch = "wasm32"))]
             ClipHandle::Streamed(h) => h.stop(t),
         }
     }
@@ -138,18 +159,24 @@ impl ClipHandle {
     pub fn state(&self) -> PlaybackState {
         match self {
             ClipHandle::Decoded(h) => h.state(),
+            #[cfg(not(target_arch = "wasm32"))]
             ClipHandle::Streamed(h) => h.state(),
         }
     }
 
     pub fn is_streamed(&self) -> bool {
-        matches!(self, ClipHandle::Streamed(_))
+        match self {
+            ClipHandle::Decoded(_) => false,
+            #[cfg(not(target_arch = "wasm32"))]
+            ClipHandle::Streamed(_) => true,
+        }
     }
 
     /// A decode error the streaming thread met since the last call, if any.
     pub fn take_error(&mut self) -> Option<String> {
         match self {
             ClipHandle::Decoded(_) => None,
+            #[cfg(not(target_arch = "wasm32"))]
             ClipHandle::Streamed(h) => h.pop_error().map(|e| e.to_string()),
         }
     }
@@ -184,6 +211,7 @@ pub fn wants_streaming(file: &Path) -> Result<bool, String> {
 
 /// Keeps `bytes` encoded and decoded while playing. The header is read once here, so a file
 /// kira cannot decode is refused when loaded, not when it first plays.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn streamed(bytes: Vec<u8>, name: &str) -> Result<Clip, String> {
     let bytes: Arc<[u8]> = bytes.into();
     let probe = StreamingSoundData::from_cursor(Cursor::new(SharedBytes(Arc::clone(&bytes))))
