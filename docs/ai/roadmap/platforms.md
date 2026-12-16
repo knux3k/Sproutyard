@@ -50,12 +50,12 @@ in the `Unchecked` line.
 
 ## PLT-2 The web
 
-- Status (PLT-2): done; spike, stages one (PR 462), two (PR 466) and three (PR 469), parts `jobs` and `saves` (decisions 0754, 0755) done
+- Status (PLT-2): open; spike, stages one (PR 462), two (PR 466) and three (PR 469) done; parts `jobs` and `saves` in review
 - Proof (PLT-2): `cargo test -p engine-web --test native` and `--test browser` (CI job `web`): drift, scripted example, Cloudstep and Lantern Keeper hashes equal native in headless Chromium; Cloudstep drawn through WebGPU within reference tolerance of native, keys reach its actions, a sound plays; a `web` package of Cloudstep plays from its folder (module 6.7 MB gzipped, ready ~0.6 s); the swarm example's job TypeScript runs in the browser's WebAssembly to its native hash (`--test native` pins it); a scene that saves and loads gives the native hash with saves in memory, equal to saves on disk, and a page's save is back from IndexedDB after a reload (`saves_outlive_the_page`). Linux x86-64, SwiftShader/lavapipe. Decisions 0587-0590, 0754, 0755, WEB.md.
 - Unchecked (PLT-2): a real GPU, Firefox, Safari, phones; camera layouts and shots in a page; browser storage eviction; a job time limit in a page (none).
 - Tier: Opus. Size: L (three stages, each its own pull request). Wave: 3.
 - Needs: AST-12 (file layer and packs); TLS-12 (determinism matrix).
-- Decisions: 0587, 0588, 0589, 0590, 0754, 0755.
+- Decisions: 0587, 0588, 0589, 0590.
 - Touches: most runtime crates through cargo features; a new package target.
 
 **Why.** A game that runs from a link reaches people no installer does, and an agent can
