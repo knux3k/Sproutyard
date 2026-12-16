@@ -79,6 +79,8 @@ def main():
         problems.append("the windowed run was never suspended and resumed")
     if problems:
         print("\n".join(problems))
+        print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
+        print(adb("logcat", "-d", "-t", "400", check=False).stdout.decode(errors="replace"))
         sys.exit(1)
     print(f"device check passed: hash {want_hash}, {ticks} ticks in the window, {frames.get('suspends')} suspends")
 

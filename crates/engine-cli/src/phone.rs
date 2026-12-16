@@ -52,7 +52,7 @@ pub fn play(
     };
     let (code, run) = packaged::play_at(engine, &game, place);
     if let (Some(ticks), Some(headless)) = (check, headless) {
-        let result = check_result(ticks, headless, run.as_ref());
+        let result = check_result(ticks, headless, &run);
         let text = serde_json::to_string_pretty(&result).unwrap_or_default();
         std::fs::write(data.join(CHECK_RESULT), text + "\n")
             .map_err(|e| format!("cannot write {CHECK_RESULT}: {e}"))?;
@@ -98,17 +98,20 @@ pub fn headless_hash(engine: &Engine, dir: &Path, entry: &str, ticks: u64) -> Re
 }
 
 /// The JSON a device check writes.
-fn check_result(ticks: u64, headless: Result<String, String>, windowed: Option<&Value>) -> Value {
+/// `windowed` is the window run's numbers, or the error that ended it (it goes into the file:
+/// an app has no console to print it on).
+fn check_result(ticks: u64, headless: Result<String, String>, windowed: &Result<Value, String>) -> Value {
     let (hash, error) = match headless {
         Ok(h) => (Some(h), None),
         Err(e) => (None, Some(e)),
     };
     json!({
-        "ok": hash.is_some() && windowed.is_some(),
+        "ok": hash.is_some() && windowed.is_ok(),
         "ticks": ticks,
         "headless_hash": hash,
         "headless_error": error,
-        "windowed": windowed.map(|w| json!({
+        "windowed_error": windowed.as_ref().err(),
+        "windowed": windowed.as_ref().ok().map(|w| json!({
             "ticks": w["ticks"],
             "state_hash": w["state_hash"],
             "frames": w["frames"],
@@ -142,8 +145,9 @@ mod tests {
         let a = headless_hash(&engine, &root, "examples/drift.scene.json", 30).unwrap();
         let b = headless_hash(&engine, &root, "examples/drift.scene.json", 30).unwrap();
         assert_eq!(a, b);
-        let r = check_result(30, Ok(a.clone()), None);
+        let r = check_result(30, Ok(a.clone()), &Err("no window".into()));
         assert_eq!(r["headless_hash"], json!(a));
         assert_eq!(r["ok"], json!(false), "no windowed run");
+        assert_eq!(r["windowed_error"], json!("no window"));
     }
 }

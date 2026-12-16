@@ -138,9 +138,9 @@ pub(crate) struct Place {
 }
 
 /// [`play`] without the host set-up around it (the caller has started the host, changed to
-/// the package folder and will shut down): the exit code, and the run's numbers when it ended
-/// without an error.
-pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCode, Option<Value>) {
+/// the package folder and will shut down): the exit code, and the run's numbers, or the
+/// error that ended it.
+pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCode, Result<Value, String>) {
     let scene = game.dir.join(&game.entry).display().to_string();
     let Place {
         data,
@@ -208,13 +208,13 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
             },
         })
     }));
-    let mut done = None;
+    let done;
     let code = match result {
         Ok(Ok(v)) => {
             if let Some(r) = &reporter {
                 r.log("end: the window closed");
             }
-            done = Some(v);
+            done = Ok(v);
             ExitCode::SUCCESS
         }
         Ok(Err(e)) => {
@@ -223,6 +223,7 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
                 .as_ref()
                 .and_then(|r| r.write("error", &message, None).ok());
             report(&game.title, &with_folder(&message, folder.as_deref()));
+            done = Err(message);
             ExitCode::FAILURE
         }
         Err(payload) => {
@@ -232,6 +233,7 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
                 .and_then(|r| r.write("panic", &message, place.as_deref()).ok());
             let text = format!("the game stopped on an error: {message}");
             report(&game.title, &with_folder(&text, folder.as_deref()));
+            done = Err(text);
             ExitCode::FAILURE
         }
     };
