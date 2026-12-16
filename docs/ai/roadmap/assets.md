@@ -223,7 +223,7 @@ frame or a hundred (supplied-clock test); memory after ten changes is flat.
 
 ## AST-9 Generation that needs no hand measuring
 
-- Status (AST-9): done 2026-12-16, PRs 240 and PRNUM, level usable
+- Status (AST-9): done 2026-12-16, PRs 240 and 484, level usable
 - Proof (AST-9): `cargo test -p engine-generate` (sprite box, grounded and turned model, environment seam, texture-set maps, style line; Tripo rig: check, rig, refusal, from recorded answers); `-p engine-cli --test placed_assets` (ops file rebuilds scene byte for byte, every asset on the ground, reference placed-assets.png on lavapipe); stability `placed-assets` fast and long. Linux cloud container.
 - Unchecked (AST-9): live Qwen and Tripo runs, Tripo's rig included (need the owner's keys); a hardware GPU render of the reference; facing must be given per recipe (not measured).
 - Tier: Opus. Size: M. Wave: 1.
