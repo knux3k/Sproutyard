@@ -106,7 +106,7 @@ jobs:
   android:
     name: package android, device check on an emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     env:
       TICKS: 600
     steps:

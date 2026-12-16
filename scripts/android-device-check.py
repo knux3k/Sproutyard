@@ -4,11 +4,11 @@
 Usage: android-device-check.py <package folder> <desktop run json> <ticks>
 
 Installs the package's APK with adb, asks the app for a device check (`files/check.json`, read
-by engine_cli::phone), starts it, and sends it to the home screen and back every few seconds
-until it writes `files/check-result.json`. Then checks that the headless hash on the device
-equals the desktop's (`sproutyard --json run <entry> --headless --ticks <ticks> --seed 0`), that
-the windowed run played every tick, and that it was suspended and went on at least once.
-Prints the result and, on failure, the app's error file and the end of the log.
+by engine_cli::phone) and starts it. Once its window run has started (`files/check-phase.json`)
+it sends the app to the home screen and back once, then waits for `files/check-result.json`.
+Then checks that the headless hash on the device equals the desktop's (`sproutyard --json run
+<entry> --headless --ticks <ticks> --seed 0`), that the windowed run played every tick, and that
+it was suspended and went on at least once. Prints the result and, on failure, the device log.
 """
 
 import json
@@ -41,25 +41,34 @@ def main():
     want_hash = json.loads(desktop.read_text())["state_hash"]
     adb("install", "-r", str(package / manifest["binary"]))
     request = json.dumps({"ticks": ticks}).encode()
-    adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/error.txt && cat > files/check.json'", input=request)
+    adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/check-phase.json files/error.txt && cat > files/check.json'", input=request)
     activity = f"{app_id}/android.app.NativeActivity"
     adb("logcat", "-b", "crash", "-c", check=False)
     adb("shell", "am", "start", "-W", "-n", activity)
-    deadline = time.monotonic() + 20 * 60
+    # Wait for the window phase, let the window draw for a while (a software GPU starts slowly),
+    # then send the app to the home screen and back once: the game must drop its window and
+    # go on with a new one. Then wait for the result.
+    deadline = time.monotonic() + 25 * 60
     result = None
-    cycles = 0
+    sent_home = False
+    window_since = None
     while time.monotonic() < deadline:
         time.sleep(5)
         result = app_file(app_id, "check-result.json")
         if result or app_file(app_id, "error.txt") or crashed(app_id):
             break
-        # Home screen, then back: the game must drop its window and go on with a new one.
-        adb("shell", "input", "keyevent", "KEYCODE_HOME")
-        time.sleep(2)
-        adb("shell", "am", "start", "-n", activity)
-        cycles += 1
+        phase = app_file(app_id, "check-phase.json") or ""
+        if window_since is None and '"window"' in phase:
+            window_since = time.monotonic()
+            print("window phase started")
+        if not sent_home and window_since is not None and time.monotonic() - window_since > 30:
+            adb("shell", "input", "keyevent", "KEYCODE_HOME")
+            time.sleep(5)
+            adb("shell", "am", "start", "-n", activity)
+            sent_home = True
+            print("sent home and back")
     if not result:
-        print("no check result after", cycles, "home-and-back cycles")
+        print("no check result; sent home and back:", sent_home)
         print("error.txt:", app_file(app_id, "error.txt"))
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
         print(adb("logcat", "-d", "-t", "300", check=False).stdout.decode(errors="replace"))

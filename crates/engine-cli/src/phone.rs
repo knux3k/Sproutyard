@@ -21,6 +21,9 @@ use std::path::Path;
 pub const CHECK_FILE: &str = "check.json";
 /// What a device check wrote: `{"ok", "headless_hash", "ticks", "windowed": {...}}`.
 pub const CHECK_RESULT: &str = "check-result.json";
+/// The phase of a running device check, `{"phase": "headless"}` then `"window"`: a check
+/// script waits for the window phase before it sends the app away and back.
+pub const CHECK_PHASE: &str = "check-phase.json";
 /// Ticks of a check without a number.
 const CHECK_TICKS: u64 = 600;
 
@@ -42,7 +45,12 @@ pub fn play(
     std::env::set_current_dir(dir).map_err(|e| format!("cannot enter {}: {e}", dir.display()))?;
     let check = take_check(data);
     let headless = match check {
-        Some(ticks) => Some(headless_hash(engine, dir, &game_entry(dir)?, ticks)),
+        Some(ticks) => {
+            write_phase(data, "headless");
+            let hash = headless_hash(engine, dir, &game_entry(dir)?, ticks);
+            write_phase(data, "window");
+            Some(hash)
+        }
         None => None,
     };
     let place = Place {
@@ -63,6 +71,12 @@ pub fn play(
     } else {
         Err("the game stopped on an error (see its crash folder)".into())
     }
+}
+
+/// Notes the check's phase for a script reading the app's folder; a failed write only leaves
+/// the script waiting on its own time limit.
+fn write_phase(data: &Path, phase: &str) {
+    let _ = std::fs::write(data.join(CHECK_PHASE), json!({ "phase": phase }).to_string());
 }
 
 /// The ticks of a device check asked for in `data`, removing the request; `None` without one.
