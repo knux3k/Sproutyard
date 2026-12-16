@@ -350,9 +350,9 @@ keeps square bricks in a reference image.
 
 ## REN-13 Particle depth
 
-- Status (REN-13): done 2026-12-03, PR 182, level usable, effect prefabs pending, OWN-1 pending
-- Proof (REN-13): `tests/particles.rs` (10 GPU tests, soft: MSAA 4 and 1, bloom, render scale); refs `particles-weather.png`, `particles-effects.png`, `particles-soft.png`; `particles.png` byte-identical. Lavapipe (cloud, 4 cores), 1080p MSAA 4: 100,000 particles none 11 ms, plain 47, all parts 72, 4-segment trails 109; soft (PR 375) p50 +4.4 ms, +4.5 at 1x.
-- Unchecked (REN-13): effect prefabs wait for the kits (AI-5); hardware cost (OWN-1); per-particle lighting; stereo not pixel-tested; soft fades only against opaque models.
+- Status (REN-13): done 2026-12-03, PR 182, level usable, OWN-1 pending; effect prefabs PR 483
+- Proof (REN-13): `tests/particles.rs` (10 GPU tests, soft: MSAA 4 and 1, bloom, render scale); refs `particles-weather.png`, `particles-effects.png`, `particles-soft.png`; `particles.png` byte-identical. Lavapipe (cloud, 4 cores), 1080p MSAA 4: 100,000 particles none 11 ms, plain 47, all parts 72, 4-segment trails 109; soft (PR 375) p50 +4.4 ms, +4.5 at 1x. Prefabs (kit `effects`, 0692): fire, rain, snow, heal; `kit-effects-more`/`-stop` tests, ref and stability mode.
+- Unchecked (REN-13): hardware cost (OWN-1); the streams have no sound; per-particle lighting; stereo not pixel-tested; soft fades only against opaque models.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: REN-9 for soft particles.
 - Decisions: 0403, 0404, 0406, 0407.

@@ -7,6 +7,6 @@
     { "event": { "kind": "script_error", "at_most": 0 } },
     { "count": { "with": ["ParticleBursts"], "equals": 165 } },
     { "count": { "with": ["ParticleBursts"], "where": [{ "path": "ParticleBursts.bursts.18.tick", "op": "exists" }], "equals": 0 } },
-    { "state_hash": "c0c7ccc61b9a2bbf886e2386a7ed46d6e0d690d97b64020cd1baee1bd05dbfff" }
+    { "state_hash": "7693dc1e8020a84cab541aa7056a9f05eb79572092ee48a90866c6e220b46f1e" }
   ]
 }

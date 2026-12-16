@@ -359,6 +359,15 @@
       "tick_budget_ms": 20.0
     },
     {
+      "name": "kit-effects-more",
+      "description": "Effects kit streams: fire, rain and snow thickening in, a heal, then each stream ending a different way (a stop message, a timed life, a kept copy stopped and played again).",
+      "kind": "sim",
+      "scene": "kits/effects/scenes/kit-effects-more.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "kit-enemies",
       "description": "Enemies kit: patrol, see and chase, shoot from a distance, flee when hurt and give up and return, four enemies on one flat navigation area.",
       "kind": "sim",

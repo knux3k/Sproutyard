@@ -1,0 +1,19 @@
+{
+  "scene": "scenes/kit-effects-more.scene.json",
+  "seed": 1,
+  "ticks": 300,
+  "assertions": [
+    { "event": { "kind": "effect.played", "at_least": 4, "at_most": 4 } },
+    { "event": { "kind": "effect.played", "tick": 289, "entity": 30 } },
+    { "event": { "kind": "sound", "tick": 289, "sound": "kits/effects/sfx/heal.wav" } },
+    { "event": { "kind": "effect.stopped", "at_most": 0 } },
+    { "event": { "kind": "script_error", "at_most": 0 } },
+    { "audio": { "onset_tick": 289, "clipped_at_most": 0 } },
+    { "count": { "with": ["ParticleDensity"], "equals": 6 } },
+    { "count": { "with": ["Inactive"], "equals": 0 } },
+    { "field": { "entity": 22, "path": "ParticleDensity.share", "op": "eq", "value": 1.0 } },
+    { "field": { "entity": 29, "path": "ParticleDensity.share", "op": "eq", "value": 1.0 } },
+    { "state_hash": "db2784b123408eef7aa05a0de8d5288faf376644e7a5fb1015fc188cd37366c8" }
+  ],
+  "image": { "reference": "tests/kit-effects-more.png", "camera": 1, "size": "640x360" }
+}

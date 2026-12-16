@@ -21,7 +21,7 @@
     { "count": { "with": ["ParticleBursts"], "equals": 10 } },
     { "count": { "with": ["Inactive"], "equals": 0 } },
     { "field": { "entity": 27, "path": "ParticleBursts.bursts.0.tick", "op": "eq", "value": 49 } },
-    { "state_hash": "4a5c68fb460c07678798090e147938dae5cb629bfa11d68a9fd5b8fa5c292845" }
+    { "state_hash": "9358f929b01865b4b5667daabe0ec0a72934d7848257f2b684f1e563543c5759" }
   ],
   "image": { "reference": "tests/kit-effects.png", "camera": 1, "size": "640x360" }
 }
