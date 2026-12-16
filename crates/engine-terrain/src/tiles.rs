@@ -2200,9 +2200,15 @@ pub struct FarGround {
 
 impl FarGround {
     /// A sampler for the tiles `t` of an entity at `p`, in a scene whose folder is `dir`.
-    /// `recipe` is the text of the entity's `WorldRecipe` file, when it has one. A round world
-    /// is refused: its far stand-ins are a pending part of WLD-13.
-    pub fn new(t: &TerrainTiles, p: [f32; 3], dir: &Path, recipe: Option<&str>) -> Result<FarGround, String> {
+    /// `recipe` is the text of the entity's `WorldRecipe` file, when it has one. `rw`: the
+    /// entity's `RoundWorld`, whose ground is read per face with [`FarGround::on_face`].
+    pub fn new(
+        t: &TerrainTiles,
+        p: [f32; 3],
+        dir: &Path,
+        recipe: Option<&str>,
+        rw: Option<&engine_core::round::RoundWorld>,
+    ) -> Result<FarGround, String> {
         let prepared = match recipe {
             Some(text) => Some(Arc::new(crate::recipe::Prepared::new(
                 text,
@@ -2210,7 +2216,7 @@ impl FarGround {
             )?)),
             None => None,
         };
-        let spec = check(t, 0, dir, None, p, prepared)?;
+        let spec = check(t, 0, dir, rw, p, prepared)?;
         let colours = (0..MAX_LAYERS)
             .map(|i| {
                 t.layers
@@ -2248,6 +2254,28 @@ impl FarGround {
             (px / tile).min(i64::from(self.spec.tiles_x) - 1) as u32,
             (pz / tile).min(i64::from(self.spec.tiles_z) - 1) as u32,
         );
+        self.in_tile(key, px - i64::from(key.0) * tile, pz - i64::from(key.1) * tile)
+    }
+
+    /// Round world (decision 0756): height above the sphere and colour at face `face`, at
+    /// `(u, v)` as fractions of the face's side. A point on the face's high edge is read from
+    /// that face's last tile, never from the next face in the strip. `None` on flat ground.
+    pub fn on_face(&mut self, face: usize, u: f64, v: f64) -> Option<(f32, [f32; 4])> {
+        let r = self.spec.round?;
+        if face >= engine_core::round::FACES || !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+            return None;
+        }
+        let tile = self.spec.tile_mm();
+        let n = i64::from(r.n);
+        let side = n * tile;
+        let (s, t) = ((u * side as f64).round() as i64, (v * side as f64).round() as i64);
+        let (kx, kz) = ((s / tile).min(n - 1), (t / tile).min(n - 1));
+        let key = ((face as i64 * n + kx) as u32, kz as u32);
+        self.in_tile(key, s - kx * tile, t - kz * tile)
+    }
+
+    /// Ground at `(lx, lz)` millimetres inside tile `key`.
+    fn in_tile(&mut self, key: (u32, u32), lx: i64, lz: i64) -> Option<(f32, [f32; 4])> {
         if !self.kept.contains_key(&key) {
             let edits = self.edited.get(&key).map_or(&[][..], Vec::as_slice);
             let (grid, _) = tile_grid(&self.spec, key, edits).ok()?;
@@ -2260,7 +2288,6 @@ impl FarGround {
             self.order.push_back(key);
         }
         let grid = self.kept.get(&key)?;
-        let (lx, lz) = (px - i64::from(key.0) * tile, pz - i64::from(key.1) * tile);
         let h = grid.mm_at(lx, lz)? + self.origin_mm[1];
         let wt = grid.weights_at(lx, lz)?;
         let mut c = [0.0f32; 4];

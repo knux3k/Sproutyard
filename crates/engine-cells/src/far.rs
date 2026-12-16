@@ -13,11 +13,19 @@
 //! The colour is per vertex rather than in a texture: a far stand-in covers a few pixels per
 //! building, and vertex colours keep it one mesh with no image to load (decision 0448).
 //!
+//! On a round world (decision 0756) the cells are squares of the six face grids side by side
+//! in the face strip (decision 0605), so the same keys, files and levels serve: a group is
+//! made only at the levels whose side divides a face's cells, so no group spans two faces.
+//! A stand-in's ground is bent onto the sphere (heights above it, skirts toward its centre)
+//! and its mesh sits at the point on the sphere under its low corner; the pieces are where
+//! the models are, in the planet's one frame, so nothing about them changes.
+//!
 //! Ownership in C terms: a [`Piece`] is a plain value (a 3x4 matrix and a colour). [`bake`]
 //! owns the pieces of one 16 by 16 group at a time (a heap array), writes its files and drops
 //! them, so a bake of any world size holds one group. Shapes of model files are kept in a
 //! bounded map ([`Shapes`]) owned by the caller.
 
+use crate::round::Faces;
 use engine_core::mesh::GameMesh;
 use engine_core::scene::{Scene, SceneEntity};
 use glam::{Mat3, Mat4, Quat, Vec3};
@@ -82,6 +90,67 @@ pub type Ground = Vec<Option<(f32, [f32; 4])>>;
 pub struct Parts {
     pub pieces: Vec<Piece>,
     pub ground: Option<Ground>,
+}
+
+/// Where a stand-in's mesh lies; its positions are relative to [`Place::origin`], so they
+/// stay small far out. Plain data, copied by value.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Place {
+    /// Flat ground: the square whose low corner is at `(x, z)` metres, on the XZ plane.
+    Flat { x: f32, z: f32 },
+    /// A round world: the square of face `face` from face point `(s, t)` metres.
+    Round {
+        faces: Faces,
+        face: usize,
+        s: f64,
+        t: f64,
+    },
+}
+
+impl Place {
+    /// The stand-in of `level` with key `key`, cells of `cell_m` metres. On a round world
+    /// `None` when the level's groups would span two faces (its side does not divide a face).
+    pub fn of(level: usize, key: (i32, i32), cell_m: f32, faces: Option<&Faces>) -> Option<Place> {
+        let span = SPAN[level.min(LEVELS - 1)];
+        let side = cell_m * span as f32;
+        let Some(f) = faces else {
+            return Some(Place::Flat {
+                x: key.0 as f32 * side,
+                z: key.1 as f32 * side,
+            });
+        };
+        if !level_fits(level, f) {
+            return None;
+        }
+        let (x, z) = (
+            i64::from(key.0) * i64::from(span),
+            i64::from(key.1) * i64::from(span),
+        );
+        let (face, i) = engine_core::round::strip_face(x, f.n)?;
+        if z < 0 || z >= f.n {
+            return None;
+        }
+        Some(Place::Round {
+            faces: *f,
+            face,
+            s: i as f64 * f.cell_m,
+            t: z as f64 * f.cell_m,
+        })
+    }
+
+    /// The point the mesh's positions are relative to: the low corner, on the sphere for a
+    /// round world.
+    pub fn origin(&self) -> [f32; 3] {
+        match *self {
+            Place::Flat { x, z } => [x, 0.0, z],
+            Place::Round { faces, face, s, t } => faces.sphere.point_at(face, s, t, 0.0).map(|v| v as f32),
+        }
+    }
+}
+
+/// Whether a round world has stand-ins of `level`: its side divides a face's cells.
+pub fn level_fits(level: usize, faces: &Faces) -> bool {
+    level < LEVELS && faces.n % i64::from(SPAN[level]) == 0
 }
 
 /// The name a stand-in goes under in [`engine_core::mesh::GameMeshes`].
@@ -389,13 +458,18 @@ pub fn keep_for(pieces: &[Piece], level: usize, side: f32) -> Vec<Piece> {
     kept.into_iter().map(|(_, p)| *p).collect()
 }
 
-/// The mesh of a stand-in whose corner is world `origin` (positions are relative to it, so
-/// they stay small far out) and whose side is `side` metres. `None` when it has nothing.
-pub fn build_mesh(parts: &Parts, origin: [f32; 3], side: f32) -> Option<GameMesh> {
+/// The mesh of a stand-in at `place` (positions are relative to its origin, so they stay
+/// small far out) whose side is `side` metres. `None` when it has nothing.
+pub fn build_mesh(parts: &Parts, place: &Place, side: f32) -> Option<GameMesh> {
     let mut m = GameMesh::default();
-    let o = Vec3::from(origin);
+    let o = Vec3::from(place.origin());
     if let Some(g) = &parts.ground {
-        add_ground(&mut m, g, side);
+        match place {
+            Place::Flat { .. } => add_ground(&mut m, g, side),
+            Place::Round { faces, face, s, t } => {
+                add_round_ground(&mut m, g, faces, *face, [*s, *t], side, o)
+            }
+        }
     }
     for p in &parts.pieces {
         add_piece(&mut m, p, o);
@@ -467,6 +541,85 @@ fn add_ground(m: &mut GameMesh, g: &Ground, side: f32) {
         let la = push(m, Vec3::new(pa[0], ya - drop, pa[2]), out, ca);
         let lb = push(m, Vec3::new(pb[0], yb - drop, pb[2]), out, cb);
         // Edge points run counter-clockwise seen from above: this face looks outward.
+        m.indices.extend_from_slice(&[ta, la, tb, tb, la, lb]);
+    }
+}
+
+/// [`add_ground`] on a round world: point `(i, j)` is face point `(s + i * step, t + j *
+/// step)` at its height above the sphere, relative to `origin`. Normals come from the
+/// neighbouring points (the face frame `(s, up, t)` turns like `(X, Y, Z)`, so the winding of
+/// flat ground faces outward here too), and the skirt hangs toward the centre.
+fn add_round_ground(
+    m: &mut GameMesh,
+    g: &Ground,
+    faces: &Faces,
+    face: usize,
+    corner: [f64; 2],
+    side: f32,
+    origin: Vec3,
+) {
+    let n = GROUND + 1;
+    if g.len() != n * n {
+        return;
+    }
+    let step = f64::from(side) / GROUND as f64;
+    let o = origin.as_dvec3();
+    // Positions and up directions in f64 first, then made relative to the origin: the planet's
+    // radius would eat an f32's bits before the subtraction.
+    let mut at: Vec<(glam::DVec3, glam::DVec3)> = Vec::with_capacity(n * n);
+    for j in 0..n {
+        for i in 0..n {
+            let h = g[j * n + i].map_or(0.0, |p| f64::from(p.0));
+            let up = glam::DVec3::from(faces.sphere.dir_at(
+                face,
+                corner[0] + i as f64 * step,
+                corner[1] + j as f64 * step,
+            ));
+            at.push((up * (faces.sphere.radius + h) - o, up));
+        }
+    }
+    let base = m.positions.len() as u32;
+    for j in 0..n {
+        for i in 0..n {
+            let p = |a: usize, b: usize| at[b * n + a].0;
+            let ds = p((i + 1).min(n - 1), j) - p(i.saturating_sub(1), j);
+            let dt = p(i, (j + 1).min(n - 1)) - p(i, j.saturating_sub(1));
+            let (pos, up) = at[j * n + i];
+            let c = g[j * n + i].map_or([0.0; 4], |q| q.1);
+            let nrm = dt.cross(ds);
+            let nrm = if nrm.length_squared() > 0.0 { nrm } else { up };
+            push(m, pos.as_vec3(), nrm.as_vec3(), c);
+        }
+    }
+    for j in 0..GROUND {
+        for i in 0..GROUND {
+            let a = j * n + i;
+            let (b, c, d) = (a + 1, a + n, a + n + 1);
+            if [a, b, c, d].iter().any(|&k| g[k].is_none()) {
+                continue;
+            }
+            let (a, b, c, d) = (base + a as u32, base + b as u32, base + c as u32, base + d as u32);
+            // Counter-clockwise seen from outside, as flat ground seen from +Y.
+            m.indices.extend_from_slice(&[a, c, b, b, c, d]);
+        }
+    }
+    let drop = step * 0.5;
+    let edge: Vec<usize> = (0..GROUND)
+        .chain((0..GROUND).map(|j| j * n + GROUND))
+        .chain((0..GROUND).map(|i| GROUND * n + GROUND - i))
+        .chain((0..GROUND).map(|j| (GROUND - j) * n))
+        .collect();
+    for (k, &a) in edge.iter().enumerate() {
+        let b = edge[(k + 1) % edge.len()];
+        let (Some((_, ca)), Some((_, cb))) = (g[a], g[b]) else {
+            continue;
+        };
+        let ((pa, ua), (pb, ub)) = (at[a], at[b]);
+        let out = ua.cross(pb - pa).as_vec3();
+        let ta = push(m, pa.as_vec3(), out, ca);
+        let tb = push(m, pb.as_vec3(), out, cb);
+        let la = push(m, (pa - ua * drop).as_vec3(), out, ca);
+        let lb = push(m, (pb - ub * drop).as_vec3(), out, cb);
         m.indices.extend_from_slice(&[ta, la, tb, tb, la, lb]);
     }
 }
@@ -700,6 +853,26 @@ pub struct Index {
     pub cell_m: f32,
     /// Keys per level (cells, 4 by 4 groups, 16 by 16 groups), sorted.
     pub levels: Vec<Vec<(i32, i32)>>,
+    /// The round world the stand-ins were baked for; absent on flat ground.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub round: Option<RoundOf>,
+}
+
+/// The sizes of the round world a bake was made for: a world whose sizes differ draws none
+/// of its stand-ins.
+#[derive(Debug, Clone, Copy, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct RoundOf {
+    pub radius_m: f64,
+    pub face_cells: i64,
+}
+
+impl RoundOf {
+    pub fn of(f: &Faces) -> RoundOf {
+        RoundOf {
+            radius_m: f.sphere.radius,
+            face_cells: f.n,
+        }
+    }
 }
 
 /// What a bake made.
@@ -716,10 +889,18 @@ pub struct FarBaked {
 }
 
 /// Ground for a bake: height and colour at a world point (x, z) in metres, and the extent
-/// (min x, min z, max x, max z) that has ground.
+/// (min x, min z, max x, max z) that has ground. On a round world [`GroundSource::on_face`]
+/// is asked instead of `sample`.
 pub trait GroundSource {
     fn sample(&mut self, x: f64, z: f64) -> Option<(f32, [f32; 4])>;
     fn extent(&self) -> [f64; 4];
+    /// Round world: height above the sphere and colour at face `face`, at `(u, v)` as
+    /// fractions of the face's side (0 to 1 on both axes, so edges are exact whatever the
+    /// ground's own grid). `None` by default: no round ground.
+    fn on_face(&mut self, face: usize, u: f64, v: f64) -> Option<(f32, [f32; 4])> {
+        let _ = (face, u, v);
+        None
+    }
 }
 
 /// How a bake writes a file: path and bytes.
@@ -728,11 +909,12 @@ pub type WriteFn<'a> = dyn FnMut(&Path, &[u8]) -> Result<(), String> + 'a;
 /// Writes every stand-in of a world: reads each cell file in `cells_dir` (the scene's cells
 /// folder; `scene_dir` resolves model paths), samples `ground` per cell, and writes the cells'
 /// stand-ins, their 4 by 4 and 16 by 16 groups and `index.json` into `cells_dir/far`. One 16
-/// by 16 group is in memory at a time.
+/// by 16 group is in memory at a time. `faces`: the world is round (cells of the face strip).
 pub fn bake(
     cells_dir: &Path,
     scene_dir: &Path,
     cell_m: f32,
+    faces: Option<&Faces>,
     mut ground: Option<&mut dyn GroundSource>,
     write: &mut WriteFn<'_>,
 ) -> Result<FarBaked, String> {
@@ -750,7 +932,21 @@ pub fn bake(
         all.entry(key_of(*c, 2)).or_default().push(*c);
     }
     let cm = f64::from(cell_m);
-    if let Some(g) = ground.as_deref() {
+    if let (Some(f), Some(_)) = (faces, ground.as_deref()) {
+        // Every cell of the six faces may have ground.
+        let n = f.n.saturating_mul(f.n).saturating_mul(6);
+        if n > 4_000_000 {
+            return Err(format!(
+                "the round world has {n} cells; at most 4,000,000 have far stand-ins (make cells larger)"
+            ));
+        }
+        for x in 0..6 * f.n {
+            for z in 0..f.n {
+                let c = (x as i32, z as i32);
+                all.entry(key_of(c, 2)).or_default().push(c);
+            }
+        }
+    } else if let Some(g) = ground.as_deref() {
         let e = g.extent();
         let (x0, z0) = ((e[0] / cm).floor() as i64, (e[1] / cm).floor() as i64);
         let (x1, z1) = ((e[2] / cm).ceil() as i64, (e[3] / cm).ceil() as i64);
@@ -773,6 +969,7 @@ pub fn bake(
         format: FORMAT,
         cell_m,
         levels: vec![Vec::new(); LEVELS],
+        round: faces.map(RoundOf::of),
     };
     let mut written: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
     let mut shapes = Shapes::default();
@@ -794,7 +991,10 @@ pub fn bake(
                 })?;
                 pieces_of(&scene.entities, cell_m, scene_dir, &mut shapes, &mut pieces);
             }
-            let g = ground.as_deref_mut().and_then(|g| sample_ground(g, *c, cell_m));
+            let g = ground.as_deref_mut().and_then(|g| match faces {
+                Some(f) => sample_round_ground(g, f, *c),
+                None => sample_ground(g, *c, cell_m),
+            });
             if g.is_some() {
                 out.ground_cells += 1;
             }
@@ -803,6 +1003,9 @@ pub fn bake(
             }
         }
         for (level, &span) in SPAN.iter().enumerate() {
+            if faces.is_some_and(|f| !level_fits(level, f)) {
+                continue;
+            }
             let mut keys: Vec<(i32, i32)> = per_cell.keys().map(|c| key_of(*c, level)).collect();
             keys.dedup();
             keys.sort_unstable();
@@ -826,8 +1029,10 @@ pub fn bake(
                     pieces: keep_for(&pieces, level, side),
                     ground: (!grounds.is_empty()).then(|| coarse_ground(&grounds, span)),
                 };
-                let origin = [k.0 as f32 * side, 0.0, k.1 as f32 * side];
-                let Some(mesh) = build_mesh(&parts, origin, side) else {
+                let Some(place) = Place::of(level, k, cell_m, faces) else {
+                    continue;
+                };
+                let Some(mesh) = build_mesh(&parts, &place, side) else {
                     continue;
                 };
                 let bytes = encode(parts.ground.as_ref(), &mesh);
@@ -877,6 +1082,24 @@ pub fn sample_ground(g: &mut dyn GroundSource, c: (i32, i32), cell_m: f32) -> Op
     for j in 0..n {
         for i in 0..n {
             out.push(g.sample(x0 + i as f64 * step, z0 + j as f64 * step));
+        }
+    }
+    out.iter().any(Option::is_some).then_some(out)
+}
+
+/// [`sample_ground`] on a round world: the points of strip cell `c` on its face, asked as
+/// fractions of the face so the last point of a face's last cell is on that face's edge.
+pub fn sample_round_ground(g: &mut dyn GroundSource, f: &Faces, c: (i32, i32)) -> Option<Ground> {
+    let (face, i) = engine_core::round::strip_face(i64::from(c.0), f.n)?;
+    let n = GROUND + 1;
+    let total = (f.n * GROUND as i64) as f64;
+    let (u0, v0) = (i * GROUND as i64, i64::from(c.1) * GROUND as i64);
+    let mut out = Vec::with_capacity(n * n);
+    for j in 0..n {
+        for k in 0..n {
+            let u = (u0 + k as i64) as f64 / total;
+            let v = (v0 + j as i64) as f64 / total;
+            out.push(g.on_face(face, u, v));
         }
     }
     out.iter().any(Option::is_some).then_some(out)
@@ -933,7 +1156,7 @@ mod tests {
                 (GROUND + 1) * (GROUND + 1)
             ]),
         };
-        let m = build_mesh(&parts, [0.0; 3], 16.0).unwrap();
+        let m = build_mesh(&parts, &Place::Flat { x: 0.0, z: 0.0 }, 16.0).unwrap();
         // 16 by 16 quads of ground, four skirt sides of 16 quads, six faces of a box.
         assert_eq!(m.triangles(), 512 + 128 + 12);
         let bytes = encode(parts.ground.as_ref(), &m);
@@ -965,6 +1188,135 @@ mod tests {
         assert_eq!(g[1].unwrap().0, 4.0);
         assert_eq!(g[4].unwrap().0, 1000.0);
         assert!(g[8].is_none()); // the third cell along has no ground
+    }
+
+    /// A 1,000 m planet whose faces are 16 cells of 98 m.
+    fn planet() -> Faces {
+        Faces {
+            sphere: engine_core::round::Sphere::new(1000.0, 16.0 * 98.0),
+            n: 16,
+            cell_m: 98.0,
+        }
+    }
+
+    /// Flat ground 5 m above the sphere, coloured by face.
+    struct Shell;
+
+    impl GroundSource for Shell {
+        fn sample(&mut self, _: f64, _: f64) -> Option<(f32, [f32; 4])> {
+            None
+        }
+
+        fn extent(&self) -> [f64; 4] {
+            [0.0; 4]
+        }
+
+        fn on_face(&mut self, face: usize, _: f64, _: f64) -> Option<(f32, [f32; 4])> {
+            Some((5.0, [face as f32 / 6.0, 0.5, 0.5, 1.0]))
+        }
+    }
+
+    #[test]
+    fn round_ground_is_bent_onto_the_sphere_and_faces_out() {
+        let f = planet();
+        // A 4 by 4 group on face 4 (+Z) touching its corner with faces 0 and 2.
+        let key = (4 * 4 + 3, 3);
+        let place = Place::of(1, key, 98.0, Some(&f)).unwrap();
+        let mut ground = Shell;
+        let c = (key.0 * 4, key.1 * 4);
+        let g = sample_round_ground(&mut ground, &f, c).unwrap();
+        let parts = Parts {
+            pieces: Vec::new(),
+            ground: Some(g),
+        };
+        let m = build_mesh(&parts, &place, 98.0).unwrap();
+        let o = glam::DVec3::from(place.origin().map(f64::from));
+        // The surface points (before the skirt) are 1,005 m from the centre, to f32 rounding.
+        let n = (GROUND + 1) * (GROUND + 1);
+        for p in &m.positions[..n] {
+            let r = (glam::DVec3::from(p.map(f64::from)) + o).length();
+            assert!((r - 1005.0).abs() < 0.01, "{r}");
+        }
+        // Every ground triangle faces away from the centre, and so does its normal.
+        for tri in m.indices[..GROUND * GROUND * 6].chunks(3) {
+            let [a, b, c] =
+                [0, 1, 2].map(|k| Vec3::from(m.positions[tri[k] as usize]) + Vec3::from(place.origin()));
+            let out = (b - a).cross(c - a);
+            assert!(out.dot(a) > 0.0, "a triangle faces inward");
+            assert!(Vec3::from(m.normals[tri[0] as usize]).dot(a.normalize()) > 0.9);
+        }
+        // The skirt hangs toward the centre: its low points are half a step nearer.
+        let low = m.positions[n..]
+            .iter()
+            .map(|p| (glam::DVec3::from(p.map(f64::from)) + o).length())
+            .fold(f64::MAX, f64::min);
+        assert!((low - (1005.0 - 98.0 / 16.0 * 0.5)).abs() < 0.01, "{low}");
+    }
+
+    #[test]
+    fn round_levels_fit_a_face() {
+        let f = planet();
+        assert!(level_fits(2, &f));
+        let five = Faces { n: 20, ..f };
+        assert!(level_fits(1, &five) && !level_fits(2, &five));
+        assert!(Place::of(2, (0, 0), 98.0, Some(&five)).is_none());
+        // Strip column 16 is face 1's first: its corner is face 1's (0, 0).
+        match Place::of(0, (16, 3), 98.0, Some(&f)) {
+            Some(Place::Round { face, s, t, .. }) => assert_eq!((face, s, t), (1, 0.0, 3.0 * 98.0)),
+            p => panic!("{p:?}"),
+        }
+        assert!(Place::of(0, (96, 0), 98.0, Some(&f)).is_none()); // past the sixth face
+        assert!(Place::of(0, (0, 16), 98.0, Some(&f)).is_none());
+    }
+
+    #[test]
+    fn a_round_bake_covers_six_faces() {
+        // A face of 4 cells (the sizes need not make a quarter circle here).
+        let f = Faces {
+            sphere: engine_core::round::Sphere::new(1000.0, 4.0 * 98.0),
+            n: 4,
+            cell_m: 98.0,
+        };
+        let dir = engine_host::temp_dir("far-round-bake").unwrap();
+        let mut files: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+        let mut write = |p: &Path, b: &[u8]| -> Result<(), String> {
+            files.insert(p.file_name().unwrap().to_string_lossy().into_owned(), b.to_vec());
+            Ok(())
+        };
+        let mut ground = Shell;
+        let out = bake(
+            dir.path(),
+            dir.path(),
+            98.0,
+            Some(&f),
+            Some(&mut ground),
+            &mut write,
+        )
+        .unwrap();
+        // 6 x 4 x 4 cells, 6 groups of 4 by 4, none of 16 by 16 (it would span faces).
+        assert_eq!(out.written, [96, 6, 0]);
+        assert_eq!(out.ground_cells, 96);
+        let index: Index = serde_json::from_slice(&files["index.json"]).unwrap();
+        assert_eq!(
+            index.round,
+            Some(RoundOf {
+                radius_m: 1000.0,
+                face_cells: 4
+            })
+        );
+        // The edge points of neighbouring faces' cells meet: the last point of face 2's last
+        // column and the first of face 0's are the same place on the sphere (2 is +Y, 0 is +X).
+        let at = |name: &str, k: usize, key: (i32, i32)| {
+            let (_, m) = decode(&files[name]).unwrap();
+            let o = Vec3::from(Place::of(0, key, 98.0, Some(&f)).unwrap().origin());
+            Vec3::from(m.positions[k]) + o
+        };
+        // Face 2's point (side, 0) is face 0's point (0, side): strip cells (11, 0) and (0, 3).
+        let n = GROUND + 1;
+        let a = at("0_11_0.far", GROUND, (11, 0));
+        let b = at("0_0_3.far", GROUND * n, (0, 3));
+        assert!(a.distance(b) < 0.01, "{a} {b}");
+        assert!((a.length() - 1005.0).abs() < 0.01);
     }
 
     #[test]

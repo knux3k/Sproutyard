@@ -2,9 +2,10 @@
 //! panel, what each pointer is doing, and the events produced. None of it is saved or hashed;
 //! the scene's components hold everything that matters.
 
-use crate::components::{UiContent, UiPanel, UiTheme};
+use crate::components::{UiBind, UiContent, UiPanel, UiTheme};
 use crate::font::FontData;
 use crate::layout::{self, Layout, Mesh, PanelState};
+use crate::shown::{self, Shown};
 use bevy_ecs::prelude::*;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
@@ -128,6 +129,9 @@ pub struct UiRuntime {
     /// Pointer ids `UiRay` entities wrote last tick, taken out again when the entity goes.
     pub(crate) rays: Vec<u32>,
     cache: Mutex<BTreeMap<u64, Cached>>,
+    /// What each panel with tokens or a setting-bound widget shows now, by panel id (see
+    /// [`UiRuntime::sync_labels`]). Behind a lock because the draw hooks only borrow the world.
+    shown: Mutex<BTreeMap<u64, Arc<Shown>>>,
     /// Slots being dragged, by pointer id.
     pub(crate) drags: BTreeMap<u32, Drag>,
     /// How long each pointer has rested on an item, by pointer id.
@@ -149,6 +153,7 @@ impl UiRuntime {
             hovers: BTreeMap::new(),
             rays: Vec::new(),
             cache: Mutex::new(BTreeMap::new()),
+            shown: Mutex::new(BTreeMap::new()),
             drags: BTreeMap::new(),
             rests: BTreeMap::new(),
             overlays: BTreeMap::new(),
@@ -194,6 +199,22 @@ impl UiRuntime {
         content: &UiContent,
         f: impl FnOnce(&mut Cached, &FontData) -> R,
     ) -> R {
+        // The panel as drawn: texts with their tokens resolved and setting-bound values
+        // (`sync_labels`). A panel with neither is used as it is, with no copy.
+        let shown = self
+            .shown
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&id)
+            .cloned();
+        let laid;
+        let content = match shown {
+            Some(s) => {
+                laid = shown::apply(content, &s);
+                &laid
+            }
+            None => content,
+        };
         let mut cache = self.cache.lock().unwrap_or_else(|e| e.into_inner());
         let fresh = cache
             .get(&id)
@@ -214,6 +235,48 @@ impl UiRuntime {
         f(cached, &self.font)
     }
 
+    /// Works out what every panel shows now: its texts with `{t:..}`, `{state:..}` and the other
+    /// tokens resolved, and the value of each widget bound to a player setting. Called by the
+    /// widget tick and before every draw or measure, because these differ per machine and per
+    /// frame and are never written to the scene (decisions 0528 and 0529). A panel with no token
+    /// and no such binding costs one scan of its texts.
+    pub fn sync_labels(&self, world: &World) {
+        let mut next: BTreeMap<u64, Arc<Shown>> = BTreeMap::new();
+        if let Some(mut q) = world.try_query_filtered::<(
+            &engine_core::scene::SceneId,
+            &UiContent,
+            Option<&UiBind>,
+        ), Without<engine_core::active::Off>>() {
+            let labels = engine_core::tokens::TextLabels::of(world);
+            let settings = world.get_resource::<engine_core::tokens::SettingLabels>();
+            let old = self.shown.lock().unwrap_or_else(|e| e.into_inner());
+            for (id, content, bind) in q.iter(world) {
+                if let Some(s) = shown::compute(content, bind, &labels, settings) {
+                    // The same drawing keeps its allocation.
+                    let s = match old.get(&id.0) {
+                        Some(o) if **o == s => Arc::clone(o),
+                        _ => Arc::new(s),
+                    };
+                    next.insert(id.0, s);
+                }
+            }
+        }
+        *self.shown.lock().unwrap_or_else(|e| e.into_inner()) = next;
+    }
+
+    /// `content` of panel `id` as it is drawn after the last [`UiRuntime::sync_labels`]: texts
+    /// resolved, setting-bound values shown. For tools and tests; the scene's own content is
+    /// what `content` holds.
+    pub fn drawn_content(&self, id: u64, content: &UiContent) -> UiContent {
+        let shown = self
+            .shown
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&id)
+            .cloned();
+        shown.map_or_else(|| content.clone(), |s| shown::apply(content, &s))
+    }
+
     /// Layout of a panel, rebuilt only when its components changed.
     pub fn layout(&self, id: u64, panel: &UiPanel, content: &UiContent) -> Arc<Layout> {
         self.entry(id, panel, content, |c, _| Arc::clone(&c.layout))
@@ -231,7 +294,7 @@ impl UiRuntime {
             {
                 return Arc::clone(q);
             }
-            let mut mesh = layout::mesh(&c.drawn, content, &c.layout, font, state, theme);
+            let mut mesh = layout::mesh(&c.drawn, &c.content, &c.layout, font, state, theme);
             if let Some(o) = overlay {
                 mesh.quads.extend(layout::overlay_quads(&c.drawn, font, o));
             }

@@ -138,6 +138,9 @@ pub(crate) fn screen_hook(world: &World, quads: bool, out: &mut Vec<ScreenQuads>
     let Some(rt) = world.get_resource::<UiRuntime>() else {
         return;
     };
+    if quads {
+        rt.sync_labels(world);
+    }
     let Some(mut q) = world.try_query_filtered::<(
         &SceneId,
         &UiPanel,

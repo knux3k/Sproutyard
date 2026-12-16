@@ -18,6 +18,11 @@
 //! thread, at most `loads_per_frame` and `rebuilds_per_frame` handed out a frame; headless runs
 //! and tests do them inline and all at once, so a screenshot draws what it needs in its frame.
 //!
+//! On a round world (decision 0756) the same walk starts from the largest groups that fit a
+//! face, measures straight-line distance from the eye to a sphere round each group, and skips
+//! groups behind the planet's horizon. Ground edited on a round world is not read back when
+//! its cell leaves (the ground seam reads one face at a time); kept entities are.
+//!
 //! Ownership in C terms: [`FarRuntime`] is one heap struct owned by the ECS world. The draw
 //! hook only borrows the world immutably, so what it learns (stand-ins it wanted but had not,
 //! names it drew, when cells went live) goes through a mutex inside that struct; the step the
@@ -25,7 +30,8 @@
 //! in `GameMeshes` under `far/...` names, at most [`MAX_RESIDENT`] loaded ones and
 //! [`MAX_REBUILT`] rebuilt ones.
 
-use crate::far::{self, LEVELS, Parts, SPAN, Shapes};
+use crate::far::{self, LEVELS, Parts, Place, SPAN, Shapes};
+use crate::round::Faces;
 use crate::{CellView, WorldCellState, WorldCells};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -104,6 +110,7 @@ type Heights = Vec<Option<f32>>;
 struct Rebuild {
     cell: (i32, i32),
     cell_m: f32,
+    place: Place,
     scene_dir: PathBuf,
     /// The cell file, when the kept entities come on top of it.
     cell_file: Option<PathBuf>,
@@ -177,6 +184,15 @@ pub struct FarRuntime {
     stale: BTreeSet<(i32, i32)>,
     /// Cells that left with their ground read: rebuilt only if it differs from the bake.
     check: BTreeSet<(i32, i32)>,
+    /// The round world's face grids, when the world is round and the bake was made for it.
+    faces: Option<Faces>,
+    /// Round world: the largest level that fits a face, and its stand-ins with the point on
+    /// the sphere under each one's middle (computed once: the walk starts from all of them).
+    top: usize,
+    tops: Vec<((i32, i32), [f64; 3])>,
+    /// The index was baked for another shape of world (flat for round, other sizes): draws
+    /// nothing.
+    mismatch: bool,
     /// Ground read after an edit, per cell.
     ground: BTreeMap<(i32, i32), Vec<Option<f32>>>,
     /// Kept cells as last seen (length of their entities), to notice a restore.
@@ -189,17 +205,30 @@ pub struct FarRuntime {
 }
 
 impl FarRuntime {
-    fn new(cells_dir: PathBuf, scene_dir: PathBuf, cell_m: f32) -> Self {
+    fn new(cells_dir: PathBuf, scene_dir: PathBuf, cell_m: f32, faces: Option<Faces>) -> Self {
         let mut sets: [BTreeSet<(i32, i32)>; LEVELS] = Default::default();
         let index_path = far::folder(&cells_dir).join("index.json");
         let index: Option<far::Index> = std::fs::read_to_string(&index_path)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok());
+        let mut mismatch = false;
         if let Some(index) = index
             && index.format == far::FORMAT
         {
+            mismatch = index.round != faces.as_ref().map(far::RoundOf::of);
             for (l, keys) in index.levels.into_iter().take(LEVELS).enumerate() {
                 sets[l] = keys.into_iter().collect();
+            }
+        }
+        let mut top = LEVELS - 1;
+        let mut tops = Vec::new();
+        if let Some(f) = &faces {
+            top = (0..LEVELS).rev().find(|l| far::level_fits(*l, f)).unwrap_or(0);
+            let side = f64::from(cell_m) * f64::from(SPAN[top]);
+            for k in &sets[top] {
+                if let Some(Place::Round { face, s, t, .. }) = Place::of(top, *k, cell_m, Some(f)) {
+                    tops.push((*k, f.sphere.point_at(face, s + side / 2.0, t + side / 2.0, 0.0)));
+                }
             }
         }
         Self {
@@ -214,6 +243,10 @@ impl FarRuntime {
             empty: BTreeSet::new(),
             stale: BTreeSet::new(),
             check: BTreeSet::new(),
+            faces,
+            top,
+            tops,
+            mismatch,
             ground: BTreeMap::new(),
             kept_seen: BTreeMap::new(),
             frame: 0,
@@ -278,7 +311,8 @@ pub(crate) fn init(world: &mut World, cells: Option<&WorldCells>) {
             scene_dir.join(p)
         }
     };
-    world.insert_resource(FarRuntime::new(cells_dir, scene_dir, cells.cell_m));
+    let faces = crate::round::faces(world, cells);
+    world.insert_resource(FarRuntime::new(cells_dir, scene_dir, cells.cell_m, faces));
     engine_core::spatial::BulkDrawHooks::add(world, draw);
 }
 
@@ -343,13 +377,41 @@ fn distance(eye: [f32; 3], x0: f32, z0: f32, side: f32) -> (f32, f32) {
     (flat, (flat * flat + eye[1] * eye[1]).sqrt())
 }
 
+/// How much a round world's ground and models may stand above the sphere, and its valleys
+/// below it, as fractions of the radius, for the horizon test: a stand-in is skipped only
+/// when even such a peak on it is behind even such a sunken planet.
+const ROUND_PEAK: f64 = 0.1;
+const ROUND_DIP: f64 = 0.02;
+
+/// A round world's group as the walk sees it: straight-line distance from the eye to a sphere
+/// round it (0 inside), and whether it is behind the horizon. The sphere's radius is 0.8 of
+/// the group's side: half its diagonal (0.71) times the most the equal-angle map stretches a
+/// length near a corner, about 1.1 for groups of 16 cells or fewer on a face of 16 or more.
+fn round_distance(f: &Faces, eye: [f64; 3], mid: [f64; 3], side: f64) -> (f64, bool) {
+    let e = glam::DVec3::from(eye);
+    let c = glam::DVec3::from(mid);
+    let d = (e.distance(c) - 0.8 * side).max(0.0);
+    let r = f.sphere.radius;
+    let low = r * (1.0 - ROUND_DIP);
+    let el = e.length();
+    if el <= low || c.length_squared() == 0.0 {
+        return (d, false);
+    }
+    // The eye sees past the low sphere up to `acos(low / el)` round the centre, and a peak of
+    // height `ROUND_PEAK` shows from `acos(low / peak)` further; the group covers its side
+    // over the radius round its middle.
+    let reach = (low / el).acos() + (low / (r * (1.0 + ROUND_PEAK))).acos() + side / r;
+    let angle = e.angle_between(c);
+    (d, angle > reach)
+}
+
 /// One stand-in picked for a frame: its level, key, name and how opaque it is.
 struct Pick {
     level: usize,
     key: (i32, i32),
     /// Drawn over its live cell while that fades in.
     fades: bool,
-    origin: [f32; 2],
+    origin: [f32; 3],
     name: String,
     alpha: f32,
 }
@@ -369,7 +431,7 @@ fn select(
     let (Some(view), Some(fv)) = (world.get_resource::<CellView>(), world.get_resource::<FarViews>()) else {
         return picks;
     };
-    if view.faces.is_some() || rt.sets.iter().all(BTreeSet::is_empty) {
+    if rt.mismatch || view.faces.is_some() != rt.faces.is_some() || rt.sets.iter().all(BTreeSet::is_empty) {
         return picks;
     }
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
@@ -405,30 +467,63 @@ fn select(
     let has = |name: &str| meshes.is_some_and(|m| m.get(name).is_some());
     let cell_m = rt.cell_m;
     let range = fv.range_m.max(0.0);
-    let top = LEVELS - 1;
+    let top = rt.top;
     let side_top = cell_m * SPAN[top] as f32;
-    let span_keys = |v: f32| {
-        (
-            ((v - range) / side_top).floor() as i32,
-            ((v + range) / side_top).floor() as i32,
-        )
+    let eye64 = eye.map(f64::from);
+    let mut stack: Vec<(usize, (i32, i32))> = match &rt.faces {
+        // Round: every largest group in range and in front of the horizon.
+        Some(f) => rt
+            .tops
+            .iter()
+            .filter(|(_, mid)| {
+                let (d, hidden) = round_distance(f, eye64, *mid, f64::from(side_top));
+                !hidden && d <= f64::from(range)
+            })
+            .rev()
+            .map(|(k, _)| (top, *k))
+            .collect(),
+        None => {
+            let span_keys = |v: f32| {
+                (
+                    ((v - range) / side_top).floor() as i32,
+                    ((v + range) / side_top).floor() as i32,
+                )
+            };
+            let (kx0, kx1) = span_keys(eye[0]);
+            let (kz0, kz1) = span_keys(eye[2]);
+            rt.sets[top]
+                .range((kx0, i32::MIN)..=(kx1, i32::MAX))
+                .filter(|k| k.1 >= kz0 && k.1 <= kz1)
+                .rev()
+                .map(|k| (top, *k))
+                .collect()
+        }
     };
-    let (kx0, kx1) = span_keys(eye[0]);
-    let (kz0, kz1) = span_keys(eye[2]);
-    let mut stack: Vec<(usize, (i32, i32))> = rt.sets[top]
-        .range((kx0, i32::MIN)..=(kx1, i32::MAX))
-        .filter(|k| k.1 >= kz0 && k.1 <= kz1)
-        .rev()
-        .map(|k| (top, *k))
-        .collect();
     // Depth first in key order, so the list is the same every frame for the same view.
     while let Some((level, key)) = stack.pop() {
         let side = cell_m * SPAN[level] as f32;
-        let (x0, z0) = (key.0 as f32 * side, key.1 as f32 * side);
-        let (flat, d) = distance(eye, x0, z0, side);
-        if flat > range {
+        let Some(place) = Place::of(level, key, cell_m, rt.faces.as_ref()) else {
             continue;
-        }
+        };
+        let d = match (&rt.faces, place) {
+            (Some(f), Place::Round { face, s, t, .. }) => {
+                let half = f64::from(side) / 2.0;
+                let mid = f.sphere.point_at(face, s + half, t + half, 0.0);
+                let (d, hidden) = round_distance(f, eye64, mid, f64::from(side));
+                if hidden || d > f64::from(range) {
+                    continue;
+                }
+                d as f32
+            }
+            _ => {
+                let (x0, z0) = (key.0 as f32 * side, key.1 as f32 * side);
+                let (flat, d) = distance(eye, x0, z0, side);
+                if flat > range {
+                    continue;
+                }
+                d
+            }
+        };
         if level > 0 && (busy[level].contains(&key) || d < fv.detail * side) {
             let sub = SPAN[level] / SPAN[level - 1];
             for dz in (0..sub).rev() {
@@ -469,7 +564,7 @@ fn select(
         picks.push(Pick {
             level,
             key,
-            origin: [x0, z0],
+            origin: place.origin(),
             name,
             alpha,
             fades,
@@ -516,8 +611,8 @@ fn draw(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 0.0,
                 1.0,
                 p.origin[0],
-                0.0,
                 p.origin[1],
+                p.origin[2],
             ]],
             // Far out a shadow is a few pixels at most, and near the camera it would shade
             // what the loaded cells already shade.
@@ -645,9 +740,15 @@ pub(crate) fn frame(world: &mut World) {
                 .ok()
                 .map(|i| &s.stored[i])
         });
+        let Some(place) = Place::of(0, c, rt.cell_m, rt.faces.as_ref()) else {
+            rt.stale.remove(&c);
+            rt.check.remove(&c);
+            continue;
+        };
         let input = Rebuild {
             cell: c,
             cell_m: rt.cell_m,
+            place,
             scene_dir: rt.scene_dir.clone(),
             cell_file: kept
                 .is_none_or(|k| k.with_file)
@@ -869,6 +970,5 @@ fn rebuild(r: &Rebuild, shapes: &mut Shapes) -> Result<Built, String> {
         pieces: far::keep_for(&pieces, 0, side),
         ground,
     };
-    let origin = [r.cell.0 as f32 * side, 0.0, r.cell.1 as f32 * side];
-    Ok(far::build_mesh(&parts, origin, side).map_or(Built::Empty, Built::Mesh))
+    Ok(far::build_mesh(&parts, &r.place, side).map_or(Built::Empty, Built::Mesh))
 }

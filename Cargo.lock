@@ -1831,6 +1831,7 @@ dependencies = [
  "engine-studio",
  "engine-tilemap",
  "engine-timeline",
+ "engine-ui3d",
  "engine-xr",
  "glam 0.34.3",
  "serde",

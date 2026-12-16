@@ -3,8 +3,10 @@
 //! Entities that refer to each other (through any `SceneRef`, `ChildOf` included) form a
 //! group and stay together, so a cell file never refers outside itself. A group goes to the
 //! cell of its first root with a place (`Position`, else `Transform`; lowest id, no
-//! `ChildOf`); a group that holds a `StreamAnchor`, or has no place, stays in the main scene. Every entity a cell gets
-//! carries `InCell`.
+//! `ChildOf`); a group that holds a `StreamAnchor` or a `RoundWorld`, or has no place, stays in
+//! the main scene. Every entity a cell gets carries `InCell`. On a round world (decision 0756)
+//! a group goes to the face strip cell of its root's place on the sphere, as the running
+//! module would put it.
 //!
 //! Ownership: [`bake`] borrows the scene and the registry and returns new scenes it owns;
 //! component values are copied once (canonical form), never shared.
@@ -42,7 +44,14 @@ fn find(parent: &mut [usize], mut i: usize) -> usize {
 /// Cuts `scene` into cells of `cell_m` metres whose files go in `folder` (as written into
 /// `WorldCells.folder`). An existing `WorldCells` keeps its bands, lead and budget; a
 /// `WorldCellState` is dropped, since the cells it names no longer exist as they were.
-pub fn bake(scene: &Scene, registry: &Registry, cell_m: f32, folder: &str) -> Result<Baked> {
+/// `faces`: the scene is a round world (its `RoundWorld` with `cell_m`).
+pub fn bake(
+    scene: &Scene,
+    registry: &Registry,
+    cell_m: f32,
+    folder: &str,
+    faces: Option<&crate::round::Faces>,
+) -> Result<Baked> {
     let mut entities: Vec<&SceneEntity> = scene.entities.iter().collect();
     entities.sort_by_key(|e| e.id);
     let index: BTreeMap<u64, usize> = entities.iter().enumerate().map(|(i, e)| (e.id, i)).collect();
@@ -65,28 +74,35 @@ pub fn bake(scene: &Scene, registry: &Registry, cell_m: f32, folder: &str) -> Re
         groups.entry(g).or_default().push(i);
     }
     // `Position`, else `Transform.translation`, as the module reads it.
-    let position = |e: &SceneEntity| -> Option<(f32, f32)> {
+    let position = |e: &SceneEntity| -> Option<[f64; 3]> {
         let p = e
             .components
             .get("Position")
             .or_else(|| e.components.get("Transform").and_then(|t| t.get("translation")))?;
-        let x = p.get("x")?.as_f64()? as f32;
-        let z = p.get("z")?.as_f64()? as f32;
-        Some((x, z))
+        let x = p.get("x")?.as_f64()?;
+        let z = p.get("z")?.as_f64()?;
+        let y = p.get("y").and_then(serde_json::Value::as_f64).unwrap_or(0.0);
+        Some([x, y, z])
     };
     let mut main: Vec<SceneEntity> = Vec::new();
     let mut cells: BTreeMap<(i32, i32), Vec<SceneEntity>> = BTreeMap::new();
     let mut moved = 0;
     for members in groups.values() {
-        let anchored = members
-            .iter()
-            .any(|&i| entities[i].components.contains_key("StreamAnchor"));
+        // The planet of a round world stays too: the module needs it before any cell loads.
+        let anchored = members.iter().any(|&i| {
+            let c = &entities[i].components;
+            c.contains_key("StreamAnchor") || c.contains_key("RoundWorld")
+        });
         let root = members
             .iter()
             .find(|&&i| !entities[i].components.contains_key("ChildOf") && position(entities[i]).is_some())
             .or_else(|| members.iter().find(|&&i| position(entities[i]).is_some()));
         let cell = match (anchored, root) {
-            (false, Some(&r)) => position(entities[r]).map(|(x, z)| cell_of(x, z, cell_m)),
+            (false, Some(&r)) => position(entities[r]).map(|p| match faces {
+                Some(f) => f.cell_of(p),
+                // As before round worlds: the stored f32 values.
+                None => cell_of(p[0] as f32, p[2] as f32, cell_m),
+            }),
             _ => None,
         };
         for &i in members {

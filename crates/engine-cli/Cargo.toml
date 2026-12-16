@@ -146,6 +146,7 @@ engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }
 engine-l10n = { path = "../engine-l10n" }
 engine-ask = { path = "../engine-ask" }
+engine-ui3d = { path = "../engine-ui3d" }
 
 # Calls C libraries or the OS, so `unsafe_code` is not forbidden here; only the files listed in
 # `repo_hygiene` may hold `unsafe`, each block with a SAFETY comment (decision 0104).

@@ -41,6 +41,15 @@ A planet you can stand anywhere on, with terrain you can dig and a world that st
 - Weather: `WorldWeather` (`cells` a face side, `recipe`, `seed`, `period`) on each planet;
   `weather_read` takes `world` (entity id) and `face`. A planet and a moon each carry their own.
 
+## Far views
+
+`world_cells_bake` cuts a round scene by face (each entity goes to the strip cell of its
+place on the sphere); with `far: true`, or `world_cells_far` after it, stand-ins bent onto
+the sphere are baked for every face, ground included. Groups are made only where their side
+(4 or 16 cells) divides `face_cells`, so use a multiple of 16. The planet seen whole from
+far out is all stand-ins; those behind the horizon are skipped. Ground edited on a round
+world keeps its baked stand-in (kept entities are rebuilt).
+
 ## Check it
 
 - Tiles near a face edge: `terrain_tiles_info` shows tiles of both faces loaded.
