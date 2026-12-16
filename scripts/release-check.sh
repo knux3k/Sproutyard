@@ -66,8 +66,9 @@ if want changelog; then
         section=$(awk -v h="## [$heading]" 'index($0, "## [") == 1 { p = (index($0, h) == 1); next } p' CHANGELOG.md)
         missing=""
         count=0
-        # First-parent history: one entry per merged pull request (squash merges).
-        for line in $(git log --first-parent --format='%h|%s' "$base..HEAD" | tr ' ' '\037'); do
+        # First-parent history: one entry per merged pull request (squash merges). A merge commit
+        # (the one a pull request run checks out) has no change of its own.
+        for line in $(git log --first-parent --no-merges --format='%h|%s' "$base..HEAD" | tr ' ' '\037'); do
             line=$(printf '%s' "$line" | tr '\037' ' ')
             hash=${line%%|*}
             subject=${line#*|}

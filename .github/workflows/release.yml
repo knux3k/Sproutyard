@@ -43,9 +43,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: release-check
+      # The `web` package target needs wasm-bindgen at the version CI's web job pins.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
       - name: System libraries, zig and cargo-zigbuild
         run: |
-          sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config mesa-vulkan-drivers
+          sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config mesa-vulkan-drivers clang
           pip install ziglang
           cargo install cargo-zigbuild --locked
           cargo install cargo-semver-checks --locked
