@@ -71,10 +71,12 @@ Read your area before building on it.
 
 ## Assets, generation and porting (AST)
 
-- CC0 pool online adapters (Poly Haven, ambientCG, Kenney and Quaternius archives, decision
-  0041; cgbookcase, decision 0071): tested only against scripted answers shaped like the
-  real APIs as read on 2026-11-12. The build machine's network blocks those sites, so no
-  live search or download has run. (AST-13)
+- CC0 pool archive downloads by URL (Kenney, Quaternius, KayKit; decisions 0041, 0561):
+  tested only against scripted answers. On 2026-12-16 Kenney's download links answered 403
+  to a plain GET (they are issued to a browser session) and Quaternius links its packs on
+  another host, so both were added from downloaded archives; KayKit's GitHub archive URL was
+  not fetched (the build machine's proxy refused it). Poly Haven and ambientCG search and
+  ingest ran against a capture of the real sites and pass. (AST-13)
 - Unity prefab import (decision 0040): tested only on hand-written prefab files in Unity's
   text format, not on prefabs saved by the Unity editor or on a real pack. The model-root
   override rule, the nested file-id rule and the half turn for converted models are from

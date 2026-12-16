@@ -510,7 +510,9 @@ pub fn add(
 
 fn default_main(kind: PoolKind, files: &[(String, Vec<u8>)]) -> Option<String> {
     let exts: &[&str] = match kind {
-        PoolKind::Texture | PoolKind::Icon | PoolKind::Prompt => &["png"],
+        // A sky image may be a Radiance HDR (decision 0561); PNG is still found first.
+        PoolKind::Texture => &["png", "hdr"],
+        PoolKind::Icon | PoolKind::Prompt => &["png"],
         PoolKind::Font => &["ttf", "otf"],
         PoolKind::Model => &["glb", "gltf"],
         PoolKind::Sound => &["wav", "ogg"],
@@ -533,6 +535,10 @@ fn default_main(kind: PoolKind, files: &[(String, Vec<u8>)]) -> Option<String> {
 
 fn check_main(kind: PoolKind, path: &Path, shown: &str) -> Result<(), String> {
     match kind {
+        PoolKind::Texture if shown.to_ascii_lowercase().ends_with(".hdr") => {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            engine_assets::hdr::decode_radiance(&bytes).map(|_| ())
+        }
         PoolKind::Texture | PoolKind::Icon | PoolKind::Prompt => {
             let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
             engine_assets::decode_png(&bytes).map(|_| ())

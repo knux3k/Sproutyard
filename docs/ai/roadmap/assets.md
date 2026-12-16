@@ -329,7 +329,9 @@ player's first run, or fewer pipelines built before the first frame).
 
 ## AST-13 A fuller pool and live sources
 
-- Status (AST-13): open
+- Status (AST-13): done 2026-12-16, PR 487, level usable, OWN-2 pending
+- Proof (AST-13): Poly Haven and ambientCG search and ingest replayed from a capture of the real sites (283 answers, `SPROUTYARD_POOL_REPLAY`); `pool_coverage` on the assets repository (PR 5): 282 assets, all 8 categories at target (skies 6, music 6, sounds 26, props 31, textures 30); `cargo test -p engine-pool` (coverage rules, replay, HDRI sky). Capture on a desktop PC, the rest on a Linux cloud machine.
+- Unchecked (AST-13): Kenney and Quaternius downloads by URL (browser-only links, other host) and KayKit by URL; nobody has listened to the made music and sounds.
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: a machine that can reach the CC0 sources.
 - Decisions: 0561.

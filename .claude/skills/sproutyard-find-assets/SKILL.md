@@ -54,6 +54,7 @@ Run it with `"dry_run": true` first and read `refused` and `skipped`.
 
 Only CC0 assets with proof: made for the project (`pool_add` with origin `made`) or from a
 known CC0 library. Run `pool_add` with `"dry_run": true` first, then `pool_verify`.
+`pool_coverage` names the thinnest categories to fill first.
 Generated assets are refused unless a person wrote a CC0 dedication; never write one.
 
 ## Changing a file while the game runs

@@ -42,7 +42,12 @@ pub fn search(
 ) -> Result<Vec<OnlineHit>, String> {
     let words = terms(query);
     let mut hits = Vec::new();
-    for (ty, k) in [("textures", PoolKind::Texture), ("models", PoolKind::Model)] {
+    // HDRIs are textures in the pool (sky images); their hits carry the `hdri` tag.
+    for (ty, k) in [
+        ("textures", PoolKind::Texture),
+        ("models", PoolKind::Model),
+        ("hdris", PoolKind::Texture),
+    ] {
         if kind.is_some_and(|x| x != k) {
             continue;
         }
@@ -52,7 +57,10 @@ pub fn search(
         };
         for (id, a) in map {
             let name = a["name"].as_str().unwrap_or(id);
-            let tags = strings(&a["tags"]);
+            let mut tags = strings(&a["tags"]);
+            if ty == "hdris" {
+                tags.push("hdri".into());
+            }
             let cats = strings(&a["categories"]);
             let mut fields: Vec<&str> = vec![id, name];
             fields.extend(tags.iter().map(String::as_str));
@@ -128,12 +136,28 @@ pub fn ingest(t: &dyn Transport, id: &str, resolution: &str) -> Result<Candidate
     }
     let info = json(t, &format!("{API}/info/{id}"))?;
     let type_id = info["type"].as_i64().ok_or("asset info has no type")?;
-    let kind = kind_of(type_id).ok_or("HDRIs are not pooled yet (only textures and models)")?;
+    // Type 0 is an HDRI: pooled as a sky image (a Radiance file the environment loads,
+    // decision 0561), at the asked resolution only.
+    let hdri = type_id == 0;
+    let kind = if hdri {
+        PoolKind::Texture
+    } else {
+        kind_of(type_id).ok_or_else(|| format!("Poly Haven type {type_id} is not pooled"))?
+    };
     let files = json(t, &format!("{API}/files/{id}"))?;
     let mut out: Vec<(String, Vec<u8>)> = Vec::new();
     let mut downloads = Vec::new();
     let mut notes = Vec::new();
     match kind {
+        PoolKind::Texture if hdri => {
+            let entry = &files["hdri"][resolution]["hdr"];
+            if !entry.is_object() {
+                return Err(format!("no HDR file at resolution {resolution}"));
+            }
+            let bytes = fetch(t, entry, &format!("HDR {resolution}"), &mut downloads)?;
+            notes.push("sky.hdr: equirectangular Radiance HDR (linear), for the environment".into());
+            out.push(("sky.hdr".into(), bytes));
+        }
         PoolKind::Texture => {
             for (map, name, usage) in MAPS {
                 let res = &files[*map][resolution];
@@ -207,6 +231,9 @@ pub fn ingest(t: &dyn Transport, id: &str, resolution: &str) -> Result<Candidate
         .unwrap_or_default();
     let mut tags = strings(&info["tags"]);
     tags.extend(strings(&info["categories"]));
+    if hdri {
+        tags.extend(["sky".to_string(), "hdri".to_string()]);
+    }
     tags.push("polyhaven".into());
     Ok(Candidate {
         kind,
@@ -229,7 +256,9 @@ pub fn ingest(t: &dyn Transport, id: &str, resolution: &str) -> Result<Candidate
             detail: "every file matched the size and MD5 Poly Haven publishes in /files".into(),
             at: Some(format!("{API}/files/{id}")),
         }],
-        main: if kind == PoolKind::Texture {
+        main: if hdri {
+            Some("sky.hdr".into())
+        } else if kind == PoolKind::Texture {
             Some("color.png".into())
         } else {
             Some(format!("{id}.gltf"))
