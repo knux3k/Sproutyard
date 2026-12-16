@@ -1196,6 +1196,9 @@ fn fill_web(
     Ok((manifest, crates, Some(packed)))
 }
 
+/// The size the app's player asks for when the game names none (Android ignores it).
+const ANDROID_WINDOW: &str = "1280x720";
+
 /// [`fill`] for the `android` target (decision 0592): the signed APK from [`android::fill`],
 /// then the same licenses, credits and manifest as a desktop package. The manifest the app
 /// reads inside the APK is the desktop one for the files in its `assets/`.
@@ -1233,6 +1236,10 @@ fn fill_android(
         let mut v = base(json!(files));
         if let Some(map) = v.as_object_mut() {
             map.insert("binary".into(), json!("libengine_android.so"));
+            // The player reads a size; Android gives the window the whole screen whatever it
+            // asks, so the target's `screen` becomes a plain default here.
+            let window = game.settings.window.as_deref().unwrap_or(ANDROID_WINDOW);
+            map.insert("window".into(), json!(window));
             for (key, value) in [("icon", &game.settings.icon), ("splash", &game.settings.splash)] {
                 if let Some(f) = value {
                     map.insert(key.into(), json!(f));
