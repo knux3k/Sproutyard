@@ -18,7 +18,7 @@
 use crate::{WorldCells, cell_dist2, codes};
 use bevy_ecs::prelude::*;
 use engine_core::error::{Diagnostic, Result};
-use engine_core::round::{FACES, Sphere, check, round_world};
+use engine_core::round::{FACES, RoundWorld, Sphere, check, round_world};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
 use std::collections::BTreeSet;
@@ -33,6 +33,19 @@ pub struct Faces {
 }
 
 impl Faces {
+    /// The face grids of `rw` with cells of `cell_m` metres, if the sizes fit
+    /// (`engine_core::round::check`).
+    pub fn of(rw: &RoundWorld, cell_m: f64) -> Option<Faces> {
+        if check(rw, cell_m).is_some() {
+            return None;
+        }
+        Some(Faces {
+            sphere: Sphere::new(f64::from(rw.radius_m), f64::from(rw.face_cells) * cell_m),
+            n: i64::from(rw.face_cells),
+            cell_m,
+        })
+    }
+
     /// The strip cell holding point `p` (metres from the planet's centre).
     pub fn cell_of(&self, p: [f64; 3]) -> (i32, i32) {
         let (f, s, t) = self.sphere.locate(p);
@@ -81,15 +94,7 @@ impl Faces {
 /// The scene's round world as face grids, if it has one with valid sizes.
 pub fn faces(world: &World, cells: &WorldCells) -> Option<Faces> {
     let (_, rw, _) = round_world(world)?;
-    let cell_m = f64::from(cells.cell_m);
-    if check(&rw, cell_m).is_some() {
-        return None;
-    }
-    Some(Faces {
-        sphere: Sphere::new(f64::from(rw.radius_m), f64::from(rw.face_cells) * cell_m),
-        n: i64::from(rw.face_cells),
-        cell_m,
-    })
+    Faces::of(&rw, f64::from(cells.cell_m))
 }
 
 fn round_error(message: String, id: Option<u64>) -> engine_core::Errors {
