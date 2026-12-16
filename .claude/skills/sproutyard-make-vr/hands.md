@@ -32,8 +32,8 @@ once. It reads recorded input only: runs replay to their hash.
   script and on the object's; tests see them as engine events of the same kinds.
 - Operations: `hand_state` (what each hand points at and holds); `hand_grab` on a session
   (`entity` 0 lets go).
-- Feedback: tracked hands get haptic pulses from the headset module; pad rumble is not
-  played yet.
+- Feedback: tracked hands get haptic pulses from the headset module; pad hands get `rumble`
+  events the window plays on that player's pad.
 
 ## Test headless
 

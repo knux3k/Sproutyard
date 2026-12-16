@@ -179,6 +179,9 @@ struct Face {
     kerned: bool,
     /// Kerning in em per glyph pair already looked up (zero included), bounded.
     kern: HashMap<(u16, u16), f32>,
+    /// A prompt set (decision 0757): its glyphs are pictures baked when it loads, and the font
+    /// bytes only give it line metrics.
+    picture: bool,
 }
 
 impl Face {
@@ -204,6 +207,7 @@ impl Face {
             units_per_em,
             kerned,
             kern: HashMap::new(),
+            picture: false,
             raster,
             bytes,
         })
@@ -573,6 +577,10 @@ impl Fonts {
         }
         let loaded = if self.faces.len() >= MAX_FACES {
             Err(format!("more than {MAX_FACES} fonts"))
+        } else if name.ends_with(crate::prompts::SET_SUFFIX) {
+            // The id the face will get, so its pictures can be filed under it.
+            let id = FaceId(self.faces.len() as u8);
+            self.load_prompts(id, name, base_dir)
         } else {
             let bytes = match name {
                 BUILTIN_SANS => Ok(Cow::Borrowed(SANS)),
@@ -629,10 +637,59 @@ impl Fonts {
         None
     }
 
+    /// A prompt set as a face: line metrics of the built-in sans, one glyph per picture. The
+    /// pictures are baked now, one em tall (0.9 em), sitting a little below the baseline, with
+    /// their ratio kept.
+    fn load_prompts(&mut self, id: FaceId, name: &str, base_dir: &Path) -> Result<Face, String> {
+        let (pictures, problems) = crate::prompts::load(name, base_dir)?;
+        for p in problems {
+            if self.errors.len() < ERROR_LIMIT {
+                self.errors.push(p);
+            }
+        }
+        let mut face = Face::new(Cow::Borrowed(SANS))?;
+        face.picture = true;
+        const HEIGHT_EM: f32 = 0.9;
+        const BELOW_EM: f32 = 0.15;
+        const SIDE_EM: f32 = 0.05;
+        let spread = SPREAD as f32;
+        for p in pictures {
+            let h = (HEIGHT_EM * BAKE_PX).round() as u32;
+            let w = ((p.width as f32 * h as f32 / p.height as f32).round() as u32).max(1);
+            let (cw, ch) = (w + 2 * SPREAD, h + 2 * SPREAD);
+            let small = crate::prompts::resample(&p, w, h);
+            let mut cov = vec![0u8; (cw * ch) as usize];
+            for y in 0..h {
+                let dst = ((y + SPREAD) * cw + SPREAD) as usize;
+                cov[dst..dst + w as usize].copy_from_slice(&small[(y * w) as usize..((y + 1) * w) as usize]);
+            }
+            let field = sdf_from_coverage(&cov, cw as usize, ch as usize, spread);
+            let Some((x, y)) = self.atlas.insert(&field, cw, ch) else {
+                continue;
+            };
+            let (x0, y0) = (SIDE_EM - spread / BAKE_PX, -BELOW_EM - spread / BAKE_PX);
+            self.glyphs.insert(
+                (id, p.ch),
+                Glyph {
+                    advance: w as f32 / BAKE_PX + 2.0 * SIDE_EM,
+                    index: 0,
+                    quad: Some(GlyphQuad {
+                        rect: [x0, y0, x0 + cw as f32 / BAKE_PX, y0 + ch as f32 / BAKE_PX],
+                        texels: [x, y, cw, ch],
+                    }),
+                },
+            );
+        }
+        Ok(face)
+    }
+
     fn bake_block(&mut self, id: FaceId, block: u32) {
         let Some(face) = self.faces.get(id.0 as usize) else {
             return;
         };
+        if face.picture {
+            return;
+        }
         let first = block << BLOCK_SHIFT;
         for code in first..first + (1 << BLOCK_SHIFT) {
             let Some(c) = char::from_u32(code) else {
@@ -930,6 +987,51 @@ mod tests {
         let mut fonts = Fonts::new();
         let chain = fonts.chain("", "", Path::new("."));
         (fonts, chain)
+    }
+
+    /// A 16 x 16 ring as a PNG: opaque on a circle, clear inside and out.
+    fn ring_png() -> Vec<u8> {
+        let mut px = Vec::new();
+        for y in 0..16 {
+            for x in 0..16 {
+                let d = ((x as f32 - 7.5).powi(2) + (y as f32 - 7.5).powi(2)).sqrt();
+                px.extend_from_slice(&[255, 255, 255, if (5.0..7.5).contains(&d) { 255 } else { 0 }]);
+            }
+        }
+        let mut out = Vec::new();
+        let mut enc = png::Encoder::new(&mut out, 16, 16);
+        enc.set_color(png::ColorType::Rgba);
+        enc.set_depth(png::BitDepth::Eight);
+        enc.write_header().unwrap().write_image_data(&px).unwrap();
+        out
+    }
+
+    #[test]
+    fn a_prompt_set_draws_its_buttons_as_pictures() {
+        let dir = engine_host::temp_dir("prompt-set").unwrap();
+        std::fs::write(dir.path().join("ring.png"), ring_png()).unwrap();
+        std::fs::write(
+            dir.path().join("pad.prompts.json"),
+            r#"{"format":"sproutyard.prompts","version":1,"pad":{"South":"ring.png","Nope":"ring.png","East":"missing.png"}}"#,
+        )
+        .unwrap();
+        let mut fonts = Fonts::new();
+        let chain = fonts.chain("pad.prompts.json", "", dir.path());
+        assert_eq!(chain.len(), 2, "the set and the built-in sans");
+        let p = params(20.0, 0.0, false, Align::Left);
+        let l = fonts.layout("A \u{E000}", &chain, &p);
+        assert_eq!(l.missing, 0);
+        // The picture is the last glyph and sits inside the line, with ink.
+        let g = l.glyphs.last().unwrap();
+        assert!(g.rect[2] > g.rect[0] && g.rect[3] > g.rect[1]);
+        // The unknown button name and the missing file are reported, the good one loads.
+        assert_eq!(fonts.errors.len(), 2, "{:?}", fonts.errors);
+        // A button the set does not have is a box, as for any missing character.
+        assert_eq!(fonts.layout("\u{E001}", &chain, &p).missing, 1);
+        // Plain text in the set's face does not bake letters into it.
+        let before = fonts.atlas.version;
+        fonts.layout("A \u{E000}", &chain, &p);
+        assert_eq!(fonts.atlas.version, before);
     }
 
     #[test]

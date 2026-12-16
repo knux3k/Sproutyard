@@ -138,7 +138,7 @@ fn run(
     );
     assert_eq!(errors["events"], json!([]), "script errors");
     let mut events = Vec::new();
-    for kind in ["hand_grab", "hand_release", "collision_started"] {
+    for kind in ["hand_grab", "hand_release", "collision_started", "rumble"] {
         let got = call(
             &mut a,
             "observe_events",
@@ -185,6 +185,21 @@ fn scenario(tag: &str, scene_json: Value, steps: Vec<Value>, ticks: u64, probes:
         }),
         "{tag}: the box did not hit the target: {path:?} {events:#?}"
     );
+    // A pad hand's grab and impacts shake the pad (decision 0758); other hands add no rumble.
+    let shakes = events
+        .iter()
+        .filter(|e| e["kind"] == "rumble")
+        .collect::<Vec<_>>();
+    if tag == "pad" {
+        assert!(
+            shakes
+                .iter()
+                .any(|e| e["detail"]["player"] == 0 && e["detail"]["low"].as_f64() > Some(0.0)),
+            "{tag}: no rumble: {events:#?}"
+        );
+    } else {
+        assert!(shakes.is_empty(), "{tag}: rumble without a pad hand: {shakes:#?}");
+    }
     // The recording alone replays to the same hash.
     let (again, ..) = run(&d, "rec.inputs.json", ticks, probes, None);
     assert_eq!(again, hash, "{tag}: replay of the recording");
