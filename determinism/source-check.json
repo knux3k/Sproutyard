@@ -108,12 +108,17 @@
       "reason": "compiler widening set, membership tests only"
     },
     {
-      "file": "crates/engine-jobs-ts/src/runtime.rs",
+      "file": "crates/engine-jobs-ts/src/runtime/native.rs",
       "token": "HashMap",
       "reason": "function table by name, lookups only"
     },
     {
-      "file": "crates/engine-save/src/store.rs",
+      "file": "crates/engine-jobs-ts/src/runtime/web.rs",
+      "token": "HashMap",
+      "reason": "compiled modules by handle number, lookups only"
+    },
+    {
+      "file": "crates/engine-save/src/disk.rs",
       "token": "SystemTime::now(",
       "reason": "age of temporary files when sweeping the saves folder, not world state"
     },

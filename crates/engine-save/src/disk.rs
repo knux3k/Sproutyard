@@ -328,7 +328,11 @@ impl Disk {
             return 0;
         };
         // Only a folder on disk has times (a page's clock is not `SystemTime`).
-        let now = matches!(self, Self::Folder).then(SystemTime::now);
+        let now = if matches!(self, Self::Folder) {
+            Some(SystemTime::now())
+        } else {
+            None
+        };
         let mut removed = 0;
         for e in entries {
             if e.is_dir || !(e.name.starts_with('.') && e.name.ends_with(".tmp")) {
