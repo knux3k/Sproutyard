@@ -11,6 +11,8 @@
 //!   snapshots, [`EffectFeed`] presents its events once.
 //! - [`hosted`]: host-owned sessions (the host runs the world and streams it; guests send
 //!   their pose and requests): handshake, keep-alives, time-outs, who is connected.
+//! - [`fields`]: component and resource values as compact bytes against a baseline, for
+//!   replication (decision 0583).
 //! - [`lan`]: finding games on the local network (a beacon and a browser).
 //! - [`sim`]: frames onto a [`engine_core::Sim`] (per-player actions `p<slot>.<action>`,
 //!   the `NetPlayers` resource, snapshots as bytes).
@@ -29,6 +31,7 @@
 #[cfg(feature = "join-code")]
 pub mod code_link;
 pub mod desync;
+pub mod fields;
 pub mod hosted;
 pub mod lan;
 pub mod lobby;
@@ -48,6 +51,7 @@ pub mod udp;
 pub mod wire;
 
 pub use desync::{DesyncBundle, DesyncRecorder, DesyncReport};
+pub use fields::{FieldCodec, FieldError, ReplicatedType, ReplicationList};
 pub use hosted::{HostedConfig, HostedEvent, HostedGuest, HostedHost, LeaveReason};
 pub use lan::{LanBeacon, LanBrowser, LanGame};
 pub use lobby::{Lobbies, LobbyEvent, LobbyId, LobbyInfo, LocalLobbies, Visibility};
