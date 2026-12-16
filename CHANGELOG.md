@@ -14,7 +14,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   check and seams for closed platforms (PLT-4, PLT-5).
 - Network: join codes, a relay program `sproutyard-relay` and Noise sessions, so a game connects
   without a store (NET-4); achievements, boards and cloud saves over HTTP without a store
-  (NET-7); rollback play with cheap checkpoints (NET-2).
+  (NET-7); rollback play with cheap checkpoints (NET-2); a field codec that sends any registered
+  value as compact bytes against a baseline, for server-authoritative play (NET-11).
 - Look: shader snippets with `// @include`, and toon, rim, outline, dissolve, matcap and
   gradient surfaces (REN-17, REN-19); noise and distance-field snippets (REN-18); baked light
   for still scenes, with a probe grid and blended reflection probes (REN-11).

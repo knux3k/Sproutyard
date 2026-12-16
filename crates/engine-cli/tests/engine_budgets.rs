@@ -3358,7 +3358,6 @@ fn rollback_scene(n: u32) -> String {
     json!({ "format": "marionette.scene", "version": 1, "entities": entities, "resources": {} }).to_string()
 }
 
-#[cfg(feature = "script")]
 fn median(mut v: Vec<f64>) -> f64 {
     v.sort_by(f64::total_cmp);
     v[v.len() / 2]
@@ -3414,4 +3413,95 @@ fn rollback_budgets() {
     );
     check("rollback capture 1k", median(capture), ROLLBACK_CAPTURE_1K_MS);
     check("rollback restore 1k", median(restore), ROLLBACK_RESTORE_1K_MS);
+}
+
+/// Encoding 1,000 moving `Transform`s against their baselines (NET-11, decision 0583; the
+/// snapshot budget of decision 0569 section 8 is 0.3 ms for 1,000 whole entities).
+const FIELDS_TRANSFORM_1K_MS: f64 = 0.15;
+/// Average bytes of one moving `Transform` against its baseline.
+const FIELDS_TRANSFORM_BYTES: f64 = 15.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn replication_field_budgets() {
+    use engine_core::spatial::{Quat, Transform, Vec3};
+    use engine_net::fields::{ReplicatedType, ReplicationList};
+    use engine_net::wire::{Reader, Writer};
+    let registry = engine_core::default_registry();
+    let codec = ReplicationList {
+        types: vec![ReplicatedType {
+            name: "Transform".into(),
+            ..ReplicatedType::default()
+        }],
+    }
+    .compile(&registry)
+    .unwrap();
+    // A crowd over 200 m square, each turned about its up axis, moving up to 6 m/s and
+    // turning up to 90 degrees a second, seen at 20 snapshots a second.
+    let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+    let mut next = move || {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 11) as f32 / (1u64 << 53) as f32
+    };
+    let yaw = |a: f32| Quat {
+        x: 0.0,
+        y: (a * 0.5).sin(),
+        z: 0.0,
+        w: (a * 0.5).cos(),
+    };
+    let mut base = Vec::with_capacity(1000);
+    let mut now = Vec::with_capacity(1000);
+    for _ in 0..1000 {
+        let (x, z, a) = (
+            next() * 200.0 - 100.0,
+            next() * 200.0 - 100.0,
+            next() * std::f32::consts::TAU,
+        );
+        let t = Transform {
+            translation: Vec3::new(x, 1.0, z),
+            rotation: yaw(a),
+            scale: Vec3::new(1.0, 1.0, 1.0),
+        };
+        let step = 6.0 / 20.0;
+        let m = Transform {
+            translation: Vec3::new(
+                x + (next() - 0.5) * 2.0 * step,
+                1.0,
+                z + (next() - 0.5) * 2.0 * step,
+            ),
+            rotation: yaw(a + (next() - 0.5) * std::f32::consts::FRAC_PI_2 / 20.0 * 2.0),
+            ..t
+        };
+        base.push(t);
+        now.push(m);
+    }
+    let mut out = Writer::new();
+    let mut times = vec![];
+    for _ in 0..50 {
+        out.buf.clear();
+        let t = Instant::now();
+        for (v, b) in now.iter().zip(&base) {
+            codec.encode(0, v, Some(b), &mut out).unwrap();
+        }
+        times.push(t.elapsed().as_secs_f64() * 1000.0);
+    }
+    let bytes = out.len() as f64 / 1000.0;
+    let t = Instant::now();
+    let mut r = Reader::new(&out.buf);
+    for b in &base {
+        codec.decode(&registry, 0, Some(b), &mut r).unwrap();
+    }
+    let decode = t.elapsed().as_secs_f64() * 1000.0;
+    println!("replication fields: 1,000 moving transforms, {bytes:.2} bytes each; decoding {decode:.3} ms");
+    assert!(
+        bytes <= FIELDS_TRANSFORM_BYTES,
+        "{bytes:.2} bytes per transform, budget {FIELDS_TRANSFORM_BYTES}"
+    );
+    check(
+        "replication fields: encode 1k moving transforms",
+        median(times),
+        FIELDS_TRANSFORM_1K_MS,
+    );
 }

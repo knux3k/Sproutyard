@@ -1458,6 +1458,13 @@ error mods.wasm_import
 error nav.crowd
 error nav.no_surface
 error nav.snapshot
+error net.fields.bad_step
+error net.fields.duplicate_type
+error net.fields.parse
+error net.fields.step_field
+error net.fields.too_many_types
+error net.fields.unknown_type
+error net.fields.unsupported
 error net.io
 error net.lobby
 error net.protocol

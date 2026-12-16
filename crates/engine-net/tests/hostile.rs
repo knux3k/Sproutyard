@@ -4,9 +4,12 @@
 #[path = "../../../tools/hostile/hostile.rs"]
 mod hostile;
 
+use bevy_reflect::Reflect;
 use engine_net::desync::TickRow;
+use engine_net::fields::{FieldCodec, ReplicatedType, ReplicationList};
 use engine_net::sim::{decode_snapshot, encode_snapshot};
 use engine_net::transport::{NetError, Packet, TransportStats};
+use engine_net::wire::{Reader, Writer};
 use engine_net::{Client, Delivery, DesyncBundle, Endpoint, Frame, Host, LockstepConfig, PeerId, Transport};
 use std::collections::VecDeque;
 
@@ -241,4 +244,142 @@ fn frames_from_the_end_of_time_are_dropped() {
     t.inbox.push_back(packet(1, (Delivery::Unreliable, 0, data)));
     client.poll(&mut t, 16_000);
     assert!(client.next_frame().is_none());
+}
+
+/// Replicated values (NET-11, decision 0583): a codec over the built-in types the example
+/// scenes use, with one value of each to decode against.
+struct FieldSetup {
+    registry: engine_core::Registry,
+    codec: FieldCodec,
+    values: Vec<Box<dyn Reflect>>,
+}
+
+fn field_setup() -> FieldSetup {
+    let registry = engine_core::default_registry();
+    let mut names: Vec<String> = Vec::new();
+    let mut values = Vec::new();
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut files: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    files.sort();
+    for f in files
+        .iter()
+        .filter(|f| f.to_string_lossy().ends_with(".scene.json"))
+    {
+        let text = std::fs::read_to_string(f).unwrap();
+        let Ok((scene, _)) = engine_core::scene::parse_migrated(&text, &registry) else {
+            continue;
+        };
+        for (name, json) in scene.entities.iter().flat_map(|e| e.components.iter()) {
+            if names.len() >= engine_net::fields::MAX_TYPES || names.contains(name) {
+                continue;
+            }
+            let Some(entry) = registry.get(name) else {
+                continue;
+            };
+            let Ok(v) = registry.from_json(entry, json) else {
+                continue;
+            };
+            names.push(name.clone());
+            values.push(v);
+        }
+    }
+    let list = ReplicationList {
+        types: names
+            .iter()
+            .map(|n| ReplicatedType {
+                name: n.clone(),
+                ..ReplicatedType::default()
+            })
+            .collect(),
+    };
+    let codec = list.compile(&registry).unwrap();
+    assert!(
+        codec.len() >= 20,
+        "only {} built-in types in the examples",
+        codec.len()
+    );
+    FieldSetup {
+        registry,
+        codec,
+        values,
+    }
+}
+
+/// One case: the first byte picks the type and whether a baseline is used; the rest is the
+/// value's encoding.
+fn field_target(s: &FieldSetup, b: &[u8]) {
+    let Some((&pick, rest)) = b.split_first() else {
+        return;
+    };
+    let n = s.codec.len();
+    let i = pick as usize % n;
+    let base = (pick as usize / n) % 2 == 1;
+    let baseline = base.then(|| s.values[i].as_partial_reflect());
+    let mut r = Reader::new(rest);
+    if let Ok(v) = s.codec.decode(&s.registry, i, baseline, &mut r) {
+        // Whatever decodes is a valid value of its type: it encodes again.
+        let mut w = Writer::new();
+        s.codec.encode(i, v.as_partial_reflect(), None, &mut w).unwrap();
+    }
+}
+
+fn field_corpus(s: &FieldSetup) -> Vec<Vec<u8>> {
+    let n = s.codec.len();
+    let mut corpus = Vec::new();
+    for i in 0..n {
+        let v = s.values[i].as_partial_reflect();
+        let mut whole = Writer::with(i as u8);
+        s.codec.encode(i, v, None, &mut whole).unwrap();
+        corpus.push(whole.buf);
+        // Against its own sample: the mutations then turn the one-byte "unchanged" into
+        // change masks the decoder has to follow.
+        let mut delta = Writer::with((i + n) as u8);
+        s.codec.encode(i, v, Some(v), &mut delta).unwrap();
+        corpus.push(delta.buf);
+    }
+    corpus
+}
+
+#[test]
+fn replicated_values_never_panic_the_decoder() {
+    let s = field_setup();
+    let corpus = field_corpus(&s);
+    hostile::run("net-fields", &corpus, 4096, |b| field_target(&s, b));
+}
+
+/// NET-11's "Done when": 100,000 hostile inputs, whatever the gate's case count.
+#[test]
+fn a_hundred_thousand_hostile_values() {
+    let s = field_setup();
+    let corpus = field_corpus(&s);
+    let seed = std::env::var("HOSTILE_SEED")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(7);
+    let start = std::time::Instant::now();
+    for case in 0..100_000u64 {
+        let input = hostile::case_input(seed, case, &corpus, 4096);
+        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| field_target(&s, &input)));
+        assert!(
+            r.is_ok(),
+            "case {case} of seed {seed} panicked: {:02x?}",
+            &input[..input.len().min(64)]
+        );
+    }
+    eprintln!("net-fields: 100000 cases, seed {seed}, {:?}", start.elapsed());
+}
+
+#[test]
+fn replication_lists_never_panic() {
+    let registry = engine_core::default_registry();
+    let seed = br#"{"types":[{"name":"Transform"},{"name":"Velocity","steps":{"x":0.01}},{"name":"Nope"}]}"#;
+    hostile::run_json("net-replication-list", &[seed.to_vec()], 4096, |t| {
+        if let Ok(l) = ReplicationList::from_json(t) {
+            let _ = l.compile(&registry);
+        }
+    });
 }
