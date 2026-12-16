@@ -21,7 +21,7 @@ libm = "0.2"
 bytemuck = "1.25"
 
 # Natively, job modules run in wasmtime; in a page, in the browser's own WebAssembly through
-# js-sys (decision 0754), since wasmtime does not build for WebAssembly.
+# js-sys (decision 0759), since wasmtime does not build for WebAssembly.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { version = "48", default-features = false, features = ["cranelift", "runtime", "std"] }
 

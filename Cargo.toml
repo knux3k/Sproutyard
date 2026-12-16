@@ -5,6 +5,7 @@ members = [
     "crates/engine-agent",
     "crates/engine-android",
     "crates/engine-anim",
+    "crates/engine-ask",
     "crates/engine-assets",
     "crates/engine-audio",
     "crates/engine-cells",

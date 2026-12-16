@@ -18,6 +18,7 @@ engine-console = { path = "../engine-console", optional = true }
 engine-synth = { path = "../engine-synth", optional = true }
 engine-import = { path = "../engine-import", optional = true }
 engine-anim = { path = "../engine-anim", optional = true }
+engine-ask = { path = "../engine-ask", optional = true }
 engine-hands = { path = "../engine-hands", optional = true }
 engine-xr = { path = "../engine-xr", optional = true }
 engine-ui3d = { path = "../engine-ui3d", optional = true }
@@ -168,6 +169,10 @@ fluid = ["dep:engine-fluid"]
 # Weather: wind, cloud, rain and warmth as one coarse field moved in slices (Weather;
 # weather_* operations; decision 0423). Not in the default list: a game opts in.
 weather = ["dep:engine-weather"]
+# Language models while a game plays (AskConfig; `scene_run` with `ask`; decision 0665): asks
+# are events, answers recorded input, within the game's budget. Not in the default list: a
+# game opts in.
+ask = ["generate", "dep:engine-ask"]
 # Network transport for paid providers (off by default; decision 0045).
 net = ["generate", "engine-providers/net"]
 

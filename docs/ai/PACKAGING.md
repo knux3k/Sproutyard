@@ -35,7 +35,7 @@ A web package (decision 0590, docs/ai/WEB.md) is a folder to upload: `index.html
 `env.js`, `game.pack`, licenses, credits, `game.package.json` (with `page`, `module_bytes`,
 `module_gzip_bytes`) and a README on hosting. `--target all` leaves it out. Refused: a game with
 its own Rust binary, or `--loose`. TypeScript jobs run in the browser's own WebAssembly
-(decision 0754); saves go to the browser's storage (decision 0755). No smoke run: the engine-web browser test
+(decision 0759); saves go to the browser's storage (decision 0755). No smoke run: the engine-web browser test
 plays one.
 
 ### Android

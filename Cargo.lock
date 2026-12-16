@@ -1742,6 +1742,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "engine-anim",
+ "engine-ask",
  "engine-assets",
  "engine-audio",
  "engine-cells",
@@ -1818,6 +1819,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "engine-ask"
+version = "0.8.0"
+dependencies = [
+ "bevy_ecs",
+ "bevy_reflect",
+ "engine-core",
+ "engine-host",
+ "engine-input",
+ "engine-providers",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "engine-assets"
 version = "0.8.0"
 dependencies = [
@@ -1884,6 +1899,7 @@ dependencies = [
  "clap",
  "ctrlc",
  "engine-agent",
+ "engine-ask",
  "engine-audio",
  "engine-cells",
  "engine-core",

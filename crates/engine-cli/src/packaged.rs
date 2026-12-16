@@ -196,6 +196,7 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
             saves: saves.as_deref(),
             bindings: bindings.as_deref(),
             settings: settings.as_deref(),
+            ask: None,
             crash,
             window: crate::render::WindowFlags {
                 present: "vsync".into(),
@@ -345,6 +346,7 @@ fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> E
         saves: None,
         bindings: None,
         settings: None,
+        ask: None,
         crash: None,
         window: crate::render::WindowFlags {
             present: "vsync".into(),

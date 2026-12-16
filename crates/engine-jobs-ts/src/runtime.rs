@@ -10,7 +10,7 @@ use engine_jobs::Jobs;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-// The machine that runs a compiled module (decision 0754): wasmtime natively, the browser's
+// The machine that runs a compiled module (decision 0759): wasmtime natively, the browser's
 // own WebAssembly in a page. Each offers the same small surface: `Backend` (a compiled
 // module and its pool of instances) and `Slot` (one instance: memory, calls).
 #[cfg(not(target_arch = "wasm32"))]
