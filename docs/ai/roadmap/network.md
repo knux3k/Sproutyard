@@ -74,7 +74,7 @@ two-player example and a stability mode exist.
 
 ## NET-3 Server-authoritative play: design first
 
-- Status (NET-3): done 2026-12-16, PR PRNUM, level slice
+- Status (NET-3): done 2026-12-16, PR 474, level slice
 - Proof (NET-3): decision 0569 (design record: roles, replication per type and entity, deltas, prediction, drawing the past, lag-allowing hits, budgets); packages NET-11 to NET-16 on [network-2.md](network-2.md). `cargo test -p engine-cli --test repo_hygiene --test doc_budget`, cloud Linux.
 - Unchecked (NET-3): a design only: no code, so every number in it is an estimate until NET-11 to NET-16 measure it.
 - Tier: Opus (design record only). Size: M. Wave: 3.

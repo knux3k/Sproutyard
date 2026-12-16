@@ -29,7 +29,7 @@ The rules of [network.md](network.md) apply, and:
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: none.
 - Decisions: 0583.
-- Touches: `crates/engine-net/src/fields.rs` (new), a fuzz target beside TLS-8's.
+- Touches: a new file `fields.rs` in `crates/engine-net/src/`, a fuzz target beside TLS-8's.
 
 **Why.** Replication sends component values many times a second. The scene text is JSON and
 far too large; per-type hand-written codecs would need code for every game type.
@@ -53,7 +53,7 @@ tested.
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: NET-11, NET-1.
 - Decisions: 0584.
-- Touches: `crates/engine-net/src/authority.rs` and `authority_sim.rs` (new), a new core
+- Touches: new files `authority.rs` and `authority_sim.rs` in `crates/engine-net/src/`, a new core
   file for the `NetProxy` marker and one filter line in each module that moves entities
   (scripts, physics, navigation, paths, timelines, built-in movers), `simulate.rs`.
 
@@ -79,7 +79,7 @@ budgets for relevance and encoding hold.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: NET-12, FRM-1.
 - Decision numbers: next free from 0705.
-- Touches: `crates/engine-net/src/view.rs` (new), the smooth-motion cache of decision 0410
+- Touches: a new file `view.rs` in `crates/engine-net/src/`, the smooth-motion cache of decision 0410
   (one call).
 
 **Build.** Snapshot buffers per proxy, drawn time = server time minus the interpolation
@@ -100,7 +100,7 @@ proxies costs at most 0.5 ms more (release).
   component or a change to the character controller's result.
 - Needs: NET-13.
 - Decision numbers: next free from 0705.
-- Touches: `crates/engine-net/src/predict.rs` (new), a new core file for the prediction
+- Touches: a new file `predict.rs` in `crates/engine-net/src/`, a new core file for the prediction
   step with one call in `sim.rs`, the character controller (a query-only move), script
   module warnings.
 
