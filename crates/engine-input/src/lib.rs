@@ -203,6 +203,12 @@ pub struct InputEvent {
     pub text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edit: Option<String>,
+    /// A host's answer to a game's request, as JSON text (decision 0665: a model's answer
+    /// to an `ask` event). Left out of the schema: hosts write it, agents never need to, and
+    /// the tool listing has a pinned size.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub answer: Option<String>,
     #[serde(default)]
     pub value: f32,
 }
@@ -228,7 +234,31 @@ impl InputEvent {
     pub fn typed(&self) -> bool {
         self.text.is_some() || self.edit.is_some()
     }
+    /// A host's answer (decision 0665) at `tick`.
+    pub fn answer(tick: u64, json: String) -> Self {
+        Self {
+            tick,
+            answer: Some(json),
+            ..Self::default()
+        }
+    }
+    /// An event the recording keeps as it came: text, an edit key or an answer. None of them
+    /// is an action value, so a replay must carry them itself.
+    pub fn kept_as_is(&self) -> bool {
+        self.typed() || self.answer.is_some()
+    }
 }
+
+/// Longest answer an `answer` event may carry, in bytes.
+pub const MAX_ANSWER_BYTES: usize = 8 * 1024;
+
+/// The answers that arrived this tick, in queue order (decision 0665): filled by the input
+/// stage from `answer` events and emptied at the start of the next tick. Not registered,
+/// hashed or saved, like [`TypedText`]: it is rebuilt from the queue, and the module that
+/// reads it turns each answer into an event of the log. A world that never had an answer
+/// never gets one.
+#[derive(Resource, Debug, Clone, Default, PartialEq)]
+pub struct Answers(pub Vec<String>);
 
 /// The scripted/recorded event file.
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
@@ -480,13 +510,27 @@ pub fn check_events(events: &[InputEvent]) -> Result<()> {
             e.action.is_some(),
             e.text.is_some(),
             e.edit.is_some(),
+            e.answer.is_some(),
         ];
         if kinds.iter().filter(|k| **k).count() != 1 {
             return Err(Diagnostic::error(
                 codes::EVENTS,
-                format!("event {i}: needs exactly one of `input`, `action`, `text` and `edit`"),
+                format!("event {i}: needs exactly one of `input`, `action`, `text`, `edit` and `answer`"),
             )
             .pointer(format!("/events/{i}"))
+            .into());
+        }
+        if let Some(a) = &e.answer
+            && (a.is_empty() || a.len() > MAX_ANSWER_BYTES)
+        {
+            return Err(Diagnostic::error(
+                codes::EVENTS,
+                format!(
+                    "event {i}: answer must be 1 to {MAX_ANSWER_BYTES} bytes, not {}",
+                    a.len()
+                ),
+            )
+            .pointer(format!("/events/{i}/answer"))
             .into());
         }
         if let Some(t) = &e.text
@@ -773,6 +817,7 @@ fn apply_input(world: &mut World) {
         .unwrap_or_default();
     let mut dev = world.remove_resource::<DeviceState>().unwrap_or_default();
     typed_text(world, &due);
+    answers(world, &due);
     // A player's input options (decision 0689); a toggle's state is taken out like the devices.
     let mut latch = world.remove_resource::<options::ToggleLatch>();
     let opts = world.get_resource::<InputOptions>().filter(|o| !o.is_default());
@@ -849,9 +894,9 @@ fn apply_input(world: &mut World) {
     sets::gate(world, &mut values);
     let mut state = world.resource_mut::<ActionState>();
     let old = std::mem::take(&mut state.values);
-    // Text and edit events are recorded as they came (decision 0513): they are not action
-    // values, so a replay must carry them itself.
-    let mut changes: Vec<InputEvent> = due.iter().filter(|e| e.typed()).cloned().collect();
+    // Text, edit and answer events are recorded as they came (decisions 0513, 0665): they
+    // are not action values, so a replay must carry them itself.
+    let mut changes: Vec<InputEvent> = due.iter().filter(|e| e.kept_as_is()).cloned().collect();
     for (a, v) in &values {
         // A directly set action first set to 0 is recorded too: the action then exists in
         // the hashed `ActionState`, and a replay must make it exist as well (decision 0518).
@@ -876,6 +921,26 @@ fn apply_input(world: &mut World) {
             .get_resource_or_insert_with(InputRecording::default)
             .events
             .extend(changes);
+    }
+}
+
+/// This tick's answers into [`Answers`] (decision 0665). A world that never had an answer
+/// gets no resource, so every other scene holds nothing new.
+fn answers(world: &mut World, due: &[InputEvent]) {
+    let mut arrived = due.iter().filter_map(|e| e.answer.as_deref()).peekable();
+    match world.get_resource_mut::<Answers>() {
+        Some(mut a) => {
+            if !a.0.is_empty() {
+                a.0.clear();
+            }
+            a.0.extend(arrived.map(str::to_string));
+        }
+        None => {
+            if arrived.peek().is_some() {
+                let list = arrived.map(str::to_string).collect();
+                world.insert_resource(Answers(list));
+            }
+        }
     }
 }
 

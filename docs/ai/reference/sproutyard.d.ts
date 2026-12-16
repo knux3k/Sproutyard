@@ -864,6 +864,11 @@ type AntiAliasing = {
   specular: number;
 };
 
+/** Opts a scene in: the ask file, relative to the scene file. */
+type AskConfig = {
+  file: string;
+};
+
 /** Where sounds are heard from (usually on the camera, or the head in VR). Pan follows the listener's right (+X) axis; front is its -Z axis. Without a `SoundSpatial` on the source, gain falls off as `1 / (1 + distance)`. */
 type AudioListener = {
   /** Master gain. */
@@ -5707,6 +5712,7 @@ interface Resources {
   AmbientLight: AmbientLight;
   AmbientOcclusion: AmbientOcclusion;
   AntiAliasing: AntiAliasing;
+  AskConfig: AskConfig;
   AudioMix: AudioMix;
   AutoExposure: AutoExposure;
   Blasts: Blasts;
