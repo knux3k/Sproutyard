@@ -1,4 +1,4 @@
-# 0755: Pad rumble from hand feedback
+# 0758: Pad rumble from hand feedback
 
 Date: 2026-12-16. Status: accepted (INP-6 pad rumble part). Focuses 1 (modularity), 2 (limited
 context).

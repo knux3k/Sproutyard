@@ -179,7 +179,7 @@ struct Face {
     kerned: bool,
     /// Kerning in em per glyph pair already looked up (zero included), bounded.
     kern: HashMap<(u16, u16), f32>,
-    /// A prompt set (decision 0754): its glyphs are pictures baked when it loads, and the font
+    /// A prompt set (decision 0757): its glyphs are pictures baked when it loads, and the font
     /// bytes only give it line metrics.
     picture: bool,
 }

@@ -185,7 +185,7 @@ fn scenario(tag: &str, scene_json: Value, steps: Vec<Value>, ticks: u64, probes:
         }),
         "{tag}: the box did not hit the target: {path:?} {events:#?}"
     );
-    // A pad hand's grab and impacts shake the pad (decision 0755); other hands add no rumble.
+    // A pad hand's grab and impacts shake the pad (decision 0758); other hands add no rumble.
     let shakes = events
         .iter()
         .filter(|e| e["kind"] == "rumble")

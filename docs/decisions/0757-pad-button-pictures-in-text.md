@@ -1,4 +1,4 @@
-# 0754: Pad button pictures in text
+# 0757: Pad button pictures in text
 
 Date: 2026-12-16. Status: accepted (INP-1 pad glyphs part, KIT-16 pad pictures part). Focuses 1
 (modularity), 2 (limited context), 4 (graphics). The number was the first free one when the

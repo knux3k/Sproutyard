@@ -1,4 +1,4 @@
-//! Pad rumble from hand feedback (decision 0755, roadmap INP-6 and INP-4).
+//! Pad rumble from hand feedback (decision 0758, roadmap INP-6 and INP-4).
 //!
 //! A [`crate::Hand`] with a pad source feels what it touches, grabs, strains against and hits:
 //! this system turns the step's [`HandFeedback`] of such hands into one `rumble` event per

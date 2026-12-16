@@ -177,7 +177,7 @@ fn font_text_matches_its_reference() {
     );
 }
 
-/// Pad button pictures in text (decision 0754): a prompt set in the font list draws the pad
+/// Pad button pictures in text (decision 0757): a prompt set in the font list draws the pad
 /// button's character as its picture, in the text colour; the same text without the set is a
 /// box. The scene and a ring-shaped picture are made here, so no files are added.
 #[test]

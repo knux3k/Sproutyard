@@ -301,7 +301,7 @@ pub struct Feedback {
 }
 
 /// Feedback from the latest hands step, for each device to play its own way: the headset
-/// module turns a tracked hand's into haptic pulses, a pad's become rumble ([`rumble`], decision 0755), a
+/// module turns a tracked hand's into haptic pulses, a pad's become rumble ([`rumble`], decision 0758), a
 /// mouse shows it as a cursor. Not simulation state; replaced every step.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct HandFeedback {

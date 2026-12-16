@@ -29,7 +29,7 @@ numbers: INP 0510 to 0519 (spare used by INP-6; INP-7 holds a number lent by XR,
 ## INP-1 Rebinding and per-player bindings
 
 - Status (INP-1): done 2026-12-02, PR 146, level usable, OWN-4 pending, OWN-8 pending
-- Proof (INP-1): `cargo test -p engine-cli --test rebind` (device-script rebind, next run via `--bindings`, replay hash, conflict/swap/reset ops, packaged smoke keeps bindings, reference images `rebind.png` and `rebind-rebound.png`); unit tests in `engine-input`; stability mode `input-rebind`. Pad pictures (0754): `engine-input --lib` (`pad_prompts_*`), `engine-agent --lib prompt_names_match_the_assets_list`, `engine-assets --lib prompt`, `engine-render --test render a_prompt_set_draws_a_pad_button_picture_in_text` (`SPROUTYARD_REQUIRE_GPU=1`). Linux x64 cloud VM, software GPU.
+- Proof (INP-1): `cargo test -p engine-cli --test rebind` (device-script rebind, next run via `--bindings`, replay hash, conflict/swap/reset ops, packaged smoke keeps bindings, reference images `rebind.png` and `rebind-rebound.png`); unit tests in `engine-input`; stability mode `input-rebind`. Pad pictures (0757): `engine-input --lib` (`pad_prompts_*`), `engine-agent --lib prompt_names_match_the_assets_list`, `engine-assets --lib prompt`, `engine-render --test render a_prompt_set_draws_a_pad_button_picture_in_text` (`SPROUTYARD_REQUIRE_GPU=1`). Linux x64 cloud VM, software GPU.
 - Unchecked (INP-1): key capture in a real window and real pads (OWN-8), a person rebinding in a packaged game across launches (OWN-4); headset runs do not read the bindings file; pictures are one colour (outline art), screen text only, no manifest for the pool's packs yet.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: UI-6 controls menu, A11Y-3, SHP-1.
@@ -162,7 +162,7 @@ switching sets mid-press releases the old action.
 ## INP-6 Hands: point, grab, carry and throw with any device
 
 - Status (INP-6): done 2026-12-07, PR 261, level usable, OWN-3 pending, OWN-8 pending
-- Proof (INP-6): `cargo test -p engine-cli --test hands` (scripted mouse, pad and tracked poses each carry a box round a wall into a target; recordings replay to their hashes; ground and agent kinds reach the script; code grab), `--test xr` (headset hashes equal to main's at 100/300/600 ticks), unit tests in `engine-hands`; stability mode `hands-throw` (216,000 ticks, tick p99 0.07 ms). Pad rumble (0755): the pad case of `--test hands` finds `rumble` events and the mouse and headset cases none; `-p engine-hands --lib rumble`. Linux x64 cloud VM.
+- Proof (INP-6): `cargo test -p engine-cli --test hands` (scripted mouse, pad and tracked poses each carry a box round a wall into a target; recordings replay to their hashes; ground and agent kinds reach the script; code grab), `--test xr` (headset hashes equal to main's at 100/300/600 ticks), unit tests in `engine-hands`; stability mode `hands-throw` (216,000 ticks, tick p99 0.07 ms). Pad rumble (0758): the pad case of `--test hands` finds `rumble` events and the mouse and headset cases none; `-p engine-hands --lib rumble`. Linux x64 cloud VM.
 - Unchecked (INP-6): haptics on a worn headset (OWN-3), a real mouse and pad and how the rumble feels (OWN-8); a cursor change in the window is not built; `ViewScale` scaling waits for WLD-12.
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: INP-2. INP-4 for pad rumble (without it rumble is a part left pending).

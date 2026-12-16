@@ -76,7 +76,7 @@ pub struct HostBindings {
 }
 
 /// Whether the scene's text fonts include a prompt set (a `*.prompts.json` name in
-/// `UiFontDefault` or `UiFontsReady`, decision 0754): only then do pad prompts become
+/// `UiFontDefault` or `UiFontsReady`, decision 0757): only then do pad prompts become
 /// picture characters, so a game without a set keeps its text.
 fn uses_prompt_pictures(world: &World) -> bool {
     use engine_core::ui::{UiFontDefault, UiFontsReady};

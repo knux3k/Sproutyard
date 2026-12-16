@@ -15,7 +15,7 @@ read actions, never keys. Recordings hold action changes, so replays ignore bind
    resource means all listen. Switching mid-press releases the old action that tick.
 2. Prompts: write `{bind:jump}` in any `UiText` (screen or world canvas). It draws the
    player's current binding (`SPACE`, `CTRL+S`, `HOLD E`), or the pad name (`A`, `LB`) once
-   a pad was used last. Pad pictures (screen text, decision 0754): name a prompt set in the
+   a pad was used last. Pad pictures (screen text, decision 0757): name a prompt set in the
    font list (`UiFontDefault` `"builtin:sans,ui/pad.prompts.json"`); the file is
    `{"format":"sproutyard.prompts","version":1,"pad":{"South":"a.png","LeftTrigger":"lb.png"}}`
    with PNGs beside it (button names as in `pad:` bindings, plus LeftStick and RightStick for the sticks).
@@ -41,7 +41,7 @@ read actions, never keys. Recordings hold action changes, so replays ignore bind
 7. Rumble: script `engine.setResource("RumbleRequest", {serial: last + 1, player, low,
    high, seconds})` (strengths 0 to 1). It is logged as event `rumble` (headless too); the
    window shakes that player's pad. A pad `Hand` rumbles by itself on touch, grab, strain
-   and impact (decision 0755), for the player of its `p<slot>.` actions.
+   and impact (decision 0758), for the player of its `p<slot>.` actions.
 8. Check: `scene_run` with `bindings` and `record`, then look for the action in the
    recording; prompt pixels with a screenshot.
 

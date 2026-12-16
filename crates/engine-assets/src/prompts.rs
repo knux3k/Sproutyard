@@ -1,4 +1,4 @@
-//! Pad button pictures drawn inside text (decision 0754, roadmap INP-1 and KIT-16).
+//! Pad button pictures drawn inside text (decision 0757, roadmap INP-1 and KIT-16).
 //!
 //! A prompt set is a small JSON file named `*.prompts.json` that maps pad button names to PNG
 //! files beside it. A scene adds it to a text font list like any font (`UiFontDefault`, or

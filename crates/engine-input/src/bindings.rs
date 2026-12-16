@@ -327,7 +327,7 @@ pub fn labels(map: &ActionMap, kind: DeviceKind) -> BTreeMap<String, String> {
 }
 
 /// [`labels`], with pad buttons as their picture characters when `pictures` is set (decision
-/// 0754): the text then needs a prompt set in its font list to draw them.
+/// 0757): the text then needs a prompt set in its font list to draw them.
 pub fn labels_with(map: &ActionMap, kind: DeviceKind, pictures: bool) -> BTreeMap<String, String> {
     map.actions
         .iter()
