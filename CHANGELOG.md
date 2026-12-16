@@ -41,11 +41,16 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   decision 0373).
 - Network design: server-authoritative play, design first (NET-3).
 - Fixed: glTF attribute accessors with the wrong dimensions are refused (#477).
+- Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
+  provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
+  (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
+  fire, rain, snow and heal effect prefabs in the `effects` kit (REN-13, #483).
+- Input: pad rumble from hands, and pad button pictures in text (INP-6, INP-1, KIT-16, #476).
 - Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2.
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489.
 
 ## [0.8.0] - 2026-12-13
 
