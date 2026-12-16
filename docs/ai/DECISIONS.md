@@ -203,3 +203,4 @@ Numbers (decision 0330):
 | 0745 | The first tick of a stability run may take up to 120 s before it counts as a hang (load, setup and the first frame's pipeline builds; WARP with FXC on Windows runners); later ticks keep `hang_s` | accepted |
 | 0746 | CI runs the tests in four cargo-nextest shares per system side by side (`--partition hash:k/4`, profile `ci`); the debug stability test runs its share of the modes (`SPROUTYARD_STABILITY_SHARD`); checks in their own job; Windows release stability in two; full run on `v*` tags and by hand | accepted |
 | 0749 | `recolor_asset`: free hue, saturation, value, colorize and exact-swap recoloring of a PNG, `.gltf` or `.glb` (own non-core group `recolor`), tried before generating art | accepted |
+| 0754 | A glTF position, normal or texture-coordinate accessor must be VEC3, VEC3 or VEC2; any other is refused before it is read (release builds read past the record) | accepted |
