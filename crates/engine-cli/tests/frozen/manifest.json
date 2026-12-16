@@ -314,6 +314,10 @@
     {
       "format": "sproutyard.crowd_bake/1",
       "why": "A crowd bake is a cache made from its model by anim_bake_crowd (decision 0465): a reader refuses other versions and says to bake again, so old bakes are never migrated. examples/assets/knight.crowd is checked against a fresh bake instead."
+    },
+    {
+      "format": "sproutyard.http_capture/1",
+      "why": "A capture is a recording of what the CC0 libraries answered on one day (decision 0561), made by a script outside the engine and only replayed by engine_pool::net::Replay; it holds third-party downloads and is re-recorded, never migrated. crates/engine-pool/tests/pool.rs writes and replays one."
     }
   ]
 }
