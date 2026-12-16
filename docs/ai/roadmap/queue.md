@@ -227,6 +227,9 @@ Wave 3, and what waits for a person or a device, stays out of the lanes until a 
 puts it in: AI-7, ANI-6, AST-4 (the owner's choice), AST-13, L10N-2, NET-2 (after TLS-12),
 NET-3, NET-7, PLT-1, PLT-2, PLT-3, PLT-5, REN-11, TPL-6, TPL-12, XR-2, XR-4. SHP-7 and
 XR-3 left this list in the third refresh (the Mods and Hands lanes).
+NET-3 (done 2026-12-16, decision 0569) added NET-11 to NET-16 on
+[network-2.md](network-2.md), in build order, for the next refresh to place in a lane; NET-11
+needs nothing and may be taken now.
 A thread may still take one whose needs are on main when its lane above is empty.
 
 ## Owner asks to collect
