@@ -108,6 +108,96 @@ impl Transport for Scripted {
     }
 }
 
+/// Environment variable naming a capture folder; when set, the pool operations answer from it
+/// instead of the network (decision 0561).
+pub const REPLAY_ENV: &str = "SPROUTYARD_POOL_REPLAY";
+/// Format of a capture's `capture.json`.
+pub const CAPTURE_FORMAT: &str = "sproutyard.http_capture/1";
+
+#[derive(serde::Deserialize)]
+struct CaptureEntry {
+    url: String,
+    status: u16,
+    /// Path of the body, relative to the capture folder.
+    file: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Capture {
+    format: String,
+    entries: Vec<CaptureEntry>,
+}
+
+/// Answers recorded from the real sites (a folder with `capture.json` and the bodies), so the
+/// adapters can be checked against what the libraries really send on a machine that cannot
+/// reach them. Bodies are read when asked for, not when the capture is opened, because a
+/// capture holds hundreds of megabytes of downloads. Unknown URLs are a network error.
+#[derive(Debug)]
+pub struct Replay {
+    dir: std::path::PathBuf,
+    /// URL to (status, body path relative to `dir`).
+    answers: BTreeMap<String, (u16, String)>,
+}
+
+impl Replay {
+    pub fn open(dir: &std::path::Path) -> Result<Self, String> {
+        let text = std::fs::read(dir.join("capture.json"))
+            .map_err(|e| format!("cannot read {}: {e}", dir.join("capture.json").display()))?;
+        let cap: Capture =
+            serde_json::from_slice(&text).map_err(|e| format!("capture.json is not a capture: {e}"))?;
+        if cap.format != CAPTURE_FORMAT {
+            return Err(format!(
+                "capture.json has format `{}`, not {CAPTURE_FORMAT}",
+                cap.format
+            ));
+        }
+        let mut answers = BTreeMap::new();
+        for e in cap.entries {
+            // A body path must stay inside the capture folder.
+            if crate::zip::clean_name(&e.file).as_deref() != Some(e.file.as_str()) {
+                return Err(format!(
+                    "capture entry for {} has an unsafe path `{}`",
+                    e.url, e.file
+                ));
+            }
+            answers.insert(e.url, (e.status, e.file));
+        }
+        Ok(Self {
+            dir: dir.to_path_buf(),
+            answers,
+        })
+    }
+
+    pub fn len(&self) -> usize {
+        self.answers.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.answers.is_empty()
+    }
+}
+
+impl Transport for Replay {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+        let (status, file) = self
+            .answers
+            .get(&request.url)
+            .ok_or_else(|| format!("the capture holds no answer for {}", request.url))?;
+        // A status-0 entry is a request the capture could not complete.
+        if *status == 0 {
+            return Err(format!(
+                "{} could not be reached when the capture was made",
+                request.url
+            ));
+        }
+        let body = std::fs::read(self.dir.join(file)).map_err(|e| format!("capture body {file}: {e}"))?;
+        Ok(HttpResponse {
+            status: *status,
+            body,
+        })
+    }
+}
+
 /// GET with the pool's error handling.
 pub fn get(t: &dyn Transport, url: &str) -> Result<Vec<u8>, String> {
     if !t.available() {

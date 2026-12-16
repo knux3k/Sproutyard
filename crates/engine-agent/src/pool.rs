@@ -66,6 +66,12 @@ pub(crate) fn ops() -> Vec<Op> {
             verify,
         ),
         op(
+            "pool_coverage",
+            "Counts the pool per category a game asks for (rigged characters, environment kits, props, textures, sky images, sounds, music, fonts) against its target, by source, thinnest first. Read-only.",
+            false,
+            coverage,
+        ),
+        op(
             "pool_index",
             "Writes the pool's index.json (one entry per asset, sorted) for publishing the assets repository.",
             true,
@@ -101,8 +107,19 @@ fn optional_library(agent: &Agent, explicit: Option<&str>) -> Result<Option<Libr
     }
 }
 
-fn transport() -> Box<dyn Transport> {
-    Box::new(Curl)
+/// The system curl, or a recorded capture of the real sites when `SPROUTYARD_POOL_REPLAY`
+/// names one (decision 0561).
+fn transport() -> Result<Box<dyn Transport>, Errors> {
+    match std::env::var_os(engine_pool::net::REPLAY_ENV) {
+        Some(dir) => engine_pool::net::Replay::open(Path::new(&dir))
+            .map(|r| Box::new(r) as Box<dyn Transport>)
+            .map_err(|e| {
+                Diagnostic::error(codes::NETWORK, e)
+                    .fix("point SPROUTYARD_POOL_REPLAY at a folder holding capture.json, or unset it")
+                    .into()
+            }),
+        None => Ok(Box::new(Curl)),
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -153,7 +170,7 @@ fn asset_search(agent: &mut Agent, input: SearchInput) -> Result<SearchResult, E
         ),
         Err(e) => return Err(e),
     };
-    let t = transport();
+    let t = transport()?;
     Ok(search(&SearchRequest {
         query: &input.query,
         kind: input.kind,
@@ -465,7 +482,7 @@ struct IngestInput {
 fn pool_ingest(agent: &mut Agent, input: IngestInput) -> Result<AddReport, Errors> {
     let p = pool(agent, input.pool.as_deref())?;
     let lib = optional_library(agent, input.owned_library.as_deref())?;
-    let t = transport();
+    let t = transport()?;
     ingest_with(&p, lib.as_ref(), t.as_ref(), &input)
 }
 
@@ -646,6 +663,11 @@ fn verify(agent: &mut Agent, input: PoolOnly) -> Result<engine_pool::verify::Ver
             })
             .collect(),
     ))
+}
+
+fn coverage(agent: &mut Agent, input: PoolOnly) -> Result<engine_pool::coverage::CoverageReport, Errors> {
+    let p = pool(agent, input.pool.as_deref())?;
+    Ok(engine_pool::coverage::report(&p))
 }
 
 fn index(agent: &mut Agent, input: PoolOnly) -> Result<IndexOutput, Errors> {

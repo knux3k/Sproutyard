@@ -11,11 +11,14 @@
 //!   files, owned library, pool, online CC0 libraries, then generation.
 //! - [`sources`]: Poly Haven and ambientCG (search and ingest through their APIs), Kenney and
 //!   Quaternius (ingest from a downloaded archive that carries their CC0 license text).
-//! - [`net`]: moving bytes; tests use a scripted transport, the CLI uses the system `curl`.
+//! - [`coverage`]: what the pool holds per category a game asks for, against targets.
+//! - [`net`]: moving bytes; tests use a scripted transport, the CLI uses the system `curl`,
+//!   and a recorded capture of the real sites can be replayed ([`net::Replay`]).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod admit;
+pub mod coverage;
 pub mod net;
 pub mod search;
 pub mod seed;
