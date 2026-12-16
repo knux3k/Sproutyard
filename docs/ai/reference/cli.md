@@ -168,6 +168,9 @@ Options:
       --trace <TRACE>
           Write a trace file of the run's ticks (and frames) for Perfetto or `chrome://tracing` (decision 0634): the last 3,600 ticks, at most 8 MB
 
+      --ask <ASK>
+          Answer the scene's `ask` events (decision 0665): `fallback` (scripted answers) or `provider` (the project's language provider). Headless default: no answers, as a replay needs; a window answers a scene with `AskConfig` from the provider
+
       --present <PRESENT>
           Windowed mode: vsync (default), mailbox or immediate; falls back when unsupported
           

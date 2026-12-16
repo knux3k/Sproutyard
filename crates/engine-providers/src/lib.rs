@@ -100,6 +100,27 @@ pub struct TextRequest {
     pub prompt: String,
     /// Upper bound on the reply length, in tokens.
     pub max_tokens: u32,
+    /// The reply must be one JSON object that fits this JSON Schema (decision 0665): an
+    /// object whose properties are strings (`maxLength`), strings from an `enum`, integers
+    /// (`minimum`, `maximum`) or booleans. Providers say so to the model; the mock answers
+    /// with such an object. `None`: free text.
+    pub answer: Option<serde_json::Value>,
+}
+
+impl TextRequest {
+    /// The system text a network provider sends: `system`, then, with an `answer` schema, the
+    /// line that asks for one JSON object fitting it (decision 0665). Owned, as it is joined.
+    pub fn system_text(&self) -> Option<String> {
+        let Some(schema) = &self.answer else {
+            return self.system.clone();
+        };
+        let rule =
+            format!("Answer with one JSON object and nothing else. It must fit this JSON Schema: {schema}");
+        Some(match &self.system {
+            Some(s) if !s.trim().is_empty() => format!("{s}\n\n{rule}"),
+            _ => rule,
+        })
+    }
 }
 
 /// An image request. The result is always PNG.
@@ -174,6 +195,16 @@ impl Request {
             Request::Text(t) => {
                 if t.prompt.trim().is_empty() {
                     return bad("the prompt is empty".into(), "give a prompt");
+                }
+                if t.answer.as_ref().is_some_and(|a| {
+                    a.get("properties")
+                        .and_then(serde_json::Value::as_object)
+                        .is_none()
+                }) {
+                    return bad(
+                        "the answer schema has no `properties` object".into(),
+                        "give the answer as a JSON Schema object with `properties`",
+                    );
                 }
                 if t.max_tokens == 0 || t.max_tokens > MAX_TOKENS_LIMIT {
                     return bad(

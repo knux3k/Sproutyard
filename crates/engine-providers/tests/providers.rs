@@ -109,6 +109,7 @@ fn text(prompt: &str) -> Request {
         system: None,
         prompt: prompt.into(),
         max_tokens: 100,
+        answer: None,
     })
 }
 
@@ -291,6 +292,7 @@ fn claude_request_shape_cost_and_ledger() {
         system: Some("You write Rust.".into()),
         prompt: "write a jump function".into(),
         max_tokens: 4000,
+        answer: None,
     });
     let g = run(&cfg, &key, &t, &ledger, cap(1.0), &request).unwrap();
     assert_eq!(g.generated.output, Output::Text("fn jump() {}".into()));
@@ -327,6 +329,7 @@ fn claude_request_shape_cost_and_ledger() {
         system: None,
         prompt: "x".into(),
         max_tokens: 100_000,
+        answer: None,
     });
     let e = run(&cfg, &key, &t2, &ledger, cap(1.0), &big).unwrap_err();
     assert_eq!(code(&e), codes::SPEND_CAP);

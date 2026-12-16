@@ -17,6 +17,7 @@ path = "src/lib.rs"
 # Optional engine parts, passed to engine-agent (decision 0062).
 default = [
     "anim",
+    "ask",
     "audio",
     "cells",
     "console",
@@ -51,6 +52,8 @@ default = [
 physics = ["engine-agent/physics"]
 audio = ["engine-agent/audio"]
 anim = ["engine-agent/anim"]
+# Language models while a game plays, opted into by a scene (decision 0665).
+ask = ["engine-agent/ask"]
 # Hands with a mouse, a pad or a tracked hand (decision 0517).
 hands = ["engine-agent/hands"]
 script = ["engine-agent/script"]
@@ -142,6 +145,7 @@ engine-timeline = { path = "../engine-timeline" }
 engine-physics = { path = "../engine-physics" }
 engine-providers = { path = "../engine-providers" }
 engine-l10n = { path = "../engine-l10n" }
+engine-ask = { path = "../engine-ask" }
 engine-ui3d = { path = "../engine-ui3d" }
 
 # Calls C libraries or the OS, so `unsafe_code` is not forbidden here; only the files listed in

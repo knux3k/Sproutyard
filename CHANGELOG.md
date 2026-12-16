@@ -31,6 +31,10 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   more audio formats and a loudness check (AUD-6).
 - Tools: a development console (TLS-6), many agents working in one project with a scene merge
   driver (AI-4), a documented Rust surface for game modules, the `engine-sdk` crate (DOC-3).
+- Play: models inside a running game with recorded answers and budgets (AI-7); round worlds
+  get far views (WLD-13); translated kit lines and the pending UI-5 parts (KIT-12, UI-5).
+- Network design: server-authoritative play, design first (NET-3).
+- Fixed: glTF attribute accessors with the wrong dimensions are refused (#477).
 - Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).

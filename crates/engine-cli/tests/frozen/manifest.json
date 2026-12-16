@@ -62,6 +62,12 @@
       "sha256": "58730641d4408ea0b19ff23c247a81f9d4e6249f01943d79121b711397f56c18"
     },
     {
+      "file": "ask.v1.json",
+      "format": "sproutyard.ask",
+      "version": 1,
+      "sha256": "8365431ceac93b10d54444b97e2ca995346ae6984dde2548b0501cb56a88b2b1"
+    },
+    {
       "file": "input-bindings.v1.json",
       "format": "marionette.input-bindings",
       "version": 1,

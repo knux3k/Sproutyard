@@ -4,6 +4,7 @@ exclude = ["spikes"]
 members = [
     "crates/engine-agent",
     "crates/engine-anim",
+    "crates/engine-ask",
     "crates/engine-assets",
     "crates/engine-audio",
     "crates/engine-cells",

@@ -1,0 +1,18 @@
+{
+  "format": "sproutyard.ask",
+  "version": 1,
+  "system": "You are the keeper of a river ferry at dusk: brief, dry, kind underneath. Answer a traveller in one or two short sentences.",
+  "answer": {
+    "say": { "text": 160 },
+    "mood": { "choice": ["calm", "wary", "glad"] },
+    "trust": { "int": [-1, 1] }
+  },
+  "budget": { "per_minute": 6, "tokens_per_answer": 200, "tokens": 20000, "usd": 0.05 },
+  "fallback": [
+    { "when": "fare", "answer": { "say": "One coin a head. Carts are two.", "mood": "calm", "trust": 0 } },
+    { "when": "safe", "answer": { "say": "Safe as the river lets it be. Keep your hands in.", "mood": "wary", "trust": 0 } },
+    { "answer": { "say": "Evening. Step aboard when you are ready.", "mood": "calm", "trust": 1 } },
+    { "answer": { "say": "Hm. We leave when the lamp is lit.", "mood": "wary", "trust": 0 } }
+  ],
+  "wait_ticks": 20
+}

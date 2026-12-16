@@ -44,7 +44,7 @@ pub(crate) fn ops() -> Vec<Op> {
 }
 
 /// The network transport of this build (none unless built with the `net` feature).
-fn transport() -> Box<dyn providers::Transport> {
+pub(crate) fn transport() -> Box<dyn providers::Transport> {
     providers::http::default_transport()
 }
 
@@ -270,6 +270,7 @@ fn generate(agent: &mut Agent, input: GenerateInput) -> Result<GenerateOutput, E
             system: input.system.clone(),
             prompt,
             max_tokens: input.max_tokens.unwrap_or(1024),
+            answer: None,
         }),
         Kind::Image => Request::Image(ImageRequest {
             prompt,
@@ -351,6 +352,7 @@ pub(crate) fn ask_text(
         system: Some(system.to_string()),
         prompt: prompt.to_string(),
         max_tokens,
+        answer: None,
     });
     let (cfg, _) = ProvidersConfig::load(root)?;
     let cfg = providers::endpoints::apply_models(cfg, &env_var);
