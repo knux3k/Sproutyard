@@ -150,7 +150,7 @@ fn browser_hashes_equal_native() {
         std::fs::copy(web.join(f), site.join(f)).unwrap();
     }
     // (folder, query, what a native run gives)
-    // The swarm runs job TypeScript in the browser's own WebAssembly (decision 0754); the
+    // The swarm runs job TypeScript in the browser's own WebAssembly (decision 0759); the
     // saves fixture saves and loads in a folder in memory (decision 0755).
     let cases: [(&str, &str, Vec<engine_web::Scenario>); 4] = [
         (

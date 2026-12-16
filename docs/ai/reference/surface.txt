@@ -129,6 +129,7 @@ cli replay --scene?: value
 cli replay --ticks?: value
 cli replay <folder>: value
 cli replay: command
+cli run --ask?: value
 cli run --bindings?: value
 cli run --camera?: value
 cli run --fps-cap?: value
@@ -1311,6 +1312,11 @@ error anim.root_bone
 error anim.spring_bones
 error anim.unknown_clip
 error anim.unknown_param
+error ask.bad_answer
+error ask.bad_fallback
+error ask.config
+error ask.no_budget
+error ask.off
 error asset.bad_import
 error asset.bad_verdict
 error asset.lod_heavier
@@ -3845,6 +3851,7 @@ op scene_measure out.pose: string | null
 op scene_measure out.sized: integer | null
 op scene_measure out.total: integer | null
 op scene_measure: read-only
+op scene_run in.ask?: string | null
 op scene_run in.bindings?: string | null
 op scene_run in.events?: array of InputEvent
 op scene_run in.input?: string | null
@@ -4504,6 +4511,8 @@ resource AntiAliasing.cutouts: boolean
 resource AntiAliasing.post: boolean
 resource AntiAliasing.specular: number
 resource AntiAliasing: fields
+resource AskConfig.file: string
+resource AskConfig: fields
 resource AudioMix.buses: array of object {duck, highpass_hz, lowpass_hz, mute, name, parent, pause_with_game, reverb_send, volume}
 resource AudioMix: fields
 resource AutoExposure.compensation: number

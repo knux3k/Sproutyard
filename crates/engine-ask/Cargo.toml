@@ -1,0 +1,20 @@
+[package]
+name = "engine-ask"
+description = "Language models inside a running game (decision 0665): asks are events, answers come back as recorded input, with budgets, declared answer fields and a scripted fallback."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-host.workspace = true
+engine-input = { path = "../engine-input" }
+engine-providers = { path = "../engine-providers" }
+bevy_ecs.workspace = true
+bevy_reflect.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

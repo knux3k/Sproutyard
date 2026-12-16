@@ -1,7 +1,7 @@
 # 0755: Saves in a page: a save folder in memory, kept in IndexedDB
 
 Date: 2026-12-16. Status: accepted (package PLT-2, part `saves`). Focuses 1 (modularity),
-2 (limited context). The number follows 0754.
+2 (limited context). Its jobs companion is 0759.
 
 ## Context
 
