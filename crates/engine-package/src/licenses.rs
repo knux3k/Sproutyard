@@ -15,6 +15,8 @@ pub(crate) fn write(opts: &Options, game: &Game, target: &Target, dir: &Path) ->
     let manifest = game.rust_package.as_ref().map(|_| opts.game.join("Cargo.toml"));
     let engine = if target.is_web() {
         "engine-web"
+    } else if target.is_android() {
+        "engine-android"
     } else {
         "engine-cli"
     };

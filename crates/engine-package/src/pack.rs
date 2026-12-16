@@ -47,13 +47,23 @@ pub fn stays_loose(game: &Game, file: &str) -> bool {
 }
 
 /// Writes `game.pack` in `dir` from the game's files in `from` and the prepared results.
-pub fn write(from: &Path, game: &Game, prepared: &[Prepared], dir: &Path) -> Result<PackStats, Errors> {
+/// Prepared GPU blocks ([`crate::BLOCK_FORMATS`]) go in only in the formats of `blocks`, the
+/// target's ([`crate::Target::blocks`]): a phone pack holds no BC7, a desktop one no ASTC.
+pub fn write(
+    from: &Path,
+    game: &Game,
+    prepared: &[Prepared],
+    blocks: &[&str],
+    dir: &Path,
+) -> Result<PackStats, Errors> {
     let mut w = engine_host::pack::Writer::new();
     for f in &game.files {
         let bytes = std::fs::read(from.join(f)).map_err(|e| io(&from.join(f), e))?;
         w.file(f, bytes).map_err(|e| pack_error(f, &e))?;
     }
-    for p in prepared {
+    let wanted =
+        |p: &&Prepared| !crate::BLOCK_FORMATS.contains(&p.what.as_str()) || blocks.contains(&p.what.as_str());
+    for p in prepared.iter().filter(wanted) {
         // Cloned: the same list goes into the pack of every target of one build.
         w.prepared(&p.what, &p.key, p.bytes.clone())
             .map_err(|e| pack_error(&p.key, &e))?;

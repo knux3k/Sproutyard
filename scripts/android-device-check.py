@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Device check of an Android package on a connected device or emulator (decision 0592).
+
+Usage: android-device-check.py <package folder> <desktop run json> <ticks>
+
+Installs the package's APK with adb, asks the app for a device check (`files/check.json`, read
+by engine_cli::phone), starts it, and sends it to the home screen and back every few seconds
+until it writes `files/check-result.json`. Then checks that the headless hash on the device
+equals the desktop's (`sproutyard --json run <entry> --headless --ticks <ticks> --seed 0`), that
+the windowed run played every tick, and that it was suspended and went on at least once.
+Prints the result and, on failure, the app's error file and the end of the log.
+"""
+
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+
+def adb(*args, input=None, check=True):
+    return subprocess.run(["adb", *args], input=input, capture_output=True, check=check, timeout=300)
+
+
+def app_file(app_id, name):
+    """The text of a file in the app's own folder, or None."""
+    r = adb("shell", f"run-as {app_id} cat files/{name}", check=False)
+    return r.stdout.decode() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def main():
+    package, desktop, ticks = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
+    manifest = json.loads((package / "game.package.json").read_text())
+    app_id = manifest["android_id"]
+    want_hash = json.loads(desktop.read_text())["state_hash"]
+    adb("install", "-r", str(package / manifest["binary"]))
+    request = json.dumps({"ticks": ticks}).encode()
+    adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/error.txt && cat > files/check.json'", input=request)
+    activity = f"{app_id}/android.app.NativeActivity"
+    adb("shell", "am", "start", "-W", "-n", activity)
+    deadline = time.monotonic() + 20 * 60
+    result = None
+    cycles = 0
+    while time.monotonic() < deadline:
+        time.sleep(5)
+        result = app_file(app_id, "check-result.json")
+        if result or app_file(app_id, "error.txt"):
+            break
+        # Home screen, then back: the game must drop its window and go on with a new one.
+        adb("shell", "input", "keyevent", "KEYCODE_HOME")
+        time.sleep(2)
+        adb("shell", "am", "start", "-n", activity)
+        cycles += 1
+    if not result:
+        print("no check result after", cycles, "home-and-back cycles")
+        print("error.txt:", app_file(app_id, "error.txt"))
+        print(adb("logcat", "-d", "-t", "300", check=False).stdout.decode(errors="replace"))
+        sys.exit(1)
+    r = json.loads(result)
+    print(json.dumps(r, indent=2))
+    windowed = r.get("windowed") or {}
+    frames = windowed.get("frames") or {}
+    problems = []
+    if not r.get("ok"):
+        problems.append("the check did not finish both runs")
+    if r.get("headless_hash") != want_hash:
+        problems.append(f"device hash {r.get('headless_hash')} differs from the desktop's {want_hash}")
+    if windowed.get("ticks") != ticks:
+        problems.append(f"the windowed run played {windowed.get('ticks')} of {ticks} ticks")
+    if (frames.get("suspends") or 0) < 1:
+        problems.append("the windowed run was never suspended and resumed")
+    if problems:
+        print("\n".join(problems))
+        sys.exit(1)
+    print(f"device check passed: hash {want_hash}, {ticks} ticks in the window, {frames.get('suspends')} suspends")
+
+
+if __name__ == "__main__":
+    main()

@@ -47,7 +47,9 @@ pub fn files_to_unpack(manifest: &str) -> Result<Vec<String>, String> {
     }
     for f in &out {
         if !is_plain_relative(f) {
-            return Err(format!("{MANIFEST} names `{f}`, which is not a file inside the package"));
+            return Err(format!(
+                "{MANIFEST} names `{f}`, which is not a file inside the package"
+            ));
         }
     }
     out.dedup();
@@ -59,7 +61,8 @@ fn is_plain_relative(f: &str) -> bool {
     !f.is_empty()
         && !f.starts_with('/')
         && !f.contains('\\')
-        && f.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+        && f.split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
 }
 
 /// True when `dir` already holds the package of `manifest` (the manifest lists every file's
@@ -90,9 +93,11 @@ pub fn unpack<R: Read>(
         }
         let tmp = to.with_extension("unpacking");
         let mut from = open(name)?;
-        let mut file = std::fs::File::create(&tmp).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+        let mut file =
+            std::fs::File::create(&tmp).map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
         std::io::copy(&mut from, &mut file).map_err(|e| format!("cannot unpack {name}: {e}"))?;
-        file.sync_all().map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
+        file.sync_all()
+            .map_err(|e| format!("cannot write {}: {e}", tmp.display()))?;
         drop(file);
         std::fs::rename(&tmp, &to).map_err(|e| format!("cannot write {}: {e}", to.display()))?;
         written.push(to);
@@ -104,8 +109,7 @@ pub fn unpack<R: Read>(
 mod tests {
     use super::*;
 
-    const MANIFEST_TEXT: &str =
-        r#"{"format":"marionette.package","entry":"scenes/main.scene.json","pack":"game.pack","icon":"face/icon.png"}"#;
+    const MANIFEST_TEXT: &str = r#"{"format":"marionette.package","entry":"scenes/main.scene.json","pack":"game.pack","icon":"face/icon.png"}"#;
 
     #[test]
     fn the_manifest_names_what_to_unpack() {
@@ -137,15 +141,28 @@ mod tests {
         };
         let written = unpack(&dir, MANIFEST_TEXT, &mut open).unwrap();
         assert_eq!(written.len(), 3);
-        assert_eq!(written.last().unwrap(), &dir.join(MANIFEST), "the manifest goes last");
-        assert_eq!(std::fs::read_to_string(dir.join("face/icon.png")).unwrap(), "bytes of face/icon.png");
+        assert_eq!(
+            written.last().unwrap(),
+            &dir.join(MANIFEST),
+            "the manifest goes last"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("face/icon.png")).unwrap(),
+            "bytes of face/icon.png"
+        );
         assert!(up_to_date(&dir, MANIFEST_TEXT));
-        assert!(unpack(&dir, MANIFEST_TEXT, &mut open).unwrap().is_empty(), "nothing new");
+        assert!(
+            unpack(&dir, MANIFEST_TEXT, &mut open).unwrap().is_empty(),
+            "nothing new"
+        );
         let newer = MANIFEST_TEXT.replace("main.scene", "other.scene");
         assert!(!up_to_date(&dir, &newer));
         assert_eq!(opened.len(), 3);
         let failing = |_: &str| Err::<std::io::Cursor<Vec<u8>>, _>("no such asset".to_string());
         assert!(unpack(&dir, &newer, failing).is_err());
-        assert!(up_to_date(&dir, MANIFEST_TEXT), "a failed unpack leaves the old manifest");
+        assert!(
+            up_to_date(&dir, MANIFEST_TEXT),
+            "a failed unpack leaves the old manifest"
+        );
     }
 }

@@ -1,6 +1,6 @@
 ---
 name: sproutyard-package-game
-description: Package a game for players (Windows, Linux, Steam Deck, Steam Frame). Use when asked to build, ship or zip a game.
+description: Package a game for players (Windows, Linux, Steam Deck, Steam Frame, web, Android phones). Use when asked to build, ship or zip a game.
 ---
 
 # Package a game
@@ -17,7 +17,8 @@ with no arguments.
    `unlicensed` must be empty: each image, model, sound or font needs a license record.
 2. Build: `sproutyard package <game-folder> --target <t> --json` (operation `package_build`),
    `--target` repeatable, or `all`. Targets: `windows-x64`, `linux-x64`, `steamdeck`,
-   `steam-frame`, `web` (a folder for a web host). Output: `dist/<game>-<target>/` and `.zip`.
+   `steam-frame`, `web` (a folder for a web host), `android` (an APK: `android.md`).
+   Output: `dist/<game>-<target>/` and `.zip`.
 3. Read each result: `smoke` is `passed` when the binary ran the entry scene headless here;
    other targets say `skipped`. `glibc_required` must be 2.31 or lower. `pack` counts what
    went into `game.pack`: the files plus textures, mesh levels and scripts prepared for a

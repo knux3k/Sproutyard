@@ -53,7 +53,9 @@ pub use later::{
     write_replacing_later, write_result,
 };
 pub use report::{RollingLog, keep_newest, private_words, scrub, scrub_with};
-pub use run::{RUN_ROOT_ENV, TempDir, run_dir, runs_root, set_runs_root, shutdown, sweep_stale, sweep_stale_in, temp_dir};
+pub use run::{
+    RUN_ROOT_ENV, TempDir, run_dir, runs_root, set_runs_root, shutdown, sweep_stale, sweep_stale_in, temp_dir,
+};
 
 use std::path::PathBuf;
 

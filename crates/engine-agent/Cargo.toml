@@ -124,8 +124,9 @@ generate = ["dep:engine-generate", "dep:engine-providers"]
 port = ["dep:engine-port"]
 # Job TypeScript compiled to WebAssembly (wasmtime, jobs_ts_* operations).
 jobs-ts = ["dep:engine-jobs-ts"]
-# Game packaging for Windows, Linux, Steam Deck and Steam Frame (package_* operations).
-package = ["dep:engine-package"]
+# Game packaging for Windows, Linux, Steam Deck, Steam Frame, web and Android (package_* operations);
+# brings the ASTC and ETC2 encoders that prepare phone packs (decision 0593).
+package = ["dep:engine-package", "engine-render/phone-blocks"]
 # Save games: slots, crash-safe files, migrations, autosave (save_* operations; decision 0076).
 save = ["dep:engine-save"]
 # Co-op networking (lockstep, transports, lobbies), achievements and cloud files: the

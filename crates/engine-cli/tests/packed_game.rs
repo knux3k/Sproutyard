@@ -27,14 +27,19 @@ fn fresh(tag: &str) -> PathBuf {
 fn package(game_dir: &Path, tag: &str) -> (PathBuf, engine_package::Game) {
     let game = engine_package::read_game(game_dir).unwrap();
     let out = fresh(tag);
-    let prepared = engine_agent::package::prepare(game_dir, &game.files).unwrap();
+    let prepared = engine_agent::package::prepare(
+        game_dir,
+        &game.files,
+        &[engine_render::assets::compress::Codec::Bc7],
+    )
+    .unwrap();
     let scripts = game.files.iter().filter(|f| f.ends_with(".ts")).count();
     assert_eq!(
         prepared.iter().filter(|p| p.what == "js").count(),
         scripts,
         "every script is prepared"
     );
-    let stats = engine_package::pack::write(game_dir, &game, &prepared, &out).unwrap();
+    let stats = engine_package::pack::write(game_dir, &game, &prepared, &["bc7"], &out).unwrap();
     assert_eq!(stats.files, game.files.len());
     for f in game
         .files
@@ -176,7 +181,7 @@ fn changing_one_texture_changes_one_blob() {
         game.files.append(&mut game.left_out);
         game.files.sort();
         let out = fresh(tag);
-        engine_package::pack::write(&game_dir, &game, &[], &out).unwrap();
+        engine_package::pack::write(&game_dir, &game, &[], &["bc7"], &out).unwrap();
         let pack = engine_host::pack::Pack::open(&out.join(engine_package::pack::PACK_FILE)).unwrap();
         pack.blobs().iter().map(|b| b.sha256).collect()
     };

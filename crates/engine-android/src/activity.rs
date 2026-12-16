@@ -78,4 +78,3 @@ fn asset_text(app: &AndroidApp, name: &str) -> Result<String, String> {
         .map_err(|e| format!("cannot read asset `{name}`: {e}"))?;
     Ok(text)
 }
-

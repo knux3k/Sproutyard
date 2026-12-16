@@ -117,7 +117,10 @@ pub fn compress(image: &Image, mips: &[Vec<u8>], codec: Codec) -> Option<Blocks>
 }
 
 /// Encodes every level, or `None` when the encoder refused (only ASTC can).
-#[cfg_attr(any(not(feature = "phone-blocks"), target_os = "android"), allow(unused_variables))]
+#[cfg_attr(
+    any(not(feature = "phone-blocks"), target_os = "android"),
+    allow(unused_variables)
+)]
 fn encode_levels(
     levels: &[(u32, u32, &[u8])],
     codec: Codec,

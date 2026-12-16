@@ -94,6 +94,8 @@ so the owner is asked rarely and for a short, exact thing.
   headset (XR-4).
 - Owner does: runs one command per device and sends back the report file: in the package
   folder, `./<game> device-check` (PACKAGING.md), which writes `device-report.json`.
+  On a phone: install the APK and run the `adb` device check (PACKAGING.md, Android), which
+  writes `files/check-result.json`; also note frame times on one named phone (PLT-3).
 
 ### OWN-9 Publishing, accounts and money
 - Tagging and publishing releases and crates ("Releasing" below lists the commands).
@@ -104,7 +106,8 @@ so the owner is asked rarely and for a short, exact thing.
 - Any new paid provider. Generation spending follows the caps the owner already set.
 
 ### OWN-10 `unsafe` reviews
-- Known candidates: process and machine calls on macOS (PLT-1), the Android glue (PLT-3),
+- Known candidates: process and machine calls on macOS (PLT-1), the Android glue (PLT-3,
+  reviewed 2026-12-16, decision 0592),
   changes inside the reviewed OpenXR files (XR-2), a coverage-guided fuzz harness (TLS-8),
   embedding an icon in a Windows executable if no safe crate does it (SHP-3), speech for
   screen readers (later).

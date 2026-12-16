@@ -27,11 +27,17 @@ const CHECK_TICKS: u64 = 600;
 /// Plays the package in `dir` (its `game.package.json`, `game.pack` and face files) with the
 /// player's files in `data`, on `event_loop`, until the window closes. Runs a device check
 /// first when one was asked for. The caller has set the runs root (an app has no temp folder).
-pub fn play(engine: &Engine, dir: &Path, data: &Path, event_loop: engine_render::window::EventLoop<()>) -> Result<(), String> {
+pub fn play(
+    engine: &Engine,
+    dir: &Path,
+    data: &Path,
+    event_loop: engine_render::window::EventLoop<()>,
+) -> Result<(), String> {
     engine_host::init();
     let _ = engine_host::run_dir();
     packaged::mount(dir)?;
-    let game = packaged::read(dir).ok_or_else(|| format!("no {} in {}", packaged::MANIFEST, dir.display()))?;
+    let game =
+        packaged::read(dir).ok_or_else(|| format!("no {} in {}", packaged::MANIFEST, dir.display()))?;
     // Scene paths are relative to the package folder.
     std::env::set_current_dir(dir).map_err(|e| format!("cannot enter {}: {e}", dir.display()))?;
     let check = take_check(data);
