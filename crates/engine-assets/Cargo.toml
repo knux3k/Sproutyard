@@ -15,6 +15,10 @@ gltf = { version = "1.4.1", default-features = false, features = ["import", "uti
 png = "0.18.1"
 exr = { version = "1.74", default-features = false, optional = true }
 intel_tex_2 = { version = "0.5", optional = true }
+# ASTC and ETC2 blocks for phone GPUs (decision 0593): Arm's astcenc and etcpak, both C++,
+# built from source by the crates and only called when preparing a package on a desktop.
+ctt-astcenc = { version = "0.6.1", optional = true, default-features = false, features = ["rayon"] }
+ctt-etcpak = { version = "0.6.1", optional = true }
 sha2 = { workspace = true, optional = true }
 # JPEG, WebP and KTX2 decoders (decision 0550): all safe-Rust parsers except zune-jpeg, which
 # the `gltf` crate's own image decoder already pulls in (SIMD paths inside it use `unsafe`).
@@ -49,9 +53,18 @@ text = ["dep:fontdue", "dep:ttf-parser", "dep:sha2"]
 # Shaping, right-to-left runs and line breaks without spaces (decision 0682). Without it such
 # text is laid out a character at a time, left to right.
 scripts = ["text", "dep:rustybuzz", "dep:unicode-bidi", "dep:unicode-linebreak", "dep:unicode-script"]
+# Block-compressed textures read from a pack or the disk cache (decisions 0283, 0593), with
+# no encoder: what a phone build needs, since its packs hold the blocks already.
+blocks = ["dep:sha2"]
 # GPU block compression of model textures (decision 0283): BC7.
-compress = ["dep:intel_tex_2", "dep:sha2"]
+compress = ["blocks", "dep:intel_tex_2"]
+# ASTC 4x4 and ETC2 RGBA encoders for phone packages (decision 0593). Only the packaging
+# side needs them.
+phone-blocks = ["blocks", "dep:ctt-astcenc", "dep:ctt-etcpak"]
 
+[dev-dependencies]
+# Decodes phone blocks back in tests (decision 0593).
+texture2ddecoder = "0.1.2"
 
 [lints]
 workspace = true

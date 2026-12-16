@@ -11,7 +11,8 @@ engine-host.workspace = true
 engine-jobs.workspace = true
 rayon = "1.12"
 engine-core.workspace = true
-engine-assets = { path = "../engine-assets", features = ["text"] }
+# `blocks`: compressed textures a pack prepared are read on every build (decision 0593).
+engine-assets = { path = "../engine-assets", features = ["text", "blocks"] }
 bevy_ecs.workspace = true
 wgpu = "30.0.1"
 winit = "0.30.13"
@@ -39,12 +40,17 @@ lod = ["dep:meshopt"]
 # BC7 encoding of model textures under `TextureCompression` (decision 0283). Without it the
 # resource is accepted and textures stay uncompressed.
 compress = ["engine-assets/compress"]
+# ASTC and ETC2 encoders, for preparing phone packages (decision 0593). A phone build needs
+# none: it reads the blocks its pack holds.
+phone-blocks = ["engine-assets/phone-blocks"]
 # Copy and paste in text fields through the system clipboard (decision 0514). Without it a
 # copy request is ignored and paste types nothing.
 clipboard = ["dep:arboard"]
 
 [dev-dependencies]
 png = "0.18.1"
+# The phone block encoders, so a test draws ASTC and ETC2 textures (decision 0593).
+engine-assets = { path = "../engine-assets", features = ["phone-blocks"] }
 # Clouds and rain read a weather field (REN-14): the tests run the real module.
 engine-weather = { path = "../engine-weather" }
 # Same sine and cosine on every platform, so generated test models match byte for byte.

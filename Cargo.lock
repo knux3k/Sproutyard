@@ -1319,6 +1319,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "ctt-astcenc"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "dc6dc5595dd5b65dd4cf644bf0d9159f0bd3de2e37c539a1a8df12fb1ecfdd77"
+dependencies = [
+ "bitflags 2.13.2",
+ "cc",
+ "paste",
+ "rayon",
+]
+
+[[package]]
+name = "ctt-etcpak"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "9d56f34893228fab7feeb599eeff99a4202b5cbfccd8a280c630365a7f49bce0"
+dependencies = [
+ "cc",
+ "paste",
+]
+
+[[package]]
 name = "ctutils"
 version = "0.4.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1730,6 +1752,8 @@ dependencies = [
 name = "engine-assets"
 version = "0.8.0"
 dependencies = [
+ "ctt-astcenc",
+ "ctt-etcpak",
  "engine-host",
  "exr",
  "fontdue",

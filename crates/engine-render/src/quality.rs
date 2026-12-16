@@ -41,6 +41,10 @@ pub(crate) fn apply(frame: &mut FrameData, q: &QualityOverrides) {
     if !q.ray_tracing {
         frame.ray_tracing = None;
     }
+    if q.texture_compression && frame.texture_compression.is_none() {
+        // As `TextureCompression { normal_maps: false }`: normal maps stay exact (0593).
+        frame.texture_compression = Some(false);
+    }
     if let Some(e) = frame.exposure.as_mut() {
         *e *= q.brightness.max(0.0);
     }
@@ -77,5 +81,23 @@ mod tests {
         let mut plain = FrameData::default();
         apply(&mut plain, &QualityOverrides::NONE);
         assert!(plain.scale.is_none() && plain.shadows.is_none());
+        assert_eq!(plain.texture_compression, None);
+    }
+
+    /// A phone preset stores textures as blocks with normal maps exact, unless the scene
+    /// already chose (decision 0593).
+    #[test]
+    fn phone_presets_compress_textures() {
+        use engine_core::quality::DeviceClass;
+        let phone = QualityOverrides::preset_for("high", DeviceClass::Phone).unwrap();
+        let mut f = FrameData::default();
+        apply(&mut f, &phone);
+        assert_eq!(f.texture_compression, Some(false));
+        let mut chosen = FrameData {
+            texture_compression: Some(true),
+            ..FrameData::default()
+        };
+        apply(&mut chosen, &phone);
+        assert_eq!(chosen.texture_compression, Some(true));
     }
 }

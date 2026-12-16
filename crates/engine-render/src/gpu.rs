@@ -96,6 +96,9 @@ impl Gpu {
                 // GPU pass timing for benchmarks (decision 0103) where supported; unused otherwise.
                 required_features: (adapter.features()
                     & (wgpu::Features::TEXTURE_COMPRESSION_BC
+                    // Phone GPUs' block formats (decision 0593).
+                    | wgpu::Features::TEXTURE_COMPRESSION_ASTC
+                    | wgpu::Features::TEXTURE_COMPRESSION_ETC2
                     | wgpu::Features::MULTIVIEW
                     | wgpu::Features::MULTISAMPLE_ARRAY
                     | wgpu::Features::TIMESTAMP_QUERY

@@ -1,31 +1,62 @@
-//! GPU block compression of model textures (decision 0283): BC7, which desktop GPUs and the
-//! Steam Deck sample directly. It stores 8 bits per texel instead of 32, so textures take a
-//! quarter of the memory and bandwidth. GPUs without BC formats keep uncompressed textures. Encoding is slow, so results are kept in a bounded disk
-//! cache keyed by the texels; a texture is encoded once per machine.
+//! GPU block compression of model textures (decisions 0283 and 0593). BC7 for desktop GPUs
+//! and the Steam Deck; ASTC 4x4 and ETC2 RGBA for phone and standalone-headset GPUs, which
+//! have no BC formats. Each stores 8 bits per texel instead of 32, so textures take a quarter
+//! of the memory and bandwidth. GPUs with none of these keep uncompressed textures.
+//!
+//! Encoding is slow, so results are kept in a bounded disk cache keyed by the texels, and a
+//! package prepares them into its pack (decision 0559). Feature `blocks` is this module with
+//! no encoder, for builds that only read what a pack prepared (a phone build); `compress`
+//! adds the BC7 encoder and `phone-blocks` the ASTC and ETC2 ones.
 
 use crate::Image;
 use sha2::{Digest, Sha256};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-/// A block format the GPU samples directly.
+/// A block format the GPU samples directly. All three use 4x4 texels in 16 bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Codec {
-    /// BC7 (BPTC), 4x4 texels in 16 bytes.
+    /// BC7 (BPTC): desktop GPUs.
     Bc7,
+    /// ASTC LDR with 4x4 blocks: nearly every phone GPU with Vulkan.
+    Astc,
+    /// ETC2 RGBA8 (ETC2 colour with EAC alpha): phone GPUs without ASTC.
+    Etc2,
 }
 
 impl Codec {
+    /// Every codec, in the order a renderer prefers them when a GPU has several.
+    pub const ALL: [Codec; 3] = [Codec::Bc7, Codec::Astc, Codec::Etc2];
+
     fn tag(self) -> u8 {
         match self {
             Codec::Bc7 => 1,
+            Codec::Astc => 2,
+            Codec::Etc2 => 3,
+        }
+    }
+
+    /// What a pack names this codec's prepared blocks (`<name>/<key>`, decision 0559).
+    pub fn prepared_name(self) -> &'static str {
+        match self {
+            Codec::Bc7 => PREPARED,
+            Codec::Astc => "astc",
+            Codec::Etc2 => "etc2",
+        }
+    }
+
+    /// True when this build can encode the codec (not just read prepared blocks).
+    pub fn can_encode(self) -> bool {
+        match self {
+            Codec::Bc7 => cfg!(feature = "compress"),
+            Codec::Astc | Codec::Etc2 => cfg!(feature = "phone-blocks"),
         }
     }
 }
 
 /// Block width and height, in texels.
 pub const BLOCK: u32 = 4;
-/// Bytes per block.
+/// Bytes per block (the same for every [`Codec`]).
 pub const BLOCK_BYTES: u32 = 16;
 
 /// A compressed texture: blocks of level 0 first, then each mip level.
@@ -55,10 +86,11 @@ pub fn blocks_of(w: u32, h: u32) -> (u32, u32) {
 }
 
 /// Compresses `image` and its mip levels (`mips`, largest first, as [`crate::mips::chain`]
-/// makes them). `None` when level 0 is not a whole number of blocks: GPUs need that, and
-/// such textures stay uncompressed.
+/// makes them). `None` when level 0 is not a whole number of blocks (GPUs need that, and such
+/// textures stay uncompressed) or when this build has no encoder for `codec`.
 pub fn compress(image: &Image, mips: &[Vec<u8>], codec: Codec) -> Option<Blocks> {
-    if image.width == 0
+    if !codec.can_encode()
+        || image.width == 0
         || image.height == 0
         || !image.width.is_multiple_of(BLOCK)
         || !image.height.is_multiple_of(BLOCK)
@@ -67,15 +99,15 @@ pub fn compress(image: &Image, mips: &[Vec<u8>], codec: Codec) -> Option<Blocks>
         return None;
     }
     let alpha = image.rgba.as_chunks::<4>().0.iter().any(|t| t[3] != 255);
-    let mut levels = Vec::with_capacity(1 + mips.len());
-    levels.push(encode(&image.rgba, image.width, image.height, codec, alpha));
+    let mut sizes = vec![(image.width, image.height, image.rgba.as_slice())];
     for (i, texels) in mips.iter().enumerate() {
         let (w, h) = level_size(image.width, image.height, i + 1);
         if texels.len() != (4 * w * h) as usize {
             break;
         }
-        levels.push(encode(texels, w, h, codec, alpha));
+        sizes.push((w, h, texels.as_slice()));
     }
+    let levels = encode_levels(&sizes, codec, alpha, image.srgb)?;
     Some(Blocks {
         codec,
         width: image.width,
@@ -84,26 +116,56 @@ pub fn compress(image: &Image, mips: &[Vec<u8>], codec: Codec) -> Option<Blocks>
     })
 }
 
-/// Encodes one level. Sizes that are not whole blocks (small mips) are padded by repeating
-/// the last row and column. Rows of blocks are split across the CPU's threads.
-fn encode(texels: &[u8], w: u32, h: u32, codec: Codec, alpha: bool) -> Vec<u8> {
+/// Encodes every level, or `None` when the encoder refused (only ASTC can).
+#[cfg_attr(not(feature = "phone-blocks"), allow(unused_variables))]
+fn encode_levels(
+    levels: &[(u32, u32, &[u8])],
+    codec: Codec,
+    alpha: bool,
+    srgb: bool,
+) -> Option<Vec<Vec<u8>>> {
+    match codec {
+        #[cfg(feature = "phone-blocks")]
+        Codec::Astc => astc::encode_levels(levels, alpha, srgb),
+        _ => Some(
+            levels
+                .iter()
+                .map(|&(w, h, texels)| {
+                    let (pw, ph, padded) = pad(texels, w, h);
+                    encode_strips(&padded, pw, ph, codec, alpha)
+                })
+                .collect(),
+        ),
+    }
+}
+
+/// `texels` padded to whole blocks by repeating the last row and column (small mips are not
+/// whole blocks). Borrows when nothing needs padding.
+fn pad(texels: &[u8], w: u32, h: u32) -> (u32, u32, std::borrow::Cow<'_, [u8]>) {
     let (bw, bh) = blocks_of(w, h);
     let (pw, ph) = (bw * BLOCK, bh * BLOCK);
-    let padded;
-    let data: &[u8] = if (pw, ph) == (w, h) {
-        texels
-    } else {
-        let mut p = vec![0u8; (4 * pw * ph) as usize];
-        for y in 0..ph {
-            for x in 0..pw {
-                let s = (4 * (y.min(h - 1) * w + x.min(w - 1))) as usize;
-                let d = (4 * (y * pw + x)) as usize;
-                p[d..d + 4].copy_from_slice(&texels[s..s + 4]);
-            }
+    if (pw, ph) == (w, h) {
+        return (pw, ph, std::borrow::Cow::Borrowed(texels));
+    }
+    let mut p = vec![0u8; (4 * pw * ph) as usize];
+    for y in 0..ph {
+        for x in 0..pw {
+            let s = (4 * (y.min(h - 1) * w + x.min(w - 1))) as usize;
+            let d = (4 * (y * pw + x)) as usize;
+            p[d..d + 4].copy_from_slice(&texels[s..s + 4]);
         }
-        padded = p;
-        &padded
-    };
+    }
+    (pw, ph, std::borrow::Cow::Owned(p))
+}
+
+/// Encodes one padded level (`pw` x `ph`, whole blocks) with a block-at-a-time encoder.
+/// Rows of blocks are split across the CPU's threads.
+#[cfg_attr(
+    not(any(feature = "compress", feature = "phone-blocks")),
+    allow(unused_variables)
+)]
+fn encode_strips(data: &[u8], pw: u32, ph: u32, codec: Codec, alpha: bool) -> Vec<u8> {
+    let (bw, bh) = (pw / BLOCK, ph / BLOCK);
     let row_bytes = (bw * BLOCK_BYTES) as usize;
     let mut out = vec![0u8; row_bytes * bh as usize];
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get()) as u32;
@@ -114,22 +176,96 @@ fn encode(texels: &[u8], w: u32, h: u32, codec: Codec, alpha: bool) -> Vec<u8> {
             let rows = (chunk.len() / row_bytes) as u32 * BLOCK;
             let start = (4 * first * pw) as usize;
             let strip = &data[start..start + (4 * rows * pw) as usize];
-            scope.spawn(move || {
-                let surface = intel_tex_2::RgbaSurface {
-                    data: strip,
-                    width: pw,
-                    height: rows,
-                    stride: 4 * pw,
-                };
-                let settings = match (codec, alpha) {
-                    (Codec::Bc7, true) => intel_tex_2::bc7::alpha_basic_settings(),
-                    (Codec::Bc7, false) => intel_tex_2::bc7::opaque_basic_settings(),
-                };
-                intel_tex_2::bc7::compress_blocks_into(&settings, &surface, chunk);
-            });
+            scope.spawn(move || encode_strip(strip, pw, rows, codec, alpha, chunk));
         }
     });
     out
+}
+
+#[cfg_attr(
+    not(any(feature = "compress", feature = "phone-blocks")),
+    allow(unused_variables)
+)]
+fn encode_strip(strip: &[u8], width: u32, rows: u32, codec: Codec, alpha: bool, out: &mut [u8]) {
+    match codec {
+        #[cfg(feature = "compress")]
+        Codec::Bc7 => {
+            let surface = intel_tex_2::RgbaSurface {
+                data: strip,
+                width,
+                height: rows,
+                stride: 4 * width,
+            };
+            let settings = if alpha {
+                intel_tex_2::bc7::alpha_basic_settings()
+            } else {
+                intel_tex_2::bc7::opaque_basic_settings()
+            };
+            intel_tex_2::bc7::compress_blocks_into(&settings, &surface, out);
+        }
+        #[cfg(feature = "phone-blocks")]
+        Codec::Etc2 => {
+            // etcpak reads ETC texels as BGRA (blue in the lowest byte): a swapped copy.
+            let mut bgra = strip.to_vec();
+            for t in bgra.as_chunks_mut::<4>().0 {
+                t.swap(0, 2);
+            }
+            let surface = ctt_etcpak::Surface::new(&bgra, width, rows);
+            ctt_etcpak::etc2_rgba::compress_blocks_into(&surface, true, out);
+        }
+        // No encoder in this build: `compress` returned `None` before getting here.
+        _ => {}
+    }
+}
+
+/// ASTC through Arm's astcenc (decision 0593).
+#[cfg(feature = "phone-blocks")]
+mod astc {
+    use ctt_astcenc as enc;
+
+    /// Encodes each level with one context, spread over the rayon pool by astcenc itself.
+    /// `None` when astcenc refuses (it reports a bad configuration or image as an error).
+    pub(super) fn encode_levels(
+        levels: &[(u32, u32, &[u8])],
+        alpha: bool,
+        srgb: bool,
+    ) -> Option<Vec<Vec<u8>>> {
+        let profile = if srgb {
+            enc::Profile::LdrSrgb
+        } else {
+            enc::Profile::Ldr
+        };
+        let mut flags = enc::Flags::USE_DECODE_UNORM8;
+        if alpha {
+            flags |= enc::Flags::USE_ALPHA_WEIGHT;
+        }
+        let config = enc::config_init(profile, 4, 4, 1, enc::Preset::Medium, flags).ok()?;
+        let mut ctx = enc::Context::new_parallel(&config).ok()?;
+        let mut out = Vec::with_capacity(levels.len());
+        for &(w, h, texels) in levels {
+            let (bw, bh) = super::blocks_of(w, h);
+            let mut blocks = vec![0u8; (bw * bh * super::BLOCK_BYTES) as usize];
+            // astcenc reads but never writes the texels; its image struct only has a mutable
+            // pointer type. The copy keeps `texels` (borrowed from the caller) untouched.
+            let mut copy = texels.to_vec();
+            // One slice per depth layer: the image is 2D, so one pointer, to `copy`, which
+            // outlives the call below. No `unsafe` here: taking a raw pointer is safe, and
+            // the crate's `compress` is the C call (its own SAFETY notes cover it).
+            let mut layers = [copy.as_mut_ptr().cast::<std::ffi::c_void>()];
+            let mut image = enc::bindings::astcenc_image {
+                dim_x: w,
+                dim_y: h,
+                dim_z: 1,
+                data_type: enc::bindings::astcenc_type_ASTCENC_TYPE_U8,
+                data: layers.as_mut_ptr(),
+            };
+            ctx.compress(&mut image, enc::Swizzle::IDENTITY, &mut blocks)
+                .ok()?;
+            ctx.compress_reset().ok()?;
+            out.push(blocks);
+        }
+        Some(out)
+    }
 }
 
 /// Format version of cache files; bump when the encoder or its settings change.
@@ -155,7 +291,8 @@ pub fn cache_dir() -> Option<PathBuf> {
     Some(base.join("sproutyard").join("textures"))
 }
 
-/// What a pack names prepared BC7 blocks (`bc7/<key>`, decision 0559).
+/// What a pack names prepared BC7 blocks (`bc7/<key>`, decision 0559); see
+/// [`Codec::prepared_name`] for the others.
 pub const PREPARED: &str = "bc7";
 
 /// [`compress`] through the blocks a mounted pack prepared at build time (decision 0559),
@@ -174,7 +311,8 @@ pub fn compress_cached(
     }
     let key = key(image, mips, codec);
     if packed
-        && let Some(b) = engine_host::files::prepared(PREPARED, &key).and_then(|b| parse(&b, image, codec))
+        && let Some(b) =
+            engine_host::files::prepared(codec.prepared_name(), &key).and_then(|b| parse(&b, image, codec))
     {
         return Some(b);
     }
@@ -197,7 +335,8 @@ pub fn compress_cached(
 }
 
 /// The prepared form of `image` for a pack (decision 0559): its key and the bytes
-/// [`compress_cached`] finds under `bc7/<key>`, or `None` when it stays uncompressed.
+/// [`compress_cached`] finds under `<codec>/<key>` ([`Codec::prepared_name`]), or `None` when
+/// it stays uncompressed.
 pub fn prepare(image: &Image, mips: &[Vec<u8>], codec: Codec) -> Option<(String, Vec<u8>)> {
     let blocks = compress(image, mips, codec)?;
     Some((key(image, mips, codec), to_bytes(&blocks)))
@@ -316,6 +455,7 @@ mod tests {
         }
     }
 
+    #[cfg(feature = "compress")]
     #[test]
     fn levels_are_whole_blocks_and_odd_sizes_are_refused() {
         let img = image(16, 8, false);
@@ -327,6 +467,67 @@ mod tests {
         assert!(compress(&image(10, 8, false), &[], Codec::Bc7).is_none());
     }
 
+    /// Mean absolute error per channel between `rgba` and what the blocks decode to.
+    #[cfg(feature = "phone-blocks")]
+    fn error(rgba: &[u8], w: u32, h: u32, blocks: &[u8], codec: Codec) -> f64 {
+        let mut texels = vec![0u32; (w * h) as usize];
+        let (w, h) = (w as usize, h as usize);
+        match codec {
+            Codec::Astc => texture2ddecoder::decode_astc(blocks, w, h, 4, 4, &mut texels).unwrap(),
+            Codec::Etc2 => texture2ddecoder::decode_etc2_rgba8(blocks, w, h, &mut texels).unwrap(),
+            Codec::Bc7 => texture2ddecoder::decode_bc7(blocks, w, h, &mut texels).unwrap(),
+        }
+        // The decoder writes BGRA (blue in the lowest byte).
+        let mut sum = 0u64;
+        for (t, want) in texels.iter().zip(rgba.as_chunks::<4>().0) {
+            let [b, g, r, a] = t.to_le_bytes();
+            for (x, y) in [r, g, b, a].iter().zip(want) {
+                sum += u64::from(x.abs_diff(*y));
+            }
+        }
+        sum as f64 / (w * h * 4) as f64
+    }
+
+    /// Phone blocks decode back close to the texels, with alpha, for every level; the
+    /// prepared name keeps them apart from BC7 in a pack (decision 0593).
+    #[cfg(feature = "phone-blocks")]
+    #[test]
+    fn astc_and_etc2_decode_back_to_the_image() {
+        let img = image(32, 16, true);
+        let mips = crate::mips::chain(&img, crate::mips::MipKind::Linear);
+        // ETC2 is the coarser of the two: one base colour per half block, so this test's steep
+        // two-way gradient (32 levels a texel at level 1) costs it more. Alpha stays within 2.
+        for (codec, most) in [(Codec::Astc, 3.0), (Codec::Etc2, 10.0)] {
+            let b = compress(&img, &mips, codec).unwrap();
+            let sizes: Vec<usize> = b.levels.iter().map(Vec::len).collect();
+            // 32x16, 16x8, 8x4, 4x2, 2x1, 1x1: 32, 8, 2, 1, 1, 1 blocks of 16 bytes.
+            assert_eq!(sizes, [512, 128, 32, 16, 16, 16], "{codec:?}");
+            let e = error(&img.rgba, 32, 16, &b.levels[0], codec);
+            assert!(e < most, "{codec:?} mean error {e}");
+            let e1 = error(&mips[0], 16, 8, &b.levels[1], codec);
+            assert!(e1 < most, "{codec:?} level 1 mean error {e1}");
+        }
+        let names: Vec<&str> = Codec::ALL.iter().map(|c| c.prepared_name()).collect();
+        assert_eq!(names, ["bc7", "astc", "etc2"]);
+        let (ka, _) = prepare(&img, &mips, Codec::Astc).unwrap();
+        let (ke, _) = prepare(&img, &mips, Codec::Etc2).unwrap();
+        assert_ne!(ka, ke, "the key names the codec");
+    }
+
+    /// A build that only reads blocks encodes nothing and says so.
+    #[test]
+    fn codecs_without_an_encoder_give_none() {
+        let img = image(16, 16, false);
+        for codec in Codec::ALL {
+            assert_eq!(
+                compress(&img, &[], codec).is_some(),
+                codec.can_encode(),
+                "{codec:?}"
+            );
+        }
+    }
+
+    #[cfg(feature = "compress")]
     #[test]
     fn cache_returns_the_same_blocks_and_stays_under_its_limit() {
         let tmp = engine_host::temp_dir("mtxc").unwrap();

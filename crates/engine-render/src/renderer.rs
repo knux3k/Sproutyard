@@ -69,7 +69,7 @@ mod views;
 mod warm;
 mod window_views;
 
-pub use images::{create_texture_view, create_texture_view_mips};
+pub use images::{block_codec, create_texture_view, create_texture_view_mips};
 pub(crate) use lights::lights_layout_entries;
 pub(crate) use meshes::DrawCall;
 pub(crate) use models::{
@@ -260,11 +260,11 @@ pub struct Renderer {
     culling: bool,
     /// The last prepared frame asked for `LevelOfDetail`: uploads build reduced levels.
     lod_wanted: bool,
-    /// The last prepared frame asked for `TextureCompression` and the device has BC formats:
-    /// `Some(normal maps too)` (decision 0283).
+    /// The last prepared frame asked for `TextureCompression` (or a phone quality preset did)
+    /// and the device has a block codec: `Some(normal maps too)` (decisions 0283, 0593).
     compress_wanted: Option<bool>,
-    /// The device samples BC7 textures.
-    bc_supported: bool,
+    /// The block codec the device samples, best first (BC7, ASTC, ETC2; decision 0593).
+    block_codec: Option<crate::assets::compress::Codec>,
     /// Generation of the last asset reload batch followed (decision 0540).
     reload_generation: Option<u64>,
     /// Pipeline variants made ahead of drawing, and the late-pipeline count (decision 0412).
@@ -540,7 +540,7 @@ impl Renderer {
             culling: true,
             lod_wanted: false,
             compress_wanted: None,
-            bc_supported: device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC),
+            block_codec: images::block_codec(device.features()),
             reload_generation: None,
             warm: Default::default(),
             view_costs: Vec::new(),
@@ -683,7 +683,7 @@ impl Renderer {
             self.models.clear();
         }
         self.lod_wanted = frame.lod.is_some();
-        let compress = frame.texture_compression.filter(|_| self.bc_supported);
+        let compress = frame.texture_compression.filter(|_| self.block_codec.is_some());
         if compress != self.compress_wanted {
             // Textures are encoded at decode: load models again (once per change).
             self.finish_loading();
