@@ -166,6 +166,11 @@ enum Command {
         /// (decision 0634): the last 3,600 ticks, at most 8 MB.
         #[arg(long)]
         trace: Option<String>,
+        /// Answer the scene's `ask` events (decision 0665): `fallback` (scripted answers) or
+        /// `provider` (the project's language provider). Headless default: no answers, as a
+        /// replay needs; a window answers a scene with `AskConfig` from the provider.
+        #[arg(long)]
+        ask: Option<String>,
         #[command(flatten)]
         window: render::WindowFlags,
     },
@@ -861,13 +866,14 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             settings,
             saves,
             trace,
+            ask,
             ..
         } => agent
             .call(
                 "scene_run",
                 json!({ "scene": scene, "seed": seed, "ticks": ticks.unwrap_or(1000),
                         "input": input, "record": record, "bindings": bindings,
-                        "settings": settings, "saves": saves, "trace": trace }),
+                        "settings": settings, "saves": saves, "trace": trace, "ask": ask }),
             )
             .map(|v| merge("run", v)),
         Command::Run {
@@ -884,6 +890,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             bindings,
             settings,
             trace,
+            ask,
             window,
         } => {
             let scene = in_project(&cli.project, scene);
@@ -906,6 +913,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     crash: None,
                     bindings: bindings.as_deref(),
                     settings: settings.as_deref(),
+                    ask: ask.as_deref(),
                     window,
                 })
             })

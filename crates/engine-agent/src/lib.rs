@@ -18,6 +18,8 @@ pub mod a11y;
 #[allow(missing_docs)]
 pub mod anim;
 #[allow(missing_docs)]
+pub mod ask_host;
+#[allow(missing_docs)]
 pub mod asset_bench;
 #[allow(missing_docs)]
 pub mod asset_list;

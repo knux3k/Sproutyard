@@ -103,6 +103,8 @@ impl EngineBuilder {
                 Part::Module(Box::new(engine_weather::WeatherModule)),
                 #[cfg(feature = "netplay")]
                 Part::Module(Box::new(engine_net::NetModule)),
+                #[cfg(feature = "ask")]
+                Part::Module(Box::new(engine_ask::AskModule)),
             ],
             ops: crate::builtin_ops(),
         }

@@ -11,7 +11,8 @@
 | `crates/engine-host` | What the engine holds from the OS: `spawn` (children die with the engine), per-process run folder and stale sweep, `init`/`shutdown`, counting allocator (decision 0032), `files`: the one way loaders read a game's files (decision 0563) | libc (Unix), windows-sys (Windows) | any other crate |
 | `crates/engine-assets` | CPU assets: glTF/GLB models, PNG, primitive shapes, built-in images and font | glam, gltf, png, host | wgpu, winit, any other sproutyard crate |
 | `crates/engine-render` | wgpu renderer (PBR, sprites, UI), offscreen capture, image diff, the window | core, host, assets, wgpu, winit, glam, bytemuck, pollster | physics, input, audio, agent |
-| `crates/engine-input` | Action maps, input event queue, recording, `Stage::Input` system | core, host | render, winit, physics, audio |
+| `crates/engine-input` | Action maps, input event queue, recording (actions, typed text, host answers), `Stage::Input` system | core, host | render, winit, physics, audio |
+| `crates/engine-ask` | Language models while a game plays (decision 0665): `AskConfig` opt-in, the `*.ask.json` rules (answer fields, budget, fallbacks, notice), `ask` events answered by `AskHost` between ticks as recorded `answer` input, checked again as `ask_answer` events | core, host, input, providers | render, winit, audio, physics |
 | `crates/engine-settings` | Player settings file, game keys, quality presets, settings requests and their host (decisions 0610, 0611) | core, host, input, l10n | render, winit, audio |
 | `crates/engine-mods` | Mods: manifest, a game's rules, the player's enabled list in load order, checks (no native code, wasm imports, links, size), the content id peers compare, laying with confined reads (decisions 0619, 0620) | core, host | render, script, net |
 | `crates/engine-gamepad` | Controllers (gilrs) to `pad:`/`axis:` device inputs, polled by window hooks (decision 0172) | gilrs | core, render, winit |
