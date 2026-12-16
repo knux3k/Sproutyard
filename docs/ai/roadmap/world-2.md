@@ -33,7 +33,7 @@ The first five are those of [world.md](world.md), unchanged.
 ## WLD-13 Far views: stand-ins for distant cells
 
 - Status (WLD-13): done 2026-12-16, PR 471, level usable
-- Proof (WLD-13): PRs 427 (flat), 471 (round); decisions 0448, 0754; cli `far_views` (100 km flat world: 48 draws high, hook 0.1 ms; fade; rebuilt tower and ground; pixel-equal inside) and `far_views_round` (20 km planet cut by face: 91 draws whole, none past the horizon; rebuilt tower; pixel-equal inside); images `far-views-{high,near,fade}`, `far-views-round-{high,low}`; Linux cloud, lavapipe.
+- Proof (WLD-13): PRs 427 (flat), 471 (round); decisions 0448, 0756; cli `far_views` (100 km flat world: 48 draws high, hook 0.1 ms; fade; rebuilt tower and ground; pixel-equal inside) and `far_views_round` (20 km planet cut by face: 91 draws whole, none past the horizon; rebuilt tower; pixel-equal inside); images `far-views-{high,near,fade}`, `far-views-round-{high,low}`; Linux cloud, lavapipe.
 - Unchecked (WLD-13): hardware GPU, headset; the worker thread windowed; ground painted while loaded keeps its baked colour; edits before a save show after a revisit; no stability mode; round ground edits are not read back.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: WLD-11; WLD-9 for the ground part. FRM-5 helps and is not needed.

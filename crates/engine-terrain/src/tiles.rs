@@ -2257,7 +2257,7 @@ impl FarGround {
         self.in_tile(key, px - i64::from(key.0) * tile, pz - i64::from(key.1) * tile)
     }
 
-    /// Round world (decision 0754): height above the sphere and colour at face `face`, at
+    /// Round world (decision 0756): height above the sphere and colour at face `face`, at
     /// `(u, v)` as fractions of the face's side. A point on the face's high edge is read from
     /// that face's last tile, never from the next face in the strip. `None` on flat ground.
     pub fn on_face(&mut self, face: usize, u: f64, v: f64) -> Option<(f32, [f32; 4])> {

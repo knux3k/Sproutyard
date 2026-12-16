@@ -1,4 +1,4 @@
-//! Far views on a round world (package WLD-13, round part; decision 0754) with the whole
+//! Far views on a round world (package WLD-13, round part; decision 0756) with the whole
 //! engine: a planet of 20.4 km radius whose six faces are 16 by 16 cells of 2 km, on tiled
 //! round ground, with towers standing out of every face, cut and baked by `world_cells_bake`
 //! with `far`. Only the cells round one anchor are loaded; the rest of the planet is drawn

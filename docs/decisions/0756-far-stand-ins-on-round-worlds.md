@@ -1,4 +1,4 @@
-# 0754: Far stand-ins on round worlds
+# 0756: Far stand-ins on round worlds
 
 Date: 2026-12-16. Status: accepted. Package WLD-13, its round worlds part (far stand-ins:
 decision 0448; round worlds: 0605, 0606). Focuses 1 (modularity), 3 (performance), 4

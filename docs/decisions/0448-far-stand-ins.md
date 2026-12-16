@@ -50,7 +50,7 @@ simulation ever reading it.
 
 ## Not done
 
-Round worlds came later (decision 0754). Ground painted while loaded
+Round worlds came later (decision 0756). Ground painted while loaded
 keeps its baked colour in a rebuilt stand-in. A ground edit made before a save shows in the
 far stand-in only after that cell was loaded again. Stand-ins cast no shadows
 (`BulkDraw.no_shadows`), so far ground lies unshadowed.

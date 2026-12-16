@@ -13,7 +13,7 @@
 //! The colour is per vertex rather than in a texture: a far stand-in covers a few pixels per
 //! building, and vertex colours keep it one mesh with no image to load (decision 0448).
 //!
-//! On a round world (decision 0754) the cells are squares of the six face grids side by side
+//! On a round world (decision 0756) the cells are squares of the six face grids side by side
 //! in the face strip (decision 0605), so the same keys, files and levels serve: a group is
 //! made only at the levels whose side divides a face's cells, so no group spans two faces.
 //! A stand-in's ground is bent onto the sphere (heights above it, skirts toward its centre)

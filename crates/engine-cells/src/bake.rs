@@ -4,7 +4,7 @@
 //! group and stay together, so a cell file never refers outside itself. A group goes to the
 //! cell of its first root with a place (`Position`, else `Transform`; lowest id, no
 //! `ChildOf`); a group that holds a `StreamAnchor` or a `RoundWorld`, or has no place, stays in
-//! the main scene. Every entity a cell gets carries `InCell`. On a round world (decision 0754)
+//! the main scene. Every entity a cell gets carries `InCell`. On a round world (decision 0756)
 //! a group goes to the face strip cell of its root's place on the sphere, as the running
 //! module would put it.
 //!

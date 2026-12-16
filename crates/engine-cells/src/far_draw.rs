@@ -18,7 +18,7 @@
 //! thread, at most `loads_per_frame` and `rebuilds_per_frame` handed out a frame; headless runs
 //! and tests do them inline and all at once, so a screenshot draws what it needs in its frame.
 //!
-//! On a round world (decision 0754) the same walk starts from the largest groups that fit a
+//! On a round world (decision 0756) the same walk starts from the largest groups that fit a
 //! face, measures straight-line distance from the eye to a sphere round each group, and skips
 //! groups behind the planet's horizon. Ground edited on a round world is not read back when
 //! its cell leaves (the ground seam reads one face at a time); kept entities are.
