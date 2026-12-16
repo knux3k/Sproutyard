@@ -1,9 +1,10 @@
 // Kit `effects`: the second contact sheet's play (fire, rain, snow, heal), so the proof replays.
 // The three streams start on the first tick and are full (thickened in over `fade`, 1 s) by
-// tick 300, the reference image's tick (a rate emitter fills from the scene's start, so the
-// snow needs its 4.5 s life to reach the ground); the heal is spawned so both its rings show then. After
-// the picture: the fire is stopped by message, the snow stops itself (`life` 7 s) and the rain
-// is kept, stopped and played again, so the follow-on test sees every way a stream ends.
+// tick 300, the reference image's tick: a rate emitter fills from the scene's start, so the
+// snow needs its 4.5 s life to reach the ground. The heal is spawned so both its rings show
+// then. After the picture: the fire is stopped by message, the snow stops itself (`life` 7 s)
+// and the rain is kept, stopped and played again, so the follow-on test sees every way a
+// stream ends.
 
 const AT = (x: number, y: number) => ({
   translation: { x, y, z: 0 },
