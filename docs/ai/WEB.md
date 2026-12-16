@@ -3,7 +3,7 @@
 A game runs in a web page as WebAssembly: the same state hashes as a native build, drawn by
 the engine's renderer through WebGPU, played with keys and mouse, with sound, TypeScript
 jobs and saves. Decisions 0587 (scripts), 0588 (simulation, files, clock), 0589 (drawing,
-input, sound), 0590 (the `web` package target), 0754 (jobs) and 0755 (saves).
+input, sound), 0590 (the `web` package target), 0759 (jobs) and 0755 (saves).
 
 ## Ship a game as a web page
 
@@ -42,7 +42,7 @@ fingers through `touch(id, phase, x, y)` as recorded `touch.*` actions with tap,
 pinch (decision 0591; a phone browser with WebGPU plays a web package), sound starts on the
 first key, click or touch. `resume()` after the page was hidden skips the catch-up.
 
-Jobs (decision 0754) run in the browser's own WebAssembly: `engine-jobs-ts` compiles the job
+Jobs (decision 0759) run in the browser's own WebAssembly: `engine-jobs-ts` compiles the job
 file as natively and hands the module to `WebAssembly.Module` (`runtime/web.rs`), with the
 same host functions, so results are bit-equal.
 
