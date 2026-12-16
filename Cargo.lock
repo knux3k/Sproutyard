@@ -1790,6 +1790,7 @@ dependencies = [
  "engine-assets",
  "engine-core",
  "engine-host",
+ "engine-jobs",
  "engine-save",
  "glam 0.34.3",
  "serde",

@@ -6,6 +6,7 @@
 //! mutably side by side. Parsed entities waiting to arrive live in [`CellCache`] as boxed
 //! reflected values (heap), moved into the world when they spawn.
 
+use crate::ahead::Taken;
 use crate::{
     ArrivingCell, CellArriving, CellCache, CellReader, CellView, InCell, LiveCell, StoredCell,
     WorldCellState, WorldCells, anchors, cell_dist2, cell_of_f64,
@@ -234,6 +235,9 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
     }
     s.arrive();
     s.go_live();
+    if engine_jobs::background_work() {
+        s.read_ahead(&anchors);
+    }
     let spawned_now = s.spawned_now;
     let touched = std::mem::take(&mut s.touched);
     cache.stats.most_in_a_tick = cache.stats.most_in_a_tick.max(spawned_now);
@@ -475,13 +479,31 @@ impl Step<'_> {
         again: Option<(u64, u32)>,
     ) -> std::result::Result<(u64, Vec<ReadyEntity>), String> {
         let path = cell_path(self.dir, self.cells, c);
-        let text = match self.read_waiting(&path) {
-            ReadResult::Ready(t) => t,
-            ReadResult::Missing => return Ok((0, Vec::new())),
-            ReadResult::NotYet => return Err("the cell file was never ready".into()),
-            ReadResult::Failed(e) => return Err(format!("cannot read {}: {e}", path.display())),
+        let parsed = match self.cache.ahead.take(c, &path) {
+            Taken::Read { read, waited } => {
+                self.cache.stats.read_ahead += 1;
+                if waited {
+                    self.cache.stats.ahead_waits += 1;
+                }
+                match (read.parsed, read.result) {
+                    (Some(parsed), _) => Some(parsed?),
+                    (None, ReadResult::Missing) => None,
+                    (None, ReadResult::Failed(e)) => {
+                        return Err(format!("cannot read {}: {e}", path.display()));
+                    }
+                    // The reader was not ready in the background either: wait for it here.
+                    (None, _) => self.read_now(&path)?,
+                }
+            }
+            Taken::Stale => {
+                self.cache.stats.ahead_stale += 1;
+                self.read_now(&path)?
+            }
+            Taken::None => self.read_now(&path)?,
         };
-        let parsed = scene::parse(&text).map_err(|e| first_problem(&e))?;
+        let Some(parsed) = parsed else {
+            return Ok((0, Vec::new()));
+        };
         if !parsed.resources.is_empty() {
             let names: Vec<&String> = parsed.resources.keys().collect();
             log(
@@ -530,6 +552,62 @@ impl Step<'_> {
             copy::take_ids(self.world, entities.len() as u64, max_live);
         }
         Ok((first, out))
+    }
+
+    /// Cell file `path` read and parsed in this tick; `None` when there is no file.
+    fn read_now(&mut self, path: &Path) -> std::result::Result<Option<scene::Scene>, String> {
+        self.cache.stats.read_in_tick += 1;
+        let text = match self.read_waiting(path) {
+            ReadResult::Ready(t) => t,
+            ReadResult::Missing => return Ok(None),
+            ReadResult::NotYet => return Err("the cell file was never ready".into()),
+            ReadResult::Failed(e) => return Err(format!("cannot read {}: {e}", path.display())),
+        };
+        scene::parse(&text).map(Some).map_err(|e| first_problem(&e))
+    }
+
+    /// Starts background reads of the cells one cell side beyond each anchor's `radius` that
+    /// are not loaded and have a file to read (decision 0373).
+    fn read_ahead(&mut self, anchors: &[(u64, [f64; 3], crate::StreamAnchor)]) {
+        let wider: Vec<(u64, [f64; 3], crate::StreamAnchor)> = anchors
+            .iter()
+            .map(|(id, p, a)| {
+                let anchor = crate::StreamAnchor {
+                    radius: a.radius + self.cells.cell_m,
+                    keep: 0.0,
+                };
+                (*id, *p, anchor)
+            })
+            .collect();
+        let (ring, _) = reach(&wider, self.cells.cell_m, self.faces);
+        // Nearest an anchor first (on the plane; a round world keeps (x, z) order).
+        let cm = f64::from(self.cells.cell_m);
+        let near = |c: (i32, i32)| {
+            anchors
+                .iter()
+                .map(|(_, p, _)| cell_dist2(p[0], p[2], c, cm))
+                .fold(f64::INFINITY, f64::min)
+        };
+        let mut order: Vec<(i32, i32)> = ring.iter().copied().collect();
+        if self.faces.is_none() {
+            order.sort_by(|a, b| near(*a).total_cmp(&near(*b)).then(a.cmp(b)));
+        }
+        let state = &*self.state;
+        let skip = |c: (i32, i32)| {
+            state.live.binary_search_by(|l| (l.x, l.z).cmp(&c)).is_ok()
+                || state.arriving.binary_search_by(|l| (l.x, l.z).cmp(&c)).is_ok()
+                || state
+                    .stored
+                    .binary_search_by(|l| (l.x, l.z).cmp(&c))
+                    .is_ok_and(|i| !state.stored[i].with_file)
+        };
+        let (dir, cells) = (self.dir, self.cells);
+        let started = self
+            .cache
+            .ahead
+            .follow(&ring, &order, skip, |c| cell_path(dir, cells, c), self.reader);
+        self.cache.stats.ahead_started += started;
+        self.cache.stats.ahead_held = self.cache.ahead.held() as u32;
     }
 
     fn read_waiting(&mut self, path: &Path) -> ReadResult {
@@ -729,7 +807,7 @@ impl Step<'_> {
     }
 }
 
-fn first_problem(e: &engine_core::Errors) -> String {
+pub(crate) fn first_problem(e: &engine_core::Errors) -> String {
     e.0.first()
         .map_or_else(String::new, |d| format!("{}: {}", d.code, d.message))
 }

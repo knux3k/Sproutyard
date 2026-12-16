@@ -369,13 +369,13 @@ budget lines above.
 
 ## WLD-11 World cells: load and unload a large world by position
 
-- Status (WLD-11): done 2026-12-07, PR 259, level usable, loading off the frame pending
-- Proof (WLD-11): `cargo test -p engine-cells` (lead tick, budget, slow disk same hash, restore mid-arrival, kept cells, crossings, bake); its `large_world` in release: 100 km, 10,000 cells, two anchors, 216,000 ticks, at most 36 cells live, none kept; cli `world_cells` (no bodies while arriving, lockstep and late joiner, 1 and 4 threads, `world-cells.png`); stability `world-cells` long +0.44 MiB, `render-world-cells` long worst frame 14.5 ms on lavapipe; drift hash kept; Linux cloud container.
-- Unchecked (WLD-11): Windows; a hardware GPU (frame budget); cells read in the asking tick until AST-8; SHP-10 save parts (kept cells live in `WorldCellState`, decision 0378).
+- Status (WLD-11): done 2026-12-07, PR 259, level usable
+- Proof (WLD-11): `cargo test -p engine-cells` (lead tick, budget, slow disk same hash, restore mid-arrival, kept cells, crossings, bake); its `large_world` in release: 100 km, 10,000 cells, two anchors, 216,000 ticks, at most 36 cells live, none kept; cli `world_cells` (no bodies while arriving, lockstep and late joiner, 1 and 4 threads, `world-cells.png`); read ahead (PR 480) `--test ahead` same hashes, 24 of 36 reads off the tick; stability `world-cells` long +0.44 MiB, `render-world-cells` long worst frame 14.5 ms on lavapipe; drift hash kept; Linux cloud container.
+- Unchecked (WLD-11): Windows; a hardware GPU (frame budget); read ahead in a real window; SHP-10 save parts (kept cells live in `WorldCellState`, decision 0378).
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: CORE-5 (added scenes); AST-8 for loading off the frame (without it cells load
   inside the tick that waits, and the package says so in its status line).
-- Decisions: 0377, 0378, 0374.
+- Decisions: 0377, 0378, 0374, 0373.
 - Touches: a new crate for world cells, one call in `crates/engine-core/src/sim.rs`,
   agent operations.
 

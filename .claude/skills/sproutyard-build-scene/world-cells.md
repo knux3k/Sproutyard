@@ -33,8 +33,8 @@ arriving cells, live cells per band, members, kept cells and bytes, `most_in_a_t
 raise `lead` or bake smaller cells). Add a stability mode that walks an anchor across the
 world (`sproutyard-test-game`).
 
-Until background loading lands, a cell's file is read in the tick that asks for it: keep cell
-files small.
+Windowed and headset runs read cell files a cell beyond `radius` in the background (stats
+`read_ahead`, `ahead_waits`).
 
 ## Far from the origin (worlds past about 8 km; decisions 0379, 0447)
 
