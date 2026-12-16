@@ -9,6 +9,7 @@ A type's crate is the first segment of its Rust type. The `sproutyard` CLI turns
 | Crate | Cargo feature | On by default |
 | --- | --- | --- |
 | `engine_anim` | `anim` | yes |
+| `engine_ask` | `ask` | no (a game opts in) |
 | `engine_audio` | `audio` | yes |
 | `engine_cells` | `cells` | yes |
 | `engine_core` | always built in | yes |
@@ -3020,6 +3021,16 @@ Rust type: `engine_core::post::AntiAliasing`.
 | `cutouts` | boolean | yes | Cut-out materials (alpha mode `MASK`: leaves, fences, hair) get soft edges from their alpha under multisampling (alpha to coverage) instead of a hard cut. |
 | `post` | boolean | yes | One image pass (FXAA) that softens stair-stepped edges of frames drawn at 1x multisampling (the `low` preset, a 1x window or shot). Sprites and UI are drawn after it and stay crisp. |
 | `specular` | number | yes | Calms shimmering highlights on curved or bumpy shiny surfaces by roughening them where the normal changes within a pixel. 0 = off, 1 = the usual strength, up to 4. |
+
+### `AskConfig`
+
+Opts a scene in: the ask file, relative to the scene file.
+
+Rust type: `engine_ask::AskConfig`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `file` | string | yes |  |
 
 ### `AudioMix`
 
