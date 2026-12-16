@@ -4,7 +4,10 @@
      game.package.json beside the page (a `web` package, decision 0590), else game.pack and
      scenes/main.scene.json. With ticks=N (and size=WxH) it runs
      exactly N ticks, draws one picture offscreen and writes {state_hash, tick, rgba} into #out
-     instead of playing (the browser test). -->
+     instead of playing (the browser test). Saves (decision 0755) live in the browser's
+     IndexedDB, one space per pack address: put back before the game starts, and what changed
+     copied back after every frame in one transaction. A check run (ticks=) neither reads
+     nor writes them. -->
 <html>
 <head><meta charset="utf-8"><title>Sproutyard</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -22,7 +25,7 @@
 <div id="status">Loading</div>
 <pre id="out">running</pre>
 <script type="module">
-import init, { mount_pack, Game } from "./engine_web.js";
+import init, { mount_pack, Game, saves_restore, saves_changed, saves_get, saves_names } from "./engine_web.js";
 const out = document.getElementById("out");
 const status = document.getElementById("status");
 const canvas = document.getElementById("screen");
@@ -37,6 +40,46 @@ try {
   const fetched = await fetch(pack);
   if (!fetched.ok) throw new Error(`cannot fetch ${pack}: ${fetched.status}`);
   mount_pack(new Uint8Array(await fetched.arrayBuffer()));
+  // Saves: one IndexedDB store, keys `<pack path>|<file name>`. Without storage (a private
+  // window may refuse it) saves last as long as the page.
+  const space = new URL(pack, location.href).pathname + "|";
+  const db = check ? null : await new Promise((ok) => {
+    try {
+      const open = indexedDB.open("sproutyard-saves", 1);
+      open.onupgradeneeded = () => open.result.createObjectStore("files");
+      open.onsuccess = () => ok(open.result);
+      open.onerror = () => ok(null);
+    } catch { ok(null); }
+  });
+  const restored = [];
+  if (db) {
+    await new Promise((ok) => {
+      const req = db.transaction("files").objectStore("files").openCursor(IDBKeyRange.bound(space, space + "\uffff"));
+      req.onsuccess = () => {
+        const c = req.result;
+        if (!c) return ok();
+        const name = String(c.key).slice(space.length);
+        saves_restore(name, new Uint8Array(c.value));
+        restored.push(name);
+        c.continue();
+      };
+      req.onerror = () => ok();
+    });
+  }
+  // What the game wrote since the last call, in one transaction (a save, its backup and its
+  // parts land together or not at all). Resolves when the browser has stored them.
+  const keep = () => new Promise((ok) => {
+    const names = saves_changed();
+    if (!db || names.length === 0) return ok(names.length);
+    const tx = db.transaction("files", "readwrite");
+    const files = tx.objectStore("files");
+    for (const name of names) {
+      const bytes = saves_get(name);
+      bytes ? files.put(bytes, space + name) : files.delete(space + name);
+    }
+    tx.oncomplete = () => ok(names.length);
+    tx.onerror = tx.onabort = () => { console.warn(`saves not stored: ${tx.error}`); ok(0); };
+  });
   if (!check) {
     const fit = () => {
       canvas.width = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
@@ -112,14 +155,16 @@ try {
       canvas.height = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
       game.resize(canvas.width, canvas.height);
     });
+    addEventListener("pagehide", () => keep());
+    let stored = 0;
     const loop = (now) => {
-      try { game.frame(now); requestAnimationFrame(loop); }
+      try { game.frame(now); keep().then((n) => { stored += n; }); requestAnimationFrame(loop); }
       catch (e) { status.textContent = String(e); document.body.append(status); }
     };
     requestAnimationFrame(loop);
     canvas.focus();
     // For tools that drive the page (the browser test presses keys, then reads this).
-    window.sproutyard = { game, started_ms };
+    window.sproutyard = { game, started_ms, restored, saves: saves_names, stored: () => stored };
   }
 } catch (e) {
   status.textContent = String(e);

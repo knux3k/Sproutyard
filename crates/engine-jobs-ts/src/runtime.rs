@@ -1,65 +1,38 @@
-//! Running compiled job files: wasmtime instances, one per worker in use, fed chunk by chunk
+//! Running compiled job files: instances (wasmtime natively, the browser's WebAssembly in a page), one per worker in use, fed chunk by chunk
 //! through `engine-jobs` (decision 0024 rules: chunks come from the data, results come
 //! back in chunk order).
 
-use crate::compile::{
-    self, Compiled, Elem, FunctionInfo, MATH1, MATH2, ParamType, Safety, SourceFile, codes, trap,
-};
+use crate::compile::{self, Compiled, Elem, FunctionInfo, ParamType, Safety, SourceFile, codes, trap};
 use crate::imports::Project;
 use engine_core::Diagnostic;
 use engine_core::noise;
 use engine_jobs::Jobs;
-use std::collections::HashMap;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
-use wasmtime::{
-    Caller, Config, Engine, Func, Inlining, InstancePre, Linker, Memory, Module, OptLevel, Store, Trap, Val,
-};
 
-/// How often the watchdog thread advances the engine's epoch.
-const EPOCH_MS: u64 = 10;
+// The machine that runs a compiled module (decision 0754): wasmtime natively, the browser's
+// own WebAssembly in a page. Each offers the same small surface: `Backend` (a compiled
+// module and its pool of instances) and `Slot` (one instance: memory, calls).
+#[cfg(not(target_arch = "wasm32"))]
+#[path = "runtime/native.rs"]
+mod backend;
+#[cfg(target_arch = "wasm32")]
+#[path = "runtime/web.rs"]
+mod backend;
+
+pub(crate) use backend::EPOCH_MS;
+use backend::{Backend, Slot};
+
 /// Default time limit of one chunk call, in milliseconds.
 pub const DEFAULT_TIME_LIMIT_MS: u64 = 5_000;
 
-/// The process-wide WebAssembly engines, one per [`Safety`] level (the time limit is an
-/// engine setting). Functions are inlined; no threads, no relaxed SIMD. NaNs are made
-/// canonical where they are stored (see the compiler), not after every operation.
-/// Made once; a failure is kept and reported by every later call.
-fn engine(safety: Safety) -> wasmtime::Result<&'static Engine> {
-    static CHECKED: OnceLock<Result<Engine, String>> = OnceLock::new();
-    static UNCHECKED: OnceLock<Result<Engine, String>> = OnceLock::new();
-    let cell = if safety.checked() { &CHECKED } else { &UNCHECKED };
-    let made = cell.get_or_init(|| {
-        let mut config = Config::new();
-        config.cranelift_opt_level(OptLevel::Speed);
-        config.compiler_inlining(Inlining::Yes);
-        config.relaxed_simd_deterministic(true);
-        config.epoch_interruption(safety.checked());
-        let engine = Engine::new(&config).map_err(|e| e.to_string())?;
-        if safety.checked() {
-            let ticker = engine.clone();
-            std::thread::Builder::new()
-                .name("sproutyard-jobts-watchdog".into())
-                .spawn(move || {
-                    loop {
-                        std::thread::sleep(std::time::Duration::from_millis(EPOCH_MS));
-                        ticker.increment_epoch();
-                    }
-                })
-                .map_err(|e| format!("the job watchdog thread did not start: {e}"))?;
-        }
-        Ok(engine)
-    });
-    made.as_ref().map_err(|e| wasmtime::Error::msg(e.clone()))
-}
-
 /// Why a job stopped (raised by the `trap` import).
-#[derive(Debug)]
-struct JobTrap {
-    kind: i32,
-    line: i32,
-    a: i32,
-    b: i32,
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct JobTrap {
+    pub kind: i32,
+    pub line: i32,
+    pub a: i32,
+    pub b: i32,
 }
 
 impl std::fmt::Display for JobTrap {
@@ -68,6 +41,25 @@ impl std::fmt::Display for JobTrap {
     }
 }
 impl std::error::Error for JobTrap {}
+
+/// Why a chunk call did not return: the job's own trap, the time limit, or anything else the
+/// WebAssembly runtime reports (its message).
+#[derive(Debug)]
+pub(crate) enum Stop {
+    Trap(JobTrap),
+    /// Only wasmtime can stop a call; a page cannot (`runtime/web.rs`).
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    Timeout,
+    Other(String),
+}
+
+/// A scalar parameter or result as WebAssembly passes it (`number` is `f64`; `i32` and
+/// `boolean` are `i32`).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Scalar {
+    I32(i32),
+    F64(f64),
+}
 
 /// `Math.pow` with the special cases JavaScript defines and C's `pow` does not (same as the
 /// script runtime, so compiled and interpreted jobs agree).
@@ -79,7 +71,7 @@ fn js_pow(x: f64, y: f64) -> f64 {
 }
 
 /// JavaScript ToInt32 for values outside the fast path (|x| >= 2^63, infinities, NaN).
-fn to_int32_slow(x: f64) -> i32 {
+pub(crate) fn to_int32_slow(x: f64) -> i32 {
     if !x.is_finite() {
         return 0;
     }
@@ -88,8 +80,10 @@ fn to_int32_slow(x: f64) -> i32 {
     (m as u32) as i32
 }
 
-fn math1(name: &str) -> fn(f64) -> f64 {
-    match name {
+/// The host function behind the `math` import `name` with one argument (the names are
+/// [`MATH1`]; `None` for any other).
+pub(crate) fn math1(name: &str) -> Option<fn(f64) -> f64> {
+    Some(match name {
         "sin" => libm::sin,
         "cos" => libm::cos,
         "tan" => libm::tan,
@@ -109,65 +103,41 @@ fn math1(name: &str) -> fn(f64) -> f64 {
         "log2" => libm::log2,
         "log10" => libm::log10,
         "cbrt" => libm::cbrt,
-        other => unreachable!("unknown math function {other}"),
-    }
+        _ => return None,
+    })
 }
 
-fn math2(name: &str) -> fn(f64, f64) -> f64 {
-    match name {
+/// As [`math1`] for the two-argument imports ([`MATH2`]).
+pub(crate) fn math2(name: &str) -> Option<fn(f64, f64) -> f64> {
+    Some(match name {
         "atan2" => libm::atan2,
         "pow" => js_pow,
         "fmod" => libm::fmod,
         "hypot" => libm::hypot,
-        other => unreachable!("unknown math function {other}"),
-    }
+        _ => return None,
+    })
 }
 
-fn linker(safety: Safety) -> wasmtime::Result<Linker<()>> {
-    let mut l = Linker::new(engine(safety)?);
-    l.func_wrap(
-        "env",
-        "trap",
-        |_: Caller<'_, ()>, kind: i32, line: i32, a: i32, b: i32| -> wasmtime::Result<()> {
-            Err(wasmtime::Error::new(JobTrap { kind, line, a, b }))
-        },
-    )?;
-    l.func_wrap("env", "to_int32", to_int32_slow)?;
-    for n in MATH1 {
-        let f = math1(n);
-        l.func_wrap("math", n, move |x: f64| f(x))?;
-    }
-    for n in MATH2 {
-        let f = math2(n);
-        l.func_wrap("math", n, move |x: f64, y: f64| f(x, y))?;
-    }
-    // Noise (decision 0353): the same functions scripts call, so results are bit-equal.
-    l.func_wrap("noise", "noise2", |x: f64, y: f64, seed: f64, kind: f64| {
-        noise::noise2(noise::Kind::from_number(kind), noise::seed_of(seed), x, y)
-    })?;
-    l.func_wrap(
-        "noise",
-        "noise3",
-        |x: f64, y: f64, z: f64, seed: f64, kind: f64| {
-            noise::noise3(noise::Kind::from_number(kind), noise::seed_of(seed), x, y, z)
-        },
-    )?;
-    l.func_wrap(
-        "noise",
-        "fbm2",
-        |x: f64, y: f64, seed: f64, kind: f64, octaves: f64, lacunarity: f64, gain: f64| {
-            noise::fbm2(
-                noise::Kind::from_number(kind),
-                noise::seed_of(seed),
-                x,
-                y,
-                octaves,
-                lacunarity,
-                gain,
-            )
-        },
-    )?;
-    Ok(l)
+/// The `noise` imports (decision 0353): the same functions scripts call, so results are
+/// bit-equal.
+pub(crate) fn noise2(x: f64, y: f64, seed: f64, kind: f64) -> f64 {
+    noise::noise2(noise::Kind::from_number(kind), noise::seed_of(seed), x, y)
+}
+
+pub(crate) fn noise3(x: f64, y: f64, z: f64, seed: f64, kind: f64) -> f64 {
+    noise::noise3(noise::Kind::from_number(kind), noise::seed_of(seed), x, y, z)
+}
+
+pub(crate) fn fbm2(x: f64, y: f64, seed: f64, kind: f64, octaves: f64, lacunarity: f64, gain: f64) -> f64 {
+    noise::fbm2(
+        noise::Kind::from_number(kind),
+        noise::seed_of(seed),
+        x,
+        y,
+        octaves,
+        lacunarity,
+        gain,
+    )
 }
 
 /// One argument of [`JobProgram::run`]. Order and kinds follow the function's parameters.
@@ -304,7 +274,7 @@ enum Planned<'a> {
     },
     /// Read-only array every call sees whole.
     All(Data<'a>),
-    Scalar(Val),
+    Scalar(Scalar),
     ChunkStart,
 }
 
@@ -319,19 +289,10 @@ impl Planned<'_> {
     }
 }
 
-struct Slot {
-    store: Store<()>,
-    memory: Memory,
-    funcs: HashMap<String, Func>,
-    /// The run whose whole (`*All`) arrays are already in this instance's memory.
-    shared_run: u64,
-}
-
 /// A compiled job file, ready to run. Cheap to share between threads (`Arc<JobProgram>`).
 pub struct JobProgram {
     compiled: Compiled,
-    pre: InstancePre<()>,
-    slots: Mutex<Vec<Slot>>,
+    backend: Backend,
     runs: AtomicU64,
     time_limit_ms: AtomicU64,
 }
@@ -344,7 +305,7 @@ impl std::fmt::Debug for JobProgram {
     }
 }
 
-fn internal(file: &str, e: impl std::fmt::Display) -> Diagnostic {
+pub(crate) fn internal(file: &str, e: impl std::fmt::Display) -> Diagnostic {
     Diagnostic::error(
         codes::INTERNAL,
         format!("the WebAssembly runtime refused the job: {e}"),
@@ -420,18 +381,10 @@ impl JobProgram {
     }
 
     fn from_compiled(compiled: Compiled) -> Result<Self, Diagnostic> {
-        let file = compiled.file.clone();
-        let safety = compiled.safety;
-        let module = engine(safety)
-            .and_then(|e| Module::new(e, &compiled.wasm))
-            .map_err(|e| internal(&file, e))?;
-        let pre = linker(safety)
-            .and_then(|l| l.instantiate_pre(&module))
-            .map_err(|e| internal(&file, e))?;
+        let backend = Backend::new(&compiled).map_err(|e| internal(&compiled.file, e))?;
         Ok(Self {
             compiled,
-            pre,
-            slots: Mutex::new(Vec::new()),
+            backend,
             runs: AtomicU64::new(0),
             time_limit_ms: AtomicU64::new(DEFAULT_TIME_LIMIT_MS),
         })
@@ -554,9 +507,9 @@ impl JobProgram {
                 (Arg::F32All(s), ParamType::Array(Elem::F32)) => Planned::All(Data::F32(s)),
                 (Arg::F64All(s), ParamType::Array(Elem::F64)) => Planned::All(Data::F64(s)),
                 (Arg::I32All(s), ParamType::Array(Elem::I32)) => Planned::All(Data::I32(s)),
-                (Arg::Number(v), ParamType::Number) => Planned::Scalar(Val::F64(v.to_bits())),
-                (Arg::Int(v), ParamType::I32) => Planned::Scalar(Val::I32(*v)),
-                (Arg::Bool(v), ParamType::Boolean) => Planned::Scalar(Val::I32(*v as i32)),
+                (Arg::Number(v), ParamType::Number) => Planned::Scalar(Scalar::F64(*v)),
+                (Arg::Int(v), ParamType::I32) => Planned::Scalar(Scalar::I32(*v)),
+                (Arg::Bool(v), ParamType::Boolean) => Planned::Scalar(Scalar::I32(*v as i32)),
                 (Arg::ChunkStart, ParamType::I32) => Planned::ChunkStart,
                 (a, p) => {
                     return Err(args_err(format!(
@@ -629,36 +582,6 @@ impl JobProgram {
         Ok(r.first().copied())
     }
 
-    fn take_slot(&self) -> Result<Slot, Diagnostic> {
-        if let Some(s) = self.slots.lock().unwrap_or_else(|p| p.into_inner()).pop() {
-            return Ok(s);
-        }
-        let engine = engine(self.compiled.safety).map_err(|e| internal(&self.compiled.file, e))?;
-        let mut store = Store::new(engine, ());
-        if self.compiled.safety.checked() {
-            store.epoch_deadline_trap();
-        }
-        let instance = self
-            .pre
-            .instantiate(&mut store)
-            .map_err(|e| internal(self.file(), e))?;
-        let memory = instance
-            .get_memory(&mut store, "memory")
-            .ok_or_else(|| internal(self.file(), "no memory export"))?;
-        let mut funcs = HashMap::new();
-        for f in self.compiled.functions.iter().filter(|f| f.exported) {
-            if let Some(func) = instance.get_func(&mut store, &f.name) {
-                funcs.insert(f.name.clone(), func);
-            }
-        }
-        Ok(Slot {
-            store,
-            memory,
-            funcs,
-            shared_run: 0,
-        })
-    }
-
     fn call_chunk(
         &self,
         info: &FunctionInfo,
@@ -667,12 +590,14 @@ impl JobProgram {
         index: usize,
         range: std::ops::Range<usize>,
     ) -> Result<Option<f64>, Diagnostic> {
-        let mut slot = self.take_slot()?;
+        let mut slot = self
+            .backend
+            .take(&self.compiled)
+            .map_err(|e| internal(self.file(), e))?;
         let result = self.call_in(&mut slot, info, plan, run_id, index, range);
         // A slot whose call trapped is dropped (its state is unknown); others go back.
         if result.is_ok() {
-            // A poisoned pool still holds whole slots: only a push or pop was interrupted.
-            self.slots.lock().unwrap_or_else(|p| p.into_inner()).push(slot);
+            self.backend.give(slot);
         }
         result
     }
@@ -719,87 +644,62 @@ impl JobProgram {
                 .file(self.file())
                 .fix("use a smaller chunk size"));
         }
-        let have = slot.memory.data_size(&slot.store);
-        if at > have {
-            let pages = (at - have).div_ceil(65_536) as u64;
-            slot.memory.grow(&mut slot.store, pages).map_err(|e| {
-                Diagnostic::error(codes::ARGS, format!("cannot grow job memory: {e}")).file(self.file())
-            })?;
-        }
+        let grow = |e: String| {
+            Diagnostic::error(codes::ARGS, format!("cannot grow job memory: {e}")).file(self.file())
+        };
+        slot.reserve(at).map_err(grow)?;
         let refresh_shared = slot.shared_run != run_id;
-        {
-            let mem = slot.memory.data_mut(&mut slot.store);
-            for ((p, piece), &off) in plan.iter().zip(&mine).zip(&offsets) {
-                match (p, piece) {
-                    (Planned::All(d), _) if refresh_shared => {
-                        let src = d.bytes();
-                        mem[off..off + src.len()].copy_from_slice(src);
-                    }
-                    (Planned::ChunkedIn(d), _) => {
-                        let src = d.slice(range.clone()).bytes();
-                        mem[off..off + src.len()].copy_from_slice(src);
-                    }
-                    (Planned::ChunkedOut { .. }, Some(piece)) => {
-                        let src = piece.data().bytes();
-                        mem[off..off + src.len()].copy_from_slice(src);
-                    }
-                    _ => {}
-                }
-            }
+        for ((p, piece), &off) in plan.iter().zip(&mine).zip(&offsets) {
+            let src = match (p, piece) {
+                (Planned::All(d), _) if refresh_shared => d.bytes(),
+                (Planned::ChunkedIn(d), _) => d.slice(range.clone()).bytes(),
+                (Planned::ChunkedOut { .. }, Some(piece)) => piece.data().bytes(),
+                _ => continue,
+            };
+            slot.write(off, src).map_err(|e| internal(self.file(), e))?;
         }
         slot.shared_run = run_id;
         let mut params = Vec::with_capacity(plan.len() * 2);
         for (p, &off) in plan.iter().zip(&offsets) {
             match p {
                 Planned::ChunkedIn(_) | Planned::ChunkedOut { .. } => {
-                    params.push(Val::I32(off as i32));
-                    params.push(Val::I32(n as i32));
+                    params.push(Scalar::I32(off as i32));
+                    params.push(Scalar::I32(n as i32));
                 }
                 Planned::All(d) => {
-                    params.push(Val::I32(off as i32));
-                    params.push(Val::I32(d.len() as i32));
+                    params.push(Scalar::I32(off as i32));
+                    params.push(Scalar::I32(d.len() as i32));
                 }
                 Planned::Scalar(v) => params.push(*v),
-                Planned::ChunkStart => params.push(Val::I32(range.start as i32)),
+                Planned::ChunkStart => params.push(Scalar::I32(range.start as i32)),
             }
         }
-        let mut results = match info.returns {
-            ParamType::Void => vec![],
-            ParamType::Number => vec![Val::F64(0)],
-            _ => vec![Val::I32(0)],
+        let limit_ms = if self.compiled.safety.checked() {
+            Some(self.time_limit_ms.load(Ordering::Relaxed))
+        } else {
+            None
         };
-        let func = slot.funcs[&info.name];
-        if self.compiled.safety.checked() {
-            let ticks = self.time_limit_ms.load(Ordering::Relaxed).div_ceil(EPOCH_MS);
-            slot.store.set_epoch_deadline(ticks);
-        }
-        func.call(&mut slot.store, &params, &mut results)
+        let result = slot
+            .call(&info.name, &params, info.returns, limit_ms)
             .map_err(|e| self.trap_diagnostic(info, &range, e))?;
         // Copy writable chunk arrays back.
-        let mem = slot.memory.data(&slot.store);
         for ((p, piece), &off) in plan.iter().zip(&mut mine).zip(&offsets) {
             if let (Planned::ChunkedOut { .. }, Some(piece)) = (p, piece) {
-                let dst = piece.bytes_mut();
-                let len = dst.len();
-                dst.copy_from_slice(&mem[off..off + len]);
+                slot.read(off, piece.bytes_mut())
+                    .map_err(|e| internal(self.file(), e))?;
             }
         }
-        Ok(match (info.returns, results.first()) {
-            (ParamType::Number, Some(Val::F64(bits))) => Some(canonical(f64::from_bits(*bits))),
-            (ParamType::I32, Some(Val::I32(v))) => Some(*v as f64),
-            (ParamType::Boolean, Some(Val::I32(v))) => Some((*v != 0) as i32 as f64),
+        Ok(match (info.returns, result) {
+            (ParamType::Number, Some(Scalar::F64(x))) => Some(canonical(x)),
+            (ParamType::I32, Some(Scalar::I32(v))) => Some(f64::from(v)),
+            (ParamType::Boolean, Some(Scalar::I32(v))) => Some(f64::from(i32::from(v != 0))),
             _ => None,
         })
     }
 
-    fn trap_diagnostic(
-        &self,
-        info: &FunctionInfo,
-        range: &std::ops::Range<usize>,
-        e: wasmtime::Error,
-    ) -> Diagnostic {
+    fn trap_diagnostic(&self, info: &FunctionInfo, range: &std::ops::Range<usize>, e: Stop) -> Diagnostic {
         let chunk = format!("chunk {}..{}", range.start, range.end);
-        if let Some(t) = e.downcast_ref::<JobTrap>() {
+        if let Stop::Trap(t) = e {
             let (msg, fix) = match t.kind {
                 trap::INDEX => (
                     format!(
@@ -826,7 +726,7 @@ impl JobProgram {
                 .at(Some(line as usize), None)
                 .fix(fix);
         }
-        if let Some(Trap::Interrupt) = e.downcast_ref::<Trap>() {
+        if let Stop::Timeout = e {
             return Diagnostic::error(
                 codes::TIMEOUT,
                 format!(
@@ -838,6 +738,10 @@ impl JobProgram {
             .file(self.file())
             .fix("look for a loop whose condition never becomes false");
         }
+        let Stop::Other(e) = e else {
+            return Diagnostic::error(codes::TRAP, format!("`{}` stopped, {chunk}", info.name))
+                .file(self.file());
+        };
         Diagnostic::error(codes::TRAP, format!("`{}` stopped: {e}, {chunk}", info.name)).file(self.file())
     }
 }

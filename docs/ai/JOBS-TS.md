@@ -235,7 +235,7 @@ Every error is a diagnostic with `code`, `file`, `line`, `column`, `message` and
 | `jobts.no_function` | `run` names a function that is not exported (the fix lists exported ones) |
 | `jobts.args` | arguments do not match the parameters, or chunked arrays differ in length |
 | `jobts.trap` | index out of range (with index, length, line and chunk), missing return, `i32 % 0` |
-| `jobts.timeout` | a chunk ran longer than the time limit |
+| `jobts.timeout` | a chunk ran longer than the time limit (native builds; a page cannot stop a call, decision 0754) |
 | `jobts.internal` | the runtime refused the compiled module: an engine bug |
 | `script.import_missing` | an imported file does not exist (names the importing file and line) |
 | `script.import_outside` | an import leaves the project folder |

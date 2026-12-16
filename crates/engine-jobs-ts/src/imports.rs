@@ -27,11 +27,17 @@ impl Project {
     /// The project of a scene folder: the nearest folder at or above it holding
     /// `marionette.json`, else the scene folder itself.
     pub fn find(scene_dir: &Path) -> Self {
-        let Ok(abs) = std::fs::canonicalize(scene_dir) else {
-            return Self {
-                root: Some(scene_dir.to_path_buf()),
-                scene: Vec::new(),
-            };
+        // A game read from a mounted pack (a web page, decision 0754) has no folder on disk
+        // to canonicalize: its words, folded, name it, and the pack answers `exists`.
+        let abs = match std::fs::canonicalize(scene_dir) {
+            Ok(abs) => abs,
+            Err(_) if engine_host::files::mounted() => engine_host::files::normalize(scene_dir),
+            Err(_) => {
+                return Self {
+                    root: Some(scene_dir.to_path_buf()),
+                    scene: Vec::new(),
+                };
+            }
         };
         let root = abs
             .ancestors()

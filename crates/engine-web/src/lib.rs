@@ -30,10 +30,9 @@ pub mod play;
 pub const GAME_ROOT: &str = "/game";
 
 /// The simulation modules of a web build, in the order a native build runs them
-/// (`engine-agent`'s standard list). Left out, because they need what a page does not have:
-/// the development console (a tools feature, never in a shipped game) and TypeScript jobs
-/// (they compile to WebAssembly and run in wasmtime; in a page they would run in the
-/// browser's own WebAssembly, which is the pending part `jobs` of PLT-2).
+/// (`engine-agent`'s standard list). Left out, because a page does not have what it needs:
+/// the development console (a tools feature, never in a shipped game). TypeScript jobs run
+/// in wasmtime natively and in the browser's own WebAssembly in a page (decision 0754).
 pub fn modules() -> Modules {
     Arc::new_cyclic(|weak: &std::sync::Weak<Vec<Box<dyn Module>>>| {
         // A weak handle: the list owns the script module, so a strong one would be a cycle.
@@ -51,6 +50,8 @@ pub fn modules() -> Modules {
             Box::new(engine_xr::XrModule),
             Box::new(engine_hands::HandsModule),
             Box::new(engine_ui3d::Ui3dModule),
+            // In a page, job modules run in the browser's own WebAssembly (decision 0754).
+            Box::new(engine_jobs_ts::JobsModule),
             Box::new(engine_save::SaveModule::default()),
             Box::new(engine_line::LineModule),
             Box::new(engine_nav::NavModule),
@@ -71,14 +72,16 @@ pub fn mount(pack: Vec<u8>) -> Result<(), String> {
     engine_host::files::mount_memory(Path::new(GAME_ROOT), "game.pack", pack).map_err(|e| e.to_string())
 }
 
-/// A scenario as a `*.test.json` names it: scene, input recording, ticks, seed. Paths are
-/// relative to the game folder.
+/// A scenario as a `*.test.json` names it: scene, input recording, ticks, seed, and whether
+/// it saves (`saves`: a folder natively; in a page, a fresh folder in memory, decision 0755).
+/// Paths are relative to the game folder.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scenario {
     pub scene: String,
     pub input: Option<String>,
     pub ticks: u64,
     pub seed: u64,
+    pub saves: bool,
 }
 
 impl Scenario {
@@ -96,6 +99,7 @@ impl Scenario {
             input: v.get("input").and_then(|s| s.as_str()).map(str::to_string),
             ticks: v.get("ticks").and_then(|t| t.as_u64()).unwrap_or(1000),
             seed: v.get("seed").and_then(|s| s.as_u64()).unwrap_or(1),
+            saves: v.get("saves").is_some(),
         })
     }
 }
@@ -138,8 +142,18 @@ pub fn load(root: &Path, scene: &str, seed: u64) -> Result<engine_core::Sim, Str
 
 /// Runs a scenario of the game in `root`: loads the scene, queues the input recording, runs
 /// the ticks, hashes the state. The same steps as the `scenario_run` operation, without the
-/// assertions.
+/// assertions. A scenario that saves writes into a new folder in memory.
 pub fn run(root: &Path, s: &Scenario) -> Result<Outcome, String> {
+    let store = s
+        .saves
+        .then(|| engine_save::SaveStore::in_memory(engine_save::MemoryFolder::new()));
+    run_with(root, s, store)
+}
+
+/// [`run`] with the save folder `store` (`None`: no saves), the way the `scenario_run`
+/// operation runs a scenario with `saves`: the save host answers after every tick and writes
+/// before the next one, so the slot actions land on the same tick on every machine.
+pub fn run_with(root: &Path, s: &Scenario, store: Option<engine_save::SaveStore>) -> Result<Outcome, String> {
     let mut sim = load(root, &s.scene, s.seed)?;
     if let Some(input) = &s.input {
         let events = engine_input::load_events(&root.join(input), input).map_err(|e| e.to_string())?;
@@ -147,12 +161,41 @@ pub fn run(root: &Path, s: &Scenario) -> Result<Outcome, String> {
             engine_input::feed(&mut sim.world, &events).map_err(|e| e.to_string())?;
         }
     }
-    sim.run(s.ticks);
+    match store {
+        Some(store) => {
+            let mut host = saves(store, &mut sim)?;
+            for _ in 0..s.ticks {
+                sim.step();
+                let events = host.after_step(&mut sim);
+                if !events.is_empty() {
+                    engine_input::feed(&mut sim.world, &events).map_err(|e| e.to_string())?;
+                }
+            }
+            if let Some(problem) = host.problems.first() {
+                return Err(problem.clone()); // one message, handed on
+            }
+        }
+        None => sim.run(s.ticks),
+    }
     Ok(Outcome {
         state_hash: sim.state_hash(),
         tick: sim.tick(),
         entities: usize::try_from(sim.world.entities().len()).unwrap_or(usize::MAX),
     })
+}
+
+/// A save host for `sim` on `store` that writes before the next tick, with the first slot
+/// actions queued.
+pub fn saves(
+    store: engine_save::SaveStore,
+    sim: &mut engine_core::Sim,
+) -> Result<engine_save::SaveHost, String> {
+    let registry = Arc::new(registry_with(sim.modules()));
+    let mut host =
+        engine_save::SaveHost::with_store(store, sim, registry, true).map_err(|e| e.to_string())?;
+    let events = host.attach(sim);
+    engine_input::feed(&mut sim.world, &events).map_err(|e| e.to_string())?;
+    Ok(host)
 }
 
 /// A picture of `sim` as it is now, `width` by `height`, drawn offscreen from its first

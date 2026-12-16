@@ -148,7 +148,17 @@ impl SaveHost {
         registry: Arc<Registry>,
         sync: bool,
     ) -> Result<Self, Errors> {
-        let store = SaveStore::open(dir)?;
+        Self::with_store(SaveStore::open(dir)?, sim, registry, sync)
+    }
+
+    /// [`SaveHost::open`] on a store already made, such as one in memory
+    /// ([`SaveStore::in_memory`], a web page's).
+    pub fn with_store(
+        store: SaveStore,
+        sim: &Sim,
+        registry: Arc<Registry>,
+        sync: bool,
+    ) -> Result<Self, Errors> {
         Ok(Self {
             auto: Autosaver::new(sim, &store),
             writer: SaveWriter::new(store, registry)?,

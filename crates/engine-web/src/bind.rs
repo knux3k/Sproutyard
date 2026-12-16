@@ -28,18 +28,47 @@ pub fn run_test(test: &str) -> Result<String, JsError> {
         .map_err(|e| JsError::new(&e))
 }
 
-/// Runs a scene of the mounted game for `ticks` ticks with `seed`, no input.
+/// Runs a scene of the mounted game for `ticks` ticks with `seed`, no input; with `saves`,
+/// saving into a new folder in memory (not the page's).
 #[wasm_bindgen]
-pub fn run_scene(scene: &str, ticks: u64, seed: u64) -> Result<String, JsError> {
+pub fn run_scene(scene: &str, ticks: u64, seed: u64, saves: bool) -> Result<String, JsError> {
     let s = crate::Scenario {
         scene: scene.to_string(),
         input: None,
         ticks,
         seed,
+        saves,
     };
     crate::run(Path::new(crate::GAME_ROOT), &s)
         .map(|o| o.to_json())
         .map_err(|e| JsError::new(&e))
+}
+
+/// Puts back a file of the page's save folder as the browser's storage kept it (decision
+/// 0755). Call before `Game.start`, once per stored file.
+#[wasm_bindgen]
+pub fn saves_restore(name: &str, bytes: Vec<u8>) {
+    crate::play::page_saves().restore(name, bytes);
+}
+
+/// Names in the page's save folder written, renamed or removed since the last call. For each,
+/// store `saves_get(name)`, or delete the name when that is `undefined`, all in one storage
+/// transaction, so a save and its backup and parts land together.
+#[wasm_bindgen]
+pub fn saves_changed() -> Vec<String> {
+    crate::play::page_saves().take_changed()
+}
+
+/// The bytes of a file in the page's save folder, or `undefined` when there is none.
+#[wasm_bindgen]
+pub fn saves_get(name: &str) -> Option<Vec<u8>> {
+    crate::play::page_saves().get(name)
+}
+
+/// Every file name in the page's save folder.
+#[wasm_bindgen]
+pub fn saves_names() -> Vec<String> {
+    crate::play::page_saves().names()
 }
 
 /// A game playing on a canvas (stage two). The page calls `frame(performance.now())` from
@@ -118,6 +147,11 @@ impl Game {
     /// The input recording so far, as `*.inputs.json` text.
     pub fn recording(&self) -> String {
         self.0.recording()
+    }
+
+    /// The save slots as a menu shows them: JSON `{"slots": [{slot, label, tick, ...}]}`.
+    pub fn slots(&self) -> String {
+        self.0.slots()
     }
 
     /// Sounds started since sound was enabled.

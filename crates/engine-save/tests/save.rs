@@ -357,3 +357,70 @@ fn autosave_rotates_its_slots_and_save_requests_name_their_own() {
     let cp = store.read("checkpoint").unwrap().0.header;
     assert_eq!((cp.tick, cp.label.as_str()), (15, "Gate"));
 }
+
+/// A store in memory (decision 0755) keeps the steps of a store on disk: a second write keeps
+/// the first as the backup, a damaged slot loads from it, the slot list and delete see the
+/// same files, and the names a page must copy to its storage are reported once.
+#[test]
+fn a_store_in_memory_keeps_backups_and_reports_its_changes() {
+    let d = temp_dir("memory");
+    let files = engine_save::MemoryFolder::new();
+    let store = SaveStore::in_memory(files.clone());
+    let text = scene(Some(format("g", 1, 0, 3, "")));
+    let mut a = sim(&text, &d);
+    a.run(10);
+    save(&mut a, &store, "slot-1");
+    a.run(10);
+    save(&mut a, &store, "slot-1");
+    assert_eq!(files.names(), ["slot-1.msave", "slot-1.msave.bak"]);
+    // Every name the writes touched, temporary files included (the page deletes those).
+    let changed = files.take_changed();
+    assert!(changed.contains(&"slot-1.msave".to_string()), "{changed:?}");
+    assert!(changed.contains(&"slot-1.msave.bak".to_string()), "{changed:?}");
+    assert!(
+        changed
+            .iter()
+            .all(|n| files.get(n).is_some() || n.ends_with(".tmp")),
+        "{changed:?}"
+    );
+    assert!(files.take_changed().is_empty());
+    let list = store.list().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].header.as_ref().map(|h| h.tick), Some(20));
+    assert!(list[0].has_backup);
+    // A damaged slot file: the backup (tick 10) loads.
+    files.restore("slot-1.msave", b"not a save".to_vec());
+    let mut b = sim(&text, &d);
+    let loaded = engine_save::load(&mut b, &store, "slot-1").unwrap();
+    assert_eq!(loaded.tick, 10);
+    assert!(loaded.recovered.is_some());
+    // A temporary file left over is swept when the store opens.
+    files.restore(".slot-2.msave.0.tmp", vec![1, 2, 3]);
+    let again = SaveStore::in_memory(files.clone());
+    assert!(!files.names().iter().any(|n| n.ends_with(".tmp")));
+    assert!(again.delete("slot-1").unwrap());
+    assert!(files.names().is_empty());
+    assert_eq!(
+        files.take_changed(),
+        [".slot-2.msave.0.tmp", "slot-1.msave", "slot-1.msave.bak"]
+    );
+}
+
+/// A writer on the calling thread (a page's, decision 0755) writes inside `submit`.
+#[test]
+fn a_writer_on_the_calling_thread_writes_at_once() {
+    let d = temp_dir("on-caller");
+    let files = engine_save::MemoryFolder::new();
+    let store = SaveStore::in_memory(files.clone());
+    let mut s = sim(&scene(None), &d);
+    let registry = Arc::new(engine_core::module::registry_with(s.modules()));
+    let writer = SaveWriter::on_caller(store, registry);
+    s.run(5);
+    writer
+        .submit("a", Pending::capture(&mut s, SaveInfo::default()))
+        .unwrap();
+    assert_eq!(files.names(), ["a.msave"]);
+    let results = writer.take_results();
+    assert_eq!(results.len(), 1);
+    assert_eq!((results[0].tick, results[0].error.as_deref()), (5, None));
+}
