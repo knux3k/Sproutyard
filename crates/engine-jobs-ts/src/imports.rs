@@ -27,7 +27,7 @@ impl Project {
     /// The project of a scene folder: the nearest folder at or above it holding
     /// `marionette.json`, else the scene folder itself.
     pub fn find(scene_dir: &Path) -> Self {
-        // A game read from a mounted pack (a web page, decision 0754) has no folder on disk
+        // A game read from a mounted pack (a web page, decision 0759) has no folder on disk
         // to canonicalize: its words, folded, name it, and the pack answers `exists`.
         let abs = match std::fs::canonicalize(scene_dir) {
             Ok(abs) => abs,

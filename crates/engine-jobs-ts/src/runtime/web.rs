@@ -1,4 +1,4 @@
-//! Job modules run by the browser's own WebAssembly (a page, decision 0754): the same
+//! Job modules run by the browser's own WebAssembly (a page, decision 0759): the same
 //! compiled module and the same host functions (`math`, `noise`, `env`) as natively, so a
 //! job gives the same numbers on both sides. No unsafe code: everything goes through
 //! `js-sys` (`WebAssembly.Module`, `Instance`, `Memory`, typed-array copies).
