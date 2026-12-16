@@ -1,7 +1,7 @@
 # Roadmap: scripting (SCR)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0360 to 0374 (spare: 0371 to 0374).
+your package only. Decision numbers for this area: 0360 to 0374 (spare: 0373; 0371 is lent to KIT-12, 0372 and 0374 are used).
 
 ## Area rules
 

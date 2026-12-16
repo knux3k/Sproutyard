@@ -1,8 +1,9 @@
 # Roadmap: networking and platform services (NET)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0565 to 0584 (spare: 0583, 0584; 0579
-to 0582 are lent to WLD-16, WLD-17 and WLD-18, decision 0334).
+your package only. Decision numbers for this area: 0565 to 0584 (spare: none; 0579
+to 0582 are lent to WLD-16, WLD-17 and WLD-18, decision 0334; 0583 and 0584 went to NET-11
+and NET-12). Server-authoritative play continues on [network-2.md](network-2.md).
 
 ## Area rules
 
@@ -73,7 +74,9 @@ two-player example and a stability mode exist.
 
 ## NET-3 Server-authoritative play: design first
 
-- Status (NET-3): open
+- Status (NET-3): done 2026-12-16, PR 474, level slice
+- Proof (NET-3): decision 0569 (design record: roles, replication per type and entity, deltas, prediction, drawing the past, lag-allowing hits, budgets); packages NET-11 to NET-16 on [network-2.md](network-2.md). `cargo test -p engine-cli --test repo_hygiene --test doc_budget`, cloud Linux.
+- Unchecked (NET-3): a design only: no code, so every number in it is an estimate until NET-11 to NET-16 measure it.
 - Tier: Opus (design record only). Size: M. Wave: 3.
 - Needs: NET-1.
 - Decisions: 0569.

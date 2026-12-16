@@ -301,6 +301,7 @@ fn panel_warnings(world: &mut bevy_ecs::world::World, cutoff: Option<&ScreenUiCu
     let Some(rt) = world.get_resource::<UiRuntime>() else {
         return Vec::new();
     };
+    rt.sync_labels(world);
     let mut out = Vec::new();
     for (id, panel, content) in &found {
         let lay = rt.layout(*id, panel, content);

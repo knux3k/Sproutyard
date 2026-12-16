@@ -383,7 +383,7 @@ fn a_baked_scene_loads_the_same_entities_around_its_anchor() {
     );
     let registry = engine_core::module::registry_with(&modules());
     let parsed = engine_core::scene::parse(&text).unwrap();
-    let baked = engine_cells::bake::bake(&parsed, &registry, CELL, "cells").unwrap();
+    let baked = engine_cells::bake::bake(&parsed, &registry, CELL, "cells", None).unwrap();
     assert_eq!(baked.moved, 42);
     assert_eq!(baked.main.entities.len(), 1, "only the walker stays");
     std::fs::create_dir_all(dir.path().join("cells")).unwrap();

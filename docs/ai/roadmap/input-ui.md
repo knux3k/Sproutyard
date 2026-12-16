@@ -146,12 +146,12 @@ changes a slider; focus survives save and restore; a dialog returns focus where 
 
 ## UI-5 Text tokens, value binding and UI preview
 
-- Status (UI-5): done 2026-12-11, PR 361, level usable, OWN-4 pending, setting-to-widget and panel label tokens pending
-- Proof (UI-5): `cargo test -p engine-ui3d --test bind` (HUD text `SCORE 000042 HP 80`; slider drag writes `GameState`, replays and restores to one hash; toggle, progress bound to a component; setting request; bad `to` refused), `cargo test -p engine-core --lib tokens`, `SPROUTYARD_REQUIRE_GPU=1 cargo test -p engine-agent --test ui_preview` (same call, same PNG hashes; overflow warning); decisions 0528, 0529. Cloud Linux, lavapipe.
-- Unchecked (UI-5): a person dragging a bound slider in a window (OWN-4); a player setting read into a widget (settings differ per machine, so one way only); tokens in panel widget labels (their meshes are cached).
+- Status (UI-5): done 2026-12-16, PR 479, level usable, OWN-4 pending
+- Proof (UI-5): `cargo test -p engine-ui3d --test bind` (HUD text `SCORE 000042 HP 80`; slider drag writes `GameState`, replays and restores to one hash; toggle, progress bound to a component; setting request; bad `to` refused), `cargo test -p engine-core --lib tokens`, `SPROUTYARD_REQUIRE_GPU=1 cargo test -p engine-agent --test ui_preview` (same call, same PNG hashes; overflow warning); decisions 0528, 0529. Pending parts (0539): `-p engine-ui3d --test bind` (panel labels draw `{state:..}` and `{t:..}`, scene keeps the tokens, language and no language hash the same; a slider bound to `setting:` shows the player's value, hash the same), `-p engine-ui3d --lib shown`. Cloud Linux, lavapipe.
+- Unchecked (UI-5): a person dragging a bound slider in a window (OWN-4); a real window showing a slider at the player's setting after the host answers (OWN-4); only numbers and switches show (a choice setting keeps the widget's own value).
 - Tier: Sonnet. Size: M. Wave: 2.
 - Needs: UI-3, CORE-4, CORE-5 (`GameState`).
-- Decisions: 0528, 0529.
+- Decisions: 0528, 0529, 0539.
 - Touches: the widget module, UI extraction, an agent operation.
 
 **Build.**
