@@ -26,7 +26,7 @@ The rules of [network.md](network.md) apply, and:
 ## NET-11 Field codec for replication
 
 - Status (NET-11): done 2026-12-16, PR 481, level slice
-- Proof (NET-11): cloud Linux, 4 cores. `engine-agent --test replication_fields`: all 203 types of the example and kit scenes (32,628 values) whole, unchanged in 1 byte, against another value; `GameData`. `engine-net --test hostile`: 100,000 cases, no panic. `--release -p engine-cli --test engine_budgets replication_field_budgets -- --ignored`: 1,000 moving `Transform`s 0.08-0.11 ms, 11.6 bytes each. `fields::tests`: every kind, steps, every limit, codes. Decision 0583.
+- Proof (NET-11): cloud Linux, 4 cores. `engine-agent --test replication_fields`: all 226 types of the example and kit scenes with every module (32,717 values) whole, unchanged in 1 byte, against another value; `GameData`. `engine-net --test hostile`: 100,000 cases, no panic. `--release -p engine-cli --test engine_budgets replication_field_budgets -- --ignored`: 1,000 moving `Transform`s 0.08-0.11 ms, 11.6 bytes each. `fields::tests`: every kind, steps, every limit, codes. Decision 0583.
 - Unchecked (NET-11): bytes from a real network (comes with NET-12); Windows and wasm (`usize` is 32 bits there) timings.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: none.

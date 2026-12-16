@@ -21,7 +21,8 @@ bytes, the limits and the list a game writes.
 - **Walk the reflection data, not the value.** Encoder and decoder follow the type's
   `TypeInfo`, so the decoder needs no value to know the shape, and a type with a shape the
   codec cannot send is refused when the list is built (`net.fields.unsupported`), never while
-  playing. Every type the example, kit and starter scenes use passes (203 types).
+  playing. Every type the example, kit and starter scenes use passes (226 types with every
+  optional module).
 - **Bytes per kind.** Struct-like values: against a baseline a change mask (`var`, one bit per
   field, so an unchanged value is one byte), then the changed fields; whole, every field.
   Integers: the zig-zag `var` of the difference, wrapping in the type's own width (so `u8`
@@ -49,10 +50,10 @@ bytes, the limits and the list a game writes.
   step too). Every float at or under the path is sent as a step count. Codes: `bad_step` (not
   finite, or 0 or less), `step_field` (no such field, no float under it, or on `Transform`).
 - **Limits, part of the format** (`fields::VERSION` 1): 64 types per list, 64 fields per
-  struct, tuple or variant (the mask is a `u64`), 4,096 items per list, map or set, 4,096 bytes
-  of text, nesting 16, 65,536 values in one encoded value. The encoder refuses what the decoder
-  would refuse, so a sender finds out first. `var`s longer than ten bytes or past 64 bits, a
-  mask naming a missing field, a difference wider than its integer, a bad `bool`, `char`,
+  struct, tuple or variant (the mask is a `u64`), 4,096 items per list, map or set, 64 KiB
+  of text (packed state such as a fluid grid's chunks is text), nesting 16, 65,536 values in
+  one encoded value. The encoder refuses what the decoder would refuse, so a sender finds out
+  first. `var`s longer than ten bytes or past 64 bits, a mask naming a missing field, a difference wider than its integer, a bad `bool`, `char`,
   UTF-8, variant or rotation are errors, never panics.
 
 ## Alternatives

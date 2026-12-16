@@ -64,8 +64,10 @@ pub const MAX_TYPES: usize = 64;
 pub const MAX_FIELDS: usize = 64;
 /// Items of one list, map or set.
 pub const MAX_ITEMS: usize = 4096;
-/// Bytes of one text value.
-pub const MAX_TEXT: usize = 4096;
+/// Bytes of one text value. Large: some components keep packed state as text (a fluid grid's
+/// chunks run to about 18 KB in the examples). Such a value fits only a reliable message; the
+/// decoder still allocates no more than the bytes it was given.
+pub const MAX_TEXT: usize = 65_536;
 /// Nesting of values inside one value.
 pub const MAX_DEPTH: usize = 16;
 /// Values (fields, items, leaves) inside one encoded value, all levels together. With
