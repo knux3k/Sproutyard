@@ -1001,3 +1001,147 @@ fn a_conversation_saved_at_its_choices_goes_on_the_same_after_a_load() {
     assert_eq!(end["dialogue"]["ended"], "left", "{end}");
     let _ = std::fs::remove_dir_all(&root);
 }
+
+const TRANSLATED_GUARD: &str = "import { dialogue } from \"./dialogue\";
+export default dialogue(\"scenes/kits/dialogue/guard.dialogue.ts\", `
+== start
+{t:who.guard}: Halt. The bridge is closed after dark. {t:guard.halt}
+Guard: Five coins and I never saw you. {t:guard.coins}
+* Pay five coins. {t:guard.pay} -> pay
+* Never mind. -> left
+
+== pay
+Guard: Go on. {t:guard.go}
+
+== left
+: You walk back up the road.
+`);
+";
+
+fn strings_table(lang: &str, rows: &[(&str, &str)]) -> String {
+    let strings: serde_json::Map<String, Value> = rows.iter().map(|(k, v)| ((*k).into(), json!(v))).collect();
+    let table = json!({ "format": "marionette.strings", "version": 1, "language": lang, "strings": strings });
+    serde_json::to_string_pretty(&table).unwrap()
+}
+
+/// The dialogue kit's scene run `ticks` ticks under a player who picked `language` (None: no
+/// host at all), with the recorded presses of `events`.
+fn dialogue_in(game: &Path, language: Option<&str>, events: &[(u64, &str)], ticks: u64) -> engine_core::Sim {
+    let scene = "scenes/kit-dialogue.scene.json";
+    let mut sim = engine_agent::engine::load_file(&game.join(scene), scene, 1).unwrap();
+    if let Some(l) = language {
+        let mut host = engine_settings::HostSettings::for_project(None, game);
+        assert!(host.problems.is_empty(), "{:?}", host.problems);
+        host.settings.set("language", &json!(l)).unwrap();
+        host.attach(&mut sim.world);
+    }
+    let mut input = Vec::new();
+    for (tick, key) in events {
+        for (t, value) in [(*tick, 1.0), (*tick + 1, 0.0)] {
+            input.push(engine_input::InputEvent {
+                tick: t,
+                input: Some((*key).into()),
+                value,
+                ..engine_input::InputEvent::default()
+            });
+        }
+    }
+    engine_input::feed(&mut sim.world, &input).unwrap();
+    sim.run(ticks);
+    sim
+}
+
+/// What panel `id` (a scene id) draws for item `item`: label or button words, tokens resolved.
+fn drawn_words(sim: &mut engine_core::Sim, id: u64, item: usize) -> String {
+    use engine_ui3d::{UiContent, UiRuntime, UiWidget};
+    let content = sim
+        .world
+        .query::<(&engine_core::scene::SceneId, &UiContent)>()
+        .iter(&sim.world)
+        .find(|(s, _)| s.0 == id)
+        .map(|(_, c)| c.clone())
+        .unwrap();
+    let rt = sim.world.resource::<UiRuntime>();
+    rt.sync_labels(&sim.world);
+    match &rt.drawn_content(id, &content).items[item].widget {
+        UiWidget::Label { text, .. } | UiWidget::Button { text, .. } => text.clone(),
+        other => panic!("not words: {other:?}"),
+    }
+}
+
+#[test]
+fn translated_lines_type_to_one_fraction_in_every_language_and_hash_the_same() {
+    let (root, game, mut agent) = dialogue_game("dialogue-lang");
+    std::fs::write(
+        game.join("scenes/kits/dialogue/guard.dialogue.ts"),
+        TRANSLATED_GUARD,
+    )
+    .unwrap();
+    std::fs::create_dir_all(game.join("strings")).unwrap();
+    let en: &[(&str, &str)] = &[
+        ("who.guard", "Guard"),
+        ("guard.halt", "Halt. The bridge is closed after dark."),
+        ("guard.coins", "Five coins and I never saw you."),
+        ("guard.pay", "Pay five coins."),
+        ("guard.go", "Go on."),
+    ];
+    let fr: &[(&str, &str)] = &[
+        ("who.guard", "Garde"),
+        ("guard.halt", "Halte. Le pont est fermé la nuit."),
+        ("guard.coins", "Cinq pièces et je ne vous ai pas vu."),
+        ("guard.pay", "Payer cinq pièces."),
+        ("guard.go", "Allez."),
+    ];
+    std::fs::write(game.join("strings/en.strings.json"), strings_table("en", en)).unwrap();
+    std::fs::write(game.join("strings/fr.strings.json"), strings_table("fr", fr)).unwrap();
+    // The file passes the language check: every key has a text in both languages.
+    let check = call(&mut agent, "l10n_check", json!({}));
+    assert_eq!(check["error_count"], 0, "{check}");
+
+    let presses = [(5, "key:Space"), (10, "key:Space"), (15, "key:Space")];
+    // Tick 15 of the first line: 10 of its 38 characters are typed, so 263 thousandths.
+    let mut hashes = Vec::new();
+    for lang in [None, Some("en"), Some("fr")] {
+        let mut sim = dialogue_in(&game, lang, &[], 15);
+        let words = drawn_words(&mut sim, 3, 2);
+        let who = drawn_words(&mut sim, 3, 0);
+        match lang {
+            None => {
+                // No tables: the key is drawn as written, whole, never cut.
+                assert_eq!(words, "{t:guard.halt}");
+                assert_eq!(who, "{t:who.guard}");
+            }
+            Some("en") => {
+                assert_eq!(words, "Halt. The ", "ten characters of the English text");
+                assert_eq!(who, "Guard");
+            }
+            _ => {
+                // Ceil(34 * 263 / 1000) = 9 characters of the French text.
+                assert_eq!(words, "Halte. Le", "the same fraction of the French text");
+                assert_eq!(who, "Garde");
+            }
+        }
+        hashes.push(sim.state_hash());
+    }
+    assert!(
+        hashes.iter().all(|h| *h == hashes[0]),
+        "language moved the hash: {hashes:?}"
+    );
+
+    // The whole line, then the choices, in each language.
+    for (lang, line, button) in [
+        ("en", "Halt. The bridge is closed after dark.", "Pay five coins."),
+        ("fr", "Halte. Le pont est fermé la nuit.", "Payer cinq pièces."),
+    ] {
+        let mut sim = dialogue_in(&game, Some(lang), &presses[..1], 8);
+        assert_eq!(drawn_words(&mut sim, 3, 2), line);
+        let mut sim = dialogue_in(&game, Some(lang), &presses, 18);
+        assert_eq!(drawn_words(&mut sim, 4, 0), button, "the first choice's button");
+        assert_eq!(
+            drawn_words(&mut sim, 4, 1),
+            "Never mind.",
+            "a choice without a key"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&root);
+}

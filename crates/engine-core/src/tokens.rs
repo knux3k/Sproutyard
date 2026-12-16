@@ -13,6 +13,11 @@
 //!
 //! `{captions}` draws the caption lines that show now (decision 0687, [`crate::captions`]).
 //!
+//! `{reveal:<permille>|<text>}` as a whole text draws the first part of `<text>` once its own
+//! tokens are resolved (a token that stays unresolved is shown whole, never cut): `permille` thousandths of its characters, rounded up. A script types a
+//! line out by counting up `permille` in the state, so the count (the simulation) stays the same
+//! in every language while the characters shown (the drawing) follow the player's text.
+//!
 //! `{t:<key>}` draws the player's language's text for a key (decision 0680, [`crate::strings`]).
 //! It is resolved first, so a translation may hold the other tokens and its arguments may too:
 //! `{t:hud.coins|n={state:coins}}`.
@@ -75,10 +80,19 @@ impl<'w> TextLabels<'w> {
         if !text.contains('{') {
             return Cow::Borrowed(text);
         }
+        let all = self.resolve_tokens(text);
+        match reveal(&all) {
+            Some(part) => Cow::Owned(part),
+            None => all,
+        }
+    }
+
+    /// [`TextLabels::resolve`] without `{reveal:..}`.
+    fn resolve_tokens<'a>(&self, text: &'a str) -> Cow<'a, str> {
         // The caption lines first: they hold `{t:..}` keys of their own.
         if text.contains("{captions}") {
             let text = crate::captions::expand(text, self.captions).into_owned();
-            return Cow::Owned(self.resolve(&text).into_owned());
+            return Cow::Owned(self.resolve_tokens(&text).into_owned());
         }
         let translated = self
             .strings
@@ -107,6 +121,30 @@ impl<'w> TextLabels<'w> {
         let text = replace_with(&text, "{c:", |key| field_text(world, key));
         Cow::Owned(text.into_owned())
     }
+}
+
+/// The part `{reveal:<permille>|<text>}` shows: the first `permille` thousandths of `<text>`'s
+/// characters, rounded up (1000 or more shows all of it). `None` when `text` is not one whole
+/// `{reveal:..}` token. A character is a Unicode scalar, so a mark that joins a letter can
+/// show a frame after it.
+fn reveal(text: &str) -> Option<String> {
+    let body = text.strip_prefix("{reveal:")?.strip_suffix('}')?;
+    let (permille, words) = body.split_once('|')?;
+    let permille: u64 = permille.parse().ok()?;
+    if permille >= 1000 {
+        return Some(words.to_string());
+    }
+    let n = words.chars().count() as u64;
+    let shown = usize::try_from((n * permille).div_ceil(1000)).ok()?;
+    let mut end = words.char_indices().nth(shown).map_or(words.len(), |(i, _)| i);
+    // A token that is still unresolved is shown whole or not at all, never cut in two.
+    if let Some(open) = words[..end].rfind('{')
+        && !words[open..end].contains('}')
+        && let Some(close) = words[end..].find('}')
+    {
+        end += close + 1;
+    }
+    Some(words[..end].to_string())
 }
 
 /// `text` with every `{bind:<action>}` replaced by that action's label. A token without a
@@ -308,6 +346,33 @@ mod tests {
             TextLabels::of(&w).resolve("{t:hint|n={state:coins|00}}!"),
             "Appuyez sur SPACE (03)!"
         );
+    }
+
+    #[test]
+    fn a_reveal_shows_the_first_part_of_the_resolved_text() {
+        use crate::strings::Message;
+        let mut w = World::new();
+        let mut t = Translations::default();
+        t.messages.insert("hi".into(), Message::plain("Bonjour à tous"));
+        w.insert_resource(t);
+        let l = TextLabels::of(&w);
+        // 14 characters: 500 permille is 7, rounded up; 0 is none; 1000 is all.
+        assert_eq!(l.resolve("{reveal:500|{t:hi}}"), "Bonjour");
+        assert_eq!(l.resolve("{reveal:0|{t:hi}}"), "");
+        assert_eq!(l.resolve("{reveal:1|{t:hi}}"), "B");
+        assert_eq!(l.resolve("{reveal:1000|{t:hi}}"), "Bonjour à tous");
+        assert_eq!(l.resolve("{reveal:300|abc}"), "a");
+        // A key the table lacks draws `[key]` and is cut like any text.
+        assert_eq!(l.resolve("{reveal:500|{t:nope}}"), "[no");
+        // No table at all: the key stays as written and is not cut through its middle.
+        let bare = World::new();
+        let l = TextLabels::of(&bare);
+        assert_eq!(l.resolve("{reveal:300|{t:nope}}"), "{t:nope}");
+        assert_eq!(l.resolve("{reveal:0|{t:nope}}"), "");
+        assert_eq!(l.resolve("{reveal:700|ab {t:nope} cd}"), "ab {t:nope}");
+        // Not one whole token: as written.
+        assert_eq!(l.resolve("x {reveal:5|abc}"), "x {reveal:5|abc}");
+        assert_eq!(l.resolve("{reveal:x|abc}"), "{reveal:x|abc}");
     }
 
     #[test]

@@ -15,6 +15,13 @@
 //   * words -> name         a choice; choices end a node
 //   [gold >= 5 and not met] in front of any of them: only while it holds. Terms are `key`,
 //                           `not key` or `key == value` (!= < <= > >=), joined by `and`
+// Translated text: end a line or a choice with the key of its text, `Guard: Halt! {t:guard.halt}`.
+//   The words before the key are the base language: they set how long the line takes to type
+//   (so the state is the same in every language) and are what a test reads. What the player
+//   sees is the key's text in the player's language, typed out to the same fraction. The speaker
+//   may be a key too: `{t:who.guard}: Halt! {t:guard.halt}`. Keep the base text in the base
+//   table (`l10n_extract` lists the keys a file uses). Any other token (`{state:gold}`,
+//   `{bind:jump}`) works in the words or a table text.
 // A node that runs out with no choice left ends the conversation.
 //
 // Parameters in `self.state.dialogue` (the entity's ScriptInit):
@@ -26,6 +33,8 @@
 //   notify   tag of entities told `dialogue_opened` and `dialogue_closed` ("": nobody)
 
 export type DialogueTerm = { key: string; op: string; value: any };
+/** A `{t:key}` token as written at the end of a line or a choice: not part of its base words. */
+export type DialogueKey = string | null;
 export type DialogueItem = {
   /** "say", "set", "add", "emit", "send" or "go". */
   t: string;
@@ -35,8 +44,10 @@ export type DialogueItem = {
   b: any;
   when: DialogueTerm[] | null;
   line: number;
+  /** say: the `{t:key}` token its words are shown by, or null. */
+  k?: DialogueKey;
 };
-export type DialogueChoice = { text: string; to: string; when: DialogueTerm[] | null; line: number };
+export type DialogueChoice = { text: string; to: string; when: DialogueTerm[] | null; line: number; k?: DialogueKey };
 export type DialogueNode = { line: number; items: DialogueItem[]; choices: DialogueChoice[] };
 export type DialogueFile = { file: string; start: string; nodes: Record<string, DialogueNode> };
 
@@ -63,6 +74,35 @@ function parseWhen(text: string): DialogueTerm[] | null {
     else return null;
   }
   return out;
+}
+
+/** Splits a trailing `{t:key}` token (its closing brace is the last character) off `text`. */
+function splitKey(text: string): { words: string; key: string | null } {
+  if (!text.endsWith("}")) return { words: text, key: null };
+  let depth = 0;
+  for (let i = text.length - 1; i >= 0; i--) {
+    if (text[i] === "}") depth += 1;
+    else if (text[i] === "{") {
+      depth -= 1;
+      if (depth === 0) {
+        if (!text.startsWith("{t:", i)) return { words: text, key: null };
+        return { words: text.slice(0, i).trim(), key: text.slice(i) };
+      }
+    }
+  }
+  return { words: text, key: null };
+}
+
+/** Index of the colon that ends a speaker: the first one outside braces, or -1. */
+function speakerColon(text: string): number {
+  let depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "{") depth += 1;
+    else if (c === "}") depth = Math.max(0, depth - 1);
+    else if (c === ":" && depth === 0) return i;
+  }
+  return -1;
 }
 
 function parseEffect(text: string): { t: string; a: string; b: any } | null {
@@ -126,8 +166,12 @@ export function dialogue(file: string, text: string, firstLine = 2): DialogueFil
       if (words === "" || to === "") fail("dialogue.syntax", line, "a choice is `* words -> node`");
       else if (words.startsWith("[")) fail("dialogue.syntax", line, "a condition goes in front of the `*`: `[key] * words -> node`");
       else {
-        node.choices.push({ text: words, to, when, line });
-        links.push({ to, line });
+        const t = splitKey(words);
+        if (t.key !== null && t.words === "") fail("dialogue.syntax", line, "a translated choice keeps its base words before the key: `* words {t:key} -> node`");
+        else {
+          node.choices.push(t.key === null ? { text: words, to, when, line } : { text: t.words, to, when, line, k: t.key });
+          links.push({ to, line });
+        }
       }
     } else if (node.choices.length > 0) {
       fail("dialogue.syntax", line, "choices end a node: only more choices may follow them");
@@ -143,10 +187,13 @@ export function dialogue(file: string, text: string, firstLine = 2): DialogueFil
       if (!e) fail("dialogue.syntax", line, "an effect is `~ set key = value`, `~ add key 2`, `~ emit kind` or `~ send tag kind`");
       else node.items.push({ ...e, when, line });
     } else {
-      const colon = s.indexOf(":");
-      const words = colon >= 0 ? s.slice(colon + 1).trim() : s;
-      if (words === "") fail("dialogue.syntax", line, "a line needs words after the speaker");
-      else node.items.push({ t: "say", a: colon >= 0 ? s.slice(0, colon).trim() : "", b: words, when, line });
+      const colon = speakerColon(s);
+      const said = colon >= 0 ? s.slice(colon + 1).trim() : s;
+      const who = colon >= 0 ? s.slice(0, colon).trim() : "";
+      const t = splitKey(said);
+      if (said === "") fail("dialogue.syntax", line, "a line needs words after the speaker");
+      else if (t.key !== null && t.words === "") fail("dialogue.syntax", line, "a translated line keeps its base words before the key: `Speaker: words {t:key}`");
+      else node.items.push(t.key === null ? { t: "say", a: who, b: said, when, line } : { t: "say", a: who, b: t.words, when, line, k: t.key });
     }
   }
   if (start === "" && errors.length === 0) fail("dialogue.empty", firstLine, "the text has no `== node` line");
@@ -194,12 +241,23 @@ function panel(d: any, which: string): Entity | null {
   return found;
 }
 
+// What the text panel shows of the line. A plain line is cut at the typed character. A line with
+// a key or another token is handed over whole inside `{reveal:<permille>|..}`: the engine cuts
+// the text as the player's language has it, so the state holds only the permille, counted from
+// the base words, and is the same in every language (decision 0371).
+function typedText(d: any): string {
+  const shown = d.key ?? d.text;
+  if (d.shown >= d.len) return shown;
+  if (d.key === undefined && !(d.text as string).includes("{")) return Array.from(d.text as string).slice(0, d.shown).join("");
+  return "{reveal:" + Math.floor((d.shown * 1000) / d.len) + "|" + shown + "}";
+}
+
 // Writes the speaker and the typed part of the line into the text panel.
 function write(d: any): void {
   const p = panel(d, "box");
   const c = p?.get("UiContent");
   if (!p || !c) return;
-  const typed = d.shown >= d.len ? d.text : Array.from(d.text as string).slice(0, d.shown).join("");
+  const typed = typedText(d);
   for (const item of c.items) {
     const label = (item.widget as any).Label;
     if (!label) continue;
@@ -217,7 +275,7 @@ function showChoices(d: any, n: DialogueNode): void {
     id: "c" + k,
     span: 1,
     height: 0,
-    widget: { Button: { action: "dialogue.choice." + k, text: n.choices[at].text } },
+    widget: { Button: { action: "dialogue.choice." + k, text: n.choices[at].k ?? n.choices[at].text } },
   }));
   p.set("UiContent", { items });
   const ui = p.get("UiPanel");
@@ -272,6 +330,9 @@ function advance(self: Entity, f: DialogueFile): void {
       d.mode = "line";
       d.who = it.a;
       d.text = it.b;
+      // Set only for a translated line, so a game without keys keeps the state it always had.
+      if (it.k) d.key = it.k;
+      else delete d.key;
       d.len = Array.from(d.text as string).length;
       d.shown = d.cps > 0 ? 0 : d.len;
       d.t = 0;
