@@ -298,6 +298,7 @@ pub(crate) fn run_with_bindings(
     file: Option<&Path>,
     mut settings: Option<&mut engine_settings::HostSettings>,
     mut saves: Option<&mut crate::save_host::Saves>,
+    mut asks: Option<&mut crate::ask_host::Asks>,
 ) -> Result<HostBindings, Errors> {
     let mut all = Vec::new();
     if let Some(f) = &input.input {
@@ -335,6 +336,9 @@ pub(crate) fn run_with_bindings(
         sim.step();
         if let Some(s) = saves.as_deref_mut() {
             s.after_step(sim)?;
+        }
+        if let Some(a) = asks.as_deref_mut() {
+            a.after_step(sim)?;
         }
     }
     Ok(host)

@@ -1,7 +1,7 @@
 <!doctype html>
 <!-- Runs scenarios of a packed game in this page and writes the hashes into #out as JSON
      (decision 0588). Query: pack=<file> and any number of test=<scenario file> or
-     scene=<scene file> (with ticks=, seed=). Used by `cargo test -p engine-web --test browser`. -->
+     scene=<scene file> (with ticks=, seed=, and saves=1 to save into a folder in memory). Used by `cargo test -p engine-web --test browser`. -->
 <html>
 <head><meta charset="utf-8"><title>Sproutyard check</title>
 <script type="importmap">{ "imports": { "env": "./env.js" } }</script>
@@ -26,9 +26,10 @@ try {
   }
   const ticks = BigInt(q.get("ticks") ?? "1000");
   const seed = BigInt(q.get("seed") ?? "1");
+  const saves = q.has("saves");
   for (const scene of q.getAll("scene")) {
     const t = performance.now();
-    results.push({ scene, ...JSON.parse(run_scene(scene, ticks, seed)), ms: performance.now() - t });
+    results.push({ scene, ...JSON.parse(run_scene(scene, ticks, seed, saves)), ms: performance.now() - t });
   }
   out.textContent = JSON.stringify({ ok: true, ready_ms, results });
 } catch (e) {

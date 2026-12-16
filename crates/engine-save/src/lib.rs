@@ -25,6 +25,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 pub mod autosave;
+pub mod disk;
 pub mod format;
 pub mod host;
 pub mod migrate;
@@ -32,6 +33,7 @@ pub mod store;
 pub mod writer;
 
 pub use autosave::Autosaver;
+pub use disk::MemoryFolder;
 pub use format::{PartRef, SaveFile, SaveHeader, SavePart};
 pub use host::{SaveHost, SaveSlot, SaveSlots};
 pub use migrate::{Change, Migrations, MigrationsFile};

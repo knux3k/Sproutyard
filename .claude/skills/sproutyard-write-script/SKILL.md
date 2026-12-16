@@ -31,6 +31,7 @@ body, sound or drawing; timers wait) after the script stage; `e.active` reads it
 
 Imports: `shared-code.md`. Curves: `tweens.md`. Noise: `noise.md`. Slices: `slow-systems.md`.
 A game's own components (`components.json`) and events (`engine.listen`): `game-data.md`.
+A character that talks through a language model: `ask.md`.
 
 ## Rules
 

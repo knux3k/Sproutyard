@@ -72,9 +72,9 @@ fn locked_bindgen(workspace: &Path) -> Option<String> {
     None
 }
 
-/// Refuses a game the web package cannot play yet: one with its own Rust binary (the page
-/// links the engine's modules only) or TypeScript jobs (they run in wasmtime, which has no
-/// WebAssembly build; part `jobs` of PLT-2).
+/// Refuses a game the web package cannot play: one with its own Rust binary (the page links
+/// the engine's modules only) or a loose one. TypeScript jobs play: in a page they run in the
+/// browser's own WebAssembly (decision 0754).
 pub fn check_game(game: &Game, loose: bool) -> Result<(), Errors> {
     let refuse = |why: String, fix: &str| -> Result<(), Errors> {
         Err(Diagnostic::error(codes::GAME, why).fix(fix).into())
@@ -86,15 +86,6 @@ pub fn check_game(game: &Game, loose: bool) -> Result<(), Errors> {
                 game.name
             ),
             "package the desktop targets for this game, or move its Rust module behind a game without a Cargo.toml",
-        );
-    }
-    if game.features.iter().any(|f| f == "jobs-ts") {
-        return refuse(
-            format!(
-                "`{}` uses TypeScript jobs, which do not run in a page yet",
-                game.name
-            ),
-            "package a desktop target, or write the hot loop as a script until jobs run in a page (docs/ai/WEB.md)",
         );
     }
     if loose {

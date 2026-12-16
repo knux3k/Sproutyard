@@ -96,7 +96,7 @@ so the owner is asked rarely and for a short, exact thing.
   folder, `./<game> device-check` (PACKAGING.md), which writes `device-report.json`.
 
 ### OWN-9 Publishing, accounts and money
-- Tagging and publishing releases and crates (DOC-5 lists the commands).
+- Tagging and publishing releases and crates ("Releasing" below lists the commands).
 - After the history clean-up of 2026-12-03 (DOC-7): ask the host to remove the old
   commits, which old pull request refs keep reachable, and say when that is done.
 - Store accounts, uploads and signing certificates (SHP-4).
@@ -114,6 +114,30 @@ so the owner is asked rarely and for a short, exact thing.
 - Which content packs to bring in through AST-4, and when.
 - Whether and when to announce the engine publicly (after DOC-5).
 - Anything a package marks as "Open question: owner".
+
+## Releasing
+
+Everything before the tag is prepared by a thread; the owner runs steps 5 to 7 (a cloud
+thread cannot push tags or press Publish).
+
+1. A thread bumps `version` in `Cargo.toml` (and `Cargo.lock`), retitles `## [Unreleased]` in
+   `CHANGELOG.md` as `## [X.Y.Z] - <date>` with a fresh empty `[Unreleased]` above it, and opens
+   a pull request from a branch named `release/X.Y.Z`.
+2. `scripts/release-check.sh --expect-targets linux-x64,steamdeck,steam-frame,server-linux-x64,web`
+   passes (the `release check` job runs it on the branch). Paste its last lines in the pull request.
+3. Take the commit whose whole run on main is green (a release pull request that touches
+   `Cargo.lock` runs the full check), merge the pull request.
+4. The thread sends the owner the tag command with the merged commit.
+5. `git push origin <merged-commit>:refs/tags/vX.Y.Z` (a lightweight tag: no tagger identity).
+   The tag run builds Windows and Linux archives and opens a **draft** release.
+6. Read the draft: `SHA256SUMS` match, `sproutyard --version` is X.Y.Z, nothing personal in the
+   notes. A thread can check it on request.
+7. Press Publish: `https://github.com/knux3k/sproutyard/releases/edit/vX.Y.Z` (use the browser:
+   the mobile app cannot edit a release).
+8. Crates are not published (decision 0700): `scripts/release-check.sh --only publish
+   --publish-required` fails until a package gives path dependencies a version and the `engine-*`
+   names are claimed. When the owner decides to publish, the command is
+   `cargo publish --workspace` after `cargo login`, which orders the crates itself.
 
 ## Asking
 

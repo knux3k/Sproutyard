@@ -8,10 +8,12 @@ name: Release
 on:
   push:
     tags: ['v*']
+    branches: ['release/**']
   pull_request:
     paths:
       - .github/workflows/release.yml
       - scripts/release-archive.sh
+      - scripts/release-check.sh
       - crates/engine-package/**
       - CHANGELOG.md
   workflow_dispatch:
@@ -24,6 +26,37 @@ env:
   DRIFT_HASH: 7441258fdf64141911d44e0608c48498897564168684fdd86cd244e149926558
 
 jobs:
+  # The release check (decision 0700): changelog coverage, surface difference, Rust surface
+  # semver check, both starters, every package target this runner builds, and a publish dry run.
+  # Runs on a release branch (`release/*`), on a pull request that touches the release path and
+  # on a tag; it needs the tags, so the whole history is fetched.
+  check:
+    name: release check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-unknown-linux-gnu, aarch64-unknown-linux-gnu, wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release-check
+      # The `web` package target needs wasm-bindgen at the version CI's web job pins.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-bindgen@0.2.130
+      - name: System libraries, zig and cargo-zigbuild
+        run: |
+          sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config mesa-vulkan-drivers clang
+          pip install ziglang
+          cargo install cargo-zigbuild --locked
+          cargo install cargo-semver-checks --locked
+          scripts/package-sysroots.sh target/sysroots >> "$GITHUB_ENV"
+      - name: Release check
+        run: scripts/release-check.sh --expect-targets linux-x64,steamdeck,steam-frame,server-linux-x64,web
+
   build:
     name: build ${{ matrix.name }}
     strategy:

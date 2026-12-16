@@ -229,7 +229,8 @@ pub struct FileStep {
 impl MigrationsFile {
     /// Reads and checks a migrations file (`shown` names it in errors).
     pub fn read(path: &Path, shown: &str) -> Result<Self, Errors> {
-        let text = std::fs::read_to_string(path).map_err(|e| {
+        // A game file: read through the file layer, so a packed game (a web page) has it too.
+        let text = engine_host::files::read_to_string(path).map_err(|e| {
             Errors::from(
                 Diagnostic::error(codes::IO, format!("cannot read migrations file {shown}: {e}"))
                     .file(shown)

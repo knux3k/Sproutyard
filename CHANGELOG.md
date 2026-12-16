@@ -7,6 +7,36 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+### Added
+
+- Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
+  a `web` package target), touch as recorded input with tap, drag and pinch (PLT-3), a device
+  check and seams for closed platforms (PLT-4, PLT-5).
+- Network: join codes, a relay program `sproutyard-relay` and Noise sessions, so a game connects
+  without a store (NET-4); achievements, boards and cloud saves over HTTP without a store
+  (NET-7); rollback play with cheap checkpoints (NET-2).
+- Look: shader snippets with `// @include`, and toon, rim, outline, dissolve, matcap and
+  gradient surfaces (REN-17, REN-19); noise and distance-field snippets (REN-18); baked light
+  for still scenes, with a probe grid and blended reflection probes (REN-11).
+- Content: packed, prepared game data in `game.pack` (AST-12); more file formats, JPEG, WebP,
+  KTX2 and quantised glTF (AST-6); importers checked against real files (AST-2); Unity scenes,
+  hierarchies, clips, controllers and sounds (AST-3); retargeting and a shared clip library
+  (ANI-5); free recoloring of PNG, glTF and glb with `recolor_asset` (#450).
+- Games and kits: a racing starter (TPL-6), a story starter with four endings (TPL-8), a
+  tile-map village (TPL-10), grid maps in 3D (WLD-7).
+- Animation and physics: ragdolls, cone joints and springy bones (ANI-6, a new `Joint` kind);
+  tuning and seeing physics (PHY-6).
+- Text and sound: string tables and translation (L10N-1), shaped text, right-to-left mirroring
+  and local formats (L10N-2), captions (A11Y-1), checks and filters for accessibility (A11Y-2),
+  more audio formats and a loudness check (AUD-6).
+- Tools: a development console (TLS-6), many agents working in one project with a scene merge
+  driver (AI-4), a documented Rust surface for game modules, the `engine-sdk` crate (DOC-3).
+- Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
+  request, prints the surface difference, and builds and packages the release binary's
+  starters (DOC-5, decision 0700).
+
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2.
+
 ## [0.8.0] - 2026-12-13
 
 The engine is now called Sproutyard, and most of the work since 0.1.0 adds optional world

@@ -246,6 +246,8 @@ struct Live {
     crash: Option<crate::packaged::Crash>,
     /// The newest `ReportRequest.serial` answered with a report folder (decision 0578).
     report_seen: u64,
+    /// Answers to the game's asks of a model (decision 0665), when it opted in.
+    asks: Option<engine_agent::ask_host::Asks>,
 }
 
 /// Saving in the window (decisions 0076 and 0370): autosave, `save_request` and
@@ -481,6 +483,12 @@ impl WindowHooks for Live {
         let tick = sim.tick();
         let mut answers = self.bindings.poll(&mut sim.world, tick);
         answers.extend(self.settings.poll(&mut sim.world, tick));
+        if let Some(asks) = self.asks.as_mut() {
+            match asks.answers(sim) {
+                Ok(a) => answers.extend(a),
+                Err(e) => self.note(Err(e)),
+            }
+        }
         #[cfg(feature = "save")]
         if let Some(saves) = self.saves.as_mut() {
             answers.extend(saves.after_ticks(sim));
@@ -623,6 +631,9 @@ pub struct WindowedRun<'a> {
     /// The player's settings file (decision 0611); `None` uses the defaults and keeps changes
     /// for this run only.
     pub settings: Option<&'a str>,
+    /// How asks are answered (decision 0665): `fallback` or `provider`; `None` answers a
+    /// scene with `AskConfig` from the project's provider.
+    pub ask: Option<&'a str>,
     pub window: WindowFlags,
     /// Trace file of the run (decision 0634).
     pub trace: Option<&'a str>,
@@ -714,6 +725,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         crash,
         bindings,
         settings,
+        ask,
         window: flags,
         trace,
         dev_overlay,
@@ -778,6 +790,17 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         },
         crash,
         report_seen: 0,
+        asks: match ask {
+            Some(m) => Some(engine_agent::ask_host::Asks::open(
+                &project_of(path),
+                engine_agent::ask_host::mode(m)?,
+            )?),
+            None if engine_agent::ask_host::opted_in(&sim) => Some(engine_agent::ask_host::Asks::open(
+                &project_of(path),
+                engine_agent::ask_host::Mode::Provider,
+            )?),
+            None => None,
+        },
     };
     // A scene that starts with requests already counted asks for nothing yet.
     if let Some(r) = sim.world.get_resource::<engine_core::ui::ReportRequest>() {
@@ -860,6 +883,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             ))
         })?;
     }
+    let asked = live.asks.take().map(engine_agent::ask_host::Asks::finish);
     #[cfg(feature = "save")]
     let saved = live.saves.take().map(Saves::finish);
     #[cfg(not(feature = "save"))]
@@ -882,6 +906,9 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     });
     if let Some(n) = recorded {
         out["recorded_events"] = json!(n);
+    }
+    if let Some(a) = asked {
+        out["ask"] = a;
     }
     if let Some(s) = saved {
         out["saves"] = s;

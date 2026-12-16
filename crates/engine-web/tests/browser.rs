@@ -150,18 +150,32 @@ fn browser_hashes_equal_native() {
         std::fs::copy(web.join(f), site.join(f)).unwrap();
     }
     // (folder, query, what a native run gives)
-    let cases: [(&str, &str, Vec<engine_web::Scenario>); 3] = [
+    // The swarm runs job TypeScript in the browser's own WebAssembly (decision 0754); the
+    // saves fixture saves and loads in a folder in memory (decision 0755).
+    let cases: [(&str, &str, Vec<engine_web::Scenario>); 4] = [
         (
             "examples",
-            "scene=drift.scene.json&scene=scripted.scene.json",
-            ["drift.scene.json", "scripted.scene.json"]
+            "scene=drift.scene.json&scene=scripted.scene.json&scene=swarm.scene.json",
+            ["drift.scene.json", "scripted.scene.json", "swarm.scene.json"]
                 .map(|s| engine_web::Scenario {
                     scene: s.into(),
                     input: None,
                     ticks: 1000,
                     seed: 1,
+                    saves: false,
                 })
                 .to_vec(),
+        ),
+        (
+            "crates/engine-web/tests/saves",
+            "scene=save-load.scene.json&saves=1",
+            vec![engine_web::Scenario {
+                scene: "save-load.scene.json".into(),
+                input: None,
+                ticks: 1000,
+                seed: 1,
+                saves: true,
+            }],
         ),
         ("games/cloudstep", "test=tests/play.test.json", Vec::new()),
         ("games/lantern-keeper", "test=tests/play.test.json", Vec::new()),
@@ -356,4 +370,46 @@ fn packaged_folder_plays() {
         "web package: module {} bytes ({} gzipped), ready {} ms after opening the page",
         manifest["module_bytes"], manifest["module_gzip_bytes"], got["started_ms"]
     );
+}
+
+/// A game's saves outlive the page (decision 0755): the saves fixture plays live in
+/// `play.html`, saves at tick 10, the page stores the files in IndexedDB, and opened again the
+/// page puts them back before the game starts, which lists the slot.
+#[test]
+fn saves_outlive_the_page() {
+    let Some(pkg) = std::env::var_os("SPROUTYARD_WEB_PKG").map(|p| repo().join(p)) else {
+        return missing("SPROUTYARD_WEB_PKG is not set (no WebAssembly build)");
+    };
+    let site = std::env::temp_dir().join(format!("sproutyard-web-saves-{}", std::process::id()));
+    std::fs::create_dir_all(&site).unwrap();
+    for f in ["engine_web.js", "engine_web_bg.wasm"] {
+        std::fs::copy(pkg.join(f), site.join(f)).unwrap();
+    }
+    let web = Path::new(env!("CARGO_MANIFEST_DIR")).join("web");
+    for f in ["play.html", "env.js"] {
+        std::fs::copy(web.join(f), site.join(f)).unwrap();
+    }
+    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/saves");
+    std::fs::write(site.join("game.pack"), engine_web::pack_folder(&fixture).unwrap()).unwrap();
+    let port = serve(site.clone());
+    let url = format!("http://127.0.0.1:{port}/play.html?pack=game.pack&scene=save-load.scene.json");
+    let got = page_drawn(&url, Some("--saves"));
+    let _ = std::fs::remove_dir_all(&site);
+    let Some(got) = got else {
+        return missing("Node with Playwright is missing (NODE_PATH)");
+    };
+    eprintln!("saves in the page: {got}");
+    assert_eq!(got["ok"], true, "{got}");
+    assert_eq!(
+        got["first"],
+        serde_json::json!([]),
+        "a new browser profile starts empty"
+    );
+    assert_eq!(got["written"], serde_json::json!(["checkpoint.msave"]), "{got}");
+    assert_eq!(got["restored"], serde_json::json!(["checkpoint.msave"]), "{got}");
+    let slots = got["slots"]["slots"].as_array().unwrap();
+    assert_eq!(slots.len(), 1, "{got}");
+    assert_eq!(slots[0]["slot"], "checkpoint");
+    assert_eq!(slots[0]["label"], "Gate");
+    assert_eq!(slots[0]["loads"], true);
 }

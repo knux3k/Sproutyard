@@ -1,0 +1,41 @@
+{
+  "format": "marionette.scene",
+  "version": 1,
+  "resources": {
+    "SaveFormat": { "game": "web-saves", "version": 1, "autosave_every": 0, "autosave_slots": 2, "migrations": "" }
+  },
+  "entities": [
+    {
+      "id": 1,
+      "name": "camera",
+      "components": {
+        "Camera": {
+          "clear_color": { "r": 0.1, "g": 0.1, "b": 0.12, "a": 1.0 },
+          "projection": { "Perspective": { "far": 100.0, "fov_y_degrees": 50.0, "near": 0.1 } }
+        },
+        "Transform": {
+          "translation": { "x": 0.0, "y": 2.0, "z": 8.0 },
+          "rotation": { "x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0 },
+          "scale": { "x": 1.0, "y": 1.0, "z": 1.0 }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "name": "gate",
+      "components": {
+        "Position": { "x": 0.0, "y": 0.0, "z": 0.0 },
+        "Script": { "path": "gate.ts" }
+      }
+    },
+    {
+      "id": 3,
+      "name": "wanderer",
+      "components": {
+        "Position": { "x": 1.0, "y": 0.5, "z": 0.0 },
+        "RandomImpulse": { "strength": 0.5 },
+        "Velocity": { "x": 0.0, "y": 0.0, "z": 0.0 }
+      }
+    }
+  ]
+}

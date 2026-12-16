@@ -33,7 +33,8 @@ A web package (decision 0590, docs/ai/WEB.md) is a folder to upload: `index.html
 `engine_web.js` and `engine_web_bg.wasm` (the engine's modules, about 24 MB, 6.7 MB gzipped),
 `env.js`, `game.pack`, licenses, credits, `game.package.json` (with `page`, `module_bytes`,
 `module_gzip_bytes`) and a README on hosting. `--target all` leaves it out. Refused: a game with
-its own Rust binary, TypeScript jobs, or `--loose`. No smoke run: the engine-web browser test
+its own Rust binary, or `--loose`. TypeScript jobs run in the browser's own WebAssembly
+(decision 0754); saves go to the browser's storage (decision 0755). No smoke run: the engine-web browser test
 plays one.
 
 ## What a package holds

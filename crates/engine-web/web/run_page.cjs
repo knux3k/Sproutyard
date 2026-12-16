@@ -3,6 +3,9 @@
 // they wait on the GPU in real time, which Chrome's own --dump-dom does not wait for.
 // Usage: node run_page.cjs <url> [keys]. With `keys` (for example `ArrowRight,Space`) the
 // page plays live: the mouse moves over the canvas, a finger taps it, each key is held for 0.7 s and 40 ticks, then the input recording is printed.
+// With `--saves` instead of keys the page plays live until the game has saved and the page has
+// stored the save (decision 0755), then the page is opened again and prints the save files it
+// put back from the browser's storage and the game's slot list.
 // SPROUTYARD_CHROME names the browser binary.
 const { chromium } = require("playwright");
 
@@ -30,6 +33,21 @@ const { chromium } = require("playwright");
     page.on("pageerror", (e) => logs.length < 20 && logs.push(String(e).slice(0, 400)));
     await page.goto(process.argv[2]);
     const keys = process.argv[3];
+    if (keys === "--saves") {
+      const ready = () => page.waitForFunction(() => window.sproutyard !== undefined, null, { timeout: 600000 });
+      await ready();
+      const first = await page.evaluate(() => window.sproutyard.restored);
+      // Past the save (tick 10) and the load (tick 30), and stored by the page.
+      await page.waitForFunction(() => Number(window.sproutyard.game.tick()) >= 40 && window.sproutyard.stored() > 0, null, { timeout: 600000 });
+      const written = await page.evaluate(() => window.sproutyard.saves());
+      await page.reload();
+      await ready();
+      await page.waitForFunction(() => Number(window.sproutyard.game.tick()) >= 2, null, { timeout: 600000 });
+      const [restored, slots] = await page.evaluate(() => [window.sproutyard.restored, window.sproutyard.game.slots()]);
+      process.stdout.write(JSON.stringify({ ok: true, first, written, restored, slots: JSON.parse(slots) }));
+      if (logs.length) process.stderr.write(logs.join("\n") + "\n");
+      return;
+    }
     if (keys) {
       await page.waitForFunction(() => window.sproutyard !== undefined, null, { timeout: 600000 });
       // Let the game settle (a character lands before it can jump). Counted in ticks, not
