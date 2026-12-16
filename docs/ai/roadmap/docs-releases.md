@@ -131,11 +131,19 @@ answered from the manual alone (a scripted check list of where each answer is).
 
 ## DOC-5 Releases
 
-- Status (DOC-5): open
+- Status (DOC-5): done 2026-12-16, PR 475, level usable
+- Proof (DOC-5): `cargo test -p engine-cli --test release_check` (planted changelog gap
+  fails, an id, number or `Internal:` line covers it; surface added/changed/removed);
+  `scripts/release-check.sh --only changelog,surface,semver,publish` on main passes with the
+  publish step warning; the `release check` job of `release.yml`. Linux cloud container.
+- Unchecked (DOC-5): the starters and packages steps ran only in CI; the crate dry run does
+  not pass (path dependencies have no version, `engine-*` names unchecked), so no crate can
+  be published yet (decision 0700); the semver step has no baseline until a release after
+  0.8.0 holds `engine-sdk`.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: DOC-1. The owner tags and publishes.
 - Decisions: 0700.
-- Touches: `.github/workflows/release.yml`, `scripts/release-archive.sh`, `CHANGELOG.md`.
+- Touches: `.github/workflows/release.yml`, `scripts/release-archive.sh`, `scripts/release-check.sh`, `CHANGELOG.md`.
 
 **Today.** A tag builds archives and opens a draft release (decision 0141). Version 0.1.0
 was approved by the owner on 2026-12-06 (pull request 213 dated its changelog). No crate
