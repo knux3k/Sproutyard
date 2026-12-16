@@ -114,6 +114,6 @@ A sidecar `<asset file>.import.json` sets per-asset options (decision 0551); unk
 refused. `colour_space` (`srgb`, `linear`) and `max_size` (4 to 16384, halves whole) apply
 when an image loads; `scale` and `up_axis` (`y`, `z`) when a model loads (refused on a model
 with skins, clips or morph targets); `filter` (`linear`, `nearest`) and `compression`
-(`auto`, `none`) in the renderer; `streaming` (bool) is read and shown by `asset_info`, no
-sound loader uses it yet. `asset_check` and the cheap part in `project_validate` report
+(`auto`, `none`) in the renderer; `streaming` (bool) makes the device player decode a sound
+file while it plays (decision 0509; the offline mixdown decodes whole). `asset_check` and the cheap part in `project_validate` report
 problems with the codes `asset.*` (skill `sproutyard-find-assets`).

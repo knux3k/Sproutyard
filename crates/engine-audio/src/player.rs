@@ -7,6 +7,7 @@
 //! loud they are at the listener; the loudest up to the limit are real kira voices, the rest
 //! keep time silently and start mid-sound when they rank in (`voices.rs`).
 
+use crate::clip::{Clip, ClipHandle, Start};
 use crate::cues::MusicBar;
 use crate::fx::{FxBuilder, FxHandle};
 use crate::head::{Cues, HeadBuilder, HeadHandle, SoundDirection, SoundHead};
@@ -19,7 +20,7 @@ use crate::synth_host::SynthHost;
 use crate::voices::{Candidate, FAR_EVERY, FAR_SHARE, Ranker, SoundCounts, SoundField, advance};
 use crate::{
     AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, head_cues, hear,
-    listener_ear, load_sound, place,
+    listener_ear, load_clip, place,
 };
 use bevy_ecs::prelude::*;
 use engine_core::builtin::Position;
@@ -29,7 +30,7 @@ use engine_core::spatial::Transform;
 use kira::backend::{Backend, DefaultBackend};
 use kira::clock::{ClockHandle, ClockSpeed, ClockTime};
 use kira::sound::PlaybackState;
-use kira::sound::static_sound::{StaticSoundData, StaticSoundHandle};
+use kira::sound::static_sound::StaticSoundData;
 use kira::track::{TrackBuilder, TrackHandle};
 use kira::{AudioManager, AudioManagerSettings, Capacities, Panning, PlaybackRate, StartTime, Tween};
 use std::collections::BTreeMap;
@@ -67,7 +68,7 @@ fn glide() -> Tween {
 /// Stops a sound once its track's gain has glided to zero over `seconds` (at least the usual
 /// short glide): an instant stop after the fade, so kira never fades in decibels (see
 /// `fx.rs`) and nothing clicks.
-fn stop_after_fade(fx: &FxHandle, handle: &mut StaticSoundHandle, seconds: f32) {
+fn stop_after_fade(fx: &FxHandle, handle: &mut ClipHandle, seconds: f32) {
     let fade = Duration::from_secs_f32(seconds.clamp(0.0, 60.0)).max(GLIDE);
     fx.set_glide(fade.as_secs_f32());
     fx.set_gain(0.0);
@@ -215,7 +216,7 @@ enum Follow {
 
 /// A voice's kira side, while it sounds.
 struct Real {
-    handle: StaticSoundHandle,
+    handle: ClipHandle,
     /// The voice's own track: gain, and a low-pass for sources with `SoundSpatial`.
     fx: FxHandle,
     track: TrackHandle,
@@ -405,7 +406,7 @@ impl Rays {
 }
 
 struct Stem {
-    handle: StaticSoundHandle,
+    handle: ClipHandle,
     fx: FxHandle,
     _track: TrackHandle,
 }
@@ -422,7 +423,11 @@ struct MusicVoice {
 /// type parameter rather than two players, so the mixdown runs exactly the device's code.
 pub struct Player<B: Backend = DefaultBackend> {
     manager: AudioManager<B>,
-    cache: BTreeMap<String, StaticSoundData>,
+    cache: BTreeMap<String, Clip>,
+    /// Sound files whose sidecar asks for it are decoded while they play (decision 0509).
+    /// Off for the offline mixdown: kira decodes a streamed sound on a thread of its own,
+    /// which a render faster than real time would outrun, so the output would vary.
+    stream_files: bool,
     /// The `engine_host::files::language_serial` the cached files were read under.
     language_serial: u64,
     base_dir: PathBuf,
@@ -550,12 +555,16 @@ impl Player<DefaultBackend> {
                 ..Default::default()
             };
             if let Ok(manager) = AudioManager::<DefaultBackend>::new(settings(backend)) {
-                return Ok(Self::with_manager(manager, base_dir));
+                let mut p = Self::with_manager(manager, base_dir);
+                p.stream_files = true;
+                return Ok(p);
             }
         }
         let manager = AudioManager::<DefaultBackend>::new(settings(Default::default()))
             .map_err(|e| format!("cannot open the audio device: {e}"))?;
-        Ok(Self::with_manager(manager, base_dir))
+        let mut p = Self::with_manager(manager, base_dir);
+        p.stream_files = true;
+        Ok(p)
     }
 }
 
@@ -577,6 +586,7 @@ impl<B: Backend> Player<B> {
         Self {
             manager,
             cache: BTreeMap::new(),
+            stream_files: false,
             language_serial: engine_host::files::language_serial(),
             base_dir,
             seen: 0,
@@ -765,6 +775,16 @@ impl<B: Backend> Player<B> {
         self.head = head;
     }
 
+    /// Decode sound files marked `"streaming": true` while they play (decision 0509). On for
+    /// the device player; off by default for any other backend, whose clock may run faster
+    /// than kira's decoder thread.
+    pub fn set_stream_files(&mut self, on: bool) {
+        if on != self.stream_files {
+            self.stream_files = on;
+            self.cache.clear();
+        }
+    }
+
     pub(crate) fn manager_mut(&mut self) -> &mut AudioManager<B> {
         &mut self.manager
     }
@@ -774,7 +794,7 @@ impl<B: Backend> Player<B> {
         self.real_voices()
     }
 
-    fn data(&mut self, sound: &str) -> Result<StaticSoundData, String> {
+    fn data(&mut self, sound: &str) -> Result<Clip, String> {
         // A new language reads sound files again for their own versions (decision 0683).
         let serial = engine_host::files::language_serial();
         if serial != self.language_serial {
@@ -785,7 +805,8 @@ impl<B: Backend> Player<B> {
         if let Some(d) = self.cache.get(sound) {
             return Ok(d.clone());
         }
-        let d = load_sound(sound, &self.base_dir)?;
+        let d = load_clip(sound, &self.base_dir, self.stream_files)?;
+        // The cache and the caller each hold a reference to the same frames or bytes.
         self.cache.insert(sound.to_string(), d.clone());
         Ok(d)
     }
@@ -820,7 +841,7 @@ impl<B: Backend> Player<B> {
                 continue;
             };
             let length = match self.data(sound) {
-                Ok(d) => d.duration().as_secs_f64(),
+                Ok(d) => d.seconds(),
                 Err(m) => {
                     problems.push(m);
                     continue;
@@ -887,16 +908,14 @@ impl<B: Backend> Player<B> {
     /// Starts a silent voice's sound where its clock says. A voice added this frame starts at
     /// its gain, as before decision 0506; one that kept time glides in from silence.
     fn start(&mut self, v: &mut Voice) -> Result<(), String> {
-        let base = self.data(&v.sound)?;
-        let mut data = base
-            .panning(Panning(v.pan))
-            .playback_rate(PlaybackRate(f64::from(v.rate)));
-        if v.looping {
-            data = data.loop_region(..);
-        }
-        if v.at > 0.0 {
-            data = data.start_position(v.at);
-        }
+        let clip = self.data(&v.sound)?;
+        let how = Start {
+            panning: v.pan,
+            rate: f64::from(v.rate),
+            looping: v.looping,
+            at: v.at,
+            when: None,
+        };
         let glide_in = !v.fresh;
         if glide_in
             && let Some(i) = self.spares.iter().position(|s| {
@@ -922,9 +941,7 @@ impl<B: Backend> Player<B> {
             if let (Some(h), Some(c)) = (head.as_ref(), v.cues.as_ref()) {
                 h.set(c);
             }
-            let handle = track
-                .play(data)
-                .map_err(|e| format!("cannot play {}: {e}", v.sound))?;
+            let handle = clip.play(&mut track, &how, &v.sound)?;
             fx.set_gain(v.gain);
             self.stats.woken += 1;
             v.real = Some(Real {
@@ -964,9 +981,7 @@ impl<B: Backend> Player<B> {
         } else {
             self.manager.add_sub_track(b).map_err(|e| e.to_string())?
         };
-        let handle = track
-            .play(data)
-            .map_err(|e| format!("cannot play {}: {e}", v.sound))?;
+        let handle = clip.play(&mut track, &how, &v.sound)?;
         if glide_in {
             fx.set_gain(v.gain);
             self.stats.woken += 1;
@@ -1055,6 +1070,12 @@ impl<B: Backend> Player<B> {
     /// `dt` is the real seconds since the last call (for Doppler velocities).
     pub fn update(&mut self, world: &mut World, dt: f32) -> Vec<String> {
         let mut problems = Vec::new();
+        // A streamed sound decodes on kira's thread; a broken file is reported here, once.
+        for v in &mut self.voices {
+            if let Some(m) = v.real.as_mut().and_then(|r| r.handle.take_error()) {
+                problems.push(format!("cannot stream {}: {m}", v.sound));
+            }
+        }
         let mut ear = listener_ear(world);
         if let Some((position, rotation)) = self.head {
             let volume = ear.map_or(1.0, |e| e.volume);
@@ -1278,7 +1299,7 @@ impl<B: Backend> Player<B> {
                 continue;
             }
             let length = match self.data(&f.sound) {
-                Ok(d) => d.duration().as_secs_f64(),
+                Ok(d) => d.seconds(),
                 Err(m) => {
                     if !problems.contains(&m) {
                         problems.push(m);
@@ -1363,7 +1384,7 @@ impl<B: Backend> Player<B> {
             .collect();
         let mut problems = Vec::new();
         for key in keys {
-            match load_sound(&key, &self.base_dir) {
+            match load_clip(&key, &self.base_dir, self.stream_files) {
                 Ok(d) => {
                     self.cache.insert(key, d);
                 }
@@ -1402,7 +1423,8 @@ impl<B: Backend> Player<B> {
             {
                 continue;
             }
-            self.cache.insert(key.clone(), bank_data(sound));
+            self.cache
+                .insert(key.clone(), Clip::Decoded(Box::new(bank_data(sound))));
             self.bank_seen.insert(key, Arc::clone(&sound.samples));
         }
     }
@@ -1541,22 +1563,25 @@ impl<B: Backend> Player<B> {
         let mut stems = Vec::new();
         let mut on_bus = 0;
         for (i, l) in m.layers.iter().enumerate() {
-            let mut data = self.data(&l.sound)?.loop_region(..).start_time(start);
-            if let Some(at) = at {
-                let length = data.duration().as_secs_f64();
-                if length > 0.0 {
-                    data = data.start_position(at % length);
-                }
-            }
+            let clip = self.data(&l.sound)?;
+            let length = clip.seconds();
+            let how = Start {
+                panning: 0.0,
+                rate: 1.0,
+                looping: true,
+                at: match at {
+                    Some(at) if length > 0.0 => at % length,
+                    _ => 0.0,
+                },
+                when: Some(start),
+            };
             let mut b = TrackBuilder::new().persist_until_sounds_finish(true);
             let fx = b.add_effect(FxBuilder::voice(m.gain(i), None));
             let (mut track, at) = self
                 .voice_track(bus, b)
                 .map_err(|e| format!("cannot start music: {e}"))?;
             on_bus = at;
-            let handle = track
-                .play(data)
-                .map_err(|e| format!("cannot play {}: {e}", l.sound))?;
+            let handle = clip.play(&mut track, &how, &l.sound)?;
             stems.push(Stem {
                 handle,
                 fx,
@@ -1595,6 +1620,86 @@ mod tests {
 
     fn gains(p: &Player<MemoryBackend>) -> Vec<(String, f32)> {
         p.voices.iter().map(|v| (v.sound.clone(), v.gain)).collect()
+    }
+
+    /// A folder with `tone.ogg` (0.25 s, AUD-6 fixture) and, if given, its sidecar.
+    /// The folder is removed when the returned guard drops.
+    fn streaming_project(tag: &str, sidecar: Option<&str>) -> engine_host::TempDir {
+        let dir = engine_host::temp_dir(tag).unwrap();
+        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+        std::fs::copy(fixtures.join("tone.ogg"), dir.path().join("tone.ogg")).unwrap();
+        if let Some(text) = sidecar {
+            std::fs::write(dir.path().join("tone.ogg.import.json"), text).unwrap();
+        }
+        dir
+    }
+
+    fn streamed_voices(p: &Player<MemoryBackend>) -> Vec<bool> {
+        p.voices
+            .iter()
+            .filter_map(|v| v.real.as_ref().map(|r| r.handle.is_streamed()))
+            .collect()
+    }
+
+    #[test]
+    fn a_marked_file_streams_when_the_player_streams_and_keeps_its_length() {
+        let dir = streaming_project("stream-mark", Some(r#"{"streaming": true}"#));
+        let log = log_of(&[("tone.ogg", 1.0)]);
+        // The offline mixdown decodes whole, sidecar or not.
+        let mut p = Player::offline(dir.path().to_path_buf(), 48_000).unwrap();
+        assert!(p.play_new(&log).is_empty());
+        assert_eq!(streamed_voices(&p), vec![false]);
+        let decoded = p.voices[0].length;
+        // Asked to stream: the same file plays from its encoded bytes.
+        let mut p = Player::offline(dir.path().to_path_buf(), 48_000).unwrap();
+        p.set_stream_files(true);
+        assert!(p.play_new(&log).is_empty());
+        assert_eq!(streamed_voices(&p), vec![true]);
+        assert!(
+            (p.voices[0].length - decoded).abs() < 1e-3,
+            "{} vs {decoded}",
+            p.voices[0].length
+        );
+        assert!(p.cache["tone.ogg"].is_streamed());
+        // Without a sidecar the streaming player still decodes whole.
+        let plain = streaming_project("stream-plain", None);
+        let mut p = Player::offline(plain.path().to_path_buf(), 48_000).unwrap();
+        p.set_stream_files(true);
+        assert!(p.play_new(&log).is_empty());
+        assert_eq!(streamed_voices(&p), vec![false]);
+    }
+
+    #[test]
+    fn a_streamed_sound_is_heard() {
+        let dir = streaming_project("stream-heard", Some(r#"{"streaming": true}"#));
+        let mut p = Player::offline(dir.path().to_path_buf(), 48_000).unwrap();
+        p.set_stream_files(true);
+        assert!(p.play_new(&log_of(&[("tone.ogg", 1.0)])).is_empty());
+        // kira decodes on its own thread: give it real time between small renders.
+        let mut out = Vec::new();
+        let mut loudest = 0.0f32;
+        for _ in 0..40 {
+            std::thread::sleep(Duration::from_millis(10));
+            out.clear();
+            p.render_frames(256, &mut out).unwrap();
+            loudest = out.iter().fold(loudest, |m, f| m.max(f[0].abs()).max(f[1].abs()));
+            if loudest > 0.05 {
+                break;
+            }
+        }
+        assert!(loudest > 0.05, "the streamed tone was not heard ({loudest})");
+    }
+
+    #[test]
+    fn a_broken_sidecar_is_a_problem_naming_it() {
+        let dir = streaming_project("stream-bad", Some(r#"{"streaming": "yes"}"#));
+        let mut p = Player::offline(dir.path().to_path_buf(), 48_000).unwrap();
+        p.set_stream_files(true);
+        let problems = p.play_new(&log_of(&[("tone.ogg", 1.0)]));
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(problems[0].contains("tone.ogg.import.json"), "{}", problems[0]);
+        assert!(problems[0].contains("streaming"), "{}", problems[0]);
+        assert!(p.voices.is_empty());
     }
 
     #[test]

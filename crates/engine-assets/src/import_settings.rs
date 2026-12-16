@@ -3,8 +3,8 @@
 //! `textures/rock.png` is read with `textures/rock.png.import.json` beside it, when that file
 //! exists. The sidecar holds only what differs from the defaults. Loaders in this crate apply
 //! colour space, maximum size, model scale and up axis; the renderer reads `filter` and
-//! `compression`; `streaming` is for sounds (kept for the audio loader, reported by
-//! `asset_info`).
+//! `compression`; `streaming` is for sounds (the audio player reads that field itself,
+//! decision 0509; `asset_info` reports it).
 //!
 //! Ownership: [`ImportSettings`] is a small plain struct, copied freely. A sidecar is read
 //! through the game file layer and refused past [`MAX_BYTES`].
