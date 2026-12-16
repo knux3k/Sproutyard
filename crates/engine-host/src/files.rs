@@ -35,6 +35,8 @@
 //! past its top, an absolute path) fails with [`std::io::ErrorKind::PermissionDenied`], and a
 //! symbolic link inside a mod folder is never followed. The host that plays a modded game
 //! lays them; nothing else in the process should read another game's files meanwhile.
+//! A mod shipped as one pack file is laid the same way, whole ([`lay_mod_layers`] with
+//! [`Layer::Pack`], decision 0629): its files are read from the pack, never unpacked.
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Component, Path, PathBuf};
@@ -61,11 +63,21 @@ pub const QUEUED_READS: usize = 256;
 /// Reader threads behind [`read_later`].
 const READERS: usize = 2;
 
-/// One game folder and the folders laid over it, all in the form [`normalize`] gives.
+/// One root laid over a game folder: a folder, or a pack laid whole (a mod shipped as one
+/// file, decision 0629). A laid pack's files win over the game's own packs, as a laid
+/// folder's do; its prepared entries are never used.
+#[derive(Clone)]
+pub enum Layer {
+    Folder(PathBuf),
+    /// Shared with reads in flight, as a mounted pack is.
+    Pack(Arc<Pack>),
+}
+
+/// One game folder and the roots laid over it, folders in the form [`normalize`] gives.
 struct Layers {
     base: PathBuf,
     /// Bottom first: the last one wins.
-    over: Vec<PathBuf>,
+    over: Vec<Layer>,
     /// Laid with [`lay_mods`]: reads are confined to the game folders (decision 0619).
     confined: bool,
 }
@@ -213,7 +225,11 @@ fn table() -> &'static RwLock<Vec<Layers>> {
 /// before; an empty list takes them all off. Each folder must exist. Other game folders keep
 /// their own lists, so tests and tools that run several games in one process do not meet.
 pub fn lay_over(base: &Path, over: &[PathBuf]) -> std::io::Result<()> {
-    lay(base, over, false)
+    lay(base, &folders(over), false)
+}
+
+fn folders(over: &[PathBuf]) -> Vec<Layer> {
+    over.iter().map(|d| Layer::Folder(d.clone())).collect()
 }
 
 /// Lays mod folders over the game folder `base` as [`lay_over`] does, and confines reads
@@ -221,20 +237,33 @@ pub fn lay_over(base: &Path, over: &[PathBuf]) -> std::io::Result<()> {
 /// inside a game folder that has mods laid, and a symbolic link in a mod folder is not
 /// followed. An empty list takes them off and ends the confinement.
 pub fn lay_mods(base: &Path, over: &[PathBuf]) -> std::io::Result<()> {
+    lay(base, &folders(over), true)
+}
+
+/// [`lay_mods`] with mods as folders or as packs (decision 0629), bottom first. A pack is laid
+/// as it was opened: its files are read from it, each read checking its blob's CRC-32.
+pub fn lay_mod_layers(base: &Path, over: &[Layer]) -> std::io::Result<()> {
     lay(base, over, true)
 }
 
-fn lay(base: &Path, over: &[PathBuf], confined: bool) -> std::io::Result<()> {
-    for dir in over {
-        if !std::fs::metadata(dir)?.is_dir() {
-            return Err(std::io::Error::new(
-                std::io::ErrorKind::InvalidInput,
-                format!("{} is not a folder", dir.display()),
-            ));
-        }
+fn lay(base: &Path, over: &[Layer], confined: bool) -> std::io::Result<()> {
+    let mut laid = Vec::with_capacity(over.len());
+    for layer in over {
+        laid.push(match layer {
+            Layer::Folder(dir) => {
+                if !std::fs::metadata(dir)?.is_dir() {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::InvalidInput,
+                        format!("{} is not a folder", dir.display()),
+                    ));
+                }
+                Layer::Folder(normalize(dir))
+            }
+            Layer::Pack(p) => Layer::Pack(Arc::clone(p)),
+        });
     }
     let base = normalize(base);
-    let over: Vec<PathBuf> = over.iter().map(|d| normalize(d)).collect();
+    let over = laid;
     // A reader that panicked holding the lock leaves a whole table; carry on with it.
     let mut all = table().write().unwrap_or_else(|e| e.into_inner());
     all.retain(|l| l.base != base);
@@ -260,7 +289,10 @@ pub fn roots(base: &Path) -> Vec<PathBuf> {
     if LAID.load(Ordering::Acquire) {
         let all = table().read().unwrap_or_else(|e| e.into_inner());
         if let Some(l) = all.iter().find(|l| l.base == base) {
-            out.extend(l.over.iter().cloned());
+            out.extend(l.over.iter().map(|layer| match layer {
+                Layer::Folder(dir) => dir.clone(),
+                Layer::Pack(p) => p.label().to_path_buf(),
+            }));
         }
     }
     out
@@ -394,7 +426,7 @@ fn locate_laid(path: &Path) -> (usize, Found) {
     }
     let wanted = normalize(path);
     if let Some((i, packs, laid)) = laid_file(&wanted) {
-        return (1 + packs + i, Found::Disk(laid));
+        return (1 + packs + i, laid);
     }
     match in_packs(&wanted) {
         Some((i, pack, entry)) => (1 + i, Found::Packed(pack, entry)),
@@ -402,9 +434,9 @@ fn locate_laid(path: &Path) -> (usize, Found) {
     }
 }
 
-/// The topmost laid folder's copy of `wanted`: (its index among the laid folders, the number
-/// of packs below the laid folders, the file).
-fn laid_file(wanted: &Path) -> Option<(usize, usize, PathBuf)> {
+/// The topmost laid root's copy of `wanted`: (its index among the laid roots, the number of
+/// packs mounted below the laid roots, where its bytes are).
+fn laid_file(wanted: &Path) -> Option<(usize, usize, Found)> {
     if !LAID.load(Ordering::Acquire) {
         return None;
     }
@@ -415,16 +447,24 @@ fn laid_file(wanted: &Path) -> Option<(usize, usize, PathBuf)> {
         .filter(|l| wanted.starts_with(&l.base))
         .max_by_key(|l| l.base.components().count())?;
     let rest = wanted.strip_prefix(&l.base).ok()?;
-    for (i, dir) in l.over.iter().enumerate().rev() {
-        let candidate = dir.join(rest);
-        // A mod's file must be its own: a link is not followed (decision 0619).
-        let here = if l.confined {
-            std::fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file())
-        } else {
-            candidate.is_file()
+    for (i, layer) in l.over.iter().enumerate().rev() {
+        let found = match layer {
+            Layer::Folder(dir) => {
+                let candidate = dir.join(rest);
+                // A mod's file must be its own: a link is not followed (decision 0619).
+                let here = if l.confined {
+                    std::fs::symlink_metadata(&candidate).is_ok_and(|m| m.file_type().is_file())
+                } else {
+                    candidate.is_file()
+                };
+                here.then_some(Found::Disk(candidate))
+            }
+            Layer::Pack(p) => pack_name(rest)
+                .and_then(|name| p.find(Kind::File, &name).cloned())
+                .map(|e| Found::Packed(Arc::clone(p), e)),
         };
-        if here {
-            return Some((i, packs_of(&l.base).len(), candidate));
+        if let Some(found) = found {
+            return Some((i, packs_of(&l.base).len(), found));
         }
     }
     None
@@ -855,6 +895,42 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn a_laid_pack_serves_its_files_between_laid_folders() {
+        let dir = crate::temp_dir("files-laid-pack").unwrap();
+        let game = dir.path().join("game");
+        let below = dir.path().join("below");
+        let above = dir.path().join("above");
+        write(&game.join("a.txt"), "game a");
+        write(&game.join("b.txt"), "game b");
+        write(&below.join("a.txt"), "below a");
+        write(&above.join("c.txt"), "above c");
+        let mut w = crate::pack::Writer::new();
+        w.file("a.txt", b"pack a".to_vec()).unwrap();
+        w.file("sub/new.txt", b"pack new".to_vec()).unwrap();
+        w.file("c.txt", b"pack c".to_vec()).unwrap();
+        let pack = Arc::new(Pack::from_bytes("mod", w.to_bytes(true)).unwrap());
+        // Not confined here: confinement is process-wide and other tests read meanwhile
+        // (`tests/mods_confined.rs` covers a confined pack).
+        let layers = [
+            Layer::Folder(below.clone()),
+            Layer::Pack(Arc::clone(&pack)),
+            Layer::Folder(above.clone()),
+        ];
+        lay(&game, &layers, false).unwrap();
+        assert_eq!(read_to_string(&game.join("a.txt")).unwrap(), "pack a");
+        assert_eq!(read_to_string(&game.join("b.txt")).unwrap(), "game b");
+        assert_eq!(read_to_string(&game.join("c.txt")).unwrap(), "above c");
+        assert_eq!(read_to_string(&game.join("sub/new.txt")).unwrap(), "pack new");
+        assert_eq!(which(&game.join("a.txt")).root, 2);
+        assert_eq!(which(&game.join("c.txt")).root, 3);
+        assert_eq!(roots(&game)[2], Path::new("memory:mod"));
+        assert_eq!(size(&game.join("sub/new.txt")).unwrap(), 8);
+        lay(&game, &[], false).unwrap();
+        assert!(!exists(&game.join("sub/new.txt")));
+        assert_eq!(read_to_string(&game.join("a.txt")).unwrap(), "game a");
     }
 
     #[test]

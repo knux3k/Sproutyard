@@ -95,6 +95,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `mods_list` | no | List a game's installed mods, the ones a settings file enables in load order, and why any is refused. |
 | `mods_order` | no | Load order of a game's packs (mods) from their needs, after and ids, and the ones refused. |
 | `mods_check` | no | Check every file of a game's packs as the game's own and report which packs change the same file or field, and which wins. |
+| `mods_pack` | no | Check a mod folder as a game takes it and write it as one pack file, <id>.pack, that players install in a mods folder. |
 | `library_info` | no | Where the user's owned library is (operation input, SPROUTYARD_LIBRARY, or the user config file) and how many assets it holds. |
 | `library_import` | yes | Imports owned assets from a .unitypackage, a Unity project folder (models, images, materials, prefabs, scenes, clips, controllers, sounds), an Unreal project/plugin/content folder (exported FBX, glTF, images and T3D materials; .uasset packages are diagnosed, not read) or a plain file/folder into the owned library. Every asset needs a person-written declaration (*.license.json); engine content and undeclared or engine-locked licenses are refused, each listed in the report with its reason. |
 | `library_scene` | yes | Writes an imported Unity scene (kind `scene`) as a project scene file: hierarchy as `ChildOf`, library files and license records copied under `assets_dir` beside it, and `unity.json` listing scripts (for port_scan) and what did not map. |
@@ -2633,6 +2634,29 @@ Output:
 | `ok` | boolean | yes | No pack is refused and no file has an error. |
 | `order` | array of string | yes | Active packs, load order. |
 | `refused` | array of any | yes |  |
+
+## `mods_pack`
+
+Check a mod folder as a game takes it and write it as one pack file, <id>.pack, that players install in a mods folder.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `game` | string \| null |  | A scene or folder of the game; default: the project. |
+| `mod` | string | yes | The mod's id: its folder `<game>/mods/<id>`. |
+| `out` | string \| null |  | Folder for `<id>.pack`, relative to the project root; default `dist/mods`. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes | Bytes of the pack file. |
+| `file` | string | yes | The pack file written. |
+| `files` | integer | yes | Files in it, `mod.json` included. |
+| `hash` | string | yes | The mod's hash: the same as its folder's, so peers may hold either form. |
 
 ## `library_info`
 

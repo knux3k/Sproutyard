@@ -272,6 +272,12 @@
       "sha256": "f84b8586f2b0d9d881c610002eb9b278a96eae5575b12aee61b262451f0e80bd"
     },
     {
+      "file": "mod-pack.v1.pack",
+      "format": "SYPACK",
+      "version": 1,
+      "sha256": "9a4ad8071b625fc52fcb230e83ada7d22f3902eb07903290b8a4865cb0dea24d"
+    },
+    {
       "file": "patch.v1.json",
       "format": "sproutyard.patch",
       "version": 1,

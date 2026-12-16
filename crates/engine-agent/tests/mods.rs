@@ -4,7 +4,8 @@
 //! game nor stall a tick. Three sample packs load in one pinned order whatever order they are
 //! listed in, patch single fields, and the conflict report names the field and the winner; a
 //! bad pack is refused with its file and code while the game starts; a save made with a pack
-//! names the pack when it is loaded without it. Mods are laid process-wide, so this binary
+//! names the pack when it is loaded without it. A mod shipped as one pack file does what its
+//! folder does, under the same content id (decision 0629). Mods are laid process-wide, so this binary
 //! holds one lock around every test.
 
 use engine_agent::Agent;
@@ -109,6 +110,158 @@ fn the_sample_mod_adds_a_level_and_replaces_a_texture() {
     drop(laid);
     let again = engine_assets::load_image("assets/generated/keeper.png", &game).unwrap();
     assert_eq!(base.rgba, again.rgba);
+}
+
+/// Copies `from` into `to`, leaving out the folders named in `skip`.
+fn copy_tree(from: &Path, to: &Path, skip: &[&str]) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap() {
+        let e = e.unwrap();
+        let name = e.file_name().to_string_lossy().into_owned();
+        if skip.contains(&name.as_str()) {
+            continue;
+        }
+        if e.file_type().unwrap().is_dir() {
+            copy_tree(&e.path(), &to.join(&name), &[]);
+        } else {
+            std::fs::copy(e.path(), to.join(&name)).unwrap();
+        }
+    }
+}
+
+/// The sample mod as one pack file (decision 0629): `mods_pack` writes it, a copy of the game
+/// that has only the pack takes it with the same content id as the folder, it adds the level
+/// and replaces the texture, and a damaged pack, one with native code and one with a prepared
+/// result are refused with their codes.
+#[test]
+fn the_sample_mod_as_a_pack_file_does_what_its_folder_does() {
+    let _one = lock();
+    let mut agent = Agent::new(repo(), false);
+    let dir = engine_host::temp_dir("mods-as-pack").unwrap();
+    let game = engine_host::files::normalize(&dir.path().join("game"));
+    copy_tree(&repo().join(GAME), &game, &["mods"]);
+    let mods = game.join("mods");
+    let made = call(
+        &mut agent,
+        "mods_pack",
+        json!({ "game": GAME, "mod": "night-garden", "out": mods.to_string_lossy() }),
+    );
+    let file = mods.join("night-garden.pack");
+    assert!(file.is_file(), "{made}");
+    assert_eq!(made["files"], 5, "{made}");
+    assert_eq!(made["bytes"], std::fs::metadata(&file).unwrap().len());
+    // The same files give the same bytes.
+    let first = std::fs::read(&file).unwrap();
+    call(
+        &mut agent,
+        "mods_pack",
+        json!({ "game": GAME, "mod": "night-garden", "out": mods.to_string_lossy() }),
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), first);
+
+    // One content id for both forms: peers may hold either.
+    let enabled = ["night-garden".to_string()];
+    let folder_set = engine_mods::for_game(&repo().join(GAME), &enabled, None);
+    let pack_set = engine_mods::for_game(&game, &enabled, None);
+    assert!(pack_set.refused.is_empty(), "{:?}", pack_set.refused);
+    assert!(pack_set.active[0].is_pack());
+    assert_eq!(made["hash"], folder_set.active[0].hash.as_str());
+    assert_eq!(pack_set.content(), folder_set.content());
+    assert!(!pack_set.content().is_empty());
+    assert_eq!(
+        pack_set.active[0].replaces,
+        ["assets/generated/keeper.png".to_string()]
+    );
+
+    // Listed as installed, and as a pack.
+    let (_s, on) = settings("mods-as-pack-on", &["night-garden"]);
+    let on = on.to_string_lossy().into_owned();
+    let game_arg = game.to_string_lossy().into_owned();
+    let list = call(
+        &mut agent,
+        "mods_list",
+        json!({ "game": game_arg, "settings": on }),
+    );
+    assert_eq!(list["installed"], json!(["night-garden"]), "{list}");
+    assert_eq!(list["active"][0]["pack"], true, "{list}");
+    assert_eq!(list["content"], folder_set.content().as_str());
+    let checked = call(&mut agent, "mods_check", json!({ "game": game_arg }));
+    assert_eq!(checked["ok"], true, "{checked}");
+
+    // The level it adds runs, and hashes as the folder form's run does.
+    let garden = |g: &Path| g.join("scenes/garden.scene.json").to_string_lossy().into_owned();
+    let packed = call(
+        &mut agent,
+        "scene_run",
+        json!({ "scene": garden(&game), "ticks": 120, "seed": 1, "settings": on }),
+    );
+    assert!(
+        packed["problems"].as_array().is_none_or(Vec::is_empty),
+        "{packed}"
+    );
+    let folder = call(
+        &mut agent,
+        "scene_run",
+        json!({ "scene": format!("{GAME}/scenes/garden.scene.json"), "ticks": 120, "seed": 1, "settings": on }),
+    );
+    assert_eq!(packed["state_hash"], folder["state_hash"]);
+    assert!(!engine_host::files::confined());
+
+    // The texture: read from the pack while it is laid.
+    let base = engine_assets::load_image("assets/generated/keeper.png", &game).unwrap();
+    let laid = pack_set.lay().unwrap();
+    let modded = engine_assets::load_image("assets/generated/keeper.png", &game).unwrap();
+    let origin = engine_host::files::which(&game.join("assets/generated/keeper.png"));
+    assert_eq!(origin.root, 1);
+    assert!(origin.path.starts_with(&file), "{}", origin.path.display());
+    assert_ne!(base.rgba, modded.rgba);
+    drop(laid);
+    let again = engine_assets::load_image("assets/generated/keeper.png", &game).unwrap();
+    assert_eq!(base.rgba, again.rgba);
+
+    // A damaged pack: one byte of the first blob flipped.
+    let mut damaged = first.clone();
+    damaged[60] ^= 0x40;
+    std::fs::write(&file, &damaged).unwrap();
+    let set = engine_mods::for_game(&game, &enabled, None);
+    assert_eq!(codes(&set), ["mods.pack"], "{:?}", set.refused);
+    assert!(set.active.is_empty());
+    // A pack that does not open at all.
+    std::fs::write(&file, b"not a pack").unwrap();
+    let set = engine_mods::for_game(&game, &enabled, None);
+    assert_eq!(codes(&set), ["mods.pack"]);
+
+    // Native code and prepared results are refused as in a folder.
+    let manifest = |id: &str| json!({"format": "sproutyard.mod", "version": 1, "id": id}).to_string();
+    let mut w = engine_host::pack::Writer::new();
+    w.file("mod.json", manifest("night-garden").into_bytes()).unwrap();
+    w.file("tools/helper.bin", b"\x7fELF\x02\x01\x01".to_vec())
+        .unwrap();
+    w.write(&file, true).unwrap();
+    let set = engine_mods::for_game(&game, &enabled, None);
+    assert_eq!(codes(&set), ["mods.native_code"]);
+    let mut w = engine_host::pack::Writer::new();
+    w.file("mod.json", manifest("night-garden").into_bytes()).unwrap();
+    w.prepared("bc7", "00", vec![1, 2, 3]).unwrap();
+    w.write(&file, true).unwrap();
+    let set = engine_mods::for_game(&game, &enabled, None);
+    assert_eq!(codes(&set), ["mods.pack"]);
+    // A pack whose manifest names another mod.
+    let mut w = engine_host::pack::Writer::new();
+    w.file("mod.json", manifest("other").into_bytes()).unwrap();
+    w.write(&file, true).unwrap();
+    let set = engine_mods::for_game(&game, &enabled, None);
+    assert_eq!(codes(&set), ["mods.manifest"]);
+    // A folder of the same id, in the same mods folder, wins over the pack.
+    copy_tree(
+        &repo().join(GAME).join("mods/night-garden"),
+        &mods.join("night-garden"),
+        &[],
+    );
+    let set = engine_mods::for_game(&game, &enabled, None);
+    assert!(set.refused.is_empty(), "{:?}", set.refused);
+    assert!(!set.active[0].is_pack());
+    assert_eq!(set.content(), folder_set.content());
 }
 
 /// A game with mods on that lets mods replace `art/` only, in a temp folder.

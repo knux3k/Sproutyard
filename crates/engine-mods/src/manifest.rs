@@ -69,9 +69,22 @@ impl Manifest {
             Ok(_) => return Err(bad(format!("{MANIFEST} is not a plain file"))),
             Err(e) => return Err(bad(format!("cannot read {MANIFEST}: {e}"))),
         }
-        let text = std::fs::read_to_string(&file).map_err(|e| bad(format!("cannot read {MANIFEST}: {e}")))?;
+        let bytes = std::fs::read(&file).map_err(|e| bad(format!("cannot read {MANIFEST}: {e}")))?;
+        Self::parse(&bytes, id)
+    }
+
+    /// Reads the bytes of `mod.json` for the mod `id` (a pack's own copy, decision 0629).
+    pub fn parse(bytes: &[u8], id: &str) -> Result<Self, Diagnostic> {
+        let bad = |m: String| {
+            Diagnostic::error(codes::MANIFEST, format!("mod `{id}`: {m}"))
+                .file(format!("{id}/{MANIFEST}"))
+                .fix("write {\"format\": \"sproutyard.mod\", \"version\": 1, \"id\": \"<folder name>\"}")
+        };
+        if bytes.len() as u64 > MAX_BYTES {
+            return Err(bad(format!("{MANIFEST} is over {MAX_BYTES} bytes")));
+        }
         let v: Value =
-            serde_json::from_str(&text).map_err(|e| bad(format!("{MANIFEST} is not JSON: {e}")))?;
+            serde_json::from_slice(bytes).map_err(|e| bad(format!("{MANIFEST} is not JSON: {e}")))?;
         if v["format"] != FORMAT || v["version"] != 1 {
             return Err(bad(format!("{MANIFEST} is not a version 1 `{FORMAT}` file")));
         }
@@ -84,7 +97,9 @@ impl Manifest {
         };
         let declared = text_of("id")?;
         if declared != id {
-            return Err(bad(format!("its id `{declared}` is not its folder's name")));
+            return Err(bad(format!(
+                "its id `{declared}` is not the name of its folder or pack file"
+            )));
         }
         let title = text_of("title")?;
         // A list of short texts; ids for `needs` and `after`.

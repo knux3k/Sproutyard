@@ -34,6 +34,12 @@ pub(crate) fn ops() -> Vec<Op> {
             false,
             check,
         ),
+        op(
+            "mods_pack",
+            "Check a mod folder as a game takes it and write it as one pack file, <id>.pack, that players install in a mods folder.",
+            false,
+            pack,
+        ),
     ]
 }
 
@@ -80,6 +86,13 @@ pub struct ActiveOut {
     /// Game files it replaces (16 at most listed).
     pub replaces: Vec<String>,
     pub replaces_total: usize,
+    /// Installed as one pack file, `<id>.pack` (decision 0629).
+    #[serde(skip_serializing_if = "is_false")]
+    pub pack: bool,
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
 }
 
 /// The game folder of an operation's `game` (or the project).
@@ -136,6 +149,7 @@ fn list(agent: &mut Agent, input: ListInput) -> Result<ListOutput, Errors> {
                 patches: m.patches.len(),
                 replaces: m.replaces.iter().take(MAX_ROWS).cloned().collect(),
                 replaces_total: m.replaces.len(),
+                pack: m.is_pack(),
             })
             .collect(),
         refused,
@@ -300,6 +314,47 @@ fn check_file(agent: &Agent, path: &Path, shown: &str) -> Vec<Diagnostic> {
     }
 }
 
+/// [`check_file`] for a file of a mod shipped as a pack (decision 0629): read from the pack and
+/// checked as the game's file of the same name, with that mod alone laid over the game, as
+/// the game will read it.
+fn check_packed_file(
+    agent: &Agent,
+    game: &Path,
+    m: &engine_mods::ActiveMod,
+    rel: &str,
+    shown: &str,
+) -> Result<Vec<Diagnostic>, Errors> {
+    let path = game.join(rel);
+    if shown.ends_with(".scene.json") {
+        let text = m.read(rel).map_err(|e| {
+            Errors::from(Diagnostic::error(
+                engine_mods::codes::PACK,
+                format!("{shown}: {e}"),
+            ))
+        })?;
+        let text = String::from_utf8_lossy(&text);
+        let registry = agent.registry_for(path.parent().unwrap_or(game))?;
+        return Ok(match engine_core::scene::format_text(&text, &registry) {
+            Ok(_) => Vec::new(),
+            Err(e) => e.with_file(shown).0,
+        });
+    }
+    if !shown.ends_with(engine_core::prefab::EXT) {
+        return Ok(Vec::new());
+    }
+    let laid = engine_host::files::lay_mod_layers(game, &[m.layer()]);
+    let found = match laid {
+        Ok(()) => crate::prefab::file_problems(agent, &path, shown).0,
+        Err(e) => vec![Diagnostic::error(
+            engine_mods::codes::PACK,
+            format!("cannot lay {shown}'s pack over the game: {e}"),
+        )],
+    };
+    // Taking layers off cannot fail: an empty list checks no folder.
+    let _ = engine_host::files::lay_mod_layers(game, &[]);
+    Ok(found)
+}
+
 fn check(agent: &mut Agent, input: SetInput) -> Result<CheckOutput, Errors> {
     let (game, set) = set_of(agent, &input)?;
     let mut files: Vec<FileOut> = Vec::new();
@@ -311,7 +366,12 @@ fn check(agent: &mut Agent, input: SetInput) -> Result<CheckOutput, Errors> {
             .filter(|f| !f.starts_with(engine_mods::patch::FOLDER))
         {
             let shown = format!("{id}/{rel}");
-            let found: Vec<Diagnostic> = check_file(agent, &m.folder.join(rel), &shown)
+            let found = if m.is_pack() {
+                check_packed_file(agent, &game, m, rel, &shown)?
+            } else {
+                check_file(agent, &m.folder.join(rel), &shown)
+            };
+            let found: Vec<Diagnostic> = found
                 .into_iter()
                 .filter(|d| d.severity == engine_core::Severity::Error)
                 .collect();
@@ -432,4 +492,74 @@ fn check_scripts(agent: &Agent, game: &Path, set: &ModSet) -> Result<Vec<FileOut
         }
     }
     Ok(out)
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct PackInput {
+    /// A scene or folder of the game; default: the project.
+    pub game: Option<String>,
+    /// The mod's id: its folder `<game>/mods/<id>`.
+    #[serde(rename = "mod")]
+    pub id: String,
+    /// Folder for `<id>.pack`, relative to the project root; default `dist/mods`.
+    pub out: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct PackOutput {
+    /// The pack file written.
+    pub file: String,
+    /// Files in it, `mod.json` included.
+    pub files: usize,
+    /// Bytes of the pack file.
+    pub bytes: u64,
+    /// The mod's hash: the same as its folder's, so peers may hold either form.
+    pub hash: String,
+}
+
+/// Checks the mod folder `<game>/mods/<id>` with the game's rules, then writes every file of it
+/// into one pack (decision 0629). A mod the game would refuse is not packed.
+fn pack(agent: &mut Agent, input: PackInput) -> Result<PackOutput, Errors> {
+    let game = game_of(agent, input.game.as_deref())?;
+    let rules = engine_mods::GameRules::read(&game).map_err(Errors::from)?;
+    let folder = game.join(engine_mods::FOLDER).join(&input.id);
+    if !engine_mods::manifest::valid_id(&input.id) || !folder.join(engine_mods::MANIFEST).is_file() {
+        return Err(Diagnostic::error(
+            engine_mods::codes::MISSING,
+            format!("the game has no mod folder `mods/{}` with a mod.json", input.id),
+        )
+        .fix("put the mod's folder (with its mod.json) in the game's `mods` folder")
+        .into());
+    }
+    // Checked as the game takes it: what a player's engine would refuse is never packed.
+    let m = engine_mods::check::check(&game, &rules, &input.id, &folder).map_err(Errors::from)?;
+    let mut w = engine_host::pack::Writer::new();
+    for rel in std::iter::once(engine_mods::MANIFEST).chain(m.files.iter().map(String::as_str)) {
+        let bytes = m
+            .read(rel)
+            .map_err(|e| Errors::from(Diagnostic::error(engine_mods::codes::PACK, format!("{rel}: {e}"))))?;
+        w.file(rel, bytes)
+            .map_err(|e| Errors::from(Diagnostic::error(engine_mods::codes::PACK, format!("{rel}: {e}"))))?;
+    }
+    let out = agent.resolve(input.out.as_deref().unwrap_or("dist/mods"))?;
+    let file = out.join(format!("{}.{}", input.id, engine_mods::PACK_EXT));
+    let write_error = |e: std::io::Error| {
+        Errors::from(Diagnostic::error(
+            engine_mods::codes::PACK,
+            format!("cannot write {}: {e}", file.display()),
+        ))
+    };
+    std::fs::create_dir_all(&out).map_err(write_error)?;
+    let bytes = w.write(&file, true).map_err(write_error)?;
+    Ok(PackOutput {
+        file: file
+            .strip_prefix(agent.root())
+            .unwrap_or(&file)
+            .to_string_lossy()
+            .replace('\\', "/"),
+        files: w.len(),
+        bytes,
+        hash: m.hash,
+    })
 }
