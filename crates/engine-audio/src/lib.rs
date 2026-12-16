@@ -50,6 +50,7 @@ use std::path::Path;
 
 mod bank;
 pub mod check;
+pub mod clip;
 pub mod cues;
 mod debug;
 mod fx;
@@ -620,6 +621,25 @@ pub fn wav_bytes(samples: &[f32], rate: u32) -> Vec<u8> {
         b.extend_from_slice(&((s.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
     }
     b
+}
+
+/// Loads a sound for the player: decoded whole, or, when `stream` is on and the file's
+/// sidecar says `"streaming": true`, kept encoded and decoded while it plays (decision 0509).
+pub fn load_clip(sound: &str, base_dir: &Path, stream: bool) -> Result<clip::Clip, String> {
+    let is_file = !sound.starts_with("builtin:") && !sound.starts_with("bank:");
+    // No decoder thread on WebAssembly: every file is decoded whole there.
+    #[cfg(not(target_arch = "wasm32"))]
+    if stream && is_file {
+        let path = base_dir.join(sound);
+        if clip::wants_streaming(&path).map_err(|e| format!("cannot load sound {sound}: {e}"))? {
+            let bytes =
+                engine_host::files::read(&path).map_err(|e| format!("cannot load sound {sound}: {e}"))?;
+            return clip::streamed(bytes, sound);
+        }
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = (stream, is_file);
+    load_sound(sound, base_dir).map(|d| clip::Clip::Decoded(Box::new(d)))
 }
 
 /// Loads a sound as kira data (no audio device needed): a `builtin:` name or a WAV/OGG file.

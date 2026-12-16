@@ -174,12 +174,12 @@ errors for unsupported files name the format and the feature.
 
 ## AST-7 Asset list, checks and import settings
 
-- Status (AST-7): done 2026-12-10, PR 307, level usable, streaming pending
-- Proof (AST-7): `cargo test -p engine-agent --test asset_list` (a fixture per code, answers under 2 KB, sidecar changes image size/colour space and model scale/up axis), `cargo test -p engine-assets --lib import_settings inspect`, `output_budget` and `mcp_client` with all features; drift hash unchanged; Linux cloud machine, no GPU.
-- Unchecked (AST-7): `filter` and `compression` in the renderer (no GPU run); `streaming` has no sound loader to read it; a sidecar edit does not trigger hot reload alone.
+- Status (AST-7): done 2026-12-16, PR 490, level usable
+- Proof (AST-7): PR 307 then streaming; `cargo test -p engine-agent --test asset_list` (a fixture per code, answers under 2 KB, sidecar changes image size/colour space and model scale/up axis), `cargo test -p engine-assets --lib import_settings inspect`, `output_budget` and `mcp_client` with all features; `-p engine-audio --lib stream`, `--lib sidecar` (marked file streams on the device player, decodes whole offline, same length, heard; broken sidecar named); drift hash unchanged; Linux cloud machine, no GPU.
+- Unchecked (AST-7): `filter` and `compression` in the renderer (no GPU run); streaming through a real audio device; a sidecar edit does not trigger hot reload alone.
 - Tier: Sonnet. Size: M. Wave: 1.
 - Needs: none.
-- Decisions: 0551.
+- Decisions: 0551, 0509.
 - Touches: a new file in the agent crate; loaders read the settings file.
 
 **Why.** An agent cannot ask "what art does this project have, and what is wrong with it"

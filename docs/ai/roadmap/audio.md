@@ -1,7 +1,7 @@
 # Roadmap: audio (AUD)
 
 Part of [ROADMAP.md](../ROADMAP.md). Read "Take a package" there, then "Area rules" here and
-your package only. Decision numbers for this area: 0495 to 0509 (spare: 0509).
+your package only. Decision numbers for this area: 0495 to 0509 (spare: none; 0509 is lent to AST-7).
 
 ## Area rules
 
