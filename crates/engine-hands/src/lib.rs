@@ -35,6 +35,7 @@ mod gesture_tick;
 pub mod gestures;
 pub mod math;
 pub mod recognize;
+pub mod rumble;
 pub mod steps;
 mod systems;
 
@@ -300,7 +301,7 @@ pub struct Feedback {
 }
 
 /// Feedback from the latest hands step, for each device to play its own way: the headset
-/// module turns a tracked hand's into haptic pulses, a pad's become rumble (with INP-4), a
+/// module turns a tracked hand's into haptic pulses, a pad's become rumble ([`rumble`], decision 0755), a
 /// mouse shows it as a cursor. Not simulation state; replaced every step.
 #[derive(Resource, Debug, Clone, Default)]
 pub struct HandFeedback {
@@ -354,7 +355,11 @@ impl Module for HandsModule {
         // Gestures right after, in the same set, so whatever runs after the hands (the headset's
         // haptics) also sees their pulses.
         schedule.add_systems(
-            (systems::hands_tick, gesture_tick::gestures_tick)
+            (
+                systems::hands_tick,
+                gesture_tick::gestures_tick,
+                rumble::pad_rumble,
+            )
                 .chain()
                 .in_set(Stage::Logic)
                 .in_set(HandSystems::Tick),
@@ -362,7 +367,11 @@ impl Module for HandsModule {
         // In a paused tick `WhilePaused` hands still aim, grab and carry; what they hold is
         // placed, not pushed (decision 0357).
         schedule.add_systems(
-            (systems::hands_tick, gesture_tick::gestures_tick)
+            (
+                systems::hands_tick,
+                gesture_tick::gestures_tick,
+                rumble::pad_rumble,
+            )
                 .chain()
                 .in_set(engine_core::time::LivePass::Move)
                 .in_set(HandSystems::Live),

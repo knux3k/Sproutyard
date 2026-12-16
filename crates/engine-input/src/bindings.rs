@@ -323,6 +323,12 @@ impl DeviceKind {
 
 /// The prompt text of every action: the first binding for `kind`, else its first binding.
 pub fn labels(map: &ActionMap, kind: DeviceKind) -> BTreeMap<String, String> {
+    labels_with(map, kind, false)
+}
+
+/// [`labels`], with pad buttons as their picture characters when `pictures` is set (decision
+/// 0754): the text then needs a prompt set in its font list to draw them.
+pub fn labels_with(map: &ActionMap, kind: DeviceKind, pictures: bool) -> BTreeMap<String, String> {
     map.actions
         .iter()
         .filter_map(|(name, def)| {
@@ -331,13 +337,18 @@ pub fn labels(map: &ActionMap, kind: DeviceKind) -> BTreeMap<String, String> {
                 .iter()
                 .find(|b| DeviceKind::of(&b.input) == Some(kind))
                 .or(def.bindings.first())?;
-            Some((name.clone(), label(b)))
+            Some((name.clone(), label_with(b, pictures)))
         })
         .collect()
 }
 
 /// One binding as prompt text: `SPACE`, `CTRL+S`, `HOLD E`, `DOUBLE-TAP W`, `A`, `LB`.
 pub fn label(b: &Binding) -> String {
+    label_with(b, false)
+}
+
+/// [`label`] with the picture characters of pad inputs when `pictures` is set.
+pub fn label_with(b: &Binding, pictures: bool) -> String {
     let mut out = String::new();
     if b.hold_ticks > 0 {
         out.push_str("HOLD ");
@@ -345,16 +356,62 @@ pub fn label(b: &Binding) -> String {
         out.push_str("DOUBLE-TAP ");
     }
     for m in &b.modifiers {
-        out.push_str(&input_label(m));
+        out.push_str(&input_label_with(m, pictures));
         out.push('+');
     }
-    out.push_str(&input_label(&b.input));
+    out.push_str(&input_label_with(&b.input, pictures));
     out
 }
 
 /// One input name as prompt text, in capitals (the built-in font has only capitals).
 pub fn input_label(input: &str) -> String {
+    input_label_with(input, false)
+}
+
+/// The pad buttons a prompt set may picture, in character order: the same list as
+/// `engine_assets::prompts::PAD_PROMPTS` (`prompt_names_match_the_assets_list` in `engine-agent` holds them equal). The
+/// character of the name at index `i` is `U+E000 + i`.
+pub const PAD_PROMPT_NAMES: [&str; 18] = [
+    "South",
+    "East",
+    "West",
+    "North",
+    "LeftTrigger",
+    "RightTrigger",
+    "LeftTrigger2",
+    "RightTrigger2",
+    "LeftThumb",
+    "RightThumb",
+    "Select",
+    "Start",
+    "DPadUp",
+    "DPadDown",
+    "DPadLeft",
+    "DPadRight",
+    "LeftStick",
+    "RightStick",
+];
+
+/// The picture character of a pad input (`pad:South`, `axis:LeftStickX`), if a set can show it.
+fn prompt_char(kind: &str, name: &str) -> Option<char> {
+    let name = match (kind, name) {
+        ("axis", "LeftStickX" | "LeftStickY") => "LeftStick",
+        ("axis", "RightStickX" | "RightStickY") => "RightStick",
+        ("axis", "LeftZ") => "LeftTrigger2",
+        ("axis", "RightZ") => "RightTrigger2",
+        ("pad", n) => n,
+        _ => return None,
+    };
+    let i = PAD_PROMPT_NAMES.iter().position(|n| *n == name)?;
+    char::from_u32(0xE000 + i as u32)
+}
+
+/// [`input_label`], drawing a pad input as its picture character when `pictures` is set.
+pub fn input_label_with(input: &str, pictures: bool) -> String {
     let (kind, name) = input.split_once(':').unwrap_or(("", input));
+    if pictures && let Some(c) = prompt_char(kind, name) {
+        return c.to_string();
+    }
     let text = match kind {
         "key" => key_label(name),
         "mouse" => format!("{name} mouse"),
@@ -515,6 +572,18 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.0[0].code, codes::BINDINGS);
+    }
+
+    #[test]
+    fn pad_prompts_become_picture_characters() {
+        let m = map();
+        assert_eq!(labels_with(&m, DeviceKind::Pad, true)["jump"], "\u{E000}");
+        assert_eq!(labels_with(&m, DeviceKind::Pad, false)["jump"], "A");
+        assert_eq!(labels_with(&m, DeviceKind::KeyboardMouse, true)["jump"], "SPACE");
+        assert_eq!(input_label_with("axis:RightStickY", true), "\u{E011}");
+        assert_eq!(input_label_with("pad:DPadLeft", true), "\u{E00E}");
+        // No picture for it: the text stays.
+        assert_eq!(input_label_with("pad:Mode", true), "MODE");
     }
 
     #[test]

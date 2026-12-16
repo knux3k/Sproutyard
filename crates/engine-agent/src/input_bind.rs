@@ -339,3 +339,16 @@ pub(crate) fn run_with_bindings(
     }
     Ok(host)
 }
+
+#[cfg(test)]
+mod tests {
+    /// The picture characters of `{bind:..}` labels (engine-input) and the sets that draw them
+    /// (engine-assets) keep the same list in the same order (decision 0754).
+    #[test]
+    fn prompt_names_match_the_assets_list() {
+        assert_eq!(
+            engine_input::bindings::PAD_PROMPT_NAMES,
+            engine_assets::prompts::PAD_PROMPTS
+        );
+    }
+}
