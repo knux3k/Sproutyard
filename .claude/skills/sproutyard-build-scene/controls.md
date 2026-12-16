@@ -18,7 +18,7 @@ read actions, never keys. Recordings hold action changes, so replays ignore bind
    a pad was used last. Pad pictures (screen text, decision 0754): name a prompt set in the
    font list (`UiFontDefault` `"builtin:sans,ui/pad.prompts.json"`); the file is
    `{"format":"sproutyard.prompts","version":1,"pad":{"South":"a.png","LeftTrigger":"lb.png"}}`
-   with PNGs beside it (button names as in `pad:` bindings, plus `LeftStick`, `RightStick`).
+   with PNGs beside it (button names as in `pad:` bindings, plus LeftStick and RightStick for the sticks).
    Pictures take the text colour from the PNG's alpha: use outline art. A button without a
    picture draws a box; without a set the text stays.
 3. Rebinding from a menu: set resource `RebindRequest` (`action`, `slot` = which binding,
