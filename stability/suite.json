@@ -1255,6 +1255,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "talking-keeper",
+      "description": "A talking character (decision 0665): a script asks the keeper's model every four seconds; without a host nothing answers, so the run checks that unanswered asks cost nothing and change nothing that breaks.",
+      "kind": "sim",
+      "scene": "examples/talking-keeper.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "music-flow",
       "description": "Music on the bar line (decision 0504) going on across scene changes (decision 0503): a town and a field change places every 600 ticks, sections and stingers asked by scripts land on the bar and beat, and the field cross-fades to a second piece.",
       "kind": "sim",

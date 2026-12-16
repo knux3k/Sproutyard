@@ -3,7 +3,8 @@
 //! and examples can use generated content without a network or a key.
 //!
 //! - Language: a short reply naming the model and a digest of the prompt, then the prompt's
-//!   first line.
+//!   first line. A request with an `answer` schema gets one JSON object that fits it, every
+//!   value picked from the digest (decision 0665).
 //! - Image: a two-color checkerboard PNG at the requested size; colors and cell size come
 //!   from the digest. A model whose name starts with `mock-sprite` draws a checkered subject
 //!   on a plain background with uneven padding instead, the shape image providers give for a
@@ -34,6 +35,46 @@ static INFO: ProviderInfo = ProviderInfo {
     rigging: true,
     notes: "Default for every kind. Free, needs no key or network; any model name is accepted and changes the output.",
 };
+
+/// An object that fits `schema` (the subset `TextRequest::answer` names), each property's
+/// value from one byte of the digest: an enum member, an integer in range, a boolean, or
+/// `text` cut to the property's `maxLength`. Properties in name order (a JSON object's keys
+/// are kept sorted), so the bytes are the same on every platform.
+fn answer_for(d: &[u8; 32], schema: &serde_json::Value, text: &str) -> serde_json::Value {
+    use serde_json::{Map, Value};
+    let mut out = Map::new();
+    let Some(props) = schema.get("properties").and_then(Value::as_object) else {
+        return Value::Object(out);
+    };
+    for (i, (name, p)) in props.iter().enumerate() {
+        let b = i64::from(d[i % d.len()]);
+        let value = if let Some(list) = p.get("enum").and_then(Value::as_array).filter(|l| !l.is_empty()) {
+            list[(b as usize) % list.len()].clone()
+        } else {
+            match p.get("type").and_then(Value::as_str) {
+                Some("integer") => {
+                    let lo = p.get("minimum").and_then(Value::as_i64).unwrap_or(0);
+                    let hi = p
+                        .get("maximum")
+                        .and_then(Value::as_i64)
+                        .unwrap_or(lo + 255)
+                        .max(lo);
+                    // The span as i128: a range of the whole i64 must not overflow.
+                    let span = i128::from(hi) - i128::from(lo) + 1;
+                    let v = i128::from(lo) + i128::from(b) % span;
+                    Value::from(i64::try_from(v).unwrap_or(lo))
+                }
+                Some("boolean") => Value::Bool(b % 2 == 1),
+                _ => {
+                    let max = p.get("maxLength").and_then(Value::as_u64).unwrap_or(120) as usize;
+                    Value::String(text.chars().take(max).collect())
+                }
+            }
+        };
+        out.insert(name.clone(), value);
+    }
+    Value::Object(out)
+}
 
 /// The digest that drives every mock output.
 fn digest(model: &str, kind: Kind, text: &str) -> [u8; 32] {
@@ -107,7 +148,13 @@ impl Provider for Mock {
                 let tag = &sha256_hex(input.as_bytes())[..12];
                 let first = t.prompt.lines().next().unwrap_or("").trim();
                 let first: String = first.chars().take(120).collect();
-                let reply = format!("[{model}] reply {tag}: {first}");
+                let reply = match &t.answer {
+                    Some(schema) => {
+                        let d = digest(model, Kind::Language, &input);
+                        answer_for(&d, schema, &format!("[{model}] {tag}: {first}")).to_string()
+                    }
+                    None => format!("[{model}] reply {tag}: {first}"),
+                };
                 // Rough counts: words, so they stay integers and platform independent.
                 let usage = Usage {
                     input_tokens: input.split_whitespace().count() as u64,

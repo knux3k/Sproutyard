@@ -57,8 +57,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "scene_run",
-            "Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only \
-             `record`, and with `bindings` or `settings` the player's file when the scene asks to change it.",
+            "Run a scene `ticks` ticks headless with `seed`; return the state hash. Writes only \
+             `record`, and a `bindings` or `settings` file the scene changes.",
             false,
             run,
         ),
@@ -575,15 +575,17 @@ pub struct RunInput {
     pub events: Vec<engine_input::InputEvent>,
     /// Write the recording of every action change to this file.
     pub record: Option<String>,
-    /// Player bindings file (decision 0510): device events pass through the rebind capture
-    /// and rebinds are written, as in a window.
+    /// Player bindings file (decision 0510): device events pass the rebind capture, as in a
+    /// window.
     pub bindings: Option<String>,
-    /// Player settings file (decision 0611): requests answered and written as in a window.
+    /// Player settings file (decision 0611), answered and written as in a window.
     pub settings: Option<String>,
     /// Save folder for save and load requests (decision 0370).
     pub saves: Option<String>,
     /// Trace file of the run's last 3,600 ticks (decision 0634).
     pub trace: Option<String>,
+    /// Asks answered by `fallback` or `provider`.
+    pub ask: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -618,6 +620,11 @@ pub struct RunOutput {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Option<serde_json::Value>")]
     pub saves: Option<serde_json::Value>,
+    // Asks answered, by the model and by fallback (only with `ask`); no schema, as the tool
+    // listing has a pinned size.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(skip)]
+    pub ask: Option<serde_json::Value>,
 }
 
 pub(crate) fn load_sim(agent: &Agent, scene: &str, seed: u64) -> Result<Sim, Errors> {
@@ -634,6 +641,13 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         )?),
         None => None,
     };
+    let mut asks = match &input.ask {
+        Some(m) => Some(crate::ask_host::Asks::open(
+            agent.root(),
+            crate::ask_host::mode(m)?,
+        )?),
+        None => None,
+    };
     let mut sim = load_sim(agent, &input.scene, input.seed)?;
     let mut rebind = None;
     let mut problems = Vec::new();
@@ -645,7 +659,8 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
             ..Default::default()
         });
     }
-    if input.bindings.is_none() && input.settings.is_none() && input.saves.is_none() {
+    let mut ask = None;
+    if input.bindings.is_none() && input.settings.is_none() && input.saves.is_none() && asks.is_none() {
         crate::engine::feed(agent, &mut sim, input.input.as_deref(), &input.events)?;
         sim.run(input.ticks);
     } else {
@@ -668,8 +683,10 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
             bindings.as_deref(),
             settings.as_mut(),
             save_host.as_mut(),
+            asks.as_mut(),
         )?;
         saves = save_host.map(crate::save_host::Saves::finish);
+        ask = asks.take().map(crate::ask_host::Asks::finish);
         if input.bindings.is_some() {
             rebind = host.last.as_ref().map(crate::input_bind::RebindOutput::from);
             problems = host.problems;
@@ -705,5 +722,6 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         setting,
         problems,
         saves,
+        ask,
     })
 }

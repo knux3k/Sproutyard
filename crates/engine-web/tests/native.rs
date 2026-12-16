@@ -43,7 +43,7 @@ fn proof_games_reach_their_pinned_hashes() {
     }
 }
 
-/// Job TypeScript in the web build's modules (decision 0754): the swarm example (a schedule
+/// Job TypeScript in the web build's modules (decision 0759): the swarm example (a schedule
 /// and a script running job functions over 4,096 particles) reaches the hash the engine's own
 /// job test pins (`crates/engine-cli/tests/job_scenes.rs`, 600 ticks, seed 1).
 #[test]

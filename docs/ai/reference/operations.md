@@ -13,7 +13,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
 | `scene_format` | yes | Rewrite one scene file in canonical form. |
-| `scene_run` | no | Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` or `settings` the player's file when the scene asks to change it. |
+| `scene_run` | no | Run a scene `ticks` ticks headless with `seed`; return the state hash. Writes only `record`, and a `bindings` or `settings` file the scene changes. |
 | `project_upgrade` | yes | Upgrade the project's files to this engine through the migration steps. A dry run lists the changes per file; `write` rewrites them and compares validation and tests before and after. |
 | `engine_changes` | no | What changed between two engine versions (default: marionette.json's and this one) that the project uses, with what to do. `all`: unused ones too. |
 | `entity_create` | yes | Add an entity (id defaults to the next free id) with optional name and components. Target: `scene` (file) or `session` (live world). |
@@ -409,7 +409,7 @@ Output:
 
 ## `scene_run`
 
-Load a scene, simulate `ticks` ticks headless with `seed`, return the state hash. Writes only `record`, and with `bindings` or `settings` the player's file when the scene asks to change it.
+Run a scene `ticks` ticks headless with `seed`; return the state hash. Writes only `record`, and a `bindings` or `settings` file the scene changes.
 
 Mutating: no.
 
@@ -417,14 +417,15 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `bindings` | string \| null |  | Player bindings file (decision 0510): device events pass through the rebind capture and rebinds are written, as in a window. |
+| `ask` | string \| null |  | Asks answered by `fallback` or `provider`. |
+| `bindings` | string \| null |  | Player bindings file (decision 0510): device events pass the rebind capture, as in a window. |
 | `events` | array of InputEvent |  | Extra input events (absolute ticks). |
 | `input` | string \| null |  | Scripted input or a recording to replay (`*.inputs.json`, relative to the project root). |
 | `record` | string \| null |  | Write the recording of every action change to this file. |
 | `saves` | string \| null |  | Save folder for save and load requests (decision 0370). |
 | `scene` | string | yes |  |
 | `seed` | integer |  |  |
-| `settings` | string \| null |  | Player settings file (decision 0611): requests answered and written as in a window. |
+| `settings` | string \| null |  | Player settings file (decision 0611), answered and written as in a window. |
 | `ticks` | integer |  |  |
 | `trace` | string \| null |  | Trace file of the run's last 3,600 ticks (decision 0634). |
 

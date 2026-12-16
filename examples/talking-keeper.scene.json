@@ -1,0 +1,224 @@
+{
+  "entities": [
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.16,
+            "g": 0.1,
+            "r": 0.08
+          },
+          "projection": {
+            "Orthographic": {
+              "far": 100.0,
+              "height": 10.0,
+              "near": 0.1
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 10.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "Script": {
+          "path": "scripts/ferry-keeper.ts"
+        }
+      },
+      "id": 2,
+      "name": "keeper"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 16.0
+          },
+          "size": {
+            "x": 900.0,
+            "y": 40.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 0.4,
+            "g": 0.82,
+            "r": 1.0
+          },
+          "size": 24.0,
+          "text": "The ferry keeper"
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 3,
+      "name": "title"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 120.0
+          },
+          "size": {
+            "x": 900.0,
+            "y": 40.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 0.85,
+            "r": 0.8
+          },
+          "size": 20.0,
+          "text": "Traveller: ..."
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 4,
+      "name": "traveller"
+    },
+    {
+      "components": {
+        "UiNode": {
+          "anchor": "Top",
+          "layer": 2,
+          "offset": {
+            "x": 0.0,
+            "y": 170.0
+          },
+          "size": {
+            "x": 900.0,
+            "y": 40.0
+          }
+        },
+        "UiText": {
+          "color": {
+            "a": 1.0,
+            "b": 1.0,
+            "g": 1.0,
+            "r": 1.0
+          },
+          "size": 20.0,
+          "text": "Keeper: ..."
+        },
+        "UiTextStyle": {
+          "align": "Center",
+          "font": "builtin:sans",
+          "line_height": 1.0,
+          "outline": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "width": 0.0
+          },
+          "shadow": {
+            "color": {
+              "a": 0.0,
+              "b": 0.0,
+              "g": 0.0,
+              "r": 0.0
+            },
+            "offset": {
+              "x": 0.0,
+              "y": 0.0
+            }
+          },
+          "wrap": false
+        }
+      },
+      "id": 5,
+      "name": "keeper line"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "AskConfig": {
+      "file": "ferry-keeper.ask.json"
+    }
+  },
+  "version": 1
+}
