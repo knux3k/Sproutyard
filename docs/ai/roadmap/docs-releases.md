@@ -131,7 +131,7 @@ answered from the manual alone (a scripted check list of where each answer is).
 
 ## DOC-5 Releases
 
-- Status (DOC-5): done 2026-12-16, level usable
+- Status (DOC-5): done 2026-12-16, PR 475, level usable
 - Proof (DOC-5): `cargo test -p engine-cli --test release_check` (planted changelog gap
   fails, an id, number or `Internal:` line covers it; surface added/changed/removed);
   `scripts/release-check.sh --only changelog,surface,semver,publish` on main passes with the
