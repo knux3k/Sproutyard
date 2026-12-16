@@ -127,7 +127,8 @@ impl Provider for Claude {
             return Err(crate::wrong_kind("claude"));
         };
         let key = crate::key_of(ctx, "claude")?;
-        let req = build(ctx.model, key, t.system.as_deref(), &t.prompt, t.max_tokens);
+        let system = t.system_text();
+        let req = build(ctx.model, key, system.as_deref(), &t.prompt, t.max_tokens);
         let resp = net::send(ctx.transport, &req, "claude")?;
         let (text, usage) = parse(&net::json(&resp, "claude")?)?;
         Ok(Generated {

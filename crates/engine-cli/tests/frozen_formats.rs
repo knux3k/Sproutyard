@@ -317,6 +317,10 @@ fn input_settings_save_and_asset_files_load() {
     let (_, notes) = engine_settings::Settings::read(Vec::new(), &dir.join("settings.json"), "settings.json");
     assert!(notes.is_empty(), "{notes:?}");
 
+    // A game's ask file (decision 0665): it reads, budget and fallbacks checked.
+    let ask = engine_ask::parse(&text(&file_of("sproutyard.ask")), "ask").unwrap();
+    assert!(!ask.file.fallback.is_empty());
+
     // A string table (decision 0680): it reads, plural forms and all, and writes back the same.
     let strings = text(&file_of("marionette.strings"));
     let table = engine_l10n::Table::parse(&strings, "strings").unwrap();

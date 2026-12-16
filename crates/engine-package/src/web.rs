@@ -74,7 +74,7 @@ fn locked_bindgen(workspace: &Path) -> Option<String> {
 
 /// Refuses a game the web package cannot play: one with its own Rust binary (the page links
 /// the engine's modules only) or a loose one. TypeScript jobs play: in a page they run in the
-/// browser's own WebAssembly (decision 0754).
+/// browser's own WebAssembly (decision 0759).
 pub fn check_game(game: &Game, loose: bool) -> Result<(), Errors> {
     let refuse = |why: String, fix: &str| -> Result<(), Errors> {
         Err(Diagnostic::error(codes::GAME, why).fix(fix).into())

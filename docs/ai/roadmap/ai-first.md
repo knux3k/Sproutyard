@@ -210,7 +210,9 @@ recorded.
 
 ## AI-7 Models inside a running game
 
-- Status (AI-7): open
+- Status (AI-7): done 2026-12-16, PR 473, level slice, OWN-5 pending
+- Proof (AI-7): `cargo test -p engine-cli --test ask` (6 tests, cloud Linux, debug, no GPU): `examples/talking-keeper.scene.json` answered by the mock, its recording replays to the same hash with no provider; fallbacks by `when` and in turn; per-minute, token and offline fallbacks; `ask.no_budget`; player text only with the notice on screen; a bad answer refused in the simulation. `cargo test -p engine-ask`. Decision 0665.
+- Unchecked (AI-7): no live provider call (OWN-5); a window waits for a live answer between ticks (no worker thread yet); packaged games and lockstep peers with asks untried.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: SCR-1; the owner for any live provider call.
 - Decisions: 0665, 0666.

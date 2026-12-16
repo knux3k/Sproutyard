@@ -1,7 +1,7 @@
-# 0754: TypeScript jobs in a page run in the browser's own WebAssembly
+# 0759: TypeScript jobs in a page run in the browser's own WebAssembly
 
 Date: 2026-12-16. Status: accepted (package PLT-2, part `jobs`). Focuses 1 (modularity),
-3 (performance). The number was the first free one when the work began; PLT-2's own numbers
+3 (performance). The number is the first free one after a clash on 0754 (two pull requests took it at once); PLT-2's own numbers
 (0587 to 0590) are used up.
 
 ## Context
