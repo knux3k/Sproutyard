@@ -3360,7 +3360,7 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `bytes` | integer | yes |  |
-| `cards` | CardAtlasInfo \| null |  | Far-copy card atlas (absent: does not fit, far mesh kept). |
+| `cards` | CardAtlasInfo \| null |  | Far-copy card atlas (absent: far mesh kept, see `no_cards`). |
 | `clips` | array of BakedClipInfo | yes | At most 32 clips; `more` counts the rest. |
 | `file` | string | yes | The bake file written (set it as `CrowdDraw.bake`, relative to the scene file). |
 | `fps` | number | yes |  |
@@ -3368,6 +3368,7 @@ Output:
 | `joints` | integer | yes |  |
 | `model` | string | yes | The model as the bake names it, relative to the bake file. |
 | `more` | integer | yes |  |
+| `no_cards` | string \| null |  | Why there is no card atlas, and what to change. |
 
 ## `anim_graph_check`
 

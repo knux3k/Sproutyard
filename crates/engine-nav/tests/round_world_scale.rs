@@ -216,6 +216,77 @@ fn runs_repeat_on_four_threads() {
     assert_eq!(one.state_hash(), four.state_hash());
 }
 
+/// Package ANI-11 (decision 0763): the same world and crowd drawn, 40 degrees from the pole
+/// (`examples/round-world-scale/crowd-cards`). Every drawn copy stands on the way out from the
+/// planet's centre, and a walking copy faces along its own velocity in that tangent plane.
+#[test]
+fn drawn_copies_stand_on_the_way_out_and_face_where_they_walk() {
+    use engine_core::spatial::{BulkDrawContext, CrowdDrawHooks, up_frame};
+    const CARDS: &str = "round-world-scale/crowd-cards.scene.json";
+    let text = std::fs::read_to_string(examples().join(CARDS)).unwrap();
+    // The drawn scene also needs the module that owns `CrowdDraw`.
+    let mut list = vec![Box::new(engine_anim::AnimModule) as Box<dyn engine_core::Module>];
+    list.extend([
+        Box::new(engine_input::InputModule) as Box<dyn engine_core::Module>,
+        Box::new(engine_physics::PhysicsModule),
+        Box::new(engine_cells::CellsModule),
+        Box::new(engine_terrain::TerrainModule),
+        Box::new(engine_nav::NavModule),
+        Box::new(engine_nav::crowd::CrowdModule),
+    ]);
+    let mut sim = Sim::with_modules(&text, Some(CARDS), 1, std::sync::Arc::new(list), examples()).unwrap();
+    sim.world.insert_resource(Jobs::with_threads(1));
+    for _ in 0..240 {
+        sim.step();
+    }
+    let hooks = sim.world.resource::<CrowdDrawHooks>().0.clone();
+    let ctx = BulkDrawContext {
+        alpha: 1.0,
+        eye: None,
+        forward: None,
+    };
+    let mut out = Vec::new();
+    for hook in hooks {
+        hook(&sim.world, &ctx, &mut out);
+    }
+    let copies: Vec<_> = out.iter().flat_map(|c| c.copies.iter()).collect();
+    assert_eq!(copies.len(), 2000);
+    let rows = sim.world.resource::<CrowdWorld>().rows(CROWD).unwrap_or_default();
+    let mut walking = 0;
+    for c in &copies {
+        let p = [c.position.x, c.position.y, c.position.z];
+        let n = norm(p) as f32;
+        let up = [c.up.x, c.up.y, c.up.z];
+        let un = norm(up) as f32;
+        let tilt = (p[0] * up[0] + p[1] * up[1] + p[2] * up[2]) / (n * un);
+        assert!(tilt > 0.99999, "copy at {p:?} stands on {up:?}");
+        // 40 degrees from the pole: far from world +Y.
+        assert!(up[1] / un < 0.85, "{up:?}");
+        // Its yaw turns the model's +Z onto the row's velocity in the tangent plane.
+        let Some(row) = rows.iter().find(|r| {
+            (r.pos[0] - p[0]).abs() < 1e-3 && (r.pos[1] - p[1]).abs() < 1e-3 && (r.pos[2] - p[2]).abs() < 1e-3
+        }) else {
+            continue;
+        };
+        let v = row.vel;
+        let along = |a: [f32; 3]| v[0] * a[0] + v[1] * a[1] + v[2] * a[2];
+        let [fx, fz] = up_frame(c.up);
+        let (sx, sz) = (along(fx), along(fz));
+        if (sx * sx + sz * sz).sqrt() > 0.1 {
+            walking += 1;
+            let yaw = c.yaw_degrees.to_radians();
+            let facing = [
+                fx[0] * yaw.sin() + fz[0] * yaw.cos(),
+                fx[1] * yaw.sin() + fz[1] * yaw.cos(),
+                fx[2] * yaw.sin() + fz[2] * yaw.cos(),
+            ];
+            let cos = along(facing) / (sx * sx + sz * sz).sqrt();
+            assert!(cos > 0.999, "copy at {p:?} faces {facing:?}, walks {v:?}");
+        }
+    }
+    assert!(walking > 1000, "{walking} copies walking");
+}
+
 /// Puts the stream anchor at tick `t` of a tour round a great circle tilted off every axis
 /// (package TLS-17), at 120 m/s so tiles stream in ahead and out behind every few ticks.
 fn tour(sim: &mut Sim, t: u64) {

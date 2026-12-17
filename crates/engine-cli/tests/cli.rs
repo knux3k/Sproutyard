@@ -191,6 +191,7 @@ fn every_example_is_valid_and_canonical() {
         "round-world-scale/crowd",
         "round-world-scale/sea",
         "round-world-scale/fine-water",
+        "round-world-scale/crowd-cards",
         "round-world-scale/tour",
         "far-walk",
         "far-scale",

@@ -1,0 +1,376 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666668
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.7,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "resource": "WorldCells",
+    "value": {
+     "folder": "cells",
+     "cell_m": 128.0,
+     "bands": [
+      256.0,
+      640.0
+     ],
+     "lead": 2,
+     "per_tick": 100
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 1,
+    "name": "planet",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "RoundWorld": {
+      "radius_m": 1303.7972938088067,
+      "face_cells": 16
+     },
+     "TerrainTiles": {
+      "folder": "",
+      "tiles_x": 96,
+      "tiles_z": 16,
+      "tile_cells": 64,
+      "cell_mm": 2000,
+      "step_mm": 5,
+      "noise": {
+       "kind": 1,
+       "seed": 11,
+       "wavelength_m": 500.0,
+       "amplitude_m": 40.0,
+       "octaves": 3
+      },
+      "layers": [
+       {
+        "texture": "builtin:soft",
+        "color": {
+         "r": 0.16,
+         "g": 0.34,
+         "b": 0.1,
+         "a": 1.0
+        },
+        "roughness": 0.95,
+        "tiling_m": 3.0,
+        "numbers": []
+       },
+       {
+        "texture": "builtin:checker",
+        "color": {
+         "r": 0.45,
+         "g": 0.3,
+         "b": 0.18,
+         "a": 1.0
+        },
+        "roughness": 0.8,
+        "tiling_m": 2.0,
+        "numbers": []
+       }
+      ],
+      "follow_cells": true,
+      "edited": [],
+      "loaded": []
+     },
+     "NavSurface": {
+      "radius": 1303.7972938088067,
+      "resolution": 128,
+      "max_grade": 1.0,
+      "probe": 0.0,
+      "sea_level": 0.0,
+      "clearance": 0.0
+     },
+     "NavGround": {
+      "cells_per_tick": 4096,
+      "cost_number": -1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 2,
+    "name": "anchor",
+    "components": {
+     "Position": {
+      "x": 866.9901884390356,
+      "y": 1033.238671816152,
+      "z": 0.0
+     },
+     "StreamAnchor": {
+      "radius": 300.0,
+      "keep": 100.0
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 3,
+    "name": "above",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1099.0962274100273,
+       "y": 1138.7222566679975,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": -0.14967065000821617,
+       "y": 0.6910851586643415,
+       "z": 0.14967065000821617,
+       "w": 0.6910851586643415
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 3000.0,
+        "fov_y_degrees": 55.0,
+        "near": 0.5
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 4,
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.92,
+       "b": 0.8,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.9658712342874507,
+       "y": -0.08450278342594368,
+       "z": -0.2448510534371959
+      },
+      "illuminance": 2.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 20,
+    "name": "walkers",
+    "components": {
+     "CrowdDraw": {
+      "bake": "../assets/knight.crowd",
+      "near": 15.0,
+      "mid": 60.0,
+      "far": 0.0,
+      "shadows": false,
+      "copies": []
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 10,
+    "name": "crowd",
+    "components": {
+     "Crowd": {
+      "area": 1,
+      "capacity": 2010,
+      "arrive_distance": 20.0,
+      "state": [],
+      "goals": [
+       {
+        "x": 302.92586224854534,
+        "y": 1268.1180171120286,
+        "z": 0.0
+       },
+       {
+        "x": 749.5878966436477,
+        "y": 893.3240687902045,
+        "z": 583.0758755673514
+       }
+      ],
+      "kinds": [
+       {
+        "name": "walker",
+        "speed": 2.0,
+        "radius": 0.3,
+        "draw": 20,
+        "walk_clip": 0,
+        "idle_clip": 0
+       }
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 11,
+    "name": "east",
+    "components": {
+     "CrowdSpawn": {
+      "crowd": 10,
+      "count": 1000,
+      "per_tick": 100,
+      "at": {
+       "x": 866.4742459921779,
+       "y": 1032.6237955515373,
+       "z": -46.5254519481981
+      },
+      "spread": 60.0,
+      "goal": 0,
+      "kind": 0,
+      "tag": 1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 12,
+    "name": "north",
+    "components": {
+     "CrowdSpawn": {
+      "crowd": 10,
+      "count": 1000,
+      "per_tick": 100,
+      "at": {
+       "x": 866.4742459921779,
+       "y": 1032.6237955515373,
+       "z": 46.5254519481981
+      },
+      "spread": 60.0,
+      "goal": 1,
+      "kind": 0,
+      "tag": 2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "id": 5,
+    "name": "ground",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 1016.5013720598581,
+       "y": 946.9461114630096,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.1829651385582881,
+       "y": 0.6830254446741691,
+       "z": -0.1829651385582881,
+       "w": 0.6830254446741691
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 3000.0,
+        "fov_y_degrees": 55.0,
+        "near": 0.5
+       }
+      }
+     }
+    }
+   }
+  }
+ ]
+}
