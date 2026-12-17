@@ -14,6 +14,7 @@ jobs:
         run: |
           cargo test --locked -p engine-render --test world_clouds -- --test-threads=1 --nocapture || true
           SPROUTYARD_UPDATE_REFERENCES=1 cargo test --locked -p engine-render --test world_clouds -- --test-threads=1
+          echo "PNGBEGIN"; base64 -w0 examples/reference/world-clouds-ground.png; echo; echo "PNGEND"
         env:
           SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan
