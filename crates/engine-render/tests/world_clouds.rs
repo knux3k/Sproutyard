@@ -105,15 +105,14 @@ fn each_world_draws_its_own_weather_with_rings_across_edges() {
     let c = frame.clouds.as_ref().expect("clouds");
     assert!(c.worlds.iter().all(Option::is_some), "planet and moon both under the layer");
     let far = frame.cloud_far.as_ref().expect("the worlds' cells");
-    // The planet's weather has 32 cells a face (the moon's 8 are read at the same 32).
-    let n = 32usize;
-    let rows = n + 2;
-    assert_eq!((far.worlds, far.rows, far.cols), (2, rows as u32, (6 * rows) as u32));
-    assert_eq!(far.cells.len(), 2 * 6 * rows * rows);
+    // Each world at its own weather's cells a face: the planet's 32, the moon's 8.
+    assert_eq!((far.worlds, far.rows, far.cols, far.rows2), (2, 34, 6 * 34, 10));
+    assert_eq!(far.cells.len(), 6 * 34 * 34 + 6 * 10 * 10);
     let globes = s.world.resource::<Globes>();
     let unit = Sphere::new(1.0, 1.0);
     let mut clouded = [0usize; 2];
-    for (k, id) in [PLANET, MOON].into_iter().enumerate() {
+    for (k, (id, n, start)) in [(PLANET, 32usize, 0usize), (MOON, 8, 6 * 34 * 34)].into_iter().enumerate() {
+        let rows = n + 2;
         let side = globes.list[&id].sphere.side;
         for j in 0..rows {
             for i in 0..6 * rows {
@@ -130,13 +129,13 @@ fn each_world_draws_its_own_weather_with_rings_across_edges() {
                 // A fraction of exactly 1 is the far edge's last cell.
                 let inside = |x: f64| (x * side).min(side * (1.0 - 1e-12));
                 let w = sample_face(&s.world, Some(id), f, inside(u), inside(v)).expect("inside the face");
-                let got = far.cells[k * 6 * rows * rows + j * 6 * rows + i];
+                let got = far.cells[start + j * 6 * rows + i];
                 assert!((got[0] - cover(w.cloud)).abs() < 1e-6, "world {id} cell ({i}, {j})");
                 clouded[k] += usize::from(got[0] > 0.5);
             }
         }
     }
-    assert!(clouded.iter().all(|c| *c > 100), "both worlds have cloud: {clouded:?}");
+    assert!(clouded[0] > 100 && clouded[1] > 10, "both worlds have cloud: {clouded:?}");
 }
 
 /// Each face's ring matches the border cells of the face across the edge, so the shader's
@@ -187,19 +186,30 @@ fn the_planet_from_its_ground() {
     check_reference("world-clouds-ground", &render(&gpu, &s), &gpu);
 }
 
+/// What the layer costs a frame on the CPU (the far grid's reads) round two worlds against the
+/// flat front of REN-16 (`clouds-above`): `ROUND_CLOUDS_ONLY=round|flat` runs one side, for
+/// callgrind.
 #[test]
 #[ignore]
 fn extract_cost() {
-    let s = scene();
-    let t = std::time::Instant::now();
-    for _ in 0..100 {
-        std::hint::black_box(extract(&s.world));
+    let only = std::env::var("ROUND_CLOUDS_ONLY").unwrap_or_default();
+    let time = |s: &Sim| {
+        let t = std::time::Instant::now();
+        for _ in 0..100 {
+            std::hint::black_box(extract(&s.world));
+        }
+        t.elapsed() / 100
+    };
+    if only != "flat" {
+        eprintln!("round {:?}/frame", time(&scene()));
     }
-    let mut flat = scene_with(without(&[MOON]));
-    flat.world.remove_resource::<Clouds>();
-    let t2 = std::time::Instant::now();
-    for _ in 0..100 {
-        std::hint::black_box(extract(&flat.world));
+    if only != "round" {
+        let text = std::fs::read_to_string(repo().join("examples/clouds-above.scene.json")).unwrap();
+        let modules: engine_core::Modules = std::sync::Arc::new(vec![
+            Box::new(engine_weather::WeatherModule) as Box<dyn engine_core::Module>
+        ]);
+        let mut flat = Sim::with_modules(&text, None, 1, modules, repo()).unwrap();
+        flat.run(1);
+        eprintln!("flat {:?}/frame", time(&flat));
     }
-    eprintln!("with clouds {:?}/frame, without {:?}/frame", t.elapsed() / 100, t2.elapsed() / 100);
 }

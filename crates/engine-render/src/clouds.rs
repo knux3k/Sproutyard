@@ -105,6 +105,9 @@ pub struct CloudFarData {
     pub rows: u32,
     /// Round worlds in `cells` (0 on flat ground).
     pub worlds: u32,
+    /// Rows of the second world's part (0: none); its faces are `rows2` square, after the
+    /// first world's `cols * rows` cells.
+    pub rows2: u32,
     /// Per cell, rows along +X: cover 0 to 1, and rain in mm/h of water (negative: snow).
     pub cells: Vec<[f32; 2]>,
 }
@@ -313,16 +316,11 @@ fn far_cell(s: &WeatherSample) -> [f32; 2] {
     ]
 }
 
-/// Cells along a face side of the far grid on round worlds: the most any world's own weather
-/// has (at most [`FAR_FACE_MAX`]), else [`FAR_FACE`].
-fn face_cells(world: &World, worlds: &[Option<CloudPlanet>], wa: Option<WorldWeatherAccess>) -> usize {
-    worlds
-        .iter()
-        .flatten()
-        .filter_map(|w| (wa?.cells)(world, w.entity))
-        .map(|n| (n as usize).clamp(1, FAR_FACE_MAX))
-        .max()
-        .unwrap_or(FAR_FACE)
+/// Cells along a face side of world `w`'s part of the far grid: its own weather's (at most
+/// [`FAR_FACE_MAX`]), else [`FAR_FACE`].
+fn face_cells(world: &World, w: &CloudPlanet, wa: Option<WorldWeatherAccess>) -> usize {
+    wa.and_then(|a| (a.cells)(world, w.entity))
+        .map_or(FAR_FACE, |n| (n as usize).clamp(1, FAR_FACE_MAX))
 }
 
 /// The far grid: the weather field sampled at the centre of each cell, `None` on flat ground
@@ -379,6 +377,7 @@ fn far_grid(
         cols: FAR_SIDE as u32,
         rows: FAR_SIDE as u32,
         worlds: 0,
+        rows2: 0,
         cells,
     })
 }
@@ -395,13 +394,19 @@ fn round_grid(
     (access, wa): (Option<WeatherAccess>, Option<WorldWeatherAccess>),
     worlds: &[Option<CloudPlanet>; CLOUD_WORLDS],
 ) -> CloudFarData {
-    let n = face_cells(world, worlds, wa);
-    let rows = n + 2;
     let unit = unit_sphere();
-    let count = worlds.iter().flatten().count();
-    let mut cells = Vec::with_capacity(count * 6 * rows * rows);
-    for (k, w) in worlds.iter().flatten().enumerate() {
-        let own = wa.filter(|a| (a.cells)(world, w.entity).is_some());
+    // Each world at its own weather's cells a face (a moon of 8 reads 600 cells, not 6,936).
+    let ns: Vec<usize> = worlds.iter().flatten().map(|w| face_cells(world, w, wa)).collect();
+    let mut cells = Vec::with_capacity(ns.iter().map(|n| 6 * (n + 2) * (n + 2)).sum());
+    let mut own = Vec::new();
+    for ((k, w), &n) in worlds.iter().flatten().enumerate().zip(&ns) {
+        let rows = n + 2;
+        let per = 6 * rows * rows;
+        // A world's own weather in one read; else the scene's field for the first world.
+        if wa.is_some_and(|a| (a.grid)(world, w.entity, n, &mut own)) && own.len() == per {
+            cells.extend(own.iter().map(far_cell));
+            continue;
+        }
         for j in 0..rows {
             for i in 0..6 * rows {
                 let (f, a, b) = (i / rows, i % rows, j);
@@ -412,24 +417,22 @@ fn round_grid(
                 } else {
                     unit.locate(unit.dir_at(f, u, v))
                 };
-                let s = match own {
-                    Some(a) => (a.sample)(world, w.entity, f, u, v),
-                    None if k == 0 => {
-                        let side = f64::from(w.side);
-                        access.and_then(|a| (a.sample)(world, (f as f64 + u) * side, v * side))
-                    }
-                    None => None,
-                };
+                let side = f64::from(w.side);
+                let s = access
+                    .filter(|_| k == 0)
+                    .and_then(|a| (a.sample)(world, (f as f64 + u) * side, v * side));
                 cells.push(s.map_or([c.cover, 0.0], |s| far_cell(&s)));
             }
         }
     }
+    let n0 = ns.first().copied().unwrap_or(FAR_FACE);
     CloudFarData {
         corner: Vec2::ZERO,
-        cell_m: worlds[0].map_or(0.0, |w| w.side / n as f32),
-        cols: (6 * rows) as u32,
-        rows: rows as u32,
-        worlds: count as u32,
+        cell_m: worlds[0].map_or(0.0, |w| w.side / n0 as f32),
+        cols: (6 * (n0 + 2)) as u32,
+        rows: (n0 + 2) as u32,
+        worlds: ns.len() as u32,
+        rows2: ns.get(1).map_or(0, |n| (n + 2) as u32),
         cells,
     }
 }

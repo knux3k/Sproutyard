@@ -41,7 +41,8 @@ A planet you can stand anywhere on, with terrain you can dig and a world that st
   `fluid_read` take `face`. `FluidFine` works (a face is whole tiles; a focus at an edge
   opens tiles on both faces). No gases, blocks, bodies or drawn surface there.
 - Weather: `WorldWeather` (`cells` a face side, `recipe`, `seed`, `period`) on each planet;
-  `weather_read` takes `world` (entity id) and `face`. A planet and a moon each carry their own.
+  `weather_read` takes `world` (entity id) and `face`. A planet and a moon each carry their own;
+  with `Clouds` and a `Sky` each world's layer draws from its own weather.
 
 ## Far views
 

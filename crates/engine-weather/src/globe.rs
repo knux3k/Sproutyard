@@ -102,6 +102,10 @@ pub struct Globe {
     pub dt: f64,
     seed: u64,
     dirty: bool,
+    /// For drawing (`WorldWeatherAccess::grid`): per cell of a grid of `n` cells a face with a
+    /// ring round each face, the weather cell it reads, made on first read for that `n`. A
+    /// mutex only because reads take `&World`; drawing state, never saved.
+    grid_map: std::sync::Mutex<Option<(usize, Vec<u32>)>>,
 }
 
 /// Every world's weather, by the world entity's scene id. Runtime.
@@ -398,6 +402,7 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
             recipe,
             seed: w.seed,
             dirty: false,
+            grid_map: std::sync::Mutex::new(None),
         };
         make_frames(&mut g);
         let state = match st {
@@ -757,6 +762,50 @@ pub(crate) fn access_sample(world: &World, e: Entity, face: usize, u: f64, v: f6
     // A fraction of exactly 1 is the far edge's last cell.
     let (i, j) = ((u * n).min(n - 1.0) as usize, (v * n).min(n - 1.0) as usize);
     Some(cell_sample(g.cur[j * g.strip() + face * g.n + i]))
+}
+
+/// Round world `e`'s weather as a grid of `n` cells a face, each face with a ring of the cells
+/// across its edges (`WorldWeatherAccess::grid`): rows of six faces of `n + 2` cells, `n + 2`
+/// rows, into `out`. False when `e` has no weather.
+pub(crate) fn access_grid(world: &World, e: Entity, n: usize, out: &mut Vec<WeatherSample>) -> bool {
+    let Some(g) = of_entity(world, e) else {
+        return false;
+    };
+    let n = n.max(1);
+    // A poisoned lock only means a reader panicked mid-build: build the map again.
+    let mut map = g.grid_map.lock().unwrap_or_else(|p| p.into_inner());
+    if map.as_ref().is_none_or(|m| m.0 != n) {
+        *map = Some((n, grid_map(g.n, n, g.strip())));
+    }
+    out.clear();
+    if let Some((_, m)) = map.as_ref() {
+        out.extend(m.iter().map(|k| cell_sample(g.cur[*k as usize])));
+    }
+    true
+}
+
+/// The weather cell each cell of a drawing grid of `n` cells a face reads (see
+/// [`access_grid`]): a cell's centre in fractions of its face, the ring past 0 and 1 carried
+/// onto the face it lies on.
+fn grid_map(nw: usize, n: usize, strip: usize) -> Vec<u32> {
+    let rows = n + 2;
+    let unit = Sphere::new(1.0, 1.0);
+    let mut m = Vec::with_capacity(FACES * rows * rows);
+    for j in 0..rows {
+        for i in 0..FACES * rows {
+            let (f, a) = (i / rows, i % rows);
+            let (u, v) = ((a as f64 - 0.5) / n as f64, (j as f64 - 0.5) / n as f64);
+            let (f, u, v) = if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
+                (f, u, v)
+            } else {
+                unit.locate(unit.dir_at(f, u, v))
+            };
+            let w = nw as f64;
+            let (ci, cj) = ((u * w).min(w - 1.0) as usize, (v * w).min(w - 1.0) as usize);
+            m.push((cj * strip + f * nw + ci) as u32);
+        }
+    }
+    m
 }
 
 fn cell_sample(cell: Cell) -> WeatherSample {

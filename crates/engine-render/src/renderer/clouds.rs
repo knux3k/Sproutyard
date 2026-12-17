@@ -77,6 +77,7 @@ pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut Lights
         let n = far.cells.len().min(FAR_BUFFER_CELLS);
         lu.cloud_far = [far.corner.x, far.corner.y, far.cell_m, far.cols as f32];
         lu.cloud_far_size[0] = far.rows as f32;
+        lu.cloud_far_size[2] = far.rows2 as f32;
         // Sent only when the packed cells differ from what the buffer holds; packed into the
         // drift's own vector, kept between frames, so no allocation once it has grown. Only the
         // grid's own cells are sent: the shader reads within `cols * rows` per world.

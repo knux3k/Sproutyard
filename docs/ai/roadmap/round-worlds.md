@@ -174,7 +174,9 @@ render budget on the scale scene; a stability mode.
 
 ## REN-20 Clouds from a round world's weather
 
-- Status (REN-20): open
+- Status (REN-20): done 2026-12-17, PR PRNUM, level usable
+- Proof (REN-20): `cargo test -p engine-render --test world_clouds` (each world's far cells are its own weather as `weather_read` reads it, rings included; rings across a face edge equal the border cells of the face beyond, so the blend has no seam; references from orbit and the ground; the moon's layer draws its own); `--test clouds_above` unchanged; precipitation unit test (rain along the local down). Example world-clouds, stability mode render-3d-world-clouds. Decision 0654.
+- Unchecked (REN-20): GPU cost judged on a software GPU only; at most two worlds; the drop box round the eye is offset along Y, not the local up.
 - Tier: Opus. Size: M. Wave: 2. Escalate before changing a flat cloud layer's image.
 - Needs: PHY-15 (world weather), REN-14, REN-16.
 - Unlocks: weather that a planet's player sees.

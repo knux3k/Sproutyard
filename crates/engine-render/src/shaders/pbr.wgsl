@@ -83,7 +83,7 @@ struct LightsU {
     cloud_far: vec4<f32>,                // far grid corner x, z, cell side (m), columns (0: none)
     cloud_planet: vec4<f32>,             // round world centre xyz, radius (0: flat ground)
     cloud_planet2: vec4<f32>,            // a second round world (REN-20), radius 0: none
-    cloud_far_size: vec4<f32>,           // x = far grid rows, y = octaves of the far noise (4)
+    cloud_far_size: vec4<f32>,           // x = far grid rows, y = octaves of the far noise (4), z = a second world's rows
     grid_min: vec4<f32>,                 // light probe grid: lowest probe, w = spacing (REN-11)
     grid_size: vec4<f32>,                // probes along x, y, z (FLAG_LIGHT_GRID)
 };
@@ -959,9 +959,16 @@ const CLOUD_RAIN_STEP: f32 = 0.02; // mm/h per step of a far cell's rain (clouds
 // Cover 0 to 1 and rain in mm/h (negative: snow) of far cell (x, y) of world `wi`'s grid (0
 // on flat ground), clamped to the grid.
 fn cloud_far_cell(x: i32, y: i32, wi: i32) -> vec2<f32> {
-    let cols = i32(lights.cloud_far.w);
-    let rows = i32(lights.cloud_far_size.x);
-    let k = u32(wi * cols * rows + clamp(y, 0, rows - 1) * cols + clamp(x, 0, cols - 1));
+    var cols = i32(lights.cloud_far.w);
+    var rows = i32(lights.cloud_far_size.x);
+    var start = 0;
+    if (wi == 1) {
+        // The second world's faces follow the first's, at their own size.
+        start = cols * rows;
+        rows = i32(lights.cloud_far_size.z);
+        cols = 6 * rows;
+    }
+    let k = u32(start + clamp(y, 0, rows - 1) * cols + clamp(x, 0, cols - 1));
     let w = cloud_far_cells[k / 4u][k % 4u];
     return vec2<f32>(f32(w & 0xffffu) / 65535.0, f32(bitcast<i32>(w) >> 16u) * CLOUD_RAIN_STEP);
 }
@@ -1063,11 +1070,16 @@ fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
     var g: vec2<f32>;
     var w: vec3<f32>;
     var face = 0;
-    let rows = lights.cloud_far_size.x;
+    var rows = lights.cloud_far_size.x;
+    if (round) {
+        wi = cloud_world_index(p);
+        if (wi == 1) {
+            rows = lights.cloud_far_size.z;
+        }
+    }
     // A face's own cells; on a round world each face has a ring of its neighbours' round them.
     let n = rows - 2.0;
     if (round) {
-        wi = cloud_world_index(p);
         let q = p - cloud_world_at(wi).xyz;
         let a = abs(q);
         var nn = q.x;
