@@ -210,3 +210,4 @@ Numbers (decision 0330):
 | 0763 | One shared `self.state` accessor finds its entity on `this`'s prototype chain; `convert::patch` reads each key once | accepted |
 | 0764 | The script prelude is compiled to bytecode once per process and loaded by each host (one `unsafe` `Module::load`, bytes only from this process) | accepted |
 | 0765 | Bulk draw copies are measured on the job pool from 2,048 copies a frame, grouped in frame order | accepted |
+| 0764 | The `world-clouds-ground` reference (hard cloud edges seen from below) is compared softened, same 1% limit | accepted |

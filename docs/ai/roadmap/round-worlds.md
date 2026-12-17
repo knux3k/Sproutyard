@@ -227,7 +227,9 @@ images unchanged.
 
 ## ANI-11 Image cards for a crowd on a round world
 
-- Status (ANI-11): open
+- Status (ANI-11): done 2026-12-17, PR 504, level usable
+- Proof (ANI-11): `cargo test -p engine-cli --test animation a_round_world_crowd_draws_far_rows_as_cards_from_the_ground_and_from_above` (scene `round-world-scale/crowd-cards`, 2,000 knights 40 degrees from the pole: 88,736 triangles from a hill and 58,528 from above with cards, against 4,346,736 and 4,316,528 with the far mesh; references `round-crowd-cards-ground`, `round-crowd-cards-above`); `--test animation far_crowd_cards_seen_from_above_look_like_the_far_meshes` (35 and 65 degrees: 15.9 % and 8.4 % of pixels differ from the meshes, level cards only 25.3 % and 15.7 %); `cargo test -p engine-nav --test round_world_scale drawn_copies_stand_on_the_way_out_and_face_where_they_walk`; `cargo test -p engine-assets --lib crowd`. Stability mode round-world-crowd-cards. Decision 0763.
+- Unchecked (ANI-11): the spike's own bake was not seen: with the engine's knight cards engage, so its atlas most likely did not fit (now reported by `anim_bake_crowd` `no_cards` and the `render.crowd_cards` warning, and many-clip bakes fall back to fewer frames); copies in scene files cannot set `up` (hooks only); the high sheet triples a bake's atlas memory (knight 45 MiB).
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: ANI-10, PHY-15.
 - No decision number is set aside: a real choice takes the next free number from 0705.
@@ -245,7 +247,9 @@ a tenth of today's), with a reference image from the ground and from above.
 
 ## TLS-17 One-time heap growth with streamed tiles
 
-- Status (TLS-17): open
+- Status (TLS-17): done 2026-12-17, PR 506, level usable
+- Proof (TLS-17): stability mode `round-world-tour` (anchor round a great circle across four faces; heap flat at the loaded tiles, about 1.25 MiB a tile; 8.25 MiB fast-run growth, tick p99 4.6 ms, was 11.9); `cargo test -p engine-nav --test round_world_scale` (`a_restore_while_tiles_stream_runs_on_like_the_original`, hill read as one cell). Decision 0765: no growth found; three faults fixed (a restore reported its tiles as changed, a restored round surface dropped ground changes, streaming changed round cells and rebuilt every flow field).
+- Unchecked (TLS-17): the spike's 128 MiB was not reproduced on this engine; it matches a loaded set that grows after warm-up (about 1.25 MiB a tile here), so check the game's reach and tile size.
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: WLD-9.
 - No decision number is set aside: a real choice takes the next free number from 0705.

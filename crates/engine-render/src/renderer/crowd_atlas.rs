@@ -35,14 +35,21 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 struct CardUniform {
     /// Half width, bottom, top (model units), directions.
     shape: [f32; 4],
-    /// Cells across a row, one cell's width and height as a share of the atlas, unused.
+    /// The level sheet: cells across a row, one cell's width and height as a share of the
+    /// sheet, elevations.
     grid: [f32; 4],
+    /// The high sheet the same way; unused.
+    high: [f32; 4],
+    /// The elevations in radians (unused ones repeat the last).
+    tilts: [f32; 4],
+    /// Per elevation, how its view fits the cell (`CardAtlas::tilt`): scale, lift, shift, unused.
+    fits: [[f32; 4]; 4],
 }
 
 /// A bake's drawn atlas.
 pub(crate) struct GpuCards {
-    /// The two images, kept with the group that reads them.
-    _images: [wgpu::Texture; 2],
+    /// The level sheet's two images and the high sheet's, kept with the group that reads them.
+    _images: [wgpu::Texture; 4],
     /// Group 3 of the card pipelines: both images, the sampler and the card uniform.
     group: wgpu::BindGroup,
 }
@@ -89,6 +96,8 @@ impl CardPass {
                         min_binding_size: std::num::NonZeroU64::new(size_of::<CardUniform>() as u64),
                     },
                 ),
+                entry(4, image),
+                entry(5, image),
             ],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -239,12 +248,13 @@ fn card_pipelines(
     }))
 }
 
-/// The orthographic view of cell (0, 0): model x from `-radius` to `radius` across the cell,
-/// y from `top` down to `bottom`, depth 0 at `z = radius` (nearest the camera, which looks
-/// down -Z) to 1 at `-radius`. The vertex stage moves each cell into place.
-fn cell_view(plan: &CardAtlas) -> glam::Mat4 {
-    let (w, h) = (plan.size[0] as f32, plan.size[1] as f32);
-    let (cw, ch) = (plan.cell[0] as f32, plan.cell[1] as f32);
+/// The orthographic view of cell (0, 0) of a sheet of `size` pixels with cells of `cell`:
+/// model x from `-radius` to `radius` across the cell, y from `top` down to `bottom`, depth 0
+/// at `z = radius` (nearest the camera, which looks down -Z) to 1 at `-radius`. The vertex
+/// stage moves each cell into place.
+fn cell_view(plan: &CardAtlas, cell: [u32; 2], size: [u32; 2]) -> glam::Mat4 {
+    let (w, h) = (size[0] as f32, size[1] as f32);
+    let (cw, ch) = (cell[0] as f32, cell[1] as f32);
     let r = plan.radius;
     let ax = cw / (w * r);
     let ay = 2.0 * ch / (h * (plan.top - plan.bottom));
@@ -256,44 +266,71 @@ fn cell_view(plan: &CardAtlas) -> glam::Mat4 {
     )
 }
 
-/// One instance per cell: the copy at the origin turned so the camera sees it from the cell's
-/// direction, posed at the cell's frame, with the cell's top-left pixel.
-fn cell_instances(bake: &GpuBake, plan: &CardAtlas) -> Vec<CrowdInstance> {
+/// One instance per cell of each sheet (level, then high): the copy at the origin turned so
+/// the camera sees it from the cell's direction and elevation, posed at the cell's frame, with
+/// the cell's top-left pixel. Seen from above means standing the copy on an up tilted toward
+/// the camera (+Z); `CardAtlas::tilt` shrinks and moves it so it stays inside the cell's box.
+fn cell_instances(bake: &GpuBake, plan: &CardAtlas) -> [Vec<CrowdInstance>; 2] {
     let slots = bake.bake.slots();
     let step = std::f32::consts::TAU / plan.directions as f32;
-    let mut out = Vec::with_capacity(plan.cells() as usize);
+    let tilts: Vec<([f32; 3], [i16; 4])> = engine_assets::crowd::CARD_ELEVATIONS
+        .iter()
+        .take(plan.elevations as usize)
+        .enumerate()
+        .map(|(row, &deg)| {
+            let (s, c) = deg.to_radians().sin_cos();
+            let up = engine_core::spatial::Vec3 { x: 0.0, y: c, z: s };
+            (plan.tilt(row), crowd::packed_up(up))
+        })
+        .collect();
+    let high_rows = plan.elevations.saturating_sub(1);
+    let mut out = [
+        Vec::with_capacity(plan.cells() as usize),
+        Vec::with_capacity(plan.high_cells() as usize),
+    ];
     for (clip, (&first, &frames)) in plan.clip_first.iter().zip(&plan.clip_frames).enumerate() {
         for frame in 0..frames {
             let t = plan.frame_time(&bake.bake, clip, frame);
             let (f0, f1, k) = bake.bake.frames_at(clip, t);
-            for d in 0..plan.directions {
-                let [x, y] = plan.cell_corner((first + frame) * plan.directions + d);
-                // Seen from angle `d * step` about +Y means turning the copy the other way.
-                out.push(CrowdInstance {
-                    place: [0.0, 0.0, 0.0, 1.0],
-                    motion: [-(d as f32) * step, k, 0.0, 0.0],
-                    frames: [f0 * slots, f1 * slots, x, y],
-                    tint: [255; 4],
-                });
+            let at = first + frame;
+            for (e, &([scale, lift, shift], up)) in tilts.iter().enumerate() {
+                for d in 0..plan.directions {
+                    let ([x, y], sheet) = if e == 0 {
+                        (plan.cell_corner(at * plan.directions + d), 0)
+                    } else {
+                        let row = e as u32 - 1;
+                        (plan.high_corner((at * high_rows + row) * plan.directions + d), 1)
+                    };
+                    // Seen from angle `d * step` about up means turning the copy the other way.
+                    out[sheet].push(CrowdInstance {
+                        place: [0.0, lift, shift, scale],
+                        motion: [-(d as f32) * step, k, 0.0, 0.0],
+                        frames: [f0 * slots, f1 * slots, x, y],
+                        tint: [255; 4],
+                        up,
+                    });
+                }
             }
         }
     }
     out
 }
 
-/// Draws the atlas of `bake` (whose plan is set) with `model`'s parts and materials; `None`
-/// when it has no plan or no part draws.
-pub(super) fn draw_atlas(
+/// A sheet's two images (colour, normal), drawn: `cells` into `size` pixels with cells of
+/// `cell`. `None` when no part draws. The depth image lives only while it is drawn.
+fn draw_sheet(
     shared: &Shared,
     pass: &CardPass,
     bake: &GpuBake,
     model: &super::GpuModel,
-) -> Option<GpuCards> {
-    let plan = bake.plan.as_ref()?;
+    plan: &CardAtlas,
+    (cell, size): ([u32; 2], [u32; 2]),
+    cells: &[CrowdInstance],
+) -> Option<[wgpu::Texture; 2]> {
     let device = &shared.device;
     let extent = wgpu::Extent3d {
-        width: plan.size[0],
-        height: plan.size[1],
+        width: size[0].max(1),
+        height: size[1].max(1),
         depth_or_array_layers: 1,
     };
     let image = |label, format, usage| {
@@ -311,6 +348,10 @@ pub(super) fn draw_atlas(
     let sampled = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
     let color = image("crowd card colour", COLOR_FORMAT, sampled);
     let data = image("crowd card normal", DATA_FORMAT, sampled);
+    if cells.is_empty() {
+        // A bake without high rows still binds a (blank) high sheet.
+        return Some([color, data]);
+    }
     let depth = image(
         "crowd card depth",
         DEPTH_FORMAT,
@@ -318,8 +359,8 @@ pub(super) fn draw_atlas(
     );
     let views = [&color, &data, &depth].map(|t| t.create_view(&Default::default()));
 
-    let mut view = ViewUniform::of(cell_view(plan), 0.0);
-    let (w, h) = (plan.size[0] as f32, plan.size[1] as f32);
+    let mut view = ViewUniform::of(cell_view(plan, cell, size), 0.0);
+    let (w, h) = (extent.width as f32, extent.height as f32);
     view.viewport = [w, h, 1.0 / w, 1.0 / h];
     let view_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("crowd atlas view"),
@@ -334,14 +375,11 @@ pub(super) fn draw_atlas(
             resource: view_buffer.as_entire_binding(),
         }],
     });
-    let cells = cell_instances(bake, plan);
     let instances = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("crowd atlas cells"),
-        contents: bytemuck::cast_slice(&cells),
+        contents: bytemuck::cast_slice(cells),
         usage: wgpu::BufferUsages::VERTEX,
     });
-    // The part uniforms hold the materials and first slots the cells are drawn with.
-    crowd::write_part_uniforms(&shared.queue, bake, model);
     let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
         label: Some("crowd atlas"),
     });
@@ -396,21 +434,75 @@ pub(super) fn draw_atlas(
         return None;
     }
     shared.queue.submit([encoder.finish()]);
+    Some([color, data])
+}
 
+/// Draws the atlas of `bake` (whose plan is set) with `model`'s parts and materials: the level
+/// sheet, then the high sheet; `None` when it has no plan or no part draws.
+pub(super) fn draw_atlas(
+    shared: &Shared,
+    pass: &CardPass,
+    bake: &GpuBake,
+    model: &super::GpuModel,
+) -> Option<GpuCards> {
+    let plan = bake.plan.as_ref()?;
+    let device = &shared.device;
+    // The part uniforms hold the materials and first slots the cells are drawn with.
+    crowd::write_part_uniforms(&shared.queue, bake, model);
+    let [level_cells, high_cells] = cell_instances(bake, plan);
+    let [color, data] = draw_sheet(
+        shared,
+        pass,
+        bake,
+        model,
+        plan,
+        (plan.cell, plan.size),
+        &level_cells,
+    )?;
+    let [high_color, high_data] = draw_sheet(
+        shared,
+        pass,
+        bake,
+        model,
+        plan,
+        (plan.high_cell, plan.high_size),
+        &high_cells,
+    )?;
+
+    let mut tilts = [0.0f32; 4];
+    let mut fits = [[1.0, 0.0, 0.0, 0.0]; 4];
+    for (i, (t, f)) in tilts.iter_mut().zip(fits.iter_mut()).enumerate() {
+        let e = i.min(plan.elevations.saturating_sub(1) as usize);
+        *t = engine_assets::crowd::CARD_ELEVATIONS
+            .get(e)
+            .copied()
+            .unwrap_or(0.0)
+            .to_radians();
+        let [k, lift, shift] = plan.tilt(e);
+        *f = [k, lift, shift, 0.0];
+    }
+    let share = |cell: [u32; 2], size: [u32; 2]| {
+        [
+            cell[0] as f32 / size[0].max(1) as f32,
+            cell[1] as f32 / size[1].max(1) as f32,
+        ]
+    };
+    let [lw, lh] = share(plan.cell, plan.size);
+    let [hw, hh] = share(plan.high_cell, plan.high_size);
     let uniform = CardUniform {
         shape: [plan.radius, plan.bottom, plan.top, plan.directions as f32],
-        grid: [
-            plan.columns as f32,
-            plan.cell[0] as f32 / w,
-            plan.cell[1] as f32 / h,
-            0.0,
-        ],
+        grid: [plan.columns as f32, lw, lh, plan.elevations as f32],
+        high: [plan.high_columns as f32, hw, hh, 0.0],
+        tilts,
+        fits,
     };
     let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("crowd cards"),
         contents: bytemuck::bytes_of(&uniform),
         usage: wgpu::BufferUsages::UNIFORM,
     });
+    let images = [color, data, high_color, high_data];
+    let views = images.each_ref().map(|t| t.create_view(&Default::default()));
     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("crowd cards"),
         layout: &pass.layout,
@@ -431,10 +523,18 @@ pub(super) fn draw_atlas(
                 binding: 3,
                 resource: uniform.as_entire_binding(),
             },
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: wgpu::BindingResource::TextureView(&views[2]),
+            },
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::TextureView(&views[3]),
+            },
         ],
     });
     Some(GpuCards {
-        _images: [color, data],
+        _images: images,
         group,
     })
 }
@@ -471,6 +571,10 @@ mod tests {
     fn the_cell_view_maps_the_card_onto_cell_zero() {
         let plan = CardAtlas {
             directions: 8,
+            elevations: 1,
+            high_cell: [16, 32],
+            high_columns: 16,
+            high_size: [256, 256],
             clip_first: vec![0],
             clip_frames: vec![8],
             cell: [32, 64],
@@ -479,8 +583,9 @@ mod tests {
             radius: 0.5,
             bottom: -0.1,
             top: 1.9,
+            tilts: vec![[1.0, 0.0, 0.0]],
         };
-        let m = cell_view(&plan);
+        let m = cell_view(&plan, plan.cell, plan.size);
         let px = |p: glam::Vec3| {
             let c = m * p.extend(1.0);
             // Pixel coordinates in the atlas (y down) and depth.

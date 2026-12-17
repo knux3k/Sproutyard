@@ -114,6 +114,8 @@ pub mod codes {
     pub const SHADER: &str = "render.shader";
     /// This GPU cannot draw what was asked, such as the wireframe debug view (decision 0420).
     pub const UNSUPPORTED: &str = "render.unsupported";
+    /// A crowd bake has no image cards, so its far copies draw the far mesh (decision 0763).
+    pub const CROWD_CARDS: &str = "render.crowd_cards";
 }
 
 /// What one frame cost in GPU work, counted on the CPU. Deterministic for a given frame,
