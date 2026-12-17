@@ -159,6 +159,14 @@ area rules, the kit follows the kits page.
 
 The longest new chain is WLD-15, then PHY-15: round ground first.
 
+## Fifth refresh: round worlds that match flat lands
+
+Decision 0335 added nine packages on [round-worlds.md](round-worlds.md) for what a game found
+working on flat land and not on a round world (crowds on round ground, fine water, ground for
+unloaded tiles, water and clouds drawn, far views, crowd cards, heap growth, the SDK's file
+layer). They add one seam: the terrain tells the ground seam its face side, so readers map a
+point on the sphere to the strip without knowing the tiles.
+
 ## Open questions for the owner
 
 Each has the default the packages are written for. An answer that differs changes the
