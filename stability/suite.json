@@ -1506,6 +1506,15 @@
       "tick_budget_ms": 8.0
     },
     {
+      "name": "round-world-sea",
+      "description": "A world-wide coarse sea (package WLD-19): the round world of 1.3 km radius with noise tiles streamed round one anchor and a coarse water field of 32 m cells over its six faces, filled 20 m above the sphere; the ground of tiles never loaded is answered from their coarse heights, so the sea stands on every face; headless, saved and restored by the suite. Budget 16 ms: a slow current by the loaded tiles keeps a chunk awake, so every fourth tick steps about 23 chunks (about 11 ms on 4 cloud cores).",
+      "kind": "sim",
+      "scene": "examples/round-world-scale/sea.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 16.0
+    },
+    {
       "name": "scatter-meadow",
       "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
       "kind": "sim",

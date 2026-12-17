@@ -701,7 +701,11 @@ impl Grid {
         // lowest type ids, the rest is refused (in cell order, so the result is the same on
         // any thread count). Only at the fronts of a type entering new cells.
         // A tile refuses after trading outflows with its neighbours (`refuse_all`).
-        if new_kind && !self.halo {
+        // A type takes one slot of a cell, so a cell holding `h` types has `layers - h` free
+        // slots and at most `types - h` types can come in: with no more types than layers
+        // nothing is ever refused, and the scan of every cell of set B (most of a step's
+        // time on a one-type sea whose shore keeps a chunk awake) is skipped.
+        if new_kind && !self.halo && consts.len() > self.layers {
             self.refuse_new_kinds(&set_b);
         }
         // Open edges: what leaves the field.

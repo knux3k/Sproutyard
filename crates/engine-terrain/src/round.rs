@@ -132,18 +132,74 @@ pub(crate) fn noise_heights(
     let amp_steps = f64::from(noise.amplitude_m) * 1000.0 / step_mm as f64;
     let octaves = f64::from(noise.octaves.max(1));
     let (f, i0, j0) = round.tile_origin(key, tile_cells);
-    let r = round.sphere.radius;
     let mut out = Vec::with_capacity(side * side);
     for j in 0..side {
         for i in 0..side {
-            let d = round.vertex_dir(f, i0 + i as i64, j0 + j as i64);
-            let p = d.map(|v| v * r / wave);
-            let v = engine_core::noise::fbm3(kind, noise.seed, p, octaves, 2.0, 0.5);
-            let add = ((v + 1.0) * 0.5 * amp_steps).round();
-            out.push(add.clamp(0.0, 65535.0) as u16);
+            out.push(noise_vertex(
+                round,
+                kind,
+                noise.seed,
+                wave,
+                amp_steps,
+                octaves,
+                f,
+                i0 + i as i64,
+                j0 + j as i64,
+            ));
         }
     }
     out
+}
+
+/// The noise height in steps of vertex (`i`, `j`) of tile `key` alone (WLD-19's coarse
+/// samples): the same value [`noise_heights`] gives there.
+pub(crate) fn noise_at(
+    round: &Round,
+    noise: &crate::TerrainNoise,
+    tile_cells: usize,
+    step_mm: i64,
+    key: (u32, u32),
+    i: usize,
+    j: usize,
+) -> u16 {
+    if noise.amplitude_m <= 0.0 {
+        return 0;
+    }
+    let kind = engine_core::noise::Kind::from_number(f64::from(noise.kind));
+    let wave = f64::from(noise.wavelength_m).max(round.cell_m);
+    let amp_steps = f64::from(noise.amplitude_m) * 1000.0 / step_mm as f64;
+    let octaves = f64::from(noise.octaves.max(1));
+    let (f, i0, j0) = round.tile_origin(key, tile_cells);
+    noise_vertex(
+        round,
+        kind,
+        noise.seed,
+        wave,
+        amp_steps,
+        octaves,
+        f,
+        i0 + i as i64,
+        j0 + j as i64,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn noise_vertex(
+    round: &Round,
+    kind: engine_core::noise::Kind,
+    seed: u32,
+    wave: f64,
+    amp_steps: f64,
+    octaves: f64,
+    f: usize,
+    i: i64,
+    j: i64,
+) -> u16 {
+    let d = round.vertex_dir(f, i, j);
+    let p = d.map(|v| v * round.sphere.radius / wave);
+    let v = engine_core::noise::fbm3(kind, seed, p, octaves, 2.0, 0.5);
+    let add = ((v + 1.0) * 0.5 * amp_steps).round();
+    add.clamp(0.0, 65535.0) as u16
 }
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {

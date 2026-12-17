@@ -2,7 +2,8 @@
 //! round world of 1.3 km radius with streamed noise tiles up to 40 m above the sphere and
 //! 2,000 crowd rows on a `NavSurface` that reads the ground seam. Rows and route corners stand
 //! on the tiles' ground (not the sphere) wherever tiles are loaded; a stroke that raises a hill
-//! is followed; runs give the same hash on 1 and 4 threads.
+//! is followed; runs give the same hash on 1 and 4 threads. Far from the anchor, where no tile
+//! is loaded, the surface stands on the terrain's coarse ground (WLD-19, decision 0652).
 
 use bevy_ecs::prelude::World;
 use engine_core::Sim;
@@ -46,14 +47,20 @@ fn load(threads: usize) -> Sim {
 /// The seam's ground under a world point as distance from the planet's centre, or `None`
 /// where no tile is loaded.
 fn ground_r(world: &World, p: [f32; 3]) -> Option<f64> {
+    ground_r_cells(world, p, 1)
+}
+
+/// [`ground_r`] read as one cell of `cell_mm` centred on the point: cells as coarse as a
+/// tile's coarse step are answered over tiles not loaded too.
+fn ground_r_cells(world: &World, p: [f32; 3], cell_mm: i64) -> Option<f64> {
     let face_mm = GroundFaces::face_mm(world)?;
     let sphere = Sphere::new(R, face_mm as f64 / 1000.0);
     let (f, s, t) = sphere.locate(p.map(f64::from));
     let mm = |m: f64| ((m * 1000.0).round() as i64).clamp(0, face_mm - 1);
     let read = GroundRead {
-        x_mm: f as i64 * face_mm + mm(s),
-        z_mm: mm(t),
-        cell_mm: 1,
+        x_mm: f as i64 * face_mm + mm(s) - cell_mm / 2,
+        z_mm: mm(t) - cell_mm / 2,
+        cell_mm,
         columns: 1,
         rows: 1,
     };
@@ -147,6 +154,42 @@ fn rows_and_route_corners_stand_on_the_tiles_and_follow_a_raised_hill() {
     assert!(
         (h - want).abs() < 2e-3,
         "the surface's cell under the hill: {h} vs ground {want}"
+    );
+}
+
+#[test]
+fn far_cells_stand_on_the_coarse_ground_of_tiles_not_loaded() {
+    let mut sim = load(1);
+    for _ in 0..60 {
+        sim.step();
+    }
+    let nav = sim.world.resource::<engine_nav::NavWorld>();
+    let g = nav.grid(PLANET).unwrap();
+    // The anchor stands over the top of the world (+Y); cells more than 0.5 rad (650 m) from
+    // it are over tiles that never load.
+    let (mut far, mut high, mut worst) = (0, 0, 0.0f64);
+    for (c, d) in g.centre.iter().enumerate() {
+        if d[1] > 0.5f32.cos() {
+            continue;
+        }
+        let p = d.map(|v| v * R as f32);
+        assert!(ground_r(&sim.world, p).is_none(), "no tile loaded at {p:?}");
+        let Some(want) = ground_r_cells(&sim.world, p, 16_000) else {
+            continue;
+        };
+        far += 1;
+        let h = f64::from(g.height[c]);
+        worst = worst.max((h - want).abs());
+        if h > R + 5.0 {
+            high += 1;
+        }
+    }
+    assert!(far > 50_000, "{far} far cells read");
+    assert!(worst < HALF_CELL, "a far cell is {worst} m off the coarse ground");
+    // The bare sphere would hold them all at R.
+    assert!(
+        high > far / 2,
+        "{high} of {far} far cells stand over 5 m above the sphere"
     );
 }
 
