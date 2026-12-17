@@ -24,7 +24,9 @@ of the core (0359), platforms (0599) and tools (0652 to 0654) areas (decision 03
 
 ## NAV-7 Crowds and paths on round ground
 
-- Status (NAV-7): open
+- Status (NAV-7): done 2026-12-17, PR 496, level usable
+- Proof (NAV-7): `cargo test -p engine-nav --test round_ground` (5 tests: cells on seam ground within 2 mm, steep plateau sides closed, 300 rows within 5 cm, a capped change followed, unloaded cells keep their ground, same hash on 1 and 4 threads and after a snapshot with reads waiting) and `--test round_world_scale` (streamed terrain on a 1.3 km world: over 1,000 rows within half a cell, `nav_path` corners on the ground, a raised hill followed). Scene round-world-scale/crowd, stability mode round-world-scale. 2,000 rows 1.87-2.02 ms a tick vs 1.87-2.06 ms without. Decision 0359.
+- Unchecked (NAV-7): the scale scene has terrain and the crowd only (no sea, weather or hands yet); unloaded ground waits for WLD-19; no GPU look.
 - Tier: Opus. Size: M. Wave: 2. Escalate before changing how a saved surface is read.
 - Needs: WLD-15, NAV-6. WLD-19 for ground far from the anchors (until then rows there walk
   on the last ground they knew).
