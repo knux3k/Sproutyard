@@ -1005,7 +1005,10 @@ fn seam_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> usize {
                     .grid
                     .mm_at(x - s.origin_mm[0], z - s.origin_mm[2])
                     .map(|h| h + s.origin_mm[1]),
-                None => tiles::mm_at(tw, x, z),
+                // Cells as coarse as a tile's coarse step or more are answered from its coarse
+                // heights, loaded or not, so streaming never changes them (WLD-19, decision
+                // 0652); finer cells from loaded tiles only.
+                None => tiles::coarse_mm_at(world, tw, x, z, c).or_else(|| tiles::mm_at(tw, x, z)),
             };
             if let Some(h) = h {
                 out[k] = h;

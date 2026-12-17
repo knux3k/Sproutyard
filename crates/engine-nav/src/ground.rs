@@ -265,6 +265,9 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
     let costs = spec.cost_number >= 0;
     let radius = map.sphere.radius;
     let centre = to64(s.pos);
+    // A navigation cell's side in mm (a face's quarter circle over its cells), at most a face.
+    let edge = f64::from(s.grid.radius) * std::f64::consts::FRAC_PI_2 / s.grid.n.max(1) as f64;
+    let cell_mm = ((edge * 1000.0).round() as i64).clamp(1, map.face_mm);
     // Cells that found ground this call, with whether their layers let them be walked.
     let mut found: Vec<(u32, bool)> = Vec::with_capacity(set.len());
     let mut costly = false;
@@ -287,6 +290,20 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
         scratch.heights.clear();
         scratch.heights.push(NO_GROUND);
         (access.heights)(world, &read, &mut scratch.heights);
+        if scratch.heights[0] == NO_GROUND {
+            // No loaded ground there: read it again as one cell of the surface's size, which
+            // the ground may answer coarsely over what it has not loaded (WLD-19, decision
+            // 0652). The cell is kept inside the point's face, as a read may not cross one.
+            let face = x.div_euclid(map.face_mm) * map.face_mm;
+            let coarse = GroundRead {
+                x_mm: (x - cell_mm / 2).clamp(face, face + map.face_mm - cell_mm),
+                z_mm: (z - cell_mm / 2).clamp(0, map.face_mm - cell_mm),
+                cell_mm,
+                columns: 1,
+                rows: 1,
+            };
+            (access.heights)(world, &coarse, &mut scratch.heights);
+        }
         let h = scratch.heights[0];
         if h == NO_GROUND {
             continue;

@@ -45,9 +45,9 @@ use engine_core::spatial::{BulkDraw, BulkDrawContext, Hidden, Vec3};
 use engine_physics::components::{BodyKind, ColliderShape};
 use engine_physics::{GameBody, Physics};
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 /// The tile file format's version (the two bytes after [`MAGIC`]).
 pub const TILE_FORMAT: u16 = 1;
@@ -68,6 +68,15 @@ pub const MESH_CAP: usize = 32;
 pub const MAX_TILE_CELLS: u32 = 1024;
 /// Every tile side is a whole multiple of this many millimetres (8 m: the coarse fluid cell).
 pub const SIDE_UNIT_MM: i64 = 8000;
+
+/// Ground answered over tiles that are not loaded (package WLD-19, decision 0652): this many
+/// samples along a tile side, at the centres of cells of `tile_cells / COARSE` cells (always
+/// an even count, so every centre is a vertex of the full tile and its sample is exact).
+pub const COARSE: usize = 16;
+/// Most tiles whose coarse heights one tiled ground keeps: 4,096 x 256 samples x 8 bytes,
+/// 8 MiB. Past it the oldest are dropped and made again when read (they are a pure function
+/// of the component, so nothing read changes).
+pub const MAX_COARSE: usize = 4096;
 
 /// Ground in tiles on one entity. Tile (0, 0) has its corner at the entity's position;
 /// tile columns run along +X and rows along +Z. Only the position of the `Transform` is
@@ -139,6 +148,16 @@ pub(crate) struct TileSet {
     warned: bool,
     /// Wanted tiles were left for the next tick by [`LOAD_CAP`].
     behind: bool,
+    /// Coarse heights of tiles that are not loaded, made when first read (WLD-19). Behind a
+    /// mutex because the seam reads through `&World`; what it holds never changes an answer.
+    coarse: Mutex<CoarseCache>,
+}
+
+/// Coarse heights per tile key, oldest first in `order`. Owned by its [`TileSet`].
+#[derive(Default)]
+pub(crate) struct CoarseCache {
+    map: BTreeMap<(u32, u32), Arc<[i64]>>,
+    order: VecDeque<(u32, u32)>,
 }
 
 /// The fields of the component that shape the grids, checked.
@@ -446,34 +465,204 @@ fn noise_heights(spec: &Spec, x: u32, z: u32) -> Vec<u16> {
         return crate::round::noise_heights(r, &spec.noise, spec.tile_cells, spec.step_mm, (x, z));
     }
     let side = spec.tile_cells + 1;
-    let nz = spec.noise;
-    if nz.amplitude_m <= 0.0 {
-        return vec![0; side * side];
-    }
-    let kind = engine_core::noise::Kind::from_number(f64::from(nz.kind));
     let cell = spec.cell_mm as f64 / 1000.0;
-    let wave = f64::from(nz.wavelength_m).max(cell);
-    let amp_steps = f64::from(nz.amplitude_m) * 1000.0 / spec.step_mm as f64;
-    let octaves = f64::from(nz.octaves.max(1));
+    let Some(fbm) = Fbm::new(&spec.noise, cell, spec.step_mm) else {
+        return vec![0; side * side];
+    };
     let (gx, gz) = (x as usize * spec.tile_cells, z as usize * spec.tile_cells);
     let mut out = Vec::with_capacity(side * side);
     for j in 0..side {
         for i in 0..side {
-            // The formula of one terrain's noise (`add_noise`), at the world vertex.
-            let v = engine_core::noise::fbm2(
-                kind,
-                nz.seed,
-                (gx + i) as f64 * cell / wave,
-                (gz + j) as f64 * cell / wave,
-                octaves,
-                2.0,
-                0.5,
-            );
-            let add = ((v + 1.0) * 0.5 * amp_steps).round();
-            out.push(add.clamp(0.0, 65535.0) as u16);
+            out.push(fbm.flat(cell, gx + i, gz + j));
         }
     }
     out
+}
+
+/// A terrain noise recipe made ready to sample: what every vertex of a ground shares.
+pub(crate) struct Fbm {
+    kind: engine_core::noise::Kind,
+    seed: u32,
+    /// Metres; never under a cell, so a vertex never samples finer than the ground.
+    wave: f64,
+    /// Height steps the full noise range spans.
+    amp_steps: f64,
+    octaves: f64,
+}
+
+impl Fbm {
+    /// `None` when the recipe adds nothing (no amplitude).
+    pub(crate) fn new(noise: &TerrainNoise, cell_m: f64, step_mm: i64) -> Option<Fbm> {
+        (noise.amplitude_m > 0.0).then(|| Fbm {
+            kind: engine_core::noise::Kind::from_number(f64::from(noise.kind)),
+            seed: noise.seed,
+            wave: f64::from(noise.wavelength_m).max(cell_m),
+            amp_steps: f64::from(noise.amplitude_m) * 1000.0 / step_mm as f64,
+            octaves: f64::from(noise.octaves.max(1)),
+        })
+    }
+
+    /// Noise in -1..1 as height steps.
+    fn steps(&self, v: f64) -> u16 {
+        ((v + 1.0) * 0.5 * self.amp_steps).round().clamp(0.0, 65535.0) as u16
+    }
+
+    /// One terrain's noise (`add_noise`) at world vertex (`gx`, `gz`) of cells of `cell_m`.
+    pub(crate) fn flat(&self, cell_m: f64, gx: usize, gz: usize) -> u16 {
+        let (x, z) = (gx as f64 * cell_m / self.wave, gz as f64 * cell_m / self.wave);
+        self.steps(engine_core::noise::fbm2(
+            self.kind,
+            self.seed,
+            x,
+            z,
+            self.octaves,
+            2.0,
+            0.5,
+        ))
+    }
+
+    /// Three-dimensional noise at point `p` (metres from the planet's centre).
+    pub(crate) fn sphere(&self, p: [f64; 3]) -> u16 {
+        let p = p.map(|v| v / self.wave);
+        self.steps(engine_core::noise::fbm3(
+            self.kind,
+            self.seed,
+            p,
+            self.octaves,
+            2.0,
+            0.5,
+        ))
+    }
+}
+
+/// Coarse heights of tile `key` (mm, from the tile's corner height), [`COARSE`] samples a
+/// side at the centres of its coarse cells, row by row: exactly the loaded tile's heights at
+/// those points. Plain noise is sampled at those vertices alone; a file, a recipe or edits
+/// make the whole tile's grid first. A pure function of the component and the files.
+fn coarse_samples(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Vec<i64>, String> {
+    let d = spec.tile_cells / COARSE;
+    let at = |n: usize| n * d + d / 2;
+    let file = spec
+        .folder
+        .as_ref()
+        .is_some_and(|f| engine_host::files::exists(&tile_path(f, key.0, key.1)));
+    let mut out = Vec::with_capacity(COARSE * COARSE);
+    if edits.is_empty() && spec.recipe.is_none() && !file {
+        let cell = spec.cell_mm as f64 / 1000.0;
+        let round_cell = spec.round.as_ref().map_or(cell, |r| r.cell_m);
+        let Some(fbm) = Fbm::new(&spec.noise, round_cell, spec.step_mm) else {
+            return Ok(vec![0; COARSE * COARSE]);
+        };
+        let (gx, gz) = (key.0 as usize * spec.tile_cells, key.1 as usize * spec.tile_cells);
+        for j in 0..COARSE {
+            for i in 0..COARSE {
+                let steps = match &spec.round {
+                    Some(r) => crate::round::noise_at(r, &fbm, spec.tile_cells, key, at(i), at(j)),
+                    None => fbm.flat(cell, gx + at(i), gz + at(j)),
+                };
+                out.push(i64::from(steps) * spec.step_mm);
+            }
+        }
+        return Ok(out);
+    }
+    let (grid, _) = tile_grid(spec, key, edits)?;
+    for j in 0..COARSE {
+        for i in 0..COARSE {
+            out.push(grid.mm(at(i), at(j)));
+        }
+    }
+    Ok(out)
+}
+
+/// Height in mm at a world point for a read of cells of `cell_mm` at least a tile's coarse
+/// step (WLD-19): `None` off every tiled ground, when the cells are finer than a coarse
+/// cell, or when the tile cannot be read. Interpolated between the coarse samples round the
+/// point (exact at their centres). A loaded tile gives its live heights at the sample
+/// points, which are the samples a tile not loaded is answered from (made on first read and
+/// kept): a coarse reader gets the same ground whether the tile is loaded or not, so tiles
+/// streaming in and out round an anchor never move a coarse sea (a load used to change a
+/// cell's ground from the tile's point height to the coarse one and set the water going).
+pub(crate) fn coarse_mm_at(
+    world: &World,
+    tw: &TerrainWorld,
+    x_mm: i64,
+    z_mm: i64,
+    cell_mm: i64,
+) -> Option<i64> {
+    tw.tiles.values().find_map(|set| {
+        if set.off {
+            return None;
+        }
+        let spec = &set.spec;
+        let side = spec.tile_mm();
+        let step = side / COARSE as i64;
+        if cell_mm < step {
+            return None;
+        }
+        let (px, pz) = (x_mm - set.origin_mm[0], z_mm - set.origin_mm[2]);
+        if px < 0 || pz < 0 || px > i64::from(spec.tiles_x) * side || pz > i64::from(spec.tiles_z) * side {
+            return None;
+        }
+        let tx = (px / side).min(i64::from(spec.tiles_x) - 1);
+        let tz = (pz / side).min(i64::from(spec.tiles_z) - 1);
+        let key = (tx as u32, tz as u32);
+        let d = spec.tile_cells / COARSE;
+        // Live heights of a loaded tile (edits made since it loaded included), else the kept
+        // samples: the same numbers for the same tile.
+        let samples = match set.tiles.get(&key) {
+            Some(t) => Samples::Live(&t.grid),
+            None => Samples::Kept(coarse_of(world, set, key)?),
+        };
+        let h = |i: i64, j: i64| match &samples {
+            Samples::Live(g) => g.mm(i as usize * d + d / 2, j as usize * d + d / 2),
+            Samples::Kept(v) => v[(j * COARSE as i64 + i) as usize],
+        };
+        let (lx, lz) = (px - tx * side - step / 2, pz - tz * side - step / 2);
+        let last = COARSE as i64 - 1;
+        let (i0, j0) = (
+            lx.div_euclid(step).clamp(0, last),
+            lz.div_euclid(step).clamp(0, last),
+        );
+        let (i1, j1) = ((i0 + 1).min(last), (j0 + 1).min(last));
+        let (fx, fz) = ((lx - i0 * step).clamp(0, step), (lz - j0 * step).clamp(0, step));
+        let top = h(i0, j0) * (step - fx) + h(i1, j0) * fx;
+        let bottom = h(i0, j1) * (step - fx) + h(i1, j1) * fx;
+        Some((top * (step - fz) + bottom * fz).div_euclid(step * step) + set.origin_mm[1])
+    })
+}
+
+/// Where a tile's coarse samples are read from.
+enum Samples<'a> {
+    /// A loaded tile's grid, at the sample points.
+    Live(&'a Grid),
+    /// Made from the component and files (a tile not loaded).
+    Kept(Arc<[i64]>),
+}
+
+/// The coarse samples of `key`, from the cache or made now (and kept, the oldest dropped
+/// past [`MAX_COARSE`]). `None` when the tile cannot be read (its file is damaged).
+fn coarse_of(world: &World, set: &TileSet, key: (u32, u32)) -> Option<Arc<[i64]>> {
+    if let Ok(c) = set.coarse.lock()
+        && let Some(v) = c.map.get(&key)
+    {
+        return Some(Arc::clone(v)); // a count bump: the samples stay shared
+    }
+    let edits = world
+        .get::<TerrainTiles>(set.entity)
+        .map(|t| edits_of(&t.edited, key))
+        .unwrap_or(&[]);
+    let made: Arc<[i64]> = coarse_samples(&set.spec, key, edits).ok()?.into();
+    // A poisoned lock only loses the keeping, never an answer.
+    if let Ok(mut c) = set.coarse.lock() {
+        if c.map.len() >= MAX_COARSE
+            && let Some(old) = c.order.pop_front()
+        {
+            c.map.remove(&old);
+        }
+        c.map.insert(key, Arc::clone(&made)); // the cache's share of the samples
+        c.order.push_back(key);
+    }
+    Some(made)
 }
 
 /// Heights and layer weights a world recipe gives one tile (WLD-18).
@@ -628,6 +817,7 @@ fn new_set(
         seen_cell_m: 0.0,
         warned: false,
         behind: false,
+        coarse: Mutex::new(CoarseCache::default()),
     })
 }
 
@@ -660,6 +850,11 @@ fn unload_tile(world: &mut World, id: u64, set: &mut TileSet, k: (u32, u32)) {
     let Some(tile) = set.tiles.remove(&k) else {
         return;
     };
+    // Edited while loaded: coarse heights made before are stale.
+    if let Ok(c) = set.coarse.get_mut() {
+        c.map.remove(&k);
+        c.order.retain(|o| *o != k);
+    }
     let pending: Vec<(u32, u32, usize)> = set
         .queue
         .range((k.0, k.1, 0)..=(k.0, k.1, usize::MAX))
