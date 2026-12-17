@@ -1553,6 +1553,15 @@
       "tick_budget_ms": 8.0
     },
     {
+      "name": "round-world-tour",
+      "description": "Tiles streamed round a moving anchor (package TLS-17): the round world of 1.3 km radius with its 2,000 crowd rows, and a script that carries the stream anchor round a great circle at 30 m/s across the edges of four faces, so tiles load ahead and unload behind for the whole run; the heap holds at the loaded tiles' size; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/round-world-scale/tour.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 8.0
+    },
+    {
       "name": "scatter-meadow",
       "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
       "kind": "sim",

@@ -201,8 +201,10 @@ fn map_of(world: &World, s: &mut Surface) -> Option<RoundMap> {
 
 /// Queues the cells of a round surface under a changed strip rectangle (plus a cell all
 /// round), as one rectangle of cells per face of the surface's grid.
-pub(crate) fn push_round(s: &mut Surface, r: &GroundRect) {
-    let Some(map) = s.round else {
+pub(crate) fn push_round(world: &World, s: &mut Surface, r: &GroundRect) {
+    // Through `map_of`: a restored surface has not worked its map out yet, and a change
+    // dropped for want of it would part the restored run from the one it copies.
+    let Some(map) = map_of(world, s) else {
         return;
     };
     let (mx, mz) = (r.x_mm + r.width_mm / 2, r.z_mm + r.depth_mm / 2);
@@ -271,6 +273,9 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
     // Cells that found ground this call, with whether their layers let them be walked.
     let mut found: Vec<(u32, bool)> = Vec::with_capacity(set.len());
     let mut costly = false;
+    // Whether any cell read differs from what it held: a read that finds the same ground
+    // (tiles streaming in and out over it) is no change to routes or flow fields.
+    let mut moved = false;
     let Some(rt) = s.ground.as_mut() else {
         return 0;
     };
@@ -287,23 +292,22 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
             columns: 1,
             rows: 1,
         };
+        // Read as one cell of the surface's size, loaded or not: the ground answers cells as
+        // coarse as a tile's coarse step from the same samples whether the tile is loaded
+        // (WLD-19, decision 0652), so tiles streaming round an anchor change no cell and
+        // start no flow-field rebuild (TLS-17). Finer cells are answered from loaded tiles.
+        // The cell is kept inside the point's face, as a read may not cross one.
+        let face = x.div_euclid(map.face_mm) * map.face_mm;
+        let cell = GroundRead {
+            x_mm: (x - cell_mm / 2).clamp(face, face + map.face_mm - cell_mm),
+            z_mm: (z - cell_mm / 2).clamp(0, map.face_mm - cell_mm),
+            cell_mm,
+            columns: 1,
+            rows: 1,
+        };
         scratch.heights.clear();
         scratch.heights.push(NO_GROUND);
-        (access.heights)(world, &read, &mut scratch.heights);
-        if scratch.heights[0] == NO_GROUND {
-            // No loaded ground there: read it again as one cell of the surface's size, which
-            // the ground may answer coarsely over what it has not loaded (WLD-19, decision
-            // 0652). The cell is kept inside the point's face, as a read may not cross one.
-            let face = x.div_euclid(map.face_mm) * map.face_mm;
-            let coarse = GroundRead {
-                x_mm: (x - cell_mm / 2).clamp(face, face + map.face_mm - cell_mm),
-                z_mm: (z - cell_mm / 2).clamp(0, map.face_mm - cell_mm),
-                cell_mm,
-                columns: 1,
-                rows: 1,
-            };
-            (access.heights)(world, &coarse, &mut scratch.heights);
-        }
+        (access.heights)(world, &cell, &mut scratch.heights);
         let h = scratch.heights[0];
         if h == NO_GROUND {
             continue;
@@ -313,7 +317,9 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
         let r = radius + h as f64 * 0.001;
         let k = r / (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt().max(1e-9);
         let g = [p[0] * k - centre[0], p[1] * k - centre[1], p[2] * k - centre[2]];
-        s.grid.height[c as usize] = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt() as f32;
+        let height = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt() as f32;
+        moved |= s.grid.height[c as usize].to_bits() != height.to_bits();
+        s.grid.height[c as usize] = height;
         let (pct, open) = if costs {
             scratch.weights.clear();
             scratch.weights.push([0; 4]);
@@ -330,6 +336,7 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
         } else {
             (100, true)
         };
+        moved |= rt.pct[c as usize] != pct;
         rt.pct[c as usize] = pct;
         costly |= pct != 100;
         found.push((c, open));
@@ -339,9 +346,11 @@ pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch:
     for &(c, open) in &found {
         let steep = slope2(s, c) > g2;
         let sea = nav.sea_level > 0.0 && s.grid.height[c as usize] < nav.sea_level;
-        s.grid.base[c as usize] = u8::from(open && !steep && !sea);
+        let base = u8::from(open && !steep && !sea);
+        moved |= s.grid.base[c as usize] != base;
+        s.grid.base[c as usize] = base;
     }
-    if !found.is_empty() {
+    if moved {
         s.grid.wall_mm.clear();
         s.dirty = true;
     }

@@ -224,6 +224,10 @@ pub struct TilesInfo {
     pub high_m: f64,
     /// On a round world: tiles loaded per face (decision 0606).
     pub loaded_per_face: Option<[usize; 6]>,
+    /// Tiles whose coarse heights are kept for reads over unloaded ground (WLD-19), and the
+    /// most kept ([`MAX_COARSE`]).
+    pub coarse_tiles: usize,
+    pub coarse_max: usize,
     /// Loaded tiles in (x, z) order, at most 64: column, row, edits since load, content hash.
     pub tiles: Vec<TileInfo>,
 }
@@ -1152,7 +1156,11 @@ pub(crate) fn refresh(
             match made {
                 Ok((set, first)) => {
                     tw.tiles.insert(id, set);
+                    let before = tw.changed.len();
                     load_unload(world, tw, id, &first, false, usize::MAX, report);
+                    if !tw.started {
+                        tw.changed.truncate(before);
+                    }
                 }
                 Err(msg) => {
                     report.errors.push(
@@ -2117,7 +2125,10 @@ pub fn info(world: &World, id: u64) -> Option<TilesInfo> {
         }
         per
     });
+    let coarse_tiles = set.coarse.lock().map_or(0, |c| c.map.len());
     Some(TilesInfo {
+        coarse_tiles,
+        coarse_max: MAX_COARSE,
         low_m: m(lo),
         high_m: m(hi),
         loaded_per_face,

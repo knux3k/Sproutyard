@@ -247,7 +247,9 @@ a tenth of today's), with a reference image from the ground and from above.
 
 ## TLS-17 One-time heap growth with streamed tiles
 
-- Status (TLS-17): open
+- Status (TLS-17): done 2026-12-17, PR 506, level usable
+- Proof (TLS-17): stability mode `round-world-tour` (anchor round a great circle across four faces; heap flat at the loaded tiles, about 1.25 MiB a tile; 8.25 MiB fast-run growth, tick p99 4.6 ms, was 11.9); `cargo test -p engine-nav --test round_world_scale` (`a_restore_while_tiles_stream_runs_on_like_the_original`, hill read as one cell). Decision 0765: no growth found; three faults fixed (a restore reported its tiles as changed, a restored round surface dropped ground changes, streaming changed round cells and rebuilt every flow field).
+- Unchecked (TLS-17): the spike's 128 MiB was not reproduced on this engine; it matches a loaded set that grows after warm-up (about 1.25 MiB a tile here), so check the game's reach and tile size.
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: WLD-9.
 - No decision number is set aside: a real choice takes the next free number from 0705.
