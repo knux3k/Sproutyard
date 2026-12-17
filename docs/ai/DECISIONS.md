@@ -205,3 +205,5 @@ Numbers (decision 0330):
 | 0746 | CI runs the tests in four cargo-nextest shares per system side by side (`--partition hash:k/4`, profile `ci`); the debug stability test runs its share of the modes (`SPROUTYARD_STABILITY_SHARD`); checks in their own job; Windows release stability in two; full run on `v*` tags and by hand | accepted |
 | 0749 | `recolor_asset`: free hue, saturation, value, colorize and exact-swap recoloring of a PNG, `.gltf` or `.glb` (own non-core group `recolor`), tried before generating art | accepted |
 | 0754 | A glTF position, normal or texture-coordinate accessor must be VEC3, VEC3 or VEC2; any other is refused before it is read (release builds read past the record) | accepted |
+| 0760 | The `placed-assets` reference (checker floor texture) is compared softened like `surfaces`, same 1% limit | accepted |
+| 0761 | The first-person rooms script ignores a second use of a thing that is already gone (a key taken twice in a tick no longer raises `script.no_entity`) | accepted |

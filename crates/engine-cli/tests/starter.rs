@@ -545,7 +545,9 @@ fn templates_make_the_same_games_as_before() {
     // maze's, tower's, arena's, puzzle's, physics toy's, rooms' and village's meaning lines were
     // shortened. With the racing template unregistered and those lines as they were, the old
     // digest comes back (checked), so no made game changed.
-    assert_eq!(format!("{h:016x}"), "80490c406e2afe8e", "starter output moved");
+    // Decision 0761 moved it from `80490c406e2afe8e`: the rooms script ignores a second "used"
+    // message for a thing that is already gone. Only that script's text changed.
+    assert_eq!(format!("{h:016x}"), "cbe0db3ba13a56fe", "starter output moved");
 }
 
 /// 8. The make flow's cost (decision 0664): what an agent reads and writes to make a game
