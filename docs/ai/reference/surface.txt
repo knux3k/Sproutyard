@@ -4835,6 +4835,7 @@ rust engine_sdk::EngineEvent: struct
 rust engine_sdk::Errors: struct
 rust engine_sdk::EventLog: struct
 rust engine_sdk::FEATURES: const
+rust engine_sdk::FileOrigin: struct
 rust engine_sdk::FixedStep: struct
 rust engine_sdk::Kind: enum
 rust engine_sdk::Module: trait
@@ -4844,6 +4845,7 @@ rust engine_sdk::Position: struct
 rust engine_sdk::Quat: struct
 rust engine_sdk::Registry: struct
 rust engine_sdk::Scene: struct
+rust engine_sdk::SceneDir: struct
 rust engine_sdk::SceneId: struct
 rust engine_sdk::SceneRef: struct
 rust engine_sdk::Severity: enum
@@ -4856,7 +4858,11 @@ rust engine_sdk::Vec3: struct
 rust engine_sdk::Velocity: struct
 rust engine_sdk::codes: module
 rust engine_sdk::core_codes: module
+rust engine_sdk::file_exists: fn
+rust engine_sdk::file_origin: fn
 rust engine_sdk::op: fn
+rust engine_sdk::read_file: fn
+rust engine_sdk::read_file_to_string: fn
 rust engine_sdk::spawn_scene_entity: fn
 script AnimEvent.clip: clip: string
 script AnimEvent.entity: entity: number
