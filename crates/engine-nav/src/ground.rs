@@ -10,16 +10,24 @@
 //! terrain's edge) are blocked; an agent whose goal lies there gets the closest reachable
 //! place and a [`NavGroundEdge`].
 //!
+//! A round [`crate::NavSurface`] with a `NavGround` (NAV-7, decision 0359) reads the same seam
+//! one cell at a time: each cell's centre is carried onto the round world's face strip by the
+//! cube map of `engine_core::round` and the strip's face side the ground module gives
+//! ([`GroundFaces`]); its height is the seam's height above the sphere there. A cell over no
+//! ground keeps the last ground it read (a cell never read stands on the sphere and stays
+//! open), so a crowd is not walled in when tiles unload behind it.
+//!
 //! Memory: the area's `GroundRt` (inside its `Surface`) owns the queue and one cost per cell;
 //! a read borrows the world immutably and writes into the surface's own arrays. The queue is
 //! bounded ([`MAX_QUEUE`]); rectangles past it are merged into the newest entry.
 
-use crate::{Kind, Surface, grid, update_ledges};
+use crate::{Kind, Surface, grid, update_ledges, update_walls};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
-use engine_core::ground::{GroundAccess, GroundRead, GroundRect, NO_GROUND};
+use engine_core::ground::{GroundAccess, GroundFaces, GroundRead, GroundRect, NO_GROUND};
+use engine_core::round::{FACES, Sphere};
 use engine_core::spatial::Vec3;
-use engine_core::vmath::qconj;
+use engine_core::vmath::{add, len, qconj, qrot, scale, sub};
 use serde::{Deserialize, Serialize};
 use std::collections::VecDeque;
 
@@ -36,6 +44,12 @@ const MAX_PCT: i64 = 5000;
 /// dug, raised, painted, loaded and unloaded (decision 0494). Colliders standing on the ground
 /// are not seen: block them with a `NavObstacle`. The area may turn about Y only; its local
 /// height is the world height minus the entity's Y.
+///
+/// Beside a `NavSurface` on a round world (`RoundWorld`, round `TerrainTiles`; decision
+/// 0359): each cell's ground is the tiles' height above the sphere at the cell's centre, read
+/// face by face, and followed the same way. The surface's entity stands at the planet's
+/// centre. Over tiles not loaded a cell keeps the last ground it read; one never read stands
+/// on the sphere at the surface's `radius`, open, so routes still cross it.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct NavGround {
     /// Cells re-read per tick at most, oldest change first (0: 2,048). A change is never
@@ -130,8 +144,249 @@ fn contains(a: CellRect, b: CellRect) -> bool {
 pub(crate) fn spec(s: &Surface) -> Option<NavGround> {
     match s.kind {
         Kind::Flat { ground, .. } => ground,
-        Kind::Round(_) => None,
+        Kind::Round { ground, .. } => ground,
     }
+}
+
+/// How a round surface's cells find the ground strip (decision 0359): the round world's cube
+/// map and the strip's face side in mm. Plain data, worked out once per surface.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct RoundMap {
+    sphere: Sphere,
+    face_mm: i64,
+}
+
+/// The map for this world, or `None` while the ground is not round (yet).
+fn round_map(world: &World) -> Option<RoundMap> {
+    let face_mm = GroundFaces::face_mm(world).filter(|&m| m > 0)?;
+    let (_, rw, _) = engine_core::round::round_world(world)?;
+    Some(RoundMap {
+        sphere: Sphere::new(f64::from(rw.radius_m), face_mm as f64 / 1000.0),
+        face_mm,
+    })
+}
+
+impl RoundMap {
+    /// The strip point (mm) under a world point, and the world direction to it from the
+    /// planet's centre. A face point is clamped into its face, so a read never crosses an edge.
+    fn strip_of(&self, p: [f64; 3]) -> (i64, i64) {
+        let (f, sm, tm) = self.sphere.locate(p);
+        let inside = |m: f64| ((m * 1000.0).round() as i64).clamp(0, self.face_mm - 1);
+        (f as i64 * self.face_mm + inside(sm), inside(tm))
+    }
+
+    /// The world point at strip point `(x_mm, z_mm)` on the sphere, `None` off the strip.
+    fn point_of(&self, x_mm: i64, z_mm: i64) -> Option<[f64; 3]> {
+        let f = x_mm.div_euclid(self.face_mm);
+        if !(0..FACES as i64).contains(&f) {
+            return None;
+        }
+        let sm = (x_mm - f * self.face_mm) as f64 / 1000.0;
+        Some(self.sphere.point_at(f as usize, sm, z_mm as f64 / 1000.0, 0.0))
+    }
+}
+
+fn to64(p: [f32; 3]) -> [f64; 3] {
+    p.map(f64::from)
+}
+
+/// The surface's map, worked out on first use (the ground module may set up its tiles after
+/// navigation starts).
+fn map_of(world: &World, s: &mut Surface) -> Option<RoundMap> {
+    if s.round.is_none() {
+        s.round = round_map(world);
+    }
+    s.round
+}
+
+/// Queues the cells of a round surface under a changed strip rectangle (plus a cell all
+/// round), as one rectangle of cells per face of the surface's grid.
+pub(crate) fn push_round(s: &mut Surface, r: &GroundRect) {
+    let Some(map) = s.round else {
+        return;
+    };
+    let (mx, mz) = (r.x_mm + r.width_mm / 2, r.z_mm + r.depth_mm / 2);
+    let Some(mid) = map.point_of(mx, mz) else {
+        return;
+    };
+    let mid = [mid[0] as f32, mid[1] as f32, mid[2] as f32];
+    let local = s.to_local(mid);
+    let n = s.grid.n;
+    let edge = s.grid.radius * std::f32::consts::FRAC_PI_2 / n.max(1) as f32;
+    let half = 0.0005 * ((r.width_mm as f32).hypot(r.depth_mm as f32));
+    let cells = s.grid.cells_within(local, half + 1.5 * edge);
+    let mut rects: [Option<CellRect>; FACES] = [None; FACES];
+    for c in cells {
+        let (f, i, j) = s.grid.coords(c);
+        let Some(slot) = rects.get_mut(f as usize) else {
+            continue;
+        };
+        let (x, y) = (f * n + i, j);
+        *slot = Some(match *slot {
+            Some(q) => [q[0].min(x), q[1].min(y), q[2].max(x), q[3].max(y)],
+            None => [x, y, x, y],
+        });
+    }
+    if let Some(g) = s.ground.as_mut() {
+        for q in rects.into_iter().flatten() {
+            g.push(q);
+        }
+    }
+}
+
+/// Reads the ground of a round surface's `cells` and of their neighbours (whose slope they
+/// change) through the seam: height, walk weight (no steeper than the surface's grade, above
+/// its sea level, on a walkable layer) and cost. Cells the seam has no ground for keep what
+/// they had. Returns the cells that found ground.
+pub(crate) fn read_cells(world: &World, s: &mut Surface, cells: &[u32], scratch: &mut Scratch) -> usize {
+    let (Some(spec), Kind::Round { spec: nav, .. }) = (spec(s), s.kind) else {
+        return 0;
+    };
+    let Some(access) = world.get_resource::<GroundAccess>().copied() else {
+        return 0;
+    };
+    let Some(map) = map_of(world, s) else {
+        return 0;
+    };
+    let mut set: Vec<u32> = Vec::with_capacity(cells.len() * 2);
+    for &c in cells {
+        set.push(c);
+        set.extend(
+            s.grid.nbr[c as usize]
+                .iter()
+                .copied()
+                .filter(|&o| o != grid::NONE),
+        );
+    }
+    set.sort_unstable();
+    set.dedup();
+    let costs = spec.cost_number >= 0;
+    let radius = map.sphere.radius;
+    let centre = to64(s.pos);
+    // Cells that found ground this call, with whether their layers let them be walked.
+    let mut found: Vec<(u32, bool)> = Vec::with_capacity(set.len());
+    let mut costly = false;
+    let Some(rt) = s.ground.as_mut() else {
+        return 0;
+    };
+    for &c in &set {
+        let p = to64(add(
+            s.pos,
+            qrot(s.rot, scale(s.grid.centre[c as usize], s.grid.radius)),
+        ));
+        let (x, z) = map.strip_of(p);
+        let read = GroundRead {
+            x_mm: x,
+            z_mm: z,
+            cell_mm: 1,
+            columns: 1,
+            rows: 1,
+        };
+        scratch.heights.clear();
+        scratch.heights.push(NO_GROUND);
+        (access.heights)(world, &read, &mut scratch.heights);
+        let h = scratch.heights[0];
+        if h == NO_GROUND {
+            continue;
+        }
+        // The ground point above the sphere, measured from the surface's own centre.
+        // From the planet's centre (the origin) out through the cell to the ground.
+        let r = radius + h as f64 * 0.001;
+        let k = r / (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt().max(1e-9);
+        let g = [p[0] * k - centre[0], p[1] * k - centre[1], p[2] * k - centre[2]];
+        s.grid.height[c as usize] = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt() as f32;
+        let (pct, open) = if costs {
+            scratch.weights.clear();
+            scratch.weights.push([0; 4]);
+            (access.weights)(world, &read, &mut scratch.weights);
+            let mut layer_pct = [100i64; 4];
+            for (l, v) in layer_pct.iter_mut().enumerate() {
+                scratch.numbers.clear();
+                (access.numbers)(world, x, z, l, &mut scratch.numbers);
+                if let Some(n) = scratch.numbers.get(spec.cost_number as usize) {
+                    *v = *n;
+                }
+            }
+            cell_cost(scratch.weights[0], &layer_pct, true)
+        } else {
+            (100, true)
+        };
+        rt.pct[c as usize] = pct;
+        costly |= pct != 100;
+        found.push((c, open));
+    }
+    rt.costly |= costly;
+    let g2 = f64::from(nav.max_grade) * f64::from(nav.max_grade);
+    for &(c, open) in &found {
+        let steep = slope2(s, c) > g2;
+        let sea = nav.sea_level > 0.0 && s.grid.height[c as usize] < nav.sea_level;
+        s.grid.base[c as usize] = u8::from(open && !steep && !sea);
+    }
+    if !found.is_empty() {
+        s.grid.wall_mm.clear();
+        s.dirty = true;
+    }
+    found.len()
+}
+
+/// Squared grade of a round cell's ground by central differences over its side neighbours
+/// (one-sided next to ground never read; none: flat). Lengths are the grid's at its radius.
+fn slope2(s: &Surface, c: u32) -> f64 {
+    let g = &s.grid;
+    let known =
+        |o: u32| -> bool { o != grid::NONE && s.ground.as_ref().is_some_and(|r| r.pct[o as usize] != 0) };
+    let hc = f64::from(g.height[c as usize]);
+    let along = |lo: usize, hi: usize| -> f64 {
+        let (a, b) = (g.nbr[c as usize][lo], g.nbr[c as usize][hi]);
+        let la = f64::from(g.len_mm[c as usize][lo]) * 0.001;
+        let lb = f64::from(g.len_mm[c as usize][hi]) * 0.001;
+        match (known(a), known(b)) {
+            (true, true) => {
+                (f64::from(g.height[b as usize]) - f64::from(g.height[a as usize])) / (la + lb).max(1e-6)
+            }
+            (true, false) => (hc - f64::from(g.height[a as usize])) / la.max(1e-6),
+            (false, true) => (f64::from(g.height[b as usize]) - hc) / lb.max(1e-6),
+            (false, false) => 0.0,
+        }
+    };
+    // Slots 3 and 4 are -i and +i, slots 1 and 6 are -j and +j (grid::OFFSETS).
+    let gi = along(3, 4);
+    let gj = along(1, 6);
+    gi * gi + gj * gj
+}
+
+/// Reads a queued rectangle of a round surface (`[f * n + i0, j0, f * n + i1, j1]`; one that
+/// the queue merged over several faces is read face by face), then re-checks the clearance
+/// ring round each face's part. Returns the cells in the rectangle.
+fn read_round_rect(world: &World, s: &mut Surface, r: CellRect, scratch: &mut Scratch) -> usize {
+    let n = s.grid.n.max(1);
+    let (f0, f1) = (r[0] / n, (r[2] / n).min(FACES as u32 - 1));
+    let (j0, j1) = (r[1].min(n - 1), r[3].min(n - 1));
+    let mut total = 0;
+    for f in f0..=f1 {
+        let i0 = if f == f0 { r[0] % n } else { 0 };
+        let i1 = if f == f1 { r[2] % n } else { n - 1 };
+        if i0 > i1 || j0 > j1 {
+            continue;
+        }
+        let mut cells = Vec::with_capacity(((i1 - i0 + 1) * (j1 - j0 + 1)) as usize);
+        for j in j0..=j1 {
+            for i in i0..=i1 {
+                cells.push(s.grid.index(f, i, j));
+            }
+        }
+        read_cells(world, s, &cells, scratch);
+        total += cells.len();
+        // The ring of cells kept off ground that cannot be walked, round the part's middle.
+        let mid = s.grid.centre[s.grid.index(f, (i0 + i1) / 2, (j0 + j1) / 2) as usize];
+        let far = |c: u32| len(sub(s.grid.centre[c as usize], mid));
+        let reach = far(s.grid.index(f, i0, j0))
+            .max(far(s.grid.index(f, i1, j1)))
+            .max(far(s.grid.index(f, i0, j1)))
+            .max(far(s.grid.index(f, i1, j0)));
+        update_walls(s, Some((mid, reach * s.grid.radius)));
+    }
+    total
 }
 
 /// The area's cells under a world rectangle (plus one cell all round, for the slope of the
@@ -169,6 +424,9 @@ fn unturned(s: &Surface) -> bool {
 /// (blocked off the ground, on ground steeper than the area's grade, on a layer that is not
 /// walkable) and cost; then re-checks steps round them. Returns the cells read.
 pub(crate) fn read_rect(world: &World, s: &mut Surface, r: CellRect, scratch: &mut Scratch) -> usize {
+    if matches!(s.kind, Kind::Round { .. }) {
+        return read_round_rect(world, s, r, scratch);
+    }
     let (Some(spec), Kind::Flat { area, .. }) = (spec(s), s.kind) else {
         return 0;
     };
@@ -327,6 +585,14 @@ fn cell_cost(wts: [u8; 4], layer_pct: &[i64; 4], costs: bool) -> (u16, bool) {
 
 /// Reads the whole area (its first bake, or after a restore of an old save).
 pub(crate) fn read_all(world: &World, s: &mut Surface, scratch: &mut Scratch) {
+    if matches!(s.kind, Kind::Round { .. }) {
+        if let Some(rt) = s.ground.as_mut() {
+            rt.queue.clear();
+        }
+        let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
+        read_cells(world, s, &all, scratch);
+        return;
+    }
     let grid::Shape::Flat { w, h, .. } = s.grid.shape else {
         return;
     };

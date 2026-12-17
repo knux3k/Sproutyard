@@ -186,6 +186,7 @@ fn every_example_is_valid_and_canonical() {
         "round-world/world",
         "round-world/whole",
         "round-planets",
+        "round-world-scale/crowd",
         "far-walk",
         "far-scale",
         "game-data/scenes/pickups",
