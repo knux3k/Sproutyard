@@ -495,8 +495,7 @@ impl ScriptHost {
         let bridge: Shared = Arc::new(Mutex::new(None));
         ctx.with(|ctx| install(&ctx, &bridge)).map_err(engine_error)?;
         let scripts = ctx.with(|ctx| -> engine_core::Result<_> {
-            ctx.eval::<(), _>(include_str!("prelude.js"))
-                .map_err(|e| engine_error(exception_text(&ctx, e)))?;
+            run_prelude(&ctx)?;
             // The prelude's entry points must exist before any script runs.
             let _: Function = ctx.globals().get("__run").map_err(engine_error)?;
             let _: Function = ctx.globals().get("__destroy").map_err(engine_error)?;
@@ -3790,6 +3789,65 @@ fn run_scripts(world: &mut World) {
         host.load_new(world, tick);
         world.insert_resource(host);
     }
+}
+
+/// The prelude's module name: the name `ctx.eval` gave it when it ran as a script, so the
+/// file name in error stacks is the same. `imports::load` refuses a game script of this name.
+pub(crate) const PRELUDE_NAME: &str = "eval_script";
+
+/// The prelude as QuickJS bytecode, compiled once per process. Every script host used to
+/// compile its 845 lines again, 3.4 ms of the 8 ms budget for restoring a rollback
+/// checkpoint (each restore builds a new host); reading the bytecode takes a fraction.
+#[cfg(not(target_arch = "wasm32"))]
+fn prelude_code() -> engine_core::Result<&'static [u8]> {
+    static CODE: OnceLock<Vec<u8>> = OnceLock::new();
+    if let Some(code) = CODE.get() {
+        return Ok(code);
+    }
+    // Compiled in a runtime of its own, so no host ever holds a second module of this name.
+    let rt = Runtime::new().map_err(engine_error)?;
+    let ctx = Context::full(&rt).map_err(engine_error)?;
+    let code = ctx.with(|ctx| {
+        JsModule::declare(ctx.clone(), PRELUDE_NAME, include_str!("prelude.js"))
+            .and_then(|m| m.write(rquickjs::WriteOptions::default()))
+            .map_err(|e| engine_error(exception_text(&ctx, e)))
+    })?;
+    // Two threads may compile at once; both compiled the same text, and the first one kept.
+    Ok(CODE.get_or_init(|| code))
+}
+
+/// Runs the prelude in `ctx` from [`prelude_code`]. The prelude is one strict-mode function
+/// call that sets globals, so it does the same as a module as it did as a script.
+fn run_prelude(ctx: &Ctx<'_>) -> engine_core::Result<()> {
+    // The page build (WebAssembly) compiles the prelude in the host itself, as before: a second
+    // runtime for the one-time compile ran out of the page's call stack ("Maximum call stack
+    // size exceeded", seen in the web test of this change), and a page never restores a
+    // rollback checkpoint tick after tick, which is what the bytecode is for.
+    #[cfg(target_arch = "wasm32")]
+    {
+        ctx.eval::<(), _>(include_str!("prelude.js"))
+            .map_err(|e| engine_error(exception_text(ctx, e)))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        run_prelude_code(ctx)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_prelude_code(ctx: &Ctx<'_>) -> engine_core::Result<()> {
+    let code = prelude_code()?;
+    // SAFETY: `Module::load` hands `code` to QuickJS's `JS_ReadObject`, which does not check
+    // bytecode: it must be valid for this exact QuickJS build (its `BC_VERSION` and opcode
+    // set). It is: `code` is only ever the output of `Module::write` in `prelude_code` above,
+    // in this process and so this build, never bytes from a file, a cache or a script.
+    // (`JS_ReadObject` copies what it keeps; this build ignores the ROM-data flag rquickjs
+    // passes, so the bytes need not outlive the runtime, though the `static` does anyway.)
+    let module =
+        unsafe { JsModule::load(ctx.clone(), code) }.map_err(|e| engine_error(exception_text(ctx, e)))?;
+    let (_, done) = module.eval().map_err(|e| engine_error(exception_text(ctx, e)))?;
+    done.finish::<()>()
+        .map_err(|e| engine_error(exception_text(ctx, e)))
 }
 
 /// The parts of a host that lending the world needs.

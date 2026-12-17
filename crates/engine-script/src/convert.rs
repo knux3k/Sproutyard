@@ -339,8 +339,10 @@ fn number(n: f64) -> Option<Json> {
 }
 
 fn has_to_json(o: &Object<'_>) -> bool {
+    // The engine's own atom for the name: no text to hash on every call.
     !matches!(
-        o.get::<_, Value>("toJSON").map(|v| v.type_of()),
+        o.get::<_, Value>(rquickjs::atom::PredefinedAtom::ToJSON)
+            .map(|v| v.type_of()),
         Ok(Type::Undefined)
     )
 }
@@ -451,18 +453,14 @@ fn patch_at<'js>(
     // Exactly the struct's fields, no more: the object's own keys are counted, then each
     // field is looked up by its name. Field names are read from the type, so no key is
     // copied out of the script engine (decision 0363). A member JSON leaves out is a missing
-    // field there: declined, as is any key that is not a field.
+    // field there: declined, as is any key that is not a field. A missing field reads as
+    // `undefined`, which no leaf or struct accepts, so no separate presence test is needed
+    // (one engine lookup per field instead of two).
     if o.keys::<rquickjs::Atom>().count() != s.field_len() {
         return None;
     }
     for i in 0..s.field_len() {
-        let v = {
-            let name = s.name_at(i)?;
-            if !o.contains_key(name).ok()? {
-                return None;
-            }
-            o.get::<_, Value>(name).ok()?
-        };
+        let v = o.get::<_, Value>(s.name_at(i)?).ok()?;
         patch_at(s.field_at_mut(i)?, &v, plain, types, depth + 1)?;
     }
     Some(())

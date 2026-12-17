@@ -380,8 +380,9 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         for key in removes {
             engine_physics::remove_body(world, key);
         }
-        for (key, body) in adds {
-            if let Err(msg) = engine_physics::add_body(world, key, &body) {
+        let list: Vec<(u64, &GameBody)> = adds.iter().map(|(key, body)| (*key, body)).collect();
+        for r in engine_physics::add_bodies(world, &list) {
+            if let Err(msg) = r {
                 errors.push(Diagnostic::error(codes::MAP, msg).component("GridMap"));
             }
         }

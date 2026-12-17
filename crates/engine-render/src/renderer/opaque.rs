@@ -139,7 +139,23 @@ pub(super) struct Instances {
     class_of: Vec<(crate::cull::Class, u8)>,
     /// Upload memory for `buffer`, kept from frame to frame (decision 0416).
     staging: super::staging::Staging,
+    /// This frame's bulk draw parts' copies, measured in parallel, one list per part in
+    /// frame order.
+    bulk_parts: Vec<Vec<BulkCopy>>,
 }
+
+/// One copy of a bulk draw's part, measured on a job thread before it is grouped.
+#[derive(Clone, Copy)]
+struct BulkCopy {
+    occluded: bool,
+    /// Its level of detail, instance data, culling class and sun shadow maps; `None` when
+    /// it draws nowhere.
+    place: Option<(usize, InstanceData, (crate::cull::Class, u8))>,
+}
+
+/// Fewer bulk copies than this in a frame are measured on this thread: waking the pool
+/// costs more than they do.
+const BULK_PARALLEL_MIN: usize = 2048;
 
 impl Instances {
     /// This frame's instances by their place in the instance buffer, read on the CPU.
@@ -296,6 +312,7 @@ pub(super) fn prepare<'a>(
         chunks,
         used,
         class_of,
+        bulk_parts,
         ..
     } = inst;
     // Instances, grouped by (model, part, material source) so every group is one
@@ -510,95 +527,143 @@ pub(super) fn prepare<'a>(
         gid.extend(chunk.meta.iter().map(|m| to_frame[m.group as usize]));
         class_of.extend(chunk.meta.iter().map(|m| (m.class, m.maps)));
     }
+    // Bulk copies are measured (placed, culled, given a level and shadow maps) on rayon's
+    // pool, one list per bulk draw part, and grouped on this thread in frame order, so the
+    // instance buffer is the same as from one pass: a meadow's 58,000 grass copies took
+    // 7 ms of one thread to measure.
+    // (bulk draw, its model, part)
+    let mut items: Vec<(usize, &GpuModel, usize)> = Vec::new();
+    let mut copies = 0;
     for (bi, bulk) in frame.bulk.iter().enumerate() {
         let Some(Ok(model)) = models.get(&bulk.asset) else {
             continue;
         };
-        let shader = game_slot(bulk.shader.as_ref().map(|_| game_shader::bulk_slot(frame, bi)));
         for (p, part) in model.parts.iter().enumerate() {
-            if part.deform.is_some() {
-                continue; // a skinned game mesh: drawn by the deforming pass (decision 0185)
+            // A skinned game mesh is drawn by the deforming pass (decision 0185).
+            if part.deform.is_none() {
+                items.push((bi, model, p));
+                copies += bulk.transforms.len();
             }
-            let (base_color, params) = instance_material(model, part, bulk.material, None);
-            let look = part_look(model, part, bulk.material.as_ref(), None);
-            let identity = part.transform == Mat4::IDENTITY;
-            let levels = 1 + part.lods.len();
-            raw.reserve(bulk.transforms.len());
-            gid.reserve(bulk.transforms.len());
-            class_of.reserve(bulk.transforms.len());
-            let mut last: Option<(usize, u32)> = None;
-            for (i, t) in bulk.transforms.iter().enumerate() {
-                let world = Mat4::from_cols_array(&[
-                    t[0], t[1], t[2], 0.0, t[3], t[4], t[5], 0.0, t[6], t[7], t[8], 0.0, t[9], t[10], t[11],
-                    1.0,
-                ]);
-                let model_m = if identity { world } else { world * part.transform };
-                let sphere = part.bounds.transformed(&model_m);
-                let (class, level, occluded) = culler.classify_occluded(&sphere, levels, || {
-                    crate::occlusion::box_corners(part.extent.0, part.extent.1, &model_m)
+        }
+    }
+    let measure = |out: &mut Vec<BulkCopy>, &(bi, model, p): &(usize, &GpuModel, usize)| {
+        out.clear();
+        let bulk = &frame.bulk[bi];
+        let part = &model.parts[p];
+        let (base_color, params) = instance_material(model, part, bulk.material, None);
+        let identity = part.transform == Mat4::IDENTITY;
+        let levels = 1 + part.lods.len();
+        out.reserve(bulk.transforms.len());
+        for (i, t) in bulk.transforms.iter().enumerate() {
+            let world = Mat4::from_cols_array(&[
+                t[0], t[1], t[2], 0.0, t[3], t[4], t[5], 0.0, t[6], t[7], t[8], 0.0, t[9], t[10], t[11], 1.0,
+            ]);
+            let model_m = if identity { world } else { world * part.transform };
+            let sphere = part.bounds.transformed(&model_m);
+            let (class, level, occluded) = culler.classify_occluded(&sphere, levels, || {
+                crate::occlusion::box_corners(part.extent.0, part.extent.1, &model_m)
+            });
+            // A copy that casts no shadow and is outside every view draws nowhere.
+            if class == crate::cull::Class::Hidden
+                || (bulk.no_shadows && class == crate::cull::Class::ShadowOnly)
+            {
+                out.push(BulkCopy {
+                    occluded,
+                    place: None,
                 });
-                stats.occluded += u32::from(occluded);
-                // A copy that casts no shadow and is outside every view draws nowhere.
-                if class == crate::cull::Class::Hidden
-                    || (bulk.no_shadows && class == crate::cull::Class::ShadowOnly)
-                {
-                    stats.culled += 1;
-                    continue;
+                continue;
+            }
+            let (emissive, bit) = copy_value(bulk, i);
+            let data = InstanceData {
+                model: mat(model_m),
+                base_color,
+                params: [
+                    params[0],
+                    params[1],
+                    params[2],
+                    params[3] + bit + if debug_lod { lod_bits(level) } else { 0.0 },
+                ],
+                emissive,
+            };
+            let maps = if bulk.no_shadows {
+                0
+            } else {
+                culler.shadow_maps(&sphere, class == crate::cull::Class::Seen)
+            };
+            out.push(BulkCopy {
+                occluded,
+                place: Some((level, data, (class, maps))),
+            });
+        }
+    };
+    // As many lists as this frame has parts: a scene with fewer keeps no lists it no longer
+    // uses (each list keeps its capacity, the size of its part's copies, between frames).
+    bulk_parts.truncate(items.len());
+    bulk_parts.resize_with(items.len(), Vec::new);
+    let lists = &mut bulk_parts[..];
+    if items.len() > 1 && copies >= BULK_PARALLEL_MIN {
+        use rayon::prelude::*;
+        lists
+            .par_iter_mut()
+            .zip(items.par_iter())
+            .for_each(|(out, item)| measure(out, item));
+    } else {
+        for (out, item) in lists.iter_mut().zip(&items) {
+            measure(out, item);
+        }
+    }
+    raw.reserve(copies);
+    gid.reserve(copies);
+    class_of.reserve(copies);
+    for (list, &(bi, model, p)) in lists.iter().zip(&items) {
+        let bulk = &frame.bulk[bi];
+        let part = &model.parts[p];
+        let shader = game_slot(bulk.shader.as_ref().map(|_| game_shader::bulk_slot(frame, bi)));
+        let look = part_look(model, part, bulk.material.as_ref(), None);
+        let mut last: Option<(usize, u32)> = None;
+        for copy in list {
+            stats.occluded += u32::from(copy.occluded);
+            let Some((level, data, class)) = copy.place else {
+                stats.culled += 1;
+                continue;
+            };
+            let g = match last {
+                Some((l, g)) if l == level => g,
+                _ => {
+                    let key = (
+                        bulk.asset.as_str(),
+                        p,
+                        bulk.material.is_some(),
+                        false,
+                        level,
+                        shader,
+                        look,
+                        None,
+                        RenderLayers::MODEL_DEFAULT,
+                    );
+                    let fast = (
+                        std::ptr::from_ref(model) as usize,
+                        p,
+                        key.2,
+                        key.3,
+                        level,
+                        shader,
+                        look,
+                        None,
+                        RenderLayers::MODEL_DEFAULT,
+                    );
+                    let n = group_of.len() as u32;
+                    let g = *group_of.entry(fast).or_insert_with(|| {
+                        keys.push(key);
+                        n
+                    });
+                    last = Some((level, g));
+                    g
                 }
-                let g = match last {
-                    Some((l, g)) if l == level => g,
-                    _ => {
-                        let key = (
-                            bulk.asset.as_str(),
-                            p,
-                            bulk.material.is_some(),
-                            false,
-                            level,
-                            shader,
-                            look,
-                            None,
-                            RenderLayers::MODEL_DEFAULT,
-                        );
-                        let fast = (
-                            std::ptr::from_ref(model) as usize,
-                            p,
-                            key.2,
-                            key.3,
-                            level,
-                            shader,
-                            look,
-                            None,
-                            RenderLayers::MODEL_DEFAULT,
-                        );
-                        let n = group_of.len() as u32;
-                        let g = *group_of.entry(fast).or_insert_with(|| {
-                            keys.push(key);
-                            n
-                        });
-                        last = Some((level, g));
-                        g
-                    }
-                };
-                let (emissive, bit) = copy_value(bulk, i);
-                raw.push(InstanceData {
-                    model: mat(model_m),
-                    base_color,
-                    params: [
-                        params[0],
-                        params[1],
-                        params[2],
-                        params[3] + bit + if debug_lod { lod_bits(level) } else { 0.0 },
-                    ],
-                    emissive,
-                });
-                gid.push(g);
-                let maps = if bulk.no_shadows {
-                    0
-                } else {
-                    culler.shadow_maps(&sphere, class == crate::cull::Class::Seen)
-                };
-                class_of.push((class, maps));
-            }
+            };
+            raw.push(data);
+            gid.push(g);
+            class_of.push(class);
         }
     }
     // Group order = key order; counts give each group's start in the final buffer.

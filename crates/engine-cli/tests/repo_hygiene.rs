@@ -711,7 +711,7 @@ const UNSAFE_ALLOWED: &[(&str, &str)] = &[
     ),
     (
         "crates/engine-script/src/lib.rs",
-        "reading and writing QuickJS typed array memory",
+        "reading and writing QuickJS typed array memory; loading the prelude's bytecode built in-process",
     ),
     (
         "crates/engine-steam/src/ffi.rs",

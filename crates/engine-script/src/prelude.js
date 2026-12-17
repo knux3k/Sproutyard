@@ -719,32 +719,53 @@
   // the first one), a timers text that differs from the entity's, an error. Nothing at all
   // when none of these. `c` is absent when the entity had no contacts; timers are made on
   // first use (`turn.timers` stays null for an entity that never set one).
+  // The `state` accessor of the entity whose turn it is, made once and shared by every turn:
+  // a descriptor with two new functions per turn cost more than the rest of an empty turn.
+  // Each turn's state text and whether it was touched live in that turn's `turn` object,
+  // found from the entity through `turnOf`, so an entity kept past its turn still reads the
+  // text its own turn started from, as before.
+  // The accessor is reached with `this` the entity, or an object made from it
+  // (`Object.create(self)`, `Reflect.get(self, "state", other)`), so the entity is the first
+  // registered object on `this`'s prototype chain. A Proxy around the entity hides it: that
+  // throws rather than losing a write.
+  const turnOf = new WeakMap();
+  const entityOf = (o) => {
+    while (o !== null && typeof o === "object" && !turnOf.has(o)) o = Object.getPrototypeOf(o);
+    if (o === null || typeof o !== "object") {
+      throw new Error("script.state_receiver: `state` was reached through an object that is not the entity (a Proxy?); use the entity itself");
+    }
+    return o;
+  };
+  const ownState = {
+    get() {
+      const e = entityOf(this);
+      const t = turnOf.get(e);
+      t.touched = true;
+      return own(e, t.stateText === "{}" ? {} : JSON.parse(t.stateText)).state;
+    },
+    set(value) {
+      const e = entityOf(this);
+      turnOf.get(e).touched = true;
+      own(e, value);
+    },
+    enumerable: true,
+    configurable: true,
+  };
   define("__run", (mod, id, stateText, isNew, c, timersText, extra) => {
     const slow = extra ? extra[0] : undefined;
     const heard = extra ? extra[1] : undefined;
     const hadTimers = timersText !== undefined && timersText !== null;
-    turn = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null };
+    const now = { mod, id, used: hadTimers, timers: hadTimers ? (timersText ? JSON.parse(timersText) : { next: 1, list: [] }) : null, stateText, touched: isNew };
+    turn = now;
     let state = null;
     let error = null;
-    let touched = false;
     try {
       const self = new Entity(id);
       // Parsed on first use: a turn that never reads or sets `self.state` (a script that
       // thinks every few ticks, say) leaves its text as it was, with no parse and no
       // stringify. The first turn always goes through, so the saved text is the stringified one.
-      Object.defineProperty(self, "state", {
-        get() {
-          touched = true;
-          return own(self, stateText === "{}" ? {} : JSON.parse(stateText)).state;
-        },
-        set(value) {
-          touched = true;
-          own(self, value);
-        },
-        enumerable: true,
-        configurable: true,
-      });
-      if (isNew) touched = true;
+      turnOf.set(self, now);
+      Object.defineProperty(self, "state", ownState);
       if (isNew && typeof mod.start === "function") mod.start(self);
       if (c) {
         each(mod.onCollisionEnter, self, c.collisionEnter);
@@ -771,7 +792,7 @@
         h.slow_end(call);
       }
       mod.update(self);
-      state = touched ? JSON.stringify(self.state ?? {}) : stateText;
+      state = now.touched ? JSON.stringify(self.state ?? {}) : stateText;
     } catch (e) {
       error = errorText(e);
     }
