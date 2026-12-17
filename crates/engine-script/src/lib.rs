@@ -3798,6 +3798,7 @@ pub(crate) const PRELUDE_NAME: &str = "eval_script";
 /// The prelude as QuickJS bytecode, compiled once per process. Every script host used to
 /// compile its 845 lines again, 3.4 ms of the 8 ms budget for restoring a rollback
 /// checkpoint (each restore builds a new host); reading the bytecode takes a fraction.
+#[cfg(not(target_arch = "wasm32"))]
 fn prelude_code() -> engine_core::Result<&'static [u8]> {
     static CODE: OnceLock<Vec<u8>> = OnceLock::new();
     if let Some(code) = CODE.get() {
@@ -3818,6 +3819,23 @@ fn prelude_code() -> engine_core::Result<&'static [u8]> {
 /// Runs the prelude in `ctx` from [`prelude_code`]. The prelude is one strict-mode function
 /// call that sets globals, so it does the same as a module as it did as a script.
 fn run_prelude(ctx: &Ctx<'_>) -> engine_core::Result<()> {
+    // The page build (WebAssembly) compiles the prelude in the host itself, as before: a second
+    // runtime for the one-time compile ran out of the page's call stack ("Maximum call stack
+    // size exceeded", seen in the web test of this change), and a page never restores a
+    // rollback checkpoint tick after tick, which is what the bytecode is for.
+    #[cfg(target_arch = "wasm32")]
+    {
+        ctx.eval::<(), _>(include_str!("prelude.js"))
+            .map_err(|e| engine_error(exception_text(ctx, e)))
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        run_prelude_code(ctx)
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn run_prelude_code(ctx: &Ctx<'_>) -> engine_core::Result<()> {
     let code = prelude_code()?;
     // SAFETY: `Module::load` hands `code` to QuickJS's `JS_ReadObject`, which does not check
     // bytecode: it must be valid for this exact QuickJS build (its `BC_VERSION` and opcode

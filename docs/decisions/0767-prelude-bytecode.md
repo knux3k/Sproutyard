@@ -25,3 +25,11 @@ compiled `prelude.js` again: 3.4 ms of an 8 ms restore budget, which `rollback_b
 - Rollback restore of 1,000 entities: 9.2 -> 5.3 to 5.7 ms.
 - Bytecode is never written to disk: a build of QuickJS other than the one that wrote it never
   reads it.
+
+## The page build keeps compiling in the host
+
+The web build (WebAssembly) compiles the prelude in the host itself, as before. With the
+bytecode path, the web test failed on every script scene with "cannot create the script
+engine: Maximum call stack size exceeded": the one-time compile in a runtime of its own ran
+out of the page's call stack. A page does not restore rollback checkpoints tick after tick,
+which is what the bytecode is for, so only native builds use it (`cfg(target_arch)`).
