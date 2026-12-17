@@ -33,6 +33,8 @@ use std::collections::BTreeMap;
 pub const LEVELS: usize = 3;
 /// Name the surface shader is stored under in `GameShaders`.
 pub const SHADER: &str = "engine/fluid_surface";
+/// Name of the shader for surfaces bent onto a round world (WLD-20).
+pub const SHADER_ROUND: &str = "engine/fluid_surface_round";
 
 /// Draws a field's surface (on the field's entity). Without it a field draws nothing.
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
@@ -166,26 +168,49 @@ pub(crate) struct Corners {
 }
 
 /// Works out the corners of `p`; `None` when no cell of it is drawn.
+///
+/// On a round world (`g.round`) `lim` is the patch's face, and a ring cell past it is the cell
+/// across the face edge (none past a face corner, where three cells meet), so a corner on an
+/// edge averages the same cells from both faces; they are summed in cell order, so both
+/// faces get the same bits and no crack opens.
 pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
     let g = p.g;
-    // Cells of the patch plus a ring, as far as `lim` allows (others stay dry).
+    let [x_lo, x_hi, z_lo, z_hi] = p.lim.map(|v| v as i64);
+    // The grid cell at strip column `x`, row `z`, if it is one the patch may average.
+    let cell_at = |x: i64, z: i64| -> Option<usize> {
+        let (in_x, in_z) = (x >= x_lo && x < x_hi, z >= z_lo && z < z_hi);
+        if in_x && in_z {
+            return Some(z as usize * g.nx + x as usize);
+        }
+        let r = g.round.as_ref()?;
+        if !in_x && !in_z {
+            return None;
+        }
+        // One step out of the face: from the edge cell, across.
+        let (cx, cz, d) = if in_z {
+            (x.clamp(x_lo, x_hi - 1), z, if x < x_lo { 1 } else { 0 })
+        } else {
+            (x, z.clamp(z_lo, z_hi - 1), if z < z_lo { 3 } else { 2 })
+        };
+        Some(r.step(cx as usize, cz as usize, d, g.nx).0)
+    };
+    // Cells of the patch plus a ring (others stay dry), with their grid index.
     let (cw, cd) = (p.w + 2, p.d + 2);
     let mut cells = vec![CellLook::default(); cw * cd];
+    let mut ids = vec![usize::MAX; cw * cd];
     let mut any = false;
     for j in 0..cd {
         let z = p.z0 as i64 + j as i64 - 1;
-        if z < p.lim[2] as i64 || z >= p.lim[3] as i64 {
-            continue;
-        }
         for i in 0..cw {
             let x = p.x0 as i64 + i as i64 - 1;
-            if x < p.lim[0] as i64 || x >= p.lim[1] as i64 {
+            let Some(cell) = cell_at(x, z) else {
                 continue;
-            }
-            let c = cell_look(g, z as usize * g.nx + x as usize, look);
+            };
+            let c = cell_look(g, cell, look);
             let inside = i >= 1 && i <= p.w && j >= 1 && j <= p.d;
             any |= inside && c.wet && !c.owned;
             cells[j * cw + i] = c;
+            ids[j * cw + i] = cell;
         }
     }
     if !any {
@@ -200,12 +225,17 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
         flow: vec![[0.0; 2]; nw * nd],
         drawn: vec![false; p.w * p.d],
     };
+    let ordered = g.round.is_some();
     for j in 0..nd {
         for i in 0..nw {
             // Corner (i, j) touches ring cells (i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1).
+            let mut touch = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].map(|(a, b)| b * cw + a);
+            if ordered {
+                touch.sort_unstable_by_key(|k| ids[*k]);
+            }
             let (mut n, mut h, mut col, mut fl) = (0.0f32, 0.0f32, [0.0f32; 4], [0.0f32; 2]);
-            for (a, b) in [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)] {
-                let c = &cells[b * cw + a];
+            for k in touch {
+                let c = &cells[k];
                 if c.wet && !c.owned {
                     n += 1.0;
                     h += c.surface;
@@ -351,6 +381,86 @@ pub(crate) fn mesh(
     Some(m)
 }
 
+/// Metres the round surface shader takes off a normal's length to find how far the vertex
+/// moved since the mesh before (package WLD-20, decision 0653): a bent mesh has no single
+/// up for the easing, so the unit normal carries it as its length, `EASE_K + moved`. A
+/// vertex moves far less than this between two meshes; at 64 the step is under 0.01 mm.
+pub const EASE_K: f32 = 64.0;
+
+/// Where a patch lies on a round world: its face, its corner vertex in face cells, a face's
+/// side in cells and the sphere. Plain numbers held by value.
+#[derive(Clone, Copy)]
+pub(crate) struct OnSphere {
+    pub sphere: engine_core::round::Sphere,
+    pub face: usize,
+    pub i0: i64,
+    pub j0: i64,
+    pub n: i64,
+}
+
+impl OnSphere {
+    /// Metres along a face side per cell.
+    fn cell(&self) -> f64 {
+        self.sphere.side / self.n as f64
+    }
+
+    /// The direction from the centre of face vertex (`i`, `j`) of this patch (cells from
+    /// its corner). A vertex on a face edge or corner is worked out on the face that owns
+    /// it (`canonical_vertex`), so the faces that share it get the same bits.
+    fn dir(&self, i: i64, j: i64) -> [f64; 3] {
+        let (g, gi, gj) = engine_core::round::canonical_vertex(self.face, self.i0 + i, self.j0 + j, self.n);
+        let c = self.cell();
+        self.sphere.dir_at(g, gi as f64 * c, gj as f64 * c)
+    }
+
+    /// The point at height 0 of the patch's corner: where its mesh is placed (planet frame).
+    pub fn anchor(&self) -> [f64; 3] {
+        self.dir(0, 0).map(|v| v * self.sphere.radius)
+    }
+}
+
+/// Bends a mesh that [`mesh`] built flat (X and Z metres from the patch's corner, Y the level
+/// above the sphere, normals holding slope and easing) onto the sphere: positions become
+/// metres from `anchor` (f64 until the subtraction, so a planet's size costs no precision),
+/// normals the surface's unit normal with the easing as its length past [`EASE_K`].
+pub(crate) fn bend(m: &mut GameMesh, at: &OnSphere, anchor: [f64; 3]) {
+    let c = at.cell();
+    let r = at.sphere.radius;
+    for (pos, nrm) in m.positions.iter_mut().zip(m.normals.iter_mut()) {
+        // Vertices sit on cell corners (skirt copies too): whole cells from the corner.
+        let (i, j) = ((f64::from(pos[0]) / c).round() as i64, (f64::from(pos[2]) / c).round() as i64);
+        let up = at.dir(i, j);
+        let h = f64::from(pos[1]);
+        for k in 0..3 {
+            pos[k] = (up[k] * (r + h) - anchor[k]) as f32;
+        }
+        // Unit tangents along the face's s and t at this vertex (half a cell each way).
+        let (s, t) = ((at.i0 + i) as f64 * c, (at.j0 + j) as f64 * c);
+        let tangent = |a: [f64; 3], b: [f64; 3]| {
+            let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
+            d.map(|v| v / l)
+        };
+        let u = tangent(at.sphere.dir_at(at.face, s - 0.5 * c, t), at.sphere.dir_at(at.face, s + 0.5 * c, t));
+        let v = tangent(at.sphere.dir_at(at.face, s, t - 0.5 * c), at.sphere.dir_at(at.face, s, t + 0.5 * c));
+        let (gx, moved, gz) = (f64::from(nrm[0]), f64::from(nrm[1]), f64::from(nrm[2]));
+        let n = [0, 1, 2].map(|k| up[k] - gx * u[k] - gz * v[k]);
+        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
+        let len = f64::from(EASE_K) + moved;
+        *nrm = n.map(|v| (v / l * len) as f32);
+    }
+}
+
+/// Appends `b` to `a` (one mesh of the patches of a coarse chunk on two faces).
+pub(crate) fn append(a: &mut GameMesh, b: GameMesh) {
+    let base = a.positions.len() as u32;
+    a.positions.extend(b.positions);
+    a.normals.extend(b.normals);
+    a.uvs.extend(b.uvs);
+    a.colors.extend(b.colors);
+    a.indices.extend(b.indices.into_iter().map(|i| i + base));
+}
+
 /// Copies edge `v0`-`v1` of `m` down by `skirt` metres and closes the wall between them.
 fn wall(m: &mut GameMesh, skirt: f32, v0: usize, v1: usize) {
     let base = m.positions.len() as u32;
@@ -379,6 +489,9 @@ pub(crate) struct Piece {
     pub queued: bool,
     /// Full-detail corner heights of the last mesh.
     pub heights: Vec<f32>,
+    /// On a round world, where the mesh is placed: metres from the field's origin (the
+    /// planet's centre) of its corner at height 0.
+    pub at: [f32; 3],
 }
 
 /// Drawing state of one field.
@@ -404,10 +517,11 @@ pub(crate) fn tile_name(id: u64, key: (u32, u32)) -> String {
     format!("fluid/{id}/t{}_{}", key.0, key.1)
 }
 
-/// The surface shader's material for a look: roughness, waves.
-pub(crate) fn shader_of(s: &FluidSurface) -> ShaderMaterial {
+/// The surface shader's material for a look: roughness, waves (`round`: the shader for
+/// meshes bent onto a sphere).
+pub(crate) fn shader_of(s: &FluidSurface, round: bool) -> ShaderMaterial {
     ShaderMaterial {
-        shader: SHADER.to_string(),
+        shader: if round { SHADER_ROUND } else { SHADER }.to_string(),
         params: vec![s.roughness.clamp(0.0, 1.0), s.waves.clamp(0.0, 1.0)],
         textures: Vec::new(),
     }
@@ -425,6 +539,107 @@ pub(crate) fn chunk_patch(g: &Grid, c: usize) -> Patch<'_> {
         d: CHUNK.min(g.nz - z0),
         lim: [0, g.nx, 0, g.nz],
     }
+}
+
+/// The patches of coarse chunk `c` on a round world, one per face it covers (a face of `n`
+/// cells that is not a whole number of chunks splits a chunk), each limited to its face, with
+/// where it lies on the sphere.
+pub(crate) fn round_patches(g: &Grid, c: usize, sphere: engine_core::round::Sphere) -> Vec<(Patch<'_>, OnSphere)> {
+    let whole = chunk_patch(g, c);
+    let n = g.nz.max(1);
+    let mut out = Vec::with_capacity(2);
+    let mut x = whole.x0;
+    let end = whole.x0 + whole.w;
+    while x < end {
+        let face = x / n;
+        let stop = ((face + 1) * n).min(end);
+        out.push((
+            Patch {
+                g,
+                x0: x,
+                z0: whole.z0,
+                w: stop - x,
+                d: whole.d,
+                lim: [face * n, (face + 1) * n, 0, g.nz],
+            },
+            OnSphere {
+                sphere,
+                face,
+                i0: (x - face * n) as i64,
+                j0: whole.z0 as i64,
+                n: n as i64,
+            },
+        ));
+        x = stop;
+    }
+    out
+}
+
+/// Skirt in metres along a face edge of a round surface: corners there are shared to the
+/// bit, so it only hides what f32 placement leaves (well under a millimetre).
+pub const EDGE_SKIRT_M: f32 = 0.05;
+
+/// What one chunk's build gives: full-detail corner heights, whether it eased, its meshes
+/// per level and where it is placed (round worlds; zero on flat ones).
+pub(crate) type BuiltChunk = (Vec<f32>, bool, Vec<Option<GameMesh>>, [f32; 3]);
+
+/// Builds coarse chunk `c` of a round field: each face's patch meshed flat, bent onto the
+/// sphere and put in one mesh per level, placed at the first patch's corner. `old`: the
+/// chunk's corner heights last time (a patch with no water then holds infinities, so it is
+/// not eased). `None` when no cell of it is drawn.
+pub(crate) fn round_chunk(
+    g: &Grid,
+    c: usize,
+    sphere: engine_core::round::Sphere,
+    look: &Look,
+    old: &[f32],
+    cell_m: f32,
+) -> Option<BuiltChunk> {
+    let parts = round_patches(g, c, sphere);
+    let anchor = parts.first()?.1.anchor();
+    let built: Vec<Option<Corners>> = parts.iter().map(|(p, _)| corners(p, look)).collect();
+    if built.iter().all(Option::is_none) {
+        return None;
+    }
+    let mut heights = Vec::new();
+    let mut spans = Vec::with_capacity(parts.len());
+    for ((p, _), cs) in parts.iter().zip(&built) {
+        let start = heights.len();
+        match cs {
+            Some(cs) => heights.extend_from_slice(&cs.height),
+            None => heights.resize(start + (p.w + 1) * (p.d + 1), f32::INFINITY),
+        }
+        spans.push(start..heights.len());
+    }
+    let same = old.len() == heights.len();
+    let eased = same && old != heights.as_slice();
+    let meshes = (0..LEVELS)
+        .map(|level| {
+            let mut all: Option<GameMesh> = None;
+            for (((p, at), cs), span) in parts.iter().zip(&built).zip(&spans) {
+                let Some(cs) = cs else {
+                    continue;
+                };
+                let prev = old
+                    .get(span.clone())
+                    .filter(|h| same && h.iter().all(|v| v.is_finite()));
+                let face_lo = at.i0 == 0;
+                let face_hi = at.i0 + p.w as i64 == at.n;
+                let skirt = [p.z0 == 0, p.z0 + p.d == g.nz, face_lo, face_hi]
+                    .map(|edge| if edge { EDGE_SKIRT_M } else { 0.0 });
+                let Some(mut m) = mesh(cs, level, cell_m, prev, skirt) else {
+                    continue;
+                };
+                bend(&mut m, at, anchor);
+                match all.as_mut() {
+                    Some(a) => append(a, m),
+                    None => all = Some(m),
+                }
+            }
+            all
+        })
+        .collect();
+    Some((heights, eased, meshes, anchor.map(|v| v as f32)))
 }
 
 /// Chunk side in metres beyond which a chunk drops one level: level `l` is drawn from
@@ -465,6 +680,53 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     let speed = min(length(flow), 2.0);
     let k = game.params[0].y * (0.08 + 0.12 * speed);
     let n = normalize(i.normal + vec3<f32>(d.x * k, 0.0, d.y * k));
+    (*s).normal = select(n, -n, dot(n, i.normal) < 0.0);
+    (*s).base_color = i.color;
+    (*s).roughness = game.params[0].x;
+    (*s).metallic = 0.0;
+}
+"#;
+
+/// The surface shader of round worlds: the normal is the surface's own (meshes are bent) and
+/// its length past `EASE_K` is how far the vertex moved, eased along it; the ripples are laid
+/// on the two world axes across the normal's largest one, as a face of the cube map would.
+pub const SHADER_ROUND_SOURCE: &str = r#"// @blend alpha
+// @double_sided
+// @no_shadows
+fn vertex(v: ptr<function, Vertex>) {
+    let l = length((*v).normal);
+    let u = (*v).normal / max(l, 1e-6);
+    (*v).position = (*v).position + u * (l - 64.0) * (1.0 - clamp((*v).value.x, 0.0, 1.0));
+    (*v).normal = u;
+}
+
+fn ripple(p: vec2<f32>, k: vec2<f32>, t: f32) -> vec2<f32> {
+    let ph = dot(p, k) - t;
+    return k * cos(ph);
+}
+
+fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
+    let flow = i.uv;
+    let t = i.time;
+    let a = abs(i.normal);
+    var q = i.world_pos.xz;
+    var e1 = vec3<f32>(1.0, 0.0, 0.0);
+    var e2 = vec3<f32>(0.0, 0.0, 1.0);
+    if (a.x >= a.y && a.x >= a.z) {
+        q = i.world_pos.zy;
+        e1 = vec3<f32>(0.0, 0.0, 1.0);
+        e2 = vec3<f32>(0.0, 1.0, 0.0);
+    } else if (a.z >= a.y) {
+        q = i.world_pos.xy;
+        e2 = vec3<f32>(0.0, 1.0, 0.0);
+    }
+    let p = q - flow * t * 0.5;
+    var d = ripple(p, vec2<f32>(1.7, 0.6), t * 1.9);
+    d = d + ripple(p, vec2<f32>(-0.8, 2.3), t * 2.3) * 0.7;
+    d = d + ripple(p, vec2<f32>(4.1, -3.3), t * 3.7) * 0.3;
+    let speed = min(length(flow), 2.0);
+    let k = game.params[0].y * (0.08 + 0.12 * speed);
+    let n = normalize(i.normal + (e1 * d.x + e2 * d.y) * k);
     (*s).normal = select(n, -n, dot(n, i.normal) < 0.0);
     (*s).base_color = i.color;
     (*s).roughness = game.params[0].x;

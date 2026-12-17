@@ -861,6 +861,7 @@ impl Module for FluidModule {
         BeforeExtract::add(world, "fluid", flush);
         BulkDrawHooks::add(world, draw_hook);
         GameShaders::set_in(world, draw::SHADER, draw::SHADER_SOURCE);
+        GameShaders::set_in(world, draw::SHADER_ROUND, draw::SHADER_ROUND_SOURCE);
         if !any_field(world) {
             return Ok(());
         }
@@ -2315,8 +2316,8 @@ fn surface_field(
     jobs: &Jobs,
     out: &mut Vec<(String, Option<GameMesh>)>,
 ) {
-    // A round world's surface is not drawn yet (decision 0607): the meshes lie in X and Z.
-    let look = if rt.round.is_some() { None } else { look };
+    // On a round world the meshes are bent onto the sphere (WLD-20, decision 0653).
+    let round = rt.round.map(|r| r.sphere);
     let fd = &mut rt.draw;
     fd.built = 0;
     fd.vertices = 0;
@@ -2337,7 +2338,7 @@ fn surface_field(
             return;
         };
         fd.look = Some(l.clone()); // the field keeps its own copy to compare next tick
-        fd.shader = Some(draw::shader_of(l));
+        fd.shader = Some(draw::shader_of(l, round.is_some()));
         fd.chunks = (0..rt.grid.redraw.len())
             .map(|_| draw::Piece::default())
             .collect();
@@ -2375,23 +2376,25 @@ fn surface_field(
     }
     let grid = &rt.grid;
     let pieces = &fd.chunks;
-    type Built = Option<(Vec<f32>, bool, Vec<Option<GameMesh>>)>;
-    let built: Vec<Built> = jobs.map_chunks_heavy(take.len(), 1, |r| {
+    let built: Vec<Option<draw::BuiltChunk>> = jobs.map_chunks_heavy(take.len(), 1, |r| {
         let c = take[r.start];
-        let cs = draw::corners(&draw::chunk_patch(grid, c), &look_c)?;
         let old = &pieces[c].heights;
+        if let Some(sphere) = round {
+            return draw::round_chunk(grid, c, sphere, &look_c, old, cell_m);
+        }
+        let cs = draw::corners(&draw::chunk_patch(grid, c), &look_c)?;
         let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
         let eased = prev.is_some_and(|h| h != cs.height.as_slice());
         let meshes = (0..draw::LEVELS)
             .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4]))
             .collect();
-        Some((cs.height, eased, meshes))
+        Some((cs.height, eased, meshes, [0.0; 3]))
     });
     for (c, b) in take.into_iter().zip(built) {
         let p = &mut fd.chunks[c];
         p.queued = false;
         p.settle = false;
-        let Some((heights, eased, meshes)) = b else {
+        let Some((heights, eased, meshes, at)) = b else {
             if p.live {
                 out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
             }
@@ -2407,6 +2410,7 @@ fn surface_field(
         p.live = true;
         p.settle = eased;
         p.heights = heights;
+        p.at = at;
     }
     let Some(f) = rt.fine.as_mut() else {
         return;
@@ -2428,6 +2432,8 @@ fn surface_field(
         open
     });
     let t = f.t;
+    // Fine cells along a face side (round worlds: a face is whole tiles).
+    let n_fine = (rt.grid.nz as u64 * u64::from(rt.grid.cell_mm) / u64::from(f.cell_mm.max(1))) as usize;
     let open: Vec<(u32, u32)> = f.tiles.keys().copied().collect();
     for (k, tile) in f.tiles.iter_mut() {
         let p = fd.tiles.entry(*k).or_default();
@@ -2452,9 +2458,34 @@ fn surface_field(
                 let n = (i64::from(k.0) + dx, i64::from(k.1) + dz);
                 n.0 >= 0 && n.1 >= 0 && open.binary_search(&(n.0 as u32, n.1 as u32)).is_ok()
             };
-            let skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+            let mut skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
                 .map(|(dx, dz)| if neighbour(dx, dz) { 0.0 } else { cell_m * 0.5 });
-            let m = draw::mesh(&cs, 0, fine_m, prev, skirt)?;
+            let on = round.map(|sphere| {
+                let (x0, z0) = (k.0 as usize * t, k.1 as usize * t);
+                let face = x0 / n_fine.max(1);
+                draw::OnSphere {
+                    sphere,
+                    face,
+                    i0: (x0 - face * n_fine) as i64,
+                    j0: z0 as i64,
+                    n: n_fine as i64,
+                }
+            });
+            if let Some(at) = &on {
+                // The strip's neighbour key is not the tile across a face edge: a skirt there.
+                let edge = [at.j0 == 0, at.j0 + t as i64 == at.n, at.i0 == 0, at.i0 + t as i64 == at.n];
+                for (s, e) in skirt.iter_mut().zip(edge) {
+                    if e && *s == 0.0 {
+                        *s = draw::EDGE_SKIRT_M;
+                    }
+                }
+            }
+            let mut m = draw::mesh(&cs, 0, fine_m, prev, skirt)?;
+            if let Some(at) = &on {
+                let anchor = at.anchor();
+                draw::bend(&mut m, at, anchor);
+                p.at = anchor.map(|v| v as f32);
+            }
             p.heights = cs.height;
             Some(m)
         });
@@ -2507,8 +2538,20 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 no_shadows: false,
             });
         };
+        let round = rt.round.is_some();
         for (c, p) in fd.chunks.iter().enumerate() {
             if !p.live {
+                continue;
+            }
+            if round {
+                // Placed at its corner on the sphere; the level from the eye's distance to it.
+                let at = [o[0] + p.at[0], o[1] + p.at[1], o[2] + p.at[2]];
+                let level = ctx.eye.map_or(0, |e| {
+                    let d = [e[0] - at[0], e[1] - at[1], e[2] - at[2]];
+                    let far = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - side * 0.5;
+                    draw::level_for(far.max(0.0), side)
+                });
+                push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
                 continue;
             }
             let at = [
@@ -2528,7 +2571,11 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
         let tile_m = (f.t as u32 * f.cell_mm) as f32 / 1000.0;
         for (k, p) in &fd.tiles {
             if p.live {
-                let at = [o[0] + k.0 as f32 * tile_m, o[1], o[2] + k.1 as f32 * tile_m];
+                let at = if round {
+                    [o[0] + p.at[0], o[1] + p.at[1], o[2] + p.at[2]]
+                } else {
+                    [o[0] + k.0 as f32 * tile_m, o[1], o[2] + k.1 as f32 * tile_m]
+                };
                 push(format!("mesh:{}", draw::tile_name(id, *k)), at);
             }
         }
