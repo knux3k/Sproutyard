@@ -274,7 +274,7 @@ pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
             )));
         }
         // The piece in its node's own space, then placed where the node sits.
-        let model_data = engine_assets::load_model(&asset, dir).map_err(&piece_err)?;
+        let model_data = engine_assets::load_model(&asset, dir).map_err(piece_err)?;
         let mut points = Vec::new();
         let (mut local, mut indices) = (Vec::new(), Vec::new());
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);

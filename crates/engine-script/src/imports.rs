@@ -263,6 +263,16 @@ pub(crate) fn load(
         if store.units.contains_key(&name) || new.contains_key(&name) {
             continue;
         }
+        // The prelude's module holds this name in every runtime: a script named so would never
+        // be read (QuickJS would find the prelude instead).
+        if name == crate::PRELUDE_NAME {
+            return Err(Diagnostic::error(
+                codes::READ,
+                format!("a script cannot be named `{name}`: the engine's prelude has that name"),
+            )
+            .fix("rename the file")
+            .into());
+        }
         let from = |by: &Option<Site>| {
             by.as_ref()
                 .map(|(n, l, _)| format!(" (imported by `{n}` line {l})"))
