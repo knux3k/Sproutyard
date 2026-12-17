@@ -1,8 +1,8 @@
 //! Ground everywhere (package WLD-19, decision 0652): over a tile that is not loaded, a seam
 //! read of cells as coarse as the tile's coarse step answers from coarse heights made from
-//! its file, its noise and its edits, never from a mesh or a body. The coarse answer equals
-//! the loaded tile's at the coarse step within one height step, on flat and round ground; a
-//! finer read still finds no ground; a world-wide sea with one anchor holds water on every
+//! its file, its noise and its edits, never from a mesh or a body. A coarse read gives the
+//! same numbers whether the tile is loaded or not, equal to the loaded tile's heights at the
+//! sample centres, on flat and round ground; a finer read over a tile not loaded finds none; a world-wide sea with one anchor holds water on every
 //! face; hashes are the same on 1 and 4 threads and after a snapshot (the cache starts empty
 //! there).
 
@@ -94,22 +94,32 @@ fn loaded(s: &mut Sim) -> usize {
     tiles::info(&s.world, 1).map_or(0, |i| i.loaded)
 }
 
-/// Every coarse sample of the area, loaded against not loaded: within one height step.
+/// Every coarse sample of the area: a coarse read of loaded tiles (`a`) and of tiles not
+/// loaded (`b`) give the same numbers, so streaming never changes a coarse reader's ground,
+/// and they equal the loaded tile's own height at each sample's centre.
 fn assert_coarse_matches(a: &Sim, b: &Sim, x_mm: i64, z_mm: i64, n: usize) {
     let (la, lb) = (
         read(a, x_mm, z_mm, COARSE_MM, n, n),
         read(b, x_mm, z_mm, COARSE_MM, n, n),
     );
-    let mut worst = 0;
     for (k, (p, q)) in la.iter().zip(&lb).enumerate() {
         assert_ne!(*p, NO_GROUND, "loaded ground at sample {k}");
-        assert_ne!(*q, NO_GROUND, "coarse ground at sample {k}");
-        worst = worst.max((p - q).abs());
+        assert_eq!(
+            p, q,
+            "coarse read of a loaded tile and of one not loaded, sample {k}"
+        );
+        // A read of 1 mm cells is a point read of the loaded tile.
+        let (i, j) = ((k % n) as i64, (k / n) as i64);
+        let point = read(
+            a,
+            x_mm + i * COARSE_MM + COARSE_MM / 2,
+            z_mm + j * COARSE_MM + COARSE_MM / 2,
+            1,
+            1,
+            1,
+        );
+        assert_eq!(point[0], *p, "coarse sample {k} against the loaded height there");
     }
-    assert!(
-        worst <= STEP_MM,
-        "coarse within one step of loaded: worst {worst} mm"
-    );
 }
 
 #[test]

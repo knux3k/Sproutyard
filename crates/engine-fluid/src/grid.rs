@@ -1069,6 +1069,15 @@ impl Grid {
     /// Returns whether some flow goes to a cell that has no slot of its type yet.
     fn outflow(&self, cell: usize, x: usize, z: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
         let mut new_kind = false;
+        // A dry cell sends nothing (the slot loop below would only zero its outflows).
+        if self
+            .cell_slots(cell)
+            .iter()
+            .all(|s| s.kind == EMPTY || s.vol == 0)
+        {
+            outs.fill([0; 4]);
+            return false;
+        }
         let nbs = self.neighbours(cell, x, z);
         // The wind pushes the top layer only (the lightest type present).
         let wind = self.wind.get(cell).copied().unwrap_or([0; 2]);
@@ -1269,6 +1278,19 @@ impl Grid {
     /// in it changed or still flows (it stays awake).
     fn settle(&self, cell: usize, (x, z): (usize, usize), consts: &[Consts], c: &mut CellMut) -> bool {
         let nbs = self.neighbours(cell, x, z);
+        // A dry cell nothing flows into stays as it is: the full pass below would change
+        // nothing in it. Most cells of the chunks round a pond or a stream are dry, and the
+        // stack copies and slot walks of that pass were most of a step's time.
+        if c.cs.iter().all(|s| s.kind == EMPTY)
+            && !nbs.iter().flatten().any(|&(n, bk)| {
+                self.cell_slots(n)
+                    .iter()
+                    .enumerate()
+                    .any(|(si, s)| s.kind != EMPTY && self.out[n * self.layers + si][bk] != 0)
+            })
+        {
+            return c.os.iter().any(|o| o.iter().any(|f| *f != 0));
+        }
         // Copies on the stack (at most four slots): this runs for every awake cell.
         let mut before = [Slot::NONE; MAX_LAYERS];
         before[..c.cs.len()].copy_from_slice(c.cs);

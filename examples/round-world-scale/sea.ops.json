@@ -111,10 +111,10 @@
      "FluidField": {
       "types": "",
       "cells": {
-       "x": 384,
-       "z": 64
+       "x": 768,
+       "z": 128
       },
-      "cell_mm": 32000,
+      "cell_mm": 16000,
       "layers": 1,
       "ground": {
        "Ground": {
