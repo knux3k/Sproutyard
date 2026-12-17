@@ -2141,6 +2141,7 @@ dependencies = [
  "engine-input",
  "engine-jobs",
  "engine-physics",
+ "engine-terrain",
  "postcard",
  "serde",
  "serde_json",
