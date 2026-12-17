@@ -2,8 +2,9 @@
 
 Written 2026-12-02 against main at `f552035` (decision 0330); refreshed the same day, after
 Wave 0 landed (decision 0331), on 2026-12-06 with 58 packages done (decision 0332),
-the same day for ten optional world modules (decision 0333), and on 2026-12-11 for round
-worlds and worlds shaped by hand (decision 0334). It
+the same day for ten optional world modules (decision 0333), on 2026-12-11 for round
+worlds and worlds shaped by hand (decision 0334), and on 2026-12-17 for round worlds that
+match flat lands (decision 0335). It
 lists what a full game engine still needs, cut into
 packages one session-sized thread can take, each with the model tier that fits it. This
 page is the index. A thread doing a package reads the first five sections here, then one
@@ -175,13 +176,14 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | L10N, A11Y | [l10n-a11y.md](roadmap/l10n-a11y.md) | 0680-0694 | languages, captions, checks and filters, input options |
 | DOC | [docs-releases.md](roadmap/docs-releases.md) | 0695-0704 | compatibility promise, migrations, manuals, releases |
 | OWN | [owner.md](roadmap/owner.md) | - | what only the owner can do, grouped into sessions |
+| several | [round-worlds.md](roadmap/round-worlds.md) | lent spares | round worlds that match flat lands: ground for crowds, fine water, ground everywhere, water and clouds drawn, far views, crowd cards, heap growth, the SDK's file layer |
 | - | [queue.md](roadmap/queue.md) | - | what to start first and which packages may run side by side |
 | - | [modules.md](roadmap/modules.md) | - | the optional world modules (terrain, large worlds, crowds, hands, time, weather, saves, mods, sound): rules, seams, order |
 
 Numbers 0330 to 0339 belong to this plan and its refreshes. 0375 to 0379 lay between two
 areas and went to world packages in the third refresh (decision 0333). The packages of the
-fourth refresh hold spare numbers lent by other areas (decision 0334); the first lines of
-each page say which. Work outside the roadmap takes
+fourth and fifth refreshes hold spare numbers lent by other areas (decisions 0334, 0335);
+the first lines of each page say which. Work outside the roadmap takes
 the next free number from 0705 and adds a row to DECISIONS.md.
 
 ## The target
