@@ -542,11 +542,6 @@ impl Host {
         &self.slots
     }
 
-    /// Slots kept for players who dropped, with the peer each was.
-    pub fn reserved_slots(&self) -> impl Iterator<Item = (u8, PeerId)> + '_ {
-        self.reserved.iter().map(|(s, r)| (*s, r.peer))
-    }
-
     /// The host player's current action values; changes go into the next frame.
     pub fn set_local(&mut self, values: &BTreeMap<String, f32>) {
         let d = diff(&self.cfg, &mut self.local_last, values);

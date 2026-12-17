@@ -5,6 +5,7 @@
 //! format live in `engine-starter`; this file resolves assets through the lookup order,
 //! writes the files, builds the scene, and lets the autopilot prove the level can be won.
 
+use crate::bad_input as bad;
 use crate::{Agent, Op, codes, op};
 use engine_core::{Diagnostic, Errors};
 use engine_starter::interview::{self, Answers, Question};
@@ -37,12 +38,6 @@ pub(crate) fn ops() -> Vec<Op> {
             make_op,
         ),
     ]
-}
-
-fn bad(msg: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, msg.into())
-        .fix(fix.into())
-        .into()
 }
 
 // ---------------------------------------------------------------------------------------

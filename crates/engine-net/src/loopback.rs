@@ -128,11 +128,6 @@ impl LoopbackNet {
         }
     }
 
-    /// Different conditions for one direction of one link.
-    pub fn set_link(&self, from: PeerId, to: PeerId, c: LinkConditions) {
-        self.hub().links.insert((from, to), c);
-    }
-
     /// Cuts a peer off (as if its game closed): nothing reaches it or leaves it.
     pub fn set_down(&self, peer: PeerId, down: bool) {
         let mut h = self.hub();

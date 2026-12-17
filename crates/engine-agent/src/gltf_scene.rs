@@ -12,6 +12,7 @@
 //! Running it again after the file changed writes the prefab file again, keeping each
 //! node's key by its path of names, and syncs the scene's copies: what a copy owns stays.
 
+use crate::bad_input as bad;
 use crate::edit::{Diff, EditTarget, apply};
 use crate::{Agent, Op, codes, op, prefab, write_atomic};
 use engine_assets::file_scene::{FileCamera, FileLight, FileLightKind, FileNode, FileScene};
@@ -108,10 +109,6 @@ fn note(notes: &mut Vec<String>, more: &mut usize, line: String) {
     } else {
         *more += 1;
     }
-}
-
-fn bad(msg: String, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, msg).fix(fix).into()
 }
 
 /// Collider kinds of the naming rule.
@@ -506,7 +503,7 @@ fn instantiate(agent: &mut Agent, input: Input) -> Result<Output, Errors> {
     let scale = input.light_scale.unwrap_or(1.0);
     if !scale.is_finite() || scale < 0.0 {
         return Err(bad(
-            "light_scale must be a finite number of 0 or more".into(),
+            "light_scale must be a finite number of 0 or more",
             "use 1 for the unit rule",
         ));
     }

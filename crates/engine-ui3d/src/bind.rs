@@ -14,9 +14,6 @@ use engine_core::scene::SceneId;
 use engine_core::tokens::number_text;
 use serde_json::{Value, json};
 
-/// Stable error code of a `to` that names no source kind or a malformed component path.
-pub const BAD_SOURCE: &str = "ui.bad_bind";
-
 /// What a `to` names.
 enum Source<'a> {
     State(&'a str),

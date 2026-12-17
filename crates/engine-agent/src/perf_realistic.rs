@@ -10,8 +10,9 @@
 //! - `<stem>/meshes/model-NN.bin`: the same meshes as plain arrays (see [`write_bin`])
 //! - `<stem>/manifest.json`: materials, instances, movers, camera, light and settings
 
+use crate::bad_input as bad;
 use crate::{Agent, Op, op, write_atomic};
-use engine_core::{Diagnostic, Errors, scene};
+use engine_core::{Errors, scene};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -582,10 +583,6 @@ fn cross(a: [f32; 3], b: [f32; 3]) -> [f32; 3] {
 fn unit(a: [f32; 3]) -> [f32; 3] {
     let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-12);
     [a[0] / l, a[1] / l, a[2] / l]
-}
-
-fn bad(msg: &str, fix: &str) -> Errors {
-    Diagnostic::error(crate::codes::BAD_INPUT, msg).fix(fix).into()
 }
 
 fn realistic_scene(agent: &mut Agent, input: RealisticInput) -> Result<RealisticOutput, Errors> {

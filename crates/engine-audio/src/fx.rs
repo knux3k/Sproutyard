@@ -127,27 +127,27 @@ impl EffectBuilder for FxBuilder {
 
 /// A value moving linearly to a target in a fixed number of frames.
 #[derive(Clone, Copy)]
-struct Ramp {
+pub(crate) struct Ramp {
     now: f32,
     to: f32,
     step: f32,
 }
 
 impl Ramp {
-    fn at(v: f32) -> Self {
+    pub(crate) fn at(v: f32) -> Self {
         Self {
             now: v,
             to: v,
             step: 0.0,
         }
     }
-    fn retarget(&mut self, to: f32, frames: f32) {
+    pub(crate) fn retarget(&mut self, to: f32, frames: f32) {
         if to != self.to {
             self.to = to;
             self.step = (to - self.now) / frames.max(1.0);
         }
     }
-    fn next(&mut self) -> f32 {
+    pub(crate) fn next(&mut self) -> f32 {
         if self.now != self.to {
             let n = self.now + self.step;
             // Land exactly on the target instead of overshooting it.

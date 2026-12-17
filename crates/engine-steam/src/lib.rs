@@ -211,12 +211,6 @@ impl Steam {
         self.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Whether the Steam client is still running.
-    pub fn is_running(&self) -> bool {
-        let s = self.inner();
-        unsafe { (s.f.SteamAPI_IsSteamRunning)() }
-    }
-
     /// This player's Steam ID as a peer id.
     pub fn me(&self) -> PeerId {
         let s = self.inner();

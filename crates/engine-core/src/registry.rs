@@ -178,11 +178,6 @@ impl Registry {
         self.game = game;
     }
 
-    /// True when `name` is a component scenes may hold: a registered one or a declared one.
-    pub fn has_component(&self, name: &str) -> bool {
-        self.get(name).is_some_and(|e| e.kind == Kind::Component) || self.game.get(name).is_some()
-    }
-
     /// Adds a migration step for a type this module renamed (decision 0696): loaders read
     /// the old name as the new one with a warning, and `project_upgrade` rewrites it.
     pub fn add_migration(&mut self, step: crate::migrate::Step) {

@@ -93,12 +93,7 @@ pub struct AnimEvents {
 /// The events file of a model asset: the same path with `.animevents.json` in place of the
 /// model's extension.
 pub fn sidecar(asset: &str) -> String {
-    let name_at = asset.rfind(['/', '\\']).map_or(0, |i| i + 1);
-    let stem = match asset[name_at..].rfind('.') {
-        Some(dot) if dot > 0 => &asset[..name_at + dot],
-        _ => asset,
-    };
-    format!("{stem}{EXT}")
+    crate::humanoid::beside(asset, EXT)
 }
 
 #[derive(Deserialize)]

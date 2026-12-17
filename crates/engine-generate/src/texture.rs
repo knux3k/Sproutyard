@@ -6,9 +6,9 @@
 //! (decision 0554). Environment images get their left and right edges blended, and a texture
 //! set gets a normal map and a roughness map worked out from its colour (decision 0555).
 
-use crate::codes;
+use crate::post_err;
 use crate::recipe::{OutputKind, TextureOptions};
-use engine_core::{Diagnostic, Errors};
+use engine_core::Errors;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -47,12 +47,6 @@ pub struct Processed {
 
 /// Alpha at or above which a pixel counts as visible for [`ImageReport::opaque_bounds`].
 pub const VISIBLE_ALPHA: u8 = 16;
-
-fn post_err(msg: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::POSTPROCESS, msg)
-        .fix("regenerate the asset; if it keeps failing, report the provider's output format")
-        .into()
-}
 
 /// Largest power of two not above `v` (at least 16).
 fn floor_pow2(v: u32) -> u32 {

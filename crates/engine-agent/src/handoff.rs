@@ -5,6 +5,7 @@
 //! (`docs/ai/sessions/<date>-<topic>.md`), reasons are `docs/decisions/NNNN-title.md`.
 //! One file per claim and per session means parallel branches never edit the same lines.
 
+use crate::bad_input as bad;
 use crate::{Agent, Op, codes, op, read_text};
 use engine_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
@@ -170,10 +171,6 @@ pub struct Claim {
     /// Remote branches holding it (in `remote_claims`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub found_on: Vec<String>,
-}
-
-fn bad(message: String, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 fn check_topic(topic: &str) -> Result<(), Errors> {
@@ -556,7 +553,7 @@ fn claim(agent: &mut Agent, input: ClaimInput) -> Result<Claim, Errors> {
     check_date(&input.date)?;
     if input.areas.is_empty() {
         return Err(bad(
-            "a claim needs at least one area".into(),
+            "a claim needs at least one area",
             "list the files or folders this work will change",
         ));
     }
@@ -651,7 +648,7 @@ fn note(agent: &mut Agent, input: NoteInput) -> Result<NoteOutput, Errors> {
     check_date(&input.date)?;
     if input.done.is_empty() && input.not_done.is_empty() {
         return Err(bad(
-            "a session note needs `done` or `not_done`".into(),
+            "a session note needs `done` or `not_done`",
             "say what the session did, even if nothing was finished",
         ));
     }

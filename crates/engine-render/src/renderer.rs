@@ -42,7 +42,7 @@ mod meshes;
 mod models;
 mod pipelines;
 mod reload;
-mod shared;
+pub(crate) mod shared;
 mod staging;
 // Passes, in the order the pass list runs them.
 mod ambient_occlusion;

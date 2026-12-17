@@ -12,7 +12,7 @@
 
 use super::light_lists::{CellBox, LightLists, MAX_ENTRIES, sphere_cells};
 use super::lights::{FLAG_DECALS, LightsUniform};
-use super::shared::Shared;
+use super::shared::{Shared, storage_buffer};
 use super::{RenderStats, Target, View};
 use crate::assets::{self, Image, mips};
 use crate::extract::{DecalData, FrameData};
@@ -193,8 +193,8 @@ pub(crate) struct DecalGpu {
 impl DecalGpu {
     pub fn new(device: &wgpu::Device) -> Self {
         Self {
-            decals: storage(device, "decals", size_of::<GpuDecal>() as u64),
-            words: storage(device, "decal cells", 16),
+            decals: storage_buffer(device, "decals", size_of::<GpuDecal>() as u64),
+            words: storage_buffer(device, "decal cells", 16),
             sampler: device.create_sampler(&wgpu::SamplerDescriptor {
                 label: Some("decal images"),
                 address_mode_u: wgpu::AddressMode::ClampToEdge,
@@ -213,7 +213,7 @@ impl DecalGpu {
         let decals: &[u8] = bytemuck::cast_slice(&lists.decals);
         let words: &[u8] = bytemuck::cast_slice(&lists.words);
         if decals.len() as u64 > self.decals.size() {
-            self.decals = storage(
+            self.decals = storage_buffer(
                 &shared.device,
                 "decals",
                 (decals.len() as u64).next_power_of_two(),
@@ -221,7 +221,7 @@ impl DecalGpu {
             replaced = true;
         }
         if words.len() as u64 > self.words.size() {
-            self.words = storage(
+            self.words = storage_buffer(
                 &shared.device,
                 "decal cells",
                 (words.len() as u64).next_power_of_two(),
@@ -236,15 +236,6 @@ impl DecalGpu {
         }
         replaced
     }
-}
-
-fn storage(device: &wgpu::Device, label: &'static str, size: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: size.max(16),
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
 }
 
 /// The decal image array: one layer per image, in the order first used, at most

@@ -10,9 +10,9 @@
 //! hand-measured numbers ([`crate::place`]). A recipe that names the provider's `facing`
 //! has the model turned so its front points along -Z, the engine's forward.
 
-use crate::codes;
+use crate::post_err;
 use crate::recipe::{ColliderKind, Facing, ModelOptions};
-use engine_core::{Diagnostic, Errors};
+use engine_core::Errors;
 use glam::{DMat4, DQuat, DVec3};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -73,12 +73,6 @@ pub struct Processed {
     pub report: ModelReport,
     /// `<name>_collider.glb`, when the reduced copy differs from the model.
     pub collider_glb: Option<Vec<u8>>,
-}
-
-fn post_err(msg: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::POSTPROCESS, msg)
-        .fix("regenerate the asset; if it keeps failing, report the provider's output format")
-        .into()
 }
 
 pub(crate) struct Glb {

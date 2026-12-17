@@ -38,6 +38,13 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+/// A generated file the engine could not finish (convert, crop, check): regenerating is the fix.
+pub(crate) fn post_err(msg: impl Into<String>) -> Errors {
+    Diagnostic::error(codes::POSTPROCESS, msg)
+        .fix("regenerate the asset; if it keeps failing, report the provider's output format")
+        .into()
+}
+
 /// Stable error codes added by this crate.
 pub mod codes {
     /// A recipe file is malformed or inconsistent.

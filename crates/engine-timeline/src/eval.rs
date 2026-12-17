@@ -2,7 +2,7 @@
 //! so a timeline restored from a save, or skipped to its end, writes exactly what playing
 //! through writes. Math is `+ - * /` and the core easings.
 
-use crate::file::{CaptionKey, ClipKey, EventKey, SoundKey};
+use crate::file::{CaptionKey, ClipKey, EventKey};
 use engine_anim::AnimLayer;
 use engine_core::tween::{Easing, ease};
 
@@ -76,11 +76,6 @@ pub fn caption_at(keys: &[CaptionKey], t: f32) -> Option<&str> {
     let i = last_at(keys.iter().map(|k| k.at), t)?;
     let k = &keys[i];
     Some(if t < k.at + k.seconds { k.text.as_str() } else { "" })
-}
-
-/// Sound keys that fire on a step from `from` to `to`.
-pub fn sounds_fired(keys: &[SoundKey], from: f32, to: f32, ending: bool) -> impl Iterator<Item = &SoundKey> {
-    keys.iter().filter(move |k| fires(k.at, from, to, ending))
 }
 
 /// Event keys that fire on a step from `from` to `to`.

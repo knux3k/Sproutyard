@@ -199,11 +199,6 @@ impl Renderer {
             .get_or_insert_with(|| super::image_levels::LevelMaker::new(&self.shared.device));
         maker.make(&self.shared, &live.texture);
     }
-
-    /// Game images with a GPU copy (tests and the asset count).
-    pub fn live_game_images(&self) -> usize {
-        self.live_images.len()
-    }
 }
 
 fn extent(img: &GameImage, layout: &ImageLayout) -> wgpu::Extent3d {

@@ -6,6 +6,7 @@
 //! These read states; they never change a live session. `state_bisect` runs its own fresh
 //! simulations, so a session it starts from keeps its tick and hash.
 
+use crate::bad_input as bad;
 use crate::determinism::{self, TraceRun};
 use crate::{Agent, Op, codes, op};
 use engine_core::state_diff::{self, StateDiff};
@@ -51,10 +52,6 @@ pub struct Source {
     pub dir: Option<String>,
     /// A scene file, compared as it is written (tick 0, no module state).
     pub scene: Option<String>,
-}
-
-fn bad(message: impl Into<String>, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 /// The snapshot a source names.

@@ -6,6 +6,7 @@
 //! writes the result once; nothing is kept between calls. PNG pixels are changed as stored
 //! (sRGB bytes, alpha untouched); glTF factors are linear, so they go to sRGB and back.
 
+use crate::bad_input as bad;
 use crate::{Agent, Op, codes, op};
 use engine_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
@@ -22,10 +23,6 @@ pub(crate) fn ops() -> Vec<Op> {
         true,
         recolor_asset,
     )]
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 /// Largest file read, in bytes.

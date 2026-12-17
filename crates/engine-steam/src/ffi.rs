@@ -103,7 +103,6 @@ macro_rules! fns {
 
 fns! {
     SteamAPI_Shutdown: fn();
-    SteamAPI_IsSteamRunning: fn() -> bool;
     SteamAPI_GetHSteamPipe: fn() -> i32;
     SteamAPI_ManualDispatch_Init: fn();
     SteamAPI_ManualDispatch_RunFrame: fn(i32);

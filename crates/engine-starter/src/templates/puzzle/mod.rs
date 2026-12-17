@@ -8,7 +8,7 @@
 //! in one map and a queue of keys, like a hand-written BFS over a hash table of structs.
 
 use crate::level::Rng;
-use crate::template::{Guess, Slot, SlotKind, colors, entity, resource, rgba, transform};
+use crate::template::{Guess, Slot, SlotKind, board_scene};
 use crate::templates::TemplateDef;
 use crate::{Brief, Difficulty, Size, View};
 use serde_json::{Value, json};
@@ -67,7 +67,7 @@ pub static DEF: TemplateDef = TemplateDef {
     ],
     level,
     config,
-    scene,
+    scene: board_scene,
     proof_ticks,
 };
 
@@ -107,52 +107,6 @@ fn config(brief: &Brief, map: &[String]) -> Value {
 fn proof_ticks(_brief: &Brief, map: &[String]) -> u64 {
     let moves = solve_map(map).map_or(0, |s| s.moves.len() as u64);
     moves * MOVE_TICKS + 120
-}
-
-fn scene(brief: &Brief, map: &[String], ops: &mut Vec<Value>) {
-    let (bg, accent) = colors(brief);
-    let (w, h) = (map[0].len() as f64, map.len() as f64);
-    // The whole board in view from the south, 62 degrees down.
-    let tan_half_v = (22.5f64).to_radians().tan();
-    let tan_half_h = tan_half_v * 16.0 / 9.0;
-    let d = ((w / 2.0 + 0.5) / tan_half_h).max((h / 2.0 + 1.5) / tan_half_v) * 1.05;
-    let pitch = 62f64.to_radians();
-    let (cy, cz) = (
-        (d * pitch.sin() * 100.0).round() / 100.0,
-        (d * pitch.cos() * 100.0).round() / 100.0,
-    );
-    let sky = [bg[0] * 0.5 + 0.35, bg[1] * 0.5 + 0.38, bg[2] * 0.5 + 0.45];
-    ops.push(resource("AmbientLight", json!({"color": rgba(sky), "intensity": 0.25})));
-    ops.push(resource("SkyLight", json!({"sky": rgba(sky), "ground": rgba([bg[0] + 0.05, bg[1] + 0.04, bg[2] + 0.03]), "intensity": 0.6})));
-    ops.push(resource(
-        "Shadows",
-        json!({"distance": (w.max(h) * 0.8).ceil(), "resolution": 2048, "softness": 1.5}),
-    ));
-    ops.push(resource("ToneMapping", json!({"exposure": 1.0})));
-    ops.push(resource("Bloom", json!({"intensity": 0.15, "threshold": 1.0})));
-    ops.push(entity(
-        1,
-        "camera",
-        json!({
-            "Camera": {"clear_color": rgba(bg), "projection": {"Perspective": {"far": 200.0, "fov_y_degrees": 45.0, "near": 0.1}}},
-            "LookAt": {"target": {"x": 0.0, "y": 0.0, "z": 0.3}, "up": {"x": 0.0, "y": 1.0, "z": 0.0}},
-            "Transform": transform(0.0, cy, cz),
-        }),
-    ));
-    ops.push(entity(
-        2,
-        "sun",
-        json!({"DirectionalLight": {"color": rgba([1.0, 0.95, 0.85]), "direction": {"x": 0.35, "y": -1.0, "z": -0.45}, "illuminance": 1.6}}),
-    ));
-    let floor = [0, 1, 2].map(|i| bg[i] * 0.8 + accent[i] * 0.04 + 0.05);
-    let mut slab = transform(0.0, -0.1, 0.0);
-    slab["scale"] = json!({"x": w, "y": 0.2, "z": h});
-    ops.push(entity(
-        6,
-        "floor",
-        json!({"Transform": slab, "Model": {"asset": "primitive:cube"},
-               "Material": {"base_color": rgba(floor), "metallic": 0.0, "roughness": 0.9}}),
-    ));
 }
 
 // ---------------------------------------------------------------------------------------

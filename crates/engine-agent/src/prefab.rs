@@ -2,6 +2,7 @@
 //! into a scene file. The library files a prefab refers to are copied beside the scene, so the
 //! scene stays self-contained and portable.
 
+use crate::bad_input as bad;
 use crate::edit::{Diff, EditTarget, apply};
 #[cfg(feature = "import")]
 use crate::library::library;
@@ -138,10 +139,6 @@ struct InstantiateOutput {
     notes: Vec<String>,
 }
 
-fn bad(msg: String, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, msg).fix(fix).into()
-}
-
 #[cfg(feature = "import")]
 pub(crate) fn safe_dir(dir: &str) -> bool {
     let p = Path::new(dir);
@@ -186,7 +183,7 @@ fn instantiate(agent: &mut Agent, input: InstantiateInput) -> Result<Instantiate
         (true, Some(_)) => return instantiate_file(agent, input),
         _ => {
             return Err(bad(
-                "prefab_instantiate needs exactly one of `prefab` and `file`".into(),
+                "prefab_instantiate needs exactly one of `prefab` and `file`",
                 "`file` for a project *.prefab.json, `prefab` for an imported library prefab",
             ));
         }

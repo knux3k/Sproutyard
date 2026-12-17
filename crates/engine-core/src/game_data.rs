@@ -126,23 +126,6 @@ impl FieldType {
         }
     }
 
-    /// The TypeScript type of the field (generated typings).
-    pub fn typescript(self) -> String {
-        let one = match self.scalar {
-            Scalar::Number | Scalar::Integer => "number",
-            Scalar::Boolean => "boolean",
-            Scalar::Text => "string",
-            Scalar::Vector => "{ x: number; y: number; z: number }",
-            Scalar::Entity if self.list => "number",
-            Scalar::Entity => "number | null",
-        };
-        if self.list {
-            format!("Array<{one}>")
-        } else {
-            one.to_string()
-        }
-    }
-
     /// A JSON Schema of the field's value (`project_schema`, the scene-file schema).
     pub fn schema(self) -> Value {
         let one = match self.scalar {

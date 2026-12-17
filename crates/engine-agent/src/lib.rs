@@ -836,6 +836,11 @@ impl Agent {
     }
 }
 
+/// A `BAD_INPUT` refusal with the fix to try: how operations refuse a malformed request.
+pub(crate) fn bad_input(message: impl Into<String>, fix: impl Into<String>) -> Errors {
+    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
+}
+
 /// Reads a text file, with a diagnostic on failure. Scene edits read here: they change the
 /// file in the game folder, never a copy laid over it.
 pub(crate) fn read_text(path: &Path, shown: &str) -> Result<String, Errors> {

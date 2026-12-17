@@ -11,6 +11,7 @@
 //! for the frame (`&`), nothing is reference counted per frame.
 
 use crate::post::HDR_FORMAT;
+use crate::renderer::shared::sampler_entry;
 use bytemuck::{Pod, Zeroable};
 use engine_core::post::{
     AutoExposure, ChromaticAberration, ColorGrading, FilmGrain, MAX_POST_PARAMS, PostShader, Sharpen,
@@ -390,15 +391,6 @@ fn uniform_entry(binding: u32, size: usize) -> wgpu::BindGroupLayoutEntry {
             has_dynamic_offset: false,
             min_binding_size: NonZeroU64::new(size as u64),
         },
-        count: None,
-    }
-}
-
-fn sampler_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
         count: None,
     }
 }

@@ -148,10 +148,6 @@ impl HostedHost {
         self.guests.len()
     }
 
-    pub fn is_guest(&self, peer: PeerId) -> bool {
-        self.guests.contains_key(&peer)
-    }
-
     /// Reads the transport, answers hellos, times out silent guests and pings quiet ones.
     /// Call once a frame after [`Transport::poll`], then drain [`HostedHost::event`].
     pub fn poll(&mut self, t: &mut dyn Transport, now: Micros) {

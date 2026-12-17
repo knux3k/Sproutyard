@@ -2023,7 +2023,6 @@ dependencies = [
  "engine-input",
  "engine-physics",
  "libm",
- "serde",
  "serde_json",
 ]
 
@@ -2414,7 +2413,6 @@ dependencies = [
 name = "engine-studio"
 version = "0.8.0"
 dependencies = [
- "bevy_ecs",
  "egui",
  "egui-wgpu",
  "egui-winit",
@@ -2422,9 +2420,7 @@ dependencies = [
  "engine-editor",
  "engine-host",
  "engine-render",
- "glam 0.34.3",
  "png",
- "pollster",
  "serde_json",
  "wgpu",
  "winit",
@@ -2502,7 +2498,6 @@ dependencies = [
  "engine-render",
  "engine-settings",
  "glam 0.34.3",
- "serde",
  "serde_json",
  "unicode-segmentation",
 ]
