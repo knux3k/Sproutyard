@@ -36,6 +36,9 @@ A planet you can stand anywhere on, with terrain you can dig and a world that st
 - The ground seam answers per face: a rectangle across two faces reads nothing
   (`terrain.crosses_face`); read each face. Over tiles not loaded, cells of a tile's coarse
   step (tile side / 16) or coarser get coarse heights, so a coarse sea covers the world.
+  A `NavSurface` with `NavGround` reads each cell that way, so tiles streaming round the
+  anchor never move a cell or restart a crowd's flow fields; `terrain_tiles_info` gives
+  `coarse_tiles` (kept) and `coarse_max`. Heap follows the loaded tiles.
 - Fluids: a `FluidField` on the planet entity over the strip (`cells` x = 6 * z, `edges`
   Closed, face side within 2%); water flows over edges and corners. `fluid_edit` and
   `fluid_read` take `face`. `FluidFine` works (a face is whole tiles; a focus at an edge

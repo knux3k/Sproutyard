@@ -1135,14 +1135,18 @@ fn follow_ground(world: &World, nav: &mut NavWorld, scratch: &mut ground::Scratc
         }
         for r in &rects {
             if !s.grid.is_flat() {
-                ground::push_round(s, r);
+                ground::push_round(world, s, r);
             } else if let Some(c) = ground::cells_under(s, r)
                 && let Some(g) = s.ground.as_mut()
             {
                 g.push(c);
             }
         }
-        if ground::read_queued(world, s, scratch) > 0 {
+        // A round area marks itself changed only where a read found other ground than it held
+        // (it reads the same ground whether tiles are loaded, TLS-17), so tiles streaming
+        // under it start no route check and no flow-field rebuild.
+        let read = ground::read_queued(world, s, scratch);
+        if read > 0 && (s.grid.is_flat() || s.dirty) {
             nav.stale = true;
             if let Some(g) = s.ground.as_mut() {
                 g.read = true;

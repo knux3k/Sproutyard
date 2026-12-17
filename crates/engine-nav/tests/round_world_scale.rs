@@ -149,11 +149,23 @@ fn rows_and_route_corners_stand_on_the_tiles_and_follow_a_raised_hill() {
     let g = nav.grid(PLANET).unwrap();
     let c = g.cell_of([0.0, 1.0, 0.0]);
     let d = g.centre[c as usize].map(|v| v * R as f32);
-    let (h, want) = (f64::from(g.height[c as usize]), ground_r(&sim.world, d).unwrap());
+    // A cell stands on the ground read as one cell of its own size (TLS-17): the tiles' coarse
+    // samples, the same whether a tile is loaded, which are the live heights at the samples.
+    let cell_mm =
+        (f64::from(g.radius) * std::f64::consts::FRAC_PI_2 / f64::from(g.n) * 1000.0).round() as i64;
+    let h = f64::from(g.height[c as usize]);
+    let (want, point) = (
+        ground_r_cells(&sim.world, d, cell_mm).unwrap(),
+        ground_r(&sim.world, d).unwrap(),
+    );
     assert!(want > before + 3.0, "the hill reaches the cell's centre: {want}");
     assert!(
         (h - want).abs() < 2e-3,
         "the surface's cell under the hill: {h} vs ground {want}"
+    );
+    assert!(
+        (h - point).abs() < 1.0,
+        "the cell is {h}, the ground at its centre {point}"
     );
 }
 
@@ -202,4 +214,53 @@ fn runs_repeat_on_four_threads() {
         four.step();
     }
     assert_eq!(one.state_hash(), four.state_hash());
+}
+
+/// Puts the stream anchor at tick `t` of a tour round a great circle tilted off every axis
+/// (package TLS-17), at 120 m/s so tiles stream in ahead and out behind every few ticks.
+fn tour(sim: &mut Sim, t: u64) {
+    let a = t as f64 / 60.0 * 120.0 / 1348.8;
+    let (s, c) = a.sin_cos();
+    let p = [1348.8 * s * 0.48, 1348.8 * c, 1348.8 * s * 0.877].map(|v| v as f32);
+    let mut q = sim
+        .world
+        .query::<(&engine_core::scene::SceneId, &mut engine_core::builtin::Position)>();
+    for (id, mut pos) in q.iter_mut(&mut sim.world) {
+        if id.0 == 2 {
+            pos.x = p[0];
+            pos.y = p[1];
+            pos.z = p[2];
+        }
+    }
+}
+
+/// A world restored from a snapshot while tiles stream round a moving anchor runs on as the
+/// world it was copied from (TLS-17): the tiles a restore loads back are not news to the
+/// ground's readers, and a restored navigation surface follows the ground changes after it.
+#[test]
+fn a_restore_while_tiles_stream_runs_on_like_the_original() {
+    let mut a = load(1);
+    for t in 0..240 {
+        tour(&mut a, t);
+        a.step();
+    }
+    let snap = a.save_state();
+    let mut b = load(1);
+    b.restore(&snap).unwrap();
+    for t in 240..360 {
+        tour(&mut a, t);
+        a.step();
+        tour(&mut b, t);
+        b.step();
+    }
+    let (sa, sb) = (a.save_state(), b.save_state());
+    assert!(
+        sa.modules["nav"] == sb.modules["nav"],
+        "navigation parted after the restore"
+    );
+    assert!(
+        sa.modules["crowd"] == sb.modules["crowd"],
+        "the crowd's fields parted after the restore"
+    );
+    assert_eq!(a.state_hash(), b.state_hash());
 }
