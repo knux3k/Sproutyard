@@ -1,4 +1,4 @@
-# 0765: Bulk draw copies are measured on the job threads
+# 0768: Bulk draw copies are measured on the job threads
 
 Date: 2026-12-17. Status: accepted. Amends decision 0300. Focuses 3 (performance), 4 (graphics).
 

@@ -1,4 +1,4 @@
-# 0763: The `self.state` accessor is shared; patches skip the key check
+# 0766: The `self.state` accessor is shared; patches skip the key check
 
 Date: 2026-12-17. Status: accepted. Amends decision 0733. Focus 3 (performance).
 

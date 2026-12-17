@@ -1,4 +1,4 @@
-# 0764: The script prelude is compiled once per process
+# 0767: The script prelude is compiled once per process
 
 Date: 2026-12-17. Status: accepted. Decision 0104 (unsafe only in listed FFI files): one more
 use in `engine-script`, approved by the project owner. Focus 3 (performance).
