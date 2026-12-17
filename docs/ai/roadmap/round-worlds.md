@@ -107,7 +107,7 @@ stability mode.
 
 ## WLD-19 Ground everywhere: unloaded tiles answered coarse
 
-- Status (WLD-19): done 2026-12-17, PR TBD, level usable
+- Status (WLD-19): done 2026-12-17, PR 498, level usable
 - Proof (WLD-19): `cargo test -p engine-terrain --test coarse_ground` (4 tests: coarse equals loaded within one height step on flat tiles, a file tile and an edited tile, and on every face of a round world; finer reads over unloaded tiles still find no ground; a world-wide sea with one anchor holds water on every face, ledger exact; same hash on 1 and 4 threads and after a snapshot); `cargo test -p engine-nav --test round_world_scale` (far rows stand on the coarse ground). Scene round-world-scale/sea, stability mode round-world-sea. Decision 0652.
 - Unchecked (WLD-19): answers are worked out in the step on first read, not filled off it (decision 0652 says why); the sea's coarse step is about 11 ms every fourth tick because a slow current keeps a chunk awake (a fluid follow-up).
 - Tier: Opus. Size: M. Wave: 2. Escalate before changing what a tile file holds.
