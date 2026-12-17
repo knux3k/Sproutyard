@@ -22,6 +22,22 @@
    "op": "resource_set",
    "input": {
     "scene": "examples/round-world-scale/crowd-cards.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.7,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/round-world-scale/crowd-cards.scene.json",
     "resource": "WorldCells",
     "value": {
      "folder": "cells",
@@ -200,9 +216,9 @@
        "a": 1.0
       },
       "direction": {
-       "x": 0.355,
-       "y": -0.925,
-       "z": 0.088
+       "x": -0.9658712342874507,
+       "y": -0.08450278342594368,
+       "z": -0.2448510534371959
       },
       "illuminance": 2.2
      }

@@ -148,9 +148,9 @@
             "r": 1.0
           },
           "direction": {
-            "x": 0.355,
-            "y": -0.925,
-            "z": 0.088
+            "x": -0.9658712,
+            "y": -0.08450279,
+            "z": -0.24485105
           },
           "illuminance": 2.2
         }
@@ -288,6 +288,15 @@
   ],
   "format": "marionette.scene",
   "resources": {
+    "AmbientLight": {
+      "color": {
+        "a": 1.0,
+        "b": 1.0,
+        "g": 0.7,
+        "r": 0.6
+      },
+      "intensity": 0.35
+    },
     "FixedStep": {
       "dt": 0.016666668
     },

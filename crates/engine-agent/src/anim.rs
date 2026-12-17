@@ -737,8 +737,9 @@ pub struct BakeCrowdOutput {
     pub no_cards: Option<String>,
 }
 
-/// A bake's card atlas (decisions 0469, 0763): cells, frames per looping clip, cell and atlas
-/// pixels, GPU bytes.
+/// A bake's card atlas (decisions 0469, 0763): level cells, frames per looping clip, cell and
+/// sheet pixels of the level sheet (the high sheet has twice its cells, of the same size), GPU
+/// bytes of both.
 #[derive(Serialize, JsonSchema)]
 pub struct CardAtlasInfo {
     pub cells: u32,

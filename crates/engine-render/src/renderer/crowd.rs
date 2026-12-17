@@ -874,8 +874,6 @@ fn card_instance(
     let x = share * frames as f32;
     let f0 = (x as u32).min(frames - 1);
     let f1 = (f0 + 1) % frames;
-    // Every elevation and direction of a frame: the card shader adds which one it shows.
-    let d = plan.cells_per_frame();
     let p = copy.position;
     let t = copy.tint;
     let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
@@ -887,7 +885,8 @@ fn card_instance(
             0.0,
             1.0 - f32::from(mesh) / 255.0,
         ],
-        frames: [(first + f0) * d, (first + f1) * d, 0, 0],
+        // Atlas frames: the card shader finds the cell of the elevation and direction it shows.
+        frames: [first + f0, first + f1, 0, 0],
         tint: [unorm(t.r), unorm(t.g), unorm(t.b), 255],
         up: packed_up(copy.up),
     }

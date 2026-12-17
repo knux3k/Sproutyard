@@ -591,11 +591,12 @@ fn bake_crowd_writes_the_committed_knight_bake_and_lists_its_clips() {
         "the bake is deterministic and the committed file is current"
     );
     assert_eq!(r["bytes"], committed.len());
-    // The card atlas the renderer will draw from it (decision 0469): 8 clips, 8 frames each,
-    // 12 directions, under 16 MiB.
+    // The card atlas the renderer will draw from it (decisions 0469, 0763): 8 clips, 8 frames
+    // each, 12 directions, a level sheet under 16 MiB and the high sheet (two elevations, the
+    // same cells) twice that.
     assert_eq!(
         r["cards"],
-        json!({ "cells": 768, "cell": [64, 40], "size": [4096, 480], "bytes": 15_728_640 })
+        json!({ "cells": 768, "frames_per_clip": 8, "cell": [64, 40], "size": [4096, 480], "bytes": 23_592_960 })
     );
     // A clip the model lacks is refused with the clip list.
     let e = a
@@ -711,8 +712,13 @@ fn a_crowd_copy_draws_at_three_levels_and_each_matches_its_reference() {
 }
 
 /// 14 rows of 12 knights from 30 m away on, all past the mid edge (25 m); far copies as the
-/// far mesh when `far_mesh`, else as image cards.
+/// far mesh when `far_mesh`, else as image cards. Seen from 4 m up at the front.
 fn far_crowd_scene(dir: &Path, far_mesh: bool) -> PathBuf {
+    far_crowd_scene_from(dir, far_mesh, [0.0, 4.0, 0.0])
+}
+
+/// The same crowd seen from `eye`, looking at its middle.
+fn far_crowd_scene_from(dir: &Path, far_mesh: bool, eye: [f64; 3]) -> PathBuf {
     let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
     let place = |t: Value| {
         json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
@@ -744,13 +750,13 @@ fn far_crowd_scene(dir: &Path, far_mesh: bool) -> PathBuf {
                 "Camera": { "clear_color": { "r": 0.55, "g": 0.68, "b": 0.85, "a": 1.0 },
                     "projection": { "Perspective": { "far": 300.0, "fov_y_degrees": 30.0, "near": 0.1 } } },
                 "LookAt": { "target": at(0.0, 0.0, -60.0), "up": at(0.0, 1.0, 0.0) },
-                "Transform": place(at(0.0, 4.0, 0.0)) } },
+                "Transform": place(at(eye[0], eye[1], eye[2])) } },
             { "id": 2, "name": "sun", "components": { "DirectionalLight": {
                 "color": { "r": 1.0, "g": 0.96, "b": 0.9, "a": 1.0 },
                 "direction": at(-0.5, -1.0, -0.6), "illuminance": 1.1 } } },
             { "id": 3, "name": "crowd", "components": crowd }
         ] });
-    let path = dir.join(format!("far-{far_mesh}.scene.json"));
+    let path = dir.join(format!("far-{far_mesh}-{}.scene.json", eye[1]));
     std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
     path
 }
@@ -779,6 +785,35 @@ fn far_crowd_cards_look_like_the_far_meshes() {
     let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
     let d = diff(&cards, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "knight-crowd-cards.png: {d:?}");
+}
+
+#[test]
+fn far_crowd_cards_seen_from_above_look_like_the_far_meshes() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("cards-above");
+    let size = (320, 180);
+    // About 35 and 65 degrees above the crowd (decision 0763): a level card would be a thin
+    // line from there; the high sheet's cells show the copies from above.
+    for (name, eye) in [("hill", [0.0, 30.0, -12.0]), ("above", [0.0, 70.0, -25.0])] {
+        let (cards, a) = render(&gpu, &far_crowd_scene_from(&dir, false, eye), 10, size);
+        let (meshes, _) = render(&gpu, &far_crowd_scene_from(&dir, true, eye), 10, size);
+        assert_eq!((a.instances, a.draw_calls), (168, 1), "{name}: {a:?}");
+        let d = diff(&cards, &meshes, REFERENCE_THRESHOLD);
+        println!("{name}: cards against far meshes: {d:?}");
+        // Measured on lavapipe: 15.9 % of pixels, mean 6.5 (hill) and 8.4 %, 3.4 (above); with
+        // level cards only (before decision 0763) 25.3 %, 11.4 and 15.7 %, 8.9. The level view
+        // above is held to 10 % and 4: from a hill the copies span 20 to 60 degrees, each up
+        // to 17 degrees from its row.
+        let (share, mean) = if name == "hill" { (0.18, 7.5) } else { (0.1, 4.0) };
+        assert!(d.over_threshold < share && d.mean < mean, "{name}: {d:?}");
+        let reference = repo().join(format!("examples/reference/knight-crowd-cards-{name}.png"));
+        if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+            std::fs::write(&reference, encode_png(size.0, size.1, &cards)).unwrap();
+        }
+        let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+        let d = diff(&cards, &expected.rgba, REFERENCE_THRESHOLD);
+        assert!(within_reference_tolerance(&d), "knight-crowd-cards-{name}.png: {d:?}");
+    }
 }
 
 #[test]
@@ -1744,4 +1779,48 @@ fn knight_ik_renders_feet_on_the_slope_and_step_and_matches_the_reference() {
     let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
     let d = diff(&posed, &expected.rgba, REFERENCE_THRESHOLD);
     assert!(within_reference_tolerance(&d), "knight-ik.png: {d:?}");
+}
+
+
+/// Package ANI-11 (decision 0763): the round-world scale crowd drawn, 2,000 rows 40 degrees
+/// from the pole of a 1.3 km world, seen from a hill and from high above. Far rows draw as
+/// image cards standing on the way out from the planet's centre; the same frame with the far
+/// mesh (what a bake without cards draws) is over 4.3 million triangles.
+#[test]
+fn a_round_world_crowd_draws_far_rows_as_cards_from_the_ground_and_from_above() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("round");
+    std::fs::create_dir_all(dir.join("round-world-scale")).unwrap();
+    let text = std::fs::read_to_string(repo().join("examples/round-world-scale/crowd-cards.scene.json")).unwrap();
+    let scene: Value = serde_json::from_str(&text).unwrap();
+    let size = (480, 270);
+    for (name, keep, drop) in [("ground", 5, 3), ("above", 3, 5)] {
+        let mut views = Vec::new();
+        for far_mesh in [false, true] {
+            let mut s = scene.clone();
+            let list = s["entities"].as_array_mut().unwrap();
+            list.retain(|e| e["id"] != drop);
+            if far_mesh {
+                for e in list.iter_mut().filter(|e| e["id"] == 20) {
+                    e["components"]["CrowdFarMesh"] = json!({});
+                }
+            }
+            let path = dir.join(format!("round-world-scale/{name}-{far_mesh}.scene.json"));
+            std::fs::write(&path, serde_json::to_string_pretty(&s).unwrap()).unwrap();
+            views.push(render(&gpu, &path, 600, size));
+        }
+        let (cards, a) = &views[0];
+        let (_, b) = &views[1];
+        println!("{name} (camera {keep}): cards {a:?}, far mesh {b:?}");
+        // Under a tenth of the far mesh's frame, which is over the 3.9 million triangles the
+        // spike counted (measured numbers are in the round-worlds roadmap page).
+        assert!(a.triangles * 10 < b.triangles && b.triangles > 3_900_000, "{name}: {a:?} {b:?}");
+        let reference = repo().join(format!("examples/reference/round-crowd-cards-{name}.png"));
+        if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+            std::fs::write(&reference, encode_png(size.0, size.1, cards)).unwrap();
+        }
+        let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+        let d = diff(cards, &expected.rgba, REFERENCE_THRESHOLD);
+        assert!(within_reference_tolerance(&d), "round-crowd-cards-{name}.png: {d:?}");
+    }
 }

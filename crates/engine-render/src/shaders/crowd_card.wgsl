@@ -9,14 +9,23 @@
 @group(3) @binding(0) var card_color: texture_2d<f32>;
 @group(3) @binding(1) var card_data: texture_2d<f32>;
 @group(3) @binding(2) var card_samp: sampler;
+// The high sheet (decision 0763): the views from above, cells as large as the level ones.
+@group(3) @binding(4) var card_high_color: texture_2d<f32>;
+@group(3) @binding(5) var card_high_data: texture_2d<f32>;
 
 struct CardU {
     // Half width, bottom and top of the card in model units; directions round the copy.
     shape: vec4<f32>,
-    // Cells across one row; one cell's width and height as a share of the atlas; elevations.
+    // The level sheet: cells across one row; one cell's width and height as a share of the
+    // sheet; elevations.
     grid: vec4<f32>,
+    // The high sheet the same way; unused.
+    high: vec4<f32>,
     // The elevations in radians, lowest first (unused ones repeat the last).
     tilts: vec4<f32>,
+    // Per elevation, how its view fits the cell (`CardAtlas::tilt`): the copy was drawn
+    // `scale` times as large, `lift` higher and `shift` nearer the camera; w unused.
+    fits: array<vec4<f32>, 4>,
 };
 @group(3) @binding(3) var<uniform> card: CardU;
 
@@ -26,7 +35,7 @@ struct CardIn {
     // x = yaw in radians, y = blend from the first frame to the second, w = how much of the
     // card shows (1: all; less while the mid mesh fades out).
     @location(4) motion: vec4<f32>,
-    // First atlas cell of each of the two frames (the elevation and direction are added).
+    // The two atlas frames (the shown elevation and direction pick their cells).
     @location(9) cells: vec4<u32>,
     @location(7) tint: vec4<f32>,
     // The way the copy stands, a unit vector.
@@ -37,14 +46,15 @@ struct CardOut {
     @builtin(position) clip: vec4<f32>,
     // The point on the card in cell units: across (x) and up (y), as the atlas cell holds it.
     @location(0) local: vec2<f32>,
-    @location(1) @interpolate(flat) cells: vec2<u32>,
+    // The two frames' cells, and the sheet: 0 level, 1 high.
+    @location(1) @interpolate(flat) cells: vec3<u32>,
     // x = the shown cell's direction (yaw about up), y = frame blend, z = scale, w = how much
     // of the card shows.
     @location(2) @interpolate(flat) motion: vec4<f32>,
     @location(3) @interpolate(flat) place: vec3<f32>,
     @location(4) @interpolate(flat) tint: vec3<f32>,
     @location(5) @interpolate(flat) up: vec3<f32>,
-    // The shown cell's elevation, and its tilt numbers: scale, lift, shift (`card_tilt`).
+    // The shown cell's elevation, and its tilt numbers: scale, lift, shift (`CardU::fits`).
     @location(6) @interpolate(flat) tilt: vec4<f32>,
 };
 
@@ -76,22 +86,6 @@ fn card_axes(a: f32, e: f32) -> mat3x3<f32> {
     );
 }
 
-// As `CardAtlas::tilt`: a copy seen from `e` above its level is drawn into its cell `scale`
-// times as large, `lift` higher and `shift` nearer the camera.
-fn card_tilt(e: f32) -> vec3<f32> {
-    let r = card.shape.x;
-    let b = card.shape.y;
-    let t = card.shape.z;
-    let s = sin(e);
-    let c = cos(e);
-    let low = b * c - r * s;
-    let high = t * c + r * s;
-    let near = b * s - r * c;
-    let far = t * s + r * c;
-    let k = min((t - b) / (high - low), 2.0 * r / (far - near));
-    return vec3<f32>(k, b - k * low, -k * 0.5 * (near + far));
-}
-
 // Four vertices as a strip: bottom left, bottom right, top left, top right.
 @vertex
 fn vs_crowd_card(@builtin(vertex_index) corner: u32, c: CardIn) -> CardOut {
@@ -120,7 +114,7 @@ fn vs_crowd_card(@builtin(vertex_index) corner: u32, c: CardIn) -> CardOut {
             row = i;
         }
     }
-    let tilt = card_tilt(card.tilts[row]);
+    let tilt = card.fits[row].xyz;
     // The card faces the camera itself; the cell's picture is fitted by the shown row's tilt,
     // so a cell point (x, y, 0) is the copy's point ((x, y - lift, -shift) / scale) seen from
     // that camera.
@@ -129,7 +123,13 @@ fn vs_crowd_card(@builtin(vertex_index) corner: u32, c: CardIn) -> CardOut {
     var out: CardOut;
     out.clip = view.view_proj * vec4<f32>(world, 1.0);
     out.local = local;
-    out.cells = c.cells.xy + vec2<u32>(row * u32(directions) + d);
+    let nd = u32(directions);
+    if (row == 0u) {
+        out.cells = vec3<u32>(c.cells.xy * nd + vec2<u32>(d), 0u);
+    } else {
+        let rows = u32(card.grid.w) - 1u;
+        out.cells = vec3<u32>((c.cells.xy * rows + vec2<u32>(row - 1u)) * nd + vec2<u32>(d), 1u);
+    }
     out.motion = vec4<f32>(c.motion.x + f32(d) * step, c.motion.y, c.place.w, c.motion.w);
     out.place = c.place.xyz;
     out.tint = c.tint.rgb;
@@ -138,11 +138,12 @@ fn vs_crowd_card(@builtin(vertex_index) corner: u32, c: CardIn) -> CardOut {
     return out;
 }
 
-// Atlas coordinates of `uv` (0 to 1 within the cell) in cell `cell`.
-fn card_uv(cell: u32, uv: vec2<f32>) -> vec2<f32> {
-    let columns = u32(card.grid.x);
+// Sheet coordinates of `uv` (0 to 1 within the cell) in cell `cell` of a sheet laid out as
+// `grid` (`card.grid` or `card.high`).
+fn card_uv(grid: vec4<f32>, cell: u32, uv: vec2<f32>) -> vec2<f32> {
+    let columns = u32(grid.x);
     let corner = vec2<f32>(f32(cell % columns), f32(cell / columns));
-    return (corner + uv) * card.grid.yz;
+    return (corner + uv) * grid.yz;
 }
 
 // As in crowd.wgsl: the mid copy keeps the pixels under its share, the card the rest.
@@ -153,19 +154,29 @@ fn crowd_dither(px: vec2<f32>) -> f32 {
 @fragment
 fn fs_crowd_card(in: CardOut) -> @location(0) vec4<f32> {
     let r = card.shape.x;
-    let size = vec2<f32>(textureDimensions(card_color));
+    let high = in.cells.z != 0u;
+    let grid = select(card.grid, card.high, high);
+    let size = select(vec2<f32>(textureDimensions(card_color)), vec2<f32>(textureDimensions(card_high_color)), high);
     // Half a texel in from the cell's edge, so a neighbour never filters in.
-    let inset = 0.5 / (card.grid.yz * size);
+    let inset = 0.5 / (grid.yz * size);
     let uv = clamp(
         vec2<f32>((in.local.x + r) / (2.0 * r), (card.shape.z - in.local.y) / (card.shape.z - card.shape.y)),
         inset,
         vec2<f32>(1.0) - inset,
     );
-    let a = card_uv(in.cells.x, uv);
-    let b = card_uv(in.cells.y, uv);
+    let a = card_uv(grid, in.cells.x, uv);
+    let b = card_uv(grid, in.cells.y, uv);
     let k = in.motion.y;
-    let color = mix(textureSampleLevel(card_color, card_samp, a, 0.0), textureSampleLevel(card_color, card_samp, b, 0.0), k);
-    let data = mix(textureSampleLevel(card_data, card_samp, a, 0.0), textureSampleLevel(card_data, card_samp, b, 0.0), k);
+    // Explicit level, so sampling under a branch on a flat value is allowed.
+    var color: vec4<f32>;
+    var data: vec4<f32>;
+    if (high) {
+        color = mix(textureSampleLevel(card_high_color, card_samp, a, 0.0), textureSampleLevel(card_high_color, card_samp, b, 0.0), k);
+        data = mix(textureSampleLevel(card_high_data, card_samp, a, 0.0), textureSampleLevel(card_high_data, card_samp, b, 0.0), k);
+    } else {
+        color = mix(textureSampleLevel(card_color, card_samp, a, 0.0), textureSampleLevel(card_color, card_samp, b, 0.0), k);
+        data = mix(textureSampleLevel(card_data, card_samp, a, 0.0), textureSampleLevel(card_data, card_samp, b, 0.0), k);
+    }
     // Empty texels are all zero, so filtered values are weighted by coverage: divide it out.
     let coverage = color.a;
     let inv = 1.0 / max(coverage, 1e-3);

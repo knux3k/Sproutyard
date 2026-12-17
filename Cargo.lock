@@ -2135,6 +2135,7 @@ version = "0.8.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
+ "engine-anim",
  "engine-cells",
  "engine-core",
  "engine-input",
