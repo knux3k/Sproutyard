@@ -1,0 +1,9 @@
+{
+  "scene": "examples/round-world/water.scene.json",
+  "seed": 1,
+  "ticks": 60,
+  "assertions": [
+    { "count": { "with": ["FluidSurface"], "equals": 1 } }
+  ],
+  "image": { "reference": "examples/reference/round-world-water-far.png", "camera": 4, "size": "480x270" }
+}

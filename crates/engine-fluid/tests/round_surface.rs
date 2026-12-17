@@ -345,3 +345,70 @@ fn fine_tiles_on_an_edge_are_bent_and_meet_across_it() {
         .fold(0.0f64, f64::max);
     assert!(off < 0.01, "tile top off the water's radius by {off} m");
 }
+
+/// A field of 6 N x N cells of 1 m holding `fill` m of water over flat ground, round or a
+/// flat strip of the same cells, drawn or not, every chunk rebuilt each tick.
+fn timing_sim(dir: &Path, n: usize, round: bool, surface: bool) -> Sim {
+    let r = n as f64 / std::f64::consts::FRAC_PI_2;
+    let planet = if round {
+        format!(r#""RoundWorld":{{"radius_m":{},"face_cells":{n}}},"#, r as f32)
+    } else {
+        String::new()
+    };
+    let surf = if surface {
+        r#","FluidSurface":{"roughness":0.1,"waves":0.3,"fade_m":1.0,"min_depth_mm":2,"chunks_per_tick":100000}"#
+    } else {
+        ""
+    };
+    let text = format!(
+        r#"{{"format":"marionette.scene","version":1,"entities":[{{"id":1,"components":{{{planet}"FluidField":{{"types":"","cells":{{"x":{x},"z":{n}}},"cell_mm":1000,"layers":1,"ground":{{"Flat":{{"height":0.0}}}},"edges":"Closed","every":1,"chunks":[]}}{surf}}}}}]}}"#,
+        x = 6 * n,
+    );
+    let mut s = Sim::with_modules(&text, Some("t.scene.json"), 1, modules(), dir.to_path_buf()).unwrap();
+    engine_fluid::add(&mut s.world, None, "water", Region::All, (6 * n * n) as u64 * 1_000_000).unwrap();
+    s
+}
+
+/// Package WLD-20's cost line: building every chunk of a round surface against a flat strip
+/// of the same cells. A thin layer of water added over the whole field each tick changes every
+/// chunk, so every chunk is rebuilt every tick; the same run without a surface is taken off.
+/// Run in release:
+/// `cargo test --release -p engine-fluid --test round_surface -- --ignored --nocapture`
+/// (`ROUND_SURFACE_ONLY=round` or `flat` runs one side, for an instruction count).
+#[test]
+#[ignore]
+fn a_round_surface_costs_about_what_a_flat_one_does() {
+    let dir = engine_host::temp_dir("round-surface-cost").unwrap();
+    let n = 128;
+    let only = std::env::var("ROUND_SURFACE_ONLY").ok();
+    let time = |round: bool, surface: bool| {
+        let mut s = timing_sim(dir.path(), n, round, surface);
+        let mut ticks = Vec::new();
+        for k in 0..60 {
+            engine_fluid::add(&mut s.world, None, "water", Region::All, (6 * n * n) as u64 * 1_000).unwrap();
+            let t = std::time::Instant::now();
+            s.step();
+            if k >= 20 {
+                ticks.push(t.elapsed().as_secs_f64() * 1000.0);
+            }
+        }
+        if surface {
+            assert!(engine_fluid::surface_stats(&s.world).0 >= 96 * 3, "every chunk rebuilt");
+        }
+        ticks.sort_by(f64::total_cmp);
+        ticks[ticks.len() / 2]
+    };
+    if let Some(side) = only {
+        time(side == "round", true);
+        return;
+    }
+    let mut ratios = Vec::new();
+    for _ in 0..5 {
+        let flat = time(false, true) - time(false, false);
+        let round = time(true, true) - time(true, false);
+        eprintln!("surface per tick, every chunk rebuilt: flat {flat:.2} ms, round {round:.2} ms");
+        ratios.push(round / flat);
+    }
+    ratios.sort_by(f64::total_cmp);
+    eprintln!("round / flat: {:.3}", ratios[2]);
+}

@@ -2380,7 +2380,7 @@ fn surface_field(
         let c = take[r.start];
         let old = &pieces[c].heights;
         if let Some(sphere) = round {
-            return draw::round_chunk(grid, c, sphere, &look_c, old, cell_m);
+            return draw::round_chunk(grid, c, sphere, &look_c, old, &pieces[c].bends, cell_m);
         }
         let cs = draw::corners(&draw::chunk_patch(grid, c), &look_c)?;
         let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
@@ -2388,13 +2388,13 @@ fn surface_field(
         let meshes = (0..draw::LEVELS)
             .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4]))
             .collect();
-        Some((cs.height, eased, meshes, [0.0; 3]))
+        Some((cs.height, eased, meshes, [0.0; 3], Vec::new()))
     });
     for (c, b) in take.into_iter().zip(built) {
         let p = &mut fd.chunks[c];
         p.queued = false;
         p.settle = false;
-        let Some((heights, eased, meshes, at)) = b else {
+        let Some((heights, eased, meshes, at, bends)) = b else {
             if p.live {
                 out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
             }
@@ -2411,6 +2411,9 @@ fn surface_field(
         p.settle = eased;
         p.heights = heights;
         p.at = at;
+        if !bends.is_empty() {
+            p.bends = bends;
+        }
     }
     let Some(f) = rt.fine.as_mut() else {
         return;
@@ -2483,7 +2486,11 @@ fn surface_field(
             let mut m = draw::mesh(&cs, 0, fine_m, prev, skirt)?;
             if let Some(at) = &on {
                 let anchor = at.anchor();
-                draw::bend(&mut m, at, anchor);
+                // A tile's shape on the sphere, made when it first draws and kept while open.
+                if p.bends.is_empty() {
+                    p.bends.push(draw::Bend::new(*at, t, t, anchor));
+                }
+                p.bends[0].apply(&mut m);
                 p.at = anchor.map(|v| v as f32);
             }
             p.heights = cs.height;

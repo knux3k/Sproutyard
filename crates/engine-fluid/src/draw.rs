@@ -230,7 +230,8 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
         for i in 0..nw {
             // Corner (i, j) touches ring cells (i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1).
             let mut touch = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].map(|(a, b)| b * cw + a);
-            if ordered {
+            // Only a corner on the patch's border can touch cells of another face.
+            if ordered && (i == 0 || j == 0 || i == p.w || j == p.d) {
                 touch.sort_unstable_by_key(|k| ids[*k]);
             }
             let (mut n, mut h, mut col, mut fl) = (0.0f32, 0.0f32, [0.0f32; 4], [0.0f32; 2]);
@@ -404,50 +405,109 @@ impl OnSphere {
         self.sphere.side / self.n as f64
     }
 
-    /// The direction from the centre of face vertex (`i`, `j`) of this patch (cells from
-    /// its corner). A vertex on a face edge or corner is worked out on the face that owns
-    /// it (`canonical_vertex`), so the faces that share it get the same bits.
-    fn dir(&self, i: i64, j: i64) -> [f64; 3] {
-        let (g, gi, gj) = engine_core::round::canonical_vertex(self.face, self.i0 + i, self.j0 + j, self.n);
-        let c = self.cell();
-        self.sphere.dir_at(g, gi as f64 * c, gj as f64 * c)
-    }
-
     /// The point at height 0 of the patch's corner: where its mesh is placed (planet frame).
     pub fn anchor(&self) -> [f64; 3] {
-        self.dir(0, 0).map(|v| v * self.sphere.radius)
+        let (g, gi, gj) = engine_core::round::canonical_vertex(self.face, self.i0, self.j0, self.n);
+        let c = self.cell();
+        self.sphere.dir_at(g, gi as f64 * c, gj as f64 * c).map(|v| v * self.sphere.radius)
     }
 }
 
-/// Bends a mesh that [`mesh`] built flat (X and Z metres from the patch's corner, Y the level
-/// above the sphere, normals holding slope and easing) onto the sphere: positions become
-/// metres from `anchor` (f64 until the subtraction, so a planet's size costs no precision),
-/// normals the surface's unit normal with the easing as its length past [`EASE_K`].
-pub(crate) fn bend(m: &mut GameMesh, at: &OnSphere, anchor: [f64; 3]) {
-    let c = at.cell();
-    let r = at.sphere.radius;
-    for (pos, nrm) in m.positions.iter_mut().zip(m.normals.iter_mut()) {
-        // Vertices sit on cell corners (skirt copies too): whole cells from the corner.
-        let (i, j) = ((f64::from(pos[0]) / c).round() as i64, (f64::from(pos[2]) / c).round() as i64);
-        let up = at.dir(i, j);
-        let h = f64::from(pos[1]);
-        for k in 0..3 {
-            pos[k] = (up[k] * (r + h) - anchor[k]) as f32;
+/// `Sphere::dir_at`'s sum and scale for face `face` and the tangents `a`, `b` of its two
+/// angles, worked the same way, so a vertex gets the same bits from any patch.
+fn face_dir(face: usize, a: f64, b: f64) -> [f64; 3] {
+    let ax = engine_core::round::AXES[face % engine_core::round::FACES];
+    let mut d = [0.0f64; 3];
+    for (i, v) in d.iter_mut().enumerate() {
+        *v = f64::from(ax[0][i]) + a * f64::from(ax[1][i]) + b * f64::from(ax[2][i]);
+    }
+    let len = libm::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    d.map(|v| v / len)
+}
+
+fn unit(d: [f64; 3]) -> [f64; 3] {
+    let l = libm::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).max(1e-12);
+    d.map(|v| v / l)
+}
+
+/// What bending one patch needs at each of its full-detail vertices, worked out once and
+/// read by every detail level: the direction from the centre and unit tangents along the
+/// face's two grid lines. The equal-angle map is separable, so it takes one `tan` per grid
+/// line, not two per vertex. Owns its arrays; [`Bend::apply`] bends a mesh in place.
+pub(crate) struct Bend {
+    w: usize,
+    /// Metres per cell, inverted (a vertex's place in cells from its X and Z).
+    per_m: f32,
+    /// Per vertex, row by row: the point at height 0 from the anchor (worked in f64, so a
+    /// planet's size costs no precision), the direction from the centre and the two unit
+    /// tangents, in f32: 48 bytes a vertex.
+    frame: Vec<[[f32; 3]; 4]>,
+}
+
+impl Bend {
+    /// For a patch of `w` x `d` cells at `at`, placed at `anchor` (planet frame).
+    pub fn new(at: OnSphere, w: usize, d: usize, anchor: [f64; 3]) -> Bend {
+        let c = at.cell();
+        let side = at.sphere.side;
+        let n = at.n;
+        // `tan` of a grid line's angle, as `dir_at` works it.
+        let tan = |k: i64| libm::tan(((k as f64 * c) / side - 0.5) * std::f64::consts::FRAC_PI_2);
+        // The patch's lines and one past each end (the tangents look one vertex beyond).
+        let ta: Vec<f64> = (-1..=w as i64 + 1).map(|i| tan(at.i0 + i)).collect();
+        let tb: Vec<f64> = (-1..=d as i64 + 1).map(|j| tan(at.j0 + j)).collect();
+        let gw = w + 3;
+        let grid: Vec<[f64; 3]> = (0..d + 3)
+            .flat_map(|j| (0..gw).map(move |i| (i, j)))
+            .map(|(i, j)| face_dir(at.face, ta[i], tb[j]))
+            .collect();
+        // Grid entry of patch vertex (i, j) moved by (di, dj), each -1, 0 or 1.
+        let g = |i: usize, j: usize, di: usize, dj: usize| grid[(j + dj) * gw + i + di];
+        let mut frame = Vec::with_capacity((w + 1) * (d + 1));
+        let f32s = |d: [f64; 3]| d.map(|e| e as f32);
+        for j in 0..=d {
+            for i in 0..=w {
+                let (fi, fj) = (at.i0 + i as i64, at.j0 + j as i64);
+                // A vertex on a face edge is worked on the face that owns it
+                // (`canonical_vertex`), so every face sharing it gets the same bits.
+                let up = if fi == 0 || fj == 0 || fi == n || fj == n {
+                    let (h, hi, hj) = engine_core::round::canonical_vertex(at.face, fi, fj, n);
+                    face_dir(h, tan(hi), tan(hj))
+                } else {
+                    g(i, j, 1, 1)
+                };
+                let (a, b) = (g(i, j, 2, 1), g(i, j, 0, 1));
+                let u = unit([a[0] - b[0], a[1] - b[1], a[2] - b[2]]);
+                let (a, b) = (g(i, j, 1, 2), g(i, j, 1, 0));
+                let v = unit([a[0] - b[0], a[1] - b[1], a[2] - b[2]]);
+                let base = [0, 1, 2].map(|e| up[e] * at.sphere.radius - anchor[e]);
+                frame.push([f32s(base), f32s(up), f32s(u), f32s(v)]);
+            }
         }
-        // Unit tangents along the face's s and t at this vertex (half a cell each way).
-        let (s, t) = ((at.i0 + i) as f64 * c, (at.j0 + j) as f64 * c);
-        let tangent = |a: [f64; 3], b: [f64; 3]| {
-            let d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
-            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt().max(1e-12);
-            d.map(|v| v / l)
-        };
-        let u = tangent(at.sphere.dir_at(at.face, s - 0.5 * c, t), at.sphere.dir_at(at.face, s + 0.5 * c, t));
-        let v = tangent(at.sphere.dir_at(at.face, s, t - 0.5 * c), at.sphere.dir_at(at.face, s, t + 0.5 * c));
-        let (gx, moved, gz) = (f64::from(nrm[0]), f64::from(nrm[1]), f64::from(nrm[2]));
-        let n = [0, 1, 2].map(|k| up[k] - gx * u[k] - gz * v[k]);
-        let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
-        let len = f64::from(EASE_K) + moved;
-        *nrm = n.map(|v| (v / l * len) as f32);
+        Bend {
+            w,
+            per_m: (1.0 / c) as f32,
+            frame,
+        }
+    }
+
+    /// Bends a mesh that [`mesh`] built flat from this patch (X and Z metres from its corner,
+    /// Y the level above the sphere, normals holding slope and easing) onto the sphere:
+    /// positions become metres from the anchor, normals the surface's unit normal with the
+    /// easing as its length past [`EASE_K`].
+    pub fn apply(&self, m: &mut GameMesh) {
+        for (pos, nrm) in m.positions.iter_mut().zip(m.normals.iter_mut()) {
+            // Vertices sit on cell corners (skirt copies too): whole cells from the corner.
+            let i = (pos[0] * self.per_m + 0.5) as usize;
+            let j = (pos[2] * self.per_m + 0.5) as usize;
+            let [base, up, u, v] = self.frame[j * (self.w + 1) + i];
+            let h = pos[1];
+            *pos = [0, 1, 2].map(|e| base[e] + up[e] * h);
+            let (gx, moved, gz) = (nrm[0], nrm[1], nrm[2]);
+            let n = [0, 1, 2].map(|e| up[e] - gx * u[e] - gz * v[e]);
+            // Unit normal, scaled to carry the easing.
+            let k = (EASE_K + moved) / (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
+            *nrm = n.map(|e| e * k);
+        }
     }
 }
 
@@ -492,6 +552,9 @@ pub(crate) struct Piece {
     /// On a round world, where the mesh is placed: metres from the field's origin (the
     /// planet's centre) of its corner at height 0.
     pub at: [f32; 3],
+    /// On a round world, the chunk's patches' shape on the sphere (one a face it covers),
+    /// made on its first build: about 39 KB a chunk of 32 x 32 cells.
+    pub bends: Vec<Bend>,
 }
 
 /// Drawing state of one field.
@@ -575,13 +638,14 @@ pub(crate) fn round_patches(g: &Grid, c: usize, sphere: engine_core::round::Sphe
     out
 }
 
-/// Skirt in metres along a face edge of a round surface: corners there are shared to the
-/// bit, so it only hides what f32 placement leaves (well under a millimetre).
+/// Skirt in metres along a face edge of a fine tile on a round world: tiles on two faces do
+/// not share their edge corners, so it hides the step between them.
 pub const EDGE_SKIRT_M: f32 = 0.05;
 
 /// What one chunk's build gives: full-detail corner heights, whether it eased, its meshes
-/// per level and where it is placed (round worlds; zero on flat ones).
-pub(crate) type BuiltChunk = (Vec<f32>, bool, Vec<Option<GameMesh>>, [f32; 3]);
+/// per level, where it is placed and the bends it made (round worlds; zero and none on flat
+/// ones).
+pub(crate) type BuiltChunk = (Vec<f32>, bool, Vec<Option<GameMesh>>, [f32; 3], Vec<Bend>);
 
 /// Builds coarse chunk `c` of a round field: each face's patch meshed flat, bent onto the
 /// sphere and put in one mesh per level, placed at the first patch's corner. `old`: the
@@ -593,6 +657,7 @@ pub(crate) fn round_chunk(
     sphere: engine_core::round::Sphere,
     look: &Look,
     old: &[f32],
+    cached: &[Bend],
     cell_m: f32,
 ) -> Option<BuiltChunk> {
     let parts = round_patches(g, c, sphere);
@@ -611,26 +676,34 @@ pub(crate) fn round_chunk(
         }
         spans.push(start..heights.len());
     }
+    // A chunk's shape on the sphere never changes: made on its first build and kept.
+    let made: Vec<Bend> = if cached.len() == parts.len() {
+        Vec::new()
+    } else {
+        parts.iter().map(|(p, at)| Bend::new(*at, p.w, p.d, anchor)).collect()
+    };
+    let bends = if made.is_empty() { cached } else { &made[..] };
     let same = old.len() == heights.len();
+    // A patch that held no water last time has no heights to ease from.
+    let eased_ok: Vec<bool> = spans
+        .iter()
+        .map(|span| old.get(span.clone()).is_some_and(|h| h.iter().all(|v| v.is_finite())))
+        .collect();
     let eased = same && old != heights.as_slice();
     let meshes = (0..LEVELS)
         .map(|level| {
             let mut all: Option<GameMesh> = None;
-            for (((p, at), cs), span) in parts.iter().zip(&built).zip(&spans) {
+            for (((cs, bend), span), fresh) in built.iter().zip(bends).zip(&spans).zip(&eased_ok) {
                 let Some(cs) = cs else {
                     continue;
                 };
-                let prev = old
-                    .get(span.clone())
-                    .filter(|h| same && h.iter().all(|v| v.is_finite()));
-                let face_lo = at.i0 == 0;
-                let face_hi = at.i0 + p.w as i64 == at.n;
-                let skirt = [p.z0 == 0, p.z0 + p.d == g.nz, face_lo, face_hi]
-                    .map(|edge| if edge { EDGE_SKIRT_M } else { 0.0 });
-                let Some(mut m) = mesh(cs, level, cell_m, prev, skirt) else {
+                let prev = old.get(span.clone()).filter(|_| same && *fresh);
+                // No skirt: corners on a face edge are the same bits on both faces, and a
+                // see-through wall along the edge would show as a line.
+                let Some(mut m) = mesh(cs, level, cell_m, prev, [0.0; 4]) else {
                     continue;
                 };
-                bend(&mut m, at, anchor);
+                bend.apply(&mut m);
                 match all.as_mut() {
                     Some(a) => append(a, m),
                     None => all = Some(m),
@@ -639,7 +712,7 @@ pub(crate) fn round_chunk(
             all
         })
         .collect();
-    Some((heights, eased, meshes, anchor.map(|v| v as f32)))
+    Some((heights, eased, meshes, anchor.map(|v| v as f32), made))
 }
 
 /// Chunk side in metres beyond which a chunk drops one level: level `l` is drawn from
