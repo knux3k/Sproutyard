@@ -152,6 +152,10 @@ pub struct TerrainWorld {
     /// Ground rectangles changed since the end of the last tick.
     changed: Vec<GroundRect>,
     last: Option<Tick>,
+    /// The first refresh after a load or a restore is done. The tiles that refresh loads are
+    /// not a change of the ground: readers read it whole after a load and kept what they read
+    /// in a restore, and a restore that told them otherwise would part from the run it copies.
+    started: bool,
     /// Prepared world recipes (WLD-18), bounded.
     recipes: recipe::RecipeCache,
     /// Tiled grounds whose recipe failed, with the look it failed at: not read again until
@@ -447,6 +451,7 @@ fn refresh_with(world: &mut World, ticking: bool) -> (Vec<Diagnostic>, Vec<tiles
     tiles::refresh(world, &mut tw, &dir, this_run, ticking, &mut report);
     errors.extend(report.errors);
     tw.last = Some(world.increment_change_tick());
+    tw.started = true;
     world.insert_resource(tw);
     (errors, report.moves)
 }
