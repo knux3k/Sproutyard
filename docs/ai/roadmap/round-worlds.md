@@ -144,7 +144,9 @@ whatever the disk's speed; every scene without a coarse read keeps its hash.
 
 ## WLD-20 Water drawn on round worlds
 
-- Status (WLD-20): open
+- Status (WLD-20): done 2026-12-17, PR 499, level usable
+- Proof (WLD-20): `cargo test -p engine-fluid --test round_surface` (water across a face edge and a corner meets within 1 mm; still water lies at one radius with outward normals; the hook places chunks on the sphere and draws far faces coarser; fine tiles on an edge bend and meet; ignored cost test, round 1.095x flat in callgrind instructions); `cargo test -p engine-cli --test round_world water_draws_on_the_planet` (near, far and edge references). Scene round-world/water, stability mode round-world-water-render. Decision 0653.
+- Unchecked (WLD-20): render budget judged on a software GPU only (hardware pass later); the scale sea scene has no surface (its hash would move), so cost is the round_surface bench, not that scene; flow scroll on the round shader moves in face coordinates.
 - Tier: Opus. Size: M. Wave: 2. Escalate before changing a flat surface chunk's vertices.
 - Needs: PHY-15, WLD-10; PHY-18 for fine surfaces (that part only).
 - Unlocks: seeing the sea and rivers of a planet.

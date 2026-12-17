@@ -186,6 +186,7 @@ fn every_example_is_valid_and_canonical() {
         "world-recipe/world",
         "round-world/world",
         "round-world/whole",
+        "round-world/water",
         "round-planets",
         "round-world-scale/crowd",
         "round-world-scale/sea",

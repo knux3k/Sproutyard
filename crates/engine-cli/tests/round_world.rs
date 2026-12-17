@@ -41,6 +41,21 @@ fn the_whole_planet_at_two_view_scales() {
     }
 }
 
+/// Water on the planet (WLD-20, decision 0653): a lake drawn from near, the whole planet's
+/// lakes from far, and water crossing a face edge, each matching its reference.
+#[test]
+fn water_draws_on_the_planet() {
+    let mut agent = Agent::new(repo(), false);
+    for path in [
+        "examples/round-world/water-near.test.json",
+        "examples/round-world/water-far.test.json",
+        "examples/round-world/water-edge.test.json",
+    ] {
+        let out = agent.call("test_run", json!({ "path": path })).unwrap();
+        assert_eq!(out["failed"], 0, "{path}: {out}");
+    }
+}
+
 #[test]
 fn operations_take_a_face() {
     let dir = std::env::temp_dir().join(format!("sproutyard-round-ops-{}", std::process::id()));

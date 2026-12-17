@@ -374,8 +374,8 @@ a pool still sleeps; every PHY-5 test passes; the moving 256 x 256 budget holds.
 - Proof (PHY-15): decisions 0607/0608; edge table test; tests `round` in engine-fluid and
   engine-weather, `crowd_round` in engine-nav; `fluid_round_budgets` (2% over flat),
   `crowd_round_budgets`; stability `round-planets`.
-- Unchecked (PHY-15): round crowds cost 1.3-1.5x flat, not 10%; round fluid drawing, fine
-  tiles, bodies, wind; world weather events; terrain-probed crowds; Windows hashes.
+- Unchecked (PHY-15): round crowds cost 1.3-1.5x flat, not 10%; round fluid bodies, wind
+  (drawing WLD-20, fine tiles PHY-18 done); world weather events; terrain-probed crowds; Windows hashes.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing a grid's cell order or a saved
   format.
 - Needs: WLD-15; PHY-10, WLD-14 and NAV-5 for their parts (a module that is not in the build
