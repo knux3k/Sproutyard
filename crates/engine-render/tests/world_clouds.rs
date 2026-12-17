@@ -78,7 +78,11 @@ fn check_reference(name: &str, pixels: &[u8], gpu: &Gpu) {
     assert_eq!((reference.width, reference.height), REF_SIZE);
     let d = diff(pixels, &reference.rgba, REFERENCE_THRESHOLD);
     eprintln!("{name} on {}: {d:?}", gpu.describe());
-    assert!(within_reference_tolerance(&d), "{name}: {d:?} on {}", gpu.describe());
+    assert!(
+        within_reference_tolerance(&d),
+        "{name}: {d:?} on {}",
+        gpu.describe()
+    );
 }
 
 fn changed(a: &[u8], b: &[u8]) -> usize {
@@ -103,7 +107,10 @@ fn each_world_draws_its_own_weather_with_rings_across_edges() {
     let s = scene();
     let frame = extract(&s.world);
     let c = frame.clouds.as_ref().expect("clouds");
-    assert!(c.worlds.iter().all(Option::is_some), "planet and moon both under the layer");
+    assert!(
+        c.worlds.iter().all(Option::is_some),
+        "planet and moon both under the layer"
+    );
     let far = frame.cloud_far.as_ref().expect("the worlds' cells");
     // Each world at its own weather's cells a face: the planet's 32, the moon's 8.
     assert_eq!((far.worlds, far.rows, far.cols, far.rows2), (2, 34, 6 * 34, 10));
@@ -111,7 +118,10 @@ fn each_world_draws_its_own_weather_with_rings_across_edges() {
     let globes = s.world.resource::<Globes>();
     let unit = Sphere::new(1.0, 1.0);
     let mut clouded = [0usize; 2];
-    for (k, (id, n, start)) in [(PLANET, 32usize, 0usize), (MOON, 8, 6 * 34 * 34)].into_iter().enumerate() {
+    for (k, (id, n, start)) in [(PLANET, 32usize, 0usize), (MOON, 8, 6 * 34 * 34)]
+        .into_iter()
+        .enumerate()
+    {
         let rows = n + 2;
         let side = globes.list[&id].sphere.side;
         for j in 0..rows {
@@ -130,12 +140,18 @@ fn each_world_draws_its_own_weather_with_rings_across_edges() {
                 let inside = |x: f64| (x * side).min(side * (1.0 - 1e-12));
                 let w = sample_face(&s.world, Some(id), f, inside(u), inside(v)).expect("inside the face");
                 let got = far.cells[start + j * 6 * rows + i];
-                assert!((got[0] - cover(w.cloud)).abs() < 1e-6, "world {id} cell ({i}, {j})");
+                assert!(
+                    (got[0] - cover(w.cloud)).abs() < 1e-6,
+                    "world {id} cell ({i}, {j})"
+                );
                 clouded[k] += usize::from(got[0] > 0.5);
             }
         }
     }
-    assert!(clouded[0] > 100 && clouded[1] > 10, "both worlds have cloud: {clouded:?}");
+    assert!(
+        clouded[0] > 100 && clouded[1] > 10,
+        "both worlds have cloud: {clouded:?}"
+    );
 }
 
 /// Each face's ring matches the border cells of the face across the edge, so the shader's
@@ -206,7 +222,7 @@ fn extract_cost() {
     if only != "round" {
         let text = std::fs::read_to_string(repo().join("examples/clouds-above.scene.json")).unwrap();
         let modules: engine_core::Modules = std::sync::Arc::new(vec![
-            Box::new(engine_weather::WeatherModule) as Box<dyn engine_core::Module>
+            Box::new(engine_weather::WeatherModule) as Box<dyn engine_core::Module>,
         ]);
         let mut flat = Sim::with_modules(&text, None, 1, modules, repo()).unwrap();
         flat.run(1);

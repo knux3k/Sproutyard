@@ -396,7 +396,11 @@ fn round_grid(
 ) -> CloudFarData {
     let unit = unit_sphere();
     // Each world at its own weather's cells a face (a moon of 8 reads 600 cells, not 6,936).
-    let ns: Vec<usize> = worlds.iter().flatten().map(|w| face_cells(world, w, wa)).collect();
+    let ns: Vec<usize> = worlds
+        .iter()
+        .flatten()
+        .map(|w| face_cells(world, w, wa))
+        .collect();
     let mut cells = Vec::with_capacity(ns.iter().map(|n| 6 * (n + 2) * (n + 2)).sum());
     let mut own = Vec::new();
     for ((k, w), &n) in worlds.iter().flatten().enumerate().zip(&ns) {

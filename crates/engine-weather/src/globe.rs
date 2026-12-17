@@ -738,12 +738,18 @@ pub fn sample_face(world: &World, w: Option<u64>, face: usize, s: f64, t: f64) -
     if !(i >= 0.0 && j >= 0.0 && (i as usize) < g.n && (j as usize) < g.n) {
         return None;
     }
-    Some(cell_sample(g.cur[j as usize * g.strip() + face * g.n + i as usize]))
+    Some(cell_sample(
+        g.cur[j as usize * g.strip() + face * g.n + i as usize],
+    ))
 }
 
 /// The world weather of round world `e`, for [`engine_core::weather::WorldWeatherAccess`].
 fn of_entity(world: &World, e: Entity) -> Option<&Globe> {
-    world.get_resource::<Globes>()?.list.values().find(|g| g.entity == e)
+    world
+        .get_resource::<Globes>()?
+        .list
+        .values()
+        .find(|g| g.entity == e)
 }
 
 /// Cells along a face side of round world `e`'s weather (`WorldWeatherAccess::cells`).
