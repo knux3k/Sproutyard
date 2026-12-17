@@ -231,20 +231,6 @@ pub fn on_screen(world: &World, camera: u64, point: [f32; 3]) -> Result<(f32, f3
     Ok((p.x.clamp(0.0, 1.0), p.y.clamp(0.0, 1.0)))
 }
 
-/// The pointer actions that put the cursor over each aim (a pointer hand), with
-/// `pointer.inside` set at the first.
-pub fn pointer_events(
-    world: &World,
-    camera: u64,
-    aims: &[(u64, [f32; 3])],
-) -> Result<Vec<InputEvent>, String> {
-    let cursors = aims
-        .iter()
-        .map(|&(t, p)| Ok((t, on_screen(world, camera, p)?)))
-        .collect::<Result<Vec<_>, String>>()?;
-    Ok(pointer_cursor_events(&cursors))
-}
-
 /// The pointer actions that put the cursor at each position (view fractions).
 pub fn pointer_cursor_events(cursors: &[CursorAt]) -> Vec<InputEvent> {
     let mut out = Vec::new();

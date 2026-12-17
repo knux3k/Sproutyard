@@ -364,11 +364,6 @@ impl Placement {
         ]
     }
 
-    /// The local centre of cell `(x, y)` (column, row).
-    pub fn cell_centre(&self, x: f32, y: f32) -> [f32; 2] {
-        [(x + 0.5) * self.cell[0], -(y + 0.5) * self.cell[1]]
-    }
-
     /// Texture coordinates (u0, v0, u1, v1) of tile `index`, half a texel in from each edge
     /// as sprite regions are, so neighbours never bleed in. `None` past the last tile.
     fn uv(&self, index: u32) -> Option<[f32; 4]> {

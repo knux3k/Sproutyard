@@ -114,11 +114,6 @@ impl ImageLayout {
         }
     }
 
-    /// Plain colour or numbers: true for the layout every image had before decision 0596.
-    pub fn is_plain(&self) -> bool {
-        *self == Self::default()
-    }
-
     /// How many levels an image of `width` by `height` has in this layout.
     pub fn level_count(&self, width: u32, height: u32) -> u32 {
         if self.levels {

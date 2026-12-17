@@ -239,10 +239,6 @@ impl Pacer {
         &self.history
     }
 
-    pub fn history_mut(&mut self) -> &mut MotionHistory {
-        &mut self.history
-    }
-
     /// Where entity `e` (scene id `id`, whose latest translation and rotation are given) is
     /// drawn now: blended from the tick before under `FrameInterpolation`, with the same snap
     /// rules as [`Pacer::extract`]. For loops that place something themselves (a headset's

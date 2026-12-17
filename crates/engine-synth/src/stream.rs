@@ -52,7 +52,6 @@ struct Shared {
     stop: AtomicBool,
     /// Reader has pushed the last frame.
     ended: AtomicBool,
-    playing: AtomicBool,
     gain: AtomicU32,
     underruns: AtomicU64,
     /// Frames played so far.
@@ -70,10 +69,6 @@ pub struct StreamHandle {
 impl StreamHandle {
     pub fn set_gain(&self, gain: f32) {
         self.shared.gain.store(gain.max(0.0).to_bits(), Relaxed);
-    }
-    /// Pauses or resumes (a paused stream keeps its place and its ring).
-    pub fn set_playing(&self, on: bool) {
-        self.shared.playing.store(on, Relaxed);
     }
     /// Frames of audio this stream has played.
     pub fn played(&self) -> u64 {
@@ -226,7 +221,6 @@ pub fn open_stream(
     let shared = Arc::new(Shared {
         stop: AtomicBool::new(false),
         ended: AtomicBool::new(false),
-        playing: AtomicBool::new(true),
         gain: AtomicU32::new(settings.gain.max(0.0).to_bits()),
         underruns: AtomicU64::new(0),
         played: AtomicU64::new(0),
@@ -346,10 +340,9 @@ impl Resampler {
 impl Generator for StreamSource {
     fn render(&mut self, out: &mut [[f32; 2]], frame: u64, _rate: f32) {
         let gain_target = f32::from_bits(self.shared.gain.load(Relaxed));
-        let playing = self.shared.playing.load(Relaxed);
         let (mut played, mut missed) = (0u64, false);
         for (i, o) in out.iter_mut().enumerate() {
-            if frame + (i as u64) < self.start_at || !playing {
+            if frame + (i as u64) < self.start_at {
                 continue;
             }
             let f = loop {

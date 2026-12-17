@@ -453,26 +453,11 @@ pub struct Skipped {
 /// Reads the memory in use, in bytes; `None` if unavailable on this platform.
 pub type MemoryProbe = fn() -> Option<u64>;
 
-static PROBE: Mutex<Option<(&'static str, MemoryProbe)>> = Mutex::new(None);
-
-/// Replaces the memory probe (default: process resident set size where the platform has one).
-/// A binary with a counting allocator installs it here so every platform is measured.
-pub fn set_memory_probe(name: &'static str, probe: MemoryProbe) {
-    *PROBE.lock().unwrap_or_else(|e| e.into_inner()) = Some((name, probe));
-}
-
-fn probe() -> (&'static str, MemoryProbe) {
-    PROBE
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
-        .unwrap_or_else(default_probe)
-}
-
 /// The counted heap when the binary installed `engine_host::alloc::Counting` (the
 /// `sproutyard` binary does): it measures what the engine keeps on every platform and is not
 /// moved by allocator arenas the way resident size is (decision 0069). Otherwise resident
 /// size where the platform has one.
-fn default_probe() -> (&'static str, MemoryProbe) {
+fn probe() -> (&'static str, MemoryProbe) {
     if heap_bytes().is_some() {
         ("heap", heap_bytes)
     } else {

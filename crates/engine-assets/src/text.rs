@@ -58,8 +58,6 @@ pub const BUILTIN_SANS: &str = "builtin:sans";
 pub const BUILTIN_MONO: &str = "builtin:mono";
 static SANS: &[u8] = include_bytes!("../fonts/sans.otf");
 static MONO: &[u8] = include_bytes!("../fonts/mono.ttf");
-/// Copyright and licence of the embedded fonts; packaged games carry it in their licences.
-pub const FONT_LICENSE: &str = include_str!("../fonts/LICENSE-fonts.txt");
 
 /// The bytes of a built-in font by its name (`builtin:sans`, `builtin:mono`), so other text
 /// code (world panels) can use the same embedded fonts.

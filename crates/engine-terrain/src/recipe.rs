@@ -651,11 +651,6 @@ impl Prepared {
         self.recipe.is_round()
     }
 
-    /// Coarse cells along X and Z.
-    pub fn coarse_size(&self) -> (usize, usize) {
-        (self.nx, self.nz)
-    }
-
     /// Bytes the coarse arrays hold.
     pub fn coarse_bytes(&self) -> usize {
         (self.height.len() + self.delta.len() + self.wet.len()) * std::mem::size_of::<f32>()
