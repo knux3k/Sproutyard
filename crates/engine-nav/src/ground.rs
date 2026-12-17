@@ -213,7 +213,9 @@ pub(crate) fn push_round(s: &mut Surface, r: &GroundRect) {
     let local = s.to_local(mid);
     let n = s.grid.n;
     let edge = s.grid.radius * std::f32::consts::FRAC_PI_2 / n.max(1) as f32;
-    let half = 0.0005 * ((r.width_mm as f32).hypot(r.depth_mm as f32));
+    // sqrt, not hypot: sqrt is exact on every machine (determinism rules).
+    let (w, d) = (r.width_mm as f32, r.depth_mm as f32);
+    let half = 0.0005 * (w * w + d * d).sqrt();
     let cells = s.grid.cells_within(local, half + 1.5 * edge);
     let mut rects: [Option<CellRect>; FACES] = [None; FACES];
     for c in cells {
