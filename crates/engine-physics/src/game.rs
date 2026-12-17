@@ -185,6 +185,15 @@ macro_rules! dispatch {
 /// Adds a game body under `key`, replacing one already there. Errors when the scene has no
 /// physics or the shape cannot be built.
 pub fn add_body(world: &mut World, key: u64, body: &GameBody) -> Result<(), String> {
+    add_bodies(world, &[(key, body)])
+        .pop()
+        .unwrap_or_else(|| Err("the body was not added".to_string()))
+}
+
+/// Adds game bodies in order, as [`add_body`] one at a time would: one result per body.
+/// The physics resource and the scene folder are taken once for the whole list; a tile map
+/// adds thousands of bodies at load, and taking them for each body cost a third of that.
+pub fn add_bodies(world: &mut World, bodies: &[(u64, &GameBody)]) -> Vec<Result<(), String>> {
     let dir = world
         .get_resource::<engine_core::module::SceneDir>()
         .map(|d| d.0.clone())
@@ -192,15 +201,19 @@ pub fn add_body(world: &mut World, key: u64, body: &GameBody) -> Result<(), Stri
     // The physics resource is taken out so game meshes can be read beside it (a model shape
     // may name one); it goes back before returning.
     let Some(mut p) = world.remove_resource::<Physics>() else {
-        return Err("the scene has no physics (add the PhysicsSettings resource)".to_string());
+        let msg = "the scene has no physics (add the PhysicsSettings resource)";
+        return bodies.iter().map(|_| Err(msg.to_string())).collect();
     };
     let meshes = world.get_resource::<engine_core::mesh::GameMeshes>();
-    let r = match &mut p {
-        Physics::D3(s) => crate::dims::d3::add_game(s, key, body, &dir, meshes),
-        Physics::D2(s) => crate::dims::d2::add_game(s, key, body, &dir, meshes),
-    };
+    let out = bodies
+        .iter()
+        .map(|&(key, body)| match &mut p {
+            Physics::D3(s) => crate::dims::d3::add_game(s, key, body, &dir, meshes),
+            Physics::D2(s) => crate::dims::d2::add_game(s, key, body, &dir, meshes),
+        })
+        .collect();
     world.insert_resource(p);
-    r
+    out
 }
 
 /// Removes a game body; false if there was none.

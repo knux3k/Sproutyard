@@ -180,8 +180,8 @@ fn pack(bakes: Vec<Bake>, spread: u32, line_height: f32, ascent: f32) -> FontDat
         }
     }
     let mut glyphs = BTreeMap::new();
-    for (b, (px, py)) in bakes.iter().zip(place.iter().skip(1)) {
-        let field = sdf_from_coverage(&b.cov, b.w as usize, b.h as usize, spread as f32);
+    let fields = fields(&bakes, spread as f32);
+    for ((b, (px, py)), field) in bakes.iter().zip(place.iter().skip(1)).zip(&fields) {
         for yy in 0..b.h {
             let dst = ((py + yy) * ATLAS_W + px) as usize;
             let src = (yy * b.w) as usize;
@@ -233,6 +233,42 @@ fn pack(bakes: Vec<Bake>, spread: u32, line_height: f32, ascent: f32) -> FontDat
         image_name: format!("generated:{key}"),
         atlas,
     }
+}
+
+/// The distance fields of `bakes`, in order, made on up to 8 threads. A glyph's field reads
+/// only its own coverage, so the split cannot change a byte of the result; one thread took
+/// about 25 ms for the built-in font, paid by the first scene a program loads.
+fn fields(bakes: &[Bake], spread: f32) -> Vec<Vec<u8>> {
+    let field = |b: &Bake| sdf_from_coverage(&b.cov, b.w as usize, b.h as usize, spread);
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get()).min(8);
+    if threads < 2 || bakes.len() < 2 {
+        return bakes.iter().map(field).collect();
+    }
+    let chunk = bakes.len().div_ceil(threads);
+    std::thread::scope(|scope| {
+        // A chunk whose thread cannot be started (no memory or handles left) is made here.
+        let parts: Vec<_> = bakes
+            .chunks(chunk)
+            .map(|part| {
+                std::thread::Builder::new()
+                    .spawn_scoped(scope, move || part.iter().map(field).collect::<Vec<_>>())
+                    .map_err(|_| part)
+            })
+            .collect();
+        let mut out = Vec::with_capacity(bakes.len());
+        for part in parts {
+            match part {
+                Ok(handle) => match handle.join() {
+                    Ok(f) => out.extend(f),
+                    // A panic in a worker is a bug in the field code: raise it here, as one
+                    // thread would.
+                    Err(panic) => std::panic::resume_unwind(panic),
+                },
+                Err(part) => out.extend(part.iter().map(field)),
+            }
+        }
+        out
+    })
 }
 
 /// Signed distance field of an anti-aliased coverage bitmap: 255 deep inside, 0 far outside,
