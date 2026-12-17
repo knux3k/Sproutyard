@@ -733,15 +733,41 @@ pub fn sample_face(world: &World, w: Option<u64>, face: usize, s: f64, t: f64) -
     if !(i >= 0.0 && j >= 0.0 && (i as usize) < g.n && (j as usize) < g.n) {
         return None;
     }
-    let cell = g.cur[j as usize * g.strip() + face * g.n + i as usize];
-    Some(WeatherSample {
+    Some(cell_sample(g.cur[j as usize * g.strip() + face * g.n + i as usize]))
+}
+
+/// The world weather of round world `e`, for [`engine_core::weather::WorldWeatherAccess`].
+fn of_entity(world: &World, e: Entity) -> Option<&Globe> {
+    world.get_resource::<Globes>()?.list.values().find(|g| g.entity == e)
+}
+
+/// Cells along a face side of round world `e`'s weather (`WorldWeatherAccess::cells`).
+pub(crate) fn access_cells(world: &World, e: Entity) -> Option<u32> {
+    of_entity(world, e).map(|g| g.n as u32)
+}
+
+/// The cell at fractions `(u, v)` of face `face` of round world `e`'s weather
+/// (`WorldWeatherAccess::sample`), from the last finished pass.
+pub(crate) fn access_sample(world: &World, e: Entity, face: usize, u: f64, v: f64) -> Option<WeatherSample> {
+    let g = of_entity(world, e)?;
+    let n = g.n as f64;
+    if face >= FACES || !(0.0..=1.0).contains(&u) || !(0.0..=1.0).contains(&v) {
+        return None;
+    }
+    // A fraction of exactly 1 is the far edge's last cell.
+    let (i, j) = ((u * n).min(n - 1.0) as usize, (v * n).min(n - 1.0) as usize);
+    Some(cell_sample(g.cur[j * g.strip() + face * g.n + i]))
+}
+
+fn cell_sample(cell: Cell) -> WeatherSample {
+    WeatherSample {
         wind: [cell[WX], cell[WZ]],
         cloud: cell[CLOUD],
         rain: cell[RAIN],
         temperature: cell[TEMP],
         humidity: cell[HUMID],
         snow: cell[TEMP] <= 0 && cell[RAIN] > 0,
-    })
+    }
 }
 
 /// The cell over a point in the world (metres; the world's centre is its entity's

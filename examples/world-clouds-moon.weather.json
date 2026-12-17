@@ -1,0 +1,18 @@
+{
+  "time_scale": 3000,
+  "wind": [
+    10,
+    2
+  ],
+  "centres": 8,
+  "centre_hpa": 20,
+  "centre_radius_m": 15000,
+  "centre_life_s": 200000,
+  "humidity": 880,
+  "humidity_noise": 150,
+  "noise_m": 20000,
+  "condense": 760,
+  "condense_rate": 0.002,
+  "rain_at": 900,
+  "clear_rate": 5e-05
+}

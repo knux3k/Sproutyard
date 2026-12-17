@@ -11,6 +11,11 @@
 //! grow with the camera's height on flat ground, the whole face strip on a round world), with
 //! rain or snow per cell for the shafts under cloud.
 //!
+//! Round worlds (REN-20, decision 0654): up to [`CLOUD_WORLDS`] worlds each get their own
+//! faces in the far grid, read from their own `WorldWeather` through `WorldWeatherAccess`
+//! where they have one. Each face carries a ring of the cells across its edges, so the
+//! shader blends over an edge as inside a face. Rain and snow fall along the eye's local up.
+//!
 //! Ownership: the layer and rain are plain `Copy` structs (the cover square is an inline array,
 //! like a fixed-size C array in a struct), filled once per frame and owned by `FrameData`; the
 //! far grid is one `Vec` (a `malloc`ed array) the frame owns.
@@ -18,7 +23,9 @@
 use crate::extract::{FrameData, ViewShift};
 use bevy_ecs::world::World;
 use engine_core::clouds::{Clouds, Precipitation, PrecipitationKind};
-use engine_core::weather::{NM_S_PER_MM_H, WeatherAccess, WeatherQuantity, WeatherRect};
+use engine_core::weather::{
+    NM_S_PER_MM_H, WeatherAccess, WeatherQuantity, WeatherRect, WeatherSample, WorldWeatherAccess,
+};
 use engine_core::wind::Wind;
 use glam::{Vec2, Vec3};
 
@@ -31,10 +38,21 @@ pub const CLOUD_CELL_M: u32 = 2000;
 pub const ALOFT: f32 = 2.0;
 /// Cells along each side of the far grid on flat ground (REN-16).
 pub const FAR_SIDE: usize = 48;
-/// Cells along a face side of the far grid on a round world (six faces side by side).
+/// Cells along a face side of the far grid on a round world without its own weather (six
+/// faces side by side, each with a ring of the cells across its edges).
 pub const FAR_FACE: usize = 19;
-/// Most cells of the far grid: what the lit shader's uniform holds.
+/// Most cells along a face side read from a world's own weather: a world of more cells is
+/// sampled at this many (the far layer is seen from afar; 34 x 34 x 6 cells a world).
+pub const FAR_FACE_MAX: usize = 32;
+/// Round worlds a frame's clouds draw (REN-20): the first ones by scene id.
+pub const CLOUD_WORLDS: usize = 2;
+/// Cells of the far grid on flat ground.
 pub const FAR_CELLS: usize = FAR_SIDE * FAR_SIDE;
+/// Most cells of the far grid's buffer: flat ground's, or every world's faces with rings.
+pub const FAR_BUFFER_CELLS: usize = {
+    let round = CLOUD_WORLDS * 6 * (FAR_FACE_MAX + 2) * (FAR_FACE_MAX + 2);
+    if round > FAR_CELLS { round } else { FAR_CELLS }
+};
 /// Smallest far cell on flat ground, metres; it doubles while the grid would not reach six
 /// times the camera's height over the layer.
 pub const FAR_MIN_CELL_M: u32 = 2000;
@@ -57,8 +75,9 @@ pub struct CloudsData {
     pub origin: Vec2,
     /// Cover per cell, 0 to 1, rows along +X, from the weather field or `Clouds::cover`.
     pub cover: [f32; CLOUD_CELLS * CLOUD_CELLS],
-    /// The round world the layer wraps (REN-16), `None` over flat ground.
-    pub planet: Option<CloudPlanet>,
+    /// The round worlds the layer wraps (REN-16, REN-20), by scene id; all `None` over flat
+    /// ground.
+    pub worlds: [Option<CloudPlanet>; CLOUD_WORLDS],
 }
 
 /// A round world under a cloud layer (REN-16): `height` is then above its sphere.
@@ -69,11 +88,14 @@ pub struct CloudPlanet {
     /// Radius of the sphere and side of a face of the strip the field is read on, metres.
     pub radius: f32,
     pub side: f32,
+    /// The world's entity (its own weather is read through it).
+    pub entity: bevy_ecs::entity::Entity,
 }
 
 /// Cover and rain far from the camera (REN-16, decision 0598): on flat ground a square of
 /// `cols` by `rows` cells of `cell_m` from `corner`; on a round world the face strip, six
-/// faces of `rows` by `rows` cells side by side along X.
+/// faces of `rows` by `rows` cells side by side along X (each face a ring of the cells across
+/// its edges round `rows - 2` of its own), one such strip per world one after another.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CloudFarData {
     /// Corner of cell (0, 0) on the XZ plane in the view's frame (flat ground only).
@@ -81,6 +103,8 @@ pub struct CloudFarData {
     pub cell_m: f32,
     pub cols: u32,
     pub rows: u32,
+    /// Round worlds in `cells` (0 on flat ground).
+    pub worlds: u32,
     /// Per cell, rows along +X: cover 0 to 1, and rain in mm/h of water (negative: snow).
     pub cells: Vec<[f32; 2]>,
 }
@@ -97,6 +121,11 @@ impl CloudsData {
     pub fn any(&self) -> bool {
         self.cover.iter().any(|c| *c > 0.0)
     }
+
+    /// The first round world under the layer, `None` over flat ground.
+    pub fn planet(&self) -> Option<CloudPlanet> {
+        self.worlds[0]
+    }
 }
 
 /// Rain or snow of one frame (decision 0409).
@@ -107,6 +136,9 @@ pub struct PrecipitationData {
     pub rate: f32,
     /// The scene's wind, m/s (zero without `Wind`).
     pub wind: Vec3,
+    /// The way down at the eye, unit: -Y, or toward the centre of the round world the eye is
+    /// over (REN-20).
+    pub down: Vec3,
 }
 
 impl PrecipitationData {
@@ -135,15 +167,17 @@ pub(crate) fn extract(world: &World, frame: &mut FrameData, shift: Option<&ViewS
         .first()
         .map_or(Vec3::ZERO, |c| c.world.w_axis.truncate());
     let eye = shift.map_or(eye_view, |s| Vec3::from(s.view_to_cell_zero(eye_view.to_array())));
+    let worlds = planets(world, shift);
+    let world_access = world.get_resource::<WorldWeatherAccess>().copied();
     if let Some(c) = clouds.filter(|_| frame.sky_dome.is_some()) {
-        let planet = planet(world, shift);
-        let mut layer = cloud_layer(world, &c, (access, planet.is_none()), wind, eye, shift);
-        if planet.is_some() {
+        let flat = worlds[0].is_none();
+        let mut layer = cloud_layer(world, &c, (access, flat), wind, eye, shift);
+        if !flat {
             // Over a round world the base is above its sphere, not a height in the view's frame.
             layer.height = c.height;
         }
-        layer.planet = planet;
-        frame.cloud_far = far_grid(world, &c, access, eye, &layer, shift);
+        layer.worlds = worlds;
+        frame.cloud_far = far_grid(world, &c, (access, world_access), eye, &layer, shift);
         frame.cloud_half = world
             .get_resource::<engine_core::clouds::CloudQuality>()
             .is_some_and(|q| q.half_resolution);
@@ -152,7 +186,16 @@ pub(crate) fn extract(world: &World, frame: &mut FrameData, shift: Option<&ViewS
     if let Some(p) = precipitation {
         let mut snow = p.kind == PrecipitationKind::Snow;
         let mut rate = p.rate;
-        if let Some(s) = access.and_then(|a| (a.sample)(world, f64::from(eye.x), f64::from(eye.z))) {
+        // Over a round world: its own weather at the eye, and down toward its centre.
+        let under = beneath(&worlds, eye_view);
+        let down = under.map_or(Vec3::NEG_Y, |w| (w.centre - eye_view).normalize_or(Vec3::NEG_Y));
+        let own = under.and_then(|w| {
+            let a = world_access?;
+            let (f, u, v) = unit_sphere().locate((eye_view - w.centre).as_dvec3().to_array());
+            (a.sample)(world, w.entity, f, u, v)
+        });
+        let read = own.or_else(|| access.and_then(|a| (a.sample)(world, f64::from(eye.x), f64::from(eye.z))));
+        if let Some(s) = read {
             snow = s.snow;
             rate = (f64::from(s.rain.max(0)) / NM_S_PER_MM_H) as f32;
         }
@@ -164,6 +207,7 @@ pub(crate) fn extract(world: &World, frame: &mut FrameData, shift: Option<&ViewS
                 snow,
                 rate: rate.min(engine_core::clouds::MAX_RATE),
                 wind,
+                down,
             });
         }
     }
@@ -216,24 +260,69 @@ fn cloud_layer(
         corner: corner_view,
         origin,
         cover,
-        planet: None,
+        worlds: [None; CLOUD_WORLDS],
     }
 }
 
-/// The scene's round world as the layer sees it, `None` on flat ground.
-fn planet(world: &World, shift: Option<&ViewShift>) -> Option<CloudPlanet> {
-    let (e, round, _) = engine_core::round::round_world(world)?;
-    let at = world
-        .get::<engine_core::spatial::Transform>(e)
-        .map_or([0.0; 3], |t| [t.translation.x, t.translation.y, t.translation.z]);
-    let centre = Vec3::from(shift.map_or(at, |s| s.to_view(at)));
-    // The face side is a quarter great circle to within 2% (decision 0605); the renderer does
-    // not link the cells crate that holds the exact one.
-    Some(CloudPlanet {
-        centre,
-        radius: round.radius_m,
-        side: round.radius_m * std::f32::consts::FRAC_PI_2,
-    })
+/// The scene's round worlds as the layer sees them (the first [`CLOUD_WORLDS`] by scene id),
+/// all `None` on flat ground.
+fn planets(world: &World, shift: Option<&ViewShift>) -> [Option<CloudPlanet>; CLOUD_WORLDS] {
+    let mut out = [None; CLOUD_WORLDS];
+    for (slot, (_, e, round)) in out.iter_mut().zip(engine_core::round::round_worlds(world)) {
+        let at = world
+            .get::<engine_core::spatial::Transform>(e)
+            .map_or([0.0; 3], |t| [t.translation.x, t.translation.y, t.translation.z]);
+        let centre = Vec3::from(shift.map_or(at, |s| s.to_view(at)));
+        // The face side is a quarter great circle to within 2% (decision 0605); the renderer
+        // does not link the cells crate that holds the exact one.
+        *slot = Some(CloudPlanet {
+            centre,
+            radius: round.radius_m,
+            side: round.radius_m * std::f32::consts::FRAC_PI_2,
+            entity: e,
+        });
+    }
+    out
+}
+
+/// The round world whose ground is nearest `p` (view frame), `None` on flat ground.
+fn beneath(worlds: &[Option<CloudPlanet>], p: Vec3) -> Option<CloudPlanet> {
+    worlds
+        .iter()
+        .flatten()
+        .min_by(|a, b| {
+            let da = (p - a.centre).length() - a.radius;
+            let db = (p - b.centre).length() - b.radius;
+            da.total_cmp(&db)
+        })
+        .copied()
+}
+
+/// A unit sphere whose face side is 1: face points are fractions of a face.
+fn unit_sphere() -> engine_core::round::Sphere {
+    engine_core::round::Sphere::new(1.0, 1.0)
+}
+
+/// Cover 0 to 1 and rain in mm/h (negative: snow) of a weather sample.
+fn far_cell(s: &WeatherSample) -> [f32; 2] {
+    let rate = (f64::from(s.rain.max(0)) / NM_S_PER_MM_H) as f32;
+    let rate = rate.min(engine_core::clouds::MAX_RATE);
+    [
+        (s.cloud as f32 / 1000.0).clamp(0.0, 1.0),
+        if s.snow { -rate } else { rate },
+    ]
+}
+
+/// Cells along a face side of the far grid on round worlds: the most any world's own weather
+/// has (at most [`FAR_FACE_MAX`]), else [`FAR_FACE`].
+fn face_cells(world: &World, worlds: &[Option<CloudPlanet>], wa: Option<WorldWeatherAccess>) -> usize {
+    worlds
+        .iter()
+        .flatten()
+        .filter_map(|w| (wa?.cells)(world, w.entity))
+        .map(|n| (n as usize).clamp(1, FAR_FACE_MAX))
+        .max()
+        .unwrap_or(FAR_FACE)
 }
 
 /// The far grid: the weather field sampled at the centre of each cell, `None` on flat ground
@@ -242,39 +331,18 @@ fn planet(world: &World, shift: Option<&ViewShift>) -> Option<CloudPlanet> {
 fn far_grid(
     world: &World,
     c: &Clouds,
-    access: Option<WeatherAccess>,
+    (access, wa): (Option<WeatherAccess>, Option<WorldWeatherAccess>),
     eye: Vec3,
     layer: &CloudsData,
     shift: Option<&ViewShift>,
 ) -> Option<CloudFarData> {
     let sample = |x: f64, z: f64| -> [f32; 2] {
-        let Some(s) = access.and_then(|a| (a.sample)(world, x, z)) else {
-            return [c.cover, 0.0];
-        };
-        let rate = (f64::from(s.rain.max(0)) / NM_S_PER_MM_H) as f32;
-        let rate = rate.min(engine_core::clouds::MAX_RATE);
-        [
-            (s.cloud as f32 / 1000.0).clamp(0.0, 1.0),
-            if s.snow { -rate } else { rate },
-        ]
+        access
+            .and_then(|a| (a.sample)(world, x, z))
+            .map_or([c.cover, 0.0], |s| far_cell(&s))
     };
-    if let Some(p) = layer.planet {
-        // The face strip from metre (0, 0): face f covers x from f * side (decision 0605).
-        let n = FAR_FACE;
-        let cell = f64::from(p.side) / n as f64;
-        let mut cells = Vec::with_capacity(6 * n * n);
-        for j in 0..n {
-            for i in 0..6 * n {
-                cells.push(sample((i as f64 + 0.5) * cell, (j as f64 + 0.5) * cell));
-            }
-        }
-        return Some(CloudFarData {
-            corner: Vec2::ZERO,
-            cell_m: cell as f32,
-            cols: (6 * n) as u32,
-            rows: n as u32,
-            cells,
-        });
+    if layer.worlds[0].is_some() {
+        return Some(round_grid(world, c, (access, wa), &layer.worlds));
     }
     access?;
     // Cells double until the grid reaches six times the camera's height over the layer's top
@@ -310,8 +378,60 @@ fn far_grid(
         cell_m: size,
         cols: FAR_SIDE as u32,
         rows: FAR_SIDE as u32,
+        worlds: 0,
         cells,
     })
+}
+
+/// The far grid round each world (REN-16, REN-20): six faces of `n` cells a side, each with a
+/// ring of the cells across its edges (the place one cell past the edge, carried onto the face
+/// it lies on), so a cloud crossing an edge is blended there as inside a face. A world's own
+/// weather fills its cells; without one, the first world reads the scene's weather field over
+/// the face strip from metre (0, 0) (face f covers x from f * side, decision 0605), else
+/// `Clouds::cover`.
+fn round_grid(
+    world: &World,
+    c: &Clouds,
+    (access, wa): (Option<WeatherAccess>, Option<WorldWeatherAccess>),
+    worlds: &[Option<CloudPlanet>; CLOUD_WORLDS],
+) -> CloudFarData {
+    let n = face_cells(world, worlds, wa);
+    let rows = n + 2;
+    let unit = unit_sphere();
+    let count = worlds.iter().flatten().count();
+    let mut cells = Vec::with_capacity(count * 6 * rows * rows);
+    for (k, w) in worlds.iter().flatten().enumerate() {
+        let own = wa.filter(|a| (a.cells)(world, w.entity).is_some());
+        for j in 0..rows {
+            for i in 0..6 * rows {
+                let (f, a, b) = (i / rows, i % rows, j);
+                // The cell's centre in fractions of the face; the ring lies past 0 and 1.
+                let (u, v) = ((a as f64 - 0.5) / n as f64, (b as f64 - 0.5) / n as f64);
+                let (f, u, v) = if (0.0..=1.0).contains(&u) && (0.0..=1.0).contains(&v) {
+                    (f, u, v)
+                } else {
+                    unit.locate(unit.dir_at(f, u, v))
+                };
+                let s = match own {
+                    Some(a) => (a.sample)(world, w.entity, f, u, v),
+                    None if k == 0 => {
+                        let side = f64::from(w.side);
+                        access.and_then(|a| (a.sample)(world, (f as f64 + u) * side, v * side))
+                    }
+                    None => None,
+                };
+                cells.push(s.map_or([c.cover, 0.0], |s| far_cell(&s)));
+            }
+        }
+    }
+    CloudFarData {
+        corner: Vec2::ZERO,
+        cell_m: worlds[0].map_or(0.0, |w| w.side / n as f32),
+        cols: (6 * rows) as u32,
+        rows: rows as u32,
+        worlds: count as u32,
+        cells,
+    }
 }
 
 /// Reads the weather's cloud over the square from `corner` into `cover`; cells off the field's
@@ -350,6 +470,7 @@ mod tests {
             snow: false,
             rate: 2.0,
             wind: Vec3::ZERO,
+            down: Vec3::NEG_Y,
         };
         assert_eq!(p.wetness(), 0.5);
         p.rate = 40.0;

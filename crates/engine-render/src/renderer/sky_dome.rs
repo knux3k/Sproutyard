@@ -155,7 +155,7 @@ pub(super) fn draw(
         .frame
         .clouds
         .as_ref()
-        .is_some_and(|c| c.any() && c.planet.is_none());
+        .is_some_and(|c| c.any() && c.planet().is_none());
     let pipeline = match (at.target == variants::STEREO, clouds) {
         (true, false) => pipelines.stereo.get_or_init(|| {
             let module = pipelines.stereo_module.get(&r.shared.device);

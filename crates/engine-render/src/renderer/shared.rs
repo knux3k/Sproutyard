@@ -155,7 +155,7 @@ impl Shared {
             lights_buffer,
             cloud_far_buffer: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("cloud far cells"),
-                size: (crate::clouds::FAR_CELLS * size_of::<u32>()) as u64,
+                size: (crate::clouds::FAR_BUFFER_CELLS * size_of::<u32>()) as u64,
                 usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),

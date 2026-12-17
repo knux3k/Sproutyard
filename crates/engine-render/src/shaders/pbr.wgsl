@@ -82,6 +82,7 @@ struct LightsU {
     weather: vec4<f32>,                  // x = how wet surfaces look, 0 to 1 (REN-14)
     cloud_far: vec4<f32>,                // far grid corner x, z, cell side (m), columns (0: none)
     cloud_planet: vec4<f32>,             // round world centre xyz, radius (0: flat ground)
+    cloud_planet2: vec4<f32>,            // a second round world (REN-20), radius 0: none
     cloud_far_size: vec4<f32>,           // x = far grid rows, y = octaves of the far noise (4)
     grid_min: vec4<f32>,                 // light probe grid: lowest probe, w = spacing (REN-11)
     grid_size: vec4<f32>,                // probes along x, y, z (FLAG_LIGHT_GRID)
@@ -876,6 +877,34 @@ fn cloud_density(xz: vec2<f32>, octaves: i32) -> f32 {
 // there; the far layer's density is read at one call site after them. A shader compiler that
 // inlines every call (FXC, Windows' default for DX12) would otherwise copy that density, the
 // biggest piece of the lit shader, once per branch.
+// Round worlds (REN-20, decision 0654): up to two, each with its own faces in the far grid.
+// A place belongs to the world whose ground is nearest it; the shell pass sets `cloud_sel`
+// to the world it is drawing (-1: by place).
+var<private> cloud_sel: i32 = -1;
+
+fn cloud_round() -> bool {
+    return lights.cloud_planet.w > 0.0;
+}
+
+fn cloud_world_at(i: i32) -> vec4<f32> {
+    if (i == 1) {
+        return lights.cloud_planet2;
+    }
+    return lights.cloud_planet;
+}
+
+fn cloud_world_index(p: vec3<f32>) -> i32 {
+    if (cloud_sel >= 0) {
+        return cloud_sel;
+    }
+    if (lights.cloud_planet2.w <= 0.0) {
+        return 0;
+    }
+    let a = length(p - lights.cloud_planet.xyz) - lights.cloud_planet.w;
+    let b = length(p - lights.cloud_planet2.xyz) - lights.cloud_planet2.w;
+    return select(0, 1, b < a);
+}
+
 fn cloud_shade(p: vec3<f32>, l: vec3<f32>) -> f32 {
     if ((lights.count.z & FLAG_CLOUDS) == 0u) {
         return 1.0;
@@ -884,13 +913,14 @@ fn cloud_shade(p: vec3<f32>, l: vec3<f32>) -> f32 {
     var slope = l.y;
     var d = 0.0;
     var far = true;
-    if (lights.cloud_planet.w > 0.0) {
+    if (cloud_round()) {
         // Round a world: the sun's ray from `p` meets the shell's middle sphere.
-        let q = p - lights.cloud_planet.xyz;
+        let pl = cloud_world_at(cloud_world_index(p));
+        let q = p - pl.xyz;
         let r = length(q);
         let up = q / max(r, 1e-3);
         slope = dot(up, l);
-        let mid = lights.cloud_planet.w + lights.cloud.x + 0.5 * lights.cloud.y;
+        let mid = pl.w + lights.cloud.x + 0.5 * lights.cloud.y;
         if (slope <= 0.02 || r >= mid) {
             return 1.0;
         }
@@ -926,11 +956,12 @@ fn cloud_shade(p: vec3<f32>, l: vec3<f32>) -> f32 {
 // centre, its shape 3D value noise on the shell.
 const CLOUD_RAIN_STEP: f32 = 0.02; // mm/h per step of a far cell's rain (clouds.rs)
 
-// Cover 0 to 1 and rain in mm/h (negative: snow) of far cell (x, y), clamped to the grid.
-fn cloud_far_cell(x: i32, y: i32) -> vec2<f32> {
+// Cover 0 to 1 and rain in mm/h (negative: snow) of far cell (x, y) of world `wi`'s grid (0
+// on flat ground), clamped to the grid.
+fn cloud_far_cell(x: i32, y: i32, wi: i32) -> vec2<f32> {
     let cols = i32(lights.cloud_far.w);
     let rows = i32(lights.cloud_far_size.x);
-    let k = u32(clamp(y, 0, rows - 1) * cols + clamp(x, 0, cols - 1));
+    let k = u32(wi * cols * rows + clamp(y, 0, rows - 1) * cols + clamp(x, 0, cols - 1));
     let w = cloud_far_cells[k / 4u][k % 4u];
     return vec2<f32>(f32(w & 0xffffu) / 65535.0, f32(bitcast<i32>(w) >> 16u) * CLOUD_RAIN_STEP);
 }
@@ -972,9 +1003,9 @@ fn cloud_value3(p: vec3<f32>) -> f32 {
 // the last one in): flat ground the tiling noise of REN-14 on XZ, a round world 3D noise of
 // the place relative to the centre. Octaves left out count as their mean, 0.5.
 fn cloud_noise_lod(p: vec3<f32>, k: f32) -> f32 {
-    let round = lights.cloud_planet.w > 0.0;
+    let round = cloud_round();
     var p2 = (p.xz + lights.cloud.zw) / CLOUD_FEATURE;
-    var p3 = (p - lights.cloud_planet.xyz) / CLOUD_FEATURE;
+    var p3 = (p - cloud_world_at(cloud_world_index(p)).xyz) / CLOUD_FEATURE;
     var wrap = CLOUD_WRAP;
     var amp = 0.5;
     var sum = 0.0;
@@ -1023,17 +1054,21 @@ fn cloud_shape(c: f32, n: f32) -> f32 {
 // face. The two kinds only differ in where on the grid a place is; the warp and the four cell
 // reads are written once, so a compiler that inlines every call (FXC) copies them once.
 fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
-    let round = lights.cloud_planet.w > 0.0;
+    let round = cloud_round();
     if (!round && lights.cloud_far.w <= 0.0) {
         return vec2<f32>(cloud_cover_at(p.xz), 0.0);
     }
+    var wi = 0;
     // `g`: the place in far cells; `w`: where the warp's noise is read for it.
     var g: vec2<f32>;
     var w: vec3<f32>;
     var face = 0;
     let rows = lights.cloud_far_size.x;
+    // A face's own cells; on a round world each face has a ring of its neighbours' round them.
+    let n = rows - 2.0;
     if (round) {
-        let q = p - lights.cloud_planet.xyz;
+        wi = cloud_world_index(p);
+        let q = p - cloud_world_at(wi).xyz;
         let a = abs(q);
         var nn = q.x;
         var u = q.z;
@@ -1065,8 +1100,9 @@ fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
                 u = q.x;
             }
         }
-        g = (vec2<f32>(atan2(u, nn), atan2(v, nn)) / (0.5 * PI) + 0.5) * rows - 0.5;
-        w = q / max(length(q), 1.0) * rows;
+        // In cells of the face's block, the ring's first cell at 0.
+        g = (vec2<f32>(atan2(u, nn), atan2(v, nn)) / (0.5 * PI) + 0.5) * n + 0.5;
+        w = q / max(length(q), 1.0) * n;
     } else {
         g = (p.xz - lights.cloud_far.xy) / lights.cloud_far.z - 0.5;
         w = vec3<f32>(p.x, 0.0, p.z) / lights.cloud_far.z;
@@ -1074,7 +1110,8 @@ fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
     if (warp) {
         g = g + cloud_warp(w);
     }
-    // The four cells round `g`: inside the face on a round world, else clamped by
+    // The four cells round `g`: inside the face's block on a round world (its ring holds the
+    // cells across the edges, so an edge blends as inside a face), else clamped by
     // `cloud_far_cell` to the grid.
     var x0: i32;
     var x1: i32;
@@ -1085,11 +1122,11 @@ fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
         let gc = clamp(g, vec2<f32>(0.0), vec2<f32>(rows - 1.0));
         let i = floor(gc);
         f = gc - i;
-        let n = i32(rows);
-        x0 = face * n + i32(i.x);
-        x1 = face * n + min(i32(i.x) + 1, n - 1);
+        let b = i32(rows);
+        x0 = face * b + i32(i.x);
+        x1 = face * b + min(i32(i.x) + 1, b - 1);
         y0 = i32(i.y);
-        y1 = min(y0 + 1, n - 1);
+        y1 = min(y0 + 1, b - 1);
     } else {
         let i = floor(g);
         f = g - i;
@@ -1099,16 +1136,16 @@ fn cloud_cover_any(p: vec3<f32>, warp: bool) -> vec2<f32> {
         y1 = y0 + 1;
     }
     let cell = mix(
-        mix(cloud_far_cell(x0, y0), cloud_far_cell(x1, y0), f.x),
-        mix(cloud_far_cell(x0, y1), cloud_far_cell(x1, y1), f.x),
+        mix(cloud_far_cell(x0, y0, wi), cloud_far_cell(x1, y0, wi), f.x),
+        mix(cloud_far_cell(x0, y1, wi), cloud_far_cell(x1, y1, wi), f.x),
         f.y,
     );
     if (round) {
         return cell;
     }
-    let n = lights.cloud_grid.w;
+    let gn = lights.cloud_grid.w;
     let s = (p.xz - lights.cloud_grid.xy) / lights.cloud_grid.z;
-    let edge = min(min(s.x, s.y), min(n - s.x, n - s.y));
+    let edge = min(min(s.x, s.y), min(gn - s.x, gn - s.y));
     let near = clamp((edge - 1.0) * 0.5, 0.0, 1.0);
     if (near <= 0.0) {
         return cell;

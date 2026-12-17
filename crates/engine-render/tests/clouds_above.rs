@@ -199,10 +199,11 @@ fn a_round_world_with_weather_seen_whole() {
     let s = round();
     let frame = extract(&s.world);
     let c = frame.clouds.as_ref().expect("clouds");
-    let planet = c.planet.expect("the layer is a shell round the world");
+    let planet = c.planet().expect("the layer is a shell round the world");
     assert_eq!(planet.radius, 100000.0);
     let far = frame.cloud_far.as_ref().expect("the faces' cells");
-    assert_eq!((far.cols, far.rows), (6 * 19, 19));
+    // Each face carries a ring of the cells across its edges (REN-20).
+    assert_eq!((far.cols, far.rows), (6 * 21, 21));
     let px = render(&gpu, &s);
     let mut bare = round();
     bare.world.remove_resource::<Clouds>();

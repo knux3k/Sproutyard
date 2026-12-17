@@ -109,7 +109,7 @@ pub(super) fn prepare(
         (MAX_RAIN, FULL_RAIN)
     };
     let drops = (max * (p.rate / full).clamp(0.0, 1.0).sqrt()).round() as u32;
-    let roof = roof_view_proj(view.eye);
+    let roof = roof_view_proj(view.eye, -p.down);
     r.shared.write_views(ROOF_SLOT, &[roof], frame.time);
     r.shared.queue.write_buffer(
         &gpu.buffer,
@@ -120,11 +120,14 @@ pub(super) fn prepare(
 }
 
 /// Fall velocity at speed factor 1, m/s: rain falls fast and leans with the wind; snow drifts.
+/// Down is the eye's own (toward a round world's centre, REN-20); the wind's part along it is
+/// left out, as its Y part is on flat ground.
 fn velocity(p: &PrecipitationData) -> Vec3 {
+    let wind = p.wind - p.down * p.wind.dot(p.down);
     if p.snow {
-        Vec3::new(p.wind.x * 0.8, -1.1, p.wind.z * 0.8)
+        wind * 0.8 + p.down * 1.1
     } else {
-        Vec3::new(p.wind.x, -8.5, p.wind.z)
+        wind + p.down * 8.5
     }
 }
 
@@ -157,14 +160,23 @@ fn uniform(p: &PrecipitationData, drops: u32, roof: Mat4, time: f64) -> PrecipUn
     }
 }
 
-/// Orthographic view straight down onto a square round `eye`, snapped to whole texels so roof
-/// edges do not crawl as the camera moves.
-fn roof_view_proj(eye: Vec3) -> Mat4 {
+/// Orthographic view straight down (against `up`) onto a square round `eye`, snapped to whole
+/// texels so roof edges do not crawl as the camera moves.
+fn roof_view_proj(eye: Vec3, up: Vec3) -> Mat4 {
     let texel = f64::from(2.0 * ROOF_HALF / ROOF_SIZE as f32);
     let e = eye.as_dvec3();
-    let snap = DVec3::new((e.x / texel).floor() * texel, e.y, (e.z / texel).floor() * texel).as_vec3();
-    let rot = glam::camera::rh::view::look_at_mat4(Vec3::ZERO, Vec3::NEG_Y, Vec3::NEG_Z);
-    let c = rot.transform_point3(snap);
+    let (rot, c) = if up == Vec3::Y {
+        let snap = DVec3::new((e.x / texel).floor() * texel, e.y, (e.z / texel).floor() * texel).as_vec3();
+        let rot = glam::camera::rh::view::look_at_mat4(Vec3::ZERO, Vec3::NEG_Y, Vec3::NEG_Z);
+        (rot, rot.transform_point3(snap))
+    } else {
+        // Over a round world: the map's own axes, snapped in them.
+        let side = if up.z.abs() < 0.9 { Vec3::NEG_Z } else { Vec3::X };
+        let rot = glam::camera::rh::view::look_at_mat4(Vec3::ZERO, -up, side);
+        let c = rot.transform_point3(eye).as_dvec3();
+        let snapped = DVec3::new((c.x / texel).floor() * texel, (c.y / texel).floor() * texel, c.z);
+        (rot, snapped.as_vec3())
+    };
     let view = Mat4::from_translation(-Vec3::new(c.x, c.y, c.z + ROOF_UP)) * rot;
     let proj = glam::camera::rh::proj::directx::orthographic(
         -ROOF_HALF,
@@ -364,6 +376,7 @@ mod tests {
             snow: false,
             rate: 4.0,
             wind: Vec3::new(3.0, 0.0, 0.0),
+            down: Vec3::NEG_Y,
         };
         let u0 = uniform(&p, 100, Mat4::IDENTITY, 1.0e6);
         for o in u0.offsets {
@@ -380,11 +393,31 @@ mod tests {
     #[test]
     fn the_roof_map_looks_down_on_the_eye() {
         let eye = Vec3::new(5.0, 2.0, -3.0);
-        let m = roof_view_proj(eye);
+        let m = roof_view_proj(eye, Vec3::Y);
         let below = m.project_point3(eye - Vec3::Y);
         let above = m.project_point3(eye + Vec3::Y * 3.0);
         assert!(below.x.abs() < 0.01 && below.y.abs() < 0.01, "{below}");
         // Depth grows downward: a roof above the eye is nearer the map than the eye.
         assert!(above.z < below.z && (0.0..1.0).contains(&above.z) && (0.0..1.0).contains(&below.z));
+    }
+
+    /// Over a round world the map looks down along the eye's own up, and rain falls along it.
+    #[test]
+    fn on_a_round_world_down_is_the_local_down() {
+        let up = Vec3::new(1.0, 1.0, 0.0).normalize();
+        let eye = up * 1000.0;
+        let m = roof_view_proj(eye, up);
+        let below = m.project_point3(eye - up);
+        let above = m.project_point3(eye + up * 3.0);
+        assert!(below.x.abs() < 0.01 && below.y.abs() < 0.01, "{below}");
+        assert!(above.z < below.z);
+        let p = PrecipitationData {
+            snow: false,
+            rate: 4.0,
+            wind: up * 5.0,
+            down: -up,
+        };
+        // The wind along up is left out: rain falls straight down the local up.
+        assert!((velocity(&p) - (-up * 8.5)).length() < 1e-4);
     }
 }
