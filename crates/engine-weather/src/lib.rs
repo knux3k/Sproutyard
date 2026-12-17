@@ -231,6 +231,11 @@ impl Module for WeatherModule {
             paint,
             wind: access_wind,
         });
+        world.insert_resource(engine_core::weather::WorldWeatherAccess {
+            sample: globe::access_sample,
+            cells: globe::access_cells,
+            grid: globe::access_grid,
+        });
         BeforeExtract::add(world, "weather", flush);
         // Each round world's own weather (PHY-15), beside or without the scene's.
         BeforeExtract::add(world, "weather.worlds", globe::flush);

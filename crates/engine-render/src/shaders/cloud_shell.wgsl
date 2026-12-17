@@ -40,16 +40,18 @@ fn shell_sphere(q: vec3<f32>, d: vec3<f32>, r: f32) -> vec2<f32> {
 }
 
 // Height of a place above the ground (y = 0, or the round world's sphere) and the way up there.
+// Round a world, the one `cloud_sel` names (REN-20).
 fn shell_height(p: vec3<f32>) -> f32 {
-    if (lights.cloud_planet.w > 0.0) {
-        return length(p - lights.cloud_planet.xyz) - lights.cloud_planet.w;
+    if (cloud_round()) {
+        let pl = cloud_world_at(cloud_world_index(p));
+        return length(p - pl.xyz) - pl.w;
     }
     return p.y;
 }
 
 fn shell_up(p: vec3<f32>) -> vec3<f32> {
-    if (lights.cloud_planet.w > 0.0) {
-        return normalize(p - lights.cloud_planet.xyz);
+    if (cloud_round()) {
+        return normalize(p - cloud_world_at(cloud_world_index(p)).xyz);
     }
     return vec3<f32>(0.0, 1.0, 0.0);
 }
@@ -61,9 +63,10 @@ fn shell_pieces(e: vec3<f32>, d: vec3<f32>) -> array<vec2<f32>, 2> {
     let top = base + lights.cloud.y;
     var cloud = vec2<f32>(0.0, -1.0);
     var shaft = vec2<f32>(0.0, -1.0);
-    if (lights.cloud_planet.w > 0.0) {
-        let q = e - lights.cloud_planet.xyz;
-        let r = lights.cloud_planet.w;
+    if (cloud_round()) {
+        let pl = cloud_world_at(max(cloud_sel, 0));
+        let q = e - pl.xyz;
+        let r = pl.w;
         let ground = shell_sphere(q, d, r);
         let inner = shell_sphere(q, d, r + base);
         let outer = shell_sphere(q, d, r + top);
@@ -252,6 +255,43 @@ fn shell_look(e: vec3<f32>, d: vec3<f32>, pix: f32) -> ShellLook {
     return out;
 }
 
+// The layer round every world along the ray, finished (straight alpha) and where it stands:
+// on flat ground or round one world one look; round two worlds each is drawn on its own
+// (`cloud_sel`) and the nearer laid over the farther, so a moon's cloud passes in front of its
+// planet's. A ray that misses a world's outer sphere costs one sphere test there.
+struct ShellBoth {
+    color: vec4<f32>,
+    at: f32,
+};
+
+fn shell_both(e: vec3<f32>, d: vec3<f32>, pix: f32) -> ShellBoth {
+    cloud_sel = 0;
+    let a = shell_look(e, d, pix);
+    var out = ShellBoth(vec4<f32>(0.0), a.at);
+    if (a.alpha >= 1.0 / 512.0) {
+        out.color = finish(a.color, d, a.at, a.alpha);
+    }
+    if (lights.cloud_planet2.w > 0.0) {
+        cloud_sel = 1;
+        let b = shell_look(e, d, pix);
+        if (b.alpha >= 1.0 / 512.0) {
+            let cb = finish(b.color, d, b.at, b.alpha);
+            var front = out.color;
+            var back = cb;
+            if (b.at < a.at || out.color.a <= 0.0) {
+                front = cb;
+                back = out.color;
+                out.at = b.at;
+            }
+            let alpha = front.a + back.a * (1.0 - front.a);
+            let rgb = (front.rgb * front.a + back.rgb * back.a * (1.0 - front.a)) / max(alpha, 1e-6);
+            out.color = vec4<f32>(rgb, alpha);
+        }
+    }
+    cloud_sel = -1;
+    return out;
+}
+
 // The eye's ray through a point of the screen, and the angle one pixel spans there.
 fn shell_ray(ndc: vec2<f32>) -> vec4<f32> {
     let near = view.inv_view_proj * vec4<f32>(ndc, 0.0, 1.0);
@@ -274,12 +314,12 @@ fn shell_depth(e: vec3<f32>, d: vec3<f32>, t: f32) -> f32 {
 fn fs_cloud_shell(in: SkyOut) -> ShellOut {
     let ray = shell_ray(in.ndc);
     let e = view.eye.xyz;
-    let look = shell_look(e, ray.xyz, ray.w);
-    if (look.alpha < 1.0 / 512.0) {
+    let look = shell_both(e, ray.xyz, ray.w);
+    if (look.color.a < 1.0 / 512.0) {
         discard;
     }
     var out: ShellOut;
-    out.color = finish(look.color, ray.xyz, look.at, look.alpha);
+    out.color = look.color;
     out.depth = shell_depth(e, ray.xyz, look.at);
     return out;
 }
@@ -290,13 +330,13 @@ fn fs_cloud_shell(in: SkyOut) -> ShellOut {
 fn fs_cloud_half(in: SkyOut) -> HalfOut {
     let ray = shell_ray(in.ndc);
     let e = view.eye.xyz;
-    let look = shell_look(e, ray.xyz, ray.w);
+    let look = shell_both(e, ray.xyz, ray.w);
     var out: HalfOut;
     out.color = vec4<f32>(0.0);
     out.depth = vec4<f32>(1.0, 0.0, 0.0, 0.0);
-    if (look.alpha >= 1.0 / 512.0) {
+    if (look.color.a >= 1.0 / 512.0) {
         // Premultiplied, so the stretched image blends without dark rims.
-        let c = finish(look.color, ray.xyz, look.at, look.alpha);
+        let c = look.color;
         out.color = vec4<f32>(c.rgb * c.a, c.a);
         out.depth = vec4<f32>(shell_depth(e, ray.xyz, look.at), 0.0, 0.0, 0.0);
     }

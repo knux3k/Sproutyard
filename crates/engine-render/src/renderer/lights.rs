@@ -97,8 +97,10 @@ pub(crate) struct LightsUniform {
     pub cloud_far: [f32; 4],
     /// Round world under the layer (REN-16): centre (view frame), radius (0: flat ground).
     pub cloud_planet: [f32; 4],
-    /// Rows of the far grid, octaves of its noise ([`super::clouds::FAR_OCTAVES`]), then
-    /// unused. The far cells themselves are in their own storage
+    /// A second round world (REN-20): centre (view frame), radius (0: none).
+    pub cloud_planet2: [f32; 4],
+    /// Rows of the far grid, octaves of its noise ([`super::clouds::FAR_OCTAVES`]), rows of
+    /// a second round world's part (REN-20), then unused. The far cells themselves are in their own storage
     /// buffer (`Shared::cloud_far_buffer`, binding 18): 9 KB more in this uniform made every
     /// shader that declares it slower to build on DX12 (decision 0598, Later).
     pub cloud_far_size: [f32; 4],

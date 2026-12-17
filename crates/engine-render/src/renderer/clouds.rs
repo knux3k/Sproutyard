@@ -11,7 +11,7 @@
 
 use super::lights::{FLAG_CLOUDS, LightsUniform};
 use super::shared::Shared;
-use crate::clouds::{CLOUD_CELL_M, CLOUD_CELLS, FAR_CELLS};
+use crate::clouds::{CLOUD_CELL_M, CLOUD_CELLS, FAR_BUFFER_CELLS};
 use crate::extract::FrameData;
 use glam::DVec2;
 
@@ -25,6 +25,9 @@ pub(super) struct CloudDrift {
     last: Option<f64>,
     /// Distance drifted, metres, kept below [`PERIOD`].
     offset: DVec2,
+    /// The far cells last sent to `shared.cloud_far_buffer`: a frame whose cells are the same
+    /// sends nothing (the weather changes once a pass; round worlds' cells are up to 55 KB).
+    sent: Vec<u32>,
 }
 
 /// Writes the frame's cloud layer into `lu` (nothing without one) and the far grid's cells into
@@ -63,23 +66,29 @@ pub(super) fn prepare(drift: &mut CloudDrift, frame: &FrameData, lu: &mut Lights
         lu.cloud_cover[k / 4][k % 4] = *v;
     }
     // Seen from inside or above (REN-16, decision 0598): the round world and the far grid.
-    if let Some(p) = c.planet {
+    // Round worlds (REN-16, REN-20): the first two by scene id.
+    if let Some(p) = c.worlds[0] {
         lu.cloud_planet = p.centre.extend(p.radius).to_array();
     }
+    if let Some(p) = c.worlds.get(1).copied().flatten() {
+        lu.cloud_planet2 = p.centre.extend(p.radius).to_array();
+    }
     if let Some(far) = frame.cloud_far.as_ref() {
-        let n = far.cells.len().min(FAR_CELLS);
+        let n = far.cells.len().min(FAR_BUFFER_CELLS);
         lu.cloud_far = [far.corner.x, far.corner.y, far.cell_m, far.cols as f32];
         lu.cloud_far_size[0] = far.rows as f32;
-        // 9 KB on the stack, copied into the queue's staging memory by `write_buffer`. Only the
-        // grid's own cells are sent: the shader clamps its reads to `cols * rows`.
-        let mut cells = [0u32; FAR_CELLS];
-        for (slot, cell) in cells.iter_mut().zip(&far.cells[..n]) {
-            *slot = pack_cell(*cell);
-        }
-        if n > 0 {
+        lu.cloud_far_size[2] = far.rows2 as f32;
+        // Sent only when the packed cells differ from what the buffer holds; packed into the
+        // drift's own vector, kept between frames, so no allocation once it has grown. Only the
+        // grid's own cells are sent: the shader reads within `cols * rows` per world.
+        let cells = &far.cells[..n];
+        let same = drift.sent.len() == n && drift.sent.iter().zip(cells).all(|(s, c)| *s == pack_cell(*c));
+        if n > 0 && !same {
+            drift.sent.clear();
+            drift.sent.extend(cells.iter().map(|c| pack_cell(*c)));
             shared
                 .queue
-                .write_buffer(&shared.cloud_far_buffer, 0, bytemuck::cast_slice(&cells[..n]));
+                .write_buffer(&shared.cloud_far_buffer, 0, bytemuck::cast_slice(&drift.sent));
         }
     }
 }
