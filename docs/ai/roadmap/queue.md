@@ -150,6 +150,21 @@ Added on 2026-12-11 by the owner's answer to KIT-9's open question: PHY-17, a ch
 shape follows its collider ([physics-nav.md](physics-nav.md); Opus, size S, needs nothing).
 The physics crate: one thread at a time, so not beside PHY-16.
 
+## Round worlds that match flat lands (fifth refresh, decision 0335)
+
+Nine packages on [round-worlds.md](round-worlds.md), from a game that measured a round world
+at scale. In the game's order of need; DOC-8 is small and may start at once beside them:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| NAV-7 crowds and paths on round ground | Opus | the game's first need; lands the scale scene the others use | the navigation crate: not beside KIT-20 |
+| PHY-18 fine water on round worlds | Opus | the game's second need | size L; the fluid crate: not beside WLD-20's fluid parts |
+| WLD-19 ground everywhere | Opus | the game's third need; NAV-7's far rows and a world-wide sea wait for it | the terrain crate: one thread at a time |
+| WLD-20 water drawn on round worlds | Opus | the game's fourth need | its fine part after PHY-18 |
+| REN-20 clouds from a round world's weather | Opus | the game's fifth need | the sky chain of the renderer lane |
+| DOC-8 the SDK's scene folder and file layer | Sonnet | small; the game's data tables wait for it | the surface test lists every new name |
+| WLD-21, ANI-11, TLS-17 | Opus | each has a workaround in the game today | each after NAV-7's scale scene is on main |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
