@@ -12,7 +12,7 @@ use engine_core::Sim;
 use engine_core::clouds::Clouds;
 use engine_core::round::Sphere;
 use engine_render::assets::{decode_png, encode_png};
-use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+use engine_render::compare::{REFERENCE_THRESHOLD, diff, soften, within_reference_tolerance};
 use engine_render::{Gpu, Offscreen, extract};
 use engine_weather::globe::{Globes, sample_face};
 use std::path::{Path, PathBuf};
@@ -68,7 +68,9 @@ fn render(gpu: &Gpu, s: &Sim) -> Vec<u8> {
     off.read_pixels(gpu).unwrap()
 }
 
-fn check_reference(name: &str, pixels: &[u8], gpu: &Gpu) {
+/// `soft`: compare after the 3 by 3 blur (decision 0764), for a view whose differences between
+/// GPUs are single pixels on hard cloud edges.
+fn check_reference(name: &str, pixels: &[u8], gpu: &Gpu, soft: bool) {
     let path = repo().join(format!("examples/reference/{name}.png"));
     if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
         std::fs::write(&path, encode_png(REF_SIZE.0, REF_SIZE.1, pixels)).unwrap();
@@ -76,7 +78,15 @@ fn check_reference(name: &str, pixels: &[u8], gpu: &Gpu) {
     }
     let reference = decode_png(&std::fs::read(&path).expect("reference image exists")).unwrap();
     assert_eq!((reference.width, reference.height), REF_SIZE);
-    let d = diff(pixels, &reference.rgba, REFERENCE_THRESHOLD);
+    let d = if soft {
+        diff(
+            &soften(pixels, REF_SIZE.0),
+            &soften(&reference.rgba, REF_SIZE.0),
+            REFERENCE_THRESHOLD,
+        )
+    } else {
+        diff(pixels, &reference.rgba, REFERENCE_THRESHOLD)
+    };
     eprintln!("{name} on {}: {d:?}", gpu.describe());
     assert!(
         within_reference_tolerance(&d),
@@ -191,7 +201,7 @@ fn both_worlds_from_orbit() {
     // Without the moon's world the moon's cloud is gone: it drew its own.
     let one = render(&gpu, &scene_with(without(&[MOON])));
     assert!(changed(&px, &one) > 2000, "the moon's layer shows");
-    check_reference("world-clouds-orbit", &px, &gpu);
+    check_reference("world-clouds-orbit", &px, &gpu, false);
 }
 
 #[test]
@@ -199,7 +209,7 @@ fn the_planet_from_its_ground() {
     let Some(gpu) = gpu() else { return };
     // The orbit camera removed: the ground camera is the scene's first.
     let s = scene_with(without(&[3]));
-    check_reference("world-clouds-ground", &render(&gpu, &s), &gpu);
+    check_reference("world-clouds-ground", &render(&gpu, &s), &gpu, true);
 }
 
 /// What the layer costs a frame on the CPU (the far grid's reads) round two worlds against the
