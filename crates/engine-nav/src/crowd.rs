@@ -2141,7 +2141,11 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 let up = Vec3::new(u[0], u[1], u[2]);
                 let [fx, fz] = engine_core::spatial::up_frame(up);
                 let (along_x, along_z) = (dot(v, fx), dot(v, fz));
-                (up, (along_x * along_x + along_z * along_z).sqrt(), along_x.atan2(along_z))
+                (
+                    up,
+                    (along_x * along_x + along_z * along_z).sqrt(),
+                    along_x.atan2(along_z),
+                )
             };
             let walking = speed > 0.1;
             by_draw.entry(draw).or_default().push(CrowdCopy {

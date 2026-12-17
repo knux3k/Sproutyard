@@ -263,7 +263,11 @@ fn drawn_copies_stand_on_the_way_out_and_face_where_they_walk() {
         if (sx * sx + sz * sz).sqrt() > 0.1 {
             walking += 1;
             let yaw = c.yaw_degrees.to_radians();
-            let facing = [fx[0] * yaw.sin() + fz[0] * yaw.cos(), fx[1] * yaw.sin() + fz[1] * yaw.cos(), fx[2] * yaw.sin() + fz[2] * yaw.cos()];
+            let facing = [
+                fx[0] * yaw.sin() + fz[0] * yaw.cos(),
+                fx[1] * yaw.sin() + fz[1] * yaw.cos(),
+                fx[2] * yaw.sin() + fz[2] * yaw.cos(),
+            ];
             let cos = along(facing) / (sx * sx + sz * sz).sqrt();
             assert!(cos > 0.999, "copy at {p:?} faces {facing:?}, walks {v:?}");
         }

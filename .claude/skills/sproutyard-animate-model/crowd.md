@@ -6,18 +6,20 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
 1. Bake: `sproutyard op anim_bake_crowd '{"asset": "assets/hero.glb"}'` writes
    `assets/hero.crowd` and lists clips by number (pass `clips` to choose and order them).
    Bake again whenever the model's clips change. Its `cards` field gives the size of the
-   image card atlas drawn for far copies (12 directions, 8 frames a clip, at most 16 MiB).
+   image card atlas drawn for far copies (12 directions from level, 35 and 70 degrees up,
+   8 frames a clip, at most 48 MiB); `no_cards` says why a bake has none (too many clips).
 2. Add `CrowdDraw` to one entity: `bake` (relative to the scene), level edges `near` (two
    clips, full mesh), `mid` (one clip, reduced mesh; past it two-triangle image cards,
    cross-faded over the next 10 %), `far` (0: draw at any distance) in metres from the
    camera, `shadows`, and a few `copies`. `CrowdFarMesh` beside it keeps a reduced mesh
-   instead of cards. Cards suit 100,000 copies; they are drawn from the side, so keep the
-   camera low over a far crowd.
+   instead of cards. Cards suit 100,000 copies and hold up from high above.
 3. A copy: `position`, `yaw_degrees`, `scale`, `clip` (number), `phase` (0 to 1, so copies do
    not move in step), `speed`, `tint`, `blend_clip` and `blend` (near copies mix in a second
    clip, for example walk into run).
 4. Many copies come from Rust: a hook function added with `CrowdDrawHooks::add` returns
-   `CrowdCopies { entity, copies }` every frame (skill `sproutyard-add-rust-code`).
+   `CrowdCopies { entity, copies }` every frame (skill `sproutyard-add-rust-code`). On a
+   round world set each copy's `up` (the way out from the centre) and its yaw with
+   `up_frame`; navigation crowds on a round `NavSurface` do this already.
 5. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
    and spawn the model with an `Animator` whose layers are
    `engine_anim::crowd::swap_layers(bake, copy, seconds)`; it continues within 2 cm.

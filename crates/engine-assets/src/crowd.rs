@@ -361,7 +361,10 @@ impl CardAtlas {
     /// Top-left pixel of cell `cell` of the high sheet.
     pub fn high_corner(&self, cell: u32) -> [u32; 2] {
         let columns = self.high_columns.max(1);
-        [(cell % columns) * self.high_cell[0], (cell / columns) * self.high_cell[1]]
+        [
+            (cell % columns) * self.high_cell[0],
+            (cell / columns) * self.high_cell[1],
+        ]
     }
 
     /// Seconds into clip `clip` that its atlas frame `frame` shows.
@@ -550,7 +553,11 @@ impl CardAtlas {
         self.clip_first.clear();
         let mut total = 0u32;
         for c in &bake.clips {
-            let n = if c.seconds > 0.0 && c.frames > 1 { frames } else { 1 };
+            let n = if c.seconds > 0.0 && c.frames > 1 {
+                frames
+            } else {
+                1
+            };
             self.clip_first.push(total);
             self.clip_frames.push(n);
             total += n;
@@ -594,7 +601,6 @@ impl CardAtlas {
         Err(last)
     }
 }
-
 
 /// A cursor over the bake's bytes; every read checks the length first.
 struct Reader<'a> {
@@ -731,7 +737,13 @@ mod tests {
         let id = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
         b.poses = vec![id; 9];
         // A figure with a sword held out at waist height: the reach sets the card's radius.
-        let points = vec![[0.0, 0.0, 0.0], [0.0, 1.8, 0.0], [1.5, 1.0, 0.0], [-0.3, 1.2, 0.2], [0.2, 0.0, -0.2]];
+        let points = vec![
+            [0.0, 0.0, 0.0],
+            [0.0, 1.8, 0.0],
+            [1.5, 1.0, 0.0],
+            [-0.3, 1.2, 0.2],
+            [0.2, 0.0, -0.2],
+        ];
         let rigid = crate::Part {
             mesh: crate::MeshData {
                 positions: points.clone(),
@@ -787,7 +799,11 @@ mod tests {
             skin: None,
         };
         let a = card_atlas(&b, std::slice::from_ref(&rigid)).unwrap();
-        assert!(a.clip_frames.iter().all(|&n| n < CARD_FRAMES && n >= 1), "{:?}", &a.clip_frames[..2]);
+        assert!(
+            a.clip_frames.iter().all(|&n| (1..CARD_FRAMES).contains(&n)),
+            "{:?}",
+            &a.clip_frames[..2]
+        );
         assert!(a.bytes() <= CARD_ATLAS_BYTES * 3);
         // 40,000 clips do not fit at all, and say why.
         b.clips = vec![b.clips[0].clone(); 40_000];

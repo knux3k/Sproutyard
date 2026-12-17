@@ -135,7 +135,8 @@ pub(super) const CROWD_ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_arr
 /// `up` as the instance holds it: normalized, +Y when it has no length.
 pub(super) fn packed_up(up: engine_core::spatial::Vec3) -> [i16; 4] {
     let len = (up.x * up.x + up.y * up.y + up.z * up.z).sqrt();
-    if !(len > 1e-12) {
+    // NaN fails the comparison too, so a broken up stands on +Y.
+    if len.partial_cmp(&1e-12) != Some(std::cmp::Ordering::Greater) {
         return [0, i16::MAX, 0, 0];
     }
     let q = |v: f32| ((v / len).clamp(-1.0, 1.0) * 32767.0).round() as i16;
@@ -435,7 +436,10 @@ impl Renderer {
                     errors.push(
                         Diagnostic::warning(
                             codes::CROWD_CARDS,
-                            format!("`{}` has no image cards: {miss}; far copies draw the far mesh", c.bake),
+                            format!(
+                                "`{}` has no image cards: {miss}; far copies draw the far mesh",
+                                c.bake
+                            ),
                         )
                         .entity(c.entity)
                         .component("CrowdDraw")

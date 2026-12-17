@@ -806,7 +806,8 @@ pub struct CrowdCopy {
 /// direction `v` into `yaw_degrees` as `atan2(v . x, v . z)`. `crowd.wgsl` turns the same way.
 pub fn up_frame(up: Vec3) -> [[f32; 3]; 2] {
     let len = (up.x * up.x + up.y * up.y + up.z * up.z).sqrt();
-    if !(len > 1e-12) {
+    // NaN fails the comparison too, so a broken up stands on +Y.
+    if len.partial_cmp(&1e-12) != Some(std::cmp::Ordering::Greater) {
         return [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
     }
     let (x, y, z) = (up.x / len, up.y / len, up.z / len);
@@ -814,7 +815,10 @@ pub fn up_frame(up: Vec3) -> [[f32; 3]; 2] {
         return [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0]];
     }
     let k = 1.0 / (1.0 + y);
-    [[1.0 - k * x * x, -x, -k * x * z], [-k * x * z, -z, 1.0 - k * z * z]]
+    [
+        [1.0 - k * x * x, -x, -k * x * z],
+        [-k * x * z, -z, 1.0 - k * z * z],
+    ]
 }
 
 impl Default for CrowdCopy {
@@ -1007,3 +1011,39 @@ pub struct Pose {
 /// it; the physics module registers it. No effect on other bodies.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct KinematicHold {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn up_frame_is_the_shortest_turn_onto_up() {
+        // +Y and no length change nothing: flat crowds draw as before.
+        let id = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+        assert_eq!(up_frame(Vec3::new(0.0, 1.0, 0.0)), id);
+        assert_eq!(up_frame(Vec3::default()), id);
+        assert_eq!(up_frame(Vec3::new(f32::NAN, 0.0, 0.0)), id);
+        // Straight down: a half turn about +X.
+        assert_eq!(up_frame(Vec3::new(0.0, -2.0, 0.0)), [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0]]);
+        let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+        for up in [[0.6, 0.8, 0.0], [0.3, -0.5, 0.81], [-0.9, 0.1, -0.42], [0.0, 0.0, 1.0]] {
+            let n = dot(up, up).sqrt();
+            let u = [up[0] / n, up[1] / n, up[2] / n];
+            let [x, z] = up_frame(Vec3::new(up[0], up[1], up[2]));
+            // A turn: x, up and z are unit, square to each other and right-handed (z cross x = up).
+            for (a, b) in [(x, x), (z, z)] {
+                assert!((dot(a, b) - 1.0).abs() < 1e-5);
+            }
+            for (a, b) in [(x, u), (z, u), (x, z)] {
+                assert!(dot(a, b).abs() < 1e-5, "{up:?}");
+            }
+            let zx = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+            assert!(dot(zx, u) > 0.9999, "{up:?}");
+            // Shortest: the axis of the turn lies in the level plane, so x keeps no +Z part
+            // when up leans only toward +X, and z none of +X.
+            if up[2] == 0.0 {
+                assert!(x[2].abs() < 1e-6 && z[0].abs() < 1e-6, "{up:?}");
+            }
+        }
+    }
+}

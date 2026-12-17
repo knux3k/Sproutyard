@@ -437,7 +437,6 @@ fn draw_sheet(
     Some([color, data])
 }
 
-
 /// Draws the atlas of `bake` (whose plan is set) with `model`'s parts and materials: the level
 /// sheet, then the high sheet; `None` when it has no plan or no part draws.
 pub(super) fn draw_atlas(
@@ -451,7 +450,15 @@ pub(super) fn draw_atlas(
     // The part uniforms hold the materials and first slots the cells are drawn with.
     crowd::write_part_uniforms(&shared.queue, bake, model);
     let [level_cells, high_cells] = cell_instances(bake, plan);
-    let [color, data] = draw_sheet(shared, pass, bake, model, plan, (plan.cell, plan.size), &level_cells)?;
+    let [color, data] = draw_sheet(
+        shared,
+        pass,
+        bake,
+        model,
+        plan,
+        (plan.cell, plan.size),
+        &level_cells,
+    )?;
     let [high_color, high_data] = draw_sheet(
         shared,
         pass,

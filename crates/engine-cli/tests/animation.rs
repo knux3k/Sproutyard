@@ -596,7 +596,7 @@ fn bake_crowd_writes_the_committed_knight_bake_and_lists_its_clips() {
     // same cells) twice that.
     assert_eq!(
         r["cards"],
-        json!({ "cells": 768, "frames_per_clip": 8, "cell": [64, 40], "size": [4096, 480], "bytes": 23_592_960 })
+        json!({ "cells": 768, "frames_per_clip": 8, "cell": [64, 40], "size": [4096, 480], "bytes": 47_185_920 })
     );
     // A clip the model lacks is refused with the clip list.
     let e = a
@@ -812,7 +812,10 @@ fn far_crowd_cards_seen_from_above_look_like_the_far_meshes() {
         }
         let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
         let d = diff(&cards, &expected.rgba, REFERENCE_THRESHOLD);
-        assert!(within_reference_tolerance(&d), "knight-crowd-cards-{name}.png: {d:?}");
+        assert!(
+            within_reference_tolerance(&d),
+            "knight-crowd-cards-{name}.png: {d:?}"
+        );
     }
 }
 
@@ -1781,7 +1784,6 @@ fn knight_ik_renders_feet_on_the_slope_and_step_and_matches_the_reference() {
     assert!(within_reference_tolerance(&d), "knight-ik.png: {d:?}");
 }
 
-
 /// Package ANI-11 (decision 0763): the round-world scale crowd drawn, 2,000 rows 40 degrees
 /// from the pole of a 1.3 km world, seen from a hill and from high above. Far rows draw as
 /// image cards standing on the way out from the planet's centre; the same frame with the far
@@ -1791,7 +1793,8 @@ fn a_round_world_crowd_draws_far_rows_as_cards_from_the_ground_and_from_above() 
     let Some(gpu) = gpu() else { return };
     let dir = crowd_project("round");
     std::fs::create_dir_all(dir.join("round-world-scale")).unwrap();
-    let text = std::fs::read_to_string(repo().join("examples/round-world-scale/crowd-cards.scene.json")).unwrap();
+    let text =
+        std::fs::read_to_string(repo().join("examples/round-world-scale/crowd-cards.scene.json")).unwrap();
     let scene: Value = serde_json::from_str(&text).unwrap();
     let size = (480, 270);
     for (name, keep, drop) in [("ground", 5, 3), ("above", 3, 5)] {
@@ -1814,13 +1817,19 @@ fn a_round_world_crowd_draws_far_rows_as_cards_from_the_ground_and_from_above() 
         println!("{name} (camera {keep}): cards {a:?}, far mesh {b:?}");
         // Under a tenth of the far mesh's frame, which is over the 3.9 million triangles the
         // spike counted (measured numbers are in the round-worlds roadmap page).
-        assert!(a.triangles * 10 < b.triangles && b.triangles > 3_900_000, "{name}: {a:?} {b:?}");
+        assert!(
+            a.triangles * 10 < b.triangles && b.triangles > 3_900_000,
+            "{name}: {a:?} {b:?}"
+        );
         let reference = repo().join(format!("examples/reference/round-crowd-cards-{name}.png"));
         if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
             std::fs::write(&reference, encode_png(size.0, size.1, cards)).unwrap();
         }
         let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
         let d = diff(cards, &expected.rgba, REFERENCE_THRESHOLD);
-        assert!(within_reference_tolerance(&d), "round-crowd-cards-{name}.png: {d:?}");
+        assert!(
+            within_reference_tolerance(&d),
+            "round-crowd-cards-{name}.png: {d:?}"
+        );
     }
 }

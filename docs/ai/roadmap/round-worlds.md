@@ -227,7 +227,9 @@ images unchanged.
 
 ## ANI-11 Image cards for a crowd on a round world
 
-- Status (ANI-11): open
+- Status (ANI-11): done 2026-12-17, PR PRNUM, level usable
+- Proof (ANI-11): `cargo test -p engine-cli --test animation a_round_world_crowd_draws_far_rows_as_cards_from_the_ground_and_from_above` (scene `round-world-scale/crowd-cards`, 2,000 knights 40 degrees from the pole: 88,736 triangles from a hill and 58,528 from above with cards, against 4,346,736 and 4,316,528 with the far mesh; references `round-crowd-cards-ground`, `round-crowd-cards-above`); `--test animation far_crowd_cards_seen_from_above_look_like_the_far_meshes` (35 and 65 degrees: 15.9 % and 8.4 % of pixels differ from the meshes, level cards only 25.3 % and 15.7 %); `cargo test -p engine-nav --test round_world_scale drawn_copies_stand_on_the_way_out_and_face_where_they_walk`; `cargo test -p engine-assets --lib crowd`. Stability mode round-world-crowd-cards. Decision 0763.
+- Unchecked (ANI-11): the spike's own bake was not seen: with the engine's knight cards engage, so its atlas most likely did not fit (now reported by `anim_bake_crowd` `no_cards` and the `render.crowd_cards` warning, and many-clip bakes fall back to fewer frames); copies in scene files cannot set `up` (hooks only); the high sheet triples a bake's atlas memory (knight 45 MiB).
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: ANI-10, PHY-15.
 - No decision number is set aside: a real choice takes the next free number from 0705.
