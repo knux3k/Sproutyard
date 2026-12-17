@@ -72,7 +72,7 @@ ground (use `NavObstacle`, as on flat ground).
 
 - Status (PHY-18): done 2026-12-17, PR 497, level usable
 - Proof (PHY-18): `cargo test -p engine-fluid --test round_fine` (5 tests: water poured at a face edge level within 3 mm over both faces at fine scale, at a cube corner over three; tiles close and reopen across an edge with the ledger exact; same hash on 1 and 4 threads and after a save; gases refused with their own message). Scene round-world-scale/fine-water, stability mode round-world-fine-water: a source 6 m from an edge, water runs onto the next face. Edge tiles cost what flat ones do (within noise, ignored timing test). Decision 0599.
-- Unchecked (PHY-18): poured from a real hand (a source stands in); the scene's p99 is 8 to 10 ms because the coarse chunks under busy tiles stay awake (also on flat ground); no drawing (WLD-20).
+- Unchecked (PHY-18): poured from a real hand (a source stands in); no drawing (WLD-20). The scene's p99 (was 8 to 10 ms) is about 6 ms since WLD-19 skips dry cells in the coarse step; budget 8 ms.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing a fine tile's saved form or the
   volume ledger.
 - Needs: PHY-15, PHY-9 (fine tiles).
@@ -107,7 +107,9 @@ stability mode.
 
 ## WLD-19 Ground everywhere: unloaded tiles answered coarse
 
-- Status (WLD-19): open
+- Status (WLD-19): done 2026-12-17, PR 498, level usable
+- Proof (WLD-19): `cargo test -p engine-terrain --test coarse_ground` (4 tests: coarse equals loaded within one height step on flat tiles, a file tile and an edited tile, and on every face of a round world; finer reads over unloaded tiles still find no ground; a world-wide sea with one anchor holds water on every face, ledger exact; same hash on 1 and 4 threads and after a snapshot); `cargo test -p engine-nav --test round_world_scale` (far rows stand on the coarse ground). Scene round-world-scale/sea, stability mode round-world-sea. Decision 0652.
+- Unchecked (WLD-19): answers are worked out in the step on first read, not filled off it (decision 0652 says why); loaded tiles also answer coarse reads from their samples, so tiles streaming in never move a coarse sea (sea p99 0.16 ms, was 14 ms).
 - Tier: Opus. Size: M. Wave: 2. Escalate before changing what a tile file holds.
 - Needs: WLD-9, WLD-15.
 - Unlocks: a world-wide coarse sea and crowds over the whole world (NAV-7's far rows).
