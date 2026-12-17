@@ -547,7 +547,8 @@ impl Module for NavModule {
         // Scripts ask for routes through core (decision 0488).
         world.insert_resource(engine_core::module::NavAccess { path: script_path });
         let mut nav = NavWorld::default();
-        sync_surfaces(world, &mut nav);
+        let mut q = NavQueries::new(world);
+        sync_surfaces(world, &mut nav, &mut q);
         world.insert_resource(nav);
         Ok(())
     }
@@ -643,11 +644,73 @@ impl Module for NavModule {
     }
 }
 
+type SurfaceQuery = QueryState<(
+    &'static SceneId,
+    &'static NavSurface,
+    Option<&'static Transform>,
+    Option<&'static NavGround>,
+)>;
+type AreaQuery = QueryState<(
+    &'static SceneId,
+    &'static NavArea,
+    Option<&'static Transform>,
+    Option<&'static NavFloors>,
+    Option<&'static NavGround>,
+)>;
+type ObstacleQuery =
+    QueryState<(&'static SceneId, &'static NavObstacle, Option<&'static Transform>), Without<Off>>;
+type LinkQuery = QueryState<(&'static SceneId, &'static NavLink), Without<Off>>;
+type CostQuery = QueryState<(&'static SceneId, &'static NavCost, Option<&'static Transform>), Without<Off>>;
+type AgentQuery = QueryState<
+    (
+        Entity,
+        &'static SceneId,
+        &'static NavAgent,
+        Option<&'static Transform>,
+        Option<&'static NavAgentState>,
+        Option<&'static NavPassing>,
+        Option<&'static NavSize>,
+    ),
+    Without<Off>,
+>;
+
+/// The queries the navigation step reads every tick. Building a query matches it against
+/// every archetype of the world, which cost more than the step itself on a still area, so
+/// `nav_tick` keeps one set for its world (a new schedule, and so a new set, comes with every
+/// new world); a rare caller builds its own with [`NavQueries::new`].
+struct NavQueries {
+    surfaces: SurfaceQuery,
+    areas: AreaQuery,
+    obstacles: ObstacleQuery,
+    links: LinkQuery,
+    costs: CostQuery,
+    agents: AgentQuery,
+}
+
+impl NavQueries {
+    fn new(world: &mut World) -> Self {
+        Self {
+            surfaces: world.query(),
+            areas: world.query(),
+            obstacles: world.query_filtered(),
+            links: world.query_filtered(),
+            costs: world.query_filtered(),
+            agents: world.query_filtered(),
+        }
+    }
+}
+
+impl FromWorld for NavQueries {
+    fn from_world(world: &mut World) -> Self {
+        Self::new(world)
+    }
+}
+
 /// Builds grids for new surfaces (probing the ground), drops removed ones, and follows
 /// moving ones.
-fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
-    let mut found: Vec<(u64, Kind, Transform)> = world
-        .query::<(&SceneId, &NavSurface, Option<&Transform>, Option<&NavGround>)>()
+fn sync_surfaces(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries) {
+    let mut found: Vec<(u64, Kind, Transform)> = q
+        .surfaces
         .iter(world)
         .map(|(id, s, t, g)| {
             let kind = Kind::Round {
@@ -658,14 +721,8 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         })
         .collect();
     let two_d = world.get_resource::<PhysicsPlane>().is_some_and(|p| p.two_d);
-    let mut areas: Vec<(u64, Kind, Transform)> = world
-        .query::<(
-            &SceneId,
-            &NavArea,
-            Option<&Transform>,
-            Option<&NavFloors>,
-            Option<&NavGround>,
-        )>()
+    let mut areas: Vec<(u64, Kind, Transform)> = q
+        .areas
         .iter(world)
         .map(|(id, a, t, f, g)| {
             let floors = f.copied().filter(|f| !two_d && f.count > 1);
@@ -1110,8 +1167,10 @@ fn nav_bake(world: &mut World) {
     // Placed now, so the first routes planned next tick (and scripts' queries before them)
     // already have them.
     if nav.stale {
-        sync_links(world, &mut nav, false);
-        sync_costs(world, &mut nav, false);
+        // Rare (a surface was baked or its ground read): queries made for this call.
+        let mut q = NavQueries::new(world);
+        sync_links(world, &mut nav, &mut q, false);
+        sync_costs(world, &mut nav, &mut q, false);
         nav.stale = false;
     }
     world.insert_resource(nav);
@@ -1553,13 +1612,9 @@ fn script_path(
 /// Places links (decision 0487) on their surfaces: link edges and their ends, and the cells
 /// each closed door blocks. Done again when any link changed or a surface was probed; a link
 /// whose surface is not built yet waits.
-fn sync_links(world: &mut World, nav: &mut NavWorld, quiet: bool) {
-    let mut found: Vec<(u64, NavLink)> = world
-        // An off link is not there (decision 0342).
-        .query_filtered::<(&SceneId, &NavLink), Without<Off>>()
-        .iter(world)
-        .map(|(id, l)| (id.0, *l))
-        .collect();
+fn sync_links(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
+    // An off link is not there (decision 0342).
+    let mut found: Vec<(u64, NavLink)> = q.links.iter(world).map(|(id, l)| (id.0, *l)).collect();
     found.sort_by_key(|f| f.0);
     let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
     let keys: Vec<(u64, [u32; 12])> = found
@@ -1703,9 +1758,9 @@ fn sync_links(world: &mut World, nav: &mut NavWorld, quiet: bool) {
 
 /// Paints cost boxes (decision 0487) on their surfaces' cells; again when any box changed or
 /// a surface was probed. A surface without boxes has no cost table.
-fn sync_costs(world: &mut World, nav: &mut NavWorld, quiet: bool) {
-    let mut found: Vec<(u64, NavCost, [f32; 3])> = world
-        .query_filtered::<(&SceneId, &NavCost, Option<&Transform>), Without<Off>>()
+fn sync_costs(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
+    let mut found: Vec<(u64, NavCost, [f32; 3])> = q
+        .costs
         .iter(world)
         .map(|(id, c, t)| {
             let t = t.copied().unwrap_or_default().translation;
@@ -1802,10 +1857,10 @@ fn no_surface(id: u64) -> Errors {
 }
 
 /// Updates obstacle stamps; returns nothing, marks surfaces dirty.
-fn sync_obstacles(world: &mut World, nav: &mut NavWorld, quiet: bool) {
-    let mut found: Vec<(u64, NavObstacle, [f32; 3])> = world
-        // An off obstacle stops blocking (decision 0342).
-        .query_filtered::<(&SceneId, &NavObstacle, Option<&Transform>), Without<Off>>()
+fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
+    // An off obstacle stops blocking (decision 0342).
+    let mut found: Vec<(u64, NavObstacle, [f32; 3])> = q
+        .obstacles
         .iter(world)
         .map(|(id, o, t)| {
             let t = t.copied().unwrap_or_default().translation;
@@ -2011,18 +2066,18 @@ fn align(nav: &mut NavWorld, ids: &[u64]) {
 }
 
 /// The navigation step (Stage::Logic, before physics).
-fn nav_tick(world: &mut World) {
+fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
     let Some(mut nav) = world.remove_resource::<NavWorld>() else {
         return;
     };
     let settings = world.get_resource::<NavSettings>().copied().unwrap_or_default();
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
-    sync_surfaces(world, &mut nav);
+    sync_surfaces(world, &mut nav, &mut q);
     let quiet = std::mem::take(&mut nav.quiet_restamp);
-    sync_obstacles(world, &mut nav, quiet);
-    sync_links(world, &mut nav, quiet);
-    sync_costs(world, &mut nav, quiet);
+    sync_obstacles(world, &mut nav, &mut q, quiet);
+    sync_links(world, &mut nav, &mut q, quiet);
+    sync_costs(world, &mut nav, &mut q, quiet);
     nav.stale = false;
     // Distances to walls (size classes) are measured again where cells changed.
     for s in nav.surfaces.values_mut() {
@@ -2045,17 +2100,9 @@ fn nav_tick(world: &mut World) {
             .collect(),
     };
     // Gather agents in id order.
-    let mut agents: Vec<AgentIn> = world
-        // Off agents are left out and keep their state (decision 0342).
-        .query_filtered::<(
-            Entity,
-            &SceneId,
-            &NavAgent,
-            Option<&Transform>,
-            Option<&NavAgentState>,
-            Option<&NavPassing>,
-            Option<&NavSize>,
-        ), Without<Off>>()
+    // Off agents are left out and keep their state (decision 0342).
+    let mut agents: Vec<AgentIn> = q
+        .agents
         .iter(world)
         .map(|(e, id, a, t, st, pass, size)| {
             let t = t.copied().unwrap_or_default().translation;
