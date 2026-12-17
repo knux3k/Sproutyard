@@ -347,7 +347,9 @@ function openDoor(s: any, room: number): void {
 
 function used(s: any, id: number): void {
   const t = s.things[id];
-  if (!t || s.result !== "playing") return;
+  // Two "used" messages for one thing can arrive in the same tick (a key is taken, then used
+  // again before the removal shows): the thing is gone, so there is nothing more to do.
+  if (!t || s.result !== "playing" || !engine.entity(id)) return;
   const key = KEYS[t.room % KEYS.length];
   const R = s.rooms[t.room];
   switch (t.kind) {

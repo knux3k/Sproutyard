@@ -28,16 +28,23 @@ fn call(agent: &mut Agent, op: &str, input: Value) -> Value {
         .unwrap_or_else(|e| panic!("{op} {input} failed: {e}"))
 }
 
-fn has_gpu() -> bool {
+/// Takes the one GPU lock for the length of a test, or `None` when there is no GPU to draw
+/// on. The tests of this file each open their own device; on a hardware driver two of them
+/// at once stalled for over 11 minutes (the 2026-12-16 pass on a desktop GPU), one at a time
+/// they take 7 seconds, so they take turns.
+fn has_gpu() -> Option<std::sync::MutexGuard<'static, ()>> {
+    static GPU: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    // A test that failed while holding the lock poisons it; the next test still may draw.
+    let guard = GPU.lock().unwrap_or_else(|e| e.into_inner());
     match engine_render::Gpu::headless() {
-        Ok(_) => true,
+        Ok(_) => Some(guard),
         Err(e) => {
             assert!(
                 std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1"),
                 "GPU required but unavailable: {e}"
             );
             eprintln!("skipping GPU test: {e}");
-            false
+            None
         }
     }
 }
@@ -114,9 +121,9 @@ fn the_colliders_layer_shows_a_collider_that_is_not_where_its_model_is() {
             .any(|s| matches!(&s.shape, Shape::Text { text, .. } if text == "41"))
     );
 
-    if !has_gpu() {
+    let Some(_gpu) = has_gpu() else {
         return;
-    }
+    };
     let shot = |extra: Value| {
         let mut input = json!({"scene": "planted.scene.json", "size": "640x360", "msaa": 1,
             "out": ".sproutyard/screenshots/planted.png"});
@@ -170,9 +177,9 @@ fn an_unknown_layer_is_refused_with_the_known_names() {
         e.contains("colliders") && e.contains("nav") && e.contains("script"),
         "{e}"
     );
-    if !has_gpu() {
+    let Some(_gpu) = has_gpu() else {
         return;
-    }
+    };
     let err = agent
         .call(
             "observe_screenshot",
@@ -271,9 +278,9 @@ fn script_shapes_show_in_the_script_layer_and_do_nothing_without_the_observer() 
 
 #[test]
 fn labels_page_and_the_default_answer_stays_under_2_kb() {
-    if !has_gpu() {
+    let Some(_gpu) = has_gpu() else {
         return;
-    }
+    };
     let mut agent = Agent::new(repo(), false);
     let input = |cursor: usize| {
         json!({"scene": "examples/nav-room.scene.json", "ticks": 60, "labels": true, "labels_limit": 5,
@@ -303,9 +310,9 @@ fn labels_page_and_the_default_answer_stays_under_2_kb() {
 fn the_debug_pictures_match_their_reference_images() {
     use engine_render::assets::{decode_png, encode_png};
     use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
-    if !has_gpu() {
+    let Some(_gpu) = has_gpu() else {
         return;
-    }
+    };
     let cases = [
         (
             "examples/nav-room.scene.json",

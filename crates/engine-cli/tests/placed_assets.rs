@@ -9,7 +9,7 @@
 
 use engine_agent::Agent;
 use engine_render::assets::{decode_png, encode_png};
-use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
+use engine_render::compare::{REFERENCE_THRESHOLD, diff, soften, within_reference_tolerance};
 use engine_render::{Gpu, Offscreen, extract};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -184,6 +184,12 @@ fn placed_assets_match_the_reference_image() {
         std::fs::write(&reference, encode_png(size.0, size.1, &pixels)).unwrap();
     }
     let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
-    let d = diff(&pixels, &expected.rgba, REFERENCE_THRESHOLD);
+    // Compared softened (decision 0760): the checker floor's texture lookups land on either side
+    // of a checker line by driver, as on `surfaces` (decision 0734).
+    let d = diff(
+        &soften(&pixels, size.0),
+        &soften(&expected.rgba, size.0),
+        REFERENCE_THRESHOLD,
+    );
     assert!(within_reference_tolerance(&d), "placed-assets.png: {d:?}");
 }
