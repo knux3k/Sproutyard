@@ -206,6 +206,17 @@ impl RoundJoin {
     }
 }
 
+/// Four per-direction values put in this grid's directions: `turn[e]` is where direction
+/// `e` of the source lands.
+#[inline]
+pub fn turned<T: Copy + Default>(v: [T; 4], turn: [usize; 4]) -> [T; 4] {
+    let mut o = [T::default(); 4];
+    for e in 0..4 {
+        o[turn[e]] = v[e];
+    }
+    o
+}
+
 /// A field with fewer bands of chunk rows than this has its bands cut along X too, into
 /// about [`SPLIT_PIECES`] pieces (see [`Grid::pieces`]); a field with more is cut by bands
 /// only, as before.
@@ -968,6 +979,21 @@ impl Grid {
         self.drem[a..a + n].copy_from_slice(&src.drem[b..b + n]);
     }
 
+    /// [`Grid::copy_cell`] from a cell across a round world's face edge, whose directions
+    /// are turned: `turn[e]` is the direction here of the source's direction `e` (PHY-18).
+    pub fn copy_cell_turned(&mut self, to: usize, src: &Grid, from: usize, turn: [usize; 4]) {
+        let (a, b, n) = (to * self.layers, from * src.layers, self.layers);
+        self.ground[to] = src.ground[from];
+        self.disp[to] = src.disp[from];
+        self.slots[a..a + n].copy_from_slice(&src.slots[b..b + n]);
+        for l in 0..n {
+            self.out[a + l] = turned(src.out[b + l], turn);
+            self.carry[a + l] = turned(src.carry[b + l], turn);
+        }
+        self.dis[a..a + n].copy_from_slice(&src.dis[b..b + n]);
+        self.drem[a..a + n].copy_from_slice(&src.drem[b..b + n]);
+    }
+
     /// Makes `cell` a wall: dry, flowless and far above any head, so nothing flows into it.
     pub fn wall(&mut self, cell: usize) {
         let (a, n) = (cell * self.layers, self.layers);
@@ -982,7 +1008,7 @@ impl Grid {
 
     /// The neighbour through face `d` of `cell` and the face of the neighbour that looks
     /// back (the opposite one, except across a round world's face edge).
-    fn neighbour(&self, cell: usize, d: usize) -> Option<(usize, usize)> {
+    pub(crate) fn neighbour(&self, cell: usize, d: usize) -> Option<(usize, usize)> {
         self.nbk(cell, cell % self.nx, cell / self.nx, d)
     }
 

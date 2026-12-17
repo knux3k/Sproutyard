@@ -70,7 +70,9 @@ ground (use `NavObstacle`, as on flat ground).
 
 ## PHY-18 Fine water on round worlds
 
-- Status (PHY-18): open
+- Status (PHY-18): done 2026-12-17, PR 497, level usable
+- Proof (PHY-18): `cargo test -p engine-fluid --test round_fine` (5 tests: water poured at a face edge level within 3 mm over both faces at fine scale, at a cube corner over three; tiles close and reopen across an edge with the ledger exact; same hash on 1 and 4 threads and after a save; gases refused with their own message). Scene round-world-scale/fine-water, stability mode round-world-fine-water: a source 6 m from an edge, water runs onto the next face. Edge tiles cost what flat ones do (within noise, ignored timing test). Decision 0599.
+- Unchecked (PHY-18): poured from a real hand (a source stands in); the scene's p99 is 8 to 10 ms because the coarse chunks under busy tiles stay awake (also on flat ground); no drawing (WLD-20).
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing a fine tile's saved form or the
   volume ledger.
 - Needs: PHY-15, PHY-9 (fine tiles).

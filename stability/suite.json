@@ -1515,6 +1515,15 @@
       "tick_budget_ms": 16.0
     },
     {
+      "name": "round-world-fine-water",
+      "description": "Fine water on a round world (package PHY-18): the round world of 1.3 km radius with streamed noise tiles, a coarse water field over its six faces and fine tiles of 1 m cells round a pouring source 6 m from a face edge; the water runs onto the next face, its tiles opening on both; headless, saved and restored by the suite.",
+      "kind": "sim",
+      "scene": "examples/round-world-scale/fine-water.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 12.0
+    },
+    {
       "name": "scatter-meadow",
       "description": "A meadow of about 100,000 grass tufts, shrubs and stones placed by three Scatter components on a noise terrain (package WLD-4), the stones with fixed cylinder colliders, wind blowing; headless, saved and restored by the suite.",
       "kind": "sim",

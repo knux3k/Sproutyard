@@ -22,6 +22,12 @@
 //! - A tile that opens spreads its coarse cells' fluid over its fine cells to a level,
 //!   lowest ground first; a tile that closes leaves its sums in the coarse cells.
 //!
+//! On a round world (package PHY-18, decision 0599) the tiles lie on the face strip as the
+//! coarse cells do. A face is a whole number of tiles, so a tile never crosses a face edge;
+//! a tile on an edge fills its halo from the tile across it through the core edge table at
+//! fine-cell scale, with the neighbour's four directions turned into its own, and the seam
+//! flows of the coarse step look across an edge as the coarse step does.
+//!
 //! Ownership, in C terms: [`Fine`] (in the field's working state) owns every tile's
 //! [`Grid`] by value in a `BTreeMap` keyed by tile column and row, so tiles are visited in
 //! one order everywhere. Functions borrow the coarse grid and the tiles mutably, one at a
@@ -35,6 +41,7 @@ use crate::grid::{self, BACK, DIRS, EMPTY, Grid, Pending, moved};
 use crate::types::Consts;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
+use engine_core::round::{EdgeTable, FACES, STEPS, Sphere};
 use engine_jobs::Jobs;
 use std::collections::BTreeMap;
 
@@ -140,6 +147,60 @@ pub(crate) struct Fine {
     pub order: Vec<u8>,
     /// Scratch: per kind sums (reused, no allocation per tick).
     sums: Vec<u64>,
+    /// A round world's faces, `None` on a flat field.
+    round: Option<FineRound>,
+}
+
+/// How fine tiles meet across a round world's face edges (PHY-18, decision 0599). Plain
+/// tables held by value (a few kilobytes), made once when the field loads.
+pub(crate) struct FineRound {
+    sphere: Sphere,
+    /// Tiles along a face side.
+    nt: usize,
+    /// Steps between tiles of the tile strip.
+    tiles: EdgeTable,
+    /// Steps between fine cells of the fine strip (`nt * t` a face side).
+    cells: EdgeTable,
+    /// Per face and side: `turn[e]` is the direction on this face of the neighbour face's
+    /// direction `e` (a quarter turn, or none, at each edge).
+    turn: [[[usize; 4]; 4]; FACES],
+}
+
+impl FineRound {
+    fn new(sphere: Sphere, nt: usize, t: usize) -> FineRound {
+        let nf = (nt * t) as i64;
+        let cells = EdgeTable::new(nf);
+        let mut turn = [[[0, 1, 2, 3]; 4]; FACES];
+        for (f, sides) in turn.iter_mut().enumerate() {
+            for (d, tr) in sides.iter_mut().enumerate() {
+                // Two cells along the edge and the two cells beyond them: the step between the
+                // latter is this face's direction along the edge, seen from the other face.
+                let edge = |k: i64| match d {
+                    0 => (nf - 1, k),
+                    1 => (0, k),
+                    2 => (k, nf - 1),
+                    _ => (k, 0),
+                };
+                let (i0, j0) = edge(0);
+                let (i1, j1) = edge(1);
+                let (_, a0, b0, back) = cells.step(f, i0, j0, d);
+                let (_, a1, b1, _) = cells.step(f, i1, j1, d);
+                let along_there = STEPS.iter().position(|s| *s == (a1 - a0, b1 - b0)).unwrap_or(0);
+                let along_here = if d < 2 { 2 } else { 0 };
+                tr[back] = BACK[d];
+                tr[BACK[back]] = d;
+                tr[along_there] = along_here;
+                tr[BACK[along_there]] = BACK[along_here];
+            }
+        }
+        FineRound {
+            sphere,
+            nt,
+            tiles: EdgeTable::new(nt as i64),
+            cells,
+            turn,
+        }
+    }
 }
 
 /// A `FluidBlock` in world millimetres: X from `x0` to `x1`, Z from `z0` to `z1`, its top at
@@ -178,12 +239,15 @@ pub(crate) struct Refused {
 }
 
 impl Fine {
+    /// Fine tiles over `coarse`; `round` is the sphere when the field is a round world's face
+    /// strip (its faces are `coarse.nz` cells a side).
     pub fn new(
         f: &FluidFine,
         coarse: &Grid,
         origin: [f32; 3],
         consts: Vec<Consts>,
         ground: GroundSrc,
+        round: Option<Sphere>,
     ) -> std::result::Result<Fine, String> {
         let ratio = f.ratio as usize;
         let t = f.tile_cells as usize;
@@ -240,6 +304,73 @@ impl Fine {
             tiles: BTreeMap::new(),
             encoded: Vec::new(),
             order,
+            // A face of `nz` cells is `nz / k` tiles (the check above): no tile crosses an edge.
+            round: round.map(|sp| FineRound::new(sp, coarse.nz / k, t)),
+        })
+    }
+
+    /// The tile beside `key` through side `d`: across a face edge on a round world.
+    fn nbr(&self, key: (u32, u32), d: usize) -> Option<(u32, u32)> {
+        let Some(r) = &self.round else {
+            return neighbour_key(key, d);
+        };
+        let (f, i) = (key.0 as usize / r.nt, key.0 as usize % r.nt);
+        let (g, a, b, _) = r.tiles.step(f, i as i64, i64::from(key.1), d);
+        Some(((g * r.nt) as u32 + a as u32, b as u32))
+    }
+
+    /// The neighbour cells beyond side `d` of tile `key`, in the order of the halo cells
+    /// there: a side maps onto the neighbour tile's side in a line, so two cells give it.
+    fn side_map(&self, key: (u32, u32), d: usize) -> Option<Beyond> {
+        let (_, _, i0, j0) = halo_cell(self.t, 0, d);
+        let (_, _, i1, j1) = halo_cell(self.t, 1, d);
+        let a = self.beyond(key, i0, j0, d)?;
+        let b = self.beyond(key, i1, j1, d)?;
+        Some(Beyond {
+            stride: b.cell as isize - a.cell as isize,
+            ..a
+        })
+    }
+
+    /// The cell beyond interior cell (`i`, `j`) of tile `key` through side `d`: its cell in
+    /// the tile [`Fine::nbr`] names, the direction there that looks back, and the turn of its directions
+    /// into this tile's (`None`: the same directions).
+    fn beyond(&self, key: (u32, u32), i: usize, j: usize, d: usize) -> Option<Beyond> {
+        let t = self.t;
+        // A side inside a face (most of them) meets its neighbour as on flat ground.
+        let inner = self.round.as_ref().is_none_or(|r| {
+            let i = i64::from(key.0) % r.nt as i64 + i64::from(DIRS[d].0);
+            let j = i64::from(key.1) + i64::from(DIRS[d].1);
+            i >= 0 && j >= 0 && i < r.nt as i64 && j < r.nt as i64
+        });
+        let r = match &self.round {
+            Some(r) if !inner => r,
+            _ => {
+                let (oi, oj) = match d {
+                    0 => (0, j),
+                    1 => (t - 1, j),
+                    2 => (i, 0),
+                    _ => (i, t - 1),
+                };
+                return neighbour_key(key, d).map(|_| Beyond {
+                    cell: self.at(oi, oj),
+                    stride: 0,
+                    back: BACK[d],
+                    turn: None,
+                });
+            }
+        };
+        let f = key.0 as usize / r.nt;
+        let gi = ((key.0 as usize % r.nt) * t + i) as i64;
+        let gj = (key.1 as usize * t + j) as i64;
+        let (g, a, b, back) = r.cells.step(f, gi, gj, d);
+        let (a, b) = (a as usize, b as usize);
+        // Its tile is `nbr(key, d)`: a side meets one tile.
+        Some(Beyond {
+            cell: self.at(a % t, b % t),
+            stride: 0,
+            back,
+            turn: (g != f).then_some(r.turn[f][d]),
         })
     }
 
@@ -352,11 +483,48 @@ impl Fine {
         }
     }
 
-    /// Tiles within `r` metres of (`x`, `z`), clipped to the field.
-    fn tiles_near(&self, x: f32, z: f32, r: f32) -> Vec<(u32, u32)> {
+    /// Tiles within `r` metres of focus `p` (a world position), clipped to the field. On a
+    /// round world, per face that faces `p`: the tiles near its point on that face, so
+    /// tiles open on both sides of an edge.
+    fn tiles_near(&self, p: [f32; 3], r: f32) -> Vec<(u32, u32)> {
+        let Some(rd) = &self.round else {
+            return self.tiles_near_flat(p[0], p[2], r, 0, None);
+        };
+        let q = p.map(f64::from);
+        let mut out = Vec::new();
+        for f in 0..FACES {
+            if let Some((s, t)) = rd.sphere.on_face(f, q) {
+                // A point further past this face's edge than the radius opens nothing on it.
+                let (side, m) = (rd.sphere.side, f64::from(r));
+                if s < -m || t < -m || s > side + m || t > side + m {
+                    continue;
+                }
+                out.extend(self.tiles_near_flat(s as f32, t as f32, r, f, Some(rd.nt)));
+            }
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
+    /// [`Fine::tiles_near`] on a flat field, or (`face_nt`: tiles a face side) on face
+    /// `face` of a round world with (`x`, `z`) in metres on that face.
+    fn tiles_near_flat(
+        &self,
+        x: f32,
+        z: f32,
+        r: f32,
+        face: usize,
+        face_nt: Option<usize>,
+    ) -> Vec<(u32, u32)> {
         let (nx, nz, l, o) = self.coarse;
+        let o = if face_nt.is_some() { [0.0; 2] } else { o };
         let side = self.k as f32 * l;
-        let (ntx, ntz) = ((nx / self.k) as i64, (nz / self.k) as i64);
+        let (ntx, ntz) = match face_nt {
+            Some(n) => (n as i64, n as i64),
+            None => ((nx / self.k) as i64, (nz / self.k) as i64),
+        };
+        let first = (face * face_nt.unwrap_or(0)) as i64;
         let lo = |v: f32, o: f32| ((v - r - o) / side).floor() as i64;
         let hi = |v: f32, o: f32| ((v + r - o) / side).floor() as i64;
         let mut out = Vec::new();
@@ -368,7 +536,7 @@ impl Fine {
                 let dx = x.clamp(x0, x0 + side) - x;
                 let dz = z.clamp(z0, z0 + side) - z;
                 if dx * dx + dz * dz <= r * r {
-                    out.push((tx as u32, tz as u32));
+                    out.push(((first + tx) as u32, tz as u32));
                 }
             }
         }
@@ -380,7 +548,7 @@ impl Fine {
     /// `keep_ticks` after the last one left. Returns whether any opened or closed.
     pub fn place(
         &mut self,
-        foci: &[(f32, f32, f32)],
+        foci: &[([f32; 3], f32)],
         coarse: &mut Grid,
         cc: &[Consts],
         dt: f32,
@@ -389,10 +557,10 @@ impl Fine {
         let side = self.k as f32 * self.coarse.2;
         let mut open: Vec<(u32, u32)> = Vec::new();
         let mut keep: Vec<(u32, u32)> = Vec::new();
-        for &(x, z, r) in foci {
+        for &(p, r) in foci {
             let r = if r > 0.0 { r } else { self.radius };
-            open.extend(self.tiles_near(x, z, r));
-            keep.extend(self.tiles_near(x, z, r + side));
+            open.extend(self.tiles_near(p, r));
+            keep.extend(self.tiles_near(p, r + side));
         }
         open.sort_unstable();
         open.dedup();
@@ -504,20 +672,16 @@ impl Fine {
             for a in 0..self.k {
                 let c = self.coarse_cell(key, a, b);
                 for d in 0..4 {
-                    let (x, z) = (
-                        (c % coarse.nx) as i64 + i64::from(DIRS[d].0),
-                        (c / coarse.nx) as i64 + i64::from(DIRS[d].1),
-                    );
-                    if x < 0 || z < 0 || x >= coarse.nx as i64 || z >= coarse.nz as i64 {
+                    // Across a round world's face edge the neighbour looks back another way.
+                    let Some((n, back)) = coarse.neighbour(c, d) else {
                         continue;
-                    }
-                    let n = z as usize * coarse.nx + x as usize;
+                    };
                     if coarse.owned[c] && coarse.owned[n] {
                         for si in 0..coarse.layers {
                             coarse.out[c * coarse.layers + si][d] = 0;
                             coarse.carry[c * coarse.layers + si][d] = 0;
-                            coarse.out[n * coarse.layers + si][BACK[d]] = 0;
-                            coarse.carry[n * coarse.layers + si][BACK[d]] = 0;
+                            coarse.out[n * coarse.layers + si][back] = 0;
+                            coarse.carry[n * coarse.layers + si][back] = 0;
                         }
                     }
                 }
@@ -673,15 +837,12 @@ impl Fine {
     /// first halves, outflows traded and refusals shared, second halves. Returns the fine
     /// cells stepped.
     pub fn step(&mut self, jobs: &Jobs) -> usize {
-        let keys: Vec<(u32, u32)> = self.tiles.keys().copied().collect();
-        let near_busy = |tiles: &BTreeMap<(u32, u32), Tile>, k: (u32, u32)| {
-            tiles.get(&k).is_some_and(|t| t.busy)
-                || (0..4).any(|d| neighbour_key(k, d).is_some_and(|n| tiles.get(&n).is_some_and(|t| t.busy)))
-        };
-        let run: Vec<(u32, u32)> = keys
-            .iter()
+        let busy = |k: (u32, u32)| self.tiles.get(&k).is_some_and(|t| t.busy);
+        let run: Vec<(u32, u32)> = self
+            .tiles
+            .keys()
             .copied()
-            .filter(|k| near_busy(&self.tiles, *k))
+            .filter(|&k| busy(k) || (0..4).any(|d| self.nbr(k, d).is_some_and(busy)))
             .collect();
         if run.is_empty() {
             return 0;
@@ -709,7 +870,8 @@ impl Fine {
         // neighbour steps from the next tick on).
         for &key in &run {
             for d in 0..4 {
-                let quiet = neighbour_key(key, d)
+                let quiet = self
+                    .nbr(key, d)
                     .is_some_and(|n| self.tiles.contains_key(&n) && run.binary_search(&n).is_err());
                 if quiet {
                     self.stop_face(key, d);
@@ -767,28 +929,37 @@ impl Fine {
         };
         let t = self.t;
         for d in 0..4 {
-            let other = neighbour_key(key, d).and_then(|n| self.tiles.get(&n));
+            // A side of a tile meets one tile (faces are whole tiles), so it is looked up once.
+            let other = self.nbr(key, d).and_then(|k| self.tiles.get(&k));
+            let map = self.side_map(key, d);
             for n in 0..t {
                 // Halo cell on side d, and the neighbour's interior cell it mirrors.
-                let (hi, hj, oi, oj) = match d {
-                    0 => (t, n, 0, n),
-                    1 => (usize::MAX, n, t - 1, n),
-                    2 => (n, t, n, 0),
-                    _ => (n, usize::MAX, n, t - 1),
-                };
+                let (hi, hj, _, _) = halo_cell(t, n, d);
                 let h = hj.wrapping_add(1) * self.side() + hi.wrapping_add(1);
-                match (other, part) {
-                    (Some(o), HaloPart::All) => tile.grid.copy_cell(h, &o.grid, self.at(oi, oj)),
-                    (Some(o), HaloPart::Out) => {
-                        let (a, b, l) = (
-                            h * tile.grid.layers,
-                            self.at(oi, oj) * o.grid.layers,
-                            tile.grid.layers,
-                        );
-                        tile.grid.out[a..a + l].copy_from_slice(&o.grid.out[b..b + l]);
+                let (o, b) = match (other, map) {
+                    (Some(o), Some(m)) => (o, m),
+                    _ => {
+                        if let HaloPart::All = part {
+                            tile.grid.wall(h);
+                        }
+                        continue;
                     }
-                    (None, HaloPart::All) => tile.grid.wall(h),
-                    (None, HaloPart::Out) => {}
+                };
+                let cell = b.cell(n);
+                match (part, b.turn) {
+                    (HaloPart::All, None) => tile.grid.copy_cell(h, &o.grid, cell),
+                    (HaloPart::All, Some(turn)) => tile.grid.copy_cell_turned(h, &o.grid, cell, turn),
+                    (HaloPart::Out, turn) => {
+                        let (a, c, l) = (h * tile.grid.layers, cell * o.grid.layers, tile.grid.layers);
+                        match turn {
+                            None => tile.grid.out[a..a + l].copy_from_slice(&o.grid.out[c..c + l]),
+                            Some(turn) => {
+                                for s in 0..l {
+                                    tile.grid.out[a + s] = grid::turned(o.grid.out[c + s], turn);
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -824,26 +995,24 @@ impl Fine {
         };
         let t = self.t;
         for d in 0..4 {
-            let Some(nk) = neighbour_key(key, d) else {
+            let Some(nk) = self.nbr(key, d) else {
+                continue;
+            };
+            let Some(b) = self.side_map(key, d) else {
                 continue;
             };
             let Some(o) = self.tiles.get_mut(&nk) else {
                 continue;
             };
             for n in 0..t {
-                let (hi, hj, oi, oj) = match d {
-                    0 => (t, n, 0, n),
-                    1 => (usize::MAX, n, t - 1, n),
-                    2 => (n, t, n, 0),
-                    _ => (n, usize::MAX, n, t - 1),
-                };
+                let (hi, hj, _, _) = halo_cell(t, n, d);
                 let h = hj.wrapping_add(1) * (t + 2) + hi.wrapping_add(1);
-                let oc = (oj + 1) * (t + 2) + oi + 1;
+                let oc = b.cell(n);
                 for si in 0..tile.grid.layers {
-                    // The halo cell's pipe back into this tile.
-                    let f = BACK[d];
-                    if tile.grid.out[h * tile.grid.layers + si][f] == 0 {
-                        o.grid.out[oc * o.grid.layers + si][f] = 0;
+                    // The halo cell's pipe back into this tile is the neighbour cell's pipe
+                    // through its side that looks back.
+                    if tile.grid.out[h * tile.grid.layers + si][BACK[d]] == 0 {
+                        o.grid.out[oc * o.grid.layers + si][b.back] = 0;
                     }
                 }
             }
@@ -860,12 +1029,11 @@ impl Fine {
             for b in 0..self.k {
                 for a in 0..self.k {
                     let c = self.coarse_cell(key, a, b);
-                    let (x, z) = ((c % coarse.nx) as i64, (c / coarse.nx) as i64);
                     for d in 0..4 {
-                        let (nx, nz) = (x + i64::from(DIRS[d].0), z + i64::from(DIRS[d].1));
-                        let n = (nx >= 0 && nz >= 0 && nx < coarse.nx as i64 && nz < coarse.nz as i64)
-                            .then(|| nz as usize * coarse.nx + nx as usize);
-                        if n.is_some_and(|n| coarse.owned[n]) || (n.is_none() && !coarse.open) {
+                        // The neighbour and its side that looks back (another side across a
+                        // round world's face edge).
+                        let nb = coarse.neighbour(c, d);
+                        if nb.is_some_and(|(n, _)| coarse.owned[n]) || (nb.is_none() && !coarse.open) {
                             continue;
                         }
                         let mut net: Vec<(u8, i64)> = Vec::new();
@@ -882,11 +1050,11 @@ impl Fine {
                                 );
                                 count(s.kind, -(m as i64));
                             }
-                            if let Some(n) = n {
+                            if let Some((n, back)) = nb {
                                 let s = coarse.slots[n * coarse.layers + si];
                                 if s.kind != EMPTY {
                                     let k = n * coarse.layers + si;
-                                    let m = moved(coarse.out[k][BACK[d]], coarse.carry[k][BACK[d]]);
+                                    let m = moved(coarse.out[k][back], coarse.carry[k][back]);
                                     count(s.kind, m as i64);
                                 }
                             }
@@ -1102,6 +1270,38 @@ impl Fine {
                 t.touched = false;
             }
         }
+    }
+}
+
+/// The cell beyond a tile's border cell (see [`Fine::beyond`]).
+#[derive(Clone, Copy)]
+struct Beyond {
+    /// Tile grid cell (halo ring counted).
+    cell: usize,
+    /// From [`Fine::side_map`]: the step in tile grid cells from one halo cell's neighbour
+    /// to the next one's.
+    stride: isize,
+    /// Its side that looks back into the asking tile.
+    back: usize,
+    /// `turn[e]`: the asking tile's direction for direction `e` there (across a face edge).
+    turn: Option<[usize; 4]>,
+}
+
+impl Beyond {
+    /// The neighbour cell of halo cell `n` along the side.
+    fn cell(&self, n: usize) -> usize {
+        self.cell.wrapping_add_signed(self.stride * n as isize)
+    }
+}
+
+/// Halo cell `n` on side `d` of a tile of `t` interior cells a side, and the interior cell
+/// next to it: `(halo i, halo j, i, j)`, `usize::MAX` standing for -1.
+fn halo_cell(t: usize, n: usize, d: usize) -> (usize, usize, usize, usize) {
+    match d {
+        0 => (t, n, t - 1, n),
+        1 => (usize::MAX, n, 0, n),
+        2 => (n, t, n, t - 1),
+        _ => (n, usize::MAX, n, 0),
     }
 }
 
