@@ -213,12 +213,23 @@ fn flowing_water_across_an_edge_and_a_corner_draws_without_a_crack() {
     // Pour at the channel's start and at the corner pond; look while it still runs.
     let at = |f: usize, i: f64, j: f64| ((f * N) as f32 + i as f32, j as f32);
     for (x, z) in [at(2, 16.5, 16.5), at(2, 30.5, 30.5)] {
-        engine_fluid::add(&mut s.world, None, "water", Region::Circle { x, z, r: 0.0 }, 2_000_000_000).unwrap();
+        engine_fluid::add(
+            &mut s.world,
+            None,
+            "water",
+            Region::Circle { x, z, r: 0.0 },
+            2_000_000_000,
+        )
+        .unwrap();
     }
     let faces = |v: &[Vert]| {
         let mut f: Vec<usize> = v
             .iter()
-            .map(|x| engine_core::round::Sphere::new(radius(), N as f64 * CELL_M).locate(x.p).0)
+            .map(|x| {
+                engine_core::round::Sphere::new(radius(), N as f64 * CELL_M)
+                    .locate(x.p)
+                    .0
+            })
             .collect();
         f.sort_unstable();
         f.dedup();
@@ -231,10 +242,16 @@ fn flowing_water_across_an_edge_and_a_corner_draws_without_a_crack() {
             continue;
         }
         let v = drawn(&s, None);
-        assert!(faces(&v).len() >= 3, "water drawn on at least three faces by tick {tick}");
+        assert!(
+            faces(&v).len() >= 3,
+            "water drawn on at least three faces by tick {tick}"
+        );
         let (gap, n) = worst_edge_gap(&v);
         assert!(n > 0, "vertices on face edges at tick {tick}");
-        assert!(gap < 1e-3, "edge vertex off its twin across the edge at tick {tick}: {gap} m");
+        assert!(
+            gap < 1e-3,
+            "edge vertex off its twin across the edge at tick {tick}: {gap} m"
+        );
         checked += n;
     }
     assert!(checked > 100, "edge vertices checked: {checked}");
@@ -268,10 +285,17 @@ fn still_water_lies_at_one_radius_with_its_normals_pointing_out() {
         let up = x.p.map(|c| c / r);
         let dot: f64 = (0..3).map(|i| up[i] * x.n[i]).sum();
         assert!(dot > 0.999, "normal leans {dot} from straight up");
-        assert!((x.len - f64::from(EASE_K)).abs() < 1e-3, "still: no easing, {}", x.len);
+        assert!(
+            (x.len - f64::from(EASE_K)).abs() < 1e-3,
+            "still: no easing, {}",
+            x.len
+        );
     }
     let (gap, n) = worst_edge_gap(&v);
-    assert!(n > 0 && gap < 1e-3, "edges of a still sea: {gap} m over {n} vertices");
+    assert!(
+        n > 0 && gap < 1e-3,
+        "edges of a still sea: {gap} m over {n} vertices"
+    );
 }
 
 #[test]
@@ -283,7 +307,14 @@ fn the_hook_places_chunks_on_the_sphere_and_draws_far_ones_coarser() {
     ground_png(dir.path(), &all);
     let mut s = sim(dir.path(), None);
     s.step();
-    engine_fluid::add(&mut s.world, None, "water", Region::All, (6 * N * N) as u64 * 500_000).unwrap();
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::All,
+        (6 * N * N) as u64 * 500_000,
+    )
+    .unwrap();
     for _ in 0..30 {
         s.step();
     }
@@ -302,7 +333,11 @@ fn the_hook_places_chunks_on_the_sphere_and_draws_far_ones_coarser() {
     for b in &d {
         let t = &b.transforms[0];
         let at = [t[9], t[10], t[11]].map(f64::from);
-        assert!((norm(at) - radius()).abs() < 1e-3, "placed off the sphere: {}", norm(at));
+        assert!(
+            (norm(at) - radius()).abs() < 1e-3,
+            "placed off the sphere: {}",
+            norm(at)
+        );
     }
 }
 
@@ -318,7 +353,14 @@ fn fine_tiles_on_an_edge_are_bent_and_meet_across_it() {
     let focus = sph.point_at(2, N as f64 * CELL_M - 0.5, 0.5 * N as f64 * CELL_M, 0.0);
     let mut s = sim(dir.path(), Some(focus));
     s.step();
-    engine_fluid::add(&mut s.world, None, "water", Region::All, (6 * N * N) as u64 * 500_000).unwrap();
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::All,
+        (6 * N * N) as u64 * 500_000,
+    )
+    .unwrap();
     for _ in 0..60 {
         s.step();
     }
@@ -339,7 +381,9 @@ fn fine_tiles_on_an_edge_are_bent_and_meet_across_it() {
     // Tops bent onto the sphere: all of a tile's top within a centimetre of the water.
     let off = v
         .iter()
-        .filter(|x| tile_meshes.contains(&x.mesh) && x.n.iter().zip(x.p).map(|(a, b)| a * b).sum::<f64>() > 0.0)
+        .filter(|x| {
+            tile_meshes.contains(&x.mesh) && x.n.iter().zip(x.p).map(|(a, b)| a * b).sum::<f64>() > 0.0
+        })
         .filter(|x| (norm(x.p) - want).abs() < 0.3)
         .map(|x| (norm(x.p) - want).abs())
         .fold(0.0f64, f64::max);
@@ -365,7 +409,14 @@ fn timing_sim(dir: &Path, n: usize, round: bool, surface: bool) -> Sim {
         x = 6 * n,
     );
     let mut s = Sim::with_modules(&text, Some("t.scene.json"), 1, modules(), dir.to_path_buf()).unwrap();
-    engine_fluid::add(&mut s.world, None, "water", Region::All, (6 * n * n) as u64 * 1_000_000).unwrap();
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::All,
+        (6 * n * n) as u64 * 1_000_000,
+    )
+    .unwrap();
     s
 }
 
@@ -385,7 +436,14 @@ fn a_round_surface_costs_about_what_a_flat_one_does() {
         let mut s = timing_sim(dir.path(), n, round, surface);
         let mut ticks = Vec::new();
         for k in 0..60 {
-            engine_fluid::add(&mut s.world, None, "water", Region::All, (6 * n * n) as u64 * 1_000).unwrap();
+            engine_fluid::add(
+                &mut s.world,
+                None,
+                "water",
+                Region::All,
+                (6 * n * n) as u64 * 1_000,
+            )
+            .unwrap();
             let t = std::time::Instant::now();
             s.step();
             if k >= 20 {
@@ -393,7 +451,10 @@ fn a_round_surface_costs_about_what_a_flat_one_does() {
             }
         }
         if surface {
-            assert!(engine_fluid::surface_stats(&s.world).0 >= 96 * 3, "every chunk rebuilt");
+            assert!(
+                engine_fluid::surface_stats(&s.world).0 >= 96 * 3,
+                "every chunk rebuilt"
+            );
         }
         ticks.sort_by(f64::total_cmp);
         ticks[ticks.len() / 2]

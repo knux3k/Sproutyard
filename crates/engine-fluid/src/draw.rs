@@ -316,6 +316,7 @@ pub(crate) fn mesh(
     cell_m: f32,
     prev: Option<&[f32]>,
     skirt: [f32; 4],
+    bend: Option<&Bend>,
 ) -> Option<GameMesh> {
     let step = 1usize << level;
     let mut xs: Vec<usize> = (0..c.w).step_by(step).collect();
@@ -340,9 +341,14 @@ pub(crate) fn mesh(
             let gx = (at(ir, vj) - at(il, vj)) / (((xs[ir] - xs[il]).max(1)) as f32 * cell_m);
             let gz = (at(vi, jr) - at(vi, jl)) / (((zs[jr] - zs[jl]).max(1)) as f32 * cell_m);
             let dy = prev.and_then(|p| p.get(k)).map_or(0.0, |p| p - h);
-            m.positions.push([x as f32 * cell_m, h, z as f32 * cell_m]);
-            // Not a unit normal: slope and easing for the fluid shader's vertex stage.
-            m.normals.push([gx, dy, gz]);
+            let (pos, nrm) = match bend {
+                // Not a unit normal: slope and easing for the fluid shader's vertex stage.
+                None => ([x as f32 * cell_m, h, z as f32 * cell_m], [gx, dy, gz]),
+                // Bent while built: the frame is read by whole cell, no second pass.
+                Some(b) => b.vertex(x, z, h, gx, dy, gz),
+            };
+            m.positions.push(pos);
+            m.normals.push(nrm);
             m.uvs.push(c.flow[k]);
             m.colors.push(c.color[k].map(|v| v.clamp(0.0, 1.0)));
         }
@@ -365,18 +371,30 @@ pub(crate) fn mesh(
     // them would show as a dark line).
     for bi in 0..nx - 1 {
         if skirt[0] > 0.0 && block(bi, 0) {
-            wall(&mut m, skirt[0], bi, bi + 1);
+            wall(&mut m, bend.is_some(), skirt[0], bi, bi + 1);
         }
         if skirt[1] > 0.0 && block(bi, nz - 2) {
-            wall(&mut m, skirt[1], (nz - 1) * nx + bi + 1, (nz - 1) * nx + bi);
+            wall(
+                &mut m,
+                bend.is_some(),
+                skirt[1],
+                (nz - 1) * nx + bi + 1,
+                (nz - 1) * nx + bi,
+            );
         }
     }
     for bj in 0..nz - 1 {
         if skirt[2] > 0.0 && block(0, bj) {
-            wall(&mut m, skirt[2], (bj + 1) * nx, bj * nx);
+            wall(&mut m, bend.is_some(), skirt[2], (bj + 1) * nx, bj * nx);
         }
         if skirt[3] > 0.0 && block(nx - 2, bj) {
-            wall(&mut m, skirt[3], bj * nx + nx - 1, (bj + 1) * nx + nx - 1);
+            wall(
+                &mut m,
+                bend.is_some(),
+                skirt[3],
+                bj * nx + nx - 1,
+                (bj + 1) * nx + nx - 1,
+            );
         }
     }
     Some(m)
@@ -409,7 +427,9 @@ impl OnSphere {
     pub fn anchor(&self) -> [f64; 3] {
         let (g, gi, gj) = engine_core::round::canonical_vertex(self.face, self.i0, self.j0, self.n);
         let c = self.cell();
-        self.sphere.dir_at(g, gi as f64 * c, gj as f64 * c).map(|v| v * self.sphere.radius)
+        self.sphere
+            .dir_at(g, gi as f64 * c, gj as f64 * c)
+            .map(|v| v * self.sphere.radius)
     }
 }
 
@@ -433,11 +453,9 @@ fn unit(d: [f64; 3]) -> [f64; 3] {
 /// What bending one patch needs at each of its full-detail vertices, worked out once and
 /// read by every detail level: the direction from the centre and unit tangents along the
 /// face's two grid lines. The equal-angle map is separable, so it takes one `tan` per grid
-/// line, not two per vertex. Owns its arrays; [`Bend::apply`] bends a mesh in place.
+/// line, not two per vertex. Owns its arrays; [`mesh`] bends while it builds.
 pub(crate) struct Bend {
     w: usize,
-    /// Metres per cell, inverted (a vertex's place in cells from its X and Z).
-    per_m: f32,
     /// Per vertex, row by row: the point at height 0 from the anchor (worked in f64, so a
     /// planet's size costs no precision), the direction from the centre and the two unit
     /// tangents, in f32: 48 bytes a vertex.
@@ -483,31 +501,19 @@ impl Bend {
                 frame.push([f32s(base), f32s(up), f32s(u), f32s(v)]);
             }
         }
-        Bend {
-            w,
-            per_m: (1.0 / c) as f32,
-            frame,
-        }
+        Bend { w, frame }
     }
 
-    /// Bends a mesh that [`mesh`] built flat from this patch (X and Z metres from its corner,
-    /// Y the level above the sphere, normals holding slope and easing) onto the sphere:
-    /// positions become metres from the anchor, normals the surface's unit normal with the
-    /// easing as its length past [`EASE_K`].
-    pub fn apply(&self, m: &mut GameMesh) {
-        for (pos, nrm) in m.positions.iter_mut().zip(m.normals.iter_mut()) {
-            // Vertices sit on cell corners (skirt copies too): whole cells from the corner.
-            let i = (pos[0] * self.per_m + 0.5) as usize;
-            let j = (pos[2] * self.per_m + 0.5) as usize;
-            let [base, up, u, v] = self.frame[j * (self.w + 1) + i];
-            let h = pos[1];
-            *pos = [0, 1, 2].map(|e| base[e] + up[e] * h);
-            let (gx, moved, gz) = (nrm[0], nrm[1], nrm[2]);
-            let n = [0, 1, 2].map(|e| up[e] - gx * u[e] - gz * v[e]);
-            // Unit normal, scaled to carry the easing.
-            let k = (EASE_K + moved) / (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
-            *nrm = n.map(|e| e * k);
-        }
+    /// Vertex `(x, z)` of the patch at level `h` above the sphere, with slope `(gx, gz)`
+    /// and easing `moved`: the position in metres from the anchor and the surface's unit
+    /// normal with the easing as its length past [`EASE_K`].
+    #[inline]
+    fn vertex(&self, x: usize, z: usize, h: f32, gx: f32, moved: f32, gz: f32) -> ([f32; 3], [f32; 3]) {
+        let [base, up, u, v] = self.frame[z * (self.w + 1) + x];
+        let pos = [0, 1, 2].map(|e| base[e] + up[e] * h);
+        let n = [0, 1, 2].map(|e| up[e] - gx * u[e] - gz * v[e]);
+        let k = (EASE_K + moved) / (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
+        (pos, n.map(|e| e * k))
     }
 }
 
@@ -522,11 +528,19 @@ pub(crate) fn append(a: &mut GameMesh, b: GameMesh) {
 }
 
 /// Copies edge `v0`-`v1` of `m` down by `skirt` metres and closes the wall between them.
-fn wall(m: &mut GameMesh, skirt: f32, v0: usize, v1: usize) {
+/// On a bent mesh "down" is against the surface's unit normal.
+fn wall(m: &mut GameMesh, bent: bool, skirt: f32, v0: usize, v1: usize) {
     let base = m.positions.len() as u32;
     for v in [v0, v1] {
         let p = m.positions[v];
-        m.positions.push([p[0], p[1] - skirt, p[2]]);
+        let down = if bent {
+            let n = m.normals[v];
+            let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-12);
+            n.map(|e| e / l)
+        } else {
+            [0.0, 1.0, 0.0]
+        };
+        m.positions.push([0, 1, 2].map(|e| p[e] - down[e] * skirt));
         m.normals.push(m.normals[v]);
         m.uvs.push(m.uvs[v]);
         // Clear at the bottom: the wall fills the seam without drawing a line along it.
@@ -607,7 +621,11 @@ pub(crate) fn chunk_patch(g: &Grid, c: usize) -> Patch<'_> {
 /// The patches of coarse chunk `c` on a round world, one per face it covers (a face of `n`
 /// cells that is not a whole number of chunks splits a chunk), each limited to its face, with
 /// where it lies on the sphere.
-pub(crate) fn round_patches(g: &Grid, c: usize, sphere: engine_core::round::Sphere) -> Vec<(Patch<'_>, OnSphere)> {
+pub(crate) fn round_patches(
+    g: &Grid,
+    c: usize,
+    sphere: engine_core::round::Sphere,
+) -> Vec<(Patch<'_>, OnSphere)> {
     let whole = chunk_patch(g, c);
     let n = g.nz.max(1);
     let mut out = Vec::with_capacity(2);
@@ -680,14 +698,20 @@ pub(crate) fn round_chunk(
     let made: Vec<Bend> = if cached.len() == parts.len() {
         Vec::new()
     } else {
-        parts.iter().map(|(p, at)| Bend::new(*at, p.w, p.d, anchor)).collect()
+        parts
+            .iter()
+            .map(|(p, at)| Bend::new(*at, p.w, p.d, anchor))
+            .collect()
     };
     let bends = if made.is_empty() { cached } else { &made[..] };
     let same = old.len() == heights.len();
     // A patch that held no water last time has no heights to ease from.
     let eased_ok: Vec<bool> = spans
         .iter()
-        .map(|span| old.get(span.clone()).is_some_and(|h| h.iter().all(|v| v.is_finite())))
+        .map(|span| {
+            old.get(span.clone())
+                .is_some_and(|h| h.iter().all(|v| v.is_finite()))
+        })
         .collect();
     let eased = same && old != heights.as_slice();
     let meshes = (0..LEVELS)
@@ -700,10 +724,9 @@ pub(crate) fn round_chunk(
                 let prev = old.get(span.clone()).filter(|_| same && *fresh);
                 // No skirt: corners on a face edge are the same bits on both faces, and a
                 // see-through wall along the edge would show as a line.
-                let Some(mut m) = mesh(cs, level, cell_m, prev, [0.0; 4]) else {
+                let Some(m) = mesh(cs, level, cell_m, prev, [0.0; 4], Some(bend)) else {
                     continue;
                 };
-                bend.apply(&mut m);
                 match all.as_mut() {
                     Some(a) => append(a, m),
                     None => all = Some(m),
@@ -778,28 +801,32 @@ fn ripple(p: vec2<f32>, k: vec2<f32>, t: f32) -> vec2<f32> {
     return k * cos(ph);
 }
 
-fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
-    let flow = i.uv;
-    let t = i.time;
-    let a = abs(i.normal);
-    var q = i.world_pos.xz;
-    var e1 = vec3<f32>(1.0, 0.0, 0.0);
-    var e2 = vec3<f32>(0.0, 0.0, 1.0);
-    if (a.x >= a.y && a.x >= a.z) {
-        q = i.world_pos.zy;
-        e1 = vec3<f32>(0.0, 0.0, 1.0);
-        e2 = vec3<f32>(0.0, 1.0, 0.0);
-    } else if (a.z >= a.y) {
-        q = i.world_pos.xy;
-        e2 = vec3<f32>(0.0, 1.0, 0.0);
-    }
+// Ripples on one plane: a 2D slope in that plane's two axes.
+fn ripples(q: vec2<f32>, flow: vec2<f32>, t: f32) -> vec2<f32> {
     let p = q - flow * t * 0.5;
     var d = ripple(p, vec2<f32>(1.7, 0.6), t * 1.9);
     d = d + ripple(p, vec2<f32>(-0.8, 2.3), t * 2.3) * 0.7;
     d = d + ripple(p, vec2<f32>(4.1, -3.3), t * 3.7) * 0.3;
+    return d;
+}
+
+fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
+    let flow = i.uv;
+    let t = i.time;
+    // Ripples laid on the three world planes and blended by how much each faces the normal,
+    // so no line shows where a sphere's normal turns from one axis to the next.
+    var w = abs(i.normal);
+    w = w * w;
+    w = w * w;
+    w = w / max(w.x + w.y + w.z, 1e-6);
+    let p = i.world_pos;
+    let dx = ripples(p.zy, flow, t) * w.x;
+    let dy = ripples(p.xz, flow, t) * w.y;
+    let dz = ripples(p.xy, flow, t) * w.z;
+    let tilt = vec3<f32>(dy.x + dz.x, dx.y + dz.y, dx.x + dy.y);
     let speed = min(length(flow), 2.0);
     let k = game.params[0].y * (0.08 + 0.12 * speed);
-    let n = normalize(i.normal + (e1 * d.x + e2 * d.y) * k);
+    let n = normalize(i.normal + tilt * k);
     (*s).normal = select(n, -n, dot(n, i.normal) < 0.0);
     (*s).base_color = i.color;
     (*s).roughness = game.params[0].x;

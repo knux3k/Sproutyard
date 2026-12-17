@@ -2386,7 +2386,7 @@ fn surface_field(
         let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
         let eased = prev.is_some_and(|h| h != cs.height.as_slice());
         let meshes = (0..draw::LEVELS)
-            .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4]))
+            .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4], None))
             .collect();
         Some((cs.height, eased, meshes, [0.0; 3], Vec::new()))
     });
@@ -2400,6 +2400,7 @@ fn surface_field(
             }
             p.live = false;
             p.heights.clear();
+            p.bends = Vec::new();
             continue;
         };
         for (level, m) in meshes.into_iter().enumerate() {
@@ -2411,7 +2412,12 @@ fn surface_field(
         p.settle = eased;
         p.heights = heights;
         p.at = at;
-        if !bends.is_empty() {
+        // A round chunk's frames (48 bytes a vertex) are kept only while its levels move: a
+        // still chunk drops them, so a world-wide sea holds frames for its moving water alone
+        // and a chunk that wakes makes them again once.
+        if !eased {
+            p.bends = Vec::new();
+        } else if !bends.is_empty() {
             p.bends = bends;
         }
     }
@@ -2476,23 +2482,25 @@ fn surface_field(
             });
             if let Some(at) = &on {
                 // The strip's neighbour key is not the tile across a face edge: a skirt there.
-                let edge = [at.j0 == 0, at.j0 + t as i64 == at.n, at.i0 == 0, at.i0 + t as i64 == at.n];
+                let edge = [
+                    at.j0 == 0,
+                    at.j0 + t as i64 == at.n,
+                    at.i0 == 0,
+                    at.i0 + t as i64 == at.n,
+                ];
                 for (s, e) in skirt.iter_mut().zip(edge) {
                     if e && *s == 0.0 {
                         *s = draw::EDGE_SKIRT_M;
                     }
                 }
-            }
-            let mut m = draw::mesh(&cs, 0, fine_m, prev, skirt)?;
-            if let Some(at) = &on {
                 let anchor = at.anchor();
                 // A tile's shape on the sphere, made when it first draws and kept while open.
                 if p.bends.is_empty() {
                     p.bends.push(draw::Bend::new(*at, t, t, anchor));
                 }
-                p.bends[0].apply(&mut m);
                 p.at = anchor.map(|v| v as f32);
             }
+            let m = draw::mesh(&cs, 0, fine_m, prev, skirt, p.bends.first())?;
             p.heights = cs.height;
             Some(m)
         });
