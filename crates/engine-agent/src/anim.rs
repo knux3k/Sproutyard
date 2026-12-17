@@ -729,21 +729,20 @@ pub struct BakeCrowdOutput {
     pub clips: Vec<BakedClipInfo>,
     #[serde(skip_serializing_if = "is_zero")]
     pub more: usize,
-    /// Far-copy card atlas (absent: none, far mesh kept; `no_cards` says why).
+    /// Far-copy card atlas (absent: far mesh kept, see `no_cards`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cards: Option<CardAtlasInfo>,
-    /// Why the bake has no card atlas, with what to change (absent when it has one).
+    /// Why there is no card atlas, and what to change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_cards: Option<String>,
 }
 
-/// A bake's card atlas (decisions 0469, 0763): level cells, frames per looping clip, cell and
-/// sheet pixels of the level sheet (the high sheet has twice its cells, of the same size), GPU
-/// bytes of both.
+/// A bake's card atlas (0469, 0763): level-sheet cells, cell and sheet pixels (the high sheet
+/// doubles the cells), GPU bytes.
 #[derive(Serialize, JsonSchema)]
 pub struct CardAtlasInfo {
     pub cells: u32,
-    /// Frames of each looping clip (8, fewer when a bake with many clips would not fit).
+    /// Frames per looping clip (8; fewer with many clips).
     pub frames_per_clip: u32,
     pub cell: [u32; 2],
     pub size: [u32; 2],

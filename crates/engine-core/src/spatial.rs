@@ -1024,9 +1024,17 @@ mod tests {
         assert_eq!(up_frame(Vec3::default()), id);
         assert_eq!(up_frame(Vec3::new(f32::NAN, 0.0, 0.0)), id);
         // Straight down: a half turn about +X.
-        assert_eq!(up_frame(Vec3::new(0.0, -2.0, 0.0)), [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0]]);
+        assert_eq!(
+            up_frame(Vec3::new(0.0, -2.0, 0.0)),
+            [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0]]
+        );
         let dot = |a: [f32; 3], b: [f32; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-        for up in [[0.6, 0.8, 0.0], [0.3, -0.5, 0.81], [-0.9, 0.1, -0.42], [0.0, 0.0, 1.0]] {
+        for up in [
+            [0.6, 0.8, 0.0],
+            [0.3, -0.5, 0.81],
+            [-0.9, 0.1, -0.42],
+            [0.0, 0.0, 1.0],
+        ] {
             let n = dot(up, up).sqrt();
             let u = [up[0] / n, up[1] / n, up[2] / n];
             let [x, z] = up_frame(Vec3::new(up[0], up[1], up[2]));
@@ -1037,7 +1045,11 @@ mod tests {
             for (a, b) in [(x, u), (z, u), (x, z)] {
                 assert!(dot(a, b).abs() < 1e-5, "{up:?}");
             }
-            let zx = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
+            let zx = [
+                z[1] * x[2] - z[2] * x[1],
+                z[2] * x[0] - z[0] * x[2],
+                z[0] * x[1] - z[1] * x[0],
+            ];
             assert!(dot(zx, u) > 0.9999, "{up:?}");
             // Shortest: the axis of the turn lies in the level plane, so x keeps no +Z part
             // when up leans only toward +X, and z none of +X.
