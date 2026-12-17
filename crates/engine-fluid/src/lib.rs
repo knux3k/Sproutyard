@@ -394,9 +394,19 @@ impl FieldRt {
             .map(|cell| At { tile: None, cell })
             .collect();
         if let Some(f) = self.fine.as_ref() {
+            // On a round world a circle stays on the face of its centre, as coarse cells do.
+            let face = match (region, self.round) {
+                (Region::Circle { x, .. }, Some(r)) => {
+                    let l = g.cell_mm as f32 / 1000.0;
+                    Some(((x - self.origin[0]) / l).max(0.0) as usize / r.n.max(1))
+                }
+                _ => None,
+            };
+            let n = self.round.map_or(1, |r| r.n.max(1));
             v.extend(
                 f.cells_in(&region)
                     .into_iter()
+                    .filter(|(k, _)| face.is_none_or(|fc| k.0 as usize * f.k / n == fc))
                     .map(|(k, cell)| At { tile: Some(k), cell }),
             );
         }
@@ -952,9 +962,8 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     types,
                 };
                 if let Some(rw) = world.get::<engine_core::round::RoundWorld>(entity).copied() {
-                    let has_fine = world.get::<fine::FluidFine>(entity).is_some();
                     let has_air = world.get::<air::FluidAir>(entity).is_some();
-                    match round_field(&field, &rw, origin, has_fine || has_air) {
+                    match round_field(&field, &rw, origin, has_air) {
                         Ok(r) => {
                             rt.grid.round = Some(Box::new(grid::RoundJoin::new(rt.grid.nx, rt.grid.nz)));
                             rt.round = Some(r);
@@ -964,7 +973,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                                 Diagnostic::error(codes::FIELD, format!("on a round world: {m}"))
                                     .entity(id)
                                     .component("FluidField")
-                                    .fix("make cells.x six times cells.z, cells.z * cell_mm a quarter of the sphere's circumference, edges Closed, the entity at the origin; no FluidFine or FluidAir"),
+                                    .fix("make cells.x six times cells.z, cells.z * cell_mm a quarter of the sphere's circumference, edges Closed, the entity at the origin; no FluidAir"),
                             );
                             continue;
                         }
@@ -1148,7 +1157,7 @@ fn round_field(
     f: &FluidField,
     rw: &engine_core::round::RoundWorld,
     origin: [f32; 3],
-    more: bool,
+    gases: bool,
 ) -> std::result::Result<RoundField, String> {
     if origin != [0.0; 3] {
         return Err("the field must be at the origin (the planet's centre)".into());
@@ -1162,8 +1171,9 @@ fn round_field(
     if f.edges != FluidEdges::Closed {
         return Err("a round world has no edges: `edges` must be Closed".into());
     }
-    if more {
-        return Err("fine tiles and gases are not built for round worlds".into());
+    if gases {
+        // Fine tiles are (PHY-18, decision 0599); gases on a round world are not.
+        return Err("gases (`FluidAir`) are not built for round worlds".into());
     }
     if !(rw.radius_m.is_finite() && rw.radius_m > 0.0) {
         return Err(format!("RoundWorld.radius_m is {}", rw.radius_m));
@@ -1238,7 +1248,8 @@ fn make_fine(
             }
         }
     };
-    let mut f = fine::Fine::new(ff, &rt.grid, rt.origin, rt.types.consts(tick_dt), ground)?;
+    let sphere = rt.round.map(|r| r.sphere);
+    let mut f = fine::Fine::new(ff, &rt.grid, rt.origin, rt.types.consts(tick_dt), ground, sphere)?;
     f.blocks.extend_from_slice(blocks);
     f.decode(&ff.tiles, &mut rt.grid, &rt.consts, tick_dt, seam)?;
     Ok(f)
@@ -1537,9 +1548,16 @@ fn fluid_tick(
     let mut met: Vec<(u64, Meeting)> = Vec::new();
     let tick_dt = world.get_resource::<FixedStep>().map_or(1.0 / 60.0, |f| f.dt);
     // Foci by scene id: tiles open in the same order on every machine.
-    let mut foci: Vec<(u64, u64, f32, f32, f32)> = focus_q
+    let mut foci: Vec<(u64, u64, [f32; 3], f32)> = focus_q
         .iter(world)
-        .map(|(id, f, t)| (id.0, f.field, t.translation.x, t.translation.z, f.radius))
+        .map(|(id, f, t)| {
+            (
+                id.0,
+                f.field,
+                [t.translation.x, t.translation.y, t.translation.z],
+                f.radius,
+            )
+        })
         .collect();
     foci.sort_unstable_by_key(|f| f.0);
     // Ground that changed since last tick (a dug hole, a raised bank): read again first.
@@ -1591,11 +1609,7 @@ fn fluid_tick(
         }
         // Fine tiles step every tick; the coarse grid every `every` ticks.
         if let Some(f) = rt.fine.as_mut() {
-            let here: Vec<(f32, f32, f32)> = foci
-                .iter()
-                .filter(|x| x.1 == id)
-                .map(|x| (x.2, x.3, x.4))
-                .collect();
+            let here: Vec<([f32; 3], f32)> = foci.iter().filter(|x| x.1 == id).map(|x| (x.2, x.3)).collect();
             f.place(&here, &mut rt.grid, &rt.consts, tick_dt, seam);
         }
         // The tiles take this tick's wind over their coarse cells (read afresh every tick, so
