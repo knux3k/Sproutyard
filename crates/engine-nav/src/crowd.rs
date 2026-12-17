@@ -2131,15 +2131,27 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
             };
             let p = s.to_world(r.pos);
             let v = qrot(s.rot, r.vel);
-            let speed = (v[0] * v[0] + v[2] * v[2]).sqrt();
+            // On a round surface a row stands on the way out from its centre and walks in
+            // that tangent plane; flat ones stand on +Y as before (decision 0763).
+            let (up, speed, yaw) = if s.grid.is_flat() {
+                let speed = (v[0] * v[0] + v[2] * v[2]).sqrt();
+                (Vec3::default(), speed, v[0].atan2(v[2]))
+            } else {
+                let u = qrot(s.rot, r.pos);
+                let up = Vec3::new(u[0], u[1], u[2]);
+                let [fx, fz] = engine_core::spatial::up_frame(up);
+                let (along_x, along_z) = (dot(v, fx), dot(v, fz));
+                (
+                    up,
+                    (along_x * along_x + along_z * along_z).sqrt(),
+                    along_x.atan2(along_z),
+                )
+            };
             let walking = speed > 0.1;
             by_draw.entry(draw).or_default().push(CrowdCopy {
                 position: Vec3::new(p[0], p[1], p[2]),
-                yaw_degrees: if walking {
-                    v[0].atan2(v[2]).to_degrees()
-                } else {
-                    0.0
-                },
+                up,
+                yaw_degrees: if walking { yaw.to_degrees() } else { 0.0 },
                 clip: if walking { k.walk_clip } else { k.idle_clip },
                 // Rows out of step: the golden ratio spreads phases evenly.
                 phase: (i as f32 * 0.618_034).fract(),

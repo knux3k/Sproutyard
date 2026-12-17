@@ -29,7 +29,25 @@ struct CrowdIn {
     // Multiplies the part's base colour; alpha is how much of a mid copy is left as it
     // cross-fades into its image card (1: all of it, decision 0469).
     @location(7) tint: vec4<f32>,
+    // The way the copy stands (decision 0763): xyz a unit vector, +Y on flat ground.
+    @location(14) up: vec4<f32>,
 };
+
+// The turn that stands a copy on `up` (as `engine_core::spatial::up_frame`): the columns are
+// where the model's +X, +Y and +Z go. The shortest turn from +Y, so +Y gives the identity and
+// flat crowds draw exactly as before; straight down it is a half turn about +X.
+fn crowd_frame(up: vec3<f32>) -> mat3x3<f32> {
+    let u = normalize(up);
+    if (1.0 + u.y < 1e-6) {
+        return mat3x3<f32>(vec3<f32>(1.0, 0.0, 0.0), vec3<f32>(0.0, -1.0, 0.0), vec3<f32>(0.0, 0.0, -1.0));
+    }
+    let k = 1.0 / (1.0 + u.y);
+    return mat3x3<f32>(
+        vec3<f32>(1.0 - k * u.x * u.x, -u.x, -k * u.x * u.z),
+        u,
+        vec3<f32>(-k * u.x * u.z, -u.z, 1.0 - k * u.z * u.z),
+    );
+}
 
 struct CrowdSkin {
     @location(10) joints: vec4<u32>,
@@ -74,14 +92,15 @@ fn crowd_point(in: VsIn, c: CrowdIn, s: CrowdSkin) -> CrowdPoint {
     let p = vec4<f32>(in.position, 1.0);
     let local = vec4<f32>(dot(s0, p), dot(s1, p), dot(s2, p), 1.0);
     let ln = vec3<f32>(dot(s0.xyz, in.normal), dot(s1.xyz, in.normal), dot(s2.xyz, in.normal));
-    // The copy's transform: yaw about +Y, uniform scale, then position.
+    // The copy's transform: yaw about its up, stood on that up, uniform scale, then position.
     let sn = sin(c.motion.x);
     let cs = cos(c.motion.x);
+    let frame = crowd_frame(c.up.xyz);
     var out: CrowdPoint;
     let turned = vec3<f32>(cs * local.x + sn * local.z, local.y, cs * local.z - sn * local.x);
-    out.world = turned * c.place.w + c.place.xyz;
-    // Yaw only for normals (the fragment stage normalizes).
-    out.normal = vec3<f32>(cs * ln.x + sn * ln.z, ln.y, cs * ln.z - sn * ln.x);
+    out.world = frame * turned * c.place.w + c.place.xyz;
+    // Turns only for normals (the fragment stage normalizes).
+    out.normal = frame * vec3<f32>(cs * ln.x + sn * ln.z, ln.y, cs * ln.z - sn * ln.x);
     return out;
 }
 

@@ -1547,6 +1547,7 @@ error provider.unknown
 error registry.bad_name
 error registry.duplicate
 error render.asset
+error render.crowd_cards
 error render.device
 error render.device_lost
 error render.no_adapter
@@ -1720,6 +1721,7 @@ op anim_bake_crowd out.frames: integer
 op anim_bake_crowd out.joints: integer
 op anim_bake_crowd out.model: string
 op anim_bake_crowd out.more: integer
+op anim_bake_crowd out.no_cards: string | null
 op anim_bake_crowd: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
