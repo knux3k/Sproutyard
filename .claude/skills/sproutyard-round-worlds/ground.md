@@ -37,7 +37,8 @@ A planet you can stand anywhere on, with terrain you can dig and a world that st
   (`terrain.crosses_face`); read each face.
 - Fluids: a `FluidField` on the planet entity over the strip (`cells` x = 6 * z, `edges`
   Closed, face side within 2%); water flows over edges and corners. `fluid_edit` and
-  `fluid_read` take `face`. No fine tiles, gases, blocks, bodies or drawn surface there.
+  `fluid_read` take `face`. `FluidFine` works (a face is whole tiles; a focus at an edge
+  opens tiles on both faces). No gases, blocks, bodies or drawn surface there.
 - Weather: `WorldWeather` (`cells` a face side, `recipe`, `seed`, `period`) on each planet;
   `weather_read` takes `world` (entity id) and `face`. A planet and a moon each carry their own.
 
