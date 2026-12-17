@@ -793,6 +793,28 @@ pub struct CrowdCopy {
     /// phase and speed. Mid and far copies play whichever of the two weighs more.
     pub blend_clip: u32,
     pub blend: f32,
+    /// The way the copy stands (decision 0763): its model's +Y turns onto this direction by
+    /// [`up_frame`], then `yaw_degrees` turns it about it. Zero (the default) is +Y. Set by
+    /// crowd hooks on round worlds; not part of scene files.
+    #[reflect(ignore)]
+    pub up: Vec3,
+}
+
+/// The turn that stands a crowd copy on `up` (decision 0763): where the model's +X and +Z go
+/// (its +Y goes to `up` normalized). It is the shortest turn from +Y, so +Y itself (and a zero
+/// `up`) changes nothing; straight down it is a half turn about +X. A hook turns a walking
+/// direction `v` into `yaw_degrees` as `atan2(v . x, v . z)`. `crowd.wgsl` turns the same way.
+pub fn up_frame(up: Vec3) -> [[f32; 3]; 2] {
+    let len = (up.x * up.x + up.y * up.y + up.z * up.z).sqrt();
+    if !(len > 1e-12) {
+        return [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+    }
+    let (x, y, z) = (up.x / len, up.y / len, up.z / len);
+    if 1.0 + y < 1e-6 {
+        return [[1.0, 0.0, 0.0], [0.0, 0.0, -1.0]];
+    }
+    let k = 1.0 / (1.0 + y);
+    [[1.0 - k * x * x, -x, -k * x * z], [-k * x * z, -z, 1.0 - k * z * z]]
 }
 
 impl Default for CrowdCopy {
@@ -807,6 +829,7 @@ impl Default for CrowdCopy {
             tint: Color::default(),
             blend_clip: 0,
             blend: 0.0,
+            up: Vec3::default(),
         }
     }
 }

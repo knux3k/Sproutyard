@@ -35,8 +35,10 @@ const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 struct CardUniform {
     /// Half width, bottom, top (model units), directions.
     shape: [f32; 4],
-    /// Cells across a row, one cell's width and height as a share of the atlas, unused.
+    /// Cells across a row, one cell's width and height as a share of the atlas, elevations.
     grid: [f32; 4],
+    /// The elevations in radians (unused ones repeat the last).
+    tilts: [f32; 4],
 }
 
 /// A bake's drawn atlas.
@@ -257,24 +259,39 @@ fn cell_view(plan: &CardAtlas) -> glam::Mat4 {
 }
 
 /// One instance per cell: the copy at the origin turned so the camera sees it from the cell's
-/// direction, posed at the cell's frame, with the cell's top-left pixel.
+/// direction and elevation, posed at the cell's frame, with the cell's top-left pixel. Seen
+/// from above means standing the copy on an up tilted toward the camera (+Z); `CardAtlas::tilt`
+/// shrinks and moves it so the tilted copy stays inside the cell's box.
 fn cell_instances(bake: &GpuBake, plan: &CardAtlas) -> Vec<CrowdInstance> {
     let slots = bake.bake.slots();
     let step = std::f32::consts::TAU / plan.directions as f32;
+    let tilts: Vec<([f32; 3], [i16; 4])> = engine_assets::crowd::CARD_ELEVATIONS
+        .iter()
+        .take(plan.elevations as usize)
+        .map(|&deg| {
+            let (s, c) = deg.to_radians().sin_cos();
+            let up = engine_core::spatial::Vec3 { x: 0.0, y: c, z: s };
+            (plan.tilt(deg), crowd::packed_up(up))
+        })
+        .collect();
     let mut out = Vec::with_capacity(plan.cells() as usize);
     for (clip, (&first, &frames)) in plan.clip_first.iter().zip(&plan.clip_frames).enumerate() {
         for frame in 0..frames {
             let t = plan.frame_time(&bake.bake, clip, frame);
             let (f0, f1, k) = bake.bake.frames_at(clip, t);
-            for d in 0..plan.directions {
-                let [x, y] = plan.cell_corner((first + frame) * plan.directions + d);
-                // Seen from angle `d * step` about +Y means turning the copy the other way.
-                out.push(CrowdInstance {
-                    place: [0.0, 0.0, 0.0, 1.0],
-                    motion: [-(d as f32) * step, k, 0.0, 0.0],
-                    frames: [f0 * slots, f1 * slots, x, y],
-                    tint: [255; 4],
-                });
+            for (e, &([scale, lift, shift], up)) in tilts.iter().enumerate() {
+                for d in 0..plan.directions {
+                    let cell = ((first + frame) * plan.elevations + e as u32) * plan.directions + d;
+                    let [x, y] = plan.cell_corner(cell);
+                    // Seen from angle `d * step` about up means turning the copy the other way.
+                    out.push(CrowdInstance {
+                        place: [0.0, lift, shift, scale],
+                        motion: [-(d as f32) * step, k, 0.0, 0.0],
+                        frames: [f0 * slots, f1 * slots, x, y],
+                        tint: [255; 4],
+                        up,
+                    });
+                }
             }
         }
     }
@@ -397,14 +414,24 @@ pub(super) fn draw_atlas(
     }
     shared.queue.submit([encoder.finish()]);
 
+    let mut tilts = [0.0f32; 4];
+    for (i, t) in tilts.iter_mut().enumerate() {
+        let e = i.min(plan.elevations.saturating_sub(1) as usize);
+        *t = engine_assets::crowd::CARD_ELEVATIONS
+            .get(e)
+            .copied()
+            .unwrap_or(0.0)
+            .to_radians();
+    }
     let uniform = CardUniform {
         shape: [plan.radius, plan.bottom, plan.top, plan.directions as f32],
         grid: [
             plan.columns as f32,
             plan.cell[0] as f32 / w,
             plan.cell[1] as f32 / h,
-            0.0,
+            plan.elevations as f32,
         ],
+        tilts,
     };
     let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("crowd cards"),
@@ -471,6 +498,7 @@ mod tests {
     fn the_cell_view_maps_the_card_onto_cell_zero() {
         let plan = CardAtlas {
             directions: 8,
+            elevations: 1,
             clip_first: vec![0],
             clip_frames: vec![8],
             cell: [32, 64],

@@ -106,8 +106,8 @@ pub(crate) fn extract(
 }
 
 /// One instance: one copy, drawn by every mesh part (matches `CrowdIn` in `crowd.wgsl`).
-/// 52 bytes, so 10,000 copies upload about 0.5 MB a frame: the vertex stage builds the
-/// transform from position, scale and yaw, so the CPU does no trigonometry per copy.
+/// 60 bytes, so 10,000 copies upload about 0.6 MB a frame: the vertex stage builds the
+/// transform from position, scale, up and yaw, so the CPU does no trigonometry per copy.
 #[repr(C)]
 #[derive(Clone, Copy, Pod, Zeroable, Default)]
 pub(crate) struct CrowdInstance {
@@ -123,11 +123,24 @@ pub(crate) struct CrowdInstance {
     /// Tint as 8-bit unsigned normalized red, green, blue; alpha is how much of a mid copy
     /// shows while it cross-fades into its card (255: all).
     pub(super) tint: [u8; 4],
+    /// The way the copy stands, a unit vector as 16-bit signed normalized x, y, z (decision
+    /// 0763; 16 bits keep the feet within a fraction of a millimetre of the ground); w unused.
+    pub(super) up: [i16; 4],
 }
 
-pub(super) const CROWD_ATTRS: [wgpu::VertexAttribute; 4] = wgpu::vertex_attr_array![
-    3 => Float32x4, 4 => Float32x4, 9 => Uint32x4, 7 => Unorm8x4
+pub(super) const CROWD_ATTRS: [wgpu::VertexAttribute; 5] = wgpu::vertex_attr_array![
+    3 => Float32x4, 4 => Float32x4, 9 => Uint32x4, 7 => Unorm8x4, 14 => Snorm16x4
 ];
+
+/// `up` as the instance holds it: normalized, +Y when it has no length.
+pub(super) fn packed_up(up: engine_core::spatial::Vec3) -> [i16; 4] {
+    let len = (up.x * up.x + up.y * up.y + up.z * up.z).sqrt();
+    if !(len > 1e-12) {
+        return [0, i16::MAX, 0, 0];
+    }
+    let q = |v: f32| ((v / len).clamp(-1.0, 1.0) * 32767.0).round() as i16;
+    [q(up.x), q(up.y), q(up.z), 0]
+}
 
 /// What differs per mesh part (matches `CrowdPartU` in `crowd.wgsl`).
 #[repr(C)]
@@ -175,6 +188,8 @@ pub(super) struct GpuBake {
     /// Where its image cards lie (`None`: they do not fit, far copies keep the far mesh), and
     /// the atlas once drawn (on the first frame its model is loaded).
     pub(super) plan: Option<engine_assets::crowd::CardAtlas>,
+    /// Why it has no card layout (said in a warning while a crowd that wants cards draws it).
+    miss: Option<engine_assets::crowd::CardMiss>,
     pub(super) cards: Option<super::crowd_atlas::GpuCards>,
 }
 
@@ -361,7 +376,10 @@ impl Crowds {
         });
         // The card atlas's layout needs every posed vertex, so it is worked out before the
         // pose image is dropped; it is drawn once the model is on the GPU.
-        let plan = engine_assets::crowd::card_atlas(&bake, &data.parts);
+        let (plan, miss) = match engine_assets::crowd::card_atlas(&bake, &data.parts) {
+            Ok(plan) => (Some(plan), None),
+            Err(miss) => (None, Some(miss)),
+        };
         // The GPU has it now; the clip table is all the frames need.
         bake.poses = Vec::new();
         Ok(GpuBake {
@@ -371,6 +389,7 @@ impl Crowds {
             part_uniforms,
             parts,
             plan,
+            miss,
             cards: None,
         })
     }
@@ -412,6 +431,18 @@ impl Renderer {
         self.ensure_cards(frame);
         for c in &frame.crowds {
             let msg = match self.crowds.bakes.get(&c.bake) {
+                Some(Ok(GpuBake { miss: Some(miss), .. })) if c.cards => {
+                    errors.push(
+                        Diagnostic::warning(
+                            codes::CROWD_CARDS,
+                            format!("`{}` has no image cards: {miss}; far copies draw the far mesh", c.bake),
+                        )
+                        .entity(c.entity)
+                        .component("CrowdDraw")
+                        .fix("anim_bake_crowd reports the atlas; bake fewer clips so it fits"),
+                    );
+                    continue;
+                }
                 Some(Err(msg)) => msg.clone(),
                 Some(Ok(b)) => match self.models.get(&b.model) {
                     Some(Err(msg)) => msg.clone(),
@@ -809,6 +840,7 @@ fn instance(
         motion: [copy.yaw_degrees.to_radians(), ka, kb, wb],
         frames: [a0, a1, b0, b1],
         tint: [unorm(t.r), unorm(t.g), unorm(t.b), shown],
+        up: packed_up(copy.up),
     }
 }
 
@@ -842,7 +874,8 @@ fn card_instance(
     let x = share * frames as f32;
     let f0 = (x as u32).min(frames - 1);
     let f1 = (f0 + 1) % frames;
-    let d = plan.directions;
+    // Every elevation and direction of a frame: the card shader adds which one it shows.
+    let d = plan.cells_per_frame();
     let p = copy.position;
     let t = copy.tint;
     let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
@@ -856,6 +889,7 @@ fn card_instance(
         ],
         frames: [(first + f0) * d, (first + f1) * d, 0, 0],
         tint: [unorm(t.r), unorm(t.g), unorm(t.b), 255],
+        up: packed_up(copy.up),
     }
 }
 

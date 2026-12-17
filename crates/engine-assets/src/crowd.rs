@@ -263,9 +263,14 @@ pub fn load_crowd_bake(file: &str, base_dir: &Path) -> Result<CrowdBake, String>
 }
 
 /// Directions round a copy that its image cards are drawn from (decision 0469): every 30
-/// degrees, seen level.
+/// degrees about its up axis.
 pub const CARD_DIRECTIONS: u32 = 12;
+/// Heights the cards are seen from, in degrees above the copy's level (decision 0763): level,
+/// from a hill or a low flyer, and from high above, where a level view would be a thin line.
+pub const CARD_ELEVATIONS: [f32; 3] = [0.0, 35.0, 70.0];
 /// Frames of each clip in the card atlas, evenly over its loop (a clip without length has one).
+/// A bake with so many clips that its cells do not fit even at [`CARD_CELL_SHORTEST`] gets
+/// half as many, down to one, before it goes without cards.
 pub const CARD_FRAMES: u32 = 8;
 /// Most bytes a card atlas may take: both of its images (colour, and normal with depth and
 /// surface), four bytes a pixel each.
@@ -280,11 +285,14 @@ pub const CARD_TEXEL_BYTES: u64 = 8;
 
 /// Where every image card of a bake lies in its atlas (decision 0469). The renderer draws the
 /// atlas when it first draws the bake; `anim_bake_crowd` reports the same numbers, so the size
-/// is known before anything is drawn. Cell `(frame * directions + direction)` holds atlas frame
-/// `frame` seen from direction `direction`; cells fill rows left to right.
+/// is known before anything is drawn. Cell `((frame * elevations + elevation) * directions +
+/// direction)` holds atlas frame `frame` seen from [`CARD_ELEVATIONS`]`[elevation]` and
+/// direction `direction`; cells fill rows left to right.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardAtlas {
     pub directions: u32,
+    /// Rows of [`CARD_ELEVATIONS`] drawn (all of them).
+    pub elevations: u32,
     /// Atlas frame of each clip's first frame, and its frame count.
     pub clip_first: Vec<u32>,
     pub clip_frames: Vec<u32>,
@@ -309,7 +317,26 @@ impl CardAtlas {
     }
 
     pub fn cells(&self) -> u32 {
-        self.frames() * self.directions
+        self.frames() * self.directions * self.elevations
+    }
+
+    /// How a copy seen from `degrees` above its level is fitted into a cell (decision 0763):
+    /// tilted toward the cell's camera by that much, its bounds (the card's cylinder) take more
+    /// height and depth, so it is drawn `scale` times as large, `lift` higher and `shift`
+    /// nearer the camera, which keeps it inside the same `radius`, `bottom`, `top` box as the
+    /// level view (whose numbers are 1, 0, 0). The card shader works out the same three.
+    pub fn tilt(&self, degrees: f32) -> [f32; 3] {
+        let (s, c) = degrees.to_radians().sin_cos();
+        let (r, b, t) = (self.radius, self.bottom, self.top);
+        let (low, high) = (b * c - r * s, t * c + r * s);
+        let (near, far) = (b * s - r * c, t * s + r * c);
+        let scale = ((t - b) / (high - low)).min(2.0 * r / (far - near));
+        [scale, b - scale * low, -scale * 0.5 * (near + far)]
+    }
+
+    /// Cells of one atlas frame (every elevation and direction).
+    pub fn cells_per_frame(&self) -> u32 {
+        self.directions * self.elevations
     }
 
     /// Bytes of both atlas images.
@@ -332,37 +359,51 @@ impl CardAtlas {
     }
 }
 
-/// The card atlas of `bake` drawn from `parts` (the model it was baked from), or `None` when
-/// the bake has no poses, the parts do not match it, nothing would be drawn, or the cells do
-/// not fit [`CARD_ATLAS_BYTES`] even at [`CARD_CELL_SHORTEST`] (far copies then keep the far
-/// mesh). The card's size comes from every vertex posed at every atlas frame, so no frame is
-/// cut off.
-pub fn card_atlas(bake: &CrowdBake, parts: &[crate::Part]) -> Option<CardAtlas> {
+/// Why a bake has no card atlas: its far copies then keep the far mesh.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CardMiss {
+    /// The bake holds no clips or no poses.
+    NoPoses,
+    /// The model's parts do not match the bake's joints or nodes.
+    PartsDiffer,
+    /// No vertex of the model is drawn by the bake.
+    NothingDrawn,
+    /// `cells` cells of `cell` pixels (one frame per clip, the least tried) would need `bytes`
+    /// bytes, over [`CARD_ATLAS_BYTES`] or [`CARD_ATLAS_SIDE`].
+    TooLarge { cells: u32, cell: [u32; 2], bytes: u64 },
+}
+
+impl std::fmt::Display for CardMiss {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            CardMiss::NoPoses => write!(f, "the bake has no poses"),
+            CardMiss::PartsDiffer => write!(f, "the model's parts do not match the bake"),
+            CardMiss::NothingDrawn => write!(f, "no vertex of the model is drawn"),
+            CardMiss::TooLarge { cells, cell, bytes } => write!(
+                f,
+                "{cells} cells of {}x{} pixels need {bytes} bytes, over the {CARD_ATLAS_BYTES}-byte \
+                 atlas: bake fewer clips (`clips`) or a model that stays nearer its up axis",
+                cell[0], cell[1]
+            ),
+        }
+    }
+}
+
+/// The card atlas of `bake` drawn from `parts` (the model it was baked from), or why it has
+/// none ([`CardMiss`]). The card's size comes from every vertex posed at every atlas frame, so
+/// no frame is cut off. Cells are as tall as fits [`CARD_ATLAS_BYTES`] from
+/// [`CARD_CELL_TALLEST`] down to [`CARD_CELL_SHORTEST`]; a bake whose cells do not fit even
+/// then gets fewer frames per clip (8, 4, 2, 1) before it goes without.
+pub fn card_atlas(bake: &CrowdBake, parts: &[crate::Part]) -> Result<CardAtlas, CardMiss> {
     let slots = bake.slots() as usize;
     if bake.clips.is_empty() || bake.poses.len() < bake.frames() as usize * slots {
-        return None;
-    }
-    let clip_frames: Vec<u32> = bake
-        .clips
-        .iter()
-        .map(|c| {
-            if c.seconds > 0.0 && c.frames > 1 {
-                CARD_FRAMES
-            } else {
-                1
-            }
-        })
-        .collect();
-    let mut clip_first = Vec::with_capacity(clip_frames.len());
-    let mut total = 0u32;
-    for n in &clip_frames {
-        clip_first.push(total);
-        total += n;
+        return Err(CardMiss::NoPoses);
     }
     let mut atlas = CardAtlas {
         directions: CARD_DIRECTIONS,
-        clip_first,
-        clip_frames,
+        elevations: CARD_ELEVATIONS.len() as u32,
+        clip_first: Vec::new(),
+        clip_frames: Vec::new(),
         cell: [0, 0],
         columns: 0,
         size: [0, 0],
@@ -370,18 +411,19 @@ pub fn card_atlas(bake: &CrowdBake, parts: &[crate::Part]) -> Option<CardAtlas> 
         bottom: 0.0,
         top: 0.0,
     };
+    atlas.set_frames(bake, CARD_FRAMES);
     // Each part's first slot (a skin's first joint, or its rigid node's slot).
     let mut firsts = Vec::with_capacity(parts.len());
     for p in parts {
         let first = match p.skin {
             Some(s) => {
-                let first = *bake.skin_first.get(s)?;
+                let first = *bake.skin_first.get(s).ok_or(CardMiss::PartsDiffer)?;
                 let top = p.mesh.joints.iter().flatten().max().copied().unwrap_or(0);
                 if p.mesh.joints.len() != p.mesh.positions.len()
                     || p.mesh.weights.len() != p.mesh.positions.len()
                     || first + u32::from(top) >= bake.joints
                 {
-                    return None;
+                    return Err(CardMiss::PartsDiffer);
                 }
                 Some(first)
             }
@@ -430,7 +472,7 @@ pub fn card_atlas(bake: &CrowdBake, parts: &[crate::Part]) -> Option<CardAtlas> 
     }
     // No vertex at all leaves `low` above `high`; a broken pose may give NaN.
     if high.partial_cmp(&low) != Some(std::cmp::Ordering::Greater) || r2 <= 0.0 || !r2.is_finite() {
-        return None;
+        return Err(CardMiss::NothingDrawn);
     }
     // A margin of 3 % on each side keeps filtered edges inside their cell.
     let radius = r2.sqrt() * 1.03;
@@ -439,24 +481,63 @@ pub fn card_atlas(bake: &CrowdBake, parts: &[crate::Part]) -> Option<CardAtlas> 
     atlas.bottom = low - pad;
     atlas.top = high + pad;
     let aspect = 2.0 * radius / (atlas.top - atlas.bottom);
-    let cells = atlas.cells();
-    let mut h = CARD_CELL_TALLEST;
-    while h >= CARD_CELL_SHORTEST {
-        let w = (((h as f32 * aspect) / 4.0).ceil() as u32 * 4).clamp(4, CARD_ATLAS_SIDE);
-        let columns = (CARD_ATLAS_SIDE / w).min(cells).max(1);
-        let rows = cells.div_ceil(columns);
-        let size = [columns * w, rows * h];
-        let bytes = u64::from(size[0]) * u64::from(size[1]) * CARD_TEXEL_BYTES;
-        if size[1] <= CARD_ATLAS_SIDE && bytes <= CARD_ATLAS_BYTES {
-            atlas.cell = [w, h];
-            atlas.columns = columns;
-            atlas.size = size;
-            return Some(atlas);
+    // Fewer frames sample a subset of the same times, so the bounds above still hold.
+    let mut frames = CARD_FRAMES;
+    loop {
+        match atlas.fit(aspect) {
+            Ok(()) => return Ok(atlas),
+            Err(miss) if frames == 1 => return Err(miss),
+            Err(_) => {
+                frames /= 2;
+                atlas.set_frames(bake, frames);
+            }
         }
-        h -= 4;
     }
-    None
 }
+
+impl CardAtlas {
+    /// Sets `frames` atlas frames for every clip with length (one for the rest).
+    fn set_frames(&mut self, bake: &CrowdBake, frames: u32) {
+        self.clip_frames.clear();
+        self.clip_first.clear();
+        let mut total = 0u32;
+        for c in &bake.clips {
+            let n = if c.seconds > 0.0 && c.frames > 1 { frames } else { 1 };
+            self.clip_first.push(total);
+            self.clip_frames.push(n);
+            total += n;
+        }
+    }
+
+    /// The tallest cell (in steps of 4 pixels) whose atlas fits, for cards `aspect` times as
+    /// wide as tall; the smallest tried when none does.
+    fn fit(&mut self, aspect: f32) -> Result<(), CardMiss> {
+        let cells = self.cells();
+        let mut h = CARD_CELL_TALLEST;
+        let mut last = CardMiss::NothingDrawn;
+        while h >= CARD_CELL_SHORTEST {
+            let w = (((h as f32 * aspect) / 4.0).ceil() as u32 * 4).clamp(4, CARD_ATLAS_SIDE);
+            let columns = (CARD_ATLAS_SIDE / w).min(cells).max(1);
+            let rows = cells.div_ceil(columns);
+            let size = [columns * w, rows * h];
+            let bytes = u64::from(size[0]) * u64::from(size[1]) * CARD_TEXEL_BYTES;
+            if size[1] <= CARD_ATLAS_SIDE && bytes <= CARD_ATLAS_BYTES {
+                self.cell = [w, h];
+                self.columns = columns;
+                self.size = size;
+                return Ok(());
+            }
+            last = CardMiss::TooLarge {
+                cells,
+                cell: [w, h],
+                bytes,
+            };
+            h -= 4;
+        }
+        Err(last)
+    }
+}
+
 
 /// A cursor over the bake's bytes; every read checks the length first.
 struct Reader<'a> {
@@ -569,7 +650,7 @@ mod tests {
         let a = card_atlas(&b, std::slice::from_ref(&rigid)).unwrap();
         assert_eq!(a.clip_frames, vec![CARD_FRAMES, 1]);
         assert_eq!(a.clip_first, vec![0, CARD_FRAMES]);
-        assert_eq!(a.cells(), (CARD_FRAMES + 1) * CARD_DIRECTIONS);
+        assert_eq!(a.cells(), (CARD_FRAMES + 1) * CARD_DIRECTIONS * 3);
         assert!((a.radius - 0.515).abs() < 1e-4, "{a:?}");
         // The walk's last atlas frame blends halfway up: the top is past 2.
         assert!(a.top > 2.0 && a.bottom < 0.0, "{a:?}");
@@ -581,6 +662,66 @@ mod tests {
             node: Some(9),
             ..rigid
         };
-        assert!(card_atlas(&b, &[off]).is_none());
+        assert_eq!(card_atlas(&b, &[off]), Err(CardMiss::NothingDrawn));
+    }
+
+    #[test]
+    fn a_tilted_view_fits_the_level_box() {
+        let a = CardAtlas {
+            directions: 12,
+            elevations: 3,
+            clip_first: vec![0],
+            clip_frames: vec![8],
+            cell: [16, 64],
+            columns: 4,
+            size: [64, 64],
+            radius: 0.4,
+            bottom: -0.05,
+            top: 1.9,
+        };
+        assert_eq!(a.tilt(0.0), [1.0, 0.0, 0.0]);
+        for deg in [35.0f32, 70.0, 90.0] {
+            let [k, lift, shift] = a.tilt(deg);
+            let (s, c) = deg.to_radians().sin_cos();
+            // Every corner of the bounding cylinder's box, tilted, lands inside the level box.
+            for (y, z) in [(a.bottom, -a.radius), (a.bottom, a.radius), (a.top, -a.radius), (a.top, a.radius)] {
+                let ty = k * (c * y - s * z) + lift;
+                let tz = k * (s * y + c * z) + shift;
+                assert!(ty >= a.bottom - 1e-5 && ty <= a.top + 1e-5, "{deg}: y {ty}");
+                assert!(tz.abs() <= a.radius + 1e-5, "{deg}: z {tz}");
+            }
+            assert!(k > 0.0 && k <= 1.0, "{deg}: {k}");
+        }
+    }
+
+    #[test]
+    fn a_bake_with_many_clips_gets_fewer_frames_before_it_goes_without() {
+        let mut b = small();
+        let id = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        let walk = b.clips[0].clone();
+        // 400 looping clips do not fit with 8 frames each even at 16 pixels; with fewer they do.
+        b.clips = vec![walk; 400];
+        let frames: u32 = b.clips.iter().map(|c| c.frames).sum();
+        b.poses = vec![id; (frames * b.slots()) as usize];
+        let rigid = crate::Part {
+            mesh: crate::MeshData {
+                positions: vec![[0.3, 0.0, 0.0], [0.0, 1.8, 0.0], [0.0, 0.0, -0.3]],
+                ..Default::default()
+            },
+            material: 0,
+            transform: glam::Mat4::IDENTITY,
+            node: Some(3),
+            skin: None,
+        };
+        let a = card_atlas(&b, std::slice::from_ref(&rigid)).unwrap();
+        assert!(a.clip_frames.iter().all(|&n| n < CARD_FRAMES && n >= 1), "{:?}", &a.clip_frames[..2]);
+        assert!(a.bytes() <= CARD_ATLAS_BYTES);
+        // 40,000 clips do not fit at all, and say why.
+        b.clips = vec![b.clips[0].clone(); 40_000];
+        let frames: u32 = b.clips.iter().map(|c| c.frames).sum();
+        b.poses = vec![id; (frames * b.slots()) as usize];
+        let miss = card_atlas(&b, std::slice::from_ref(&rigid)).unwrap_err();
+        assert!(matches!(miss, CardMiss::TooLarge { .. }), "{miss:?}");
+        assert!(miss.to_string().contains("fewer clips"), "{miss}");
     }
 }

@@ -729,15 +729,21 @@ pub struct BakeCrowdOutput {
     pub clips: Vec<BakedClipInfo>,
     #[serde(skip_serializing_if = "is_zero")]
     pub more: usize,
-    /// Far-copy card atlas (absent: does not fit, far mesh kept).
+    /// Far-copy card atlas (absent: none, far mesh kept; `no_cards` says why).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cards: Option<CardAtlasInfo>,
+    /// Why the bake has no card atlas, with what to change (absent when it has one).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub no_cards: Option<String>,
 }
 
-/// A bake's card atlas (decision 0469): cells, cell and atlas pixels, GPU bytes.
+/// A bake's card atlas (decisions 0469, 0763): cells, frames per looping clip, cell and atlas
+/// pixels, GPU bytes.
 #[derive(Serialize, JsonSchema)]
 pub struct CardAtlasInfo {
     pub cells: u32,
+    /// Frames of each looping clip (8, fewer when a bake with many clips would not fit).
+    pub frames_per_clip: u32,
     pub cell: [u32; 2],
     pub size: [u32; 2],
     pub bytes: u64,
@@ -782,12 +788,19 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
     })?;
     let bytes = bake.to_bytes();
     crate::write_atomic(&out_path, &out, &bytes)?;
-    let cards = engine_assets::crowd::card_atlas(&bake, &data.parts).map(|a| CardAtlasInfo {
-        cells: a.cells(),
-        cell: a.cell,
-        size: a.size,
-        bytes: a.bytes(),
-    });
+    let (cards, no_cards) = match engine_assets::crowd::card_atlas(&bake, &data.parts) {
+        Ok(a) => (
+            Some(CardAtlasInfo {
+                cells: a.cells(),
+                frames_per_clip: a.clip_frames.iter().copied().max().unwrap_or(1),
+                cell: a.cell,
+                size: a.size,
+                bytes: a.bytes(),
+            }),
+            None,
+        ),
+        Err(miss) => (None, Some(miss.to_string())),
+    };
     let more = bake.clips.len().saturating_sub(MAX_BAKED_CLIPS);
     Ok(BakeCrowdOutput {
         clips: bake
@@ -810,6 +823,7 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
         bytes: bytes.len(),
         model: bake.model,
         cards,
+        no_cards,
     })
 }
 
