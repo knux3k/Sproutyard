@@ -4,8 +4,9 @@
 //! Ownership: `world_cells_info` borrows the target world for one call and copies numbers
 //! out; `world_cells_bake` owns the scenes the bake returns and writes each to its file.
 
+use crate::bad_input as bad;
 use crate::observe::{WorldTarget, with_world};
-use crate::{Agent, Op, codes, op, read_text, write_atomic};
+use crate::{Agent, Op, op, read_text, write_atomic};
 use engine_cells::{CellCache, CellStats, CellView, InCell, WorldCellState, WorldCells};
 use engine_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
@@ -106,10 +107,6 @@ fn scene_faces(
             "make face_cells * cell_m a quarter great circle (radius_m * pi / 2) within 2%",
         )),
     }
-}
-
-fn bad(message: impl Into<String>, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {

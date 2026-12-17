@@ -7,8 +7,9 @@
 //! moved into the scene; nothing outlives the call.
 
 use crate::anim::{entity_mut, model_of, read_component, rig_error, target_dir};
+use crate::bad_input as bad;
 use crate::edit::{EditTarget, apply};
-use crate::{Agent, Op, codes, op};
+use crate::{Agent, Op, op};
 use engine_anim::ragdoll_plan::{PartPlan, PlanJoint, plan};
 use engine_anim::{Ragdoll, RagdollPart};
 use engine_assets::rig::{Rig, load_rig};
@@ -79,10 +80,6 @@ pub struct BuildOutput {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub replaced: Vec<u64>,
     pub mass: f32,
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 /// Volume of a capsule (`half` is the straight part's half length) or ball (`half` 0).

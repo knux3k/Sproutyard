@@ -7,6 +7,7 @@
 //! Ownership: requests are built here and moved into the world's `StructureRequests`; the
 //! answer is built from `engine_physics::structure::info`, owned rows.
 
+use crate::bad_input as bad;
 use crate::{Agent, Op, codes, op};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Vec3;
@@ -44,10 +45,6 @@ pub(crate) fn ops() -> Vec<Op> {
             info,
         ),
     ]
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 #[derive(Deserialize, JsonSchema)]

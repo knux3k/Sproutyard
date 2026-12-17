@@ -382,6 +382,57 @@ pub(crate) fn resource(name: &str, value: Value) -> Value {
     json!({"op": "resource_set", "input": {"scene": SCENE, "resource": name, "value": value}})
 }
 
+/// The scene of a board seen from above (the puzzle and tower templates): lights, a camera
+/// that holds the whole map in view, and the floor slab under it.
+pub(crate) fn board_scene(brief: &Brief, map: &[String], ops: &mut Vec<Value>) {
+    let (bg, accent) = colors(brief);
+    let (w, h) = (map[0].len() as f64, map.len() as f64);
+    // The whole map in view from the south, 62 degrees down, like the 3D maze.
+    let tan_half_v = (22.5f64).to_radians().tan();
+    let tan_half_h = tan_half_v * 16.0 / 9.0;
+    let d = ((w / 2.0 + 0.5) / tan_half_h).max((h / 2.0 + 1.5) / tan_half_v) * 1.05;
+    let pitch = 62f64.to_radians();
+    let (cy, cz) = (
+        (d * pitch.sin() * 100.0).round() / 100.0,
+        (d * pitch.cos() * 100.0).round() / 100.0,
+    );
+    let sky = [bg[0] * 0.5 + 0.35, bg[1] * 0.5 + 0.38, bg[2] * 0.5 + 0.45];
+    ops.push(resource(
+        "AmbientLight",
+        json!({"color": rgba(sky), "intensity": 0.25}),
+    ));
+    ops.push(resource("SkyLight", json!({"sky": rgba(sky), "ground": rgba([bg[0] + 0.05, bg[1] + 0.04, bg[2] + 0.03]), "intensity": 0.6})));
+    ops.push(resource(
+        "Shadows",
+        json!({"distance": (w.max(h) * 0.8).ceil(), "resolution": 2048, "softness": 1.5}),
+    ));
+    ops.push(resource("ToneMapping", json!({"exposure": 1.0})));
+    ops.push(resource("Bloom", json!({"intensity": 0.15, "threshold": 1.0})));
+    ops.push(entity(
+        1,
+        "camera",
+        json!({
+            "Camera": {"clear_color": rgba(bg), "projection": {"Perspective": {"far": 200.0, "fov_y_degrees": 45.0, "near": 0.1}}},
+            "LookAt": {"target": {"x": 0.0, "y": 0.0, "z": 0.3}, "up": {"x": 0.0, "y": 1.0, "z": 0.0}},
+            "Transform": transform(0.0, cy, cz),
+        }),
+    ));
+    ops.push(entity(
+        2,
+        "sun",
+        json!({"DirectionalLight": {"color": rgba([1.0, 0.95, 0.85]), "direction": {"x": 0.35, "y": -1.0, "z": -0.45}, "illuminance": 1.6}}),
+    ));
+    let floor = [0, 1, 2].map(|i| bg[i] * 0.8 + accent[i] * 0.04 + 0.05);
+    let mut slab = transform(0.0, -0.1, 0.0);
+    slab["scale"] = json!({"x": w, "y": 0.2, "z": h});
+    ops.push(entity(
+        6,
+        "floor",
+        json!({"Transform": slab, "Model": {"asset": "primitive:cube"},
+               "Material": {"base_color": rgba(floor), "metallic": 0.0, "roughness": 0.9}}),
+    ));
+}
+
 /// The scene recipe (`build.ops.json`, format `marionette.ops`). The level itself is spawned
 /// by the script, so the scene holds only the camera, lights, HUD and the game entity.
 pub fn build_ops(brief: &Brief, map: &[String]) -> Value {

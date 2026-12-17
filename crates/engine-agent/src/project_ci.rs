@@ -12,6 +12,7 @@
 //! All strings here are built per call and owned by the handler; the templates are
 //! `&'static str` compiled into the binary, filled by plain text replacement.
 
+use crate::bad_input as bad;
 use crate::project::{find_files, rel};
 use crate::{Agent, codes};
 use engine_core::{Diagnostic, Errors};
@@ -73,10 +74,6 @@ pub struct CiOutput {
     pub targets: Vec<String>,
     /// What to do next.
     pub next: String,
-}
-
-fn bad(msg: String, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, msg).fix(fix).into()
 }
 
 fn is_commit(s: &str) -> bool {
@@ -245,7 +242,7 @@ pub(crate) fn project_ci(agent: &mut Agent, input: CiInput) -> Result<CiOutput, 
         }
         None => {
             return Err(bad(
-                "give `engine_rev`: the engine commit the game builds against".into(),
+                "give `engine_rev`: the engine commit the game builds against",
                 "copy the commit from `git ls-remote https://github.com/knux3k/sproutyard main`",
             ));
         }

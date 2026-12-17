@@ -5,7 +5,7 @@
 //! `prepare` starts the frame's [`LightsUniform`] on the stack, `shadows::prepare` and
 //! `finish` add to it, and `write` copies it to the uniform buffer once per frame.
 
-use super::shared::{Shared, buffer_resource, sampler_entry, texture_entry, uniform_entry};
+use super::shared::{Shared, buffer_resource, sampler_entry, storage_entry, texture_entry, uniform_entry};
 use super::{MAX_CASCADES, MAX_LOCAL_LIGHTS, MAX_LOCAL_SHADOW_LAYERS, Renderer, Target, View};
 use crate::assets;
 use crate::extract::FrameData;
@@ -558,20 +558,6 @@ pub(crate) fn lights_layout_entries() -> Vec<wgpu::BindGroupLayoutEntry> {
             count: None,
         },
     ]
-}
-
-/// A read-only storage buffer of the fragment stage (the light lists, decision 0380).
-fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only: true },
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
 }
 
 /// Lights group: uniform, sun shadow map, comparison sampler, local shadow maps,

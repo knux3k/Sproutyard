@@ -19,6 +19,7 @@
 //! is dropped when the run ends. Players get `&mut` to their own tables only. Nothing is
 //! shared between runs except the `Tally` that `run` passes down by `&mut`.
 
+use crate::bad_input as bad;
 use crate::observe::{CompareOp, holds, lookup};
 use crate::project::{find_files, rel};
 use crate::{Agent, Op, codes, op, read_text};
@@ -240,10 +241,6 @@ pub(crate) fn load_file(path: &Path, shown: &str) -> Result<Goal, Errors> {
     })
 }
 
-fn bad(message: String, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
-}
-
 fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
     let (shown, mut goal) = match input.goal {
         Some(g) => ("inline".to_string(), g),
@@ -284,7 +281,7 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
         && choices.len() < 2
     {
         return Err(bad(
-            "a random player or the explorer needs `actions` with at least two choices".into(),
+            "a random player or the explorer needs `actions` with at least two choices",
             "list the actions a player has, each with its values",
         ));
     }
@@ -1003,7 +1000,7 @@ fn load(agent: &Agent, ctx: &Ctx) -> Result<(Sim, Option<u64>), Errors> {
     let script = relative(dir, path);
     let Some(list) = scene["entities"].as_array_mut() else {
         return Err(bad(
-            "the scene has no `entities` list".into(),
+            "the scene has no `entities` list",
             "check the scene with scene_validate",
         ));
     };

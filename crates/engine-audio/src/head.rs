@@ -17,6 +17,7 @@
 //! does). The [`HeadFx`] effect owns its delay line, a fixed array allocated once off the
 //! audio thread when the voice's track is made, so processing never allocates or blocks.
 
+use crate::fx::Ramp;
 use crate::{Ear, SPEED_OF_SOUND, dot, rotate};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -252,41 +253,6 @@ impl EffectBuilder for HeadBuilder {
             head: 0,
         };
         (Box::new(fx), HeadHandle(targets))
-    }
-}
-
-/// A value moving linearly to a target over a fixed number of frames (as in `fx.rs`).
-#[derive(Clone, Copy)]
-struct Ramp {
-    now: f32,
-    to: f32,
-    step: f32,
-}
-
-impl Ramp {
-    fn at(v: f32) -> Self {
-        Self {
-            now: v,
-            to: v,
-            step: 0.0,
-        }
-    }
-    fn retarget(&mut self, to: f32, frames: f32) {
-        if to != self.to {
-            self.to = to;
-            self.step = (to - self.now) / frames.max(1.0);
-        }
-    }
-    fn next(&mut self) -> f32 {
-        if self.now != self.to {
-            let n = self.now + self.step;
-            self.now = if (self.step > 0.0 && n >= self.to) || (self.step < 0.0 && n <= self.to) {
-                self.to
-            } else {
-                n
-            };
-        }
-        self.now
     }
 }
 

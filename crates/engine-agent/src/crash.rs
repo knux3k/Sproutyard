@@ -14,6 +14,7 @@
 //! the window run unwound (inputs, log, build facts) sit in one `Arc<Mutex<Shared>>` that the
 //! keeper and its [`CrashReporter`] both hold, so the reporter outlives the keeper's drop.
 
+use crate::bad_input as bad;
 use crate::engine::Engine;
 use crate::{Agent, Op, codes, op};
 use engine_core::module::EventLog;
@@ -615,10 +616,6 @@ pub struct Expected {
     pub platform: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub state_hash: Option<String>,
-}
-
-fn bad(message: impl Into<String>, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 /// Reads `crash.json` of a folder.

@@ -9,6 +9,7 @@
 //! from the temporary world `with_world` builds, and the built mesh is owned here until it is
 //! written or dropped.
 
+use crate::bad_input as bad;
 use crate::edit::{EditTarget, apply};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
@@ -42,10 +43,6 @@ pub(crate) fn ops() -> Vec<Op> {
             path_sample,
         ),
     ]
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 fn no_path(id: u64, target: &str) -> Errors {

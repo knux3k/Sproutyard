@@ -10,6 +10,7 @@
 //! Ownership: every function borrows the `Scene` it is given; the only heap data kept is the
 //! `Vec` of entities a call builds, which is moved into the scene.
 
+use crate::bad_input as bad;
 use crate::edit::{EditTarget, apply, load_pending, placement, vec3, world_placement};
 use crate::{Agent, Op, codes, op, read_text};
 use engine_core::scene::{self, Scene, SceneEntity};
@@ -67,10 +68,6 @@ const MAX_NEW: usize = 5000;
 const LIST: usize = 20;
 
 type V3 = [f32; 3];
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
-}
 
 fn finite(v: &[f32], what: &str) -> Result<(), Errors> {
     if v.iter().all(|n| n.is_finite() && n.abs() <= 1.0e6) {

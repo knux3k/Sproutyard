@@ -11,6 +11,7 @@
 //! Ownership: inputs are owned by the operation; the world is borrowed from the session or
 //! from the temporary world `with_world` builds.
 
+use crate::bad_input as bad;
 use crate::edit::{EditTarget, apply, load_pending};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
@@ -73,10 +74,6 @@ pub(crate) fn ops() -> Vec<Op> {
             terrain_tiles_info,
         ),
     ]
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 /// Most points one `terrain_sample` reads, and most strokes one `terrain_edit` applies.

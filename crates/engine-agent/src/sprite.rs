@@ -5,6 +5,7 @@
 //! module owns, and dropped; the atlas and the regions file are written once each. Nothing is
 //! kept between calls.
 
+use crate::bad_input as bad;
 use crate::{Agent, Op, codes, op};
 use engine_core::sprite::{AtlasFile, AtlasRegion, SpriteAnim, SpriteAnimFrame, SpriteClip};
 use engine_core::{Diagnostic, Errors};
@@ -30,10 +31,6 @@ pub(crate) fn ops() -> Vec<Op> {
             sprite_sheet_import,
         ),
     ]
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 /// Most files one atlas takes.

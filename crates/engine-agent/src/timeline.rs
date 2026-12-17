@@ -5,6 +5,7 @@
 //! end; `timeline_shots` keeps one offscreen renderer for all its frames and owns the sheet's
 //! pixel buffer until it is written.
 
+use crate::bad_input as bad;
 use crate::observe::{parse_size, render_kept};
 use crate::{Agent, Op, codes, op};
 use bevy_ecs::entity::Entity;
@@ -95,10 +96,6 @@ pub struct CheckOutput {
 
 fn is_zero(n: &usize) -> bool {
     *n == 0
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 fn problem(d: &Diagnostic) -> Problem {

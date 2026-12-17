@@ -8,8 +8,10 @@
 //! Ownership: the rows of a file edit are changed inside the `Scene` value that
 //! `crate::edit::apply` owns; a session edit borrows the session's world.
 
+use crate::bad_input as bad;
 use crate::edit::{EditTarget, apply, load_pending};
 use crate::observe::{WorldTarget, with_world};
+use crate::tilemap::printable;
 use crate::{Agent, Op, codes, op};
 use engine_core::scene::{Scene, SceneId};
 use engine_core::{Diagnostic, Errors};
@@ -46,10 +48,6 @@ pub(crate) fn ops() -> Vec<Op> {
             gridmap_get,
         ),
     ]
-}
-
-fn bad(message: impl Into<String>, fix: impl Into<String>) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
 }
 
 /// Most cells one call writes.
@@ -111,17 +109,6 @@ pub struct WriteOutput {
 
 /// One cell write: layer, column, row, character.
 type Cell = (usize, usize, usize, u8);
-
-fn printable(text: &str, what: &str) -> Result<(), Errors> {
-    if text.bytes().all(engine_tilemap::build::cell_byte) {
-        Ok(())
-    } else {
-        Err(bad(
-            format!("{what} must be printable ASCII, one character per cell"),
-            "use the palette's symbols, and '.' or ' ' for empty cells",
-        ))
-    }
-}
 
 fn too_many() -> Errors {
     bad(

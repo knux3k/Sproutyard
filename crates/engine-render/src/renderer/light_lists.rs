@@ -12,7 +12,7 @@
 //! built and the view uniforms carry no grid.
 
 use super::lights::{FLAG_CLUSTERS, LightsUniform};
-use super::shared::Shared;
+use super::shared::{Shared, storage_buffer};
 use super::{MAX_LOCAL_LIGHTS, RenderStats, Target};
 use crate::extract::{FrameData, LocalLightData, View};
 use bytemuck::{Pod, Zeroable};
@@ -404,8 +404,8 @@ pub(crate) struct LightBuffers {
 impl LightBuffers {
     pub fn new(device: &wgpu::Device) -> Self {
         Self {
-            lights: storage(device, "cluster lights", size_of::<GpuLight>() as u64),
-            words: storage(device, "cluster cells", 4 * CELLS as u64),
+            lights: storage_buffer(device, "cluster lights", size_of::<GpuLight>() as u64),
+            words: storage_buffer(device, "cluster cells", 4 * CELLS as u64),
         }
     }
 
@@ -416,7 +416,7 @@ impl LightBuffers {
         let lights: &[u8] = bytemuck::cast_slice(&lists.lights);
         let words: &[u8] = bytemuck::cast_slice(&lists.words);
         if (lights.len() as u64) > self.lights.size() {
-            self.lights = storage(
+            self.lights = storage_buffer(
                 &shared.device,
                 "cluster lights",
                 (lights.len() as u64).next_power_of_two(),
@@ -424,7 +424,7 @@ impl LightBuffers {
             replaced = true;
         }
         if (words.len() as u64) > self.words.size() {
-            self.words = storage(
+            self.words = storage_buffer(
                 &shared.device,
                 "cluster cells",
                 (words.len() as u64).next_power_of_two(),
@@ -439,15 +439,6 @@ impl LightBuffers {
         }
         replaced
     }
-}
-
-fn storage(device: &wgpu::Device, label: &'static str, size: u64) -> wgpu::Buffer {
-    device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some(label),
-        size: size.max(16),
-        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-    })
 }
 
 #[cfg(test)]

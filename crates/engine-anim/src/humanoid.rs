@@ -228,12 +228,18 @@ struct File {
 
 /// The description file of a model asset (`assets/hero.glb` -> `assets/hero.humanoid.json`).
 pub fn sidecar(asset: &str) -> String {
+    beside(asset, EXT)
+}
+
+/// `asset` with its extension replaced by `ext` (a model's side files: its humanoid
+/// description, its clip events).
+pub(crate) fn beside(asset: &str, ext: &str) -> String {
     let name_at = asset.rfind(['/', '\\']).map_or(0, |i| i + 1);
     let stem = match asset[name_at..].rfind('.') {
         Some(dot) if dot > 0 => &asset[..name_at + dot],
         _ => asset,
     };
-    format!("{stem}{EXT}")
+    format!("{stem}{ext}")
 }
 
 /// Parses a description file: bone names by role (an empty name: the role has no bone).

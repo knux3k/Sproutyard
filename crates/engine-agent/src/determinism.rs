@@ -14,6 +14,7 @@
 //! Ownership in C terms: every function here owns its buffers (`String`, `Vec`) on the heap
 //! and lends them down as `&str` and `&[T]`; nothing is kept between calls.
 
+use crate::bad_input as bad;
 use crate::state::{self, Run};
 use crate::{Agent, Op, codes, op};
 use engine_core::{Diagnostic, Errors};
@@ -42,10 +43,6 @@ pub(crate) fn ops() -> Vec<Op> {
 /// Hex characters of each per-tick hash kept in a trace (64 bits: a false match is about one
 /// in 10^19 per tick, and a trace of 10,000 ticks stays at 160 KB).
 const PREFIX: usize = 16;
-
-fn bad(message: impl Into<String>, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, message).fix(fix).into()
-}
 
 fn parse<T: serde::de::DeserializeOwned>(text: &str, shown: &str) -> Result<T, Errors> {
     serde_json::from_str(text).map_err(|e| {

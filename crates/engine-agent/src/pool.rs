@@ -1,6 +1,7 @@
 //! CC0 pool operations and the asset lookup order (workstream W3, decision 0041). Rules:
 //! `docs/ai/ASSETS-AND-LICENSES.md`.
 
+use crate::bad_input as bad;
 use crate::library::library;
 use crate::{Agent, Op, op, write_atomic};
 use engine_core::{Diagnostic, Errors};
@@ -80,10 +81,6 @@ pub(crate) fn ops() -> Vec<Op> {
     ]
 }
 
-fn bad(msg: String, fix: &str) -> Errors {
-    Diagnostic::error(codes::BAD_INPUT, msg).fix(fix).into()
-}
-
 fn pool(agent: &Agent, explicit: Option<&str>) -> Result<Pool, Errors> {
     match explicit {
         Some(p) => Pool::at(&agent.resolve(p)?, PoolFrom::Input),
@@ -149,10 +146,7 @@ struct SearchInput {
 
 fn asset_search(agent: &mut Agent, input: SearchInput) -> Result<SearchResult, Errors> {
     if input.query.trim().is_empty() {
-        return Err(bad(
-            "an empty query matches everything".into(),
-            "give one or more words",
-        ));
+        return Err(bad("an empty query matches everything", "give one or more words"));
     }
     let (lib, lib_note) = match optional_library(agent, input.library.as_deref()) {
         Ok(Some(l)) => (Some(l), None),
@@ -508,7 +502,7 @@ fn ingest_with(
         "polyhaven" | "ambientcg" => {
             let id = input.source_id.as_deref().ok_or_else(|| {
                 bad(
-                    "`source_id` is required for this library".into(),
+                    "`source_id` is required for this library",
                     "take it from asset_search",
                 )
             })?;
@@ -522,7 +516,7 @@ fn ingest_with(
         "kenney" | "quaternius" | "kaykit" => {
             let url = input.url.as_deref().ok_or_else(|| {
                 bad(
-                    "`url` of the archive is required for this library".into(),
+                    "`url` of the archive is required for this library",
                     "copy the download link from the pack's page",
                 )
             })?;

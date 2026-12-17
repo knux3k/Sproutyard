@@ -15,6 +15,7 @@
 //! environment; they are mirror-sharp, fading to the environment on rough surfaces.
 
 use crate::assets::{Image, MaterialData, MeshData};
+use crate::renderer::shared::storage_entry;
 use crate::renderer::{DrawCall, GpuModel, InstanceData, LitPipelines};
 use bytemuck::{Pod, Zeroable};
 use glam::Vec3;
@@ -159,19 +160,6 @@ pub(crate) fn shader_source(pbr: &str) -> String {
         include_str!("shaders/raytrace.wgsl"),
         &pbr[end..]
     )
-}
-
-fn storage_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
-    wgpu::BindGroupLayoutEntry {
-        binding,
-        visibility: wgpu::ShaderStages::FRAGMENT,
-        ty: wgpu::BindingType::Buffer {
-            ty: wgpu::BufferBindingType::Storage { read_only: true },
-            has_dynamic_offset: false,
-            min_binding_size: None,
-        },
-        count: None,
-    }
 }
 
 fn make_tlas(device: &wgpu::Device, capacity: u32) -> wgpu::Tlas {
