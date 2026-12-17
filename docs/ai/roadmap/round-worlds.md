@@ -251,7 +251,9 @@ the anchor moving across face edges.
 
 ## DOC-8 The scene folder and the file layer in engine-sdk
 
-- Status (DOC-8): open
+- Status (DOC-8): done 2026-12-17, PR 494, level usable
+- Proof (DOC-8): `cargo test -p engine-sdk` (surface equals `RUST_SURFACE`; `--test files`: a table read loose, from a mounted pack, then replaced by a mod, with its origin; crate doc example compiles). Adds `SceneDir`, `read_file`, `read_file_to_string`, `file_exists`, `file_origin`, `FileOrigin`.
+- Unchecked (DOC-8): no release tag includes engine-sdk yet; read from a game's own module only in tests.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: DOC-3, AST-12, SHP-11.
 - No decision number is set aside: a real choice takes the next free number from 0705.
