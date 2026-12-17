@@ -138,6 +138,29 @@ pub struct WeatherAccess {
     pub wind: WeatherWindFn,
 }
 
+/// [`WorldWeatherAccess::sample`]: world, the round world's entity, face (0 to 5) and the
+/// place on it as fractions of the face side (0 to 1 along its two axes).
+pub type WorldWeatherSampleFn = fn(&World, Entity, usize, f64, f64) -> Option<WeatherSample>;
+/// [`WorldWeatherAccess::cells`]: cells along a face side of a round world's own weather,
+/// `None` when that world has none.
+pub type WorldWeatherCellsFn = fn(&World, Entity) -> Option<u32>;
+/// [`WorldWeatherAccess::grid`]: world, the round world's entity, cells along a face side `n`
+/// and the samples out: six faces of `n + 2` cells side by side along X, `n + 2` rows, each
+/// face's own `n` by `n` cells inside a ring of the cells across its edges (cell centres; a
+/// ring cell is the place one cell past the edge, carried onto the face it lies on). False
+/// when that world has no weather.
+pub type WorldWeatherGridFn = fn(&World, Entity, usize, &mut Vec<WeatherSample>) -> bool;
+
+/// Reads of each round world's own weather (`WorldWeather`, PHY-15) offered by the weather
+/// module, for crates that do not link it (the renderer's clouds, REN-20). Reads only, from the
+/// last finished pass: they change nothing.
+#[derive(Resource, Clone, Copy)]
+pub struct WorldWeatherAccess {
+    pub sample: WorldWeatherSampleFn,
+    pub cells: WorldWeatherCellsFn,
+    pub grid: WorldWeatherGridFn,
+}
+
 /// Nanometres a second in one millimetre an hour.
 pub const NM_S_PER_MM_H: f64 = 1_000_000.0 / 3600.0;
 

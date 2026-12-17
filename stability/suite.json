@@ -805,6 +805,17 @@
       "frame_budget_ms": 11.1
     },
     {
+      "name": "render-3d-world-clouds",
+      "description": "Clouds from each round world's own weather (REN-20, decision 0654): a planet and a moon with their own WorldWeather seen from orbit, a front over the planet's top face reaching over its edges and broken cloud on the moon, the weather stepping as it draws.",
+      "kind": "render",
+      "scene": "examples/world-clouds.scene.json",
+      "views": 1,
+      "size": "640x360",
+      "fast_ticks": 120,
+      "long_ticks": 18000,
+      "frame_budget_ms": 11.1
+    },
+    {
       "name": "render-3d-sky-shader",
       "description": "A game's own WGSL sky (REN-8, decision 0394): painted bands, a ringed sun and drifting clouds behind pillars and a mirror ball, lighting them through the environment.",
       "kind": "render",

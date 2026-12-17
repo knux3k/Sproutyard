@@ -176,7 +176,9 @@ render budget on the scale scene; a stability mode.
 
 ## REN-20 Clouds from a round world's weather
 
-- Status (REN-20): open
+- Status (REN-20): done 2026-12-17, PR 500, level usable
+- Proof (REN-20): `cargo test -p engine-render --test world_clouds` (each world's far cells are its own weather as `weather_read` reads it, rings included; rings across a face edge equal the border cells of the face beyond, so the blend has no seam; references from orbit and the ground; the moon's layer draws its own); `--test clouds_above` unchanged; precipitation unit test (rain along the local down). Example world-clouds, stability mode render-3d-world-clouds. Decision 0654.
+- Unchecked (REN-20): GPU cost judged on a software GPU only; at most two worlds; the drop box round the eye is offset along Y, not the local up.
 - Tier: Opus. Size: M. Wave: 2. Escalate before changing a flat cloud layer's image.
 - Needs: PHY-15 (world weather), REN-14, REN-16.
 - Unlocks: weather that a planet's player sees.
@@ -204,7 +206,9 @@ unchanged; a stability mode.
 
 ## WLD-21 Far stand-ins seen from the camera, and a bake that keeps what is placed
 
-- Status (WLD-21): open
+- Status (WLD-21): done 2026-12-17, PR 501, level usable
+- Proof (WLD-21): `cargo test -p engine-cli --test far_views_round a_camera_away_from_the_anchor_sees_no_holes` (cameras at, 1 km and 8 km from the anchor: every cell within 12 km covered; reference `far-views-round-away`); `cargo test -p engine-cells --test cells a_bake_keeps_cameras_and_placed_entities_where_they_are`. Decision 0762.
+- Unchecked (WLD-21): picking already used the drawing eye (the spike's camera went into a cell); a frame with two views picks for the first camera only.
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: WLD-13 and its round part (decision 0756).
 - No decision number is set aside: a real choice takes the next free number from 0705.

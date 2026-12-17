@@ -78,7 +78,7 @@ pub(super) fn prepare(
     let far = frame.cloud_far.as_ref();
     let shows = c.any() || far.is_some_and(|f| f.cells.iter().any(|x| x[0] > 0.0));
     let rain = far.is_some_and(|f| f.any_rain());
-    let seen = c.planet.is_some() || rain || views.iter().any(|(v, _)| v.eye.y >= c.height);
+    let seen = c.planet().is_some() || rain || views.iter().any(|(v, _)| v.eye.y >= c.height);
     if !(shows && seen) {
         return;
     }

@@ -411,3 +411,36 @@ fn a_baked_scene_loads_the_same_entities_around_its_anchor() {
     let st = state(&s);
     assert!(st.stored.iter().any(|c| (c.x, c.z) == (7, 3) && c.with_file));
 }
+
+/// A bake leaves cameras and what the game marked `Placed` (with what refers to them) in the
+/// main scene, where they were (WLD-21): a cell would take the view away when it unloads.
+#[test]
+fn a_bake_keeps_cameras_and_placed_entities_where_they_are() {
+    let ents = [
+        r#"{"id":1,"name":"walker","components":{"Position":{"x":50.0,"y":0.0,"z":50.0},"StreamAnchor":{"radius":150.0,"keep":50.0}}}"#,
+        r#"{"id":2,"name":"camera","components":{"Camera":{"projection":{"Perspective":{"fov_y_degrees":55.0,"near":0.1,"far":1000.0}},"clear_color":{"r":0.0,"g":0.0,"b":0.0,"a":1.0}},"Transform":{"translation":{"x":900.0,"y":30.0,"z":700.0},"rotation":{"x":0.0,"y":0.0,"z":0.0,"w":1.0},"scale":{"x":1.0,"y":1.0,"z":1.0}}}}"#,
+        r#"{"id":3,"name":"base","components":{"Placed":{},"Position":{"x":650.0,"y":0.0,"z":450.0}}}"#,
+        r#"{"id":4,"name":"flag","components":{"Follow":{"target":3,"gain":1.0},"Position":{"x":750.0,"y":0.0,"z":350.0}}}"#,
+        r#"{"id":5,"name":"rock","components":{"Position":{"x":650.0,"y":0.0,"z":450.0}}}"#,
+    ];
+    let text = format!(
+        r#"{{"format":"marionette.scene","version":1,"entities":[{}]}}"#,
+        ents.join(",")
+    );
+    let registry = engine_core::module::registry_with(&modules());
+    let parsed = engine_core::scene::parse(&text).unwrap();
+    let baked = engine_cells::bake::bake(&parsed, &registry, CELL, "cells", None).unwrap();
+    let mut main: Vec<u64> = baked.main.entities.iter().map(|e| e.id).collect();
+    main.sort_unstable();
+    assert_eq!(
+        main,
+        [1, 2, 3, 4],
+        "walker, camera, the placed base and its flag stay"
+    );
+    assert_eq!(baked.moved, 1, "only the rock goes to a cell");
+    let cam = baked.main.entities.iter().find(|e| e.id == 2).unwrap();
+    assert_eq!(
+        cam.components["Transform"]["translation"]["x"], 900.0,
+        "the camera did not move"
+    );
+}

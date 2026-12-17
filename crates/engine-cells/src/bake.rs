@@ -3,8 +3,8 @@
 //! Entities that refer to each other (through any `SceneRef`, `ChildOf` included) form a
 //! group and stay together, so a cell file never refers outside itself. A group goes to the
 //! cell of its first root with a place (`Position`, else `Transform`; lowest id, no
-//! `ChildOf`); a group that holds a `StreamAnchor` or a `RoundWorld`, or has no place, stays in
-//! the main scene. Every entity a cell gets carries `InCell`. On a round world (decision 0756)
+//! `ChildOf`); a group that holds a `StreamAnchor`, a `RoundWorld`, a `Camera` or a `Placed`
+//! (WLD-21), or has no place, stays in the main scene. Every entity a cell gets carries `InCell`. On a round world (decision 0756)
 //! a group goes to the face strip cell of its root's place on the sphere, as the running
 //! module would put it.
 //!
@@ -89,9 +89,13 @@ pub fn bake(
     let mut moved = 0;
     for members in groups.values() {
         // The planet of a round world stays too: the module needs it before any cell loads.
+        // Cameras stay where the game put them (a cell would take the view away when it
+        // unloads), and so does what the game marked `Placed` (WLD-21).
         let anchored = members.iter().any(|&i| {
             let c = &entities[i].components;
-            c.contains_key("StreamAnchor") || c.contains_key("RoundWorld")
+            ["StreamAnchor", "RoundWorld", "Camera", "Placed"]
+                .iter()
+                .any(|k| c.contains_key(*k))
         });
         let root = members
             .iter()

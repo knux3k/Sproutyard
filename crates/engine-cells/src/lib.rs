@@ -117,6 +117,12 @@ pub struct InCell {
     pub z: i32,
 }
 
+/// Marks an entity the game placed itself (a base, a building the player put down) to stay in
+/// the main scene: `world_cells_bake` leaves it, and everything that refers to it, out of the
+/// cells, as it does cameras and stream anchors (WLD-21).
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Placed;
+
 /// Marks an entity of a cell that is still arriving. It is off until the cell goes live.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct CellArriving {
@@ -376,6 +382,7 @@ impl Module for CellsModule {
     fn register(&self, r: &mut Registry) {
         r.register_component::<StreamAnchor>();
         r.register_component::<InCell>();
+        r.register_component::<Placed>();
         r.register_component::<CellArriving>();
         // Whole cells of this module (decision 0379): a scene without the module refuses it.
         r.register_component::<CellPosition>();

@@ -102,6 +102,7 @@ fn every_example_is_valid_and_canonical() {
         "sky-shader",
         "clouds-above",
         "clouds-above-round",
+        "world-clouds",
         "game-shader",
         "materials",
         "edges",

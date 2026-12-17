@@ -3152,6 +3152,9 @@ type PixelArt = {
   on: boolean;
 };
 
+/** Marks an entity the game placed itself (a base, a building the player put down) to stay in the main scene: `world_cells_bake` leaves it, and everything that refers to it, out of the cells, as it does cameras and stream anchors (WLD-21). */
+type Placed = Record<string, never>;
+
 /** Walk on round worlds. Needs a `CharacterController` (its speed, jump speed, mass and actions are used; its `gravity` is used only where no `GravityWell` pulls). */
 type PlanetCharacter = {
   /** How fast up turns toward minus gravity, in radians per second (0 = at once). */
@@ -5596,6 +5599,7 @@ interface Components {
   ParticleTrail: ParticleTrail;
   Path: Path;
   PathSweep: PathSweep;
+  Placed: Placed;
   PlanetCharacter: PlanetCharacter;
   PlanetState: PlanetState;
   PointLight: PointLight;

@@ -807,6 +807,7 @@ component PathSweep.step: number
 component PathSweep.u: array of number
 component PathSweep.uv_length: number
 component PathSweep: fields
+component Placed: fields
 component PlanetCharacter.align_speed: number
 component PlanetCharacter.climb_speed: number
 component PlanetCharacter.face_movement: boolean

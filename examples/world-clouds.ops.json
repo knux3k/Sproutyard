@@ -1,0 +1,379 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666668
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "resource": "Sky",
+    "value": {
+     "kind": "Gradient",
+     "zenith": {
+      "r": 0.0,
+      "g": 0.0,
+      "b": 0.01,
+      "a": 1.0
+     },
+     "horizon": {
+      "r": 0.0,
+      "g": 0.0,
+      "b": 0.01,
+      "a": 1.0
+     },
+     "ground": {
+      "r": 0.0,
+      "g": 0.0,
+      "b": 0.01,
+      "a": 1.0
+     },
+     "haze": 0.0,
+     "sun_size_degrees": 1.2,
+     "stars": 1.0,
+     "shader": "",
+     "intensity": 1.0
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "resource": "ToneMapping",
+    "value": {
+     "exposure": 0.8
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 1,
+      "g": 1,
+      "b": 1,
+      "a": 1.0
+     },
+     "intensity": 0.08
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "resource": "Clouds",
+    "value": {
+     "cover": 0.25,
+     "height": 3000.0,
+     "thickness": 2000.0,
+     "speed": 10.0
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "name": "planet",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "RoundWorld": {
+      "radius_m": 100000.0,
+      "face_cells": 157
+     },
+     "WorldWeather": {
+      "cells": 32,
+      "recipe": "world-clouds.weather.json",
+      "seed": 5,
+      "period": 16
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.06,
+       "g": 0.16,
+       "b": 0.2,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.6
+     },
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 200000,
+       "y": 200000,
+       "z": 200000
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "name": "orbit camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.0,
+       "g": 0.0,
+       "b": 0.01,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 1000000.0,
+        "fov_y_degrees": 40.0,
+        "near": 1000.0
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "up": {
+       "x": 0,
+       "y": 1,
+       "z": 0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 240000,
+       "y": 250000,
+       "z": 200000
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1,
+       "g": 1,
+       "b": 1,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.9,
+       "y": -0.2,
+       "z": 0.35
+      },
+      "illuminance": 2.2
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "name": "moon",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 180000.0,
+       "y": 125000.0,
+       "z": 33000.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "RoundWorld": {
+      "radius_m": 25000.0,
+      "face_cells": 39
+     },
+     "WorldWeather": {
+      "cells": 8,
+      "recipe": "world-clouds-moon.weather.json",
+      "seed": 9,
+      "period": 16
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "name": "moon ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:sphere"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.3,
+       "g": 0.28,
+       "b": 0.25,
+       "a": 1.0
+      },
+      "metallic": 0,
+      "roughness": 0.8
+     },
+     "Transform": {
+      "translation": {
+       "x": 180000.0,
+       "y": 125000.0,
+       "z": 33000.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 50000,
+       "y": 50000,
+       "z": 50000
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/world-clouds.scene.json",
+    "name": "ground camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.0,
+       "g": 0.0,
+       "b": 0.01,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 1000000.0,
+        "fov_y_degrees": 60.0,
+        "near": 5.0
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 110000.0,
+       "y": 40000.0,
+       "z": 20000.0
+      },
+      "up": {
+       "x": 0.622,
+       "y": 0.783,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 62230.0,
+       "y": 78340.0,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  }
+ ]
+}

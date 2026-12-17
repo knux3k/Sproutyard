@@ -396,6 +396,19 @@ pub fn round_world(world: &World) -> Option<(Entity, RoundWorld, usize)> {
     best.map(|(_, e, rw)| (e, rw, count))
 }
 
+/// Every round world of the scene, by scene id (lowest first): id, entity, world.
+pub fn round_worlds(world: &World) -> Vec<(u64, Entity, RoundWorld)> {
+    if world.components().component_id::<RoundWorld>().is_none() {
+        return Vec::new();
+    }
+    let mut out: Vec<(u64, Entity, RoundWorld)> = world
+        .iter_entities()
+        .filter_map(|r| Some((r.get::<SceneId>()?.0, r.id(), *r.get::<RoundWorld>()?)))
+        .collect();
+    out.sort_unstable_by_key(|w| w.0);
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
