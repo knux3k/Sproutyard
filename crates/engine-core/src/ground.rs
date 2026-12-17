@@ -115,6 +115,27 @@ impl GroundAccess {
     }
 }
 
+/// The side of one face of a round world's ground strip in mm (WLD-15's face strip: face `f`
+/// covers X from `f * side` to `(f + 1) * side`, Z from 0 to `side`), or `None` when the
+/// ground is not round.
+pub type GroundFaceFn = fn(&World) -> Option<i64>;
+
+/// Filled by the ground module beside [`GroundAccess`] (decision 0359, package NAV-7), so a
+/// reader can turn a point on a round world into the strip's X and Z by the cube map of
+/// [`crate::round`] without knowing the ground's tiles. Not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct GroundFaces {
+    pub face_mm: GroundFaceFn,
+}
+
+impl GroundFaces {
+    /// The face side in mm, when the world's ground is round.
+    pub fn face_mm(world: &World) -> Option<i64> {
+        let a = world.get_resource::<GroundFaces>()?;
+        (a.face_mm)(world)
+    }
+}
+
 /// What a ground store edit does to each cell of its shape (package WLD-16, decision 0580).
 /// Every mode moves whole units and returns what really moved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

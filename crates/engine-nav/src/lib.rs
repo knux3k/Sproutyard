@@ -318,7 +318,12 @@ pub struct NavModule;
 /// What a surface was built from.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Kind {
-    Round(NavSurface),
+    /// `ground`: heights from the ground seam per face instead of ray probes (NAV-7,
+    /// decision 0359).
+    Round {
+        spec: NavSurface,
+        ground: Option<NavGround>,
+    },
     /// `two_d`: physics runs in 2D, the area lies in the world XY plane.
     Flat {
         area: NavArea,
@@ -363,6 +368,9 @@ struct Surface {
     link_ends: BTreeMap<(u32, u32), LinkEnds>,
     /// An area that follows the ground (decision 0494): its waiting changes and costs.
     ground: Option<ground::GroundRt>,
+    /// A round surface on the ground seam (decision 0359): how its cells find the strip,
+    /// worked out on first read.
+    round: Option<ground::RoundMap>,
 }
 
 /// A quarter turn about -X: local +Z to world +Y, local +Y to world -Z.
@@ -376,7 +384,7 @@ const QUARTER_X: [f32; 4] = [
 impl Surface {
     fn clearance(&self) -> f32 {
         match self.kind {
-            Kind::Round(spec) => spec.clearance,
+            Kind::Round { spec, .. } => spec.clearance,
             Kind::Flat { area, .. } => area.clearance,
         }
     }
@@ -639,9 +647,15 @@ impl Module for NavModule {
 /// moving ones.
 fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
     let mut found: Vec<(u64, Kind, Transform)> = world
-        .query::<(&SceneId, &NavSurface, Option<&Transform>)>()
+        .query::<(&SceneId, &NavSurface, Option<&Transform>, Option<&NavGround>)>()
         .iter(world)
-        .map(|(id, s, t)| (id.0, Kind::Round(*s), t.copied().unwrap_or_default()))
+        .map(|(id, s, t, g)| {
+            let kind = Kind::Round {
+                spec: *s,
+                ground: g.copied(),
+            };
+            (id.0, kind, t.copied().unwrap_or_default())
+        })
         .collect();
     let two_d = world.get_resource::<PhysicsPlane>().is_some_and(|p| p.two_d);
     let mut areas: Vec<(u64, Kind, Transform)> = world
@@ -693,7 +707,7 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
             continue;
         }
         let grid = match kind {
-            Kind::Round(spec) => Grid::new(spec.resolution, spec.radius),
+            Kind::Round { spec, .. } => Grid::new(spec.resolution, spec.radius),
             Kind::Flat {
                 area, two_d, floors, ..
             } => {
@@ -708,7 +722,8 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
         };
         let ledge = match kind {
             Kind::Flat { two_d: false, .. } => vec![false; grid.cells()],
-            Kind::Round(spec) if spec.probe > 0.0 && world.contains_resource::<PhysicsPlane>() => {
+            Kind::Round { ground: Some(_), .. } => vec![false; grid.cells()],
+            Kind::Round { spec, .. } if spec.probe > 0.0 && world.contains_resource::<PhysicsPlane>() => {
                 vec![false; grid.cells()]
             }
             _ => Vec::new(),
@@ -724,6 +739,7 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
             pending: false,
             link_ends: BTreeMap::new(),
             ground: None,
+            round: None,
         };
         match kind {
             // The ground module may build its ground after this one starts: read after the
@@ -732,17 +748,29 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
                 s.ground = Some(ground::GroundRt::new(s.grid.cells()));
                 s.pending = true;
             }
-            // With physics, the ray casts see colliders only after the first physics step
-            // (decision 0489): baked then, by `nav_bake`, like a flat area.
-            Kind::Round(spec) if spec.probe > 0.0 && world.contains_resource::<PhysicsPlane>() => {
+            // A round surface on the seam (NAV-7): read whole after the first tick's logic too.
+            // Until then, and where the seam never answers, cells stand on the sphere.
+            Kind::Round {
+                spec,
+                ground: Some(_),
+            } => {
+                s.ground = Some(ground::GroundRt::new(s.grid.cells()));
+                if spec.sea_level > spec.radius {
+                    s.grid.base.fill(0);
+                }
                 s.pending = true;
             }
-            Kind::Round(spec) if spec.probe > 0.0 => {
+            // With physics, the ray casts see colliders only after the first physics step
+            // (decision 0489): baked then, by `nav_bake`, like a flat area.
+            Kind::Round { spec, .. } if spec.probe > 0.0 && world.contains_resource::<PhysicsPlane>() => {
+                s.pending = true;
+            }
+            Kind::Round { spec, .. } if spec.probe > 0.0 => {
                 let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
                 probe_cells(world, &mut s, &all);
             }
-            Kind::Round(spec) if spec.sea_level > spec.radius => s.grid.base.fill(0),
-            Kind::Round(_) => {}
+            Kind::Round { spec, .. } if spec.sea_level > spec.radius => s.grid.base.fill(0),
+            Kind::Round { .. } => {}
             Kind::Flat { .. } if world.contains_resource::<PhysicsPlane>() => s.pending = true,
             Kind::Flat { .. } => {
                 let all: Vec<u32> = (0..s.grid.cells() as u32).collect();
@@ -762,7 +790,12 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld) {
 /// Probes the ground of a round surface's `cells` with the physics ray cast (in parallel,
 /// results in order). Flat areas go to [`probe_flat`].
 fn probe_cells(world: &World, s: &mut Surface, cells: &[u32]) {
-    let Kind::Round(spec) = s.kind else {
+    if let Kind::Round { ground: Some(_), .. } = s.kind {
+        // Ground from the seam (decision 0359), not rays.
+        ground::read_cells(world, s, cells, &mut ground::Scratch::default());
+        return;
+    }
+    let Kind::Round { spec, .. } = s.kind else {
         probe_flat(world, s, cells);
         return;
     };
@@ -1101,7 +1134,9 @@ fn follow_ground(world: &World, nav: &mut NavWorld, scratch: &mut ground::Scratc
             continue;
         }
         for r in &rects {
-            if let Some(c) = ground::cells_under(s, r)
+            if !s.grid.is_flat() {
+                ground::push_round(s, r);
+            } else if let Some(c) = ground::cells_under(s, r)
                 && let Some(g) = s.ground.as_mut()
             {
                 g.push(c);

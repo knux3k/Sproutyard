@@ -1,0 +1,162 @@
+//! Package NAV-7 (decision 0359) on real round terrain: `examples/round-world-scale/crowd`, a
+//! round world of 1.3 km radius with streamed noise tiles up to 40 m above the sphere and
+//! 2,000 crowd rows on a `NavSurface` that reads the ground seam. Rows and route corners stand
+//! on the tiles' ground (not the sphere) wherever tiles are loaded; a stroke that raises a hill
+//! is followed; runs give the same hash on 1 and 4 threads.
+
+use bevy_ecs::prelude::World;
+use engine_core::Sim;
+use engine_core::ground::{GroundAccess, GroundEdit, GroundEditMode, GroundFaces, GroundRead, NO_GROUND};
+use engine_core::module::NavAccess;
+use engine_core::round::Sphere;
+use engine_jobs::Jobs;
+use engine_nav::crowd::CrowdWorld;
+use std::path::{Path, PathBuf};
+
+const SCENE: &str = "round-world-scale/crowd.scene.json";
+const CROWD: u64 = 10;
+const PLANET: u64 = 1;
+/// Radius of the scene's planet (a face of 16 cells of 128 m is a quarter great circle).
+const R: f64 = 2048.0 * 2.0 / std::f64::consts::PI;
+/// Half a navigation cell (resolution 128: about 16 m) is the package's promise.
+const HALF_CELL: f64 = 8.0;
+
+fn modules() -> engine_core::Modules {
+    std::sync::Arc::new(vec![
+        Box::new(engine_input::InputModule) as Box<dyn engine_core::Module>,
+        Box::new(engine_physics::PhysicsModule),
+        Box::new(engine_cells::CellsModule),
+        Box::new(engine_terrain::TerrainModule),
+        Box::new(engine_nav::NavModule),
+        Box::new(engine_nav::crowd::CrowdModule),
+    ])
+}
+
+fn examples() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples")
+}
+
+fn load(threads: usize) -> Sim {
+    let text = std::fs::read_to_string(examples().join(SCENE)).unwrap();
+    let mut sim = Sim::with_modules(&text, Some(SCENE), 1, modules(), examples()).unwrap();
+    sim.world.insert_resource(Jobs::with_threads(threads));
+    sim
+}
+
+/// The seam's ground under a world point as distance from the planet's centre, or `None`
+/// where no tile is loaded.
+fn ground_r(world: &World, p: [f32; 3]) -> Option<f64> {
+    let face_mm = GroundFaces::face_mm(world)?;
+    let sphere = Sphere::new(R, face_mm as f64 / 1000.0);
+    let (f, s, t) = sphere.locate(p.map(f64::from));
+    let mm = |m: f64| ((m * 1000.0).round() as i64).clamp(0, face_mm - 1);
+    let read = GroundRead {
+        x_mm: f as i64 * face_mm + mm(s),
+        z_mm: mm(t),
+        cell_mm: 1,
+        columns: 1,
+        rows: 1,
+    };
+    let mut h = [NO_GROUND];
+    GroundAccess::read_heights(world, &read, &mut h)?;
+    (h[0] != NO_GROUND).then(|| R + h[0] as f64 / 1000.0)
+}
+
+fn norm(p: [f32; 3]) -> f64 {
+    p.iter().map(|v| f64::from(*v).powi(2)).sum::<f64>().sqrt()
+}
+
+/// Rows over loaded ground, and the largest gap between a row and the ground under it.
+fn rows_on_ground(sim: &Sim) -> (usize, f64) {
+    let rows = sim.world.resource::<CrowdWorld>().rows(CROWD).unwrap_or_default();
+    let mut on = 0;
+    let mut worst = 0.0f64;
+    for r in rows {
+        if let Some(g) = ground_r(&sim.world, r.pos) {
+            on += 1;
+            worst = worst.max((norm(r.pos) - g).abs());
+        }
+    }
+    (on, worst)
+}
+
+#[test]
+fn rows_and_route_corners_stand_on_the_tiles_and_follow_a_raised_hill() {
+    let mut sim = load(1);
+    for _ in 0..300 {
+        sim.step();
+    }
+    let (on, worst) = rows_on_ground(&sim);
+    assert!(on > 1000, "only {on} rows over loaded ground");
+    assert!(worst < HALF_CELL, "a row is {worst} m off the ground");
+    // The bare sphere would leave them up to 40 m under it: the ground is really high here.
+    let rows = sim.world.resource::<CrowdWorld>().rows(CROWD).unwrap_or_default();
+    let high = rows.iter().filter(|r| norm(r.pos) > R + 10.0).count();
+    assert!(high > 100, "{high} rows stand over 10 m above the sphere");
+
+    // A route's corners lie on the ground too.
+    let top = (R + 45.0) as f32;
+    let (from, to) = ([0.0, top, 0.0], [150.0, top, -150.0]);
+    let path = sim.world.resource::<NavAccess>().path;
+    let route = (0..5)
+        .find_map(|_| path(&mut sim.world, PLANET, from, to, 0.0).unwrap())
+        .expect("a route");
+    assert!(route.corners.len() >= 2);
+    for c in &route.corners {
+        let g = ground_r(&sim.world, *c).expect("corners over loaded tiles");
+        assert!(
+            (norm(*c) - g).abs() < HALF_CELL,
+            "corner {c:?}: {} vs ground {g}",
+            norm(*c)
+        );
+    }
+
+    // Raise a hill 12 m under the spawn; the surface follows within its cap a tick.
+    let edit = sim.world.resource::<GroundAccess>().edit;
+    let face_mm = GroundFaces::face_mm(&sim.world).unwrap();
+    let mid = 2.5 * face_mm as f64 / 1000.0;
+    let before = ground_r(&sim.world, [0.0, top, 0.0]).unwrap();
+    edit(
+        &mut sim.world,
+        &GroundEdit {
+            mode: GroundEditMode::Raise,
+            x: mid,
+            z: 0.5 * face_mm as f64 / 1000.0,
+            radius: 40.0,
+            amount: 2400,
+            layer: 0,
+            height: 0,
+        },
+    )
+    .unwrap();
+    let after = ground_r(&sim.world, [0.0, top, 0.0]).unwrap();
+    assert!(
+        after > before + 5.0,
+        "the stroke raised the ground: {before} -> {after}"
+    );
+    for _ in 0..30 {
+        sim.step();
+    }
+    let nav = sim.world.resource::<engine_nav::NavWorld>();
+    assert_eq!(nav.ground_waiting(PLANET), Some(0));
+    let g = nav.grid(PLANET).unwrap();
+    let c = g.cell_of([0.0, 1.0, 0.0]);
+    let d = g.centre[c as usize].map(|v| v * R as f32);
+    let (h, want) = (f64::from(g.height[c as usize]), ground_r(&sim.world, d).unwrap());
+    assert!(want > before + 3.0, "the hill reaches the cell's centre: {want}");
+    assert!(
+        (h - want).abs() < 2e-3,
+        "the surface's cell under the hill: {h} vs ground {want}"
+    );
+}
+
+#[test]
+fn runs_repeat_on_four_threads() {
+    let mut one = load(1);
+    let mut four = load(4);
+    for _ in 0..240 {
+        one.step();
+        four.step();
+    }
+    assert_eq!(one.state_hash(), four.state_hash());
+}

@@ -1826,6 +1826,17 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
 
 /// On a round world, whether a ground read's rectangle spans more than one face (refused
 /// with `terrain.crosses_face`: the reader asks each face). False on flat ground.
+/// The face side in mm of the round tile set, if the ground has one (the strip starts at X 0:
+/// round tiles stand at the planet's centre).
+pub(crate) fn round_face_mm(tw: &TerrainWorld) -> Option<i64> {
+    tw.tiles.values().find_map(|set| {
+        set.spec
+            .round
+            .as_ref()
+            .map(|r| i64::from(r.n) * set.spec.tile_mm())
+    })
+}
+
 pub(crate) fn crosses_face(tw: &TerrainWorld, read: &engine_core::ground::GroundRead) -> bool {
     tw.tiles.values().any(|set| {
         let Some(r) = &set.spec.round else {

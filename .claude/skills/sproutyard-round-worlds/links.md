@@ -60,4 +60,6 @@ A flat `NavArea` over `Terrain` or `TerrainTiles` that is dug or streamed: add
 that is its step cost in percent, 0 = not walkable). Ground comes from the terrain, not
 colliders (rocks and houses on it need `NavObstacle`); digs are re-read a few ticks later;
 cells of unloaded tiles are closed and an agent aiming past them stops at the edge with
-`NavGroundEdge`.
+`NavGroundEdge`. Beside a `NavSurface` on a round world (round `TerrainTiles`, surface at
+the planet's centre) rows and routes stand on the tiles; cells of unloaded tiles keep the
+last ground read (never read: the sphere, open).

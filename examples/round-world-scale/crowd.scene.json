@@ -1,0 +1,253 @@
+{
+  "entities": [
+    {
+      "components": {
+        "NavGround": {
+          "cells_per_tick": 4096,
+          "cost_number": -1
+        },
+        "NavSurface": {
+          "clearance": 0.0,
+          "max_grade": 1.0,
+          "probe": 0.0,
+          "radius": 1303.7972,
+          "resolution": 128,
+          "sea_level": 0.0
+        },
+        "RoundWorld": {
+          "face_cells": 16,
+          "radius_m": 1303.7972
+        },
+        "TerrainTiles": {
+          "cell_mm": 2000,
+          "edited": [],
+          "folder": "",
+          "follow_cells": true,
+          "layers": [
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.1,
+                "g": 0.34,
+                "r": 0.16
+              },
+              "numbers": [],
+              "roughness": 0.95,
+              "texture": "builtin:soft",
+              "tiling_m": 3.0
+            },
+            {
+              "color": {
+                "a": 1.0,
+                "b": 0.18,
+                "g": 0.3,
+                "r": 0.45
+              },
+              "numbers": [],
+              "roughness": 0.8,
+              "texture": "builtin:checker",
+              "tiling_m": 2.0
+            }
+          ],
+          "loaded": [],
+          "noise": {
+            "amplitude_m": 40.0,
+            "kind": 1,
+            "octaves": 3,
+            "seed": 11,
+            "wavelength_m": 500.0
+          },
+          "step_mm": 5,
+          "tile_cells": 64,
+          "tiles_x": 96,
+          "tiles_z": 16
+        },
+        "Transform": {
+          "rotation": {
+            "w": 1.0,
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          }
+        }
+      },
+      "id": 1,
+      "name": "planet"
+    },
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 1348.7972,
+          "z": 0.0
+        },
+        "StreamAnchor": {
+          "keep": 100.0,
+          "radius": 300.0
+        }
+      },
+      "id": 2,
+      "name": "anchor"
+    },
+    {
+      "components": {
+        "Camera": {
+          "clear_color": {
+            "a": 1.0,
+            "b": 0.85,
+            "g": 0.68,
+            "r": 0.55
+          },
+          "projection": {
+            "Perspective": {
+              "far": 3000.0,
+              "fov_y_degrees": 55.0,
+              "near": 0.5
+            }
+          }
+        },
+        "Transform": {
+          "rotation": {
+            "w": 0.9238795,
+            "x": -0.3826834,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "scale": {
+            "x": 1.0,
+            "y": 1.0,
+            "z": 1.0
+          },
+          "translation": {
+            "x": 0.0,
+            "y": 1563.7972,
+            "z": 260.0
+          }
+        }
+      },
+      "id": 3,
+      "name": "camera"
+    },
+    {
+      "components": {
+        "DirectionalLight": {
+          "color": {
+            "a": 1.0,
+            "b": 0.8,
+            "g": 0.92,
+            "r": 1.0
+          },
+          "direction": {
+            "x": 0.355,
+            "y": -0.925,
+            "z": 0.088
+          },
+          "illuminance": 2.2
+        }
+      },
+      "id": 4,
+      "name": "sun"
+    },
+    {
+      "components": {
+        "Crowd": {
+          "area": 1,
+          "arrive_distance": 20.0,
+          "capacity": 2010,
+          "goals": [
+            {
+              "x": 651.8986,
+              "y": 1129.0885,
+              "z": 0.0
+            },
+            {
+              "x": 0.0,
+              "y": 1129.0885,
+              "z": -651.8986
+            }
+          ],
+          "kinds": [
+            {
+              "draw": null,
+              "idle_clip": 0,
+              "name": "walker",
+              "radius": 0.3,
+              "speed": 2.0,
+              "walk_clip": 0
+            }
+          ],
+          "state": []
+        }
+      },
+      "id": 10,
+      "name": "crowd"
+    },
+    {
+      "components": {
+        "CrowdSpawn": {
+          "at": {
+            "x": -60.0,
+            "y": 1348.7972,
+            "z": 40.0
+          },
+          "count": 1000,
+          "crowd": 10,
+          "goal": 0,
+          "kind": 0,
+          "per_tick": 100,
+          "spread": 60.0,
+          "tag": 1
+        }
+      },
+      "id": 11,
+      "name": "east"
+    },
+    {
+      "components": {
+        "CrowdSpawn": {
+          "at": {
+            "x": 40.0,
+            "y": 1348.7972,
+            "z": 60.0
+          },
+          "count": 1000,
+          "crowd": 10,
+          "goal": 1,
+          "kind": 0,
+          "per_tick": 100,
+          "spread": 60.0,
+          "tag": 2
+        }
+      },
+      "id": 12,
+      "name": "north"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "FixedStep": {
+      "dt": 0.016666668
+    },
+    "WorldCells": {
+      "bands": [
+        256.0,
+        640.0
+      ],
+      "cell_m": 128.0,
+      "folder": "cells",
+      "lead": 2,
+      "per_tick": 100
+    }
+  },
+  "version": 1
+}

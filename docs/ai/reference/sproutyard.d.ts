@@ -2781,7 +2781,7 @@ type NavFloors = {
   headroom: number;
 };
 
-/** Beside a flat 3D `NavArea` (one floor, not 2D): its ground comes from the ground seam (a `Terrain` or `TerrainTiles`) instead of box casts, and follows the ground as it is dug, raised, painted, loaded and unloaded (decision 0494). Colliders standing on the ground are not seen: block them with a `NavObstacle`. The area may turn about Y only; its local height is the world height minus the entity's Y. */
+/** Beside a flat 3D `NavArea` (one floor, not 2D): its ground comes from the ground seam (a `Terrain` or `TerrainTiles`) instead of box casts, and follows the ground as it is dug, raised, painted, loaded and unloaded (decision 0494). Colliders standing on the ground are not seen: block them with a `NavObstacle`. The area may turn about Y only; its local height is the world height minus the entity's Y. Beside a `NavSurface` on a round world (`RoundWorld`, round `TerrainTiles`; decision 0359): each cell's ground is the tiles' height above the sphere at the cell's centre, read face by face, and followed the same way. The surface's entity stands at the planet's centre. Over tiles not loaded a cell keeps the last ground it read; one never read stands on the sphere at the surface's `radius`, open, so routes still cross it. */
 type NavGround = {
   /** Cells re-read per tick at most, oldest change first (0: 2,048). A change is never dropped: what does not fit waits for the next tick. */
   cells_per_tick: number;

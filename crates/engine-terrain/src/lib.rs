@@ -287,6 +287,9 @@ fn install(world: &mut World) {
         height_at: seam_height_at,
         edit: seam_edit,
     });
+    world.insert_resource(engine_core::ground::GroundFaces {
+        face_mm: seam_face_mm,
+    });
     world.insert_resource(engine_core::climate::ClimateAccess {
         at: tiles::climate_at,
         keep: tiles::climate_keep,
@@ -1011,6 +1014,10 @@ fn seam_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> usize {
         }
     }
     on
+}
+
+fn seam_face_mm(world: &World) -> Option<i64> {
+    tiles::round_face_mm(world.get_resource::<TerrainWorld>()?)
 }
 
 fn seam_weights(world: &World, read: &GroundRead, out: &mut [[u8; 4]]) -> usize {
