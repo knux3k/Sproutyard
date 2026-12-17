@@ -141,6 +141,36 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 
+//! # Reading the game's own files
+//!
+//! A module that loads its own data (a table, a level list) finds the scene's folder in the
+//! [`SceneDir`] resource and reads through the engine's file layer ([`read_file`],
+//! [`read_file_to_string`], [`file_exists`]), never `std::fs`: then a packed game reads the
+//! file from its `game.pack`, and a mod laid over the game replaces or adds it, with no code
+//! of the game's own. [`file_origin`] says where a file was read from.
+//!
+//! ```
+//! use bevy_ecs::prelude::*;
+//! use engine_sdk::{SceneDir, file_exists, file_origin, read_file_to_string};
+//!
+//! /// Reads `tables/prices.txt` next to the scene, wherever the file layer finds it.
+//! fn prices(world: &World) -> std::io::Result<String> {
+//!     let dir = world.get_resource::<SceneDir>().map(|d| d.0.clone()).unwrap_or_default();
+//!     read_file_to_string(&dir.join("tables/prices.txt"))
+//! }
+//!
+//! let game = std::env::temp_dir().join(format!("sdk-files-{}", std::process::id()));
+//! std::fs::create_dir_all(game.join("tables"))?;
+//! std::fs::write(game.join("tables/prices.txt"), "ore 3")?;
+//! let mut world = World::new();
+//! world.insert_resource(SceneDir(game.clone()));
+//! assert_eq!(prices(&world)?, "ore 3");
+//! assert!(file_exists(&game.join("tables/prices.txt")));
+//! assert_eq!(file_origin(&game.join("tables/prices.txt")).root, 0); // the game folder itself
+//! std::fs::remove_dir_all(&game)?;
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 #![deny(missing_docs)]
@@ -198,6 +228,13 @@ supported! {
     "const" engine_agent::FEATURES => FEATURES;
     // The heap counter the `sproutyard` binary installs (decision 0032).
     "struct" engine_host::alloc::Counting => Counting;
+    // Reading the game's own files through the engine's file layer (package DOC-8).
+    "struct" engine_core::module::SceneDir => SceneDir;
+    "fn" engine_host::files::read => read_file;
+    "fn" engine_host::files::read_to_string => read_file_to_string;
+    "fn" engine_host::files::exists => file_exists;
+    "fn" engine_host::files::which => file_origin;
+    "struct" engine_host::files::Origin => FileOrigin;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

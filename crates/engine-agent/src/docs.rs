@@ -361,6 +361,12 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("op", "fn"),
     ("FEATURES", "const"),
     ("Counting", "struct"),
+    ("SceneDir", "struct"),
+    ("read_file", "fn"),
+    ("read_file_to_string", "fn"),
+    ("file_exists", "fn"),
+    ("file_origin", "fn"),
+    ("FileOrigin", "struct"),
 ];
 
 /// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).
