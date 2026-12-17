@@ -204,7 +204,9 @@ unchanged; a stability mode.
 
 ## WLD-21 Far stand-ins seen from the camera, and a bake that keeps what is placed
 
-- Status (WLD-21): open
+- Status (WLD-21): done 2026-12-17, PR PRNUM, level usable
+- Proof (WLD-21): `cargo test -p engine-cli --test far_views_round a_camera_away_from_the_anchor_sees_no_holes` (cameras at, 1 km and 8 km from the anchor: every cell within 12 km covered; reference `far-views-round-away`); `cargo test -p engine-cells --test cells a_bake_keeps_cameras_and_placed_entities_where_they_are`. Decision 0762.
+- Unchecked (WLD-21): picking already used the drawing eye (the spike's camera went into a cell); a frame with two views picks for the first camera only.
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: WLD-13 and its round part (decision 0756).
 - No decision number is set aside: a real choice takes the next free number from 0705.

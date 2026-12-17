@@ -74,6 +74,16 @@ fn view(name: &str) -> ([f64; 3], [f64; 3]) {
             s.point_at(2, 16_000.0, 24_000.0, 2500.0),
             s.point_at(2, 18_000.0, 2_000.0, 0.0),
         ),
+        // 600 m up at the anchor, and 1 km from it, looking along the ground past the loaded
+        // cells (WLD-21).
+        "at" => (
+            s.point_at(2, 18_000.0, 18_000.0, 600.0),
+            s.point_at(2, 29_000.0, 18_000.0, 0.0),
+        ),
+        "away" => (
+            s.point_at(2, 19_000.0, 18_000.0, 600.0),
+            s.point_at(2, 30_000.0, 18_000.0, 0.0),
+        ),
         // Straight down at the anchor from 600 m: everything in view is loaded.
         _ => {
             let a = start();
@@ -82,10 +92,22 @@ fn view(name: &str) -> ([f64; 3], [f64; 3]) {
     }
 }
 
-/// A camera hung on the anchor (so the cut keeps it in the main scene), its up the anchor's.
+/// A camera hung on the anchor, its up the anchor's; the "at" and "away" cameras stand on
+/// their own (the cut keeps cameras in the main scene, WLD-21).
 fn camera(name: &str) -> Value {
     let (at, target) = view(name);
     let a = start();
+    if name == "at" || name == "away" {
+        let up = at.map(|v| v / RADIUS);
+        return json!({"id": 2, "name": "camera", "components": {
+            "Camera": {
+                "projection": {"Perspective": {"fov_y_degrees": 55.0, "near": 5.0, "far": 200000.0}},
+                "clear_color": {"r": 0.02, "g": 0.02, "b": 0.05, "a": 1.0},
+            },
+            "Transform": transform(at, [0.0, 0.0, 0.0, 1.0], [1.0; 3]),
+            "LookAt": {"target": {"x": target[0], "y": target[1], "z": target[2]}, "up": {"x": up[0], "y": up[1], "z": up[2]}},
+        }});
+    }
     let local = [at[0] - a[0], at[1] - a[1], at[2] - a[2]];
     let up = if name == "high" {
         [0.0, 1.0, 0.0]
@@ -409,4 +431,73 @@ fn inside_the_loaded_cells_round_frames_are_pixel_equal() {
         .filter(|(a, b)| a != b)
         .count();
     assert_eq!(differ, 0, "{differ} bytes differ");
+}
+
+/// Cells of face 2 within 12 km of `eye` on the ground that neither a live cell nor a drawn
+/// stand-in covers: holes.
+fn holes(sim: &mut Sim, eye: [f64; 3]) -> Vec<(i32, i32)> {
+    frame(sim, eye);
+    sim.step();
+    let draws = frame(sim, eye);
+    let mut covered: std::collections::BTreeSet<(i32, i32)> = sim
+        .world
+        .resource::<WorldCellState>()
+        .live
+        .iter()
+        .map(|c| (c.x, c.z))
+        .collect();
+    for d in &draws {
+        let rest = d.asset.trim_start_matches("mesh:far/");
+        let (level, key) = rest.split_once('/').unwrap();
+        let span = [1, 4, 16][level.parse::<usize>().unwrap()];
+        let (x, z) = key.split_once('_').unwrap();
+        let (x, z): (i32, i32) = (x.parse().unwrap(), z.parse().unwrap());
+        for dx in 0..span {
+            for dz in 0..span {
+                covered.insert((x * span + dx, z * span + dz));
+            }
+        }
+    }
+    let s = sphere();
+    let mut out = Vec::new();
+    for i in 0..16 {
+        for j in 0..16 {
+            let c = s.point_at(
+                2,
+                f64::from(i) * CELL_M + 1000.0,
+                f64::from(j) * CELL_M + 1000.0,
+                0.0,
+            );
+            let d = (0..3).map(|k| (c[k] - eye[k]).powi(2)).sum::<f64>().sqrt();
+            if d < 12_000.0 && !covered.contains(&(32 + i, j)) {
+                out.push((32 + i, j));
+            }
+        }
+    }
+    out
+}
+
+/// A camera 1 km (and 8 km) from the anchor sees the ground round it whole, as one at the
+/// anchor does: the stand-ins are picked from the eye that draws, and the cut keeps a camera
+/// standing on its own in the main scene; its view matches a reference image (WLD-21).
+#[test]
+fn a_camera_away_from_the_anchor_sees_no_holes() {
+    let (dir, out) = baked("away");
+    assert_eq!(out["moved"], 96, "the camera stays in the main scene: {out}");
+    let agent = Agent::new(dir.path(), true);
+    let mut sim = agent.load_sim("world.scene.json", 1).unwrap();
+    for _ in 0..60 {
+        sim.step();
+    }
+    let s = sphere();
+    for eye in [
+        view("at").0,
+        view("away").0,
+        s.point_at(2, 26_000.0, 18_000.0, 600.0),
+    ] {
+        assert_eq!(holes(&mut sim, eye), [], "from {eye:?}");
+    }
+    if gpu_or_skip() {
+        matches_reference(&shot(dir.path(), 10), "far-views-round-away.png");
+    }
 }

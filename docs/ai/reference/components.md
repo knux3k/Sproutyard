@@ -1640,6 +1640,15 @@ Rust type: `engine_path::PathSweep`.
 | `u` | array of number | yes | Texture u of each outline point (and of the first point again at the end of a closed outline). Empty: length along the outline over `uv_length`. |
 | `uv_length` | number | yes | Path units per texture repeat, along the path (v) and the outline (0: 1). |
 
+### `Placed`
+
+Marks an entity the game placed itself (a base, a building the player put down) to stay in the main scene: `world_cells_bake` leaves it, and everything that refers to it, out of the cells, as it does cameras and stream anchors (WLD-21).
+
+Rust type: `engine_cells::Placed`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `PlanetCharacter`
 
 Walk on round worlds. Needs a `CharacterController` (its speed, jump speed, mass and actions are used; its `gravity` is used only where no `GravityWell` pulls).
