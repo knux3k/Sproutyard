@@ -34,6 +34,22 @@ def crashed(app_id):
     return app_id in log
 
 
+def alive(app_id):
+    """True while the app's process exists (a process Android killed leaves no crash log)."""
+    r = adb("shell", "pidof", app_id, check=False)
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def app_log(app_id):
+    """The device log lines about the app and the system's events about its process: why it
+    started, was suspended, was killed or stopped answering. The last 300 lines of the whole log
+    are mostly the emulator's own noise (a hang found in CI showed nothing of the app)."""
+    lines = adb("logcat", "-d", "-b", "main,system,events", "-v", "threadtime", check=False)
+    text = lines.stdout.decode(errors="replace").splitlines()
+    keep = [l for l in text if app_id in l or "sproutyard" in l.lower() or " am_" in l or "ANR" in l]
+    return "\n".join(keep[-400:])
+
+
 def main():
     package, desktop, ticks = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
     manifest = json.loads((package / "game.package.json").read_text())
@@ -52,10 +68,17 @@ def main():
     result = None
     sent_home = False
     window_since = None
+    gone = 0
     while time.monotonic() < deadline:
         time.sleep(5)
         result = app_file(app_id, "check-result.json")
         if result or app_file(app_id, "error.txt") or crashed(app_id):
+            break
+        # Two looks in a row without the process: it was killed (not a slow run), so stop
+        # waiting out the 25 minutes and print its log.
+        gone = 0 if alive(app_id) else gone + 1
+        if gone >= 2:
+            print("the app's process is gone without a result or a crash log")
             break
         phase = app_file(app_id, "check-phase.json") or ""
         if window_since is None and '"window"' in phase:
@@ -71,7 +94,7 @@ def main():
         print("no check result; sent home and back:", sent_home)
         print("error.txt:", app_file(app_id, "error.txt"))
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
-        print(adb("logcat", "-d", "-t", "300", check=False).stdout.decode(errors="replace"))
+        print(app_log(app_id))
         sys.exit(1)
     r = json.loads(result)
     print(json.dumps(r, indent=2))
@@ -89,7 +112,7 @@ def main():
     if problems:
         print("\n".join(problems))
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
-        print(adb("logcat", "-d", "-t", "400", check=False).stdout.decode(errors="replace"))
+        print(app_log(app_id))
         sys.exit(1)
     print(f"device check passed: hash {want_hash}, {ticks} ticks in the window, {frames.get('suspends')} suspends")
 
