@@ -110,16 +110,41 @@ fn v3(v: engine_core::spatial::Vec3) -> [f32; 3] {
 
 /// Joints, forces and impulses of the scene, each in scene id order. Impulses are set back
 /// to zero here: they apply once.
-pub(crate) fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
-    let mut joints: Vec<(u64, Joint)> = world
-        .query::<(&SceneId, &Joint)>()
-        .iter(world)
-        .map(|(id, j)| (id.0, *j))
-        .collect();
+/// The queries a physics tick reads every tick, kept between ticks in the system's `Local`:
+/// building a query walks every archetype of the world, which cost more than the reads
+/// themselves in a scene of few bodies. The schedule is rebuilt whenever the sim swaps its
+/// world (load, restore, rewind), so these always belong to the world they read.
+pub(crate) struct TickQueries {
+    ids: QueryState<(Entity, &'static SceneId), Without<Off>>,
+    joints: QueryState<(&'static SceneId, &'static Joint)>,
+    forces: QueryState<(&'static SceneId, &'static ExternalForce)>,
+    impulses: QueryState<(&'static SceneId, &'static mut ExternalImpulse)>,
+}
+
+impl FromWorld for TickQueries {
+    fn from_world(world: &mut World) -> Self {
+        Self {
+            ids: world.query_filtered(),
+            joints: world.query(),
+            forces: world.query(),
+            impulses: world.query(),
+        }
+    }
+}
+
+impl TickQueries {
+    /// Scene id to entity of every entity that is not switched off.
+    pub(crate) fn scene_ids(&mut self, world: &World) -> BTreeMap<u64, Entity> {
+        self.ids.iter(world).map(|(e, id)| (id.0, e)).collect()
+    }
+}
+
+pub(crate) fn gather(world: &mut World, q: &mut TickQueries) -> (Vec<(u64, Joint)>, Pushes) {
+    let mut joints: Vec<(u64, Joint)> = q.joints.iter(world).map(|(id, j)| (id.0, *j)).collect();
     joints.sort_by_key(|(id, _)| *id);
     let mut p = Pushes {
-        forces: world
-            .query::<(&SceneId, &ExternalForce)>()
+        forces: q
+            .forces
             .iter(world)
             .map(|(id, f)| (id.0, v3(f.force), v3(f.torque)))
             .collect(),
@@ -132,8 +157,7 @@ pub(crate) fn gather(world: &mut World) -> (Vec<(u64, Joint)>, Pushes) {
         p.impulses.append(&mut extra.impulses);
     }
     p.forces.sort_by_key(|(id, ..)| *id);
-    let mut q = world.query::<(&SceneId, &mut ExternalImpulse)>();
-    for (id, mut i) in q.iter_mut(world) {
+    for (id, mut i) in q.impulses.iter_mut(world) {
         if *i != ExternalImpulse::default() {
             p.impulses.push((id.0, v3(i.linear), v3(i.angular)));
             *i = ExternalImpulse::default();
@@ -399,21 +423,21 @@ impl Module for PhysicsModule {
 /// The physics step, as one exclusive system so the order of every write is fixed. A world
 /// with cell positions (decision 0379) steps one physics world per group of cells instead
 /// ([`groups`]).
-fn physics_tick(world: &mut World) {
+fn physics_tick(world: &mut World, mut q: Local<TickQueries>) {
     if let Some(frame) = world.get_resource::<engine_core::frame::CellFrame>()
         && frame.cell_m.is_finite()
         && frame.cell_m > 0.0
     {
         let frame = frame.clone(); // a few words per anchor: the world is borrowed mutably below
-        groups::tick(world, &frame);
+        groups::tick(world, &frame, &mut q);
         return;
     }
     let Some(mut physics) = world.remove_resource::<Physics>() else {
         return;
     };
     let mut track = world.remove_resource::<BodyTracking>().unwrap_or_default();
-    let ids = scene_ids(world);
-    let (joints, pushes) = gather(world);
+    let ids = q.scene_ids(world);
+    let (joints, pushes) = gather(world, &mut q);
     let step = StepInput::read(world);
     run_step(world, &mut physics, &mut track, &ids, (&joints, pushes), &step);
     world.insert_resource(track);
