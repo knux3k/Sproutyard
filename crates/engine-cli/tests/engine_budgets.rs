@@ -2517,8 +2517,13 @@ fn fluid_round_budgets() {
         );
         r["avg_ms"].as_f64().unwrap()
     };
-    let flat_ms = avg("strip.scene.json", 120, 0);
-    let round_ms = avg("round.scene.json", 120, 0);
+    // The two in turns, the quickest of each: another program on the machine slows one run, and
+    // a single pair compared that run with a quiet one.
+    let (mut flat_ms, mut round_ms) = (f64::MAX, f64::MAX);
+    for _ in 0..3 {
+        flat_ms = flat_ms.min(avg("strip.scene.json", 120, 0));
+        round_ms = round_ms.min(avg("round.scene.json", 120, 0));
+    }
     let late_ms = avg("round.scene.json", 300, 60);
     let s = call(
         &mut agent,
