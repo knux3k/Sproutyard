@@ -318,11 +318,38 @@ fn any_terrain(world: &mut World) -> bool {
 /// Entities with either kind of ground.
 type AnyGround = Or<(With<Terrain>, With<TerrainTiles>)>;
 
-fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>) {
+/// What a refresh reads of each terrain's entity.
+type TerrainQuery = QueryState<(
+    Entity,
+    &'static SceneId,
+    &'static Terrain,
+    Option<&'static Transform>,
+    Has<Off>,
+)>;
+
+/// The queries a terrain refresh reads, kept between ticks in `terrain_tick`'s `Local`:
+/// building a query walks every archetype, which cost more than the rest of an idle tick.
+/// The schedule is rebuilt whenever the sim swaps its world, so these belong to the world
+/// they read.
+struct RefreshQueries {
+    terrains: TerrainQuery,
+    tiles: tiles::TileSetQuery,
+}
+
+impl FromWorld for RefreshQueries {
+    fn from_world(world: &mut World) -> Self {
+        Self {
+            terrains: world.query(),
+            tiles: world.query(),
+        }
+    }
+}
+
+fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>, mut q: Local<RefreshQueries>) {
     if !world.contains_resource::<TerrainWorld>() && present.iter(world).next().is_none() {
         return;
     }
-    let (errors, moves) = refresh_with(world, true);
+    let (errors, moves) = refresh_with(world, true, &mut q);
     tiles::log_moves(world, &moves);
     // Stores follow the tiles loaded this tick (WLD-16).
     stores::sync(world);
@@ -359,12 +386,17 @@ fn terrain_end(world: &mut World) {
 /// touched are rebuilt alone. Cheap when nothing changed. Returns a diagnostic per terrain
 /// that cannot be built (it is then not drawn and has no colliders).
 pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
-    refresh_with(world, false).0
+    let mut q = RefreshQueries::from_world(world);
+    refresh_with(world, false, &mut q).0
 }
 
 /// [`refresh`]; `ticking` also loads and unloads tiles by world cells (only in the fixed
 /// step, so every machine does it in the same tick) and returns the tile moves to log.
-fn refresh_with(world: &mut World, ticking: bool) -> (Vec<Diagnostic>, Vec<tiles::Move>) {
+fn refresh_with(
+    world: &mut World,
+    ticking: bool,
+    q: &mut RefreshQueries,
+) -> (Vec<Diagnostic>, Vec<tiles::Move>) {
     if !world.contains_resource::<TerrainWorld>() {
         install(world);
     }
@@ -377,8 +409,8 @@ fn refresh_with(world: &mut World, ticking: bool) -> (Vec<Diagnostic>, Vec<tiles
         .map(|d| d.0.clone())
         .unwrap_or_default();
     let mut errors = Vec::new();
-    let mut q = world.query::<(Entity, &SceneId, &Terrain, Option<&Transform>, Has<Off>)>();
     let mut list: Vec<(Entity, u64, Transform, bool)> = q
+        .terrains
         .iter(world)
         .map(|(e, id, _, t, off)| (e, id.0, t.copied().unwrap_or_default(), off))
         .collect();
@@ -448,7 +480,7 @@ fn refresh_with(world: &mut World, ticking: bool) -> (Vec<Diagnostic>, Vec<tiles
         }
     }
     let mut report = tiles::Report::default();
-    tiles::refresh(world, &mut tw, &dir, this_run, ticking, &mut report);
+    tiles::refresh(world, &mut tw, &dir, this_run, ticking, &mut report, &mut q.tiles);
     errors.extend(report.errors);
     tw.last = Some(world.increment_change_tick());
     tw.started = true;
