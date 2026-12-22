@@ -159,6 +159,28 @@ pub fn parse_sync(v: &Value) -> Result<String, Errors> {
         })
 }
 
+/// The paid step of an image: as a job, or in one call on a personal address.
+const IMAGE: &str = "image";
+const PLAN_IMAGE: &str = "plan image";
+
+/// Submits an image job to the key's region (a 401 means "not this region's key", so the next
+/// one is tried) and returns `<base> <task id>`.
+fn submit(ctx: &Ctx, key: &str, i: &crate::ImageRequest) -> Result<String, Errors> {
+    for (n, base) in BASES.iter().enumerate() {
+        let req = build_submit_at(base, ctx.model, key, &i.prompt, i.width, i.height);
+        let resp = ctx.transport.send(&req);
+        if matches!(&resp, Ok(r) if r.status == 401) && n + 1 < BASES.len() {
+            continue;
+        }
+        let resp = net::submitted(ctx, resp, &req, "qwen", IMAGE, PRICE_PER_IMAGE)?;
+        let v = net::json(&resp, "qwen")?;
+        let job = format!("{base} {}", net::str_at(&v, "/output/task_id", "qwen")?);
+        ctx.call.started(IMAGE, &job, PRICE_PER_IMAGE)?;
+        return Ok(job);
+    }
+    Err(engine_core::Diagnostic::error(crate::codes::HTTP, "qwen: no region accepted the key").into())
+}
+
 impl Provider for Qwen {
     fn info(&self) -> &'static ProviderInfo {
         &INFO
@@ -178,9 +200,16 @@ impl Provider for Qwen {
         let key = crate::key_of(ctx, "qwen")?;
         if let Some(endpoint) = ctx.endpoint {
             let req = build_sync_at(endpoint, ctx.model, key, &i.prompt, i.width, i.height);
-            let resp = net::send(ctx.transport, &req, "qwen")?;
-            let url = parse_sync(&net::json(&resp, "qwen")?)?;
-            let png = net::send(ctx.transport, &HttpRequest::get(url), "qwen")?.body;
+            let resp = net::submit(ctx, &req, "qwen", PLAN_IMAGE, PRICE_PER_IMAGE)?;
+            let v = net::json(&resp, "qwen")?;
+            if v.get("code")
+                .and_then(Value::as_str)
+                .is_some_and(|c| !c.is_empty())
+            {
+                ctx.call.failed(PLAN_IMAGE); // the service says why it made no image
+            }
+            let url = parse_sync(&v)?;
+            let png = net::download(ctx, url, "qwen")?;
             net::check_png(&png, "qwen")?;
             return Ok(Generated {
                 output: Output::Image(png),
@@ -188,31 +217,23 @@ impl Provider for Qwen {
                 usage: None,
             });
         }
-        // Find the key's region: a 401 means "not this region's key", so try the next one.
-        let mut found = None;
-        for (n, base) in BASES.iter().enumerate() {
-            let req = build_submit_at(base, ctx.model, key, &i.prompt, i.width, i.height);
-            let resp = ctx.transport.send(&req);
-            if matches!(&resp, Ok(r) if r.status == 401) && n + 1 < BASES.len() {
-                continue;
-            }
-            found = Some((*base, net::send_result(resp, &req, "qwen")?));
-            break;
-        }
-        // The last region either returned (`found`) or failed out of the loop with `?`.
-        let Some((base, submit)) = found else {
-            return Err(engine_core::Diagnostic::error(
-                crate::codes::HTTP,
-                "qwen: no region accepted the key",
-            )
-            .into());
+        // `<base> <task id>`: a job is known only in the region that took it.
+        let job = match ctx.call.job(IMAGE) {
+            Some(job) => job,
+            None => submit(ctx, key, i)?,
         };
-        let task_id = net::str_at(&net::json(&submit, "qwen")?, "/output/task_id", "qwen")?.to_string();
+        let (base, task_id) = job.split_once(' ').unwrap_or((BASE, &job));
         let url = net::poll(ctx.max_polls, ctx.wait, "qwen", || {
-            let resp = net::send(ctx.transport, &build_status_at(base, key, &task_id), "qwen")?;
-            parse_status(&net::json(&resp, "qwen")?)
+            let v = net::status(ctx, &build_status_at(base, key, task_id), "qwen")?;
+            if matches!(
+                v.pointer("/output/task_status").and_then(Value::as_str),
+                Some("FAILED" | "CANCELED")
+            ) {
+                ctx.call.failed(IMAGE); // only finished images are billed
+            }
+            parse_status(&v)
         })?;
-        let png = net::send(ctx.transport, &HttpRequest::get(url), "qwen")?.body;
+        let png = net::download(ctx, url, "qwen")?;
         net::check_png(&png, "qwen")?;
         Ok(Generated {
             output: Output::Image(png),

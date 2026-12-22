@@ -8,7 +8,7 @@ use engine_core::Errors;
 use engine_generate::recipe::{ModelOptions, OutputKind, Recipe, TextureOptions};
 use engine_generate::{self as generate, Env, StepStatus, Target, approval, codes, provenance};
 use engine_providers::ProviderCaps;
-use engine_providers::http::{HttpRequest, HttpResponse, Transport};
+use engine_providers::http::{HttpRequest, HttpResponse, SendError, Transport};
 use engine_providers::{
     self as providers, CapSource, Choice, ImageRequest, ModelRequest, NoNetwork, Output, ProvidersConfig,
     Request, SpendCap, spend,
@@ -50,12 +50,12 @@ impl Scripted {
 }
 
 impl Transport for Scripted {
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
         self.sent.borrow_mut().push(request.clone());
         self.answers
             .borrow_mut()
             .pop()
-            .ok_or_else(|| "script exhausted".to_string())
+            .ok_or_else(|| SendError::from("script exhausted".to_string()))
     }
 }
 
@@ -1175,4 +1175,44 @@ fn new_kinds_check_their_fields() {
     };
     assert_eq!(ok.size(), [2048, 1024]);
     assert!(ok.validate("sky").is_ok());
+}
+
+/// Decision 0771: while one run makes an asset, another does not pay for the same one; a run
+/// cut off while its job was running costs nothing more to finish.
+#[test]
+fn an_asset_is_made_and_paid_for_once() {
+    let root = temp_project("once");
+    write(
+        &root,
+        &Recipe {
+            prompt: Some("a crate".into()),
+            provider: pin("tripo"),
+            ..recipe("crate", OutputKind::Model)
+        },
+    );
+    let k = keys();
+    let t = Scripted::new(vec![]);
+    let plan = generate::plan(&target(&root, &[]), &env(&k, &t, cap(0.5))).unwrap();
+    assert_eq!(plan.steps[0].estimate_usd, providers::tripo::PRICE_PER_MODEL);
+    let key = plan.steps[0].cache_key.clone().unwrap();
+
+    let claim = generate::cache::claim(&root, &key).unwrap();
+    let r = generate::run(&target(&root, &[]), &env(&k, &t, cap(0.5)), false).unwrap_err();
+    assert_eq!(code(&r), codes::BUSY);
+    assert!(t.sent().is_empty());
+    drop(claim);
+
+    // The answer stops coming after the job was started.
+    let t = Scripted::new(vec![recorded("tripo_submit.json")]);
+    let r = generate::run(&target(&root, &[]), &env(&k, &t, cap(0.5)), false).unwrap_err();
+    assert_eq!(code(&r), providers::codes::HTTP);
+
+    // The cap has no room for a second model, and none is needed.
+    let t = Scripted::new(vec![recorded("tripo_status_success.json"), bytes(mock_glb())]);
+    let e = env(&k, &t, cap(0.5));
+    let plan = generate::plan(&target(&root, &[]), &e).unwrap();
+    assert_eq!(plan.steps[0].estimate_usd, 0.0);
+    let r = generate::run(&target(&root, &[]), &e, false).unwrap();
+    assert!(r.blocked.is_empty(), "{:?}", r.blocked);
+    assert_eq!(t.left(), 0);
 }

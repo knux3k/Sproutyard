@@ -23,6 +23,9 @@ window test could show the fault.
   A bounded run is a device check and stays in the window.
 - `sproutyard xr` takes `--saves`, `--bindings` and `--settings` as `run` does.
 
+- A scene that asks a model (0665) gets its scripted fallback answers in the headset: a
+  provider's answer is waited for between frames, which would freeze the view.
+
 ## Alternatives
 
 - Copy the missing calls into the headset loop: the two lists would drift apart again.
@@ -35,3 +38,4 @@ window test could show the fault.
   (`a_headset_run_saves_and_keeps_settings_on_an_openxr_runtime`); a packaged copy of the VR
   example, played in the same simulated headset, wrote its autosaves, log and crash snapshot.
   Not worn.
+- Open: a crash folder from a headset run does not name the GPU.

@@ -1367,6 +1367,7 @@ error fluid.state
 error fluid.types
 error generate.approval_needs_person
 error generate.bad_recipe
+error generate.busy
 error generate.cache
 error generate.clips
 error generate.not_approved
@@ -1536,6 +1537,7 @@ error prefab.stale
 error provider.bad_config
 error provider.bad_request
 error provider.bad_response
+error provider.busy
 error provider.http
 error provider.job_failed
 error provider.job_timeout

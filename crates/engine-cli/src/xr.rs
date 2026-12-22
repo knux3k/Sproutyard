@@ -104,7 +104,8 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
             saves: r.saves,
             bindings: r.bindings,
             settings,
-            ask: None,
+            // A provider's answer is waited for between frames, which would freeze the headset.
+            ask: engine_agent::ask_host::opted_in(&sim).then_some("fallback"),
             crash: crash.as_mut().and_then(|c| c.take()),
             mute: r.mute,
             watch: false,

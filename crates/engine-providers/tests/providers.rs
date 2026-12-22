@@ -4,7 +4,7 @@
 //! scripted transport; keys never appear in errors or debug output.
 
 use engine_core::Errors;
-use engine_providers::http::{HttpRequest, HttpResponse, Method, Transport};
+use engine_providers::http::{HttpRequest, HttpResponse, Method, SendError, Transport};
 use engine_providers::{
     self as providers, CapSource, Choice, Env, ImageRequest, Kind, ModelRequest, NoNetwork, Output,
     ProviderCaps, ProvidersConfig, Request, SpendCap, TextRequest, claude, codes, qwen, spend, tripo,
@@ -42,12 +42,12 @@ impl Scripted {
 }
 
 impl Transport for Scripted {
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
         self.sent.borrow_mut().push(request.clone());
         self.answers
             .borrow_mut()
             .pop()
-            .ok_or_else(|| "script exhausted".to_string())
+            .ok_or_else(|| SendError::from("script exhausted".to_string()))
     }
 }
 
@@ -373,8 +373,8 @@ fn claude_refusal_and_http_errors_are_data_without_the_key() {
     assert_eq!(code(&e), codes::HTTP);
     assert!(e.0[0].message.contains("401") && e.0[0].message.contains("invalid x-api-key"));
     assert!(!format!("{e} {e:?}").contains(FAKE_KEY));
-    // Failed calls cost nothing in the ledger.
-    assert_eq!(spend::total(&ledger).unwrap(), 0.0);
+    // The refused answer reported 5 input tokens ($4/M); the denied request cost nothing.
+    assert!((spend::total(&ledger).unwrap() - 2e-5).abs() < 1e-12);
 }
 
 fn png_bytes() -> Vec<u8> {
@@ -480,10 +480,14 @@ fn qwen_submits_polls_and_downloads() {
             body: vec![0xff, 0xd8, 0xff],
         },
     ]);
-    let e = run(&cfg, &key, &jpeg, &ledger, cap(1.0), &image("x", 64, 64)).unwrap_err();
+    let e = run(&cfg, &key, &jpeg, &ledger, cap(1.0), &image("another", 64, 64)).unwrap_err();
     assert_eq!(code(&e), codes::BAD_RESPONSE);
-    // Only the successful job is in the ledger.
-    assert_eq!(spend::entries(&ledger).unwrap().len(), 1);
+    // The failed job cost nothing. The good one, the one that never ended and the one whose
+    // file was refused all count: the service bills those.
+    let entries = spend::entries(&ledger).unwrap();
+    assert_eq!(entries.len(), 3);
+    assert_eq!(entries.iter().filter(|e| e.open).count(), 1);
+    assert!(spend::total(&ledger).unwrap() >= 3.0 * qwen::PRICE_PER_IMAGE - 1e-9);
 }
 
 #[test]
@@ -671,6 +675,7 @@ fn a_provider_can_have_its_own_cap_or_none() {
         kind: Kind::Image,
         cost_usd: c,
         estimate_usd: c,
+        ..Default::default()
     };
     let ledger = vec![entry("qwen", 50.0), entry("tripo", 9.5), entry("claude", 0.5)];
     assert!(spend::check_for(&SpendCap::ZERO, &caps, "qwen", &ledger, 0.0, 1.0).is_ok());
@@ -777,4 +782,279 @@ fn qwen_uses_a_personal_plan_address_with_the_synchronous_api() {
     assert!(!format!("{e:?}").contains(FAKE_KEY));
     assert_eq!(t.sent().len(), 1);
     assert_eq!(spend::entries(&ledger).unwrap().len(), 1);
+}
+
+fn tripo_says(data: serde_json::Value) -> HttpResponse {
+    HttpResponse::json(200, &json!({ "code": 0, "data": data }))
+}
+
+fn rigged_model(prompt: &str) -> Request {
+    Request::Model(ModelRequest {
+        prompt: Some(prompt.into()),
+        rig: true,
+        ..Default::default()
+    })
+}
+
+/// Decision 0771: a model that was made and cannot be rigged is paid for, and counts.
+#[test]
+fn a_call_that_fails_after_the_charge_counts_toward_the_cap() {
+    let dir = temp_dir("charged");
+    let ledger = dir.join("spend.jsonl");
+    let key = vars(&[("TRIPO_API_KEY", FAKE_KEY)]);
+    let t = Scripted::new(vec![
+        tripo_says(json!({ "task_id": "m-1" })),
+        tripo_says(json!({ "status": "success", "output": { "pbr_model": "https://files.example/m.glb" } })),
+        tripo_says(json!({ "task_id": "c-1" })),
+        tripo_says(json!({ "status": "success", "output": { "riggable": false } })),
+    ]);
+    let cfg = config(Kind::Model3d, "tripo", None);
+    let e = run(&cfg, &key, &t, &ledger, cap(1.0), &rigged_model("a blob")).unwrap_err();
+    assert_eq!(code(&e), codes::JOB_FAILED);
+    assert_eq!(spend::total(&ledger).unwrap(), tripo::PRICE_PER_MODEL);
+    // 0.40 is gone, 0.65 more would pass the cap of 1.0: refused before any request.
+    let t = Scripted::new(vec![]);
+    let e = run(&cfg, &key, &t, &ledger, cap(1.0), &rigged_model("a blob")).unwrap_err();
+    assert_eq!(code(&e), codes::SPEND_CAP);
+    assert!(t.sent().is_empty());
+}
+
+/// A job that was started is collected by the next try, not paid for again, even with no room
+/// left under the cap.
+#[test]
+fn an_unfinished_job_is_taken_up_again() {
+    let dir = temp_dir("resume");
+    let ledger = dir.join("spend.jsonl");
+    let key = vars(&[("TRIPO_API_KEY", FAKE_KEY)]);
+    let cfg = config(Kind::Model3d, "tripo", None);
+    let Output::Model(glb) = mock_output(&model("anything"), None) else {
+        panic!()
+    };
+    let running = || tripo_says(json!({ "status": "running" }));
+    let mut answers = vec![tripo_says(json!({ "task_id": "m-1" }))];
+    answers.extend((0..5).map(|_| running()));
+    let e = run(
+        &cfg,
+        &key,
+        &Scripted::new(answers),
+        &ledger,
+        cap(0.5),
+        &model("a crate"),
+    )
+    .unwrap_err();
+    assert_eq!(code(&e), codes::JOB_TIMEOUT);
+    assert!(e.0[0].fix.as_deref().unwrap_or("").contains("same request"));
+    assert_eq!(spend::total(&ledger).unwrap(), tripo::PRICE_PER_MODEL);
+
+    // Two status checks are lost on the way; the job is still collected.
+    let gone = || HttpResponse::json(503, &json!({}));
+    let t = Scripted::new(vec![
+        gone(),
+        gone(),
+        tripo_says(json!({ "status": "success", "output": { "model": "https://files.example/m.glb" } })),
+        gone(),
+        HttpResponse {
+            status: 200,
+            body: glb,
+        },
+    ]);
+    run(&cfg, &key, &t, &ledger, cap(0.5), &model("a crate")).unwrap();
+    let sent = t.sent();
+    assert_eq!(sent[0].url, "https://api.tripo3d.ai/v2/openapi/task/m-1");
+    assert!(
+        sent.iter().all(|r| r.method == Method::Get),
+        "nothing was submitted"
+    );
+    let entries = spend::entries(&ledger).unwrap();
+    assert_eq!(entries.len(), 1);
+    assert!(!entries[0].open);
+    assert_eq!(entries[0].cost_usd, tripo::PRICE_PER_MODEL);
+}
+
+/// A request that may have arrived counts at its estimate; one that never left does not.
+#[test]
+fn a_lost_answer_counts_and_an_unsent_request_does_not() {
+    struct Fails(bool);
+    impl Transport for Fails {
+        fn send(&self, _: &HttpRequest) -> Result<HttpResponse, SendError> {
+            Err(SendError {
+                message: "timed out".into(),
+                sent: self.0,
+            })
+        }
+    }
+    let dir = temp_dir("lost");
+    let ledger = dir.join("spend.jsonl");
+    let key = vars(&[("DASHSCOPE_API_KEY", FAKE_KEY)]);
+    let cfg = config(Kind::Image, "qwen", None);
+    run(&cfg, &key, &Fails(false), &ledger, cap(1.0), &image("x", 64, 64)).unwrap_err();
+    assert_eq!(spend::total(&ledger).unwrap(), 0.0);
+    run(&cfg, &key, &Fails(true), &ledger, cap(1.0), &image("x", 64, 64)).unwrap_err();
+    assert_eq!(spend::total(&ledger).unwrap(), qwen::PRICE_PER_IMAGE);
+}
+
+/// Eight runs at once with room for two calls: two are made.
+#[test]
+fn runs_side_by_side_cannot_pass_the_cap() {
+    let dir = temp_dir("parallel");
+    let ledger = dir.join("spend.jsonl");
+    let made = std::thread::scope(|s| {
+        let runs: Vec<_> = (0..8)
+            .map(|n| {
+                let ledger = &ledger;
+                s.spawn(move || {
+                    let key = vars(&[("TRIPO_API_KEY", FAKE_KEY)]);
+                    let Output::Model(glb) = mock_output(&model("anything"), None) else {
+                        panic!()
+                    };
+                    let t = Scripted::new(vec![
+                        tripo_says(json!({ "task_id": format!("m-{n}") })),
+                        tripo_says(json!({ "status": "success", "output": { "model": "u" } })),
+                        HttpResponse {
+                            status: 200,
+                            body: glb,
+                        },
+                    ]);
+                    let cfg = config(Kind::Model3d, "tripo", None);
+                    run(&cfg, &key, &t, ledger, cap(0.9), &model(&format!("crate {n}"))).is_ok()
+                })
+            })
+            .collect();
+        runs.into_iter()
+            .filter_map(|r| r.join().ok())
+            .filter(|ok| *ok)
+            .count()
+    });
+    assert_eq!(made, 2);
+    assert!(spend::total(&ledger).unwrap() <= 0.9);
+}
+
+/// A run that died after reserving still counts, and lines from before calls had names read
+/// as they did.
+#[test]
+fn a_reservation_left_behind_counts() {
+    let dir = temp_dir("left");
+    let ledger = dir.join("spend.jsonl");
+    std::fs::write(
+        &ledger,
+        concat!(
+            r#"{"provider":"tripo","model":"default","kind":"model3d","cost_usd":0.4,"estimate_usd":0.4}"#,
+            "\n",
+            r#"{"provider":"tripo","model":"default","kind":"model3d","cost_usd":0.4,"estimate_usd":0.4,"call":"a","request":"b","open":true,"at":5}"#,
+            "\n",
+        ),
+    )
+    .unwrap();
+    assert_eq!(spend::entries(&ledger).unwrap().len(), 2);
+    assert!((spend::total(&ledger).unwrap() - 0.8).abs() < 1e-12);
+}
+
+/// The answer to a rig job is lost twice: each may have been billed, so each counts, and the
+/// cap stops a third.
+#[test]
+fn a_lost_step_counts_beside_the_one_that_replaces_it() {
+    let dir = temp_dir("lost-rig");
+    let ledger = dir.join("spend.jsonl");
+    let key = vars(&[("TRIPO_API_KEY", FAKE_KEY)]);
+    let cfg = config(Kind::Model3d, "tripo", None);
+    let ok = |url: &str| tripo_says(json!({ "status": "success", "output": { "model": url } }));
+    let rigs = || tripo_says(json!({ "status": "success", "output": { "riggable": true } }));
+    // `Scripted` answers "script exhausted" as a request that may have arrived.
+    let t = Scripted::new(vec![
+        tripo_says(json!({ "task_id": "m-1" })),
+        ok("https://files.example/m.glb"),
+        tripo_says(json!({ "task_id": "c-1" })),
+        rigs(),
+    ]);
+    let request = rigged_model("a knight");
+    run(&cfg, &key, &t, &ledger, cap(1.0), &request).unwrap_err();
+    let all = tripo::PRICE_PER_MODEL + tripo::PRICE_PER_RIG;
+    assert!((spend::total(&ledger).unwrap() - all).abs() < 1e-9);
+
+    let t = Scripted::new(vec![ok("https://files.example/m.glb"), rigs()]);
+    run(&cfg, &key, &t, &ledger, cap(1.0), &request).unwrap_err();
+    assert_eq!(t.sent().iter().filter(|r| r.method == Method::Post).count(), 1);
+    assert!((spend::total(&ledger).unwrap() - all - tripo::PRICE_PER_RIG).abs() < 1e-9);
+
+    let t = Scripted::new(vec![]);
+    let e = run(&cfg, &key, &t, &ledger, cap(1.0), &request).unwrap_err();
+    assert_eq!(code(&e), codes::SPEND_CAP);
+    assert!(t.sent().is_empty());
+}
+
+/// The same request twice at once: the second is refused while the first runs, and may run
+/// after it.
+#[test]
+fn a_request_that_is_running_is_not_made_twice() {
+    struct Nested<'a> {
+        inner: Scripted,
+        ledger: &'a Path,
+        second: RefCell<Option<&'static str>>,
+    }
+    impl Transport for Nested<'_> {
+        fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
+            if self.second.borrow().is_none() {
+                let key = vars(&[("TRIPO_API_KEY", FAKE_KEY)]);
+                let cfg = config(Kind::Model3d, "tripo", None);
+                let t = Scripted::new(vec![]);
+                let e = run(&cfg, &key, &t, self.ledger, cap(9.0), &model("a crate")).unwrap_err();
+                *self.second.borrow_mut() = Some(code(&e));
+            }
+            self.inner.send(request)
+        }
+    }
+    let dir = temp_dir("twice");
+    let ledger = dir.join("spend.jsonl");
+    let Output::Model(glb) = mock_output(&model("anything"), None) else {
+        panic!()
+    };
+    let answers = || {
+        Scripted::new(vec![
+            tripo_says(json!({ "task_id": "m-1" })),
+            tripo_says(json!({ "status": "success", "output": { "model": "u" } })),
+            HttpResponse {
+                status: 200,
+                body: glb.clone(),
+            },
+        ])
+    };
+    let t = Nested {
+        inner: answers(),
+        ledger: &ledger,
+        second: RefCell::new(None),
+    };
+    let key = vars(&[("TRIPO_API_KEY", FAKE_KEY)]);
+    let cfg = config(Kind::Model3d, "tripo", None);
+    run(&cfg, &key, &t, &ledger, cap(9.0), &model("a crate")).unwrap();
+    assert_eq!(*t.second.borrow(), Some(codes::BUSY));
+    run(&cfg, &key, &answers(), &ledger, cap(9.0), &model("a crate")).unwrap();
+    assert_eq!(spend::entries(&ledger).unwrap().len(), 2);
+    let left: Vec<_> = std::fs::read_dir(&dir)
+        .unwrap()
+        .map(|f| f.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.ends_with(".run"))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+}
+
+/// A 200 this plug-in cannot read still counts; one that says the image failed does not.
+#[test]
+fn an_unreadable_plan_answer_counts() {
+    let dir = temp_dir("plan-odd");
+    let ledger = dir.join("spend.jsonl");
+    let cfg = config(Kind::Image, "qwen", None);
+    let key = vars(&[
+        ("DASHSCOPE_API_KEY", FAKE_KEY),
+        ("SPROUTYARD_QWEN_ENDPOINT", "https://plan.example"),
+    ]);
+    let refused = HttpResponse::json(200, &json!({ "code": "DataInspectionFailed", "message": "no" }));
+    let t = Scripted::new(vec![refused]);
+    run(&cfg, &key, &t, &ledger, cap(1.0), &image("x", 64, 64)).unwrap_err();
+    assert_eq!(spend::total(&ledger).unwrap(), 0.0);
+    let t = Scripted::new(vec![HttpResponse::json(
+        200,
+        &json!({ "output": { "picture": "u" } }),
+    )]);
+    run(&cfg, &key, &t, &ledger, cap(1.0), &image("x", 64, 64)).unwrap_err();
+    assert_eq!(spend::total(&ledger).unwrap(), qwen::PRICE_PER_IMAGE);
 }

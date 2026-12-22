@@ -296,6 +296,9 @@ fn generate(agent: &mut Agent, input: GenerateInput) -> Result<GenerateOutput, E
             .into());
         }
     };
+    if let Some((path, shown)) = &out {
+        check_out_file(path, shown, input.kind)?;
+    }
     let (cfg, _) = ProvidersConfig::load(agent.root())?;
     let cfg = providers::endpoints::apply_models(cfg, &env_var);
     let ledger = spend::ledger_file(agent.root());
@@ -316,7 +319,7 @@ fn generate(agent: &mut Agent, input: GenerateInput) -> Result<GenerateOutput, E
         Output::Image(b) | Output::Model(b) => (None, b),
     };
     if let Some((path, shown)) = &out {
-        crate::write_atomic(path, shown, &bytes)?;
+        crate::write_atomic(path, shown, &bytes).map_err(|e| keep_unsaved(agent, shown, &bytes, e))?;
     }
     Ok(GenerateOutput {
         kind: input.kind,
@@ -330,6 +333,60 @@ fn generate(agent: &mut Agent, input: GenerateInput) -> Result<GenerateOutput, E
         cost_usd: generation.generated.cost_usd,
         spent_usd: generation.spent_usd,
     })
+}
+
+/// Refuses, before anything is paid, a file the result could not be written to.
+fn check_out_file(path: &std::path::Path, shown: &str, kind: Kind) -> Result<(), Errors> {
+    let bad = |message: String, fix: &str| {
+        Err(Diagnostic::error(providers::codes::BAD_REQUEST, message)
+            .fix(fix)
+            .into())
+    };
+    if let Some(refusal) = path
+        .file_name()
+        .and_then(|n| engine_core::person_only::refuse_write(&n.to_string_lossy(), shown))
+    {
+        return Err(refusal.into());
+    }
+    let ext = if kind == Kind::Image { "png" } else { "glb" };
+    if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case(ext)) {
+        return bad(
+            format!("`out` for {} must end in .{ext}, not `{shown}`", kind.as_str()),
+            "name a file of that type",
+        );
+    }
+    if path.is_dir() {
+        return bad(format!("`{shown}` is a folder"), "name a file");
+    }
+    // A file of the same type may be replaced; the folder must take one.
+    let probe = path.with_extension("out-probe");
+    let made = path
+        .parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
+        .and_then(|()| std::fs::write(&probe, b""));
+    let _ = std::fs::remove_file(&probe);
+    match made {
+        Ok(()) => Ok(()),
+        Err(e) => bad(
+            format!("cannot write `{shown}`: {e}"),
+            "name a file in a folder that can be written",
+        ),
+    }
+}
+
+/// The result is paid for: when its own file cannot be written, it is kept in the project's
+/// cache folder and the error says where.
+fn keep_unsaved(agent: &Agent, shown: &str, bytes: &[u8], mut e: Errors) -> Errors {
+    let ext = shown.rsplit('.').next().unwrap_or("bin");
+    let rel = format!(".sproutyard/unsaved/{}.{ext}", &crate::sha256_hex(bytes)[..16]);
+    if agent.write_file(&rel, bytes).is_ok()
+        && let Some(d) = e.0.first_mut()
+    {
+        d.fix = Some(format!(
+            "the result was kept as `{rel}`: move it where it belongs"
+        ));
+    }
+    e
 }
 
 /// One language reply through the project's provider, with the same spend cap, ledger and

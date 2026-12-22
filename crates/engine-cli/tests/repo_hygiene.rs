@@ -603,7 +603,10 @@ fn every_decision_row_has_a_record() {
         .iter()
         .filter_map(|p| p.file_name()?.to_str()?.get(..4).map(str::to_string))
         .collect();
-    let index = std::fs::read_to_string(root.join("docs/ai/DECISIONS.md")).unwrap();
+    let index: String = ["docs/ai/DECISIONS-1.md", "docs/ai/DECISIONS.md"]
+        .iter()
+        .map(|f| std::fs::read_to_string(root.join(f)).unwrap())
+        .collect();
     let missing: Vec<&str> = index
         .lines()
         .filter_map(|l| l.strip_prefix("| ")?.get(..4))

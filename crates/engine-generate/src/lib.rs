@@ -61,6 +61,8 @@ pub mod codes {
     pub const NOT_CACHED: &str = "generate.not_cached";
     /// A cache entry is damaged.
     pub const CACHE: &str = "generate.cache";
+    /// Another run is making the same asset right now (decision 0771).
+    pub const BUSY: &str = "generate.busy";
     /// Post-processing failed (the provider's output is not a usable PNG or GLB).
     pub const POSTPROCESS: &str = "generate.postprocess";
     /// The model step waits for its reference image, which this run did not produce.
@@ -153,8 +155,14 @@ pub fn write_file(path: &Path, shown: &str, bytes: &[u8]) -> Result<(), Errors> 
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(err)?;
     }
-    let tmp = path.with_extension("tmp-write");
-    std::fs::write(&tmp, bytes).map_err(err)?;
+    // The whole name stays in it, so `a.png` and `a.glb` never share one.
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(format!(".{}.tmp-write", std::process::id()));
+    let mut file = std::fs::File::create(&tmp).map_err(err)?;
+    std::io::Write::write_all(&mut file, bytes).map_err(err)?;
+    // Paid for: on the disk before the old name points at it.
+    file.sync_all().map_err(err)?;
+    drop(file);
     std::fs::rename(&tmp, path).map_err(err)
 }
 
@@ -549,6 +557,37 @@ impl Measured {
     }
 }
 
+enum Found {
+    Cached(Vec<u8>, cache::Meta),
+    /// Not there; the claim on it, unless the run is offline.
+    Missing(Option<std::fs::File>),
+}
+
+/// The cache entry of `key`, or the claim to make it. Looked for again after claiming: another
+/// run may have finished it in between.
+fn cached(root: &Path, key: &str, kind: Kind, offline: bool) -> Result<Found, Errors> {
+    if let Some((raw, meta)) = cache::get(root, key, kind)? {
+        return Ok(Found::Cached(raw, meta));
+    }
+    if offline {
+        return Ok(Found::Missing(None));
+    }
+    let claim = cache::claim(root, key)?;
+    Ok(match cache::get(root, key, kind)? {
+        Some((raw, meta)) => Found::Cached(raw, meta),
+        None => Found::Missing(Some(claim)),
+    })
+}
+
+/// What making `p` can still cost: nothing when an earlier try left its paid job unfinished
+/// (decision 0771).
+fn left_to_pay(p: &Prepared, entries: &[spend::Entry]) -> f64 {
+    if providers::call::is_unfinished(entries, p.provider.info().name, &p.model, &p.request) {
+        return 0.0;
+    }
+    p.provider.estimate_usd(&p.model, &p.request)
+}
+
 /// Checks that would refuse a paid call, in the order the run applies them: approval of the
 /// reference image, the spend cap (counting `pending` earlier estimates), the key, the network.
 fn paid_checks(
@@ -692,7 +731,7 @@ pub fn plan(target: &Target, env: &Env) -> Result<Plan, Errors> {
         } else if cached.is_some() {
             step.status = StepStatus::Cached;
         } else {
-            let estimate = p.provider.estimate_usd(&p.model, &p.request);
+            let estimate = left_to_pay(&p, &entries);
             step.estimate_usd = estimate;
             let scope = scope_of(p.provider.info().name);
             let in_scope = scoped.get(&scope).copied().unwrap_or(0.0);
@@ -905,6 +944,7 @@ fn leak(code: &str) -> &'static str {
         codes::NOT_APPROVED,
         codes::NOT_CACHED,
         codes::CACHE,
+        codes::BUSY,
         codes::POSTPROCESS,
         codes::WAITS_FOR_IMAGE,
         codes::RIG_UNSUPPORTED,
@@ -922,6 +962,7 @@ fn leak(code: &str) -> &'static str {
         providers::codes::JOB_TIMEOUT,
         providers::codes::REFUSED,
         providers::codes::LEDGER,
+        providers::codes::BUSY,
         engine_core::error::codes::IO_WRITE,
         engine_core::error::codes::IO_READ,
     ];
@@ -994,9 +1035,10 @@ fn build_one(
     }
 
     let (raw, meta, how, cost_now) =
-        match cache::get(target.root, &p.key, kind).map_err(|e| Problem::from(&e))? {
-            Some((raw, meta)) => (raw, meta, "cached", 0.0),
-            None => {
+        match cached(target.root, &p.key, kind, offline).map_err(|e| Problem::from(&e))? {
+            Found::Cached(raw, meta) => (raw, meta, "cached", 0.0),
+            // `_claim` is held to the end of this arm, past `cache::put`.
+            Found::Missing(_claim) => {
                 if offline {
                     return Err(problem(
                         codes::NOT_CACHED,
@@ -1004,8 +1046,8 @@ fn build_one(
                         "run without `offline` (free with `mock`; paid providers need the owner's cap)",
                     ));
                 }
-                let estimate = p.provider.estimate_usd(&p.model, &p.request);
                 let entries = spend::entries(ledger).map_err(|e| Problem::from(&e))?;
+                let estimate = left_to_pay(&p, &entries);
                 paid_checks(env, dir, r, &p, estimate, &entries, 0.0)?;
                 let penv = providers::Env {
                     var: env.var,
@@ -1099,12 +1141,6 @@ fn build_one(
         write_file(&dir.join(f), &shown(f), b).map_err(|e| Problem::from(&e))?;
     }
     write_file(&dir.join(&file), &shown(&file), &asset).map_err(|e| Problem::from(&e))?;
-    write_file(
-        &dir.join(&provenance_file),
-        &shown(&provenance_file),
-        rec.to_text().as_bytes(),
-    )
-    .map_err(|e| Problem::from(&e))?;
     if r.output == OutputKind::Model {
         // The engine's own loader must accept the result.
         engine_assets::load_gltf(&dir.join(&file)).map_err(|e| {
@@ -1115,6 +1151,13 @@ fn build_one(
             )
         })?;
     }
+    // Last: with this record the next run takes the asset as up to date.
+    write_file(
+        &dir.join(&provenance_file),
+        &shown(&provenance_file),
+        rec.to_text().as_bytes(),
+    )
+    .map_err(|e| Problem::from(&e))?;
     report.built.push(Built {
         name: r.name.clone(),
         output: r.output,

@@ -182,7 +182,8 @@ checked against the live service; Qwen and Tripo have been.
    it, with `spend_cap_usd` (total) or `provider_caps_usd` (per provider, a number or
    `"unlimited"`) in the user config, or `SPROUTYARD_SPEND_CAP_USD` and
    `SPROUTYARD_SPEND_CAP_<PROVIDER>_USD`. No operation can change it, so an agent cannot raise its
-   own budget. What has been spent is kept per project in `.sproutyard/spend.jsonl`.
+   own budget. What has been spent is kept per project in `.sproutyard/spend.jsonl`. A
+   call that failed or was cut off counts there too when the service may have billed it.
 
 3. **Choose providers for the project** (written to `providers.json` in the game folder, which
    never holds keys):
