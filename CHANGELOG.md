@@ -40,17 +40,33 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Large worlds: cell files are read ahead in the background while frames are drawn (WLD-11,
   decision 0373).
 - Network design: server-authoritative play, design first (NET-3).
-- Fixed: glTF attribute accessors with the wrong dimensions are refused (#477).
+- Fixed: glTF attribute accessors with the wrong dimensions are refused (#477); a first-person
+  rooms game no longer logs a script error when a key is used twice in one tick, and the
+  placed-assets reference is compared softened (#492); cloud sync keeps the local saves, and
+  every save, setting and rebind request is answered (#510); packaged VR games keep the player's
+  files and paid calls keep to their cap (#511).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
   fire, rain, snow and heal effect prefabs in the `effects` kit (REN-13, #483).
 - Input: pad rumble from hands, and pad button pictures in text (INP-6, INP-1, KIT-16, #476).
+- Round worlds that match flat lands: crowds and paths follow the ground of a planet (NAV-7,
+  #496); fine water and its flow on round worlds (PHY-18, #497); tiles that are not loaded are
+  answered coarse, the same loaded or not (WLD-19, #498); water is drawn on round surfaces
+  (WLD-20, #499); clouds follow each world's own weather (REN-20, #500); far views follow a
+  camera away from the stream anchor (WLD-21, #501); crowd copies stand on their up and image
+  cards are seen from above (ANI-11, #504); streamed tiles are no change to the ground's
+  readers (TLS-17, #506); the scene folder and the file layer are in `engine-sdk` (DOC-8, #494).
+- Sound: files marked `"streaming": true` are decoded while they play on the device player
+  (AST-7, #490).
+- Speed: script turns, navigation steps, tile map loading, bulk draw copies and rollback
+  restores are cheaper (#508); a native build compiles the script prelude once per process
+  and loads it as bytecode (one reviewed `unsafe` call, decision 0767).
 - Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489.
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505.
 
 ## [0.8.0] - 2026-12-13
 
