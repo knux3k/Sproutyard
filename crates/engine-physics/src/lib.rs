@@ -34,9 +34,9 @@ pub use engine_core::module::{RayFilter, RayHit};
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors, Registry, Result};
 pub use game::{
-    BodyState, Contact, GameBody, Hit, QueryOptions, Target, add_body, body_contacts, body_keys, body_state,
-    overlap, push_body, raycast_all, raycast_first, remove_body, set_body_gravity_scale, set_body_one_way,
-    set_body_pose, set_body_velocity, shape_cast,
+    BodyState, Contact, GameBody, Hit, QueryOptions, Target, add_bodies, add_body, body_contacts, body_keys,
+    body_state, overlap, push_body, raycast_all, raycast_first, remove_body, set_body_gravity_scale,
+    set_body_one_way, set_body_pose, set_body_velocity, shape_cast,
 };
 pub use planet::{GravityWell, GravityZone, PlanetCharacter, PlanetState, SphereFluid};
 use serde::{Deserialize, Serialize};

@@ -480,13 +480,18 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         for key in removes {
             engine_physics::remove_body(world, key);
         }
-        for (key, body, one_way) in adds {
-            if let Err(msg) = engine_physics::add_body(world, key, &body) {
+        let list: Vec<(u64, &GameBody)> = adds.iter().map(|(key, body, _)| (*key, body)).collect();
+        let added = engine_physics::add_bodies(world, &list);
+        // One body per key (each rect of a chunk has its own number), added once a refresh,
+        // so marking one-way after the whole batch marks the same bodies as marking each
+        // right after its add.
+        for ((key, _, one_way), r) in adds.iter().zip(added) {
+            if let Err(msg) = r {
                 errors.push(Diagnostic::error(codes::MAP, msg).component("TileMap"));
-            } else if one_way {
+            } else if *one_way {
                 // Passed from below, landed on from above: the map's local +Y, turning
                 // with the map (decision 0472).
-                engine_physics::set_body_one_way(world, key, Some([0.0, 1.0, 0.0]));
+                engine_physics::set_body_one_way(world, *key, Some([0.0, 1.0, 0.0]));
             }
         }
     }
