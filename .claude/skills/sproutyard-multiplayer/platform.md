@@ -17,7 +17,7 @@ Page of skill `sproutyard-multiplayer`.
    `.cloud-conflict` file means both machines changed a save: ask the player, then rename
    it over the save (theirs) or delete it (mine) and sync again. A save deleted on another
    machine stays as `<name>.cloud-deleted`. Saves in parts come back in `in_parts`, not synced:
-   use Auto-Cloud. With `HttpPlatform`, `pull` first.
+   use Auto-Cloud. With the HTTP backend, pull first.
 
 ## Steam
 
