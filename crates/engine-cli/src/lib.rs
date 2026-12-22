@@ -320,6 +320,15 @@ enum Command {
         /// SPROUTYARD_STUDIO_AI to use another) edits the scene and the world follows live.
         #[arg(long)]
         create: bool,
+        /// Save folder, as in `run`: autosave, save and load requests, the slot list.
+        #[arg(long)]
+        saves: Option<String>,
+        /// The player's bindings file, as in `run`: controller buttons rebind too.
+        #[arg(long)]
+        bindings: Option<String>,
+        /// The player's settings file, as in `run`: quality, volumes, UI scale, language.
+        #[arg(long)]
+        settings: Option<String>,
         /// With --create: a JSON file holding a list of up to 8 prompts.
         #[arg(long, requires = "create")]
         prompts: Option<String>,
@@ -1068,6 +1077,9 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             mute,
             frame_list,
             create,
+            saves,
+            bindings,
+            settings,
             prompts,
             create_pick,
             ..
@@ -1094,6 +1106,10 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     prompts: prompts.as_deref(),
                     pick: create_pick,
                 }),
+                saves: saves.as_deref(),
+                bindings: bindings.as_deref(),
+                settings: settings.as_deref(),
+                crash: None,
             }),
         },
         Command::Stability {

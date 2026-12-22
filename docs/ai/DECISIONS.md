@@ -212,3 +212,4 @@ Numbers (decision 0330):
 | 0766 | One shared `self.state` accessor finds its entity on `this`'s prototype chain; `convert::patch` reads each key once | accepted |
 | 0767 | The script prelude is compiled to bytecode once per process and loaded by each host (one `unsafe` `Module::load`, bytes only from this process) | accepted |
 | 0768 | Bulk draw copies are measured on the job pool from 2,048 copies a frame, grouped in frame order | accepted |
+| 0770 | A headset run saves, keeps settings and bindings, lays mods and writes crash folders through the window's own `render::Live` | accepted |

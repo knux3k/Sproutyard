@@ -75,7 +75,8 @@ has the `adb` commands.
 - `README.txt` for the player, with Steam Deck and Steam Frame steps on those targets.
 
 VR games (a scene with `XrRig`, decision 0190) get `"vr": true` in the manifest: the binary
-tries the headset through OpenXR first and opens a window when no runtime or headset answers
+tries the headset through OpenXR first (saves, settings, bindings, mods and crash folders as
+in a window, decision 0770) and opens a window when no runtime or headset answers
 (`xr.no_*`). Linux and the Frame use the system OpenXR loader; on Windows put
 `openxr_loader.dll` in the game folder (the build warns when it is missing).
 

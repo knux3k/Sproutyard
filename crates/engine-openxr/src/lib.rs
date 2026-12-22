@@ -137,6 +137,11 @@ impl Default for XrOptions {
 
 /// What the headset loop hands back to its caller each frame. Defaults do nothing.
 pub trait XrHooks {
+    /// The frame's controller and pose input, to queue for the next tick. The default queues
+    /// it as it is; a host with the player's bindings looks at the buttons first.
+    fn inputs(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
+        feed(sim, events)
+    }
     /// After each fixed tick, before the next: per-tick outputs (`UiEvents`, a tick's
     /// events) are read here, since a frame may run several ticks or none.
     fn tick(&mut self, _sim: &mut Sim) {}
@@ -667,7 +672,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         // Input for the next tick, sampled for when this frame will be seen.
         let reading = controls.read(&session, &spaces, &space, t, sim.tick(), &mut last_inputs);
         max_tracked = max_tracked.max(reading.tracked_sources);
-        if let Err(e) = feed(&mut sim, &reading.events) {
+        if let Err(e) = hooks.inputs(&mut sim, &reading.events) {
             result = Err(e);
             break;
         }

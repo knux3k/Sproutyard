@@ -108,11 +108,6 @@ pub(crate) fn play(engine: &Engine, game: &Packaged) -> ExitCode {
     let _ = engine_host::run_dir();
     // Scene paths are relative to the package folder.
     let _ = std::env::set_current_dir(&game.dir);
-    let scene = game.dir.join(&game.entry).display().to_string();
-    if let Some(code) = play_vr(engine, game, &scene) {
-        engine_host::shutdown();
-        return code;
-    }
     let code = play_at(
         engine,
         game,
@@ -157,7 +152,7 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
     // The player's mods (decision 0619), laid before anything loads and kept until exit.
     let mod_notes = lay_mods(game, data.as_deref(), settings.as_deref());
     let crash = data.as_deref().and_then(|d| keeper(engine, game, d));
-    let crash = crash.map(|mut c| {
+    let mut crash = crash.map(|mut c| {
         // Reports carry the player's settings and the pack set (decision 0578).
         let files: Vec<PathBuf> = [&settings, &bindings]
             .into_iter()
@@ -179,6 +174,18 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
     // A panic in the game unwinds out of the window run to here (decision 0612): the panic
     // hook has noted it, the folder is written on this thread after the unwind.
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        // A bounded run is a device check, which looks at the window.
+        if game.vr && ticks.is_none() {
+            let files = PlayerFiles {
+                saves: saves.as_deref(),
+                bindings: bindings.as_deref(),
+                settings: settings.as_deref(),
+                crash: &mut crash,
+            };
+            if let Some(done) = play_vr(engine, &scene, files) {
+                return done;
+            }
+        }
         crate::render::windowed(crate::render::WindowedRun {
             trace: None,
             dev_overlay: false,
@@ -482,13 +489,18 @@ fn panic_note(payload: &(dyn std::any::Any + Send)) -> (String, Option<String>) 
     (text, None)
 }
 
+/// The player's files a run reads and writes, and the crash keeper it lends out.
+struct PlayerFiles<'a> {
+    saves: Option<&'a str>,
+    bindings: Option<&'a str>,
+    settings: Option<&'a str>,
+    crash: &'a mut Option<Crash>,
+}
+
 /// A VR game plays in the headset when an OpenXR runtime and headset are there; `None` means
-/// no headset (or not a VR game), so the caller opens a window instead.
+/// no headset, so the caller opens a window instead (with the crash keeper given back).
 #[cfg(feature = "xr")]
-fn play_vr(engine: &Engine, game: &Packaged, scene: &str) -> Option<ExitCode> {
-    if !game.vr {
-        return None;
-    }
+fn play_vr(engine: &Engine, scene: &str, files: PlayerFiles) -> Option<Result<Value, engine_core::Errors>> {
     let result = crate::xr::run(crate::xr::XrRun {
         engine,
         path: scene,
@@ -503,21 +515,21 @@ fn play_vr(engine: &Engine, game: &Packaged, scene: &str) -> Option<ExitCode> {
         mute: false,
         frame_list: false,
         create: None,
+        saves: files.saves,
+        bindings: files.bindings,
+        settings: files.settings,
+        crash: Some(files.crash),
     });
     match result {
-        Ok(_) => Some(ExitCode::SUCCESS),
         Err(e) if e.0.iter().any(|d| d.code.starts_with("xr.no_")) => None,
-        Err(e) => {
-            report(&game.title, &e.to_string());
-            Some(ExitCode::FAILURE)
-        }
+        done => Some(done),
     }
 }
 
+/// Built without OpenXR: a VR game opens in a window.
 #[cfg(not(feature = "xr"))]
-fn play_vr(_: &Engine, game: &Packaged, _: &str) -> Option<ExitCode> {
-    // Built without OpenXR: a VR game opens in a window.
-    let _ = game.vr;
+fn play_vr(_: &Engine, _: &str, files: PlayerFiles) -> Option<Result<Value, engine_core::Errors>> {
+    let _ = (files.saves, files.bindings, files.settings, files.crash);
     None
 }
 

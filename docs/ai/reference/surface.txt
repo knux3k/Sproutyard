@@ -218,6 +218,7 @@ cli view --msaa?: value
 cli view --size?: value
 cli view <file>: value
 cli view: command
+cli xr --bindings?: value
 cli xr --camera?: value
 cli xr --create-pick?: value
 cli xr --create?: switch
@@ -229,8 +230,10 @@ cli xr --mute?: switch
 cli xr --probe?: switch
 cli xr --prompts?: value
 cli xr --record?: value
+cli xr --saves?: value
 cli xr --scale?: value
 cli xr --seed?: value
+cli xr --settings?: value
 cli xr --ticks?: value
 cli xr <scene>?: value
 cli xr: command
