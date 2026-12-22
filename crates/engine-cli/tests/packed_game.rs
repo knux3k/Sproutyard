@@ -56,7 +56,10 @@ fn package(game_dir: &Path, tag: &str) -> (PathBuf, engine_package::Game) {
     });
     std::fs::write(out.join(engine_package::MANIFEST), manifest.to_string()).unwrap();
     let bin = out.join(Path::new(env!("CARGO_BIN_EXE_sproutyard")).file_name().unwrap());
-    std::fs::copy(env!("CARGO_BIN_EXE_sproutyard"), &bin).unwrap();
+    // A link where the file system allows one: a debug binary is hundreds of megabytes.
+    if std::fs::hard_link(env!("CARGO_BIN_EXE_sproutyard"), &bin).is_err() {
+        std::fs::copy(env!("CARGO_BIN_EXE_sproutyard"), &bin).unwrap();
+    }
     (out, game)
 }
 
@@ -105,6 +108,89 @@ fn a_packed_game_runs_every_scene_to_the_same_state_hash() {
         );
         assert_eq!(loose["state_hash"], inpack["state_hash"], "{scene}");
     }
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for e in std::fs::read_dir(from).unwrap().flatten() {
+        let (p, t) = (e.path(), to.join(e.file_name()));
+        if p.is_dir() {
+            copy_tree(&p, &t);
+        } else {
+            std::fs::copy(&p, &t).unwrap();
+        }
+    }
+}
+
+/// A game folder of its own: one scene split into cells, one with a custom fluid types file,
+/// and one drawn from a world recipe.
+fn game_of_many_files(tag: &str, rules: Value) -> PathBuf {
+    let dir = fresh(tag);
+    copy_tree(&examples().join("world-cells"), &dir);
+    copy_tree(&examples().join("world-recipe"), &dir.join("recipe"));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    for f in [
+        "fluid-gases.scene.json",
+        "fluid-gases.fluids.json",
+        "assets/fluid-basin.png",
+    ] {
+        std::fs::copy(examples().join(f), dir.join(f)).unwrap();
+    }
+    let mut project = json!({
+        "format": "marionette-project", "version": 1, "name": "many-files",
+        "package": { "entry": "world.scene.json" },
+    });
+    project["mods"] = rules;
+    std::fs::write(dir.join("marionette.json"), project.to_string()).unwrap();
+    dir
+}
+
+/// A cell that is not found is an empty cell, so a pack that hides them gives another world and
+/// no error; a fluid types file that is not found refuses the scene (decision 0776).
+#[test]
+fn a_packed_game_finds_its_cells_and_its_fluid_types() {
+    let game_dir = game_of_many_files("many-files", json!({}));
+    let (packed, _) = package(&game_dir, "many-files-packed");
+    assert!(!packed.join("cells").exists());
+    for scene in [
+        "world.scene.json",
+        "fluid-gases.scene.json",
+        "recipe/world.scene.json",
+    ] {
+        let (loose, err_l, ok_l) = run(Path::new(env!("CARGO_BIN_EXE_sproutyard")), &game_dir, scene, 120);
+        let (inpack, err_p, ok_p) = run(&bin_in(&packed), &packed, scene, 120);
+        assert!(
+            ok_l && ok_p,
+            "{scene}: loose {loose} {err_l}\npacked {inpack} {err_p}"
+        );
+        assert_eq!(loose["state_hash"], inpack["state_hash"], "{scene}");
+    }
+}
+
+/// The device check asks for a picture of a packaged game's scene, which is in the pack.
+#[test]
+fn the_device_check_renders_a_packed_game() {
+    let (packed, _) = package(&examples().join("starter-maze"), "device-check");
+    let out = Command::new(bin_in(&packed))
+        .current_dir(&packed)
+        .args(["--json", "device-check", "--ticks", "30"])
+        .output()
+        .unwrap();
+    let v: Value = serde_json::from_slice(&out.stdout).unwrap_or(Value::Null);
+    let err = String::from_utf8_lossy(&out.stderr);
+    let stability = v["checks"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .find(|c| c["name"] == "stability")
+        .unwrap_or_else(|| panic!("no stability check: {v} {err}"));
+    let modes = stability["detail"]["modes"].as_array().unwrap();
+    assert!(
+        modes
+            .iter()
+            .any(|m| m["mode"].as_str().is_some_and(|m| m.contains("render"))),
+        "{stability}"
+    );
 }
 
 #[test]

@@ -48,8 +48,10 @@ pub(crate) struct Ahead {
     reads: BTreeMap<(i32, i32), (PathBuf, Later<Read>)>,
 }
 
+/// Of the file that is read, which a mod may have laid over the game's. `None` for one in a
+/// pack: a pack does not change while the game runs.
 fn stamp(path: &Path) -> Stamp {
-    let meta = std::fs::metadata(path).ok()?;
+    let meta = std::fs::metadata(engine_host::files::which(path).path).ok()?;
     Some((meta.len(), meta.modified().ok()?))
 }
 

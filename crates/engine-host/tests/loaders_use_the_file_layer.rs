@@ -19,10 +19,19 @@ const LOADERS: &[&str] = &[
     "crates/engine-ui3d/src",
     "crates/engine-tilemap/src",
     "crates/engine-physics/src",
-    "crates/engine-nav/src",
     "crates/engine-xr/src",
     "crates/engine-openxr/src",
     "crates/engine-net/src",
+    "crates/engine-cells/src",
+    "crates/engine-fluid/src",
+    "crates/engine-l10n/src",
+    "crates/engine-nav/src",
+    "crates/engine-path/src",
+    "crates/engine-scatter/src",
+    "crates/engine-terrain/src",
+    "crates/engine-timeline/src",
+    "crates/engine-weather/src",
+    "crates/engine-ask/src",
     "crates/engine-agent/src/engine.rs",
 ];
 
@@ -72,6 +81,36 @@ const ALLOWED: &[(&str, &str, &str)] = &[
         "crates/engine-openxr/src/lib.rs",
         ".exists()",
         "an OpenXR runtime's manifest on the machine",
+    ),
+    (
+        "crates/engine-cells/src/ahead.rs",
+        "fs::metadata(",
+        "the size and time of the loose file the layer picked, to see it change while editing",
+    ),
+    (
+        "crates/engine-cells/src/far.rs",
+        "fs::read_to_string(",
+        "baking far views from a source folder",
+    ),
+    (
+        "crates/engine-cells/src/far.rs",
+        "read_dir(",
+        "baking far views in a source folder",
+    ),
+    (
+        "crates/engine-l10n/src/extract.rs",
+        "read_dir(",
+        "scanning a source folder for text to translate",
+    ),
+    (
+        "crates/engine-l10n/src/extract.rs",
+        "fs::metadata(",
+        "the same scan",
+    ),
+    (
+        "crates/engine-l10n/src/extract.rs",
+        "fs::read_to_string(",
+        "the same scan",
     ),
 ];
 

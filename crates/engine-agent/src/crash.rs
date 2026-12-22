@@ -784,7 +784,7 @@ fn capture(agent: &mut Agent, input: CaptureInput) -> Result<CaptureOutput, Erro
         },
     );
     let save = pending.into_file(&registry, 0)?;
-    let content = std::fs::read(root.join(&scene)).unwrap_or_default();
+    let content = engine_host::files::read(&root.join(&scene)).unwrap_or_default();
     let format = engine_save::format_of(&s.sim.world);
     let mut info = CrashInfo::new(
         &format.game,

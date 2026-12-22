@@ -144,13 +144,14 @@ fn failures(list: &Value) -> Vec<Value> {
         .collect()
 }
 
-fn stability_check(agent: &mut Agent, scene: &str, render: bool) -> Value {
+/// `render` says whether a picture is drawn, or why not; the answer goes in the report.
+fn stability_check(agent: &mut Agent, scene: &str, render: Result<(), &str>) -> Value {
     let dir = match engine_host::temp_dir("device-check") {
         Ok(d) => d,
         Err(e) => return check("stability", false, json!({ "error": e.to_string() })),
     };
     let file = dir.path().join("suite.json");
-    let text = serde_json::to_string(&suite(scene, render)).unwrap_or_default();
+    let text = serde_json::to_string(&suite(scene, render.is_ok())).unwrap_or_default();
     if let Err(e) = std::fs::write(&file, text) {
         return check("stability", false, json!({ "error": e.to_string() }));
     }
@@ -167,7 +168,11 @@ fn stability_check(agent: &mut Agent, scene: &str, render: bool) -> Value {
                             "state_hash": r["state_hash"], "failures": failures(&r["failures"]) })
                 })
                 .collect();
-            check("stability", v["passed"] == true, json!({ "modes": modes }))
+            check(
+                "stability",
+                v["passed"] == true,
+                json!({ "modes": modes, "render": render.map_or_else(|why| format!("skipped: {why}"), |()| "ran".into()) }),
+            )
         }
         Err(e) => check("stability", false, json!({ "error": e.to_string() })),
     }
@@ -204,9 +209,23 @@ pub(crate) fn run(agent: &mut Agent, opts: &Options<'_>) -> Result<Value, Errors
     }
     checks.extend(run_checks(agent, &entry, opts.ticks));
     // A scene with no camera (a server's world) has nothing to draw.
-    let has_camera = std::fs::read_to_string(opts.dir.join(&entry)).is_ok_and(|t| t.contains("\"Camera\""));
-    let render = has_camera && manifest.as_ref().is_none_or(|m| m["server"] != true);
-    checks.push(stability_check(agent, &entry, render));
+    let server = manifest.as_ref().is_some_and(|m| m["server"] == true);
+    // Through the file layer: a package keeps its scenes in its pack (decision 0776).
+    match engine_host::files::read_to_string(&opts.dir.join(&entry)) {
+        Ok(t) => {
+            let render = match (server, t.contains("\"Camera\"")) {
+                (true, _) => Err("a server's package"),
+                (false, false) => Err("the entry scene has no Camera"),
+                (false, true) => Ok(()),
+            };
+            checks.push(stability_check(agent, &entry, render));
+        }
+        Err(e) => checks.push(check(
+            "stability",
+            false,
+            json!({ "error": format!("cannot read {entry}: {e}") }),
+        )),
+    }
     let passed = checks.iter().all(|c| c["passed"] == true);
     let m = manifest.as_ref();
     let report = json!({

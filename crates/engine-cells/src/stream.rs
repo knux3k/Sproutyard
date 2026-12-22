@@ -38,9 +38,10 @@ pub enum ReadResult {
     Failed(String),
 }
 
-/// The default [`CellReader`]: the file from disk.
+/// The default [`CellReader`]: the file through the engine's file layer, so a packed game's
+/// cells and a mod's are found (decision 0776).
 pub fn read_file(path: &Path) -> ReadResult {
-    match std::fs::read_to_string(path) {
+    match engine_host::files::read_to_string(path) {
         Ok(text) => ReadResult::Ready(text),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => ReadResult::Missing,
         Err(e) => ReadResult::Failed(e.to_string()),

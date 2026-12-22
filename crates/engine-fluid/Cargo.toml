@@ -7,6 +7,7 @@ license.workspace = true
 rust-version.workspace = true
 
 [dependencies]
+engine-host.workspace = true
 engine-core.workspace = true
 engine-jobs.workspace = true
 engine-assets = { path = "../engine-assets" }
@@ -18,7 +19,6 @@ serde_json.workspace = true
 
 [dev-dependencies]
 engine-input = { path = "../engine-input" }
-engine-host = { path = "../engine-host" }
 engine-physics = { path = "../engine-physics" }
 
 [lints]

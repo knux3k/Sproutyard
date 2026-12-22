@@ -106,18 +106,12 @@ impl Library {
     pub fn open(project: &Path) -> Result<Library, Errors> {
         let config = Config::of_project(project)?;
         let dir = project.join(&config.dir);
-        let mut paths: Vec<PathBuf> = match std::fs::read_dir(&dir) {
-            Ok(list) => list
-                .flatten()
-                .map(|e| e.path())
-                .filter(|p| {
-                    p.file_name()
-                        .is_some_and(|n| n.to_string_lossy().ends_with(SUFFIX))
-                })
-                .collect(),
-            Err(_) => Vec::new(),
-        };
-        paths.sort();
+        // Sorted, and also from a packed game's pack and the mods laid over it.
+        let paths: Vec<PathBuf> = engine_host::files::list(&dir)
+            .into_iter()
+            .filter(|n| n.ends_with(SUFFIX))
+            .map(|n| dir.join(n))
+            .collect();
         if paths.len() > MAX_TABLES {
             return Err(Diagnostic::error(
                 codes::BAD_FILE,
@@ -229,6 +223,26 @@ mod tests {
     fn write(dir: &Path, name: &str, text: &str) {
         std::fs::create_dir_all(dir).unwrap();
         std::fs::write(dir.join(name), text).unwrap();
+    }
+
+    #[test]
+    fn a_packed_games_tables_are_found() {
+        let dir = engine_host::temp_dir("l10n-packed").unwrap();
+        let table = |lang: &str| {
+            format!(
+                r#"{{"format":"marionette.strings","version":1,"language":"{lang}","strings":{{"a":"{lang}"}}}}"#
+            )
+        };
+        let mut pack = engine_host::pack::Writer::new();
+        for lang in ["fr", "en"] {
+            pack.file(&format!("strings/{lang}.strings.json"), table(lang).into_bytes())
+                .unwrap();
+        }
+        assert!(Library::open(dir.path()).unwrap().tables.is_empty());
+        engine_host::files::mount_memory(dir.path(), "l10n-packed", pack.to_bytes(false)).unwrap();
+        let lib = Library::open(dir.path()).unwrap();
+        engine_host::files::unmount(dir.path());
+        assert_eq!(lib.files, ["strings/en.strings.json", "strings/fr.strings.json"]);
     }
 
     #[test]
