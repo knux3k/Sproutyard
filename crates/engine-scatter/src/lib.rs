@@ -684,7 +684,8 @@ fn cells_under(lay: &Layout, rects: &[GroundRect]) -> Vec<u32> {
         let range = |a: f64, b: f64, origin: f64, n: u32| -> Option<(u32, u32)> {
             let lo = libm::floor((a - lay.step - origin) / side);
             let hi = libm::floor((b + lay.step - origin) / side);
-            if hi < 0.0 || lo >= f64::from(n) {
+            // A scatter smaller than one grid step has no cells (`n` is 0).
+            if n == 0 || hi < 0.0 || lo >= f64::from(n) {
                 return None;
             }
             Some((lo.max(0.0) as u32, (hi as u32).min(n - 1)))

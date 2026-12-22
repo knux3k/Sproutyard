@@ -195,6 +195,10 @@ pub struct ModelData {
     pub notes: Vec<String>,
 }
 
+/// Longest side of a texture the renderer makes: the limit every GPU the engine runs on
+/// keeps, and the one its device is opened with.
+pub const MAX_TEXTURE_SIDE: u32 = 8192;
+
 /// Most notes one model load keeps; the last says how many more there were.
 pub const NOTES_LIMIT: usize = 8;
 
@@ -591,14 +595,24 @@ fn load_gltf_plain(path: &Path) -> Result<ModelData, String> {
             srgb[info.texture().source().index()] = true;
         }
     }
-    let images: Vec<Image> = images.iter().zip(srgb).map(|(d, s)| gltf_image(d, s)).collect();
+    let mut notes = Notes::default();
+    let mut images: Vec<Image> = images.iter().zip(srgb).map(|(d, s)| gltf_image(d, s)).collect();
+    for (i, img) in images.iter_mut().enumerate() {
+        let (w, h) = (img.width, img.height);
+        import_settings::limit_size(img, MAX_TEXTURE_SIDE);
+        if (img.width, img.height) != (w, h) {
+            notes.push(format!(
+                "image {i} is {w}x{h}, over the {MAX_TEXTURE_SIDE} pixels a texture side may have: drawn at {}x{}",
+                img.width, img.height
+            ));
+        }
+    }
 
     let mut model = ModelData {
         images,
         rig: rig::rig_from(&doc, &buffers)?,
         ..Default::default()
     };
-    let mut notes = Notes::default();
     for ext in doc.extensions_used() {
         if !GLTF_EXTENSIONS.contains(&ext) {
             notes.push(format!("extension {ext} ignored"));

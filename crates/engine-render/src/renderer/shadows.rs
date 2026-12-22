@@ -485,7 +485,8 @@ pub(crate) fn cascade_view_projs(
     if !(near > 0.0 && cam_far > near) {
         return None;
     }
-    let far = far.clamp(near * 2.0, cam_far);
+    // Not `clamp`: a camera whose far plane is under twice its near plane has no such range.
+    let far = far.max(near * 2.0).min(cam_far);
     let split = |i: usize| {
         let f = i as f32 / count as f32;
         let log = near * (far / near).powf(f);

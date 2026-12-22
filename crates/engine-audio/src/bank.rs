@@ -40,10 +40,14 @@ pub struct SoundBank {
 
 impl SoundBank {
     /// Adds or replaces `name`. Refused (nothing changes) when the bank would pass
-    /// [`BANK_SAMPLES`], the name is empty or the rate is zero.
+    /// [`BANK_SAMPLES`], the name is empty, or there is no rate or no sample.
     pub fn insert(&mut self, name: &str, rate: u32, samples: Arc<[f32]>) -> Result<(), String> {
         if name.is_empty() || rate == 0 {
             return Err("a bank sound needs a name and a sample rate".into());
+        }
+        if samples.is_empty() {
+            // Looping nothing never ends: the player would hang the game.
+            return Err(format!("the bank sound `{name}` has no samples"));
         }
         let old = self.sounds.get(name).map_or(0, |s| s.samples.len());
         let total = self.total - old + samples.len();

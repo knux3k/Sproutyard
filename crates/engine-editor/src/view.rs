@@ -61,10 +61,8 @@ pub fn render(
     editor.grid = req.grid;
     let frame = extract(&editor.sim.world);
     // Load models first so picking and framing see their real bounds.
-    let problems = off.renderer.prepare(&frame);
-    if !problems.is_empty() {
-        return Err(Errors(problems));
-    }
+    // Warnings come again, and are told, when the picture is drawn below.
+    engine_render::Problems::default().strict(off.renderer.prepare(&frame))?;
     let items = editor.items(&frame, &|a| off.renderer.model_bounds(a));
     if let Some((eye, target)) = req.eye {
         let f = (target - eye).normalize_or(Vec3::NEG_Z);

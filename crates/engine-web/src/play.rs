@@ -33,6 +33,8 @@ pub struct Player {
     /// The page's clock at the last frame, in milliseconds.
     last_ms: Option<f64>,
     frames: u64,
+    /// What could not be drawn and was told already (decision 0773).
+    problems: engine_render::Problems,
     /// Sound, once the page allows it: a browser starts audio only after a click or a key.
     sound: Option<engine_audio::Player>,
     /// The pointer actions last sent and the screen panel a left press holds (decisions 0512,
@@ -107,6 +109,7 @@ impl Player {
             depth,
             last_ms: None,
             frames: 0,
+            problems: engine_render::Problems::default(),
             sound: None,
             feed: PointerFeed::default(),
             press: ScreenPress::default(),
@@ -363,10 +366,14 @@ impl Player {
 
     fn draw(&mut self) -> Result<(), String> {
         let frame = self.pace.extract(&self.sim.world);
-        let cam = pick_camera(&frame, None).map_err(|e| e.to_string())?;
-        let errors = self.renderer.prepare(&frame);
-        if !errors.is_empty() {
-            return Err(engine_core::Errors(errors).to_string());
+        let (cam, lost) = self
+            .problems
+            .camera(pick_camera(&frame, None))
+            .map_err(|e| e.to_string())?;
+        let found = self.renderer.prepare(&frame);
+        let found = self.problems.sift(found).map_err(|e| e.to_string())?;
+        for problem in lost.iter().chain(&found) {
+            web_sys::console::warn_1(&problem.to_string().into());
         }
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,

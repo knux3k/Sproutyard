@@ -66,10 +66,11 @@ use rquickjs::function::Opt;
 /// A script string argument read in place (no Rust copy): `.as_str()` borrows it.
 type JsStr<'js> = rquickjs::CString<'js>;
 use rquickjs::{Context, Ctx, Exception, Function, Module as JsModule, Object, Runtime, TypedArray, Value};
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, TryLockError};
 
 /// Stable error codes of this crate.
 pub mod codes {
@@ -107,6 +108,8 @@ pub mod codes {
     pub const UNKNOWN_RESOURCE: &str = "script.unknown_resource";
     /// `script_check`: `engine.<name>` is not a member of `engine`.
     pub const UNKNOWN_ENGINE_MEMBER: &str = "script.unknown_engine_member";
+    /// A script asks for one more entity in a world that holds [`super::MAX_ENTITIES`].
+    pub const TOO_MANY_ENTITIES: &str = "script.too_many_entities";
     /// `script_check`: `tsc` reported a type error (only with `types: true`).
     pub const TYPE: &str = "script.type";
 }
@@ -116,10 +119,45 @@ pub mod codes {
 pub const MEMORY_LIMIT: usize = 64 << 20;
 
 /// Most work one script call (module load, or one entity's hooks in a tick) may do, in
-/// QuickJS interrupt checks. The interpreter checks every fixed number of operations, so the
-/// cut-off point is deterministic for a given history. About half a second of pure looping
-/// on a desktop CPU.
+/// QuickJS interrupt checks. The interpreter checks every fixed number of operations (about
+/// 10,000 jumps and calls), so the cut-off point is deterministic for a given history. About a
+/// second of pure looping on a desktop CPU. Work the interpreter does not see is charged
+/// against the same budget (decision 0773, [`Cost`]).
 pub const STEP_BUDGET: u64 = 50_000;
+
+/// Most scene entities a world may hold for a script to add another. [`STEP_BUDGET`] bounds one
+/// call; this bounds a spawn loop that runs again every tick. Ten times what a scene of
+/// entities is meant for: thousands of like things are crowd or scatter rows.
+pub const MAX_ENTITIES: usize = 500_000;
+
+/// What the parts of a script call cost, in shares of one interrupt check. An engine call is
+/// one operation to the interpreter however much it does in Rust, and memory it takes there is
+/// not the script heap's: uncounted, `while (true) engine.spawn(...)` ate the machine's memory
+/// long before [`STEP_BUDGET`] stopped it.
+struct Cost;
+
+impl Cost {
+    /// One interrupt check.
+    const CHECK: u64 = 64;
+    /// Any engine call: 3.2 million a call.
+    const CALL: u64 = 1;
+    /// A promise job: 12,500 a call. Not for its time: jobs that each leave two fill the script
+    /// heap, and QuickJS ends the process when it cannot allocate while settling a promise.
+    const JOB: u64 = 256;
+    /// An entity made: 200,000 a call.
+    const ENTITY: u64 = 16;
+    /// Entities looked at per unit, for calls that go through all of them.
+    const SCANNED: u64 = 64;
+    /// Bytes of text kept outside the script heap (events, component values) per unit: 51 MB a
+    /// call.
+    const TEXT: u64 = 16;
+    /// A question that goes through bodies or rows: 200,000 a call.
+    const QUERY: u64 = 16;
+    /// A route search: 12,500 a call.
+    const ROUTE: u64 = 256;
+    /// All a call may spend.
+    const ALL: u64 = STEP_BUDGET * Self::CHECK;
+}
 
 /// Most native stack one script call may use; deeper recursion throws a `RangeError`.
 pub const STACK_LIMIT: usize = 512 << 10;
@@ -335,6 +373,8 @@ struct Lent {
 
 /// Lookups for the current script calls.
 struct Bridge {
+    /// The running call's work so far, shared with the interrupt handler ([`Cost`]).
+    fuel: Arc<AtomicU64>,
     registry: Arc<Registry>,
     ids: BTreeMap<u64, Entity>,
     /// Scene names to ids; the lowest id wins when a name repeats.
@@ -343,6 +383,92 @@ struct Bridge {
     /// When the slice of a script slow system being called started (decision 0355): wall
     /// time for `observe_stats`, never read by the simulation.
     slow_started: Option<engine_host::time::Instant>,
+}
+
+impl Bridge {
+    /// Charges `units` of [`Cost`] to the running call.
+    fn charge(&self, units: u64) {
+        self.fuel.fetch_add(units, Ordering::Relaxed);
+    }
+
+    /// Charges a walk over every entity.
+    fn charge_scan(&self) {
+        self.charge(self.ids.len() as u64 / Cost::SCANNED);
+    }
+
+    /// Refuses one more entity in a full world.
+    fn room(&self, ctx: &Ctx<'_>) -> rquickjs::Result<()> {
+        if self.ids.len() < MAX_ENTITIES {
+            return Ok(());
+        }
+        Err(throw(
+            ctx,
+            format!(
+                "{}: the world holds {MAX_ENTITIES} entities, the most a script may fill it to; destroy some, or use crowd or scatter rows",
+                codes::TOO_MANY_ENTITIES
+            ),
+        ))
+    }
+
+    /// Runs `put`, which takes `id` out of the world at once with everything under it
+    /// (`crowdPut`, `scatterPut`), and drops them all here, so later calls this tick find them
+    /// gone instead of reaching for them.
+    fn put_back<R>(
+        &mut self,
+        world: &mut World,
+        id: u64,
+        put: impl FnOnce(&mut World) -> Result<R, String>,
+    ) -> Result<R, String> {
+        self.charge_scan();
+        let mut gone = engine_core::hierarchy::descendants(world, &[id]);
+        gone.push(id);
+        // Names are copied before the entities that hold them go.
+        let named: Vec<Option<String>> = gone
+            .iter()
+            .map(|id| Some(world.get::<SceneName>(*self.ids.get(id)?)?.0.clone()))
+            .collect();
+        let out = put(world)?;
+        for id in &gone {
+            self.ids.remove(id);
+        }
+        for (id, name) in gone.iter().zip(named) {
+            let Some(name) = name.filter(|n| self.names.get(n) == Some(id)) else {
+                continue;
+            };
+            // The next entity of that name, if any, is now the one the name finds.
+            self.charge_scan();
+            let next = self
+                .ids
+                .iter()
+                .find(|(_, e)| world.get::<SceneName>(**e).is_some_and(|n| n.0 == name))
+                .map(|(id, _)| *id);
+            match next {
+                Some(next) => self.names.insert(name, next),
+                None => self.names.remove(&name),
+            };
+        }
+        Ok(out)
+    }
+
+    /// Runs `take`, which makes entities out of a row, and charges those it made.
+    fn take_out(
+        &self,
+        ctx: &Ctx<'_>,
+        world: &mut World,
+        take: impl FnOnce(&mut World) -> Result<u64, String>,
+    ) -> rquickjs::Result<f64> {
+        self.room(ctx)?;
+        // Ids are handed out in order, so the counter tells how many were made. A world where
+        // none was made yet has no counter and pays for the root alone.
+        let next = |w: &World| w.get_resource::<SpawnIds>().map(|s| s.next);
+        let before = next(world);
+        let id = take(world).map_err(|m| throw(ctx, format!("script.bad_value: {m}")))?;
+        let made = next(world)
+            .zip(before)
+            .map_or(1, |(after, before)| after.saturating_sub(before));
+        self.charge(Cost::ENTITY * made.max(1));
+        Ok(id as f64)
+    }
 }
 
 type Shared = Arc<Mutex<Option<Lent>>>;
@@ -421,9 +547,27 @@ fn import_entry<'js>(
     fuel.store(0, Ordering::Relaxed);
     let ns = guarded(ctx, fuel, || {
         let promise = JsModule::import(ctx, name)?;
-        promise.finish::<Object>()
+        // As `Promise::finish`, with each job charged: a top-level `await` loop never reaches
+        // an interrupt check by itself.
+        loop {
+            if let Some(ns) = promise.result::<Object>() {
+                return ns;
+            }
+            if fuel.load(Ordering::Relaxed) >= Cost::ALL {
+                return Err(throw(ctx, "a top-level `await` did not end".into()));
+            }
+            if !ctx.execute_pending_job() {
+                return Err(rquickjs::Error::WouldBlock);
+            }
+            fuel.fetch_add(Cost::JOB, Ordering::Relaxed);
+        }
     })
     .map_err(load_err)?;
+    // Work the top level started and did not wait for belongs to this file, not to the first
+    // entity that has a turn.
+    if let Some(text) = drain_jobs(ctx, fuel, &Cell::new(false)) {
+        return Err(load_err(text));
+    }
     let update: Option<Function> = ns.get("update").ok();
     if update.is_none() {
         return Err(
@@ -434,6 +578,49 @@ fn import_entry<'js>(
         );
     }
     Ok(ns)
+}
+
+/// A fresh JavaScript engine with every script of `entries` (path and module name) loaded from
+/// `store`.
+fn start(
+    fuel: &Arc<AtomicU64>,
+    store: &imports::SharedStore,
+    bridge: &Shared,
+    entries: &[(String, String)],
+) -> engine_core::Result<(Context, Runtime)> {
+    // Set-up is no script's work, and the last call may have spent its budget.
+    fuel.store(0, Ordering::Relaxed);
+    let rt = Runtime::new().map_err(engine_error)?;
+    // Runaway scripts fail as data instead of taking the engine down (decision 0032):
+    // bounded heap, bounded stack, bounded work per call.
+    rt.set_memory_limit(MEMORY_LIMIT);
+    rt.set_max_stack_size(STACK_LIMIT);
+    rt.set_loader(
+        imports::StoreResolver(Arc::clone(store)),
+        imports::StoreLoader(Arc::clone(store)),
+    );
+    let f = Arc::clone(fuel);
+    rt.set_interrupt_handler(Some(Box::new(move || {
+        f.fetch_add(Cost::CHECK, Ordering::Relaxed) >= Cost::ALL
+    })));
+    let ctx = Context::full(&rt).map_err(engine_error)?;
+    ctx.with(|ctx| install(&ctx, bridge)).map_err(engine_error)?;
+    ctx.with(|ctx| -> engine_core::Result<()> {
+        run_prelude(&ctx)?;
+        // The prelude's entry points must exist before any script runs.
+        let _: Function = ctx.globals().get("__run").map_err(engine_error)?;
+        let _: Function = ctx.globals().get("__destroy").map_err(engine_error)?;
+        let modules = Object::new(ctx.clone()).map_err(engine_error)?;
+        ctx.globals()
+            .set(MODULES, modules.clone())
+            .map_err(engine_error)?;
+        for (path, name) in entries {
+            let ns = import_entry(&ctx, fuel, store, path, name)?;
+            modules.set(path.as_str(), ns).map_err(engine_error)?;
+        }
+        Ok(())
+    })?;
+    Ok((ctx, rt))
 }
 
 /// Logs load warnings as `script_warning` events, so a session shows them.
@@ -477,40 +664,10 @@ impl ScriptHost {
         let loaded = imports::load(&project, &dir, &entries, &mut prepared)?;
         let store: imports::SharedStore = Arc::new(Mutex::new(prepared));
 
-        let rt = Runtime::new().map_err(engine_error)?;
-        // Runaway scripts fail as data instead of taking the engine down (decision 0032):
-        // bounded heap, bounded stack, bounded work per call.
-        rt.set_memory_limit(MEMORY_LIMIT);
-        rt.set_max_stack_size(STACK_LIMIT);
-        rt.set_loader(
-            imports::StoreResolver(Arc::clone(&store)),
-            imports::StoreLoader(Arc::clone(&store)),
-        );
         let fuel = Arc::new(AtomicU64::new(0));
-        let f = Arc::clone(&fuel);
-        rt.set_interrupt_handler(Some(Box::new(move || {
-            f.fetch_add(1, Ordering::Relaxed) >= STEP_BUDGET
-        })));
-        let ctx = Context::full(&rt).map_err(engine_error)?;
         let bridge: Shared = Arc::new(Mutex::new(None));
-        ctx.with(|ctx| install(&ctx, &bridge)).map_err(engine_error)?;
-        let scripts = ctx.with(|ctx| -> engine_core::Result<_> {
-            run_prelude(&ctx)?;
-            // The prelude's entry points must exist before any script runs.
-            let _: Function = ctx.globals().get("__run").map_err(engine_error)?;
-            let _: Function = ctx.globals().get("__destroy").map_err(engine_error)?;
-            let modules = Object::new(ctx.clone()).map_err(engine_error)?;
-            ctx.globals()
-                .set(MODULES, modules.clone())
-                .map_err(engine_error)?;
-            let mut scripts = BTreeSet::new();
-            for (path, name) in entries {
-                let ns = import_entry(&ctx, &fuel, &store, &path, &name)?;
-                modules.set(path.as_str(), ns).map_err(engine_error)?;
-                scripts.insert(path);
-            }
-            Ok(scripts)
-        })?;
+        let (ctx, rt) = start(&fuel, &store, &bridge, &entries)?;
+        let scripts: BTreeSet<String> = entries.into_iter().map(|(path, _)| path).collect();
         log_warnings(world, &loaded.warnings);
         // The paths are copied: the cost table is keyed apart from the loaded set.
         let stage = cost::Stage {
@@ -534,6 +691,36 @@ impl ScriptHost {
             ctx,
             rt,
         }))
+    }
+
+    /// Starts the JavaScript engine again when stopped work is still queued in it. QuickJS cannot
+    /// drop its jobs, and an interrupt ends only the one that runs. The modules come from the
+    /// store, not from disk. They lose their module state, as after a load (`MODULE_STATE`).
+    fn restart_if_stuck(&mut self, world: &mut World, tick: u64) {
+        if !self.rt.is_job_pending() {
+            return;
+        }
+        let entries: Vec<(String, String)> = self
+            .scripts
+            .iter()
+            .map(|p| (p.clone(), self.project.entry_name(p)))
+            .collect();
+        match start(&self.fuel, &self.store, &self.bridge, &entries) {
+            // The old context goes before its runtime.
+            Ok((ctx, rt)) => {
+                self.ctx = ctx;
+                self.rt = rt;
+            }
+            Err(e) => {
+                // They loaded before, so this is a machine out of memory: no script runs on.
+                self.failed.append(&mut self.scripts);
+                let message = format!("the scripts could not be started again: {e}");
+                let detail = serde_json::json!({ "message": message, "count": 1 });
+                world
+                    .resource_mut::<EventLog>()
+                    .push(tick, "script_error", None, None, detail);
+            }
+        }
     }
 
     /// Loads scripts that entities spawned this tick use for the first time. A script that
@@ -562,6 +749,7 @@ impl ScriptHost {
                 })?;
                 Ok(loaded)
             });
+            self.restart_if_stuck(world, tick);
             match loaded {
                 Ok(loaded) => {
                     log_warnings(world, &loaded.warnings);
@@ -601,10 +789,7 @@ impl ScriptHost {
 fn guarded<R>(ctx: &Ctx<'_>, fuel: &AtomicU64, f: impl FnOnce() -> rquickjs::Result<R>) -> Result<R, String> {
     match catch_unwind(AssertUnwindSafe(|| f().map_err(|e| exception_text(ctx, e)))) {
         Ok(Ok(r)) => Ok(r),
-        Ok(Err(text)) if fuel.load(Ordering::Relaxed) > STEP_BUDGET => Err(format!(
-            "{}: the call ran past its work budget ({STEP_BUDGET} interrupt checks) and was stopped; look for an endless loop\n{text}",
-            codes::BUDGET
-        )),
+        Ok(Err(text)) if fuel.load(Ordering::Relaxed) >= Cost::ALL => Err(over_budget(&text)),
         Ok(Err(text)) => Err(text),
         Err(payload) => {
             let msg = payload
@@ -615,6 +800,62 @@ fn guarded<R>(ctx: &Ctx<'_>, fuel: &AtomicU64, f: impl FnOnce() -> rquickjs::Res
             Err(format!("script.engine_panic: {msg}"))
         }
     }
+}
+
+fn over_budget(text: &str) -> String {
+    format!(
+        "{}: the call ran past its work budget ({STEP_BUDGET} interrupt checks) and was stopped; look for an endless loop\n{text}",
+        codes::BUDGET
+    )
+}
+
+/// One call of a hook: its result, then the promise jobs it left. `stuck` is shared by the
+/// calls of one stage ([`drain_jobs`]).
+fn call_hook<'js>(
+    ctx: &Ctx<'js>,
+    fuel: &AtomicU64,
+    stuck: &Cell<bool>,
+    f: impl FnOnce() -> rquickjs::Result<Option<rquickjs::Array<'js>>>,
+) -> Outcome {
+    fuel.store(0, Ordering::Relaxed);
+    let mut out = outcome(guarded(ctx, fuel, f));
+    if fuel.load(Ordering::Relaxed) >= Cost::ALL {
+        // The refusal of an engine call is an ordinary error, which the prelude reported
+        // without the code, or the script caught.
+        let text = out
+            .error
+            .take()
+            .unwrap_or_else(|| "too much work in engine calls".into());
+        out.error = Some(if text.starts_with(codes::BUDGET) {
+            text
+        } else {
+            over_budget(&text)
+        });
+    }
+    // The state and timers the hook left stay: only the work after it was stopped.
+    if let Some(text) = drain_jobs(ctx, fuel, stuck) {
+        out.error.get_or_insert(text);
+    }
+    out
+}
+
+/// Runs the promise jobs a call left, on a budget of their own, so the jobs of a call that
+/// spent its budget still run and do not reach the next entity. Each is charged: a job is too
+/// short to reach an interrupt check by itself. Past the budget this stops, sets `stuck` and
+/// returns the error text. The queue then holds work that does not end, so while `stuck` is set
+/// nothing is run from it, and [`ScriptHost::restart_if_stuck`] clears it after the stage.
+fn drain_jobs(ctx: &Ctx<'_>, fuel: &AtomicU64, stuck: &Cell<bool>) -> Option<String> {
+    if stuck.get() {
+        return None;
+    }
+    fuel.store(0, Ordering::Relaxed);
+    while ctx.execute_pending_job() {
+        if fuel.fetch_add(Cost::JOB, Ordering::Relaxed) >= Cost::ALL {
+            stuck.set(true);
+            return Some(over_budget("work after an `await` did not end"));
+        }
+    }
+    None
 }
 
 /// The bridge lock. A panic while it was held (caught by [`guarded`]) leaves it poisoned;
@@ -659,13 +900,29 @@ fn try_world<R>(
     bridge: &Shared,
     f: impl FnOnce(&mut World, &mut Bridge) -> rquickjs::Result<R>,
 ) -> rquickjs::Result<R> {
-    let mut guard = bridge_lock(bridge);
+    // Scripts run on one thread, so the lock is only ever taken here by an engine call made
+    // inside another one: a getter in a value that call is reading. Waiting would never end.
+    let mut guard = match bridge.try_lock() {
+        Ok(g) => g,
+        Err(TryLockError::Poisoned(p)) => p.into_inner(),
+        Err(TryLockError::WouldBlock) => {
+            return Err(throw(
+                ctx,
+                "script.bad_value: a getter in a value given to an engine call cannot make engine calls; give it plain values".into(),
+            ));
+        }
+    };
     let Some(Lent { world, bridge }) = guard.as_mut() else {
         return Err(throw(
             ctx,
             "script.no_world: engine calls work only inside hooks".into(),
         ));
     };
+    bridge.charge(Cost::CALL);
+    if bridge.fuel.load(Ordering::Relaxed) >= Cost::ALL {
+        // The script may catch this; the interpreter's next check then ends it for good.
+        return Err(throw(ctx, "too much work in engine calls".into()));
+    }
     f(world, bridge)
 }
 
@@ -996,7 +1253,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                   value: Value<'js>,
                   plain: Object<'js>|
                   -> rquickjs::Result<bool> {
-                in_world(&ctx, &b, |world, br| {
+                let done = in_world(&ctx, &b, |world, br| {
                     let Some(entry) = br.registry.get(&name).filter(|e| e.kind == Kind::Component) else {
                         return false;
                     };
@@ -1026,7 +1283,13 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                         return false;
                     };
                     entry.insert(world, Some(e), boxed).is_ok()
-                })
+                })?;
+                if !done && ctx.has_exception() {
+                    // A getter in the value threw. The text path reads it again, outside the
+                    // call, and says what is wrong if it still throws.
+                    ctx.catch();
+                }
+                Ok(done)
             },
         )?,
     )?;
@@ -1037,6 +1300,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'_>, id: f64, name: String, json: String| -> rquickjs::Result<()> {
                 try_world(&ctx, &b, |world, br| {
+                    br.charge(json.len() as u64 / Cost::TEXT);
                     let declared = game::declared(world, &name);
                     let entry = match declared {
                         true => None,
@@ -1199,6 +1463,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'js>, tag: JsStr<'js>| -> rquickjs::Result<Vec<f64>> {
                 in_world(&ctx, &b, |world, br| {
+                    br.charge_scan();
                     br.ids
                         .iter()
                         .filter(|(_, e)| world.get::<Tags>(**e).is_some_and(|t| t.has(tag.as_str())))
@@ -1242,6 +1507,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             move |ctx: Ctx<'_>, id: f64| -> rquickjs::Result<Vec<f64>> {
                 let id = id as u64;
                 in_world(&ctx, &b, |world, br| {
+                    br.charge_scan();
                     br.ids
                         .iter()
                         .filter(|(_, e)| world.get::<ChildOf>(**e).is_some_and(|c| c.parent.0 == id))
@@ -1258,6 +1524,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             ctx.clone(),
             move |ctx: Ctx<'js>, name: JsStr<'js>| -> rquickjs::Result<Vec<f64>> {
                 try_world(&ctx, &b, |world, br| {
+                    br.charge_scan();
                     if game::declared(world, &name) {
                         return Ok(br
                             .ids
@@ -1361,6 +1628,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     &ctx,
                     &b,
                     &kind,
+                    detail.0.as_ref().map_or(0, String::len),
                     detail
                         .0
                         .and_then(|d| serde_json::from_str(&d).ok())
@@ -1421,7 +1689,13 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     h.set(
         "log",
         Function::new(ctx.clone(), move |ctx: Ctx<'_>, message: String| {
-            event(&ctx, &b, "script_log", serde_json::json!({ "message": message }))
+            event(
+                &ctx,
+                &b,
+                "script_log",
+                message.len(),
+                serde_json::json!({ "message": message }),
+            )
         })?,
     )?;
     let b = Arc::clone(bridge);
@@ -2185,7 +2459,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, crowd: f64, filter: Vec<f64>| -> rquickjs::Result<f64> {
-                in_world(&ctx, &b, |world, _| {
+                in_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::QUERY);
                     let access = world.get_resource::<CrowdAccess>().copied();
                     access
                         .and_then(|a| (a.count)(world, crowd as u64, crowd_filter(&filter)).ok())
@@ -2236,11 +2511,9 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, crowd: f64, row: f64| -> rquickjs::Result<f64> {
-                try_world(&ctx, &b, |world, _| {
+                try_world(&ctx, &b, |world, br| {
                     let a = crowd_access(&ctx, world)?;
-                    (a.take)(world, crowd as u64, row as u32)
-                        .map(|id| id as f64)
-                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                    br.take_out(&ctx, world, |w| (a.take)(w, crowd as u64, row as u32))
                 })
             },
         )?,
@@ -2251,9 +2524,9 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, entity: f64| -> rquickjs::Result<f64> {
-                try_world(&ctx, &b, |world, _| {
+                try_world(&ctx, &b, |world, br| {
                     let a = crowd_access(&ctx, world)?;
-                    (a.put)(world, entity as u64)
+                    br.put_back(world, entity as u64, |w| (a.put)(w, entity as u64))
                         .map(f64::from)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
                 })
@@ -2321,9 +2594,9 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
             move |ctx: Ctx<'_>, scatter: f64, row: f64| -> rquickjs::Result<f64> {
                 try_world(&ctx, &b, |world, br| {
                     let a = scatter_access(&ctx, world)?;
-                    (a.take)(world, Some(&br.registry), scatter as u64, row as u64)
-                        .map(|id| id as f64)
-                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                    br.take_out(&ctx, world, |w| {
+                        (a.take)(w, Some(&br.registry), scatter as u64, row as u64)
+                    })
                 })
             },
         )?,
@@ -2334,9 +2607,9 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, entity: f64| -> rquickjs::Result<f64> {
-                try_world(&ctx, &b, |world, _| {
+                try_world(&ctx, &b, |world, br| {
                     let a = scatter_access(&ctx, world)?;
-                    (a.put)(world, entity as u64)
+                    br.put_back(world, entity as u64, |w| (a.put)(w, entity as u64))
                         .map(|r| r as f64)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
                 })
@@ -2412,7 +2685,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, scatter: f64, filter: Vec<f64>| -> rquickjs::Result<f64> {
-                in_world(&ctx, &b, |world, _| {
+                in_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::QUERY);
                     let access = world.get_resource::<ScatterAccess>().copied();
                     access
                         .and_then(|a| (a.count)(world, scatter as u64, scatter_filter(&filter)).ok())
@@ -2446,7 +2720,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                   limit: f64,
                   skip: f64|
                   -> rquickjs::Result<Vec<f64>> {
-                in_world(&ctx, &b, |world, _| {
+                in_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::QUERY);
                     let access = world.get_resource::<ScatterAccess>().copied();
                     let p = |i: usize| at.get(i).copied().unwrap_or(0.0) as f32;
                     let rows = access.map_or(Vec::new(), |a| {
@@ -2475,7 +2750,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                   dir: Vec<f64>,
                   max: f64|
                   -> rquickjs::Result<Vec<f64>> {
-                in_world(&ctx, &b, |world, _| {
+                in_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::QUERY);
                     let access = world.get_resource::<ScatterAccess>().copied();
                     let v3 = |v: &[f64]| [0, 1, 2].map(|i| v.get(i).copied().unwrap_or(0.0) as f32);
                     let hit = access
@@ -2498,7 +2774,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                   to: Vec<f64>,
                   clearance: f64|
                   -> rquickjs::Result<Vec<f64>> {
-                try_world(&ctx, &b, |world, _| {
+                try_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::ROUTE);
                     let access = world.get_resource::<NavAccess>().copied().ok_or_else(|| {
                         throw(
                             &ctx,
@@ -2860,7 +3137,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
-                try_world(&ctx, &b, |world, _| {
+                try_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::QUERY);
                     let q = query_args(&ctx, &json)?;
                     let hook = world
                         .get_resource::<OverlapQuery>()
@@ -2880,7 +3158,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
-                try_world(&ctx, &b, |world, _| {
+                try_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::QUERY);
                     let q = query_args(&ctx, &json)?;
                     let hook = world
                         .get_resource::<ShapeCastQuery>()
@@ -2900,7 +3179,8 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
         Function::new(
             ctx.clone(),
             move |ctx: Ctx<'_>, json: String| -> rquickjs::Result<String> {
-                try_world(&ctx, &b, |world, _| {
+                try_world(&ctx, &b, |world, br| {
+                    br.charge(Cost::QUERY);
                     let q = query_args(&ctx, &json)?;
                     let hook = world
                         .get_resource::<RayAllQuery>()
@@ -3327,6 +3607,7 @@ fn spawn(
     name: Option<String>,
     state: Option<String>,
 ) -> rquickjs::Result<u64> {
+    br.room(ctx)?;
     let mut values = Vec::new();
     // Declared components (decision 0366) go in after the registered ones, so a clone's copied
     // store takes the overrides.
@@ -3343,6 +3624,9 @@ fn spawn(
             .map_err(|err| throw(ctx, format!("script.bad_value: `{k}` does not accept {v}: {err}")))?;
         values.push((entry, boxed));
     }
+    let text: usize = comps.values().map(text_len).sum();
+    let named = name.as_ref().map_or(0, String::len) + state.as_ref().map_or(0, String::len);
+    br.charge(Cost::ENTITY + (text + named) as u64 / Cost::TEXT);
     let id = next_id(world, &br.ids);
     let mut ent = world.spawn(SceneId(id));
     if let Some(n) = &name {
@@ -3381,6 +3665,9 @@ fn spawn_prefab(
     name: Option<String>,
     state: Option<String>,
 ) -> rquickjs::Result<u64> {
+    br.room(ctx)?;
+    let text = overrides.len() + name.as_ref().map_or(0, String::len) + state.as_ref().map_or(0, String::len);
+    br.charge(text as u64 / Cost::TEXT);
     let bad = |err: String| throw(ctx, format!("script.bad_value: {err}"));
     let at: serde_json::Value = serde_json::from_str(at).map_err(|e| bad(e.to_string()))?;
     let at = match at {
@@ -3420,6 +3707,7 @@ fn spawn_prefab(
     if let Some(data) = state {
         world.entity_mut(root_entity).insert(ScriptInit { data });
     }
+    br.charge(Cost::ENTITY * placed.len() as u64);
     for (id, e) in placed {
         br.ids.insert(id, e);
         if let Some(n) = world.get::<SceneName>(e) {
@@ -3442,8 +3730,26 @@ fn action<R: Default>(
     })
 }
 
-fn event(ctx: &Ctx<'_>, bridge: &Shared, kind: &str, detail: serde_json::Value) -> rquickjs::Result<()> {
+/// Bytes of string in a JSON value: the part of a component whose size a script chooses.
+fn text_len(v: &serde_json::Value) -> usize {
+    match v {
+        serde_json::Value::String(s) => s.len(),
+        serde_json::Value::Array(a) => a.iter().map(text_len).sum(),
+        serde_json::Value::Object(o) => o.iter().map(|(k, v)| k.len() + text_len(v)).sum(),
+        _ => 0,
+    }
+}
+
+/// Logs an event; `text` is the length of its detail as text.
+fn event(
+    ctx: &Ctx<'_>,
+    bridge: &Shared,
+    kind: &str,
+    text: usize,
+    detail: serde_json::Value,
+) -> rquickjs::Result<()> {
     in_world(ctx, bridge, |w, br| {
+        br.charge(text as u64 / Cost::TEXT);
         let tick = w.get_resource::<SimClock>().map_or(0, |c| c.tick);
         if let Some(mut log) = w.get_resource_mut::<EventLog>() {
             log.push(tick, kind, Some(br.current), None, detail);
@@ -3855,6 +4161,7 @@ struct Lender<'h> {
     spare: &'h Mutex<Option<World>>,
     bridge: &'h Shared,
     registry: &'h Arc<Registry>,
+    fuel: &'h Arc<AtomicU64>,
 }
 
 impl Lender<'_> {
@@ -3872,6 +4179,7 @@ impl Lender<'_> {
         *bridge_lock(self.bridge) = Some(Lent {
             world: std::mem::replace(world, spare),
             bridge: Bridge {
+                fuel: Arc::clone(self.fuel),
                 registry: Arc::clone(self.registry),
                 ids: std::mem::take(&mut index.ids),
                 names: std::mem::take(&mut index.names),
@@ -3892,11 +4200,13 @@ impl Lender<'_> {
         }
     }
 
-    /// Tells engine calls which entity's turn it is.
-    fn current(&self, id: u64) {
-        if let Some(lent) = bridge_lock(self.bridge).as_mut() {
+    /// Tells engine calls which entity's turn it is. False when the entity is gone: an earlier
+    /// turn of this tick put it back into its crowd or scatter.
+    fn current(&self, id: u64) -> bool {
+        bridge_lock(self.bridge).as_mut().is_some_and(|lent| {
             lent.bridge.current = id;
-        }
+            lent.bridge.ids.contains_key(&id)
+        })
     }
 }
 
@@ -3985,6 +4295,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
         spare,
         bridge,
         registry,
+        fuel,
     };
     stage.index.refresh(world);
     // Physics runs after scripts, so contacts reported last tick are delivered now. A
@@ -3993,6 +4304,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
     anim_mail(world, tick, &mut contacts);
     hand_mail::deliver(world, previous_tick(world, tick));
     let paused = engine_core::time::paused_now(world);
+    let stuck = Cell::new(false);
     ctx.with(|ctx| {
         // Both exist from `build` on; scripts cannot run without them.
         let (Ok(run), Ok(modules), Ok(empty)) = (
@@ -4045,7 +4357,9 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
             };
             // No contacts is the usual case: nothing is built for it.
             let c = contacts.remove(&t.id);
-            lender.current(t.id);
+            if !lender.current(t.id) {
+                continue;
+            }
             // No `ScriptState` yet means `start` has not run for this entity.
             let is_new = t.state.is_none();
             // Starting state from a spawn call, read by the first turn only. The clones are
@@ -4064,10 +4378,9 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                     let _ = a.set(1, heard.clone());
                 }),
             };
-            fuel.store(0, Ordering::Relaxed);
             let started = engine_host::time::Instant::now();
-            let out = outcome(guarded(&ctx, fuel, || {
-                let a = run.call((
+            let out = call_hook(&ctx, fuel, &stuck, || {
+                run.call((
                     module,
                     t.id as f64,
                     state_in,
@@ -4075,10 +4388,8 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                     c,
                     t.timers.clone(),
                     extra.clone(),
-                ))?;
-                while ctx.execute_pending_job() {}
-                Ok(a)
-            }));
+                ))
+            });
             if let Some(cost) = stage.costs.get_mut(t.path) {
                 cost.add(nanos_since(started), out.error.is_some());
             }
@@ -4090,13 +4401,16 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
             let Some(out) = t.out else { continue };
             // Timers are saved even when the turn threw: a one-shot timer that fired is gone,
             // so a failing callback is not called again every tick.
-            if let Some(data) = out.timers {
-                world.entity_mut(t.entity).insert(ScriptTimers { data });
-            }
-            if let Some(data) = out.state {
-                // Always written the first time, so its presence records that `start` ran.
-                world.entity_mut(t.entity).insert(ScriptState { data });
-                world.entity_mut(t.entity).remove::<ScriptInit>();
+            // The entity may be gone: `crowdPut` and `scatterPut` remove it at once.
+            if let Ok(mut entity) = world.get_entity_mut(t.entity) {
+                if let Some(data) = out.timers {
+                    entity.insert(ScriptTimers { data });
+                }
+                if let Some(data) = out.state {
+                    // Always written the first time, so its presence records that `start` ran.
+                    entity.insert(ScriptState { data });
+                    entity.remove::<ScriptInit>();
+                }
             }
             match out.error {
                 Some(message) => script_error(world, stage, store, tick, Some(t.id), t.path, &message),
@@ -4106,6 +4420,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
             }
         }
     });
+    host.restart_if_stuck(world, tick);
 }
 
 /// Removes entities whose [`DestroyAt`] tick has come, in id order, calling `onDestroy`
@@ -4204,9 +4519,11 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
         spare,
         bridge,
         registry,
+        fuel,
     };
     stage.index.refresh(world);
     let mut errors = Vec::new();
+    let stuck = Cell::new(false);
     ctx.with(|ctx| {
         let (Ok(destroy), Ok(modules)) = (
             ctx.globals().get::<_, Function>("__destroy"),
@@ -4235,13 +4552,10 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
                     Err(_) => continue,
                 },
             };
-            fuel.store(0, Ordering::Relaxed);
             let started = engine_host::time::Instant::now();
-            let out = outcome(guarded(&ctx, fuel, || {
-                let a = destroy.call((module, *id as f64, state_in))?;
-                while ctx.execute_pending_job() {}
-                Ok(a)
-            }));
+            let out = call_hook(&ctx, fuel, &stuck, || {
+                destroy.call((module, *id as f64, state_in))
+            });
             if let Some(cost) = stage.costs.get_mut(path.as_str()) {
                 cost.add(nanos_since(started), out.error.is_some());
             }
@@ -4254,4 +4568,5 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
     for (id, path, message) in errors {
         script_error(world, stage, store, tick, Some(id), path, &message);
     }
+    host.restart_if_stuck(world, tick);
 }

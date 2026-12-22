@@ -1872,6 +1872,7 @@ dependencies = [
  "libm",
  "serde",
  "serde_json",
+ "symphonia",
 ]
 
 [[package]]

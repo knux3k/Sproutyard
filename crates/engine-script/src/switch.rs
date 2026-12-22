@@ -63,8 +63,10 @@ pub(crate) fn hooks(world: &mut World, host: &mut ScriptHost, tick: u64) {
         spare,
         bridge,
         registry,
+        fuel,
     };
     stage.index.refresh(world);
+    let stuck = Cell::new(false);
     ctx.with(|ctx| {
         let (Ok(switch), Ok(modules)) = (
             ctx.globals().get::<_, Function>("__switch"),
@@ -102,14 +104,13 @@ pub(crate) fn hooks(world: &mut World, host: &mut ScriptHost, tick: u64) {
             let (Ok(module), Some(state)) = (modules.get::<_, Object>(c.path), c.state.take()) else {
                 continue;
             };
-            lender.current(c.id);
-            fuel.store(0, Ordering::Relaxed);
+            if !lender.current(c.id) {
+                continue;
+            }
             let started = engine_host::time::Instant::now();
-            let out = outcome(guarded(&ctx, fuel, || {
-                let a = switch.call((module, c.id as f64, state, c.on, c.timers.take()))?;
-                while ctx.execute_pending_job() {}
-                Ok(a)
-            }));
+            let out = call_hook(&ctx, fuel, &stuck, || {
+                switch.call((module, c.id as f64, state, c.on, c.timers.take()))
+            });
             if let Some(cost) = stage.costs.get_mut(c.path) {
                 cost.add(nanos_since(started), out.error.is_some());
             }
@@ -118,15 +119,19 @@ pub(crate) fn hooks(world: &mut World, host: &mut ScriptHost, tick: u64) {
         lender.take_back(world, &mut stage.index);
         for c in work {
             let Some(out) = c.out else { continue };
-            if let Some(data) = out.timers {
-                world.entity_mut(c.entity).insert(ScriptTimers { data });
-            }
-            if let Some(data) = out.state {
-                world.entity_mut(c.entity).insert(ScriptState { data });
+            // The entity may be gone: `crowdPut` and `scatterPut` remove it at once.
+            if let Ok(mut entity) = world.get_entity_mut(c.entity) {
+                if let Some(data) = out.timers {
+                    entity.insert(ScriptTimers { data });
+                }
+                if let Some(data) = out.state {
+                    entity.insert(ScriptState { data });
+                }
             }
             if let Some(message) = out.error {
                 script_error(world, stage, store, tick, Some(c.id), c.path, &message);
             }
         }
     });
+    host.restart_if_stuck(world, tick);
 }

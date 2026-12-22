@@ -41,7 +41,8 @@ pub fn draw_splash(
     config: &wgpu::SurfaceConfiguration,
     path: &Path,
 ) -> Result<(), String> {
-    let img = read_png(path)?;
+    let mut img = read_png(path)?;
+    engine_assets::import_settings::limit_size(&mut img, engine_assets::MAX_TEXTURE_SIDE);
     let frame = match surface.get_current_texture() {
         wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
         _ => return Err("the window had no surface to draw the splash on".into()),

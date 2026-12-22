@@ -175,6 +175,32 @@ fn copies_stand_on_the_ground_and_follow_sculpting_cell_by_cell() {
     assert_eq!(info(&s.world, 2).unwrap().counts.len(), before.len());
 }
 
+/// The patch is smaller than one grid step, so it holds no cells at all.
+#[test]
+fn ground_that_changes_under_a_tiny_scatter_is_fine() {
+    let mut tiny = scatter(json!([item("primitive:sphere", 0.0, 0.0)]), 0.05, 7);
+    tiny["Scatter"]["size_x"] = json!(4.0);
+    tiny["Scatter"]["size_z"] = json!(4.0);
+    let mut s = sim(&scene(
+        &[json!({"id": 4, "name": "tiny", "components": tiny})],
+        None,
+    ));
+    assert_eq!(info(&s.world, 4).unwrap().copies, 0);
+    let g = entity(&mut s, 1);
+    let stroke = GroundEdit {
+        mode: GroundEditMode::Raise,
+        x: 0.0,
+        z: 0.0,
+        radius: 4.0,
+        amount: 400,
+        layer: 0,
+        height: 0,
+    };
+    engine_terrain::edit(&mut s.world, g, &stroke).unwrap();
+    s.run(2);
+    assert_eq!(info(&s.world, 4).unwrap().copies, 0);
+}
+
 #[test]
 fn the_same_scene_gives_the_same_placement_and_a_snapshot_keeps_the_colliders() {
     let rock_keys = |s: &Sim| -> Vec<u64> {

@@ -569,6 +569,11 @@ impl WindowHooks for Live {
         }
         self.note(r);
     }
+    fn problem(&mut self, problem: &engine_core::Diagnostic) {
+        // Past the cap of the other problems: the renderer tells each once, and at most
+        // `engine_render::MOST_TOLD`.
+        self.problems.push(problem.to_string());
+    }
     fn started(&mut self, gpu: &str) {
         if let Some(c) = self.crash.as_mut() {
             c.set_gpu(gpu);

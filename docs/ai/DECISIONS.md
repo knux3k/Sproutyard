@@ -69,3 +69,4 @@ Numbers (decision 0330):
 | 0768 | Bulk draw copies are measured on the job pool from 2,048 copies a frame, grouped in frame order | accepted |
 | 0770 | A headset run saves, keeps settings and bindings, lays mods and writes crash folders through the window's own `render::Live` | accepted |
 | 0771 | A paid call reserves its estimate in the ledger under a lock and settles afterwards, failed calls included; a started job is taken up again for a day; one run per cache entry | accepted |
+| 0773 | A running game draws on without what a frame cannot draw and tells it once; texture sides over 8,192 are refused or halved; engine calls count against a script's work budget; sounds with nothing in them are refused | accepted |
