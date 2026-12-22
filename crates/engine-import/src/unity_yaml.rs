@@ -88,22 +88,11 @@ struct Line {
 }
 
 fn parse_body(raw: &[&str]) -> Result<(String, Value), String> {
-    let mut lines: Vec<Line> = Vec::new();
-    for l in raw {
-        let t = l.trim_end();
-        if t.trim().is_empty() || t.trim_start().starts_with('#') {
-            continue;
-        }
-        let indent = t.len() - t.trim_start().len();
-        lines.push(Line {
-            indent,
-            text: t.trim_start().to_string(),
-        });
-    }
-    join_wrapped(&mut lines);
+    let mut lines = logical_lines(raw);
     let Some(first) = lines.first().cloned() else {
         return Ok((String::new(), Value::Object(Map::new())));
     };
+    check_nesting(&lines)?;
     let (key, rest) = split_key(&first.text).ok_or("the object has no type line")?;
     let mut i = 1;
     let value = if !rest.is_empty() {
@@ -117,59 +106,153 @@ fn parse_body(raw: &[&str]) -> Result<(String, Value), String> {
     Ok((key.to_string(), value))
 }
 
-/// Joins flow collections wrapped over several lines and plain scalars continued on
-/// more-indented lines into one logical line.
-fn join_wrapped(lines: &mut Vec<Line>) {
-    let mut out: Vec<Line> = Vec::with_capacity(lines.len());
-    let mut i = 0;
-    while i < lines.len() {
-        let mut cur = lines[i].clone();
-        i += 1;
-        // Open brackets outside quotes.
-        while depth(&cur.text) > 0 && i < lines.len() {
-            cur.text.push(' ');
-            cur.text.push_str(&lines[i].text);
-            i += 1;
+/// Most levels of nesting read, blocks and flow collections each. Reading goes one call deeper
+/// per level, so a file that nests without end would run out of stack.
+const MAX_NESTING: usize = 64;
+
+/// Refuses blocks nested deeper than [`MAX_NESTING`].
+fn check_nesting(lines: &[Line]) -> Result<(), String> {
+    let mut open: Vec<usize> = Vec::new();
+    for l in lines {
+        while open.last().is_some_and(|i| *i >= l.indent) {
+            open.pop();
         }
-        // A plain scalar value continued on deeper lines (not a key, not a list item).
-        while i < lines.len()
-            && lines[i].indent > cur.indent
-            && value_part(&cur.text).is_some_and(|v| !v.is_empty() && !v.starts_with(['{', '[']))
-            && split_key(&lines[i].text).is_none()
-            && !lines[i].text.starts_with("- ")
-            && lines[i].text != "-"
-        {
-            cur.text.push(' ');
-            cur.text.push_str(&lines[i].text);
-            i += 1;
+        open.push(l.indent);
+        if open.len() > MAX_NESTING {
+            return Err(format!(
+                "nested more than {MAX_NESTING} levels deep at `{}`",
+                l.text
+            ));
         }
-        out.push(cur);
     }
-    *lines = out;
+    Ok(())
+}
+
+/// The lines of an object without blank and comment lines, each value on one line: a quoted
+/// string or flow collection wrapped over several lines, and a plain scalar continued on
+/// more-indented lines, is joined. Inside an open quote every line is text, also one that looks
+/// like a key, an item or a comment; a blank one is a line break (decision 0778).
+fn logical_lines(raw: &[&str]) -> Vec<Line> {
+    let mut out: Vec<Line> = Vec::with_capacity(raw.len());
+    // What the last line of `out` still has open.
+    let mut open = Open::default();
+    let mut blank = 0;
+    for l in raw {
+        let t = l.trim_end();
+        let text = t.trim_start();
+        let indent = t.len() - text.len();
+        if let Some(cur) = out.last_mut().filter(|_| open.quote.is_some()) {
+            if text.is_empty() {
+                blank += 1;
+                continue;
+            }
+            if open.quote == Some('"') && open.escaped {
+                // A backslash at the end of a line: the string goes on with nothing between.
+                cur.text.pop();
+                open.escaped = false;
+            } else if blank == 0 {
+                cur.text.push(' ');
+            }
+            cur.text.extend(std::iter::repeat_n('\n', blank));
+            blank = 0;
+            cur.text.push_str(text);
+            open.read(text);
+            continue;
+        }
+        if text.is_empty() || text.starts_with('#') {
+            continue;
+        }
+        if let Some(cur) = out.last_mut() {
+            let plain_goes_on = indent > cur.indent
+                && value_part(&cur.text)
+                    .is_some_and(|v| !v.is_empty() && !v.starts_with(['{', '[', '"', '\'']))
+                && split_key(text).is_none()
+                && !is_item(text);
+            if open.depth > 0 || plain_goes_on {
+                cur.text.push(' ');
+                cur.text.push_str(text);
+                if open.depth > 0 {
+                    open.read(text);
+                }
+                continue;
+            }
+        }
+        open = Open::of(text);
+        out.push(Line {
+            indent,
+            text: text.to_string(),
+        });
+    }
+    out
+}
+
+/// What a value leaves open at the end of a line: a quoted string, or brackets. Only a value
+/// that starts with a quote or a bracket opens anything; brackets and quotes inside a plain
+/// scalar are text.
+#[derive(Default)]
+struct Open {
+    quote: Option<char>,
+    depth: u32,
+    /// The last character was a backslash that escapes the next one (double quotes only).
+    escaped: bool,
+    /// A quote here would start a string.
+    at_start: bool,
+}
+
+impl Open {
+    fn of(line: &str) -> Open {
+        let mut v = line;
+        while let Some(rest) = v.strip_prefix("- ") {
+            v = rest.trim_start();
+        }
+        if let Some((_, value)) = split_key(v) {
+            v = value;
+        }
+        let mut open = Open::default();
+        if v.starts_with(['{', '[', '"', '\'']) {
+            open.at_start = true;
+            open.read(v);
+        }
+        open
+    }
+
+    /// Goes on over more text of the same value.
+    fn read(&mut self, text: &str) {
+        for c in text.chars() {
+            if let Some(q) = self.quote {
+                if self.escaped {
+                    self.escaped = false;
+                } else if q == '"' && c == '\\' {
+                    self.escaped = true;
+                } else if c == q {
+                    self.quote = None;
+                    // `''` in single quotes is one quote: the second opens the string again.
+                    self.at_start = q == '\'';
+                }
+                continue;
+            }
+            match c {
+                '\'' | '"' if self.at_start => {
+                    self.quote = Some(c);
+                    continue;
+                }
+                '{' | '[' => self.depth += 1,
+                '}' | ']' => self.depth = self.depth.saturating_sub(1),
+                _ => {}
+            }
+            self.at_start = self.depth > 0
+                && (matches!(c, '{' | '[' | ',' | ':') || (self.at_start && c.is_whitespace()));
+            if self.depth == 0 {
+                return;
+            }
+        }
+    }
 }
 
 /// The value part of `key: value` or `- value`, if the line has one.
 fn value_part(text: &str) -> Option<&str> {
     let t = text.strip_prefix("- ").unwrap_or(text);
     split_key(t).map(|(_, v)| v)
-}
-
-fn depth(s: &str) -> i32 {
-    let mut d = 0;
-    let mut quote: Option<char> = None;
-    for c in s.chars() {
-        match quote {
-            Some(q) if c == q => quote = None,
-            Some(_) => {}
-            None => match c {
-                '\'' | '"' => quote = Some(c),
-                '{' | '[' => d += 1,
-                '}' | ']' => d -= 1,
-                _ => {}
-            },
-        }
-    }
-    d
 }
 
 /// `key: rest` or `key:` (rest empty). Keys never start with `{`, `[`, `-` or a quote.
@@ -260,6 +343,7 @@ fn parse_inline(s: &str) -> Result<Value, String> {
     let mut p = Flow {
         s: s.as_bytes(),
         pos: 0,
+        nested: 0,
         src: s,
     };
     let v = p.value()?;
@@ -274,6 +358,8 @@ fn parse_inline(s: &str) -> Result<Value, String> {
 struct Flow<'a> {
     s: &'a [u8],
     pos: usize,
+    /// Collections open around `pos`.
+    nested: usize,
     src: &'a str,
 }
 
@@ -291,8 +377,15 @@ impl Flow<'_> {
     fn value(&mut self) -> Result<Value, String> {
         self.ws();
         match self.peek() {
-            Some(b'{') => self.map(),
-            Some(b'[') => self.seq(),
+            Some(c @ (b'{' | b'[')) => {
+                if self.nested == MAX_NESTING {
+                    return Err(format!("brackets nested more than {MAX_NESTING} levels deep"));
+                }
+                self.nested += 1;
+                let v = if c == b'{' { self.map() } else { self.seq() };
+                self.nested -= 1;
+                v
+            }
             Some(b'\'') | Some(b'"') => self.quoted().map(Value::String),
             _ => Ok(Value::String(self.plain(false))),
         }
@@ -311,6 +404,7 @@ impl Flow<'_> {
                 None => return Err(format!("unclosed `{{` in `{}`", self.src)),
                 _ => {}
             }
+            let at = self.pos;
             let key = match self.peek() {
                 Some(b'\'') | Some(b'"') => self.quoted()?,
                 _ => self.plain(true),
@@ -323,10 +417,7 @@ impl Flow<'_> {
                 Value::String(String::new())
             };
             m.insert(key, value);
-            self.ws();
-            if self.peek() == Some(b',') {
-                self.pos += 1;
-            }
+            self.next_entry(at)?;
         }
     }
 
@@ -343,12 +434,23 @@ impl Flow<'_> {
                 None => return Err(format!("unclosed `[` in `{}`", self.src)),
                 _ => {}
             }
+            let at = self.pos;
             items.push(self.value()?);
-            self.ws();
-            if self.peek() == Some(b',') {
-                self.pos += 1;
-            }
+            self.next_entry(at)?;
         }
+    }
+
+    /// Past the comma after an entry that began at `at`. An entry of no characters is a closing
+    /// bracket of the other kind, at which the loop would stand still for ever.
+    fn next_entry(&mut self, at: usize) -> Result<(), String> {
+        self.ws();
+        if self.peek() == Some(b',') {
+            self.pos += 1;
+        }
+        if self.pos == at {
+            return Err(format!("a bracket closes what it did not open in `{}`", self.src));
+        }
+        Ok(())
     }
 
     fn quoted(&mut self) -> Result<String, String> {
@@ -444,6 +546,58 @@ mod tests {
     use super::*;
 
     const SAMPLE: &str = "%YAML 1.1\n%TAG !u! tag:unity3d.com,2011:\n--- !u!1 &100\nGameObject:\n  m_ObjectHideFlags: 0\n  serializedVersion: 6\n  m_Component:\n  - component: {fileID: 400}\n  - component: {fileID: 500}\n  m_Name: Crate 'A'\n  m_IsActive: 1\n--- !u!4 &400\nTransform:\n  m_LocalRotation: {x: 0, y: 0.70710677, z: 0, w: 0.70710677}\n  m_Children:\n  - {fileID: 401}\n  m_Father: {fileID: 0}\n--- !u!114 &500\nMonoBehaviour:\n  m_Script: {fileID: 11500000, guid: 0123456789abcdef0123456789abcdef,\n    type: 3}\n  speed: 2.5\n  label: a long text that Unity\n    wrapped onto another line\n  tags:\n  - one\n  - two\n  nested:\n    - a: 1\n      b: '2'\n  empty: []\n--- !u!4 &401 stripped\nTransform:\n  m_CorrespondingSourceObject: {fileID: 7, guid: ffffffffffffffffffffffffffffffff, type: 3}\n";
+
+    const HEAD: &str = "%YAML 1.1\n--- !u!114 &1\nMonoBehaviour:\n";
+
+    /// Decision 0778.
+    #[test]
+    fn a_wrapped_quoted_string_is_text_whatever_its_lines_look_like() {
+        let body = |t: &str| parse(&format!("{HEAD}{t}")).unwrap()[0].body.clone();
+        let b = body(concat!(
+            "  m_Text: \"Long text that Unity wraps and then goes on\n    Note: press E {to open\n",
+            "    - a \\\"list\\\"\n    # one\n\n    end\\\n    \\ here\"\n",
+            "  m_Single: 'it''s\n    key: 1'\n",
+            "  m_Items:\n  - \"one:\n    two\"\n  - {a: 'x'',\n      y: z', b: [1,\n      2]}\n",
+            "  m_Last: 1\n"
+        ));
+        assert_eq!(
+            b["m_Text"],
+            "Long text that Unity wraps and then goes on Note: press E {to open - a \"list\" # one\nend here"
+        );
+        assert_eq!(b["m_Single"], "it's key: 1");
+        assert_eq!(b["m_Items"][0], "one: two");
+        assert_eq!(b["m_Items"][1]["a"], "x', y: z");
+        assert_eq!(b["m_Items"][1]["b"][1], "2");
+        assert_eq!(b["m_Last"], "1");
+        // Brackets and quotes inside a plain scalar open nothing.
+        let b = body("  m_Text: hello :[ sad\n  m_Name: don't {\n  m_Ref: {n: don't, t: 3}\n  m_After: 2\n");
+        assert_eq!(b["m_Text"], "hello :[ sad");
+        assert_eq!(b["m_Name"], "don't {");
+        assert_eq!(b["m_Ref"]["n"], "don't");
+        assert_eq!(b["m_After"], "2");
+    }
+
+    /// Decision 0778: each of these hung the import or ended the process.
+    #[test]
+    fn brackets_that_do_not_match_are_errors() {
+        let mut blocks = String::new();
+        for i in 0..2000 {
+            blocks.push_str(&format!("{}a:\n", " ".repeat(i + 2)));
+        }
+        let deep = |c: &str| format!("  x: {}\n", c.repeat(200_000));
+        for t in [
+            "  x: [}\n",
+            "  x: {]\n",
+            "  x: {a: ]}\n",
+            &deep("["),
+            &deep("{a: "),
+            &blocks,
+        ] {
+            assert!(parse(&format!("{HEAD}{t}")).is_err(), "{}", &t[..t.len().min(20)]);
+        }
+        let ok = format!("{HEAD}  x: {}1{}\n", "[".repeat(60), "]".repeat(60));
+        assert!(parse(&ok).is_ok());
+    }
 
     #[test]
     fn reads_unity_documents() {
