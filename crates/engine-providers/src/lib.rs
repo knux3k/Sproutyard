@@ -16,6 +16,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+pub mod call;
 pub mod claude;
 pub mod config;
 pub mod endpoints;
@@ -33,8 +34,9 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
+pub use call::Call;
 pub use config::{Choice, ProvidersConfig};
-pub use http::{HttpRequest, HttpResponse, NoNetwork, Transport};
+pub use http::{HttpRequest, HttpResponse, NoNetwork, SendError, Transport};
 pub use spend::{CapSource, Limit, ProviderCap, ProviderCaps, SpendCap};
 
 /// Stable error codes added by this crate.
@@ -65,15 +67,20 @@ pub mod codes {
     pub const REFUSED: &str = "provider.refused";
     /// The spend ledger cannot be read or written; no paid call is made.
     pub const LEDGER: &str = "provider.ledger";
+    /// Another run is waiting for the same image or model right now (decision 0771).
+    pub const BUSY: &str = "provider.busy";
     /// The keys file is inside the project folder; it is not read.
     pub const KEYS_FILE_IN_PROJECT: &str = "provider.keys_file_in_project";
 }
 
 /// What a provider generates.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default, Serialize, Deserialize, JsonSchema,
+)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     /// Text and code.
+    #[default]
     Language,
     /// Images (PNG).
     Image,
@@ -321,6 +328,8 @@ pub struct Ctx<'a> {
     pub max_polls: u32,
     /// Called before each status check after the first (production: sleeps; tests: nothing).
     pub wait: &'a dyn Fn(u32),
+    /// What this call started and what it costs (decision 0771).
+    pub call: &'a Call<'a>,
 }
 
 /// The plug-in interface. Implementations hold no state between calls.
@@ -441,7 +450,8 @@ pub struct Generation {
 }
 
 /// Runs one request through the provider configured for its kind. Order of checks: request,
-/// provider and kind, key, network, spend cap; then the call; then the ledger entry.
+/// provider and kind, key, network, spend cap (reserved in the ledger); then the call; then the
+/// ledger line is settled, whether the call worked or not.
 pub fn generate(config: &ProvidersConfig, env: &Env, request: &Request) -> Result<Generation, Errors> {
     request.validate()?;
     let kind = request.kind();
@@ -479,13 +489,18 @@ pub fn generate(config: &ProvidersConfig, env: &Env, request: &Request) -> Resul
         .into());
     }
     let estimate = provider.estimate_usd(&model, request);
-    // Paid calls need a readable ledger; free calls only report its total when they can.
-    let spent_before = if estimate > 0.0 {
-        let entries = spend::entries(env.ledger)?;
-        spend::check_for(&env.cap, env.provider_caps, info.name, &entries, 0.0, estimate)?;
-        entries.iter().fold(0.0, |acc, e| acc + e.cost_usd)
+    let call = if estimate > 0.0 {
+        Call::reserve(
+            env.ledger,
+            &env.cap,
+            env.provider_caps,
+            info.name,
+            &model,
+            request,
+            estimate,
+        )?
     } else {
-        spend::total(env.ledger).unwrap_or(0.0)
+        Call::free()
     };
     let endpoint = endpoints::personal(env.var, info.name).url;
     let ctx = Ctx {
@@ -495,22 +510,29 @@ pub fn generate(config: &ProvidersConfig, env: &Env, request: &Request) -> Resul
         transport: env.transport,
         max_polls: env.max_polls,
         wait: env.wait,
+        call: &call,
     };
-    let generated = provider.run(&ctx, request)?;
-    let mut spent_usd = spent_before;
-    if generated.cost_usd > 0.0 {
-        spend::record(
-            env.ledger,
-            &spend::Entry {
-                provider: info.name.to_string(),
-                model: model.clone(),
-                kind,
-                cost_usd: generated.cost_usd,
-                estimate_usd: estimate,
-            },
-        )?;
-        spent_usd += generated.cost_usd;
-    }
+    let generated = match provider.run(&ctx, request) {
+        Ok(g) => {
+            // The file is paid for: hand it over even if the ledger cannot be written now. The
+            // reservation, which is at least the cost, then keeps counting.
+            let _ = call.settle(g.cost_usd);
+            g
+        }
+        Err(mut e) => {
+            if matches!(call.fail(&e), Ok(true))
+                && let Some(d) = e.0.first_mut()
+            {
+                d.fix = Some(
+                    "make the same request again within a day: it goes on with the job already paid for"
+                        .into(),
+                );
+            }
+            return Err(e);
+        }
+    };
+    // Reported only: a free call does not need a readable ledger.
+    let spent_usd = spend::total(env.ledger).unwrap_or(generated.cost_usd);
     Ok(Generation {
         provider: info.name,
         model,
@@ -533,9 +555,69 @@ pub(crate) fn sha256(bytes: &[u8]) -> [u8; 32] {
 /// Shared helpers for network plug-ins.
 pub(crate) mod net {
     use super::codes;
-    use crate::http::{HttpRequest, HttpResponse, Transport};
+    use crate::http::{HttpRequest, HttpResponse, SendError, Transport};
     use engine_core::{Diagnostic, Errors};
     use serde_json::Value;
+
+    /// Sends a request that starts paid work: `step` costs `usd` once the service has, or may
+    /// have, taken it.
+    pub fn submit(
+        ctx: &crate::Ctx,
+        req: &HttpRequest,
+        provider: &str,
+        step: &str,
+        usd: f64,
+    ) -> Result<HttpResponse, Errors> {
+        submitted(ctx, ctx.transport.send(req), req, provider, step, usd)
+    }
+
+    /// The second half of [`submit`], for a caller that looks at the answer first.
+    pub fn submitted(
+        ctx: &crate::Ctx,
+        result: Result<HttpResponse, SendError>,
+        req: &HttpRequest,
+        provider: &str,
+        step: &str,
+        usd: f64,
+    ) -> Result<HttpResponse, Errors> {
+        let taken = match &result {
+            // A service that broke or timed out may have done the work first.
+            Ok(r) => (200..300).contains(&r.status) || r.status == 408 || r.status >= 500,
+            Err(e) => e.sent,
+        };
+        if taken {
+            ctx.call.billed(step, usd);
+        }
+        send_result(result, req, provider)
+    }
+
+    /// Asks how a job stands. A garbled answer is an [`codes::HTTP`] error, which polling tries
+    /// again; a service that does not know the job ends the call.
+    pub fn status(ctx: &crate::Ctx, req: &HttpRequest, provider: &str) -> Result<Value, Errors> {
+        let resp = ctx.transport.send(req);
+        if let Ok(r) = &resp
+            && matches!(r.status, 403 | 404 | 410)
+        {
+            return Err(job_failed(provider, "gone", Some("the service has no such job")));
+        }
+        let resp = send_result(resp, req, provider)?;
+        serde_json::from_slice(&resp.body).map_err(|e| {
+            Diagnostic::error(
+                codes::HTTP,
+                format!("{provider}: the job status is not JSON: {e}"),
+            )
+            .fix("try again")
+            .into()
+        })
+    }
+
+    /// Downloads a finished file. It is paid for, so a broken connection is tried again.
+    pub fn download(ctx: &crate::Ctx, url: String, provider: &str) -> Result<Vec<u8>, Errors> {
+        let req = HttpRequest::get(url);
+        poll(1, ctx.wait, provider, || {
+            Ok(Some(send(ctx.transport, &req, provider)?.body))
+        })
+    }
 
     pub fn send(
         transport: &dyn Transport,
@@ -547,7 +629,7 @@ pub(crate) mod net {
 
     /// Turns a transport result into a response or an error, as [`send`] does.
     pub fn send_result(
-        result: Result<HttpResponse, String>,
+        result: Result<HttpResponse, SendError>,
         req: &HttpRequest,
         provider: &str,
     ) -> Result<HttpResponse, Errors> {
@@ -623,19 +705,32 @@ pub(crate) mod net {
             .ok_or_else(|| bad_response(provider, format!("answer has no string at {ptr}")))
     }
 
-    /// Polls `check` until it returns `Some`, calling `wait` between checks.
+    /// Failed requests in a row before a started job is given up for this run.
+    const MAX_FAILED: u32 = 3;
+
+    /// Polls `check` until it returns `Some`, calling `wait` between checks. The job is paid
+    /// for, so up to [`MAX_FAILED`] requests in a row may fail before the error is returned.
     pub fn poll<T>(
         max_polls: u32,
         wait: &dyn Fn(u32),
         provider: &str,
         mut check: impl FnMut() -> Result<Option<T>, Errors>,
     ) -> Result<T, Errors> {
-        for i in 0..max_polls.max(1) {
-            if i > 0 {
-                wait(i);
+        let (mut polls, mut failed, mut tries) = (0, 0, 0);
+        while polls < max_polls.max(1) {
+            if tries > 0 {
+                wait(tries);
             }
-            if let Some(done) = check()? {
-                return Ok(done);
+            tries += 1;
+            match check() {
+                Ok(Some(done)) => return Ok(done),
+                Ok(None) => (polls, failed) = (polls + 1, 0),
+                Err(e) => {
+                    failed += 1;
+                    if failed >= MAX_FAILED || e.0.iter().any(|d| d.code != codes::HTTP) {
+                        return Err(e);
+                    }
+                }
             }
         }
         Err(Diagnostic::error(

@@ -4,7 +4,7 @@
 //! engine needs no TLS stack of its own and honours the user's proxy settings. Tests use
 //! [`Scripted`]. Downloading CC0 files is free; no spending gate applies.
 
-pub use engine_providers::http::{HttpRequest, HttpResponse, NoNetwork, Transport};
+pub use engine_providers::http::{HttpRequest, HttpResponse, NoNetwork, SendError, Transport};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -24,9 +24,9 @@ impl Transport for Curl {
         engine_host::output(cmd).is_ok_and(|o| o.status.success())
     }
 
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
         if !request.url.starts_with("https://") {
-            return Err(format!("only https URLs are fetched, not `{}`", request.url));
+            return Err(format!("only https URLs are fetched, not `{}`", request.url).into());
         }
         let mut cmd = std::process::Command::new("curl");
         cmd.args([
@@ -55,10 +55,7 @@ impl Transport for Curl {
         // Through engine_host so curl dies with the engine (decision 0032).
         let out = engine_host::output(cmd).map_err(|e| format!("cannot run curl: {e}"))?;
         if !out.status.success() {
-            return Err(format!(
-                "curl failed: {}",
-                String::from_utf8_lossy(&out.stderr).trim()
-            ));
+            return Err(format!("curl failed: {}", String::from_utf8_lossy(&out.stderr).trim()).into());
         }
         let mut body = out.stdout;
         let nl = body
@@ -96,7 +93,7 @@ impl Scripted {
 }
 
 impl Transport for Scripted {
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
         self.asked
             .lock()
             .unwrap_or_else(|p| p.into_inner())
@@ -104,7 +101,7 @@ impl Transport for Scripted {
         self.answers
             .get(&request.url)
             .cloned()
-            .ok_or_else(|| format!("no network in this test for {}", request.url))
+            .ok_or_else(|| format!("no network in this test for {}", request.url).into())
     }
 }
 
@@ -178,17 +175,14 @@ impl Replay {
 }
 
 impl Transport for Replay {
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
         let (status, file) = self
             .answers
             .get(&request.url)
             .ok_or_else(|| format!("the capture holds no answer for {}", request.url))?;
         // A status-0 entry is a request the capture could not complete.
         if *status == 0 {
-            return Err(format!(
-                "{} could not be reached when the capture was made",
-                request.url
-            ));
+            return Err(format!("{} could not be reached when the capture was made", request.url).into());
         }
         let body = std::fs::read(self.dir.join(file)).map_err(|e| format!("capture body {file}: {e}"))?;
         Ok(HttpResponse {

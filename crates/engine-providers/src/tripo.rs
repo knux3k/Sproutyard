@@ -183,20 +183,61 @@ pub fn parse_riggable(output: &Value) -> Result<(), Errors> {
 fn wait_for<T>(
     ctx: &Ctx,
     key: &str,
+    step: &str,
     task_id: &str,
     mut done: impl FnMut(&Value) -> Result<T, Errors>,
 ) -> Result<T, Errors> {
     net::poll(ctx.max_polls, ctx.wait, "tripo", || {
-        let resp = net::send(ctx.transport, &build_status(key, task_id), "tripo")?;
-        let v = net::json(&resp, "tripo")?;
+        let v = net::status(ctx, &build_status(key, task_id), "tripo")?;
+        if matches!(
+            v.pointer("/data/status").and_then(Value::as_str),
+            Some("failed" | "cancelled" | "banned" | "expired")
+        ) {
+            ctx.call.failed(step); // the service gives the credits back
+        }
         parse_output(&v)?.map(&mut done).transpose()
     })
 }
 
-/// Submits a job and returns its task id.
-fn submit(ctx: &Ctx, req: &HttpRequest) -> Result<String, Errors> {
-    let resp = net::send(ctx.transport, req, "tripo")?;
-    Ok(net::str_at(&net::json(&resp, "tripo")?, "/data/task_id", "tripo")?.to_string())
+/// The steps of a call. The check costs nothing.
+const MODEL: &str = "model";
+const CHECK: &str = "check";
+const RIG: &str = "rig";
+
+/// The task id of `step`: of the job an earlier try started, or of a new one.
+fn job(
+    ctx: &Ctx,
+    step: &str,
+    usd: f64,
+    request: impl FnOnce() -> Result<HttpRequest, Errors>,
+) -> Result<String, Errors> {
+    if let Some(id) = ctx.call.job(step) {
+        return Ok(id);
+    }
+    let resp = net::submit(ctx, &request()?, "tripo", step, usd)?;
+    let id = net::str_at(&net::json(&resp, "tripo")?, "/data/task_id", "tripo")?.to_string();
+    ctx.call.started(step, &id, usd)?;
+    Ok(id)
+}
+
+/// The first job's request; a local reference image is uploaded for it.
+fn model_request(ctx: &Ctx, key: &str, m: &ModelRequest) -> Result<HttpRequest, Errors> {
+    let Some(png) = &m.image_png else {
+        return Ok(build_submit(ctx.model, key, m));
+    };
+    if png
+        .windows(UPLOAD_BOUNDARY.len())
+        .any(|w| w == UPLOAD_BOUNDARY.as_bytes())
+    {
+        return Err(net::bad_response(
+            "tripo",
+            "the reference image contains the upload boundary; re-encode it",
+        ));
+    }
+    let up = net::send(ctx.transport, &build_upload(key, png), "tripo")?;
+    let v = net::json(&up, "tripo")?;
+    let token = net::str_at(&v, "/data/image_token", "tripo")?;
+    Ok(build_submit_token(ctx.model, key, token))
 }
 
 impl Provider for Tripo {
@@ -217,36 +258,23 @@ impl Provider for Tripo {
             return Err(crate::wrong_kind("tripo"));
         };
         let key = crate::key_of(ctx, "tripo")?;
-        let submit_req = match &m.image_png {
-            Some(png) => {
-                if png
-                    .windows(UPLOAD_BOUNDARY.len())
-                    .any(|w| w == UPLOAD_BOUNDARY.as_bytes())
-                {
-                    return Err(net::bad_response(
-                        "tripo",
-                        "the reference image contains the upload boundary; re-encode it",
-                    ));
-                }
-                let up = net::send(ctx.transport, &build_upload(key, png), "tripo")?;
-                let token = net::str_at(&net::json(&up, "tripo")?, "/data/image_token", "tripo")?.to_string();
-                build_submit_token(ctx.model, key, &token)
-            }
-            None => build_submit(ctx.model, key, m),
-        };
-        let task_id = submit(ctx, &submit_req)?;
-        let mut url = wait_for(ctx, key, &task_id, model_url)?;
+        let task_id = job(ctx, MODEL, PRICE_PER_MODEL, || model_request(ctx, key, m))?;
+        let mut url = wait_for(ctx, key, MODEL, &task_id, model_url)?;
         let mut cost = PRICE_PER_MODEL;
         if m.rig {
             // The check is free and says why a model cannot be rigged; a rig job on such a
             // model would fail with no reason, or bill for a broken skeleton.
-            let check = submit(ctx, &build_follow_up(key, "animate_prerigcheck", &task_id))?;
-            wait_for(ctx, key, &check, parse_riggable)?;
-            let rig = submit(ctx, &build_follow_up(key, "animate_rig", &task_id))?;
-            url = wait_for(ctx, key, &rig, model_url)?;
+            let check = job(ctx, CHECK, 0.0, || {
+                Ok(build_follow_up(key, "animate_prerigcheck", &task_id))
+            })?;
+            wait_for(ctx, key, CHECK, &check, parse_riggable)?;
+            let rig = job(ctx, RIG, PRICE_PER_RIG, || {
+                Ok(build_follow_up(key, "animate_rig", &task_id))
+            })?;
+            url = wait_for(ctx, key, RIG, &rig, model_url)?;
             cost += PRICE_PER_RIG;
         }
-        let glb = net::send(ctx.transport, &HttpRequest::get(url), "tripo")?.body;
+        let glb = net::download(ctx, url, "tripo")?;
         net::check_glb(&glb, "tripo")?;
         Ok(Generated {
             output: Output::Model(glb),

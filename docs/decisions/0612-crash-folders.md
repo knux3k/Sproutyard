@@ -56,8 +56,8 @@ a crash repeatable from a small folder.
   scene's folder as the base for relative paths: such a crash may not replay. Not handled.
 - A fatal error that is not a panic (GPU, window) is written with kind `error`; replay
   reaches the tick but reports `reproduced: false`, since the simulation did not cause it.
-- A VR game playing in the headset (decision 0190) runs its own loop and keeps no crash
-  folder yet; in a window it does.
+- A VR game playing in the headset (decision 0190) keeps a crash folder as in a window since
+  decision 0770.
 - Proof: `crates/marionette-agent/tests/crash_replay.rs` (same panic at the same tick, a
   folder made on Linux replayed on every CI platform, no names or absolute paths, bounds
   after 1,000 runs) and the host crate's `report` unit tests.

@@ -219,7 +219,7 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
 }
 
 /// Live input and sound for the window. Input problems are kept and reported at the end.
-struct Live {
+pub(crate) struct Live {
     /// `--watch`: reloads changed asset files (decision 0540).
     watch: Option<engine_agent::assets_reload::LiveWatch>,
     player: Option<engine::SoundPlayer>,
@@ -243,7 +243,7 @@ struct Live {
     #[cfg(feature = "save")]
     saves: Option<Saves>,
     /// Packaged games: what a crash folder needs (decision 0612).
-    crash: Option<crate::packaged::Crash>,
+    pub(crate) crash: Option<crate::packaged::Crash>,
     /// The newest `ReportRequest.serial` answered with a report folder (decision 0578).
     report_seen: u64,
     /// Answers to the game's asks of a model (decision 0665), when it opted in.
@@ -298,7 +298,147 @@ impl Saves {
     }
 }
 
+/// What [`Live::open`] needs beside the loaded simulation.
+pub(crate) struct LiveSetup<'a> {
+    pub engine: &'a Engine,
+    pub path: &'a str,
+    /// The save folder; `None` keeps no saves.
+    pub saves: Option<&'a str>,
+    /// The player's bindings file; `None` keeps rebinds for this run only.
+    pub bindings: Option<&'a str>,
+    pub settings: engine_settings::HostSettings,
+    pub ask: Option<&'a str>,
+    pub crash: Option<crate::packaged::Crash>,
+    pub mute: bool,
+    pub watch: bool,
+}
+
 impl Live {
+    /// Everything a player's run does between ticks, for the window and the headset alike:
+    /// lays the player's bindings and settings over `sim` and opens saves, asks and sound.
+    pub(crate) fn open(setup: LiveSetup, sim: &mut Sim) -> Result<Self, Errors> {
+        let LiveSetup {
+            engine,
+            path,
+            saves,
+            bindings,
+            settings,
+            ask,
+            crash,
+            mute,
+            watch,
+        } = setup;
+        #[cfg(not(feature = "save"))]
+        if saves.is_some() {
+            let _ = engine;
+            return Err(Diagnostic::error("cli.no_saves", "this build has no save games")
+                .fix("build with the `save` feature")
+                .into());
+        }
+        let mut host = engine_input::host::HostBindings::new(bindings.map(PathBuf::from));
+        host.attach(&mut sim.world);
+        settings.attach(&mut sim.world);
+        let asks = |mode| engine_agent::ask_host::Asks::open(&project_of(path), mode);
+        let mut live = Self {
+            bindings: host,
+            settings,
+            volumes_at: None,
+            watch: watch.then(|| engine_agent::assets_reload::LiveWatch::new(Path::new(path))),
+            player: None,
+            problems: Vec::new(),
+            last_audio: None,
+            #[cfg(feature = "gamepad")]
+            pads: None,
+            #[cfg(feature = "gamepad")]
+            pad_players: 0,
+            #[cfg(feature = "gamepad")]
+            rumble_at: 0,
+            #[cfg(feature = "save")]
+            saves: match saves {
+                Some(dir) => Some(Saves::new(engine, sim, dir)?),
+                None => None,
+            },
+            crash,
+            // A scene that starts with requests already counted asks for nothing yet.
+            report_seen: sim
+                .world
+                .get_resource::<engine_core::ui::ReportRequest>()
+                .map_or(0, |r| r.serial),
+            asks: match ask {
+                Some(m) => Some(asks(engine_agent::ask_host::mode(m)?)?),
+                None if engine_agent::ask_host::opted_in(sim) => {
+                    Some(asks(engine_agent::ask_host::Mode::Provider)?)
+                }
+                None => None,
+            },
+        };
+        if !mute {
+            match engine::SoundPlayer::with_buffer(scene_dir(path), live.settings.sound_buffer()) {
+                Ok(p) => live.player = Some(p),
+                Err(m) => live.problems.push(m),
+            }
+        }
+        Ok(live)
+    }
+
+    #[cfg(feature = "gamepad")]
+    fn open_pads(&mut self, sim: &Sim, players: u8) {
+        self.pad_players = players.min(4);
+        self.rumble_at = sim
+            .world
+            .get_resource::<engine_core::module::EventLog>()
+            .map_or(0, |l| l.end());
+        match engine_gamepad::Gamepads::new() {
+            Ok(mut p) => {
+                p.set_players(self.pad_players);
+                self.pads = Some(p);
+            }
+            Err(m) => self.problems.push(m),
+        }
+    }
+
+    /// Queues events a runner made itself (a headset's poses): fed, and kept for a crash folder.
+    #[cfg(feature = "xr")]
+    pub(crate) fn queue(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
+        engine_input::feed(&mut sim.world, events)?;
+        if let Some(c) = self.crash.as_mut() {
+            for e in events {
+                c.event(e.clone()); // the folder outlives this frame's list
+            }
+        }
+        Ok(())
+    }
+
+    /// The head's pose as drawn, for 3D sound.
+    #[cfg(feature = "xr")]
+    pub(crate) fn set_head(&mut self, position: [f32; 3], rotation: [f32; 4]) {
+        if let Some(p) = self.player.as_mut() {
+            p.set_head(Some((position, rotation)));
+        }
+    }
+
+    /// Ends the run: waits for saves and answers still being written, and adds what they, the
+    /// last rebind and setting, and the problems were to the report.
+    pub(crate) fn finish(mut self, out: &mut Value) {
+        if let Some(a) = self.asks.take() {
+            out["ask"] = a.finish();
+        }
+        #[cfg(feature = "save")]
+        if let Some(s) = self.saves.take() {
+            out["saves"] = s.finish();
+        }
+        if let Some(r) = &self.bindings.last {
+            out["last_rebind"] =
+                json!({ "action": r.action, "answer": r.answer, "input": r.input, "other": r.other });
+        }
+        if let Some(c) = &self.settings.last {
+            out["last_setting"] = json!({ "key": c.key, "value": c.value, "answer": c.answer });
+        }
+        self.problems.append(&mut self.bindings.problems);
+        self.problems.append(&mut self.settings.problems);
+        out["problems"] = json!(self.problems);
+    }
+
     fn note(&mut self, r: Result<(), Errors>) {
         if let Err(e) = r
             && self.problems.len() < 20
@@ -646,7 +786,7 @@ pub struct WindowedRun<'a> {
 
 /// The folder of the game a scene belongs to: the nearest folder above it with a
 /// `marionette.json` (its `"settings"` declares the game's own keys), else the scene's folder.
-fn project_of(scene: &str) -> PathBuf {
+pub(crate) fn project_of(scene: &str) -> PathBuf {
     let dir = scene_dir(scene);
     dir.ancestors()
         .find(|d| d.join("marionette.json").is_file())
@@ -765,71 +905,22 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
     if let Some(f) = input {
         engine::feed_file(&mut sim, Path::new(f), f)?;
     }
-    let mut host = engine_input::host::HostBindings::new(bindings.map(std::path::PathBuf::from));
-    host.attach(&mut sim.world);
-    settings_host.attach(&mut sim.world);
-    let mut live = Live {
-        bindings: host,
-        settings: settings_host,
-        volumes_at: None,
-        watch: flags
-            .watch
-            .then(|| engine_agent::assets_reload::LiveWatch::new(Path::new(path))),
-        player: None,
-        problems: Vec::new(),
-        last_audio: None,
-        #[cfg(feature = "gamepad")]
-        pads: None,
-        #[cfg(feature = "gamepad")]
-        pad_players: flags.pad_players.min(4),
-        #[cfg(feature = "gamepad")]
-        rumble_at: sim
-            .world
-            .get_resource::<engine_core::module::EventLog>()
-            .map_or(0, |l| l.end()),
-        #[cfg(feature = "save")]
-        saves: match saves {
-            Some(dir) => Some(Saves::new(o_engine, &sim, dir)?),
-            None => None,
+    let mut live = Live::open(
+        LiveSetup {
+            engine: o_engine,
+            path,
+            saves,
+            bindings,
+            settings: settings_host,
+            ask,
+            crash,
+            mute,
+            watch: flags.watch,
         },
-        crash,
-        report_seen: 0,
-        asks: match ask {
-            Some(m) => Some(engine_agent::ask_host::Asks::open(
-                &project_of(path),
-                engine_agent::ask_host::mode(m)?,
-            )?),
-            None if engine_agent::ask_host::opted_in(&sim) => Some(engine_agent::ask_host::Asks::open(
-                &project_of(path),
-                engine_agent::ask_host::Mode::Provider,
-            )?),
-            None => None,
-        },
-    };
-    // A scene that starts with requests already counted asks for nothing yet.
-    if let Some(r) = sim.world.get_resource::<engine_core::ui::ReportRequest>() {
-        live.report_seen = r.serial;
-    }
+        &mut sim,
+    )?;
     #[cfg(feature = "gamepad")]
-    match engine_gamepad::Gamepads::new() {
-        Ok(mut p) => {
-            p.set_players(live.pad_players);
-            live.pads = Some(p);
-        }
-        Err(m) => live.problems.push(m),
-    }
-    #[cfg(not(feature = "save"))]
-    if saves.is_some() {
-        return Err(Diagnostic::error("cli.no_saves", "this build has no save games")
-            .fix("build with the `save` feature")
-            .into());
-    }
-    if !mute {
-        match engine::SoundPlayer::with_buffer(scene_dir(path), live.settings.sound_buffer()) {
-            Ok(p) => live.player = Some(p),
-            Err(m) => live.problems.push(m),
-        }
-    }
+    live.open_pads(&sim, flags.pad_players);
     let mut opts = WindowOptions::new(
         title
             .or(flags.title.as_deref())
@@ -890,11 +981,6 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             ))
         })?;
     }
-    let asked = live.asks.take().map(engine_agent::ask_host::Asks::finish);
-    #[cfg(feature = "save")]
-    let saved = live.saves.take().map(Saves::finish);
-    #[cfg(not(feature = "save"))]
-    let saved: Option<Value> = None;
     let recorded = match record {
         Some(out) => Some(engine::save_recording(&sim, Path::new(out), out)?),
         None => None,
@@ -907,29 +993,13 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         "ticks": sim.tick(),
         "seed": seed,
         "state_hash": sim.state_hash(),
-        "problems": live.problems,
         "frames": frames,
         "first_run_quality": checked,
     });
     if let Some(n) = recorded {
         out["recorded_events"] = json!(n);
     }
-    if let Some(a) = asked {
-        out["ask"] = a;
-    }
-    if let Some(s) = saved {
-        out["saves"] = s;
-    }
-    if let Some(r) = &live.bindings.last {
-        out["last_rebind"] =
-            json!({ "action": r.action, "answer": r.answer, "input": r.input, "other": r.other });
-    }
-    if let Some(c) = &live.settings.last {
-        out["last_setting"] = json!({ "key": c.key, "value": c.value, "answer": c.answer });
-    }
-    live.problems.append(&mut live.bindings.problems);
-    live.problems.append(&mut live.settings.problems);
-    out["problems"] = json!(live.problems);
+    live.finish(&mut out);
     Ok(out)
 }
 

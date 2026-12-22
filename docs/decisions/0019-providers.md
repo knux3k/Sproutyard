@@ -26,8 +26,8 @@ Date: 2026-11-12. Status: accepted.
   hold. The cap is set by a person only: `MARIONETTE_SPEND_CAP_USD`, else `spend_cap_usd` in the
   user config file (the file that already names the owned library), else zero, which refuses
   every paid call. No operation writes either. The ledger is
-  `<project>/.marionette/spend.jsonl`, one line per paid call with the actual cost; an
-  unreadable ledger refuses paid calls. Claude is priced from reported token usage; Qwen and
+  `<project>/.marionette/spend.jsonl`, one line per paid call with the actual cost (since decision
+  0771: reserved first, settled after); an unreadable ledger refuses paid calls. Claude is priced from reported token usage; Qwen and
   Tripo at a fixed assumed price per job (UNVERIFIED).
 - **Mock is the default.** Without `providers.json`, or for a kind it leaves out, every kind
   uses `mock`: offline, free and deterministic (integer arithmetic only), with output that

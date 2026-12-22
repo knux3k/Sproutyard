@@ -42,8 +42,8 @@ on the finished model's task id, through the same task endpoint and status polli
   rigged figure and the clip library already read them, so the clips step works unchanged.
 - The pre-rig check is asked first because it costs nothing and gives a reason; a rig job on a
   model that cannot be rigged fails without one, or bills for a broken skeleton. A refused
-  model is not written. The model job before it was billed by the service but is not in the
-  spend ledger (the ledger records only finished outputs, as for every other failed call).
+  model is not written. The model job before it was billed by the service and counts in the
+  spend ledger since decision 0771.
 - Price: `PRICE_PER_RIG` 0.25 USD on top of the model's 0.40, an upper guess from the
   documented example answer (25 credits). UNVERIFIED like the rest of the plug-in (decision
   0019): field names are from the service's v2 documentation and client libraries, and no

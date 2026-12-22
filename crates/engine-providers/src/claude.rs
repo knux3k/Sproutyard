@@ -72,6 +72,14 @@ pub fn build(model: &str, key: &str, system: Option<&str>, prompt: &str, max_tok
         .header("anthropic-version", API_VERSION)
 }
 
+fn usage_of(v: &Value) -> Option<Usage> {
+    let tokens = |name: &str| v.pointer(&format!("/usage/{name}")).and_then(Value::as_u64);
+    Some(Usage {
+        input_tokens: tokens("input_tokens")?,
+        output_tokens: tokens("output_tokens")?,
+    })
+}
+
 /// Reads text and usage from a Messages API answer.
 pub fn parse(v: &Value) -> Result<(String, Usage), Errors> {
     if v.get("stop_reason").and_then(Value::as_str) == Some("refusal") {
@@ -96,13 +104,7 @@ pub fn parse(v: &Value) -> Result<(String, Usage), Errors> {
         .filter_map(|b| b.get("text").and_then(Value::as_str))
         .collect::<Vec<_>>()
         .join("");
-    let tokens = |name: &str| v.pointer(&format!("/usage/{name}")).and_then(Value::as_u64);
-    let usage = Usage {
-        input_tokens: tokens("input_tokens")
-            .ok_or_else(|| net::bad_response("claude", "answer has no usage"))?,
-        output_tokens: tokens("output_tokens")
-            .ok_or_else(|| net::bad_response("claude", "answer has no usage"))?,
-    };
+    let usage = usage_of(v).ok_or_else(|| net::bad_response("claude", "answer has no usage"))?;
     Ok((text, usage))
 }
 
@@ -115,7 +117,7 @@ impl Provider for Claude {
         match request {
             // Upper bound: one token per input byte, the full max_tokens in output.
             Request::Text(t) => {
-                let input = t.prompt.len() + t.system.as_deref().map_or(0, str::len);
+                let input = t.prompt.len() + t.system_text().map_or(0, |s| s.len());
                 cost(model, input as u64, t.max_tokens as u64)
             }
             _ => 0.0,
@@ -129,8 +131,16 @@ impl Provider for Claude {
         let key = crate::key_of(ctx, "claude")?;
         let system = t.system_text();
         let req = build(ctx.model, key, system.as_deref(), &t.prompt, t.max_tokens);
-        let resp = net::send(ctx.transport, &req, "claude")?;
-        let (text, usage) = parse(&net::json(&resp, "claude")?)?;
+        // Until the answer's usage is read, the call counts as the most it can cost.
+        let most = self.estimate_usd(ctx.model, request);
+        let resp = net::submit(ctx, &req, "claude", "text", most)?;
+        let answer = net::json(&resp, "claude")?;
+        if let Some(u) = usage_of(&answer) {
+            // A refused or unreadable answer costs its tokens all the same.
+            ctx.call
+                .billed("text", cost(ctx.model, u.input_tokens, u.output_tokens));
+        }
+        let (text, usage) = parse(&answer)?;
         Ok(Generated {
             output: Output::Text(text),
             cost_usd: cost(ctx.model, usage.input_tokens, usage.output_tokens),

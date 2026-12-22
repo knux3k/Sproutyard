@@ -10,7 +10,7 @@ use engine_core::{Diagnostic, Errors};
 use engine_generate::place::{self, Fit};
 use engine_generate::recipe::{self, ModelOptions, OutputKind, Recipe, TextureOptions};
 use engine_generate::{self as generate, Built, Listed, Placed, Plan, RunReport, Target};
-use engine_providers::http::{HttpRequest, HttpResponse, Transport};
+use engine_providers::http::{HttpRequest, HttpResponse, SendError, Transport};
 use engine_providers::{Choice, spend};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -69,7 +69,7 @@ impl Transport for Watched<'_> {
     fn available(&self) -> bool {
         self.inner.available()
     }
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
         let n = self.requests.get() + 1;
         self.requests.set(n);
         if self
@@ -77,7 +77,7 @@ impl Transport for Watched<'_> {
             .step(n, 0, || format!("provider request {n}").into())
             .is_err()
         {
-            return Err("cancelled by the caller".into());
+            return Err(SendError::unsent("cancelled by the caller"));
         }
         self.inner.send(request)
     }

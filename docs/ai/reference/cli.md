@@ -569,6 +569,15 @@ Options:
       --create
           Make things from prompts in the headset (decision 0730): a panel of prompts picked with the controller lasers; the coding agent (as in `sproutyard studio`, set SPROUTYARD_STUDIO_AI to use another) edits the scene and the world follows live
 
+      --saves <SAVES>
+          Save folder, as in `run`: autosave, save and load requests, the slot list
+
+      --bindings <BINDINGS>
+          The player's bindings file, as in `run`: controller buttons rebind too
+
+      --settings <SETTINGS>
+          The player's settings file, as in `run`: quality, volumes, UI scale, language
+
       --prompts <PROMPTS>
           With --create: a JSON file holding a list of up to 8 prompts
 

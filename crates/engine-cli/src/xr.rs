@@ -1,8 +1,11 @@
 //! `sproutyard xr`: run a scene on a headset through OpenXR, or probe for one (decision 0190).
 
+use crate::render::{Live, LiveSetup};
 use engine_agent::{Engine, engine};
 use engine_core::{Errors, Sim};
 use engine_openxr::{XrHooks, XrOptions};
+use engine_render::window::WindowHooks;
+use engine_settings::HostSettings;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -21,6 +24,13 @@ pub struct XrRun<'a> {
     pub frame_list: bool,
     /// Make things from prompts in the headset (decision 0730): the prompt list, or `None`.
     pub create: Option<Create<'a>>,
+    /// The player's files, as a window run takes them (decisions 0076, 0510, 0611).
+    pub saves: Option<&'a str>,
+    pub bindings: Option<&'a str>,
+    pub settings: Option<&'a str>,
+    /// Packaged games: what a crash folder needs. Given back when the run fails, for the
+    /// window a game without a headset opens instead.
+    pub crash: Option<&'a mut Option<crate::packaged::Crash>>,
 }
 
 /// `--create` and its flags.
@@ -31,15 +41,25 @@ pub struct Create<'a> {
     pub pick: Option<usize>,
 }
 
-struct Sound {
-    player: Option<engine::SoundPlayer>,
-    problems: Vec<String>,
-    last: Option<std::time::Instant>,
+/// The headset's side of a run: the same between-ticks work as the window's ([`Live`]), and
+/// making things from prompts.
+struct Headset {
+    live: Live,
     #[cfg(feature = "studio")]
     create: Option<crate::xr_create::Creator>,
 }
 
-impl XrHooks for Sound {
+impl XrHooks for Headset {
+    fn inputs(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
+        // Buttons and sticks may be captured by a rebind; poses are set directly.
+        let (buttons, poses): (Vec<_>, Vec<_>) = events.iter().cloned().partition(|e| e.input.is_some());
+        for e in &buttons {
+            if let Some(name) = &e.input {
+                self.live.device(sim, name, e.value);
+            }
+        }
+        self.live.queue(sim, &poses)
+    }
     fn tick(&mut self, _sim: &mut Sim) {
         #[cfg(feature = "studio")]
         if let Some(c) = self.create.as_mut() {
@@ -47,25 +67,14 @@ impl XrHooks for Sound {
         }
     }
     fn head(&mut self, position: [f32; 3], rotation: [f32; 4]) {
-        if let Some(p) = self.player.as_mut() {
-            p.set_head(Some((position, rotation)));
-        }
+        self.live.set_head(position, rotation);
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
         #[cfg(feature = "studio")]
         if let Some(c) = self.create.as_mut() {
             c.frame(sim);
         }
-        let Some(p) = self.player.as_mut() else { return };
-        let now = std::time::Instant::now();
-        let dt = self.last.map_or(0.0, |t| (now - t).as_secs_f32());
-        self.last = Some(now);
-        let problems = p.frame(&mut sim.world, dt);
-        for m in problems {
-            if self.problems.len() < 20 && !self.problems.contains(&m) {
-                self.problems.push(m);
-            }
-        }
+        self.live.after_ticks(sim);
     }
 }
 
@@ -83,25 +92,37 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
     if let Some(f) = r.input {
         engine::feed_file(&mut sim, Path::new(f), f)?;
     }
-    let mut hooks = Sound {
-        player: None,
-        problems: Vec::new(),
-        last: None,
+    let settings =
+        HostSettings::for_project(r.settings.map(PathBuf::from), &crate::render::project_of(r.path));
+    // With a settings file, the player's anti-aliasing choice wins, as in the window.
+    let msaa = r.settings.map_or(r.msaa, |_| settings.window().msaa);
+    let mut crash = r.crash;
+    let live = Live::open(
+        LiveSetup {
+            engine: r.engine,
+            path: r.path,
+            saves: r.saves,
+            bindings: r.bindings,
+            settings,
+            // A provider's answer is waited for between frames, which would freeze the headset.
+            ask: engine_agent::ask_host::opted_in(&sim).then_some("fallback"),
+            crash: crash.as_mut().and_then(|c| c.take()),
+            mute: r.mute,
+            watch: false,
+        },
+        &mut sim,
+    )?;
+    let mut hooks = Headset {
+        live,
         #[cfg(feature = "studio")]
         create: None,
     };
     if let Some(c) = &r.create {
         start_create(&mut hooks, &mut sim, r.path, c)?;
     }
-    if !r.mute {
-        match engine::SoundPlayer::new(dir.clone()) {
-            Ok(p) => hooks.player = Some(p),
-            Err(m) => hooks.problems.push(m),
-        }
-    }
     let opts = XrOptions {
         camera: r.camera,
-        sample_count: r.msaa,
+        sample_count: msaa,
         max_frames: r.frames,
         max_ticks: r.ticks,
         resolution_scale: r.scale,
@@ -115,8 +136,16 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
         ),
         frame_list: r.frame_list,
     };
-    let (sim, report) = crate::render::while_drawn(|| engine_openxr::run(sim, opts, &mut hooks))
-        .map_err(|e| e.with_file(r.path))?;
+    let ran = crate::render::while_drawn(|| engine_openxr::run(sim, opts, &mut hooks));
+    let (sim, report) = match ran {
+        Ok(done) => done,
+        Err(e) => {
+            if let Some(slot) = crash {
+                *slot = hooks.live.crash.take();
+            }
+            return Err(e.with_file(r.path));
+        }
+    };
     #[cfg(feature = "studio")]
     let created = hooks.create.as_mut().map(|c| {
         c.finish();
@@ -141,8 +170,8 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
         "seed": r.seed,
         "state_hash": sim.state_hash(),
         "headset": report,
-        "problems": hooks.problems,
     });
+    hooks.live.finish(&mut out);
     if let Some(n) = recorded {
         out["recorded_events"] = json!(n);
     }
@@ -154,7 +183,7 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
 }
 
 #[cfg(feature = "studio")]
-fn start_create(hooks: &mut Sound, sim: &mut Sim, path: &str, c: &Create) -> Result<(), Errors> {
+fn start_create(hooks: &mut Headset, sim: &mut Sim, path: &str, c: &Create) -> Result<(), Errors> {
     use crate::xr_create::{AgentSetup, Creator, DEFAULT_PROMPTS};
     let fail = |m: String| Errors::from(engine_core::Diagnostic::error("xr.create", m));
     let prompts: Vec<String> = match c.prompts {
@@ -179,7 +208,7 @@ fn start_create(hooks: &mut Sound, sim: &mut Sim, path: &str, c: &Create) -> Res
 }
 
 #[cfg(not(feature = "studio"))]
-fn start_create(_: &mut Sound, _: &mut Sim, _: &str, c: &Create) -> Result<(), Errors> {
+fn start_create(_: &mut Headset, _: &mut Sim, _: &str, c: &Create) -> Result<(), Errors> {
     let asked = if c.prompts.is_some() || c.pick.is_some() {
         " (--prompts and --create-pick too)"
     } else {

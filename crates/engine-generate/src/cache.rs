@@ -102,6 +102,36 @@ pub fn get(root: &Path, key: &str, kind: Kind) -> Result<Option<(Vec<u8>, Meta)>
     Ok(Some((bytes, m)))
 }
 
+/// Claims `key` while its provider call runs, so two runs do not both pay for it. The claim
+/// ends when the returned file is dropped or the process dies.
+pub fn claim(root: &Path, key: &str) -> Result<std::fs::File, Errors> {
+    let shown = format!("{DIR}/{key}.lock");
+    let err = |e: std::io::Error| {
+        Errors::from(
+            Diagnostic::error(codes::CACHE, format!("cannot claim cache entry {shown}: {e}")).file(&*shown),
+        )
+    };
+    let dir = root.join(DIR);
+    std::fs::create_dir_all(&dir).map_err(err)?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(dir.join(format!("{key}.lock")))
+        .map_err(err)?;
+    match file.try_lock() {
+        Ok(()) => Ok(file),
+        Err(std::fs::TryLockError::WouldBlock) => Err(Diagnostic::error(
+            codes::BUSY,
+            "another run is making this same asset",
+        )
+        .file(&*shown)
+        .fix("run again when it has finished: its result is then reused")
+        .into()),
+        Err(std::fs::TryLockError::Error(e)) => Err(err(e)),
+    }
+}
+
 /// Stores an entry (data first, then the record, so a crash leaves no record without data).
 pub fn put(root: &Path, meta: &Meta, bytes: &[u8]) -> Result<(), Errors> {
     let (data, rec) = paths(root, &meta.key, meta.kind);

@@ -10,8 +10,10 @@
 //!   provider with its own cap is checked against that cap and its own spending only;
 //!   `unlimited` means its calls are not capped. Other providers share the total cap, counted
 //!   over their own spending.
-//! - The ledger is `<project>/.sproutyard/spend.jsonl`: one JSON object per paid call. An
-//!   unreadable ledger refuses paid calls rather than guessing.
+//! - The ledger is `<project>/.sproutyard/spend.jsonl`: JSON lines, the last one with a `call`
+//!   name counting for that call (decision 0771): its estimate while it is open, its cost
+//!   after. An unreadable ledger refuses paid calls rather than guessing. Reading it for a
+//!   decision and writing it happen under `spend.jsonl.lock`, one process at a time.
 
 use crate::{Kind, codes};
 use engine_core::{Diagnostic, Errors};
@@ -257,15 +259,47 @@ pub fn resolve_cap(var: &dyn Fn(&str) -> Option<String>) -> Result<SpendCap, Err
     Ok(SpendCap::ZERO)
 }
 
-/// One ledger line.
+/// One job a service was asked for within a call.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Job {
+    /// Which of the provider's steps: `model`, `rig`, `image`.
+    pub step: String,
+    /// The service's name for it; empty when there is nothing to collect later.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    pub usd: f64,
+}
+
+/// One ledger line.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Entry {
     pub provider: String,
     pub model: String,
     pub kind: Kind,
+    /// What counts toward the cap: the estimate while `open`, then the cost.
     pub cost_usd: f64,
     pub estimate_usd: f64,
+    /// Names the call: a later line with the same name replaces this one. Empty in lines
+    /// written before decision 0771.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub call: String,
+    /// Hash of the request, to find an unfinished job for it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub request: String,
+    /// Not finished, or cut off.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub open: bool,
+    /// When the call began, in Unix seconds.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub at: u64,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<Job>,
+}
+
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 fn ledger_error(path: &Path, msg: String) -> Errors {
@@ -280,13 +314,17 @@ pub fn total(ledger: &Path) -> Result<f64, Errors> {
     Ok(entries(ledger)?.iter().fold(0.0, |acc, e| acc + e.cost_usd))
 }
 
+/// The calls in the ledger, each once with its newest line. Calls that ended at no cost are
+/// left out.
 pub fn entries(ledger: &Path) -> Result<Vec<Entry>, Errors> {
     let text = match std::fs::read_to_string(ledger) {
         Ok(t) => t,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(e) => return Err(ledger_error(ledger, format!("cannot read the spend ledger: {e}"))),
     };
-    let mut out = Vec::new();
+    let mut out: Vec<Entry> = Vec::new();
+    // Where each named call stands in `out`.
+    let mut at = std::collections::HashMap::new();
     for (i, line) in text.lines().enumerate() {
         if line.trim().is_empty() {
             continue;
@@ -299,8 +337,16 @@ pub fn entries(ledger: &Path) -> Result<Vec<Entry>, Errors> {
                 format!("spend ledger line {} has a bad cost", i + 1),
             ));
         }
-        out.push(entry);
+        if entry.call.is_empty() {
+            out.push(entry);
+        } else if let Some(&n) = at.get(&entry.call) {
+            out[n] = entry;
+        } else {
+            at.insert(entry.call.clone(), out.len()); // the entry itself moves into `out`
+            out.push(entry);
+        }
     }
+    out.retain(|e| e.call.is_empty() || e.open || e.cost_usd > 0.0);
     Ok(out)
 }
 
@@ -326,18 +372,43 @@ pub fn check(cap: &SpendCap, spent_usd: f64, estimate_usd: f64) -> Result<(), Er
     .into())
 }
 
-/// Appends one entry (creating the folder and file as needed).
-pub fn record(ledger: &Path, entry: &Entry) -> Result<(), Errors> {
-    let err = |e: std::io::Error| ledger_error(ledger, format!("cannot write the spend ledger: {e}"));
-    if let Some(dir) = ledger.parent() {
-        std::fs::create_dir_all(dir).map_err(err)?;
+/// Holds the ledger for one process until the returned file is dropped (the system lets go of
+/// it when a process dies, so a crash blocks nobody).
+pub(crate) fn lock(ledger: &Path) -> Result<std::fs::File, Errors> {
+    let mut name = ledger.as_os_str().to_os_string();
+    name.push(".lock");
+    let file = open_lock_file(ledger, Path::new(&name))?;
+    file.lock().map_err(|e| lock_error(ledger, &e))?;
+    Ok(file)
+}
+
+pub(crate) fn open_lock_file(ledger: &Path, path: &Path) -> Result<std::fs::File, Errors> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| lock_error(ledger, &e))?;
     }
+    std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(path)
+        .map_err(|e| lock_error(ledger, &e))
+}
+
+pub(crate) fn lock_error(ledger: &Path, e: &std::io::Error) -> Errors {
+    ledger_error(ledger, format!("cannot lock the spend ledger: {e}"))
+}
+
+/// Appends one line; the caller holds [`lock`].
+pub(crate) fn append(ledger: &Path, entry: &Entry) -> Result<(), Errors> {
+    let err = |e: std::io::Error| ledger_error(ledger, format!("cannot write the spend ledger: {e}"));
+    let mut line = serde_json::to_string(entry).map_err(|e| err(e.into()))?;
+    line.push('\n');
     let mut file = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(ledger)
         .map_err(err)?;
-    let mut line = serde_json::to_string(entry).unwrap_or_default();
-    line.push('\n');
-    file.write_all(line.as_bytes()).map_err(err)
+    file.write_all(line.as_bytes()).map_err(err)?;
+    // On the disk before the money is spent.
+    file.sync_data().map_err(err)
 }

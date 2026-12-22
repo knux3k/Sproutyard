@@ -456,6 +456,52 @@ fn example_runs_on_an_openxr_runtime() {
     );
 }
 
+/// A headset run does the player's side of a run as a window does (decision 0770): autosave, and
+/// a requested setting answered and written to the player's file.
+#[test]
+fn a_headset_run_saves_and_keeps_settings_on_an_openxr_runtime() {
+    if std::env::var("SPROUTYARD_XR_RUNTIME").as_deref() != Ok("1") {
+        eprintln!("skipped: set SPROUTYARD_XR_RUNTIME=1 with an OpenXR runtime running");
+        return;
+    }
+    let dir = engine_host::temp_dir("xr-player").expect("temp folder");
+    let at = |f: &str| dir.path().join(f);
+    std::fs::copy("../../examples/xr.actions.json", at("xr.actions.json")).expect("copy");
+    let text = std::fs::read_to_string(SCENE).expect("scene");
+    let mut scene: serde_json::Value = serde_json::from_str(&text).expect("scene JSON");
+    scene["resources"]["SaveFormat"] = serde_json::json!({"game": "xr-test", "version": 1,
+        "autosave_every": 20, "autosave_slots": 3, "migrations": ""});
+    scene["entities"]
+        .as_array_mut()
+        .expect("entities")
+        .push(serde_json::json!({"id": 9001, "components": {
+            "UiButton": {"action": "quieter"},
+            "SettingButton": {"key": "volume.music", "value": "0.5"}}}));
+    std::fs::write(at("xr.scene.json"), scene.to_string()).expect("write");
+    let press = serde_json::json!({"format": "marionette.input-events", "version": 1, "events": [
+        {"tick": 5, "action": "quieter", "value": 1.0}, {"tick": 6, "action": "quieter", "value": 0.0}]});
+    std::fs::write(at("press.inputs.json"), press.to_string()).expect("write");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sproutyard"))
+        .current_dir(dir.path())
+        .args(["--json", "xr", "xr.scene.json", "--ticks", "60", "--mute"])
+        .args(["--saves", "saves", "--settings", "player/settings.json"])
+        .args(["--input", "press.inputs.json"])
+        .output()
+        .expect("sproutyard runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_str(text.trim()).expect("one JSON object");
+    assert_eq!(v["last_setting"]["answer"], 1.0, "{v}");
+    assert!(v["saves"]["written"].as_u64().unwrap_or(0) >= 1, "{v}");
+    assert!(at("saves/auto-0.msave").is_file());
+    let kept = std::fs::read_to_string(at("player/settings.json")).expect("settings file");
+    assert!(kept.contains("volume.music"), "{kept}");
+}
+
 /// Decision 0730: `--create` on a real runtime. A stand-in agent (this program's own
 /// `entity_create`, through the same agent hook Sproutyard Studio uses) adds a crate when the
 /// first prompt is picked; the running world takes it in place and the report says so.

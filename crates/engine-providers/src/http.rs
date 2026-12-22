@@ -108,13 +108,57 @@ impl HttpResponse {
     }
 }
 
+/// Why a request brought no answer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SendError {
+    pub message: String,
+    /// The service may have received the request. A paid request is then counted as billed
+    /// (decision 0771); false only when nothing can have left this machine.
+    pub sent: bool,
+}
+
+impl SendError {
+    /// The request never reached the service.
+    pub fn unsent(message: impl Into<String>) -> Self {
+        Self {
+            message: message.into(),
+            sent: false,
+        }
+    }
+}
+
+impl fmt::Display for SendError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+/// A plain message says nothing about how far the request came, so it may have arrived.
+impl From<String> for SendError {
+    fn from(message: String) -> Self {
+        Self { message, sent: true }
+    }
+}
+
+impl From<&str> for SendError {
+    fn from(message: &str) -> Self {
+        Self::from(message.to_string())
+    }
+}
+
+impl From<SendError> for String {
+    fn from(e: SendError) -> Self {
+        e.message
+    }
+}
+
 /// Moves one request and its answer.
 pub trait Transport {
     /// False when this transport cannot reach the network at all.
     fn available(&self) -> bool {
         true
     }
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String>;
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError>;
 }
 
 /// The transport of this build: no network.
@@ -125,8 +169,8 @@ impl Transport for NoNetwork {
     fn available(&self) -> bool {
         false
     }
-    fn send(&self, _: &HttpRequest) -> Result<HttpResponse, String> {
-        Err("this build has no network transport".into())
+    fn send(&self, _: &HttpRequest) -> Result<HttpResponse, SendError> {
+        Err(SendError::unsent("this build has no network transport"))
     }
 }
 
@@ -153,9 +197,31 @@ impl Network {
     }
 }
 
+/// Whether a request that failed with `e` can have reached the service: not when no
+/// connection was made.
+#[cfg(feature = "net")]
+fn may_have_arrived(e: &ureq::Error) -> bool {
+    use std::io::ErrorKind;
+    !match e {
+        ureq::Error::HostNotFound
+        | ureq::Error::ConnectionFailed
+        | ureq::Error::ConnectProxyFailed(_)
+        | ureq::Error::BadUri(_)
+        | ureq::Error::Timeout(ureq::Timeout::Resolve | ureq::Timeout::Connect) => true,
+        ureq::Error::Io(e) => matches!(
+            e.kind(),
+            ErrorKind::ConnectionRefused
+                | ErrorKind::NetworkUnreachable
+                | ErrorKind::HostUnreachable
+                | ErrorKind::NetworkDown
+        ),
+        _ => false,
+    }
+}
+
 #[cfg(feature = "net")]
 impl Transport for Network {
-    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, String> {
+    fn send(&self, request: &HttpRequest) -> Result<HttpResponse, SendError> {
         let mut builder = ureq::http::Request::builder()
             .method(match request.method {
                 Method::Get => "GET",
@@ -167,8 +233,11 @@ impl Transport for Network {
         }
         let req = builder
             .body(request.body.clone().unwrap_or_default())
-            .map_err(|e| format!("bad request: {e}"))?;
-        let mut resp = self.agent.run(req).map_err(|e| e.to_string())?;
+            .map_err(|e| SendError::unsent(format!("bad request: {e}")))?;
+        let mut resp = self.agent.run(req).map_err(|e| SendError {
+            sent: may_have_arrived(&e),
+            message: e.to_string(),
+        })?;
         let status = resp.status().as_u16();
         let body = resp
             .body_mut()

@@ -30,7 +30,7 @@ numbers: INP 0510 to 0519 (spare used by INP-6; INP-7 holds a number lent by XR,
 
 - Status (INP-1): done 2026-12-02, PR 146, level usable, OWN-4 pending, OWN-8 pending
 - Proof (INP-1): `cargo test -p engine-cli --test rebind` (device-script rebind, next run via `--bindings`, replay hash, conflict/swap/reset ops, packaged smoke keeps bindings, reference images `rebind.png` and `rebind-rebound.png`); unit tests in `engine-input`; stability mode `input-rebind`. Pad pictures (0757): `engine-input --lib` (`pad_prompts_*`), `engine-agent --lib prompt_names_match_the_assets_list`, `engine-assets --lib prompt`, `engine-render --test render a_prompt_set_draws_a_pad_button_picture_in_text` (`SPROUTYARD_REQUIRE_GPU=1`). Linux x64 cloud VM, software GPU.
-- Unchecked (INP-1): key capture in a real window and real pads (OWN-8), a person rebinding in a packaged game across launches (OWN-4); headset runs do not read the bindings file; pictures are one colour (outline art), screen text only, no manifest for the pool's packs yet.
+- Unchecked (INP-1): key capture in a real window and real pads (OWN-8), a person rebinding in a packaged game across launches (OWN-4); controller buttons captured by a rebind in a worn headset (0770 passes them on); pictures are one colour (outline art), screen text only, no manifest for the pool's packs yet.
 - Tier: Opus. Size: M. Wave: 1.
 - Needs: none. Unlocks: UI-6 controls menu, A11Y-3, SHP-1.
 - Decisions: 0510, 0511.
