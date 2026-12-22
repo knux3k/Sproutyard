@@ -424,3 +424,70 @@ fn a_writer_on_the_calling_thread_writes_at_once() {
     assert_eq!(results.len(), 1);
     assert_eq!((results[0].tick, results[0].error.as_deref()), (5, None));
 }
+
+#[test]
+fn a_bad_slot_name_is_reported_once_and_stops_no_other_save() {
+    let dir = temp_dir("bad-slot");
+    let store = SaveStore::open(dir.join("saves")).unwrap();
+    let mut s = sim(&scene(Some(format("g", 1, 0, 2, ""))), &dir);
+    let registry = Arc::new(engine_core::module::registry_with(s.modules()));
+    let writer = SaveWriter::new(store, registry).unwrap();
+    let mut auto = Autosaver::new(&s, &writer.store().clone());
+    s.step();
+    let tick = s.tick();
+    for slot in ["Slot 1", "ok"] {
+        s.world.resource_mut::<engine_core::EventLog>().push(
+            tick,
+            "save_request",
+            None,
+            None,
+            json!({ "slot": slot }),
+        );
+    }
+    let e = auto.after_step(&mut s, &writer).unwrap_err();
+    assert_eq!(e.0[0].code, codes::BAD_SLOT);
+    s.step();
+    assert_eq!(auto.after_step(&mut s, &writer).unwrap(), Vec::<String>::new());
+    writer.flush();
+    let written: Vec<String> = writer.take_results().into_iter().map(|r| r.slot).collect();
+    assert_eq!(written, ["ok"]);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_value_that_would_not_load_again_keeps_the_last_save() {
+    use engine_core::builtin::Position;
+    let dir = temp_dir("nan");
+    let store = SaveStore::open(dir.join("saves")).unwrap();
+    let mut s = sim(
+        &json!({"format": "marionette.scene", "version": 1, "resources": {},
+            "entities": [{"id": 7, "components": {"Position": {"x": 1, "y": 2, "z": 3}}}]})
+        .to_string(),
+        &dir,
+    );
+    save(&mut s, &store, "a");
+    let mut q = s.world.query::<&mut Position>();
+    for mut p in q.iter_mut(&mut s.world) {
+        p.y = f32::NAN;
+    }
+    let registry = engine_core::module::registry_with(s.modules());
+    let e = Pending::capture(&mut s, SaveInfo::default())
+        .into_file(&registry, 0)
+        .unwrap_err();
+    let d = &e.0[0];
+    assert_eq!(
+        (d.code, d.entity, d.component.as_deref(), d.field.as_deref()),
+        (codes::VALUE, Some(7), Some("Position"), Some("y"))
+    );
+    // Through the writer: the write fails and the slot still loads what it had.
+    let writer = SaveWriter::new(store.clone(), Arc::new(registry)).unwrap();
+    writer
+        .submit("a", Pending::capture(&mut s, SaveInfo::default()))
+        .unwrap();
+    writer.flush();
+    assert!(writer.take_results()[0].error.is_some());
+    engine_save::load(&mut s, &store, "a").unwrap();
+    let mut q = s.world.query::<&Position>();
+    assert_eq!(q.iter(&s.world).next().unwrap().y, 2.0);
+    let _ = std::fs::remove_dir_all(&dir);
+}

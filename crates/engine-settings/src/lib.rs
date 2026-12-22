@@ -93,12 +93,34 @@ impl Module for SettingsModule {
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(requests.in_set(Stage::Input).after(engine_input::InputApplied));
+        schedule.add_systems(
+            clear_answered
+                .in_set(AnswerCleared)
+                .in_set(Stage::Input)
+                .after(engine_input::InputApplied),
+        );
+        schedule.add_systems(requests.in_set(Stage::Input).after(AnswerCleared));
     }
 }
 
-/// Empties the request on its answer's tick, then turns a pressed setting button into a new
-/// request (the highest scene id wins when two are pressed on one tick).
+/// The step that empties an answered [`SettingsRequest`]. A system that writes a request in
+/// `Stage::Input` runs after it, or its new request would be emptied with the answered one.
+#[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
+pub struct AnswerCleared;
+
+/// Empties the request on its answer's tick.
+fn clear_answered(state: Option<Res<ActionState>>, request: Option<ResMut<SettingsRequest>>) {
+    if state.is_some_and(|s| s.value(ANSWER_ACTION) != 0.0)
+        && let Some(mut r) = request
+        && !r.key.is_empty()
+    {
+        r.key.clear();
+        r.value.clear();
+    }
+}
+
+/// Turns a pressed setting button into a new request (the highest scene id wins when two are
+/// pressed on one tick).
 fn requests(
     mut commands: Commands,
     state: Option<Res<ActionState>>,
@@ -106,14 +128,6 @@ fn requests(
     buttons: Query<(&SceneId, &UiButton, &SettingButton), Without<Off>>,
 ) {
     let Some(state) = state else { return };
-    let mut request = request;
-    if state.value(ANSWER_ACTION) != 0.0
-        && let Some(r) = request.as_mut()
-        && !r.key.is_empty()
-    {
-        r.key.clear();
-        r.value.clear();
-    }
     let pressed = buttons
         .iter()
         .filter(|(_, b, s)| !s.key.is_empty() && state.just_pressed(&b.action))
@@ -138,7 +152,7 @@ mod tests {
     fn a_pressed_button_asks_and_the_answer_empties_the_request() {
         let mut w = World::new();
         let mut schedule = Schedule::default();
-        schedule.add_systems(requests);
+        schedule.add_systems((clear_answered, requests).chain());
         let mut state = ActionState::default();
         state.values.insert("btn_low".into(), 1.0);
         w.insert_resource(state);

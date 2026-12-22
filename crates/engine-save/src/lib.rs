@@ -61,6 +61,8 @@ pub mod codes {
     pub const META: &str = "save.meta";
     /// The save was made with packs (mods) that are not active now (decision 0625).
     pub const PACKS: &str = "save.packs";
+    /// A value cannot be written so that it loads again (NaN or infinity).
+    pub const VALUE: &str = "save.value";
 }
 
 /// How a game's saves are named and versioned. Put it in the game's scene; a world without
@@ -189,12 +191,9 @@ impl Pending {
 
     /// Builds the file (scene text, parts and checksums): the slow part, any thread. Each
     /// of the registry's part functions takes its parts out of the scene first (decision
-    /// 0623); with none, the file is a single-file save as before.
+    /// 0623); with none, the file is a single-file save as before. State that would not load
+    /// again is an error, so the slot keeps the save it has.
     pub fn into_file(self, registry: &Registry, saved_unix: u64) -> Result<SaveFile, Errors> {
-        if registry.parts().is_empty() {
-            let snap = self.state.into_snapshot(registry);
-            return SaveFile::new(&snap, &self.format, self.info, saved_unix);
-        }
         let StateCapture {
             capture,
             tick,
@@ -202,7 +201,12 @@ impl Pending {
             modules,
         } = self.state;
         let mut scene = capture.into_scene(registry);
-        let parts = split_parts(registry, &mut scene, self.format.version)?;
+        check_values(registry, &scene)?;
+        let parts = if registry.parts().is_empty() {
+            Vec::new()
+        } else {
+            split_parts(registry, &mut scene, self.format.version)?
+        };
         let snap = SimSnapshot {
             scene: scene.to_text(),
             tick,
@@ -210,6 +214,79 @@ impl Pending {
             modules,
         };
         SaveFile::with_parts(&snap, &self.format, self.info, saved_unix, parts)
+    }
+}
+
+/// Refuses values that JSON cannot hold: NaN and the infinities are written as `null`, which
+/// a number field does not read back, so one of them would make the whole save unloadable.
+/// `null` is also an ordinary empty `Option`, so a value with one in it is read back to tell.
+fn check_values(registry: &Registry, scene: &Scene) -> Result<(), Errors> {
+    let bad = |entity: Option<u64>, name: &str, value: &serde_json::Value| -> Option<Diagnostic> {
+        let mut fields = Vec::new();
+        null_paths(value, "", &mut fields);
+        if fields.is_empty() {
+            return None;
+        }
+        let why = registry.from_json(registry.get(name)?, value).err()?;
+        let mut d = Diagnostic::error(
+            codes::VALUE,
+            format!(
+                "{}`{name}` would not load again, NaN or infinity in one of: {} ({why})",
+                entity.map_or(String::new(), |id| format!("entity {id}: ")),
+                fields.join(", ")
+            ),
+        )
+        .component(name)
+        .fix("find the system or script that makes the number; the slot keeps its last save");
+        if let [field] = fields.as_slice() {
+            d = d.field(field.as_str());
+        }
+        if let Some(id) = entity {
+            d = d.entity(id);
+        }
+        Some(d)
+    };
+    let mut errors = Errors::default();
+    for (name, value) in &scene.resources {
+        errors.0.extend(bad(None, name, value));
+    }
+    for e in &scene.entities {
+        for (name, value) in &e.components {
+            errors.0.extend(bad(Some(e.id), name, value));
+            if errors.0.len() >= MAX_BAD_VALUES {
+                return Err(errors);
+            }
+        }
+    }
+    if errors.0.is_empty() { Ok(()) } else { Err(errors) }
+}
+
+/// Most bad values named in one refused save.
+const MAX_BAD_VALUES: usize = 20;
+
+/// Adds the dotted path of every `null` in `value` (an empty `Option` is one too, so the
+/// reader gets all of them; at most [`MAX_BAD_VALUES`]).
+fn null_paths(value: &serde_json::Value, at: &str, out: &mut Vec<String>) {
+    use serde_json::Value;
+    if out.len() >= MAX_BAD_VALUES {
+        return;
+    }
+    // The path is made only below a value that holds others, not per number.
+    let mut each = |key: &dyn std::fmt::Display, v: &Value| {
+        if v.is_null() || v.is_array() || v.is_object() {
+            let path = if at.is_empty() {
+                key.to_string()
+            } else {
+                format!("{at}.{key}")
+            };
+            null_paths(v, &path, out);
+        }
+    };
+    match value {
+        Value::Null => out.push(at.to_string()),
+        Value::Array(a) => a.iter().enumerate().for_each(|(i, v)| each(&i, v)),
+        Value::Object(o) => o.iter().for_each(|(k, v)| each(k, v)),
+        _ => {}
     }
 }
 

@@ -52,20 +52,22 @@ impl Autosaver {
     }
 
     /// Queues the saves due after this tick: one per requested slot, plus one autosave if
-    /// the interval came round or a request named no slot. Returns the slots queued.
+    /// the interval came round or a request named no slot. Returns the slots queued. A request
+    /// with a bad slot name is an error, returned after every other save is queued.
     pub fn after_step(&mut self, sim: &mut Sim, writer: &SaveWriter) -> Result<Vec<String>, Errors> {
         let mut wanted: Vec<(String, String)> = Vec::new();
         let mut auto: Option<String> = None;
+        let mut bad = Errors::default();
         for e in sim.events().since(self.events_seen) {
             if e.kind != REQUEST {
                 continue;
             }
             let label = e.detail["label"].as_str().unwrap_or_default().to_string();
             match e.detail["slot"].as_str() {
-                Some(slot) if !wanted.iter().any(|(s, _)| s == slot) => {
-                    check_slot(slot)?;
-                    wanted.push((slot.to_string(), label));
-                }
+                Some(slot) if !wanted.iter().any(|(s, _)| s == slot) => match check_slot(slot) {
+                    Ok(()) => wanted.push((slot.to_string(), label)),
+                    Err(e) => bad.0.extend(e.0),
+                },
                 Some(_) => {}
                 None => auto = Some(label),
             }
@@ -93,6 +95,6 @@ impl Autosaver {
             writer.submit(&slot, Pending::capture(sim, info))?;
             queued.push(slot);
         }
-        Ok(queued)
+        if bad.0.is_empty() { Ok(queued) } else { Err(bad) }
     }
 }

@@ -1565,6 +1565,7 @@ error save.newer
 error save.not_found
 error save.other_game
 error save.packs
+error save.value
 error scatter.scatter
 error scatter.state
 error scene.dangling_ref

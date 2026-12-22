@@ -87,7 +87,7 @@ Decisions 0210 to 0213; skill `sproutyard-multiplayer`.
    `should_hash`, `provide_snapshot` when `needs_snapshot`, `flush`; client `poll`,
    `set_local`, run `frames_due` frames, `flush`.
 3. Achievements: a `*.achievements.json` (check with `achievements_check`), a `Tracker` over
-   `OfflinePlatform` or `Steam::platform()`. Cloud saves: `sync_dir(save_folder, &[".save"], ..)`
+   `OfflinePlatform` or `Steam::platform()`. Cloud saves: `sync_dir(save_folder, &[".msave"], ..)`
    at start and after saving, or Steam Auto-Cloud.
 4. Steam needs the game's own `steam_api` library next to the executable (never in the engine
    repository) and `steam_appid.txt` during development.
