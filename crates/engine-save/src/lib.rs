@@ -221,27 +221,38 @@ impl Pending {
 /// a number field does not read back, so one of them would make the whole save unloadable.
 /// `null` is also an ordinary empty `Option`, so a value with one in it is read back to tell.
 fn check_values(registry: &Registry, scene: &Scene) -> Result<(), Errors> {
-    let bad = |name: &str, value: &serde_json::Value| -> Option<Diagnostic> {
-        let field = null_path(value)?;
+    let bad = |entity: Option<u64>, name: &str, value: &serde_json::Value| -> Option<Diagnostic> {
+        let mut fields = Vec::new();
+        null_paths(value, "", &mut fields);
+        if fields.is_empty() {
+            return None;
+        }
         let why = registry.from_json(registry.get(name)?, value).err()?;
         let mut d = Diagnostic::error(
             codes::VALUE,
-            format!("`{name}` holds a value that would not load again (NaN or infinity?): {why}"),
+            format!(
+                "{}`{name}` would not load again, NaN or infinity in one of: {} ({why})",
+                entity.map_or(String::new(), |id| format!("entity {id}: ")),
+                fields.join(", ")
+            ),
         )
         .component(name)
         .fix("find the system or script that makes the number; the slot keeps its last save");
-        if !field.is_empty() {
-            d = d.field(&field);
+        if let [field] = fields.as_slice() {
+            d = d.field(field.as_str());
+        }
+        if let Some(id) = entity {
+            d = d.entity(id);
         }
         Some(d)
     };
     let mut errors = Errors::default();
     for (name, value) in &scene.resources {
-        errors.0.extend(bad(name, value));
+        errors.0.extend(bad(None, name, value));
     }
     for e in &scene.entities {
         for (name, value) in &e.components {
-            errors.0.extend(bad(name, value).map(|d| d.entity(e.id)));
+            errors.0.extend(bad(Some(e.id), name, value));
             if errors.0.len() >= MAX_BAD_VALUES {
                 return Err(errors);
             }
@@ -253,24 +264,29 @@ fn check_values(registry: &Registry, scene: &Scene) -> Result<(), Errors> {
 /// Most bad values named in one refused save.
 const MAX_BAD_VALUES: usize = 20;
 
-/// Where the first `null` in `value` is, as a dotted path (empty: the value itself).
-fn null_path(value: &serde_json::Value) -> Option<String> {
+/// Adds the dotted path of every `null` in `value` (an empty `Option` is one too, so the
+/// reader gets all of them; at most [`MAX_BAD_VALUES`]).
+fn null_paths(value: &serde_json::Value, at: &str, out: &mut Vec<String>) {
     use serde_json::Value;
-    let join = |head: &str, tail: String| {
-        if tail.is_empty() {
-            head.to_string()
-        } else {
-            format!("{head}.{tail}")
+    if out.len() >= MAX_BAD_VALUES {
+        return;
+    }
+    // The path is made only below a value that holds others, not per number.
+    let mut each = |key: &dyn std::fmt::Display, v: &Value| {
+        if v.is_null() || v.is_array() || v.is_object() {
+            let path = if at.is_empty() {
+                key.to_string()
+            } else {
+                format!("{at}.{key}")
+            };
+            null_paths(v, &path, out);
         }
     };
     match value {
-        Value::Null => Some(String::new()),
-        Value::Array(a) => a
-            .iter()
-            .enumerate()
-            .find_map(|(i, v)| null_path(v).map(|p| join(&i.to_string(), p))),
-        Value::Object(o) => o.iter().find_map(|(k, v)| null_path(v).map(|p| join(k, p))),
-        _ => None,
+        Value::Null => out.push(at.to_string()),
+        Value::Array(a) => a.iter().enumerate().for_each(|(i, v)| each(&i, v)),
+        Value::Object(o) => o.iter().for_each(|(k, v)| each(k, v)),
+        _ => {}
     }
 }
 

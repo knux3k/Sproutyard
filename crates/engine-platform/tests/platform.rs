@@ -291,3 +291,62 @@ fn an_older_manifest_uploads_and_a_real_deletion_keeps_a_copy() {
     );
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_conflict_ends_with_the_players_choice() {
+    let root = tmp("sync-choice");
+    let (pc, deck) = (root.join("pc"), root.join("deck"));
+    std::fs::create_dir_all(&pc).unwrap();
+    std::fs::create_dir_all(&deck).unwrap();
+    let mut cloud = OfflinePlatform::open(root.join("platform")).unwrap();
+    std::fs::write(pc.join("a.save"), b"1").unwrap();
+    sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    std::fs::write(deck.join("a.save"), b"deck").unwrap();
+    sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    std::fs::write(pc.join("a.save"), b"pc").unwrap();
+    for _ in 0..2 {
+        let r = sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+        assert_eq!(r.conflicts, ["a.save"], "stays until the player chooses");
+    }
+    // Mine: the put-aside copy goes, and the local one is uploaded.
+    let aside = pc.join("a.save.cloud-conflict");
+    std::fs::remove_file(&aside).unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    assert_eq!((r.uploaded, r.conflicts.len()), (vec!["a.save".into()], 0));
+    assert_eq!(cloud.read("a.save").unwrap().unwrap(), b"pc");
+    // Deleted there while played on here: the play is kept and uploaded.
+    sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    std::fs::remove_file(deck.join("a.save")).unwrap();
+    sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    std::fs::write(pc.join("a.save"), b"pc 2").unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    assert_eq!((r.uploaded, r.conflicts.len()), (vec!["a.save".into()], 0));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_unfinished_save_and_a_damaged_base_delete_nothing() {
+    let root = tmp("sync-unfinished");
+    let pc = root.join("pc");
+    std::fs::create_dir_all(&pc).unwrap();
+    let mut cloud = OfflinePlatform::open(root.join("platform")).unwrap();
+    std::fs::write(pc.join("a.msave"), b"1").unwrap();
+    sync_dir(&pc, &[".msave"], &mut cloud).unwrap();
+    // The save writer stopped between its two renames: only the backup is there.
+    std::fs::rename(pc.join("a.msave"), pc.join("a.msave.bak")).unwrap();
+    let r = sync_dir(&pc, &[".msave"], &mut cloud).unwrap();
+    assert_eq!((r.downloaded, r.deleted_cloud.len()), (vec!["a.msave".into()], 0));
+    // A base cut off by a power loss: compared as if never synced.
+    std::fs::write(pc.join(".cloud-sync.json"), b"{").unwrap();
+    assert_eq!(
+        sync_dir(&pc, &[".msave"], &mut cloud).unwrap(),
+        SyncReport::default()
+    );
+    // A save in parts is reported, not half uploaded.
+    std::fs::write(pc.join("b.msave"), b"list of parts").unwrap();
+    std::fs::create_dir_all(pc.join("b.parts")).unwrap();
+    let r = sync_dir(&pc, &[".msave"], &mut cloud).unwrap();
+    assert_eq!((r.in_parts, r.uploaded.len()), (vec!["b.msave".into()], 0));
+    let _ = std::fs::remove_dir_all(&root);
+}

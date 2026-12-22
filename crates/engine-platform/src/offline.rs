@@ -33,7 +33,7 @@ pub struct OfflinePlatform {
     player: (u64, String),
 }
 
-fn io(path: &Path, e: std::io::Error) -> PlatformError {
+pub(crate) fn io(path: &Path, e: std::io::Error) -> PlatformError {
     PlatformError::new(codes::IO, format!("{}: {e}", path.display()))
 }
 
@@ -42,7 +42,13 @@ pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
         std::fs::create_dir_all(parent).map_err(|e| io(parent, e))?;
     }
     let tmp = path.with_extension("tmp-write");
-    std::fs::write(&tmp, data).map_err(|e| io(&tmp, e))?;
+    // On disk before the rename: a power cut must not leave an empty file under the real name.
+    let write = || -> std::io::Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        std::io::Write::write_all(&mut f, data)?;
+        f.sync_all()
+    };
+    write().map_err(|e| io(&tmp, e))?;
     std::fs::rename(&tmp, path).map_err(|e| io(path, e))
 }
 

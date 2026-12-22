@@ -23,13 +23,22 @@ a failing test:
   remembers the id it synced with. A base of another manifest counts for nothing. A file
   missing from the manifest is deleted locally only when `deleted` names it; otherwise it is
   uploaded. The local copy is then renamed to `<name>.cloud-deleted`, not removed.
-- A missing or unreadable manifest is made again from the files in the cloud.
+- A missing or unreadable manifest is made again from the files in the cloud; an unreadable
+  base counts as none.
+- A folder that cannot be read is an error, and a missing save with its `.bak` beside it is a
+  write that was cut off: neither is a deletion. A file is read again right before it is
+  replaced, and written with a flush before the rename.
+- A conflict is settled through the put-aside copy: renamed over the save it is the cloud's,
+  deleted it is the local one. A save deleted elsewhere but played on here is uploaded.
+- Saves in parts (0623) are listed in `SyncReport.in_parts` and not synced: the file alone
+  would not load elsewhere. The docs named the suffix `.save`; the slots' suffix is `.msave`.
 - `Autosaver::after_step` handles every request and returns the bad ones' errors at the end.
 - A save is checked before it is written: a value holding `null` that does not read back is
   refused as `save.value`, naming entity, component and field. The slot keeps its last save.
 - A host answers a request written after the last answered one, once that answer's tick has
   run. `engine_settings::AnswerCleared` empties the answered request before any widget may
-  write the next.
+  write the next. A rebind request is emptied by the answer's held value, as a setting's is,
+  because a recording keeps two equal answers in a row as one change.
 
 ## Alternatives
 
@@ -45,5 +54,7 @@ a failing test:
   machine whose save changed since may then see one conflict, with both copies kept.
 - A simulation that has gone to NaN can no longer be saved. The problem is in the host's
   report and in the write result.
-- The platform behind HTTP still answers from its local cache before its first `pull`; a game
-  must pull before it syncs.
+- The platform behind HTTP syncs against its local cache, which is as old as the last `pull`:
+  a newer upload from another machine can still be overwritten there. It needs a version per
+  file and a conditional upload; open.
+- Saves in parts need a sync of their part files; open. Steam Auto-Cloud covers them.

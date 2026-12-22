@@ -822,7 +822,6 @@ fn apply_input(world: &mut World) {
     let mut latch = world.remove_resource::<options::ToggleLatch>();
     let opts = world.get_resource::<InputOptions>().filter(|o| !o.is_default());
     let map = world.get_resource::<ActionMap>();
-    let mut answered = false;
     for e in &due {
         match (&e.input, &e.action) {
             (Some(i), _) => {
@@ -840,7 +839,6 @@ fn apply_input(world: &mut World) {
                 dev.devices.insert(i.clone(), e.value);
             }
             (_, Some(a)) => {
-                answered |= a == REBIND_ACTION && e.value != 0.0;
                 dev.direct.insert(a.clone(), e.value);
             }
             _ => {}
@@ -884,7 +882,11 @@ fn apply_input(world: &mut World) {
             }
         }
     }
-    if answered && let Some(mut request) = world.get_resource_mut::<RebindRequest>() {
+    // The held value, not this tick's events: two equal answers in a row are one change, so
+    // a recording holds only the first.
+    if dev.direct.get(REBIND_ACTION).is_some_and(|v| *v != 0.0)
+        && let Some(mut request) = world.get_resource_mut::<RebindRequest>()
+    {
         request.action.clear();
     }
     for (a, v) in &dev.direct {
@@ -1314,6 +1316,25 @@ mod tests {
         apply_input(&mut w);
         assert!(w.resource::<RebindRequest>().action.is_empty());
         assert_eq!(w.resource::<ActionState>().value(REBIND_ACTION), 1.0);
+
+        // Asked again and answered the same on the next tick: a recording holds one change
+        // for both, and its replay has to empty the second request too.
+        w.resource_mut::<RebindRequest>().action = "save".into();
+        w.resource_mut::<SimClock>().tick = 3;
+        feed(&mut w, &[answer(3, rebind_result::BOUND), answer(4, 0.0)]).unwrap();
+        let replay = w.resource::<DeviceState>().clone();
+        apply_input(&mut w);
+        assert!(w.resource::<RebindRequest>().action.is_empty());
+        assert_eq!(
+            recording(&w).events.iter().filter(|e| e.tick == 3).count(),
+            0,
+            "nothing changed for the recording"
+        );
+        w.insert_resource(replay);
+        w.insert_resource(InputQueue::default());
+        w.resource_mut::<RebindRequest>().action = "save".into();
+        apply_input(&mut w);
+        assert!(w.resource::<RebindRequest>().action.is_empty(), "replayed");
     }
 
     #[test]
