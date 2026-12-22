@@ -49,3 +49,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-13 | `recolor_asset` (0749): free hue, saturation, value, colorize and swap recoloring of PNG, glTF and glb; skill page `recolor.md`; own group `recolor` keeps the core listing unchanged. Tests: `cargo test -p engine-agent --lib recolor`, `engine-cli --test skills`. |
 | 2026-12-17 | Cleanup pass 1: unused code, 5 unused dependencies, merged helper copies; drift hash unchanged. |
 | 2026-12-17 | Budget misses fixed by faster code, no limits raised (0766 to 0768): scripts, navigation, tile map load, meadow frame, rollback restore. Open: `starter-arena` tick p99 near 2 ms. |  |
+| 2026-12-22 | Whole-engine critical read: 53 serious findings, 36 shown by a run. First fixes (0769): cloud sync, save requests, NaN in saves, settings and rebinds asked on the answer's tick. |  |
