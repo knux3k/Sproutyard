@@ -673,7 +673,14 @@ fn advance_layers(
     for layer in layers.iter_mut() {
         let (duration, rate) =
             blend::resolve(rig, spaces, &layer.clip).map_or((0.0, 1.0), |s| blend::timing(&s));
-        let before = layer.time;
+        // A timeline writes how long the clip has played, which may be many lengths: left
+        // unfolded, every step would count them all as wraps of this one. The layer's own time
+        // stays as written: folding it first would round it differently.
+        let before = if layer.looping && duration > 0.0 {
+            layer.time.rem_euclid(duration)
+        } else {
+            layer.time
+        };
         if advance_time(layer, duration, dt * rate) {
             finished.push(layer.clip.clone());
         }
@@ -1023,5 +1030,28 @@ mod tests {
         assert!(advance(&mut l, 1.0, 0.02));
         assert_eq!(l.time, 1.0);
         assert!(!advance(&mut l, 1.0, 0.02));
+    }
+
+    /// A timeline sets a clip's time to how long it has played (decision 0463).
+    #[test]
+    fn a_looping_clip_far_into_its_play_wraps_once_per_length() {
+        let rig = Rig {
+            clips: vec![engine_assets::rig::Clip {
+                name: "walk".into(),
+                duration: 1.0,
+                channels: Vec::new(),
+            }],
+            ..Default::default()
+        };
+        let (dt, mut wraps) = (1.0 / 60.0, 0);
+        for tick in 0..600 {
+            let mut layers = vec![layer("walk", 1.0)];
+            layers[0].time = tick as f32 * dt;
+            let (mut finished, mut moved, mut steps) = (Vec::new(), Vec::new(), Vec::new());
+            advance_layers(&rig, None, &mut layers, dt, &mut finished, &mut moved);
+            events::clip_steps(&rig, None, &layers[0], moved[0], &mut steps);
+            wraps += steps[0].wraps;
+        }
+        assert!((9..=10).contains(&wraps), "{wraps} wraps in 10 s of a 1 s clip");
     }
 }

@@ -43,10 +43,12 @@ impl Renderer {
             && changes.touches(&env.image)
         {
             let old = self.lighting.environment.take();
+            self.lighting.environment_failed = None;
             match self.ensure_environment(env, frame.sky_dome.as_ref()) {
                 Ok(()) => touched = true,
                 Err(msg) => {
                     self.lighting.environment = old;
+                    self.rebuild_lights_group();
                     errors.push(
                         Diagnostic::error(codes::ASSET, msg)
                             .component("Environment")
@@ -179,7 +181,7 @@ impl Renderer {
         }
         let mut images = false;
         for name in textures {
-            match crate::assets::load_image(&name, &self.base_dir) {
+            match super::images::load_for_texture(&name, &self.base_dir) {
                 Ok(img) => {
                     let view = super::create_texture_view(&self.shared.device, &self.shared.queue, &img);
                     let image = super::game_image::SlotImage {

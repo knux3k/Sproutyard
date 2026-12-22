@@ -245,6 +245,8 @@ pub struct Offscreen {
     pub last_passes: Vec<(&'static str, f64)>,
     /// Camera views, camera images and render layers (decisions 0413 and 0414).
     cameras: crate::camera_views::CameraViews,
+    /// Warnings told already (decision 0773).
+    problems: crate::Problems,
 }
 
 /// Color, resolve and depth with two layers: each as one array view and per layer.
@@ -386,6 +388,7 @@ impl Offscreen {
             renderer,
             last_timing: FrameTiming::default(),
             in_flight: 1,
+            problems: crate::Problems::default(),
             pending: std::collections::VecDeque::new(),
             last_passes: Vec::new(),
             width,
@@ -562,10 +565,8 @@ impl Offscreen {
         cam: &CameraData,
     ) -> Result<RenderStats, Errors> {
         let started = engine_host::time::Instant::now();
-        let errors = self.renderer.prepare(frame);
-        if !errors.is_empty() {
-            return Err(Errors(errors));
-        }
+        let found = self.renderer.prepare(frame);
+        crate::problems::print(&self.problems.strict(found)?);
         let target = Target {
             color: self.msaa.as_ref().unwrap_or(&self.resolve_view),
             resolve: self.msaa.as_ref().map(|_| &self.resolve_view),
@@ -611,10 +612,8 @@ impl Offscreen {
         ipd: f32,
     ) -> Result<RenderStats, Errors> {
         let started = engine_host::time::Instant::now();
-        let errors = self.renderer.prepare(frame);
-        if !errors.is_empty() {
-            return Err(Errors(errors));
-        }
+        let found = self.renderer.prepare(frame);
+        crate::problems::print(&self.problems.strict(found)?);
         let eyes = eyes.clamp(1, crate::MAX_VIEWS as u32);
         let target = Target {
             color: self.msaa.as_ref().unwrap_or(&self.resolve_view),

@@ -150,6 +150,11 @@ pub trait XrHooks {
     /// Tracked hand joints this frame (play space), for drawing hands. `None` per hand
     /// when hand tracking is off or the hand is not seen.
     fn hands(&mut self, _sim: &mut Sim, _joints: &[Option<HandJoints>; 2]) {}
+    /// Something in the scene could not be drawn and the game goes on without it (decision
+    /// 0773). Called once per problem; the default writes it to standard error.
+    fn problem(&mut self, problem: &engine_core::Diagnostic) {
+        eprintln!("render: {problem}");
+    }
     /// The head's world pose as rendered this frame (position, rotation x y z w): fresher
     /// than the tick's head entity, for 3D sound (`engine_audio::Player::set_head`).
     fn head(&mut self, _position: [f32; 3], _rotation: [f32; 4]) {}
@@ -600,6 +605,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut last_wait: Option<Instant> = None;
     let mut max_tracked = 0usize;
     let mut problems: Vec<String> = Vec::new();
+    // What could not be drawn and was told already (decision 0773).
+    let mut undrawn = engine_render::Problems::default();
     let started = Instant::now();
     let mut result: Result<(), Errors> = Ok(());
 
@@ -710,6 +717,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 t,
                 &mut eyes,
                 &pace,
+                &mut undrawn,
+                hooks,
             ) {
                 Ok((v, head)) => {
                     layers_views = v;
@@ -837,15 +846,16 @@ fn render_eyes(
     t: xr::Time,
     eyes: &mut [Eye],
     pace: &Pacer,
+    problems: &mut engine_render::Problems,
+    hooks: &mut dyn XrHooks,
 ) -> Result<(Vec<xr::View>, glam::Mat4), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
         .map_err(session_err("eye poses"))?;
     let frame: FrameData = pace.extract(&sim.world);
-    let cam = pick_camera(&frame, opts.camera)?;
-    let errors = renderer.prepare(&frame);
-    if !errors.is_empty() {
-        return Err(Errors(errors));
+    let (cam, lost) = problems.camera(pick_camera(&frame, opts.camera))?;
+    for problem in lost.iter().chain(&problems.sift(renderer.prepare(&frame))?) {
+        hooks.problem(problem);
     }
     let (near, far) = match cam.camera.projection {
         engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),

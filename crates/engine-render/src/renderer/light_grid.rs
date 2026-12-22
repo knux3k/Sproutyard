@@ -170,7 +170,8 @@ impl Renderer {
         still.light_grid = None;
         for _ in 0..2 {
             // Twice: models that were still loading are in after `finish_loading`.
-            if let Some(d) = self.prepare(&still).first() {
+            let found = self.prepare(&still);
+            if let Some(d) = found.iter().find(|d| d.severity == engine_core::Severity::Error) {
                 return Err(d.message.clone());
             }
             self.finish_loading();

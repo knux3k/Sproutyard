@@ -69,6 +69,9 @@ impl XrHooks for Headset {
     fn head(&mut self, position: [f32; 3], rotation: [f32; 4]) {
         self.live.set_head(position, rotation);
     }
+    fn problem(&mut self, problem: &engine_core::Diagnostic) {
+        self.live.problem(problem);
+    }
     fn after_ticks(&mut self, sim: &mut Sim) {
         #[cfg(feature = "studio")]
         if let Some(c) = self.create.as_mut() {

@@ -983,8 +983,8 @@ impl Renderer {
             if !self.game.as_ref().is_some_and(|g| g.textures.contains_key(t)) {
                 let image = match self.game_image_tex(t) {
                     Some(found) => found,
-                    None => {
-                        crate::assets::load_image(t, &self.base_dir).map(|img| super::game_image::SlotImage {
+                    None => super::images::load_for_texture(t, &self.base_dir).map(|img| {
+                        super::game_image::SlotImage {
                             flat: Some(super::create_texture_view(
                                 &self.shared.device,
                                 &self.shared.queue,
@@ -992,8 +992,8 @@ impl Renderer {
                             )),
                             array: None,
                             filterable: true,
-                        })
-                    }
+                        }
+                    }),
                 };
                 if let Some(g) = self.game.as_mut() {
                     g.textures.insert(t.clone(), image);

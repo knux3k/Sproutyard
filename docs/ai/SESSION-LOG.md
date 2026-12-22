@@ -52,3 +52,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Whole-engine critical read: 53 serious findings, 36 shown by a run. First fixes (0769): cloud sync, save requests, NaN in saves, settings and rebinds asked on the answer's tick. |  |
 | 2026-12-22 | Critical read, second fixes (0770): packaged VR games now save, keep settings and bindings, lay mods and write crash folders; tested on a simulated headset. |  |
 | 2026-12-22 | Critical read, third fixes (0771): paid calls reserve their price first, failed ones count, unfinished jobs are taken up again. Decision rows 0001 to 0329 moved to DECISIONS-1.md. |  |
+| 2026-12-22 | Critical read, crash fixes (0773): missing or oversized images, empty or cut sounds, runaway scripts, tiny scatters and looping timeline clips no longer end or hang a game. |  |

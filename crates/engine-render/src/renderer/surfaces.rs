@@ -234,7 +234,7 @@ impl Renderer {
             let loaded = match (camera, self.game_image_view(path)) {
                 (Some(view), _) => Ok(view),
                 (None, Some(found)) => found.map(|(view, ..)| view),
-                (None, None) => assets::load_image(path, &self.base_dir).map(|mut img| {
+                (None, None) => super::images::load_for_texture(path, &self.base_dir).map(|mut img| {
                     img.srgb = slot.srgb();
                     let mips = assets::mips::chain(&img, slot.mips());
                     super::images::create_texture_view_mips(

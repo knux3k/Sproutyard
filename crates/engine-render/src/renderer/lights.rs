@@ -122,6 +122,9 @@ pub(super) struct Lighting {
     pub group: wgpu::BindGroup,
     /// Environment (decision 0066), built in `prepare`; `None` while no scene asks.
     pub environment: Option<GpuEnvironment>,
+    /// The last source that could not be read, and why, so a broken image is not read and
+    /// decoded again every frame of a running game. Only another source or a reload tries again.
+    pub environment_failed: Option<(crate::environment::Source, String)>,
     /// Stand-in environment texture (1x1 black).
     pub no_environment: wgpu::TextureView,
     pub env_sampler: wgpu::Sampler,
@@ -194,6 +197,7 @@ impl Lighting {
             cut_group: None,
             light_grid,
             environment: None,
+            environment_failed: None,
             no_environment,
             env_sampler,
             lists,
@@ -384,8 +388,14 @@ impl Renderer {
         if held == Some(&source) {
             return Ok(());
         }
+        if let Some((failed, why)) = &self.lighting.environment_failed
+            && *failed == source
+        {
+            // The caller reports it each frame and owns its text.
+            return Err(why.clone());
+        }
         let base = match &source {
-            Source::Sky { sky, ground } => e::sky_image(Vec3::from(*sky), Vec3::from(*ground)),
+            Source::Sky { sky, ground } => Ok(e::sky_image(Vec3::from(*sky), Vec3::from(*ground))),
             Source::Dome { look, sun } => {
                 // First build: all at once, like an image (no light to keep meanwhile).
                 let mut r = e::Rebuild::new(*look, *sun);
@@ -395,15 +405,24 @@ impl Renderer {
                 }
                 return Ok(());
             }
-            Source::Image(path) if assets::is_hdr_name(path) => {
-                let img = assets::load_hdr_image(path, &self.base_dir)?;
-                e::from_linear(img.width, img.height, &img.rgb)
-            }
-            Source::Image(path) => {
-                let img = assets::load_image(path, &self.base_dir)?;
-                e::from_rgba8(img.width, img.height, &img.rgba, true)
+            Source::Image(path) if assets::is_hdr_name(path) => assets::load_hdr_image(path, &self.base_dir)
+                .map(|img| e::from_linear(img.width, img.height, &img.rgb)),
+            Source::Image(path) => assets::load_image(path, &self.base_dir)
+                .map(|img| e::from_rgba8(img.width, img.height, &img.rgba, true)),
+        };
+        let base = match base {
+            Ok(base) => base,
+            Err(why) => {
+                // Without its environment, not lit by the one of the scene before.
+                if self.lighting.environment.take().is_some() {
+                    self.rebuild_lights_group();
+                }
+                // One copy is kept, one goes to the caller.
+                self.lighting.environment_failed = Some((source, why.clone()));
+                return Err(why);
             }
         };
+        self.lighting.environment_failed = None;
         let filtered = e::prefilter(base);
         self.upload_environment(source, filtered);
         Ok(())

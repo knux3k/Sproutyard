@@ -176,6 +176,11 @@ pub trait WindowHooks {
     fn focus(&mut self, _sim: &mut Sim, _focused: bool) {}
     /// The window opened a GPU device (again after a lost one): its name and backend.
     fn started(&mut self, _gpu: &str) {}
+    /// Something in the scene could not be drawn and the game goes on without it (decision
+    /// 0773). Called once per problem; the default writes it to standard error.
+    fn problem(&mut self, problem: &Diagnostic) {
+        crate::problems::print(std::slice::from_ref(problem));
+    }
     /// Text or a caret key for the edited text field (decision 0513). Queue it for tick
     /// `sim.tick()` as a `text` or `edit` input event.
     fn typed(&mut self, _sim: &mut Sim, _typed: &engine_core::text_entry::Typed) {}
@@ -368,6 +373,8 @@ struct App<'h> {
     draw_calls: u32,
     /// The next scene loading off the frame (decision 0552).
     loading: crate::loading::SceneLoading,
+    /// What could not be drawn and was told already (decision 0773).
+    problems: crate::Problems,
     /// Text fields: typed text, caret keys, the input method and the clipboard (0513, 0514).
     text_keys: crate::text_keys::TextKeys,
     /// Fingers on the window, turned into `touch.*` actions (decision 0591).
@@ -446,6 +453,7 @@ pub fn run_windowed_on(
         overlay_profile: false,
         draw_calls: 0,
         loading: crate::loading::SceneLoading::new(),
+        problems: crate::Problems::default(),
         text_keys: crate::text_keys::TextKeys::default(),
         gestures: engine_core::touch::Gestures::default(),
         primary_touch: None,
@@ -779,8 +787,11 @@ impl App<'_> {
                 .ui
                 .extend(self.loading.draws(r.config.width as f32, r.config.height as f32));
         }
-        let cam = match pick_camera(&frame, self.opts.camera) {
-            Ok(c) => c,
+        let cam = match self.problems.camera(pick_camera(&frame, self.opts.camera)) {
+            Ok((c, new)) => {
+                new.iter().for_each(|d| self.hooks.problem(d));
+                c
+            }
             Err(e) => return self.fail(event_loop, e),
         };
         crate::console_layers::apply(
@@ -801,9 +812,10 @@ impl App<'_> {
         let layout = r
             .cameras
             .begin(&r.gpu, &mut r.renderer, &frame, Some(&cam), (screen, shot_count));
-        let errors = r.renderer.prepare(&frame);
-        if !errors.is_empty() {
-            return self.fail(event_loop, Errors(errors));
+        let found = r.renderer.prepare(&frame);
+        match self.problems.sift(found) {
+            Ok(new) => new.iter().for_each(|d| self.hooks.problem(d)),
+            Err(e) => return self.fail(event_loop, e),
         }
         self.loading.prepared();
         let texture = match r.surface.get_current_texture() {
@@ -1170,6 +1182,11 @@ impl ApplicationHandler for App<'_> {
         }
         self.last = None;
         self.next_frame = None;
+        // What was said about the old window is not true of the next one: winit reports a size of
+        // 0 when Android has no window, and nothing need report the new size, so the game would
+        // stay asleep after coming back.
+        self.zero_size = false;
+        self.occluded = false;
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
@@ -1374,6 +1391,7 @@ pub struct Presenter {
     msaa: Option<wgpu::TextureView>,
     depth: wgpu::TextureView,
     lost: bool,
+    problems: crate::Problems,
 }
 
 impl Presenter {
@@ -1411,6 +1429,7 @@ impl Presenter {
             msaa,
             depth,
             lost: false,
+            problems: crate::Problems::default(),
         })
     }
 
@@ -1437,10 +1456,8 @@ impl Presenter {
     /// Prepares, renders and presents one frame from `view`. A frame the surface cannot take
     /// right now (outdated, timeout, occluded) is skipped and returns `Ok(None)`.
     pub fn draw(&mut self, frame: &FrameData, view: &View) -> Result<Option<RenderStats>, Errors> {
-        let errors = self.renderer.prepare(frame);
-        if !errors.is_empty() {
-            return Err(Errors(errors));
-        }
+        let found = self.renderer.prepare(frame);
+        crate::problems::print(&self.problems.sift(found)?);
         let texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated => {

@@ -46,8 +46,21 @@ def app_log(app_id):
     are mostly the emulator's own noise (a hang found in CI showed nothing of the app)."""
     lines = adb("logcat", "-d", "-b", "main,system,events", "-v", "threadtime", check=False)
     text = lines.stdout.decode(errors="replace").splitlines()
-    keep = [l for l in text if app_id in l or "sproutyard" in l.lower() or " am_" in l or "ANR" in l]
-    return "\n".join(keep[-400:])
+    own = [l for l in text if app_id in l or "sproutyard" in l.lower() or "NativeActivity" in l]
+    rest = [l for l in text if " am_" in l or "ANR" in l]
+    # The app's own lines apart: the system's events pushed them out of one shared tail.
+    return "\n".join(["-- the app", *own[-200:], "-- system events", *rest[-100:]])
+
+
+def stacks(app_id):
+    """What every thread of a hung app is doing. The emulator's image allows `adb root`."""
+    pid = adb("shell", "pidof", app_id, check=False).stdout.decode().split()
+    if not pid:
+        return "no process"
+    adb("root", check=False)
+    adb("wait-for-device", check=False)
+    r = adb("shell", "debuggerd", "-b", pid[0], check=False)
+    return (r.stdout + r.stderr).decode(errors="replace")[:60_000]
 
 
 def main():
@@ -95,6 +108,7 @@ def main():
         print("error.txt:", app_file(app_id, "error.txt"))
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
         print(app_log(app_id))
+        print("-- threads", stacks(app_id), sep="\n")
         sys.exit(1)
     r = json.loads(result)
     print(json.dumps(r, indent=2))

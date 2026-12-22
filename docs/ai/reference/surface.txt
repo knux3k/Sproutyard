@@ -1602,6 +1602,7 @@ error script.no_update
 error script.read
 error script.snapshot
 error script.syntax
+error script.too_many_entities
 error script.type
 error script.unknown_component
 error script.unknown_engine_member

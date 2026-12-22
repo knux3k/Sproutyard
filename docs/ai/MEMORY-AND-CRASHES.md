@@ -54,14 +54,25 @@ the leak test.
 
 - Script heap: `engine_script::MEMORY_LIMIT` (64 MB) per world. Past it, allocation throws
   inside the script; the error becomes a `script_error` event and the tick goes on.
-- Work per call: `STEP_BUDGET` interrupt checks (about half a second of looping). An endless
-  loop is stopped with `script.budget`; at load time it is a load error.
+- Work per call: `STEP_BUDGET` interrupt checks (about a second of looping). Engine calls,
+  entities made, text, scans, queries and promise jobs are charged to it too (0773): at most
+  200,000 spawns or 3.2 million engine calls. Past it the call is stopped with
+  `script.budget`; at load time it is a load error. Runaway `await`s restart the script engine.
+- Entities: `engine_script::MAX_ENTITIES` (500,000) in a world scripts add to.
 - Stack: `STACK_LIMIT` (512 KB); deep recursion throws `RangeError`.
 - A Rust panic under a script call (engine bug, or an engine function used at module top
   level) is caught at the call and reported as `script.engine_panic`.
 - `Agent::call` catches panics in operations: the result is an `agent.panic` diagnostic, the
   operation table stays intact, and a live session named in the input is closed because its
   state may be half-updated. The MCP server keeps serving.
+
+## A frame that cannot be drawn whole
+
+`Renderer::prepare` returns diagnostics. A running game (window, headset, web page) passes them
+to `engine_render::Problems` (0773): an error before the first drawn frame ends the run, later
+ones and warnings are logged once and the frame is drawn without the broken part. A picture
+made on request (`Offscreen`) still fails on any error. A new host loop does the same; never
+end a loop because `prepare` returned something.
 
 ## A shipped game's crash (decision 0612)
 

@@ -430,10 +430,7 @@ pub fn take_now(
     world: &mut World,
     (clear, screen): ([f32; 4], (u32, u32)),
 ) -> Result<usize, engine_core::Errors> {
-    let errors = renderer.prepare(frame);
-    if !errors.is_empty() {
-        return Err(engine_core::Errors(errors));
-    }
+    crate::problems::print(&crate::Problems::default().strict(renderer.prepare(frame))?);
     draws.plan(&gpu.device, world, clear, screen);
     let n = draws.planned.len();
     if n > 0 {

@@ -666,8 +666,11 @@ pub fn load_sound(
     // Read through the game file layer (decision 0563), then decoded as `from_file` does.
     let bytes = engine_host::files::read(&base_dir.join(sound))
         .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
-    StaticSoundData::from_cursor(std::io::Cursor::new(bytes))
-        .map_err(|e| format!("cannot load sound {sound}: {e}"))
+    let data = StaticSoundData::from_cursor(std::io::Cursor::new(bytes))
+        .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
+    clip::playable(data.frames.len(), data.sample_rate)
+        .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
+    Ok(data)
 }
 
 #[cfg(test)]

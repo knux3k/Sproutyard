@@ -15,6 +15,20 @@ pub(crate) struct GpuTexture {
     pub height: u32,
 }
 
+/// [`assets::load_image`] for an image that becomes one texture: a side the GPU cannot hold is
+/// an error naming the file, where making the texture would end the process.
+pub(super) fn load_for_texture(name: &str, base: &std::path::Path) -> Result<Image, String> {
+    let img = assets::load_image(name, base)?;
+    let most = assets::MAX_TEXTURE_SIDE;
+    if img.width == 0 || img.height == 0 || img.width > most || img.height > most {
+        return Err(format!(
+            "{name} is {}x{} pixels; a texture side may be 1 to {most}: make the image smaller, or put {{\"max_size\": {most}}} in {name}.import.json",
+            img.width, img.height
+        ));
+    }
+    Ok(img)
+}
+
 impl Renderer {
     /// Shows `view` (a texture this renderer can sample, `width` x `height`) wherever the
     /// image `name` is used: camera screens drawn by shots (decision 0286), camera images and
@@ -72,7 +86,7 @@ impl Renderer {
                     let view = create_texture_view(&self.shared.device, &self.shared.queue, &img);
                     Ok((view, img.width, img.height, false))
                 }
-                None => assets::load_image(image, &self.base_dir).map(|img| {
+                None => load_for_texture(image, &self.base_dir).map(|img| {
                     let view = create_texture_view(&self.shared.device, &self.shared.queue, &img);
                     // A sidecar `filter` of `nearest` (decision 0551) samples without blending.
                     let nearest = image == "builtin:font"
