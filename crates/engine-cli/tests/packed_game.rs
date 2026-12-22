@@ -137,7 +137,7 @@ fn game_of_many_files(tag: &str, rules: Value) -> PathBuf {
         std::fs::copy(examples().join(f), dir.join(f)).unwrap();
     }
     let mut project = json!({
-        "format": "marionette-project", "version": 1, "name": "many-files",
+        "format": "marionette.project", "version": 1, "name": "many-files",
         "package": { "entry": "world.scene.json" },
     });
     project["mods"] = rules;
