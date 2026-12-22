@@ -1,4 +1,6 @@
 use engine_platform::*;
+#[cfg(unix)]
+use std::time::{Duration, Instant};
 
 const DEFS: &str = r#"{ "format": "marionette.achievements", "version": 1,
   "achievements": [
@@ -49,6 +51,7 @@ fn tracker_unlocks_from_stats_and_persists() {
         codes::KIND
     );
     t.store().unwrap();
+    t.backend.flush().unwrap();
     let again = OfflinePlatform::open(&dir).unwrap();
     assert!(again.is_unlocked("BUILD_10").unwrap());
     let _ = std::fs::remove_dir_all(&dir);
@@ -194,6 +197,7 @@ fn offline_leaderboards_keep_best_and_answer_every_request() {
     p.upload("nope", 1, true, &[]);
     assert!(matches!(&p.poll()[..], [BoardEvent::Uploaded { ok: false, .. }]));
     // Kept on disk.
+    p.flush().unwrap();
     let mut again = OfflinePlatform::open(&root).unwrap();
     again.find("week_1_time", None);
     assert!(matches!(
@@ -348,5 +352,127 @@ fn an_unfinished_save_and_a_damaged_base_delete_nothing() {
     std::fs::create_dir_all(pc.join("b.parts")).unwrap();
     let r = sync_dir(&pc, &[".msave"], &mut cloud).unwrap();
     assert_eq!((r.in_parts, r.uploaded.len()), (vec!["b.msave".into()], 0));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A pipe where the writer puts its temporary file stands in for a disk that answers after
+/// `held`: opening it waits for a reader, and flushing it fails.
+#[cfg(unix)]
+fn stalled_disk(tmp_file: &std::path::Path, held: Duration) -> std::thread::JoinHandle<Vec<u8>> {
+    std::fs::create_dir_all(tmp_file.parent().unwrap()).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(tmp_file)
+        .status()
+        .unwrap();
+    assert!(made.success());
+    let tmp_file = tmp_file.to_path_buf();
+    std::thread::spawn(move || {
+        std::thread::sleep(held);
+        std::fs::read(&tmp_file).unwrap()
+    })
+}
+
+#[cfg(unix)]
+#[test]
+fn the_game_goes_on_while_the_disk_stands_still() {
+    let root = tmp("stall");
+    let cloud = root.join("cloud");
+    let held = Duration::from_millis(1500);
+    let disk = stalled_disk(&cloud.join("a.tmp-write"), held);
+    let mut p = OfflinePlatform::open(&root).unwrap();
+    p.set_player(7, "Sam");
+    let start = Instant::now();
+    p.write("a.save", b"one").unwrap();
+    for i in 0..100 {
+        p.write("b.save", format!("two {i}").as_bytes()).unwrap();
+        p.write("c.save", b"three").unwrap();
+        p.unlock(&format!("A{i}")).unwrap();
+        p.store().unwrap();
+        p.find("times", Some((SortOrder::Ascending, ScoreDisplay::Numeric)));
+        p.upload("times", i, false, &[]);
+    }
+    p.delete("c.save").unwrap();
+    // Everything reads as if it were on disk.
+    assert_eq!(p.read("a.save").unwrap().as_deref(), Some(&b"one"[..]));
+    assert_eq!(p.read("b.save").unwrap().as_deref(), Some(&b"two 99"[..]));
+    assert_eq!(p.read("c.save").unwrap(), None);
+    assert!(p.modified("b.save").unwrap().is_some());
+    assert_eq!(p.modified("c.save").unwrap(), None);
+    assert_eq!(
+        p.list().unwrap(),
+        [("a.save".to_string(), 3), ("b.save".to_string(), 6)]
+    );
+    assert!(start.elapsed() < held / 2, "{:?}", start.elapsed());
+    assert!(!cloud.join("b.save").exists(), "the disk still stands still");
+    // The write that failed is told once; the ones behind it are done.
+    assert_eq!(p.flush().unwrap_err().code, codes::IO);
+    p.flush().unwrap();
+    assert_eq!(disk.join().unwrap(), b"one");
+    assert_eq!(std::fs::read(cloud.join("b.save")).unwrap(), b"two 99");
+    assert!(!cloud.join("c.save").exists());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn dropping_the_platform_finishes_its_writes() {
+    let root = tmp("drop");
+    let mut p = OfflinePlatform::open(&root).unwrap();
+    for i in 0..20 {
+        p.write(&format!("s{i}.save"), &[i; 1000]).unwrap();
+    }
+    p.unlock("LAST").unwrap();
+    p.store().unwrap();
+    drop(p);
+    let again = OfflinePlatform::open(&root).unwrap();
+    assert!(again.is_unlocked("LAST").unwrap());
+    assert_eq!(again.list().unwrap().len(), 20);
+    assert_eq!(again.read("s19.save").unwrap(), Some(vec![19; 1000]));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A cloud that notes whether the sync's base was there when it was flushed.
+struct Watched {
+    cloud: OfflinePlatform,
+    base: std::path::PathBuf,
+    base_at_flush: Vec<bool>,
+}
+
+impl CloudFiles for Watched {
+    fn enabled(&self) -> bool {
+        self.cloud.enabled()
+    }
+    fn write(&mut self, name: &str, data: &[u8]) -> Result<()> {
+        self.cloud.write(name, data)
+    }
+    fn read(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        self.cloud.read(name)
+    }
+    fn delete(&mut self, name: &str) -> Result<()> {
+        self.cloud.delete(name)
+    }
+    fn list(&self) -> Result<Vec<(String, u64)>> {
+        self.cloud.list()
+    }
+    fn flush(&mut self) -> Result<()> {
+        self.base_at_flush.push(self.base.exists());
+        self.cloud.flush()
+    }
+}
+
+#[test]
+fn a_sync_writes_its_base_after_the_cloud() {
+    let root = tmp("order");
+    let saves = root.join("saves");
+    std::fs::create_dir_all(&saves).unwrap();
+    std::fs::write(saves.join("a.save"), b"one").unwrap();
+    let base = saves.join(".cloud-sync.json");
+    let mut cloud = Watched {
+        cloud: OfflinePlatform::open(root.join("platform")).unwrap(),
+        base: base.clone(),
+        base_at_flush: Vec::new(),
+    };
+    sync_dir(&saves, &[".save"], &mut cloud).unwrap();
+    assert_eq!(cloud.base_at_flush, [false]);
+    assert!(base.exists());
     let _ = std::fs::remove_dir_all(&root);
 }
