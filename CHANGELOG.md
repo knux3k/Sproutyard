@@ -56,6 +56,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   `rows`, a filter or `all: true`; `project_validate` is paged (#520).
 - Fixed: an Android game no longer hangs when the system language, text size or the like changes
   while it runs (#520).
+- Fixed: memory and save files no longer grow for as long as a game runs. A player's window
+  records its input only with `--record`, a web page only after `Game.record()` (#522).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
