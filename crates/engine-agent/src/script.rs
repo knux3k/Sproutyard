@@ -135,6 +135,8 @@ pub struct CheckOutput {
     pub total: usize,
     #[schemars(with = "Vec<serde_json::Value>")]
     pub diagnostics: Vec<Diagnostic>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<usize>,
     /// True when `tsc` ran. Otherwise `note` says why types were not checked.
     pub types_checked: bool,
     pub note: String,
@@ -248,18 +250,13 @@ fn check_op(agent: &mut Agent, input: CheckInput) -> Result<CheckOutput, Errors>
         .diagnostics
         .iter()
         .any(|d| d.severity == engine_core::Severity::Error);
-    let limit = input.limit.unwrap_or(20);
-    let diagnostics = checked
-        .diagnostics
-        .into_iter()
-        .skip(input.offset)
-        .take(limit)
-        .collect();
+    let (diagnostics, next_offset) = crate::page(&checked.diagnostics, input.offset, input.limit);
     Ok(CheckOutput {
         ok,
         files_checked: checked.files.len(),
         total,
         diagnostics,
+        next_offset,
         types_checked,
         note,
     })

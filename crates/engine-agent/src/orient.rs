@@ -218,7 +218,7 @@ fn overview(agent: &mut Agent, _: OverviewInput) -> Result<Overview, Errors> {
             problems.push(format!("{path}: missing script {p}"));
         }
     }
-    for f in crate::project::validate_all(agent, crate::project::Empty {})?.files {
+    for f in crate::project::check_all(agent) {
         if !f.ok
             && let Some(d) = f.diagnostics.0.first()
         {

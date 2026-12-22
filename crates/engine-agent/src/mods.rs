@@ -521,6 +521,9 @@ pub struct PackOutput {
 /// Checks the mod folder `<game>/mods/<id>` with the game's rules, then writes every file of it
 /// into one pack (decision 0629). A mod the game would refuse is not packed.
 fn pack(agent: &mut Agent, input: PackInput) -> Result<PackOutput, Errors> {
+    let shown = input.out.as_deref().unwrap_or("dist/mods");
+    let out = agent.resolve(shown)?;
+    crate::may_write(&out, shown)?;
     let game = game_of(agent, input.game.as_deref())?;
     let rules = engine_mods::GameRules::read(&game).map_err(Errors::from)?;
     let folder = game.join(engine_mods::FOLDER).join(&input.id);
@@ -542,7 +545,6 @@ fn pack(agent: &mut Agent, input: PackInput) -> Result<PackOutput, Errors> {
         w.file(rel, bytes)
             .map_err(|e| Errors::from(Diagnostic::error(engine_mods::codes::PACK, format!("{rel}: {e}"))))?;
     }
-    let out = agent.resolve(input.out.as_deref().unwrap_or("dist/mods"))?;
     let file = out.join(format!("{}.{}", input.id, engine_mods::PACK_EXT));
     let write_error = |e: std::io::Error| {
         Errors::from(Diagnostic::error(

@@ -6,9 +6,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 
 | Operation | Mutating | Summary |
 | --- | --- | --- |
-| `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
-| `project_validate` | no | Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only. |
-| `project_ci` | yes | Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin. |
+| `project_init` | yes | Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, a scene, a test, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`). |
+| `project_validate` | no | Validate every *.<kind>.json of the project (scene, prefab, animgraph, animevents, humanoid, timeline, test), prefab copies and scripts |
+| `project_ci` | yes | Write a game repository's checks: `.github/workflows/sproutyard.yml` (on Linux and Windows, with the engine at `engine_rev` or the game's own binary: project_validate, test_run, fast stability; package on a `v*` tag) and a missing `stability/suite.json`. Rerun to move the pin. |
 | `project_schema` | no | Component and resource types: counts per group, then a page of names; `types` for their schemas. |
 | `scene_create` | yes | Create a new scene file (empty, or `basic` with camera, light and ground). |
 | `scene_validate` | no | Validate one scene file. Also reports whether it is in canonical form. |
@@ -26,10 +26,10 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `resource_remove` | yes | Remove one scene resource. |
 | `merge_scene` | yes | Three-way merge of one scene: `base`, `ours`, `theirs` (git's %O %A %B) by entity, component and field. Ids added on both sides are renumbered on theirs with references moved. Conflicts list both values and are never chosen: pass `resolve` to choose. Writes `out` (default ours) only when clean, or always with `keep_ours`. |
 | `recolor_asset` | yes | Recolor a PNG, .gltf or .glb at no cost (no generation): shift `hue` (degrees), scale `saturation` and `value`, `colorize` to one color keeping light and dark, or `swap` exact colors (placeholder dots to a palette). Writes `out`. A glTF's colors come from its material factors; recolor its texture PNGs too. |
-| `blockout_add` | yes | Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything. |
+| `blockout_add` | yes | Add a box, ramp, stairs, cylinder or wall to a scene with Transform, Model, Material and a fixed Collider, in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (`yaw_degrees` turns it); stairs are solid; a wall may end at `to` [x, z]. `dry_run` changes nothing. |
 | `entity_array` | yes | Copy an entity along a line (`Line`: offset, count), over a grid (`Grid`: counts, spacing; the source is cell 0,0,0) or around a circle in the XZ plane (`Circle`: centre, radius, count). Copies get the next free ids and the name `<name>_<n>`. `dry_run` reports only. |
 | `entity_align` | yes | Place entities: `Ground` drops each straight down onto the highest fixed collider under its footprint (centre and corners), resting its bottom on it, `Grid` snaps positions to a cell size (0 leaves an axis alone), `Spread` puts them evenly on the line from one point to another, in the order given. `dry_run` reports only. |
-| `scene_measure` | no | Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the Model (a glTF model by its meshes' bounds at rest pose, no pixels read); other entities count as points. |
+| `scene_measure` | no | Measure a scene without running it: `Entity` or `Scene` bounds, `Distance` between two entities (centres and the gap), or `Near` a point (boxes in a radius, nearest first, paged). Boxes are axis-aligned, from the Collider or the Model (glTF at rest pose); others count as points. |
 | `ops_find` | no | Find operations by words in their name or description: names with one line each. With `name`, one operation's full description and input schema, which is what `ops_call` needs for an operation this server does not list. |
 | `ops_call` | yes | Call any operation by name with its input, listed by this server or not (find it with ops_find). Returns what the operation returns under `result`, or its errors unchanged. |
 | `ops_stats` | no | What calls to this server have cost so far: calls, failures by error code and bytes returned, per operation, biggest first. Counts since the server started; empty for a one-shot CLI call. |
@@ -138,7 +138,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `nav_path` | no | Route over a NavSurface or NavArea between two world points: ground corners (link ends among them), length, and whether it reaches `to`; `clearance` as a NavSize. |
 | `nav_agents` | no | NavAgent count per status, then up to `limit` agents (not arrived first) with status, speed and corners left. |
 | `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
-| `crowd_remove` | yes | Remove crowd rows in a session: those in `rows`, or every row that passes the filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]). |
+| `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
@@ -256,7 +256,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 
 ## `project_init`
 
-Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`).
+Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), AGENTS.md, marionette.json, a scene, a test, the handoff files (docs/ai, docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`).
 
 Mutating: yes.
 
@@ -277,24 +277,29 @@ Output:
 
 ## `project_validate`
 
-Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.
+Validate every *.<kind>.json of the project (scene, prefab, animgraph, animevents, humanoid, timeline, test), prefab copies and scripts
 
 Mutating: no.
 
 Input:
 
-No fields.
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `offset` | integer |  |  |
 
 Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `failed` | integer | yes |  |
 | `files` | array of FileReport | yes |  |
+| `next_offset` | integer \| null |  |  |
 | `ok` | boolean | yes |  |
+| `total` | integer | yes |  |
 
 ## `project_ci`
 
-Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin.
+Write a game repository's checks: `.github/workflows/sproutyard.yml` (on Linux and Windows, with the engine at `engine_rev` or the game's own binary: project_validate, test_run, fast stability; package on a `v*` tag) and a missing `stability/suite.json`. Rerun to move the pin.
 
 Mutating: yes.
 
@@ -742,7 +747,7 @@ Output:
 
 ## `blockout_add`
 
-Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, Material and a fixed Collider, sized in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. `dry_run` checks and reports without changing anything.
+Add a box, ramp, stairs, cylinder or wall to a scene with Transform, Model, Material and a fixed Collider, in metres. `position` is the middle of the bottom face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (`yaw_degrees` turns it); stairs are solid; a wall may end at `to` [x, z]. `dry_run` changes nothing.
 
 Mutating: yes.
 
@@ -830,7 +835,7 @@ Output:
 
 ## `scene_measure`
 
-Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between two entities (centres and the gap between their boxes), or `Near` a point (entities whose box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the Collider or the Model (a glTF model by its meshes' bounds at rest pose, no pixels read); other entities count as points.
+Measure a scene without running it: `Entity` or `Scene` bounds, `Distance` between two entities (centres and the gap), or `Near` a point (boxes in a radius, nearest first, paged). Boxes are axis-aligned, from the Collider or the Model (glTF at rest pose); others count as points.
 
 Mutating: no.
 
@@ -3781,7 +3786,7 @@ Output:
 
 ## `crowd_remove`
 
-Remove crowd rows in a session: those in `rows`, or every row that passes the filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]).
+Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`.
 
 Mutating: yes.
 
@@ -3789,11 +3794,12 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `all` | boolean |  | Every row. |
 | `crowd` | integer | yes |  |
 | `goal` | integer \| null |  |  |
 | `kind` | integer \| null |  |  |
 | `near` | array \| null |  | World x, y, z and radius. |
-| `rows` | array of integer |  | Rows by index; empty or left out: the filter decides. |
+| `rows` | array of integer |  | By index. Left out: the filter decides. |
 | `session` | string | yes |  |
 | `tag` | integer \| null |  |  |
 
@@ -4437,6 +4443,7 @@ Input:
 | `name` | string \| null |  |  |
 | `noise` | any |  |  |
 | `position` | array of number |  | Corner of tile (0, 0), metres. |
+| `replace` | boolean |  | Cut over tile files already in `folder`. |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
 | `step_mm` | integer \| null |  | Default 10. |
@@ -5042,6 +5049,7 @@ Input:
 | `far` | boolean \| null |  | Also bake far stand-ins and add `FarViews` (as `world_cells_far`). |
 | `folder` | string \| null |  | Relative to `out` (default `cells`). |
 | `out` | string \| null |  | Default: `scene`. |
+| `replace` | boolean |  | Write over cell files that exist. What only they hold is lost. |
 | `scene` | string | yes |  |
 
 Output:
@@ -5366,6 +5374,7 @@ Output:
 | --- | --- | --- | --- |
 | `diagnostics` | array of any | yes |  |
 | `files_checked` | integer | yes |  |
+| `next_offset` | integer \| null |  |  |
 | `note` | string | yes |  |
 | `ok` | boolean | yes | No error among all diagnostics (warnings do not count). |
 | `total` | integer | yes | All diagnostics found; `diagnostics` holds the page from `offset`. |

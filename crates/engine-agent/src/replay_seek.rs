@@ -121,6 +121,7 @@ impl Snapshotter {
     /// index a previous recording left there.
     pub fn new(engine: &crate::Engine, dir: PathBuf, shown: String, bounds: Bounds) -> Result<Self, Errors> {
         let io = |e: std::io::Error| io_error(&shown, e);
+        crate::may_write(&dir, &shown)?;
         std::fs::create_dir_all(&dir).map_err(io)?;
         for entry in std::fs::read_dir(&dir).map_err(io)?.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();

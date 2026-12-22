@@ -2138,6 +2138,7 @@ op crowd_info out.crowd: any
 op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
+op crowd_remove in.all?: boolean
 op crowd_remove in.crowd: integer
 op crowd_remove in.goal?: integer | null
 op crowd_remove in.kind?: integer | null
@@ -3620,8 +3621,12 @@ op project_upgrade out.ok: boolean | null
 op project_upgrade out.recorded: string | null
 op project_upgrade out.written: boolean
 op project_upgrade: mutating
+op project_validate in.offset?: integer
+op project_validate out.failed: integer
 op project_validate out.files: array of FileReport
+op project_validate out.next_offset: integer | null
 op project_validate out.ok: boolean
+op project_validate out.total: integer
 op project_validate: read-only
 op provider_generate in.height?: integer | null
 op provider_generate in.image_url?: string | null
@@ -3939,6 +3944,7 @@ op script_check in.offset?: integer
 op script_check in.types?: boolean
 op script_check out.diagnostics: array of any
 op script_check out.files_checked: integer
+op script_check out.next_offset: integer | null
 op script_check out.note: string
 op script_check out.ok: boolean
 op script_check out.total: integer
@@ -4249,6 +4255,7 @@ op terrain_tiles_create in.layers?: array of any
 op terrain_tiles_create in.name?: string | null
 op terrain_tiles_create in.noise?: any
 op terrain_tiles_create in.position?: array of number
+op terrain_tiles_create in.replace?: boolean
 op terrain_tiles_create in.scene?: string | null
 op terrain_tiles_create in.session?: string | null
 op terrain_tiles_create in.step_mm?: integer | null
@@ -4471,6 +4478,7 @@ op world_cells_bake in.cell_m: number
 op world_cells_bake in.far?: boolean | null
 op world_cells_bake in.folder?: string | null
 op world_cells_bake in.out?: string | null
+op world_cells_bake in.replace?: boolean
 op world_cells_bake in.scene: string
 op world_cells_bake out.cells: integer
 op world_cells_bake out.far: FarOutput | null

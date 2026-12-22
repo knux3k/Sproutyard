@@ -760,13 +760,17 @@ pub(crate) fn install(
             Some(have) if recorded != Some(sha256_hex(&have).as_str()) => {
                 // The game's own version (edited, or a file the kit did not write): keep it.
                 // An edit of an unchanged kit file needs nothing beside it.
-                let base = recorded.map_or_else(|| sha256_hex(&have), str::to_string);
                 if recorded != Some(new_hash.as_str()) {
                     let beside = format!("{shown}{NEW_SUFFIX}");
                     agent.write_file(&beside, bytes)?;
                     kept.push(Kept { file: shown, beside });
                 }
-                hashes.insert(rel.clone(), Value::String(base));
+                // Null: the kit never wrote this file, so no later version of it counts as
+                // untouched (decision 0772).
+                hashes.insert(
+                    rel.clone(),
+                    recorded.map_or(Value::Null, |r| Value::String(r.to_string())),
+                );
             }
             _ => {
                 agent.write_file(&shown, bytes)?;
@@ -953,6 +957,15 @@ mod tests {
             std::fs::read_to_string(d.join("tests/t.test.json")).unwrap(),
             "game's own"
         );
+        // Adding again is how a kit is updated: the file is still the game's.
+        for version in 2..4 {
+            let out = install(&agent, "", "k", version, &files).unwrap();
+            assert!(out.written.is_empty(), "{:?}", out.written);
+            assert_eq!(
+                std::fs::read_to_string(d.join("tests/t.test.json")).unwrap(),
+                "game's own"
+            );
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }

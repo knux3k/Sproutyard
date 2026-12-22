@@ -591,6 +591,10 @@ pub fn random_text(seed: u64, ticks: u64) -> Vec<InputEvent> {
 // Running
 
 fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
+    if let Some(file) = &input.progress_file {
+        // Written past the agent, after every run.
+        crate::may_write(&agent.root().join(file), file)?;
+    }
     let suite_path = input.suite.clone().unwrap_or_else(|| DEFAULT_SUITE.into());
     let suite = load_suite(agent, &suite_path)?;
     for name in &input.modes {
