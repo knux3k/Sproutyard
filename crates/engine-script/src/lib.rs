@@ -64,8 +64,10 @@ use engine_core::weather::{WeatherAccess, WeatherArea, WeatherQuantity, WeatherR
 use engine_core::{Diagnostic, Errors, Kind, Registry, Severity};
 use rquickjs::function::Opt;
 /// A script string argument read in place (no Rust copy): `.as_str()` borrows it.
-type JsStr<'js> = rquickjs::CString<'js>;
-use rquickjs::{Context, Ctx, Exception, Function, Module as JsModule, Object, Runtime, TypedArray, Value};
+type JsStr<'js> = rquickjs::CString<'js, rquickjs::Utf8>;
+use rquickjs::{
+    Context, Ctx, Exception, Function, Module as JsModule, Object, Runtime, TypedArray, Value, qjs,
+};
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -556,7 +558,7 @@ fn import_entry<'js>(
             if fuel.load(Ordering::Relaxed) >= Cost::ALL {
                 return Err(throw(ctx, "a top-level `await` did not end".into()));
             }
-            if !ctx.execute_pending_job() {
+            if !run_one_job(ctx) {
                 return Err(rquickjs::Error::WouldBlock);
             }
             fuel.fetch_add(Cost::JOB, Ordering::Relaxed);
@@ -839,6 +841,27 @@ fn call_hook<'js>(
     out
 }
 
+/// Runs the first promise job in the queue; false when there is none. What a job throws is
+/// dropped, as nobody waits for it.
+///
+/// rquickjs's own `drain_jobs` runs until the queue is empty. That never ends when a job always
+/// leaves another, and jobs are too short to reach an interrupt check.
+fn run_one_job(ctx: &Ctx<'_>) -> bool {
+    let mut ran_in = std::ptr::null_mut();
+    // SAFETY: `ctx` is only handed out while rquickjs holds the runtime's lock on this thread, so
+    // its pointer and that of its runtime are alive and nobody else uses them. `ran_in` is
+    // written before the call returns and not read: a runtime here has one context.
+    let result = unsafe {
+        let rt = qjs::JS_GetRuntime(ctx.as_raw().as_ptr());
+        qjs::JS_ExecutePendingJob(rt, &raw mut ran_in)
+    };
+    if result < 0 {
+        // Left in place, the next code to look for an exception would take it for its own.
+        ctx.catch();
+    }
+    result != 0
+}
+
 /// Runs the promise jobs a call left, on a budget of their own, so the jobs of a call that
 /// spent its budget still run and do not reach the next entity. Each is charged: a job is too
 /// short to reach an interrupt check by itself. Past the budget this stops, sets `stuck` and
@@ -849,7 +872,7 @@ fn drain_jobs(ctx: &Ctx<'_>, fuel: &AtomicU64, stuck: &Cell<bool>) -> Option<Str
         return None;
     }
     fuel.store(0, Ordering::Relaxed);
-    while ctx.execute_pending_job() {
+    while run_one_job(ctx) {
         if fuel.fetch_add(Cost::JOB, Ordering::Relaxed) >= Cost::ALL {
             stuck.set(true);
             return Some(over_budget("work after an `await` did not end"));
