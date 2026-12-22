@@ -1096,7 +1096,7 @@ fn make_field(
         Types::builtin()
     } else {
         let path = dir.join(&f.types);
-        let text = std::fs::read_to_string(&path).map_err(|e| {
+        let text = engine_host::files::read_to_string(&path).map_err(|e| {
             Diagnostic::error(codes::TYPES, format!("cannot read types file `{}`: {e}", f.types))
         })?;
         Types::parse(&text).map_err(|m| {

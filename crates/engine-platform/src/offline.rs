@@ -38,6 +38,13 @@ pub(crate) fn io(path: &Path, e: std::io::Error) -> PlatformError {
 }
 
 pub(crate) fn write_atomic(path: &Path, data: &[u8]) -> Result<()> {
+    // The same bytes are there and were flushed: flushing them again would only hold the game up
+    // (2 to 5 ms each on Windows), and games store achievements that did not change.
+    if std::fs::metadata(path).is_ok_and(|m| m.len() == data.len() as u64)
+        && std::fs::read(path).is_ok_and(|old| old == data)
+    {
+        return Ok(());
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| io(parent, e))?;
     }

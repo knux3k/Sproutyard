@@ -295,7 +295,7 @@ fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> E
         Err(e) => return fail(e.to_string()),
     };
     let scene = game.dir.join(&replay.scene);
-    let scene_text = std::fs::read(&scene).unwrap_or_default();
+    let scene_text = engine_host::files::read(&scene).unwrap_or_default();
     // The recorded content id says which bytes it hashed.
     let (kind, bytes) = match replay.content.split_once(':') {
         Some(("package", _)) => ("package", game.manifest.as_bytes()),

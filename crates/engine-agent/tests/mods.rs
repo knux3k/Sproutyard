@@ -662,6 +662,52 @@ fn patches_change_rows_fit_the_tables_shape_and_follow_the_rules() {
     drop(laid);
 }
 
+/// A packaged game keeps its files in a pack; its rules for mods hold there as they do for a
+/// folder (decision 0776).
+#[test]
+fn a_packed_games_files_are_guarded_and_patched_as_loose_ones() {
+    let _one = lock();
+    let (_d, game) = temp_game("mods-packed", json!({ "tables": ["data/"], "replace": ["art/"] }));
+    let shape = json!({"type": "object", "properties": {"cost": {"type": "integer"}}});
+    let mut pack = engine_host::pack::Writer::new();
+    for (name, text) in [
+        ("scenes/secret.json", json!({"a": 1})),
+        ("data/lamp.json", json!({"cost": 3})),
+        ("data/lamp.schema.json", shape),
+    ] {
+        assert!(!game.join(name).exists());
+        pack.file(name, text.to_string().into_bytes()).unwrap();
+    }
+    engine_host::files::mount_memory(&game, "mods-packed", pack.to_bytes(false)).unwrap();
+    let five = patch(
+        "data/lamp.json",
+        json!([{"op": "set", "path": "/cost", "value": 5}]),
+    );
+    let free = patch(
+        "data/lamp.json",
+        json!([{"op": "set", "path": "/cost", "value": "free"}]),
+    );
+    add_mod(&game, "good", &[("patches/five.json", &five)]);
+    add_mod(&game, "wrong-shape", &[("patches/free.json", &free)]);
+    add_mod(&game, "replacer", &[("scenes/secret.json", b"{}")]);
+    add_mod(&game, "adder", &[("scenes/new.json", b"{}")]);
+    let ids = ["good", "wrong-shape", "replacer", "adder"].map(String::from);
+    let set = engine_mods::for_game(&game, &ids, None);
+    let mut got = codes(&set);
+    got.sort_unstable();
+    let mut want = vec![engine_mods::codes::PATCH, engine_mods::codes::REPLACE];
+    want.sort_unstable();
+    assert_eq!(got, want, "{:?}", set.refused);
+    let laid = set.lay().unwrap();
+    let table = engine_host::files::read_to_string(&game.join("data/lamp.json")).unwrap();
+    assert_eq!(serde_json::from_str::<Value>(&table).unwrap(), json!({"cost": 5}));
+    // Judged again while its own files are laid, a mod that adds a file is still adding it.
+    let again = engine_mods::for_game(&game, &ids, None);
+    assert_eq!(again.ids(), set.ids());
+    drop(laid);
+    engine_host::files::unmount(&game);
+}
+
 #[cfg(feature = "save")]
 #[test]
 fn a_save_made_with_a_pack_names_it_when_loaded_without_it() {

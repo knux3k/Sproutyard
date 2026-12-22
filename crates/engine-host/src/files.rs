@@ -470,9 +470,9 @@ fn laid_file(wanted: &Path) -> Option<(usize, usize, Found)> {
     None
 }
 
-/// The file `path` is read from, or why it may not be read: while mods are laid
-/// ([`lay_mods`]), a path outside every game folder that has mods is refused.
-fn resolve(path: &Path) -> std::io::Result<Found> {
+/// Why `path` may not be read: while mods are laid ([`lay_mods`]), a path outside every game
+/// folder that has mods is refused.
+fn allowed(path: &Path) -> std::io::Result<()> {
     if CONFINED.load(Ordering::Acquire) {
         let wanted = normalize(path);
         let all = table().read().unwrap_or_else(|e| e.into_inner());
@@ -486,7 +486,108 @@ fn resolve(path: &Path) -> std::io::Result<Found> {
             ));
         }
     }
+    Ok(())
+}
+
+/// The file `path` is read from, or why it may not be read ([`allowed`]).
+fn resolve(path: &Path) -> std::io::Result<Found> {
+    allowed(path)?;
     Ok(locate(path).1)
+}
+
+/// The names of the files directly in a game's folder `dir`, from every root, sorted: what
+/// `std::fs::read_dir` cannot say of a packed game (decision 0776). No such folder, or one that
+/// may not be read while mods are laid: an empty list. Folders are not listed.
+pub fn list(dir: &Path) -> Vec<String> {
+    if allowed(dir).is_err() {
+        return Vec::new();
+    }
+    let mut names = std::collections::BTreeSet::new();
+    names_on_disk(dir, &mut names);
+    if !LAID.load(Ordering::Acquire) && !MOUNTED.load(Ordering::Acquire) {
+        return names.into_iter().collect();
+    }
+    let wanted = normalize(dir);
+    if MOUNTED.load(Ordering::Acquire) {
+        let all = mounts().read().unwrap_or_else(|e| e.into_inner());
+        let deepest = all
+            .iter()
+            .filter(|m| wanted.starts_with(&m.base))
+            .max_by_key(|m| m.base.components().count());
+        if let Some(m) = deepest
+            && let Ok(rest) = wanted.strip_prefix(&m.base)
+        {
+            for p in &m.packs {
+                names_in_pack(p, rest, &mut names);
+            }
+        }
+    }
+    if LAID.load(Ordering::Acquire) {
+        let all = table().read().unwrap_or_else(|e| e.into_inner());
+        let deepest = all
+            .iter()
+            .filter(|l| wanted.starts_with(&l.base))
+            .max_by_key(|l| l.base.components().count());
+        if let Some(l) = deepest
+            && let Ok(rest) = wanted.strip_prefix(&l.base)
+        {
+            for layer in &l.over {
+                match layer {
+                    Layer::Folder(over) => names_on_disk(&over.join(rest), &mut names),
+                    Layer::Pack(p) => names_in_pack(p, rest, &mut names),
+                }
+            }
+        }
+    }
+    names.into_iter().collect()
+}
+
+/// Adds the files directly in the disk folder `dir`. A link is listed too; a mod's is then
+/// refused or passed over by the read.
+fn names_on_disk(dir: &Path, names: &mut std::collections::BTreeSet<String>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    names.extend(
+        entries
+            .flatten()
+            .filter(|e| e.file_type().is_ok_and(|t| !t.is_dir()))
+            .filter_map(|e| e.file_name().into_string().ok()),
+    );
+}
+
+/// Adds the files directly in the folder `rest` of a pack (empty: its top).
+fn names_in_pack(pack: &Pack, rest: &Path, names: &mut std::collections::BTreeSet<String>) {
+    let folder = pack_name(rest);
+    // Not the top, yet no name a pack could hold: nothing is there.
+    if folder.is_none() && rest.components().next().is_some() {
+        return;
+    }
+    names.extend(
+        pack.entries()
+            .iter()
+            .filter(|e| e.kind == Kind::File)
+            .filter_map(|e| match &folder {
+                Some(f) => e.name.strip_prefix(f.as_str())?.strip_prefix('/'),
+                None => Some(e.name.as_str()),
+            })
+            .filter(|n| !n.contains('/'))
+            .map(str::to_string),
+    );
+}
+
+/// Reads the game's own copy of a file: its packs, else its folder, never what is laid over
+/// them. A mod is judged against this ([`own_exists`]), also while mods are laid.
+pub fn own_read(path: &Path) -> std::io::Result<Vec<u8>> {
+    match in_packs(&normalize(path)) {
+        Some((_, pack, entry)) => pack.read(&entry),
+        None => std::fs::read(path),
+    }
+}
+
+/// Whether the game itself has this file, in its packs or its folder ([`own_read`]).
+pub fn own_exists(path: &Path) -> bool {
+    in_packs(&normalize(path)).is_some() || path.is_file()
 }
 
 /// Reads a whole game file.
@@ -771,6 +872,37 @@ mod tests {
     fn write(path: &Path, text: &str) {
         std::fs::create_dir_all(path.parent().unwrap()).unwrap();
         std::fs::write(path, text).unwrap();
+    }
+
+    #[test]
+    fn a_folder_is_listed_from_every_root() {
+        let dir = crate::temp_dir("files-list").unwrap();
+        let game = dir.path().join("game");
+        let over = dir.path().join("over");
+        write(&game.join("strings/en.json"), "loose");
+        write(&over.join("strings/fr.json"), "laid");
+        write(&over.join("strings/deep/x.json"), "deeper");
+        let mut w = crate::pack::Writer::new();
+        for name in [
+            "strings/de.json",
+            "strings/en.json",
+            "strings2/no.json",
+            "top.json",
+        ] {
+            w.file(name, b"packed".to_vec()).unwrap();
+        }
+        assert_eq!(list(&game.join("strings")), ["en.json"]);
+        mount_memory(&game, "list-test", w.to_bytes(false)).unwrap();
+        lay_over(&game, std::slice::from_ref(&over)).unwrap();
+        assert_eq!(list(&game.join("strings")), ["de.json", "en.json", "fr.json"]);
+        assert_eq!(list(&game), ["top.json"]);
+        assert!(list(&game.join("nothing")).is_empty());
+        // The game's own copy is the pack's; what is laid over the game is not its own.
+        assert_eq!(own_read(&game.join("strings/en.json")).unwrap(), b"packed");
+        assert!(own_exists(&game.join("top.json")));
+        assert!(exists(&game.join("strings/fr.json")) && !own_exists(&game.join("strings/fr.json")));
+        lay_over(&game, &[]).unwrap();
+        unmount(&game);
     }
 
     #[test]

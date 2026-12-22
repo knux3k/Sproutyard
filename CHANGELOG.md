@@ -44,7 +44,9 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   rooms game no longer logs a script error when a key is used twice in one tick, and the
   placed-assets reference is compared softened (#492); cloud sync keeps the local saves, and
   every save, setting and rebind request is answered (#510); packaged VR games keep the player's
-  files and paid calls keep to their cap (#511).
+  files and paid calls keep to their cap (#511); broken images, sounds, scripts and scenes no
+  longer end or hang a running game (#513); a packed game finds its world cells, translations,
+  fluid types and mods as a loose one does (#514).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
@@ -66,7 +68,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505.
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512.
 
 ## [0.8.0] - 2026-12-13
 

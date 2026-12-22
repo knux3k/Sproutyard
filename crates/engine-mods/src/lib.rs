@@ -43,7 +43,7 @@ pub mod patch;
 pub mod schema;
 
 use engine_core::Diagnostic;
-use engine_host::files::Layer;
+use engine_host::files::{self, Layer};
 use engine_host::pack::{Kind, Pack};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -699,8 +699,9 @@ fn patch_one(
     Ok((work, keys))
 }
 
+/// A JSON file of the game itself, also when it is packed.
 fn read_json(path: &Path) -> Result<Value, String> {
-    let bytes = std::fs::read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
+    let bytes = files::own_read(path).map_err(|e| format!("cannot read {}: {e}", path.display()))?;
     serde_json::from_slice(&bytes).map_err(|e| format!("{} is not JSON: {e}", path.display()))
 }
 
@@ -718,7 +719,7 @@ fn base_of(game: &Path, below: &[ActiveMod], file: &str) -> Result<Value, String
         return read_mod_json(m, file);
     }
     let from = game.join(file);
-    if !from.is_file() {
+    if !files::own_exists(&from) {
         return Err(format!("it patches `{file}`, which the game does not have"));
     }
     read_json(&from)
@@ -731,7 +732,7 @@ fn fits(game: &Path, file: &str, value: &Value) -> Result<(), String> {
         return check::well_formed(file, value.to_string().as_bytes());
     }
     let shape = game.join(schema::file_for(file));
-    if !shape.is_file() {
+    if !files::own_exists(&shape) {
         return Ok(());
     }
     let s = read_json(&shape)?;

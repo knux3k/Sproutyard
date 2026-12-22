@@ -208,7 +208,7 @@ impl FarRuntime {
     fn new(cells_dir: PathBuf, scene_dir: PathBuf, cell_m: f32, faces: Option<Faces>) -> Self {
         let mut sets: [BTreeSet<(i32, i32)>; LEVELS] = Default::default();
         let index_path = far::folder(&cells_dir).join("index.json");
-        let index: Option<far::Index> = std::fs::read_to_string(&index_path)
+        let index: Option<far::Index> = engine_host::files::read_to_string(&index_path)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok());
         let mut mismatch = false;
@@ -871,7 +871,7 @@ fn start_worker() -> Option<Worker> {
 fn run(job: Job, shapes: &mut Shapes) -> Done {
     match job {
         Job::Load { name, path } => {
-            let mesh = std::fs::read(&path)
+            let mesh = engine_host::files::read(&path)
                 .map_err(|e| format!("{}: {e}", path.display()))
                 .and_then(|b| far::decode(&b))
                 .map(|(_, m)| Built::Mesh(m));
@@ -917,7 +917,7 @@ fn kept_entities(text: &str) -> Result<Vec<SceneEntity>, String> {
 
 /// A cell's stand-in made again from what the cell holds now.
 fn rebuild(r: &Rebuild, shapes: &mut Shapes) -> Result<Built, String> {
-    let mut ground = std::fs::read(&r.far_file)
+    let mut ground = engine_host::files::read(&r.far_file)
         .ok()
         .and_then(|b| far::decode(&b).ok())
         .and_then(|(g, _)| g);
@@ -937,7 +937,7 @@ fn rebuild(r: &Rebuild, shapes: &mut Shapes) -> Result<Built, String> {
     }
     let mut entities: Vec<SceneEntity> = Vec::new();
     if let Some(f) = &r.cell_file
-        && let Ok(text) = std::fs::read_to_string(f)
+        && let Ok(text) = engine_host::files::read_to_string(f)
     {
         let scene = engine_core::scene::parse(&text).map_err(|e| {
             format!(

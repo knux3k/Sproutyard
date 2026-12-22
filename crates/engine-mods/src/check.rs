@@ -7,6 +7,7 @@ use crate::manifest::{MANIFEST, Manifest};
 use crate::patch::{self, Patch};
 use crate::{ActiveMod, GameRules, MAX_BYTES, MAX_DEPTH, MAX_FILES, PACK_EXT, RESERVED, Source, codes, hex};
 use engine_core::Diagnostic;
+use engine_host::files;
 use engine_host::pack::{Kind, Pack};
 use sha2::{Digest, Sha256};
 use std::path::{Component, Path};
@@ -291,7 +292,7 @@ fn judge(
             continue;
         }
         well_formed(rel, &bytes).map_err(|m| refuse(codes::BAD_FILE, rel, m))?;
-        if game.join(rel).is_file() && !crate::NOTES.contains(&rel.as_str()) {
+        if files::own_exists(&game.join(rel)) && !crate::NOTES.contains(&rel.as_str()) {
             if !rules.may_replace(rel) {
                 return Err(refuse(
                     codes::REPLACE,

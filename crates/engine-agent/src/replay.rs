@@ -276,7 +276,7 @@ fn record(agent: &mut Agent, input: RecordInput) -> Result<RecordOutput, Errors>
         ));
     }
     let scene_path = agent.resolve(&input.scene)?;
-    let scene_bytes = std::fs::read(&scene_path).map_err(|e| {
+    let scene_bytes = engine_host::files::read(&scene_path).map_err(|e| {
         bad(
             codes::NOT_FOUND,
             format!("cannot read {}: {e}", input.scene),
@@ -377,7 +377,7 @@ fn play(agent: &mut Agent, input: PlayInput) -> Result<Verdict, Errors> {
     let path = agent.resolve(&input.path)?;
     let file = ReplayFile::read(&path, &input.path)?;
     let scene_path = agent.resolve(&file.scene)?;
-    let bytes = std::fs::read(&scene_path).unwrap_or_default();
+    let bytes = engine_host::files::read(&scene_path).unwrap_or_default();
     let (_, verdict) = verify_file(agent.engine(), &path, &scene_path, "scene", &bytes)?;
     Ok(verdict)
 }

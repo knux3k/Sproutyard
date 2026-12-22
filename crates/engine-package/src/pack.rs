@@ -42,6 +42,8 @@ pub fn stays_loose(game: &Game, file: &str) -> bool {
     native
         || file == "marionette.json"
         || file == crate::SERVER_CONFIG
+        // Mods shipped with the game are found by looking in the folder, as a player's are.
+        || file.starts_with("mods/")
         || game.settings.icon.as_deref() == Some(file)
         || game.settings.splash.as_deref() == Some(file)
 }
