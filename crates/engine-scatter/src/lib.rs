@@ -336,6 +336,9 @@ struct Cell {
     /// The computed placement before the state is applied, kept only for a scatter with a
     /// `ScatterState`, so a take or a stage change regroups the cell without placing it again.
     base: Vec<Placed>,
+    /// Indices into `base` in row id order (`base` is in rank order), so a stage pass walks
+    /// the rows by id without sorting the cell again on every pass.
+    by_id: Vec<u32>,
 }
 
 /// Copies of one model in a cell: computed ones in rank order, then added ones by id.
@@ -418,11 +421,36 @@ fn any_scatter(world: &mut World) -> bool {
 }
 
 /// `present` is kept between ticks so a scene without scatters builds no query each tick.
-fn scatter_tick(world: &mut World, present: &mut QueryState<(), With<Scatter>>) {
+/// What a refresh reads of each scatter's entity.
+type ScatterQuery =
+    QueryState<(Entity, &'static SceneId, Option<&'static Transform>, Has<Off>), With<Scatter>>;
+
+/// The queries a refresh reads, kept between ticks in `scatter_tick`'s `Local`: building a
+/// query walks every archetype, which cost a large share of an idle tick. The schedule is
+/// rebuilt whenever the sim swaps its world, so these belong to the world they read.
+struct RefreshQueries {
+    scatters: ScatterQuery,
+    cameras: QueryState<&'static engine_core::spatial::Camera>,
+}
+
+impl FromWorld for RefreshQueries {
+    fn from_world(world: &mut World) -> Self {
+        Self {
+            scatters: world.query_filtered(),
+            cameras: world.query(),
+        }
+    }
+}
+
+fn scatter_tick(
+    world: &mut World,
+    present: &mut QueryState<(), With<Scatter>>,
+    mut q: Local<RefreshQueries>,
+) {
     if !world.contains_resource::<ScatterWorld>() && present.iter(world).next().is_none() {
         return;
     }
-    for d in refresh(world) {
+    for d in refresh_with(world, &mut q) {
         log_error(world, d.entity, &d.message);
     }
     copies::stage_tick(world);
@@ -526,6 +554,11 @@ fn check_against(s: &Scatter, st: &ScatterState) -> std::result::Result<(), Stri
 /// edited since the last tick are placed again alone. Cheap when nothing changed. Returns a
 /// diagnostic per scatter that cannot be placed (it then draws nothing and has no colliders).
 pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
+    let mut q = RefreshQueries::from_world(world);
+    refresh_with(world, &mut q)
+}
+
+fn refresh_with(world: &mut World, q: &mut RefreshQueries) -> Vec<Diagnostic> {
     if !world.contains_resource::<ScatterWorld>() {
         install(world);
     }
@@ -533,8 +566,8 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         return Vec::new();
     };
     let mut errors = Vec::new();
-    let mut q = world.query_filtered::<(Entity, &SceneId, Option<&Transform>, Has<Off>), With<Scatter>>();
     let mut list: Vec<(Entity, u64, [f32; 3], bool)> = q
+        .scatters
         .iter(world)
         .map(|(e, id, t, off)| {
             let p = t.map_or(Vec3::default(), |t| t.translation);
@@ -548,7 +581,7 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         (g.changed)(world, &mut rects);
     }
     let physics = world.contains_resource::<Physics>();
-    sw.view_cone = view_cone(world);
+    sw.view_cone = view_cone(world, &mut q.cameras);
     let mut scratch = std::mem::take(&mut sw.scratch);
     for (e, id, at, off) in &list {
         let Some(scatter) = world.get::<Scatter>(*e) else {
@@ -770,6 +803,10 @@ fn build_cell(world: &World, st: &State, c: u32, scratch: &mut Vec<Placed>) -> C
     if st.rows.is_some() {
         // Kept so later state changes regroup without placing (see `Cell::base`).
         cell.base = scratch.clone();
+        cell.by_id = (0..cell.base.len() as u32).collect();
+        // Row ids are grid indices, unique in a cell: the order is total.
+        cell.by_id
+            .sort_unstable_by_key(|&i| cell.base.get(i as usize).map_or(0, |p| p.id));
     }
     regroup(world, st, c, &mut cell, scratch);
     cell
@@ -845,9 +882,11 @@ pub(crate) fn added_placed(world: &World, st: &State, a: &state::Added) -> Place
     let z = f64::from(st.at[2]) + a.pos_mm[2] as f64 / 1000.0;
     let y = surface_at(world, &st.src, st.at[1], x, z)
         .map_or(f64::from(st.at[1]) + a.pos_mm[1] as f64 / 1000.0, |h| h.0);
+    let yaw = a.yaw_rad();
     Placed {
         pos: [x, y, z],
-        yaw: a.yaw_rad(),
+        yaw,
+        turn: place::turn_of(yaw),
         scale: a.scale(),
         item: a.item,
         rank: 0,
@@ -1095,8 +1134,7 @@ const CONE_MARGIN: f32 = 5.0 * std::f32::consts::PI / 180.0;
 
 /// The view cone of the scene's only camera when it is a perspective one: half its diagonal
 /// field of view at the widest image, plus a margin, and never under [`MIN_CONE`].
-fn view_cone(world: &mut World) -> Option<f32> {
-    let mut q = world.query::<&engine_core::spatial::Camera>();
+fn view_cone(world: &World, q: &mut QueryState<&engine_core::spatial::Camera>) -> Option<f32> {
     let mut it = q.iter(world);
     let first = it.next()?;
     if it.next().is_some() {

@@ -80,6 +80,9 @@ pub const MIN_STEP: f64 = 0.05;
 pub struct Placed {
     pub pos: [f64; 3],
     pub yaw: f64,
+    /// `[sin, cos]` of `yaw`, worked out once where the copy is placed: a stage change
+    /// rebuilds a cell's matrices from its kept placement, and the two calls were most of it.
+    pub turn: [f64; 2],
     pub scale: f64,
     pub item: u16,
     pub rank: u32,
@@ -220,9 +223,11 @@ pub fn place_cell(
                 .iter()
                 .position(|c| pick < *c)
                 .unwrap_or(cumulative.len() - 1);
+            let yaw = unit(h2, 16) * turn;
             out.push(Placed {
                 pos: [x, y, z],
-                yaw: unit(h2, 16) * turn,
+                yaw,
+                turn: turn_of(yaw),
                 scale: smin + (smax - smin) * unit(h2, 32),
                 item: item as u16,
                 rank: (h >> 32) as u32,
@@ -234,10 +239,15 @@ pub fn place_cell(
     out.sort_by_key(|p| p.rank);
 }
 
+/// `[sin, cos]` of a turn: [`Placed::turn`].
+pub fn turn_of(yaw: f64) -> [f64; 2] {
+    [libm::sin(yaw), libm::cos(yaw)]
+}
+
 /// The first three rows of a copy's column-major world matrix (`BulkDraw::transforms`): a turn
 /// of `yaw` about +Y, a uniform `scale`, at `pos`.
 pub fn transform(p: &Placed) -> [f32; 12] {
-    let (sin, cos) = (libm::sin(p.yaw), libm::cos(p.yaw));
+    let [sin, cos] = p.turn;
     let s = p.scale;
     [
         (cos * s) as f32,

@@ -412,13 +412,12 @@ fn visit_cell(
         return (0, 0);
     };
     let (mut seen, mut moved) = (0u64, 0u64);
-    let mut ids: Vec<(u32, u16, [f64; 3])> = cell.base.iter().map(|p| (p.id, p.item, p.pos)).collect();
-    ids.sort_unstable_by_key(|t| t.0);
     let cur = rows.cells.get(&c).cloned().unwrap_or_default();
     let mut changed: Vec<Changed> = Vec::with_capacity(cur.changed.len());
     let mut old = cur.changed.iter().peekable();
     let mut dirty = false;
-    for (id, item, pos) in ids {
+    for p in cell.by_id.iter().filter_map(|&i| cell.base.get(i as usize)) {
+        let (id, item, pos) = (p.id, p.item, p.pos);
         // Changes of copies before this one carry over unchanged (merge by id).
         while let Some(o) = old.next_if(|o| o.id < id) {
             changed.push(*o);
