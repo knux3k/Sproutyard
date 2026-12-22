@@ -58,6 +58,8 @@ never stopped. Anything not in a component or resource is not saved.
 
 ## When a load fails
 
+- `save.value` comes when writing: a number in the named component is NaN or infinite. The slot
+  keeps its last save; fix the system or script that makes the number.
 - `save.newer`: written by a newer build; update the game.
 - `save.other_game`: `SaveFormat.game` differs.
 - `save.corrupt`: damaged file; the load already tried `<slot>.msave.bak` (the previous save).

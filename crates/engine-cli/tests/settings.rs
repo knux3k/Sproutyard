@@ -68,6 +68,27 @@ fn changes(path: &Path, action: &str, value: f64) -> Vec<u64> {
         .collect()
 }
 
+/// The second press lands on the tick that answers the first (a dragged slider does this).
+#[test]
+fn a_change_asked_on_the_answer_tick_is_applied_too() {
+    let dir = tmp("back-to-back");
+    let file = dir.join("settings.json");
+    let input = dir.join("clicks.inputs.json");
+    std::fs::write(
+        &input,
+        clicks(&[(3, "options_low"), (4, "options_music_half")]).to_string(),
+    )
+    .unwrap();
+    call(
+        &mut Agent::new(repo(), false),
+        "scene_run",
+        json!({ "scene": SCENE, "ticks": 12, "input": s(&input), "settings": s(&file) }),
+    );
+    let saved: Value = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+    assert_eq!(saved["values"], json!({ "quality": "low", "volume.music": 0.5 }));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn the_options_screen_changes_quality_and_volume_and_a_restart_keeps_them() {
     let dir = tmp("ui");

@@ -208,3 +208,4 @@ Numbers (decision 0330):
 | 0760 | The `placed-assets` reference (checker floor texture) is compared softened like `surfaces`, same 1% limit | accepted |
 | 0761 | The first-person rooms script ignores a second use of a thing that is already gone (a key taken twice in a tick no longer raises `script.no_entity`) | accepted |
 | 0764 | The `world-clouds-ground` reference (hard cloud edges seen from below) is compared softened, same 1% limit | accepted |
+| 0769 | Cloud sync deletes a local save only when the manifest it last synced with lists the deletion (and keeps a copy); a bad save request stops no other; a value that would not load again (NaN) is refused as `save.value`; settings and rebinds asked on the answer's tick are answered | accepted |

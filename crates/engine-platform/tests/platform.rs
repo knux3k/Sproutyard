@@ -208,3 +208,86 @@ fn offline_leaderboards_keep_best_and_answer_every_request() {
     assert!(p.presence().is_empty());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// The saves in `dir`, without the copies a sync puts aside.
+fn saves(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|n| n.ends_with(".save"))
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn a_cloud_that_knows_nothing_never_costs_a_local_save() {
+    let root = tmp("sync-unknown");
+    let pc = root.join("pc");
+    std::fs::create_dir_all(&pc).unwrap();
+    std::fs::write(pc.join("a.save"), b"a1").unwrap();
+    std::fs::write(pc.join("b.save"), b"b1").unwrap();
+    let mut first = OfflinePlatform::open(root.join("first")).unwrap();
+    sync_dir(&pc, &[".save"], &mut first).unwrap();
+    // The manifest is damaged: made again from the cloud's files, nothing moves.
+    first.write("cloud-sync.json", b"{ cut off").unwrap();
+    assert_eq!(
+        sync_dir(&pc, &[".save"], &mut first).unwrap(),
+        SyncReport::default()
+    );
+    // An empty cloud (cleared, or a new account) gets the saves.
+    let mut empty = OfflinePlatform::open(root.join("empty")).unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut empty).unwrap();
+    assert_eq!(r.uploaded, ["a.save", "b.save"]);
+    // Another player's cloud holds an `a.save` of its own and no `b.save`.
+    let other = root.join("other-pc");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("a.save"), b"theirs").unwrap();
+    let mut second = OfflinePlatform::open(root.join("second")).unwrap();
+    sync_dir(&other, &[".save"], &mut second).unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut second).unwrap();
+    assert_eq!(
+        (r.conflicts, r.uploaded),
+        (vec!["a.save".into()], vec!["b.save".into()])
+    );
+    assert_eq!(saves(&pc), ["a.save", "b.save"]);
+    assert_eq!(std::fs::read(pc.join("a.save")).unwrap(), b"a1");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn an_older_manifest_uploads_and_a_real_deletion_keeps_a_copy() {
+    let root = tmp("sync-deleted");
+    let (pc, deck) = (root.join("pc"), root.join("deck"));
+    std::fs::create_dir_all(&pc).unwrap();
+    std::fs::create_dir_all(&deck).unwrap();
+    let mut cloud = OfflinePlatform::open(root.join("platform")).unwrap();
+    std::fs::write(pc.join("a.save"), b"a1").unwrap();
+    sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    let old = cloud.read("cloud-sync.json").unwrap().unwrap();
+    std::fs::write(pc.join("b.save"), b"b1").unwrap();
+    sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    // The manifest from before `b.save` comes back.
+    cloud.write("cloud-sync.json", &old).unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    assert_eq!((r.uploaded, r.deleted_local.len()), (vec!["b.save".into()], 0));
+    // Deleted on the other machine: gone here too, with a copy kept.
+    sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    std::fs::remove_file(deck.join("a.save")).unwrap();
+    sync_dir(&deck, &[".save"], &mut cloud).unwrap();
+    let r = sync_dir(&pc, &[".save"], &mut cloud).unwrap();
+    assert_eq!(r.deleted_local, ["a.save"]);
+    assert_eq!(saves(&pc), ["b.save"]);
+    assert_eq!(std::fs::read(pc.join("a.save.cloud-deleted")).unwrap(), b"a1");
+    // Saved again under that name: an ordinary upload, and the other machine gets it.
+    std::fs::write(pc.join("a.save"), b"a2").unwrap();
+    assert_eq!(
+        sync_dir(&pc, &[".save"], &mut cloud).unwrap().uploaded,
+        ["a.save"]
+    );
+    assert_eq!(
+        sync_dir(&deck, &[".save"], &mut cloud).unwrap().downloaded,
+        ["a.save"]
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

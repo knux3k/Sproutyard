@@ -6,6 +6,7 @@
 
 use crate::bindings::{self, BindingsFile, DeviceKind};
 use crate::{ActionMap, Binding, InputEvent, REBIND_ACTION, RebindRequest, rebind_result};
+use bevy_ecs::change_detection::Tick;
 use bevy_ecs::world::World;
 use engine_core::tokens::BindingLabels;
 use std::path::PathBuf;
@@ -40,8 +41,12 @@ enum Capture {
         swap: bool,
         alone: Option<String>,
     },
-    /// Answered; waits until the simulation empties the request.
-    Answered,
+    /// Answered at `at`; waits until the simulation empties the request. One `written` later,
+    /// once that tick has run, is a new request (the game may ask again on the answer's tick).
+    Answered {
+        at: u64,
+        written: Tick,
+    },
 }
 
 /// The outcome of the last rebind or reset, for a host's report.
@@ -213,7 +218,7 @@ impl HostBindings {
             return pass;
         }
         if input == CANCEL_KEY {
-            self.capture = Capture::Answered;
+            self.capture = answered(world, tick);
             self.last = Some(Report {
                 action,
                 answer: rebind_result::CANCELLED,
@@ -244,11 +249,12 @@ impl HostBindings {
             self.capture = Capture::Idle;
             return Vec::new();
         };
-        if self.capture != Capture::Idle {
-            return Vec::new();
+        match self.capture {
+            Capture::Idle => {}
+            Capture::Answered { at, written } if tick > at && written != request_written(world) => {}
+            _ => return Vec::new(),
         }
         if request.reset {
-            self.capture = Capture::Answered;
             return self.reset(world, tick, &request.action);
         }
         self.capture = Capture::Waiting {
@@ -270,7 +276,7 @@ impl HostBindings {
         swap: bool,
         pressed: Binding,
     ) -> Vec<InputEvent> {
-        self.capture = Capture::Answered;
+        self.capture = answered(world, tick);
         let input = pressed.input.clone();
         let Some(mut map) = world.get_resource_mut::<ActionMap>() else {
             return answer(tick, rebind_result::UNKNOWN_ACTION);
@@ -310,7 +316,7 @@ impl HostBindings {
 
     /// Resets `action` (`*`: all) to the shipped bindings; the answer events.
     pub fn reset(&mut self, world: &mut World, tick: u64, action: &str) -> Vec<InputEvent> {
-        self.capture = Capture::Answered;
+        self.capture = answered(world, tick);
         let done = match (&self.shipped, world.get_resource_mut::<ActionMap>()) {
             (Some(shipped), Some(mut map)) => bindings::reset(&mut map, shipped, &mut self.file, action),
             _ => Err(bindings::Refused::UnknownAction),
@@ -340,6 +346,20 @@ impl HostBindings {
                 Some(rebind_result::NOT_SAVED)
             }
         }
+    }
+}
+
+/// When the game's request was last written.
+fn request_written(world: &World) -> Tick {
+    world
+        .get_resource_change_ticks::<RebindRequest>()
+        .map_or(Tick::new(0), |t| t.changed)
+}
+
+fn answered(world: &World, at: u64) -> Capture {
+    Capture::Answered {
+        at,
+        written: request_written(world),
     }
 }
 
@@ -465,6 +485,11 @@ mod tests {
             reset: true,
         });
         assert_eq!(h.poll(&mut w, 6)[0].value, rebind_result::RESET);
+        assert!(h.poll(&mut w, 7).is_empty(), "the same request is answered once");
+        // Asked again on the answer's own tick: never seen empty, still a new request.
+        w.increment_change_tick(); // as every system run does
+        w.resource_mut::<RebindRequest>().action = "save".into();
+        assert_eq!(h.poll(&mut w, 7)[0].value, rebind_result::RESET);
         assert_eq!(
             w.resource::<ActionMap>().actions["jump"].bindings[0].input,
             "key:Space"

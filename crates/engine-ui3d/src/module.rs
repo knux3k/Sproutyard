@@ -79,7 +79,9 @@ impl Module for Ui3dModule {
                 .chain()
                 .in_set(UiInputSet)
                 .in_set(Stage::Input)
-                .after(engine_input::InputApplied),
+                .after(engine_input::InputApplied)
+                // A setting-bound widget may ask on the tick the last answer arrives.
+                .after(engine_settings::AnswerCleared),
         );
     }
 

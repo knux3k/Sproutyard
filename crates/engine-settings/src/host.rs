@@ -8,6 +8,7 @@
 use crate::file::Settings;
 use crate::keys::{self, Key};
 use crate::{ANSWER_ACTION, SettingsRequest, VALUE_ACTION, answer};
+use bevy_ecs::change_detection::Tick;
 use bevy_ecs::world::World;
 use engine_core::Errors;
 use engine_core::access::{AccessOptions, ColorFilter};
@@ -65,8 +66,9 @@ pub struct HostSettings {
     path: Option<PathBuf>,
     shown: String,
     pub settings: Settings,
-    /// A request was answered; the next one is taken once the game has emptied it.
-    answered: bool,
+    /// The answered request: the answer's tick and when the request was written. A request
+    /// written later, once that tick has run, is a new one.
+    answered: Option<(u64, Tick)>,
     /// Bumped on every applied change, for hosts that follow values (the sound player).
     pub generation: u64,
     /// The game speed last sent to a game that allows it (decision 0689); 1 sends nothing.
@@ -122,7 +124,7 @@ impl HostSettings {
             path,
             shown,
             settings,
-            answered: false,
+            answered: None,
             generation: 0,
             speed_sent: 1.0,
             problems,
@@ -332,6 +334,7 @@ impl HostSettings {
     pub fn poll(&mut self, world: &mut World, tick: u64) -> Vec<InputEvent> {
         if !world.contains_resource::<SettingLabels>() {
             self.attach(world);
+            self.answered = None;
         }
         let mut events: Vec<InputEvent> = self.game_speed(world, tick).into_iter().collect();
         engine_core::captions::update(world, tick, &self.caption_options());
@@ -341,13 +344,18 @@ impl HostSettings {
             .filter(|r| !r.key.is_empty())
             .cloned();
         let Some(request) = request else {
-            self.answered = false;
+            self.answered = None;
             return events;
         };
-        if self.answered {
+        let written = world
+            .get_resource_change_ticks::<SettingsRequest>()
+            .map_or(Tick::new(0), |t| t.changed);
+        // The game empties a request on its answer's tick and may ask again in that same tick
+        // (a dragged slider), so the host need not ever see it empty.
+        if self.answered.is_some_and(|(at, w)| tick <= at || w == written) {
             return events;
         }
-        self.answered = true;
+        self.answered = Some((tick, written));
         let (code, number) = self.change(&request.key, &request.value);
         if code == answer::APPLIED || code == answer::NOT_SAVED {
             self.attach(world);
@@ -461,6 +469,7 @@ mod tests {
     }
 
     fn ask(w: &mut World, key: &str, value: &str) {
+        w.increment_change_tick(); // as every system run does
         w.insert_resource(SettingsRequest {
             key: key.into(),
             value: value.into(),
@@ -505,6 +514,13 @@ mod tests {
         ask(&mut w, "volume.music", "0.5");
         assert_eq!(host.poll(&mut w, 10)[2].value, 0.5);
         assert!(host.volumes().contains(&("music".to_string(), 0.5)));
+
+        // Asked again on the answer's own tick (10): never seen empty, still a new request.
+        ask(&mut w, "volume.music", "0.25");
+        assert!(host.poll(&mut w, 10).is_empty(), "the answer has not run yet");
+        assert_eq!(host.poll(&mut w, 11)[2].value, 0.25);
+        ask(&mut w, "volume.music", "0.5");
+        assert_eq!(host.poll(&mut w, 12)[2].value, 0.5);
 
         // The file kept both; a new host (a restart) starts from it.
         let again = HostSettings::open(Some(path), Vec::new());

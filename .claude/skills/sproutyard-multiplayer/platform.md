@@ -14,7 +14,8 @@ Page of skill `sproutyard-multiplayer`.
    game's own best when an answer says `found: false` or `ok: false`.
 4. Cloud saves: Steam Auto-Cloud on the store's site needs no code; otherwise
    `sync_dir(save_folder, &[".save"], cloud)` at start and after each save. A
-   `.cloud-conflict` file means both machines changed a save: ask the player.
+   `.cloud-conflict` file means both machines changed a save: ask the player. A save deleted
+   on another machine stays as `<name>.cloud-deleted`. With `HttpPlatform`, `pull` first.
 
 ## Steam
 
