@@ -315,11 +315,12 @@ mod tests {
     use super::*;
     use kira::backend::mock::{MockBackend, MockBackendSettings};
     use kira::{AudioManager, AudioManagerSettings};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     const MP3: &[u8] = include_bytes!("../tests/fixtures/tone.mp3");
 
-    /// Plays `clip` until it stops; `None` when it still plays after five seconds.
+    /// Plays `clip` until it stops; `None` when it still plays after 5,000 rounds of at least a
+    /// millisecond, far more than its sound lasts.
     fn play_out(clip: &Clip) -> Option<()> {
         let mut manager = AudioManager::<MockBackend>::new(AudioManagerSettings {
             backend_settings: MockBackendSettings { sample_rate: 22_050 },
@@ -337,8 +338,7 @@ mod tests {
         let ClipHandle::Streamed(handle) = clip.play(&mut track, &start, "tone").unwrap() else {
             panic!("the clip streams");
         };
-        let began = Instant::now();
-        while began.elapsed() < Duration::from_secs(5) {
+        for _ in 0..5_000 {
             manager.backend_mut().on_start_processing();
             for _ in 0..200 {
                 manager.backend_mut().process();

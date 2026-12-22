@@ -673,12 +673,14 @@ fn advance_layers(
     for layer in layers.iter_mut() {
         let (duration, rate) =
             blend::resolve(rig, spaces, &layer.clip).map_or((0.0, 1.0), |s| blend::timing(&s));
-        if layer.looping && duration > 0.0 {
-            // A timeline writes how long the clip has played, which may be many lengths: left
-            // unfolded, every step would count them all as wraps of this one.
-            layer.time = layer.time.rem_euclid(duration);
-        }
-        let before = layer.time;
+        // A timeline writes how long the clip has played, which may be many lengths: left
+        // unfolded, every step would count them all as wraps of this one. The layer's own time
+        // stays as written: folding it first would round it differently.
+        let before = if layer.looping && duration > 0.0 {
+            layer.time.rem_euclid(duration)
+        } else {
+            layer.time
+        };
         if advance_time(layer, duration, dt * rate) {
             finished.push(layer.clip.clone());
         }
