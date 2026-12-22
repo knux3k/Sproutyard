@@ -198,8 +198,8 @@ pub(crate) fn body_tick(
         let reach =
             (b.half_xz[0] * b.half_xz[0] + b.half_xz[1] * b.half_xz[1] + 4.0 * b.half_height * b.half_height)
                 / 3.0;
-        for k in 0..3 {
-            torque[k] -= SPIN_DRAG * share * b.mass * reach * b.angular[k];
+        for (t, w) in torque.iter_mut().zip(b.angular) {
+            *t -= SPIN_DRAG * share * b.mass * reach * w;
         }
         forces.push((b.id, force, torque));
     }

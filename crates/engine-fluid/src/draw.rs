@@ -132,8 +132,8 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
         let share = (dis[place] as f64 / top.vol.max(1) as f64) as f32;
         if let Some(t) = look.types.list.get(k as usize) {
             let m = (share * 8.0).min(1.0) * t.color[3];
-            for c in 0..3 {
-                color[c] += (t.color[c] - color[c]) * m;
+            for (c, tc) in color.iter_mut().zip(&t.color[..3]) {
+                *c += (tc - *c) * m;
             }
         }
     }
@@ -240,8 +240,8 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
                 if c.wet && !c.owned {
                     n += 1.0;
                     h += c.surface;
-                    for k in 0..4 {
-                        col[k] += c.color[k];
+                    for (a, b) in col.iter_mut().zip(c.color) {
+                        *a += b;
                     }
                     fl[0] += c.flow[0];
                     fl[1] += c.flow[1];
@@ -284,8 +284,8 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
                 if wet[q] {
                     n += 1.0;
                     h += out.height[q];
-                    for c in 0..3 {
-                        col[c] += out.color[q][c];
+                    for (a, b) in col.iter_mut().zip(&out.color[q][..3]) {
+                        *a += b;
                     }
                 }
             }
