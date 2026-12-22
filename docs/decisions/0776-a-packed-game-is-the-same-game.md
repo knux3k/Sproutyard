@@ -33,6 +33,10 @@ added since were not on the list.
 - The guard reads the cells, fluid, language, navigation, path, scatter, terrain, timeline,
   weather and ask crates as well.
 
+- Beside this: the local store of achievements and cloud files skips a write of bytes that are
+  there already. The flush to disk added in 0769 made a game that stores every tick wait for
+  the disk each time, and the Windows test `a_dead_server_never_blocks_the_game_thread` fail.
+
 ## Alternatives
 
 - Ship packages loose: slower to start, and the bug stays for whoever packs.
