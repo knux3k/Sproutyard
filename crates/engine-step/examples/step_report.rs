@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut against = 0usize;
     let mut visible_against = 0usize;
     for p in &model.parts {
-        for t in p.indices.chunks_exact(3) {
+        for t in p.indices.as_chunks::<3>().0 {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| p.positions[i as usize]);
             let e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
             let e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
@@ -85,7 +85,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })
             .collect();
         let mut edges: std::collections::HashMap<(u32, u32), i32> = std::collections::HashMap::new();
-        for t in p.indices.chunks_exact(3) {
+        for t in p.indices.as_chunks::<3>().0 {
             for k in 0..3 {
                 let (a, b) = (ids[t[k] as usize], ids[t[(k + 1) % 3] as usize]);
                 *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;

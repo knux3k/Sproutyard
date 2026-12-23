@@ -69,7 +69,7 @@ fn every_part_is_closed() {
             })
             .collect();
         let mut edges: HashMap<(u32, u32), i32> = HashMap::new();
-        for t in p.indices.chunks_exact(3) {
+        for t in p.indices.as_chunks::<3>().0 {
             for k in 0..3 {
                 let (a, b) = (ids[t[k] as usize], ids[t[(k + 1) % 3] as usize]);
                 *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
@@ -110,7 +110,7 @@ fn the_same_file_gives_the_same_bytes() {
 #[test]
 fn normals_follow_the_surface() {
     for p in shed().parts {
-        for t in p.indices.chunks_exact(3) {
+        for t in p.indices.as_chunks::<3>().0 {
             let [a, b, c] = [0, 1, 2].map(|k| p.positions[t[k] as usize].map(f64::from));
             let n = cross(sub(b, a), sub(c, a));
             for &i in t {
