@@ -54,11 +54,12 @@ pub struct Settings {
 }
 
 impl Default for Settings {
-    /// For a model 0.2 to 0.6 m tall seen from about 0.3 m: 0.1 mm off the surface (a fifth of
-    /// a pixel at that distance on a 1080-line view) and 20 degrees along a curve.
+    /// For a model 0.2 to 0.6 m tall seen from about 0.3 m: 0.25 mm off the surface (under a
+    /// pixel at that distance on a 1080-line view with a 60 degree field, where a pixel is about
+    /// 0.32 mm) and 20 degrees along a curve. Finer only adds triangles nobody sees.
     fn default() -> Self {
         Settings {
-            chord_mm: 0.1,
+            chord_mm: 0.25,
             angle_rad: 0.35,
             smooth_angle_rad: 0.26,
             max_triangles: 4_000_000,

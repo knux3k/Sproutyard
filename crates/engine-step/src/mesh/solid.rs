@@ -103,6 +103,15 @@ pub fn mesh_brep(b: &Brep, o: &Options, solid: usize, budget: Option<usize>) -> 
         triangles.extend(shell_tris);
         corner_normals.extend(shell_normals);
     }
+    // Points that coincide (pinched or collapsed surfaces) are joined and the triangles left
+    // without area dropped; the mesh stays closed (see `clean`).
+    let (triangles, mut corner_normals): (Vec<[u32; 3]>, Vec<[P3; 3]>) =
+        super::clean::clean(&positions, &triangles)
+            .into_iter()
+            .map(|(t, k)| (t, corner_normals[k]))
+            .unzip();
+    let mut triangles = triangles;
+    super::clean::unfold(&positions, &mut triangles, &mut corner_normals);
     for (t, n) in triangles.iter().zip(corner_normals.iter_mut()) {
         let [a, b, c] = t.map(|i| positions[i as usize]);
         let Some(flat) = crate::model::unit(cross(sub(b, a), sub(c, a))) else {

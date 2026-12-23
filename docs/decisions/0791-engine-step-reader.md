@@ -39,7 +39,20 @@ smooth normals from the true surface, and the same bytes on Windows and Linux.
   part (named by path), parents first, so the existing piece syntax (`file.step#stage`)
   works and a piece keeps its place. One material per material name (text before the first
   `.`), coloured by its first part. Failures go into the model's bounded notes.
-- Import settings gain `chord_mm` (0.1), `angle_deg` (20) and `smooth_deg` (15).
+- Import settings gain `chord_mm` (0.25), `angle_deg` (20) and `smooth_deg` (15). 0.25 mm is
+  under a pixel for a model seen from 0.3 m (1080 lines, 60° field: about 0.32 mm a pixel);
+  0.1 mm made three times the triangles of hand-made glTF versions of real models for no
+  visible gain. The angle limit applies to every triangle longer than 1.5 chords (stepmesh
+  let triangles up to 10 chords skip it, which cost a 0.8 mm thread 18 % of its volume at
+  0.25 mm); only true creases, where it can never be met, stop there.
+- Thin sheets: a refinement point within 2 % of the chord of a corner of its triangle is not
+  added (a collapsed patch maps many parameters to one spot), then the solid's points within
+  0.1 µm are joined, triangles that lost a corner and opposite pairs on the same three points
+  (fins of no thickness) dropped, and triangles facing against the true surface flipped with
+  a neighbour. All keep the mesh closed. Measured on a set of real CAD models (kept out of the
+  repository): edges shared by more than two triangles went from hundreds a model to none, backward triangles over 0.0001 mm² to none, every solid still read, and
+  volumes within 2.5 % of OpenCASCADE's.
+- Edges may be hyperbolas and parabolas (real models use them).
 - Tests use one made-for-purpose file, `crates/engine-step/tests/fixtures/shed.step`
   (`tools/cad/make_fixtures.py`, cadquery), and damaged copies made by the tests; the shared
   hostile-input harness runs 10,000 mutations.
@@ -56,7 +69,7 @@ smooth normals from the true surface, and the same bytes on Windows and Linux.
 - Modularity: a leaf crate with no engine dependency, behind a feature; STEP loads through
   `load_model` like any model, so nothing else learns a new kind.
 - Context and tokens: one page, CAD.md; errors are short codes with a sentence.
-- Performance: 0.04 s for the fixture, 1.7 s for a 44-solid building, 33 s for 792 solids
-  on one thread (AST-18 removes this from play).
+- Performance: 0.03 s for the fixture, 2.7 s for a 44-solid filleted test building, on one
+  thread (AST-18 removes this from play).
 - Graphics: normals from the true surface instead of the facets; parts keep their frames
   for grain coordinates (AST-21).

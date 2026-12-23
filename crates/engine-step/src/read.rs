@@ -138,6 +138,14 @@ pub fn read(bytes: &[u8], settings: &Settings) -> Result<CadModel, Error> {
                 }
                 out.parts.push(part(p, mesh, *volume, *colour));
             }
+            // The limit bounds the whole file: a solid that would pass what is left of it ends the
+            // read, as the running total does above.
+            Err(f) if f.code == "step.triangle_limit" => {
+                return Err(Error::TriangleLimit {
+                    count: total.saturating_add(1),
+                    limit: settings.max_triangles,
+                });
+            }
             Err(f) => out.failed.push(Failure {
                 path: p.path,
                 code: f.code,

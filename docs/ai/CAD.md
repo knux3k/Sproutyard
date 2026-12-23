@@ -42,15 +42,16 @@ A file `shed.step.import.json` beside the model (the same sidecar as every asset
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `chord_mm` | 0.1 | Largest distance of the mesh from the true surface, mm (0.001 to 100). |
+| `chord_mm` | 0.25 | Largest distance of the mesh from the true surface, mm (0.001 to 100). |
 | `angle_deg` | 20 | Largest angle between neighbouring normals along a curve (1 to 90). |
 | `smooth_deg` | 15 | Faces meeting within this angle share smooth normals (0 to 90). |
 | `up_axis` | `z` for STEP | `z`: turn the CAD layout to the engine's; `y`: leave it. |
 | `scale` | 1 | Extra scale on the whole model. |
 
 The defaults suit a model 0.2 to 0.6 m tall seen from about 0.3 m. A model seen from
-further away can take a coarser chord: 0.3 mm gives 42 % of the triangles of 0.1 mm on a
-filleted test building.
+further away can take a coarser chord. The angle limit holds on small round parts (a thread,
+a small fillet) down to triangles no longer than the chord, so they stay round; a model full
+of tiny fillets costs triangles for it, and `angle_deg` 30 or 40 trades that roundness back.
 
 ## Errors
 
@@ -78,9 +79,11 @@ that was caught: report it with the file.
 
 ## Cost
 
-Reading is done when the model loads, on one thread: about 0.04 s for the fixture, 1.7 s
-for a 44-solid filleted building and 33 s for a 792-solid one (3.7 M triangles at the
-default chord; 0.9 GB peak). Converting once into a cached mesh so a game never reads STEP
+Reading is done when the model loads, on one thread: about 0.03 s for the fixture and 2.7 s
+for a 44-solid test building whose every plank is filleted (329,000 triangles). Peak memory
+is about eleven times the file's size while it is read; the triangle limit stops a file
+whose mesh would pass 4,000,000 triangles (a 792-solid filleted test building does at the
+default settings). Converting once into a cached mesh so a game never reads STEP
 while it plays is AST-18; until then use STEP files while making a game, not in a package.
 
 ## Not read
@@ -89,8 +92,9 @@ while it plays is AST-18; until then use STEP files while making a game, not in 
 - Surface-only models (an open shell is `step.open_shell`) and wireframes.
 - AP242 tessellated data and surface kinds other than those above, Bézier and offset
   surfaces (a part that has one is skipped as `step.unsupported`).
-- Known: at fine chords a thin, much-bent B-spline part can get zero-area sliver triangles
-  along a collapsed patch edge (no holes: every edge still has two triangles). A coarser
-  chord removes most of them.
+- Sheets thinner than the chord: where a bent sheet narrows to a knife edge or its patch
+  collapses, the mesher adds no point on top of one already there, joins points that meet,
+  drops fins of no thickness and flips a triangle that faces against the surface. What can
+  remain is a triangle far under 0.0001 mm² facing either way: no visible fault.
 - Textures: STEP has none. Grain coordinates and baked wear are AST-21; levels of detail
   AST-22; colliders per piece AST-19.

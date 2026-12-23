@@ -21,6 +21,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let verts: usize = model.parts.iter().map(|p| p.positions.len()).sum();
     // Normals that face away from their triangle's winding: flipped shading.
     let mut against = 0usize;
+    let mut visible_against = 0usize;
     for p in &model.parts {
         for t in p.indices.chunks_exact(3) {
             let [a, b, c] = [t[0], t[1], t[2]].map(|i| p.positions[i as usize]);
@@ -37,15 +38,28 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             });
             if n[0] * m[0] + n[1] * m[1] + n[2] * m[2] < 0.0 {
                 against += 1;
+                // Twice the area; a triangle under 0.0001 mm² is far below a pixel, and its
+                // winding is within the rounding of f32 positions.
+                let a2 = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                if a2 > 2.0e-4 {
+                    visible_against += 1;
+                }
                 if std::env::var("AGAINST").is_ok() {
                     let area = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt() / 2.0;
-                    println!("  against: {} area {area:.6} mm2", p.path);
+                    let l = |u: [f32; 3], v: [f32; 3]| {
+                        ((u[0] - v[0]).powi(2) + (u[1] - v[1]).powi(2) + (u[2] - v[2]).powi(2)).sqrt()
+                    };
+                    let (ab, bc, ca) = (l(a, b), l(b, c), l(c, a));
+                    println!(
+                        "  against: {} area {area:.6} mm2 edges {ab:.5} {bc:.5} {ca:.5}",
+                        p.path
+                    );
                 }
             }
         }
     }
     println!(
-        "{path}: {} parts, {} failed, {tris} triangles, {verts} vertices, {against} triangles against their normals, {:.2} s",
+        "{path}: {} parts, {} failed, {tris} triangles, {verts} vertices, {against} triangles against their normals ({visible_against} over 0.0001 mm2), {:.2} s",
         model.parts.len(),
         model.failed.len(),
         took.as_secs_f64()
@@ -123,6 +137,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     for n in odd_names.iter().take(8) {
         println!("  name: {n}");
+    }
+    if std::env::var("VOLUMES").is_ok() {
+        for p in &model.parts {
+            println!("VOL {} {:.4}", p.path, p.volume_mm3);
+        }
     }
     for p in model.parts.iter().take(4) {
         println!(

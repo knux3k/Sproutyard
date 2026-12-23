@@ -1,6 +1,7 @@
 //! Tessellation of B-rep solids.
 
 mod check;
+mod clean;
 mod edges;
 mod face;
 mod param;

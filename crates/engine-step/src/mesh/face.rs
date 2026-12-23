@@ -28,7 +28,7 @@ const FLAT: f64 = 1e-9;
 /// counts as on it.
 const ON_EDGE: f64 = 1e-4;
 /// Triangles shorter than this many deflections are left to the distance test alone.
-const CREASE_SIZE: f64 = 10.0;
+const CREASE_SIZE: f64 = 1.5;
 /// Ratio of the parameter derivatives below which a direction counts as collapsed.
 const COLLAPSED: f64 = 1e-5;
 /// Change of the periodic parameter between neighbouring boundary points, as a share of the
@@ -931,6 +931,23 @@ impl<'a> Ctx<'a> {
                     _ => {}
                 }
                 let p = self.s.point(uv.0, uv.1);
+                // Where the surface collapses (control points that meet inside the patch) a
+                // new point lands on one already there in space, however far in parameters:
+                // it would make triangles without area. Such a spot needs no more points.
+                let close = (CLOSE_SHARE * self.o.linear_deflection).sq();
+                let on_one = |v: &[_]| {
+                    v.iter().any(|h: &spade::handles::VertexHandle<'_, _, _, _, _>| {
+                        crate::geom::dist2(info[h.fix().index()].p, p) < close
+                    })
+                };
+                let crowded = match cdt.locate_with_hint(at, near) {
+                    PositionInTriangulation::OnFace(f) => on_one(&cdt.face(f).vertices()),
+                    PositionInTriangulation::OnEdge(e) => on_one(&cdt.directed_edge(e).vertices()),
+                    _ => false,
+                };
+                if crowded {
+                    continue;
+                }
                 let r = self.new_inner(p);
                 inserted.push(insert(
                     &mut cdt,
@@ -1169,6 +1186,9 @@ struct Checked {
 }
 
 /// Whether `p` lies within `ON_EDGE` of the segment's length of the segment `a`-`b`.
+/// Share of the chord tolerance within which a new point counts as on a vertex in space.
+const CLOSE_SHARE: f64 = 0.05;
+
 fn hair_off(p: Point2<f64>, a: Point2<f64>, b: Point2<f64>) -> bool {
     let (dx, dy) = (b.x - a.x, b.y - a.y);
     let len2 = dx * dx + dy * dy;

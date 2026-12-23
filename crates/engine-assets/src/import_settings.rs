@@ -70,7 +70,7 @@ pub struct ImportSettings {
     /// Sounds: decode while playing instead of before.
     pub streaming: Option<bool>,
     /// CAD models (STEP): largest distance of the mesh from the true surface, in millimetres
-    /// (default 0.1).
+    /// (default 0.25).
     pub chord_mm: Option<f64>,
     /// CAD models: largest angle between neighbouring normals along a curve, in degrees
     /// (default 20).

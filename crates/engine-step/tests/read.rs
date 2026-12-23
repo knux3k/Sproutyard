@@ -234,7 +234,7 @@ fn other_files_are_errors() {
 #[test]
 fn a_triangle_limit_stops_a_file() {
     let s = Settings {
-        max_triangles: 1000,
+        max_triangles: 100,
         ..Settings::default()
     };
     assert_eq!(
