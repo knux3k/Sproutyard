@@ -22,7 +22,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Look: shader snippets with `// @include`, and toon, rim, outline, dissolve, matcap and
   gradient surfaces (REN-17, REN-19); noise and distance-field snippets (REN-18); baked light
   for still scenes, with a probe grid and blended reflection probes (REN-11).
-- Content: packed, prepared game data in `game.pack` (AST-12); more file formats, JPEG, WebP,
+- Content: STEP files from CAD load as models, by stage or part, in metres with surface normals
+  (AST-17, planned with AST-18 to AST-23 in #519); packed, prepared game data in `game.pack` (AST-12); more file formats, JPEG, WebP,
   KTX2 and quantised glTF (AST-6); importers checked against real files (AST-2); Unity scenes,
   hierarchies, clips, controllers and sounds (AST-3); retargeting and a shared clip library
   (ANI-5); free recoloring of PNG, glTF and glb with `recolor_asset` (#450).
