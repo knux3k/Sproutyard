@@ -20,6 +20,7 @@ mod http;
 mod offline;
 pub mod reference;
 mod sync;
+mod writer;
 
 pub use boards::{
     BoardEvent, BoardRequest, BoardRow, Leaderboards, MAX_BOARD_NAME, MAX_DETAILS, MAX_PRESENCE, Presence,
@@ -108,6 +109,8 @@ pub trait Achievements {
         Ok(())
     }
     /// Sends changes to the platform (stores batch them; call at checkpoints, not per tick).
+    /// Never waits for a disk or a server: a write that fails later is the error of the next
+    /// call.
     fn store(&mut self) -> Result<()>;
 }
 
@@ -115,6 +118,9 @@ pub trait Achievements {
 pub trait CloudFiles {
     /// Whether cloud storage is on for this player and game.
     fn enabled(&self) -> bool;
+    /// `read`, `list` and `modified` see the file at once. The offline and HTTP backends put it
+    /// on disk on a thread of their own: a write that fails there is the error of the next call
+    /// or of [`CloudFiles::flush`].
     fn write(&mut self, name: &str, data: &[u8]) -> Result<()>;
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>>;
     fn delete(&mut self, name: &str) -> Result<()>;
@@ -124,6 +130,11 @@ pub trait CloudFiles {
     /// when the store does not say. Lets a game prefer a newer copy from another machine.
     fn modified(&self, _name: &str) -> Result<Option<u64>> {
         Ok(None)
+    }
+    /// Waits until everything written so far is on disk. Not for a tick; dropping the backend
+    /// does it as well.
+    fn flush(&mut self) -> Result<()> {
+        Ok(())
     }
 }
 

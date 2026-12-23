@@ -236,7 +236,7 @@ impl HttpPlatform {
                     // Keep a local copy that is newer than the server's.
                     let mine = self.local.modified(&name).ok().flatten();
                     if mine.is_none_or(|m| m < modified) {
-                        let _ = self.local.write(&name, &data);
+                        let _ = self.local.keep(&name, Some(&data));
                     }
                 }
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
@@ -311,10 +311,11 @@ impl Achievements for HttpPlatform {
     /// Saves locally, then queues the whole state for the server; later saves replace a
     /// lost one, so a failed send needs no repair.
     fn store(&mut self) -> Result<()> {
-        self.local.store()?;
+        // The error may be an earlier write's: the server gets the state either way.
+        let kept = self.local.store();
         let body = self.local.state_json();
         self.queue(Job::Achievements(body));
-        Ok(())
+        kept
     }
 }
 
@@ -334,17 +335,21 @@ impl CloudFiles for HttpPlatform {
                 ),
             ));
         }
-        self.local.write(name, data)?;
+        self.local.keep(name, Some(data))?;
         self.queue(Job::PutFile(name.to_string(), data.to_vec()));
-        Ok(())
+        self.local.file_error()
     }
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>> {
         self.local.read(name)
     }
     fn delete(&mut self, name: &str) -> Result<()> {
-        self.local.delete(name)?;
+        self.local.keep(name, None)?;
         self.queue(Job::DeleteFile(name.to_string()));
-        Ok(())
+        self.local.file_error()
+    }
+    /// Waits for the local folder, not for the server.
+    fn flush(&mut self) -> Result<()> {
+        self.local.flush()
     }
     fn list(&self) -> Result<Vec<(String, u64)>> {
         self.local.list()

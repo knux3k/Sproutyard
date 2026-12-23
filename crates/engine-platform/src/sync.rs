@@ -275,6 +275,9 @@ pub fn sync_dir(dir: &Path, suffixes: &[&str], cloud: &mut dyn CloudFiles) -> Re
             &serde_json::to_vec_pretty(&manifest).unwrap_or_default(),
         )?;
     }
+    // The base says what the cloud has: it must not reach the disk before the cloud's files do.
+    // After a power cut the older cloud copy would count as the newer one.
+    cloud.flush()?;
     let text = serde_json::to_vec_pretty(&new_base).unwrap_or_default();
     write_atomic(&base_path, &text)?;
     Ok(report)

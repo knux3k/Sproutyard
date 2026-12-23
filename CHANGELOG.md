@@ -46,7 +46,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   every save, setting and rebind request is answered (#510); packaged VR games keep the player's
   files and paid calls keep to their cap (#511); broken images, sounds, scripts and scenes no
   longer end or hang a running game (#513); a packed game finds its world cells, translations,
-  fluid types and mods as a loose one does (#514).
+  fluid types and mods as a loose one does (#514); achievements, cloud files and scores are
+  written to disk on a thread of their own, so a slow disk no longer holds a frame up (#515).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
