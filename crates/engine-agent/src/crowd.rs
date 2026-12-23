@@ -26,8 +26,8 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "crowd_remove",
-            "Remove crowd rows in a session: those in `rows`, or every row that passes the \
-             filter (`goal`, `kind`, `tag`, `near` [x, y, z, r]).",
+            "Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, \
+             `near`), or `all`.",
             true,
             remove,
         ),
@@ -132,12 +132,16 @@ fn add(agent: &mut Agent, input: AddInput) -> Result<AddOutput, Errors> {
 pub struct RemoveInput {
     pub session: String,
     pub crowd: u64,
-    /// Rows by index; empty or left out: the filter decides.
+    /// By index. Left out: the filter decides.
+    #[schemars(with = "Vec<u32>")]
     #[serde(default)]
-    pub rows: Vec<u32>,
+    pub rows: Option<Vec<u32>>,
     pub goal: Option<u32>,
     #[serde(flatten)]
     pub filter: Filter,
+    /// Every row.
+    #[serde(default)]
+    pub all: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -152,8 +156,25 @@ fn remove(agent: &mut Agent, input: RemoveInput) -> Result<CountOutput, Errors> 
         tag: input.filter.tag,
         near: input.filter.near,
     };
+    let listed = match input.rows {
+        Some(r) if r.is_empty() => return Ok(CountOutput { rows: 0 }),
+        Some(r) => r,
+        None => {
+            let any = filter.goal.is_some()
+                || filter.kind.is_some()
+                || filter.tag.is_some()
+                || filter.near.is_some();
+            if !any && !input.all {
+                return Err(crate::bad_input(
+                    "nothing says which rows to remove",
+                    "give `rows`, a filter (`goal`, `kind`, `tag`, `near`), or `all: true`",
+                ));
+            }
+            Vec::new()
+        }
+    };
     let rows = in_session(agent, &input.session, "remove", |sim| {
-        crowd::remove_rows(&mut sim.world, input.crowd, &input.rows, &filter)
+        crowd::remove_rows(&mut sim.world, input.crowd, &listed, &filter)
     })?;
     Ok(CountOutput { rows })
 }
@@ -164,8 +185,9 @@ pub struct GoalInput {
     pub crowd: u64,
     /// The goal index to head for.
     pub goal: u32,
+    #[schemars(with = "Vec<u32>")]
     #[serde(default)]
-    pub rows: Vec<u32>,
+    pub rows: Option<Vec<u32>>,
     /// Only rows heading for this goal now.
     pub from_goal: Option<u32>,
     #[serde(flatten)]
@@ -179,8 +201,13 @@ fn goal(agent: &mut Agent, input: GoalInput) -> Result<CountOutput, Errors> {
         tag: input.filter.tag,
         near: input.filter.near,
     };
+    // An empty list is no rows; only a list left out means the filter's.
+    if input.rows.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(CountOutput { rows: 0 });
+    }
+    let listed = input.rows.unwrap_or_default();
     let rows = in_session(agent, &input.session, "goal", |sim| {
-        crowd::set_goal(&mut sim.world, input.crowd, &input.rows, &filter, input.goal)
+        crowd::set_goal(&mut sim.world, input.crowd, &listed, &filter, input.goal)
     })?;
     Ok(CountOutput { rows })
 }

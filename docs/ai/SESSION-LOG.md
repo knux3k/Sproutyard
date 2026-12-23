@@ -58,3 +58,5 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-23 | CAD import plan (0790): STEP models as assets planned as AST-17 to AST-23 on `roadmap/cad.md`; five STEP kernels tried on made test buildings and damaged files; the owner chose an own crate started from stepmesh. |  |
 | 2026-12-22 | Dependency audit: wasmtime 48.0.11 to 48.0.12 (three advisories; the Winch one is not in our build). |  |
 | 2026-12-22 | Script engine update for the audit (0780): rquickjs 0.15; hashes, saves and netplay compared with the version before. |  |
+| 2026-12-22 | Critical read, fourth fixes (0772): agent calls refuse unknown fields, cell baking and crowd removal need an explicit yes to destroy, read-only holds everywhere, long answers paged. |  |
+| 2026-12-23 | Android (0781): the manifest declares every configuration change, as a restarted activity hung the app; found by the device check on main. |  |

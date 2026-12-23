@@ -25,11 +25,10 @@ pub(crate) fn ops() -> Vec<Op> {
     vec![
         op(
             "blockout_add",
-            "Add a box, ramp, stairs, cylinder or wall to a scene in one call, with Transform, Model, \
-             Material and a fixed Collider, sized in metres. `position` is the middle of the bottom \
-             face, `size` is [width x, height y, depth z]. A ramp rises toward +Z (turn it with \
-             `yaw_degrees`); stairs are solid steps; a wall may run to a point `to` [x, z]. \
-             `dry_run` checks and reports without changing anything.",
+            "Add a box, ramp, stairs, cylinder or wall to a scene with Transform, Model, Material and a \
+             fixed Collider, in metres. `position` is the middle of the bottom face, `size` is \
+             [width x, height y, depth z]. A ramp rises toward +Z (`yaw_degrees` turns it); stairs \
+             are solid; a wall may end at `to` [x, z]. `dry_run` changes nothing.",
             true,
             blockout_add,
         ),
@@ -51,11 +50,10 @@ pub(crate) fn ops() -> Vec<Op> {
         ),
         op(
             "scene_measure",
-            "Measure scene data without running it: `Entity` bounds, `Scene` bounds, `Distance` between \
-             two entities (centres and the gap between their boxes), or `Near` a point (entities whose \
-             box is within a radius, nearest first, paged). Boxes are axis-aligned and come from the \
-             Collider or the Model (a glTF model by its meshes' bounds at rest pose, no pixels read); other \
-             entities count as points.",
+            "Measure a scene without running it: `Entity` or `Scene` bounds, `Distance` between two \
+             entities (centres and the gap), or `Near` a point (boxes in a radius, \
+             nearest first, paged). Boxes are axis-aligned, from the Collider or the Model (glTF \
+             at rest pose); others count as points.",
             false,
             scene_measure,
         ),

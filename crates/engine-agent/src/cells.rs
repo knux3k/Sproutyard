@@ -220,6 +220,9 @@ pub struct BakeInput {
     pub folder: Option<String>,
     /// Also bake far stand-ins and add `FarViews` (as `world_cells_far`).
     pub far: Option<bool>,
+    /// Write over cell files that exist. What only they hold is lost.
+    #[serde(default)]
+    pub replace: bool,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -257,6 +260,28 @@ fn bake(agent: &mut Agent, input: BakeInput) -> Result<BakeOutput, Errors> {
         .parent()
         .map(|p| p.join(&folder))
         .unwrap_or_else(|| folder.clone().into());
+    // A cut scene no longer holds what its cells hold: cutting it again would write cells with
+    // only what was added since, and with another `cell_m` move the old ones (decision 0772).
+    // So any cell file counts, not only those this cut would write.
+    if !input.replace {
+        let mut there: Vec<String> = std::fs::read_dir(&dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".cell.json"))
+            .collect();
+        there.sort_unstable();
+        if let Some(first) = there.first() {
+            return Err(bad(
+                format!(
+                    "{} cell files exist, `{folder}/{first}` first, and would be replaced or misplaced",
+                    there.len()
+                ),
+                "add entities to the cell files themselves, name another `folder`, or give `replace: true` when the scene still holds everything they do",
+            ));
+        }
+    }
     std::fs::create_dir_all(&dir).map_err(|e| {
         Errors::from(Diagnostic::error(
             engine_core::error::codes::IO_WRITE,

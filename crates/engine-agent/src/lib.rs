@@ -81,6 +81,7 @@ pub mod handoff;
 pub mod hands;
 #[allow(missing_docs)]
 pub mod input_bind;
+mod input_keys;
 #[cfg(feature = "jobs-ts")]
 #[allow(missing_docs)]
 pub mod jobs_ts;
@@ -328,12 +329,18 @@ where
     I: DeserializeOwned + JsonSchema + 'static,
     O: Serialize + JsonSchema + 'static,
 {
+    // Behind an `Arc` because the handler, a closure on the heap, outlives this call.
+    let input_schema = std::sync::Arc::new(schemars::schema_for!(I).to_value());
+    let schema = std::sync::Arc::clone(&input_schema);
     let handler: Handler = Box::new(move |agent, input| {
         let input = if input.is_null() {
             Value::Object(Default::default())
         } else {
             input
         };
+        // Serde drops fields it does not know wherever a struct is flattened into another, and
+        // a dropped filter makes an edit act on everything (decision 0772).
+        input_keys::check(name, &schema, &input)?;
         let parsed: I = serde_json::from_value(input).map_err(|e| {
             Errors::from(
                 Diagnostic::error(codes::BAD_INPUT, format!("invalid input for `{name}`: {e}")).fix(format!(
@@ -354,7 +361,7 @@ where
             name,
             description,
             mutating,
-            input_schema: schemars::schema_for!(I).to_value(),
+            input_schema: Value::clone(&input_schema),
             output_schema: schemars::schema_for!(O).to_value(),
         },
         handler,
@@ -549,6 +556,8 @@ pub(crate) fn builtin_ops() -> Vec<Op> {
 pub struct Agent {
     root: PathBuf,
     read_only: bool,
+    /// Serves a remote client (MCP): it may not name programs to start.
+    remote: bool,
     engine: Engine,
     ops: std::sync::Arc<Vec<Op>>,
     pub(crate) sessions: BTreeMap<String, Session>,
@@ -597,6 +606,7 @@ impl Agent {
         Self {
             root: root.into(),
             read_only,
+            remote: false,
             ops: engine.ops(),
             engine,
             sessions: BTreeMap::new(),
@@ -619,6 +629,23 @@ impl Agent {
     /// True when operations that change files or sessions are refused.
     pub fn read_only(&self) -> bool {
         self.read_only
+    }
+
+    /// From now on calls come from a client that was only given operations, not a shell: an
+    /// operation that starts a program the input names refuses (decision 0772). The MCP server
+    /// calls it.
+    pub fn serve_remote(&mut self) {
+        self.remote = true;
+    }
+
+    /// Limits an agent made for `parent`'s work as `parent` is limited.
+    pub(crate) fn inherit_remote(&mut self, parent: &Self) {
+        self.remote = parent.remote;
+    }
+
+    /// See [`Self::serve_remote`].
+    pub fn remote(&self) -> bool {
+        self.remote
     }
 
     /// The project folder; relative paths in operations resolve against it.
@@ -667,11 +694,7 @@ impl Agent {
     /// Writes a project file atomically. Refuses files only a person may write.
     pub fn write_file(&self, path: &str, bytes: &[u8]) -> Result<(), Errors> {
         if self.read_only {
-            return Err(
-                Diagnostic::error(codes::READ_ONLY, format!("cannot write `{path}`: read-only"))
-                    .fix("restart without --read-only")
-                    .into(),
-            );
+            return Err(read_only_refusal(path));
         }
         write_atomic(&self.resolve(path)?, path, bytes)
     }
@@ -736,7 +759,12 @@ impl Agent {
         }
         let began = std::time::Instant::now();
         self.depth += 1;
-        let result = self.call_inner(name, input).map_err(budget::cap_errors);
+        let outer = READ_ONLY_ROOT.replace(self.read_only.then(|| self.root.clone())); // read by free functions
+        let result = self
+            .call_inner(name, input)
+            .map(budget::cap_answer)
+            .map_err(budget::cap_errors);
+        READ_ONLY_ROOT.set(outer);
         self.depth -= 1;
         let ran = self.forwarded.take();
         let ran = ran.as_deref().unwrap_or(name);
@@ -901,12 +929,56 @@ pub(crate) fn write_atomic(path: &Path, shown: &str, bytes: &[u8]) -> Result<(),
     {
         return Err(refusal.into());
     }
+    may_write(path, shown)?;
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir).map_err(err)?;
     }
-    let tmp = path.with_extension("tmp-write");
-    std::fs::write(&tmp, bytes).map_err(err)?;
-    std::fs::rename(&tmp, path).map_err(err)
+    // One name per write: several processes may work in one project, and files that differ
+    // only in their extension would share a shorter one.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let mut tmp = path.as_os_str().to_os_string();
+    tmp.push(format!(".{}-{n}.tmp-write", std::process::id()));
+    std::fs::write(&tmp, bytes)
+        .and_then(|()| std::fs::rename(&tmp, path))
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            err(e)
+        })
+}
+
+/// Refuses a file or folder a read-only agent may not write. [`write_atomic`] asks; code that
+/// writes in another way asks here first, before it makes a folder.
+pub(crate) fn may_write(path: &Path, shown: &str) -> Result<(), Errors> {
+    READ_ONLY_ROOT.with_borrow(|root| {
+        let Some(root) = root.as_deref() else {
+            return Ok(());
+        };
+        let scratch = path.strip_prefix(root).is_ok_and(|p| {
+            p.starts_with(".sproutyard")
+                && !p.components().any(|c| c == Component::ParentDir)
+                // The record of paid calls, which the spending cap reads.
+                && p.file_name() != Some("spend.jsonl".as_ref())
+        });
+        match scratch {
+            true => Ok(()),
+            false => Err(read_only_refusal(shown)),
+        }
+    })
+}
+
+thread_local! {
+    /// The project root while a read-only agent runs an operation on this thread.
+    /// [`may_write`] then allows only `<root>/.sproutyard/`, so an operation that is
+    /// marked as not changing files cannot forget the rule. A thread-local and not a field: the
+    /// writers are plain functions that get a path and no agent.
+    static READ_ONLY_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+fn read_only_refusal(shown: &str) -> Errors {
+    Diagnostic::error(codes::READ_ONLY, format!("cannot write `{shown}`: read-only"))
+        .fix("write under .sproutyard/, or restart without --read-only")
+        .into()
 }
 
 /// Reads an environment variable, falling back to the person's keys file (outside the

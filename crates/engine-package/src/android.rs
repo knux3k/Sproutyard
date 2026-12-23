@@ -377,13 +377,36 @@ pub struct App<'a> {
     pub version_code: u64,
     pub version_name: &'a str,
     pub orientation: &'static str,
+    /// The platform `aapt2` links against: it refuses attribute values newer than that.
+    pub target_sdk: u32,
     pub icon: bool,
     /// Signed with the debug key: `adb shell run-as` may read the app's folder (device checks).
     pub debuggable: bool,
 }
 
+/// Every kind of configuration change the platform knows, for `android:configChanges`. For one
+/// that is not listed Android destroys the activity and makes it again. winit does not pass
+/// that on, so the game thread never ends and the app hangs (decision 0781).
+fn config_changes(target_sdk: u32) -> String {
+    let mut all = String::from(
+        "mcc|mnc|locale|layoutDirection|touchscreen|keyboard|keyboardHidden|navigation|\
+         orientation|screenLayout|screenSize|smallestScreenSize|density|uiMode|colorMode|fontScale",
+    );
+    for (since, name) in [
+        (31, "fontWeightAdjustment"),
+        (34, "grammaticalGender"),
+        (36, "assetsPaths"),
+    ] {
+        if target_sdk >= since {
+            all.push('|');
+            all.push_str(name);
+        }
+    }
+    all
+}
+
 /// `AndroidManifest.xml`: one `NativeActivity` (no app code) that loads the game's library,
-/// in its own task, kept across rotations and keyboard changes (the engine resizes instead).
+/// in its own task, kept across every configuration change (the engine resizes instead).
 pub fn manifest_xml(app: &App) -> String {
     let icon = if app.icon {
         "\n        android:icon=\"@mipmap/icon\""
@@ -411,7 +434,7 @@ pub fn manifest_xml(app: &App) -> String {
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="{orientation}"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:configChanges="{changes}"
             android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
             <meta-data android:name="android.app.lib_name" android:value="{lib}" />
             <intent-filter>
@@ -427,6 +450,7 @@ pub fn manifest_xml(app: &App) -> String {
         name = xml_escape(app.version_name),
         title = xml_escape(app.title),
         orientation = app.orientation,
+        changes = config_changes(app.target_sdk),
         lib = LIB,
     )
 }
@@ -529,6 +553,7 @@ fn fill_in(
         version_code,
         version_name: &version_name,
         orientation: orientation(window),
+        target_sdk: tools.target_sdk,
         icon: compiled.is_some(),
         debuggable: signing.debug,
     });
@@ -761,6 +786,7 @@ mod tests {
             version_code: 3,
             version_name: "3.0.0",
             orientation: "sensorLandscape",
+            target_sdk: 36,
             icon: true,
             debuggable: false,
         });
@@ -769,6 +795,21 @@ mod tests {
         assert!(xml.contains("@mipmap/icon"));
         assert!(!xml.contains("debuggable"));
         assert!(xml.contains("android:hasCode=\"false\""));
+        assert!(xml.contains("|fontScale|fontWeightAdjustment|grammaticalGender|assetsPaths\""));
+    }
+
+    #[test]
+    fn config_changes_are_the_ones_the_platform_knows() {
+        for (sdk, newest) in [
+            (30, "fontScale"),
+            (31, "fontWeightAdjustment"),
+            (35, "grammaticalGender"),
+            (36, "assetsPaths"),
+        ] {
+            let all = config_changes(sdk);
+            assert_eq!(all.rsplit('|').next(), Some(newest), "SDK {sdk}");
+            assert!(!all.contains(' '), "{all}");
+        }
     }
 
     #[test]

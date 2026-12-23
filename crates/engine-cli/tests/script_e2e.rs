@@ -944,9 +944,14 @@ fn script_check_reports_one_code_per_broken_fixture_file() {
     assert_eq!(helper["total"], 0);
 
     // The cheap checks are part of project_validate.
-    let all = call(&mut agent, "project_validate", json!({}));
+    let mut all = call(&mut agent, "project_validate", json!({}));
     assert_eq!(all["ok"], false);
-    let files = all["files"].as_array().unwrap();
+    let mut files = all["files"].as_array().unwrap().clone();
+    while let Some(next) = all["next_offset"].as_u64() {
+        all = call(&mut agent, "project_validate", json!({ "offset": next }));
+        files.extend(all["files"].as_array().unwrap().iter().cloned());
+    }
+    assert_eq!(all["total"], files.len());
     let report = |p: &str| {
         files
             .iter()

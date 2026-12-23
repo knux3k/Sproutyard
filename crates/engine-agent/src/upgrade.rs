@@ -5,7 +5,7 @@
 //! Ownership: each operation reads one file at a time into an owned `serde_json::Value`,
 //! changes it in place through `&mut` and drops it; reports hold only short strings.
 
-use crate::project::{Empty, find_files, rel, validate_all};
+use crate::project::{check_all, find_files, rel};
 use crate::{Agent, Op, json_text, op, read_text, write_atomic};
 use engine_core::migrate::{self, FileKind};
 use engine_core::{Errors, prefab, scene};
@@ -166,10 +166,10 @@ fn new_text(agent: &Agent, kind: FileKind, doc: &Value) -> Result<String, Errors
 }
 
 fn health(agent: &mut Agent) -> Result<Health, Errors> {
-    let valid = validate_all(agent, Empty {})?;
+    let files = check_all(agent);
     let (tests_passed, tests_failed) = crate::scenario::run_project_tests(agent);
     Ok(Health {
-        invalid_files: valid.files.iter().filter(|f| !f.ok).count(),
+        invalid_files: files.iter().filter(|f| !f.ok).count(),
         tests_passed,
         tests_failed,
     })
