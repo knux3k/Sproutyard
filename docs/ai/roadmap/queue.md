@@ -167,8 +167,8 @@ at scale. In the game's order of need; DOC-8 is small and may start at once besi
 
 ## CAD models (decision 0790)
 
-Seven packages on [cad.md](cad.md), from a game that designs its buildings in CAD. None
-starts before the owner has chosen the kernel (the open question there). Then in this order;
+Seven packages on [cad.md](cad.md), from a game that designs its buildings in CAD. The
+owner chose the kernel on 2026-12-23 (the engine's own crate, from stepmesh). In this order;
 AST-20 needs no STEP reader and may run beside AST-17:
 
 | Package | Tier | Why now | Watch for |

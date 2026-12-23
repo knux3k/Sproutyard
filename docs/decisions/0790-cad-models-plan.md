@@ -1,6 +1,6 @@
 # 0790: CAD models (STEP) become assets, planned as AST-17 to AST-23
 
-Status: accepted for the plan; the kernel is the owner's open choice (AST-17).
+Status: accepted. Kernel chosen by the owner on 2026-12-23: the engine's own crate, started from stepmesh.
 
 ## Problem
 
@@ -76,8 +76,14 @@ What each would cost the engine:
 - Keep converting through another program: the game's ask is to stop doing that.
 - Import into glTF files on disk and load those: two copies again, and the grain frame and
   stage names would have to survive the glTF step.
-- Decide the kernel in this plan: the owner asked to choose it, and the comparison on the
-  game's own six files has not run yet (the files are on the owner's side).
+- OpenCASCADE as an import-time program: no cracks, but a C++ build on each system, crashes
+  on damaged files and bad solids dropped without a report.
+- foxtrot or monstertruck: faster or larger, but cracks, panics and unbounded allocation to fix.
+
+## Owner's choice
+
+On 2026-12-23 the owner chose the engine's own crate started from stepmesh's source. The
+comparison on the game's six files runs in AST-23, on the owner's machine.
 
 ## Focuses
 

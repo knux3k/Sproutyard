@@ -12,9 +12,9 @@ and named on each one's `Decision numbers` line (the roadmap's own range is used
 - The rules of [assets.md](assets.md) hold: parsers never panic, never hang and never
   allocate without a bound taken from the file size; a new dependency needs a licence check
   and must be safe Rust; a C or C++ library needs the owner's review first.
-- **Kernel.** Which STEP reader and tessellator these packages build on is the owner's
-  choice (open question below). Until it is made, no package here starts building on a
-  kernel.
+- **Kernel.** The owner chose on 2026-12-23 (decision 0790): the engine's own STEP reader
+  and tessellator, a safe Rust crate started from the source of stepmesh 0.2 (MIT OR
+  Apache-2.0, credited in the crate) and grown there. No C or C++ library is used.
 - **What a CAD file is here.** A STEP file (ISO 10303-21, AP203, AP214 or AP242 geometry)
   that holds an assembly of closed solids, each with a name, a colour and a placement. The
   file's own units are read; the engine works in metres, Y up, front facing +Z. An import
@@ -42,8 +42,8 @@ and named on each one's `Decision numbers` line (the roadmap's own range is used
   files the engine makes for the purpose (`tools/cad/`), damaged ones among them. No name,
   number, path or picture of the game's models enters this repository.
 
-**Open question (AST-17): which kernel.** Measured on 2026-12-23 on test buildings made for
-the purpose (44, 146 and 792 solids; 72 % of faces B-splines, the rest planes, cylinders,
+**Kernel trial (answered by the owner, see Area rules).** Measured on 2026-12-23 on test
+buildings made for the purpose (44, 146 and 792 solids; 72 % of faces B-splines, the rest planes, cylinders,
 cones, spheres, tori, one extrusion and one revolution; one solid with a void) and eight
 damaged files, on a 4-core cloud machine. Decision 0790 has the table. In short:
 
@@ -55,17 +55,14 @@ damaged files, on a 4-core cloud machine. Decision 0790 has the table. In short:
 | truck 0.3 | panics on the test file | - | - | - | Apache-2.0 |
 | OpenCASCADE 7.9 (C++) | 0 | 0 | 25 s, 1.2 GB | 2 crashes (segfault), bad solids dropped without a word | LGPL-2.1 with exception; a C++ build, `unsafe` FFI |
 
-The choices: (a) the engine's own reader in a new crate, started from stepmesh's source
-(its licence allows it) and grown with per-part errors, assembly paths, colours, surface
-normals and threads; (b) OpenCASCADE in an import-time tool outside the shipped engine, run
-as its own process; (c) another of the above. The comparison on the game's six files waits
-for those files.
+The owner chose the first, grown with per-part errors, assembly paths, colours, surface
+normals and threads. The game's six files are checked by AST-23.
 
 ## AST-17 STEP files as models
 
 - Status (AST-17): open
 - Tier: Opus. Size: L. Wave: 2. Escalate any change to how glTF models load.
-- Needs: the owner's kernel choice (open question above).
+- Needs: none.
 - Unlocks: AST-18 to AST-23.
 - Decision numbers: 0791, 0792.
 - Touches: a new crate, engine-step (below `engine-assets` in the crate map),
