@@ -165,6 +165,21 @@ at scale. In the game's order of need; DOC-8 is small and may start at once besi
 | DOC-8 the SDK's scene folder and file layer | Sonnet | small; the game's data tables wait for it | the surface test lists every new name |
 | WLD-21, ANI-11, TLS-17 | Opus | each has a workaround in the game today | each after NAV-7's scale scene is on main |
 
+## CAD models (decision 0790)
+
+Seven packages on [cad.md](cad.md), from a game that designs its buildings in CAD. The
+owner chose the kernel on 2026-12-23 (the engine's own crate, from stepmesh). In this order;
+AST-20 needs no STEP reader and may run beside AST-17:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| AST-17 STEP files as models | Opus | the game's first need; every other package here builds on it | size L: split it when it grows; a new crate |
+| AST-20 material maps | Opus | one entity per building instead of one per material; glTF models gain too | the game shader file of the renderer lane |
+| AST-18 convert once, cache and reload | Opus | a shipped game never parses STEP | `prepared.rs` is shared with AST-22: one at a time |
+| AST-19 pieces, stages and colliders | Opus | roofs lifted and walls broken from the STEP file | the physics crate: one thread at a time |
+| AST-21, then AST-22 | Opus | grain, wear, then levels of detail | one thread, two pull requests in order |
+| AST-23 the game's buildings, measured | Opus | the game's own proof | needs the owner's machine and files |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the

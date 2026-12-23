@@ -72,4 +72,5 @@ Numbers (decision 0330):
 | 0773 | A running game draws on without what a frame cannot draw and tells it once; texture sides over 8,192 are refused or halved; engine calls count against a script's work budget; sounds with nothing in them are refused | accepted |
 | 0776 | Cells, far views, string tables, fluid types and the files mods are judged against come through the file layer, so a packed game is the game its folder is; `files::list`, `own_read`; the guard covers the newer crates | accepted |
 | 0779 | The offline platform hands its files to one writer thread; reads see what waits, a failed write is the next call's error, `CloudFiles::flush` waits, `sync_dir` flushes the cloud before its base | accepted |
+| 0790 | STEP models from CAD planned as AST-17 to AST-23 (`roadmap/cad.md`, numbers 0791 to 0799); five kernels measured on made test files; the owner chose the engine's own crate started from stepmesh | accepted |
 | 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
