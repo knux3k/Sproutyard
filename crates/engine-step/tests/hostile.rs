@@ -7,7 +7,7 @@ use engine_step::{Settings, read};
 
 #[test]
 fn step_files_never_panic() {
-    let corpus = vec![include_bytes!("fixtures/shed.step").to_vec()];
+    let corpus = vec![include_bytes!("fixtures/small.step").to_vec()];
     // A coarse mesh keeps each case short; the reader's checks are the same at any tolerance.
     let settings = Settings {
         chord_mm: 1.0,

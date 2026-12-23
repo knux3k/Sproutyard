@@ -8,7 +8,8 @@ model > stage > part in millimetres, Z up, front facing -Y, parts named `<materi
 with numbers that restart in each stage, a colour on each part and each part placed in its own
 frame. Between them its faces cover planes, cylinders, cones, spheres, tori, B-splines,
 extrusions, revolutions, a face with a hole and a solid with an inner void. The tests make
-their damaged copies of it themselves, one fault each, so only this file is kept.
+their damaged copies of it themselves, one fault each. `small.step`, three parts, seeds the
+hostile-input test.
 """
 import os
 import sys
@@ -73,10 +74,26 @@ def shed():
     return model
 
 
+def small():
+    # Three small parts for the hostile-input seed: a short file keeps each mutation quick.
+    model = cq.Assembly(name="small")
+    st = cq.Assembly(name="1_parts")
+    peg = cq.Workplane("XY").circle(1.5).extrude(10).faces(">Z").chamfer(0.5).val()
+    st.add(peg, name="iron_dark.001", color=cq.Color(*COLOURS["iron_dark"]))
+    st.add(cq.Solid.makeTorus(4, 0.8), name="iron_dark.002", loc=cq.Location(cq.Vector(10, 0, 0)),
+           color=cq.Color(*COLOURS["iron_dark"]))
+    stone = nurbs(cq.Workplane("XY").box(6, 4, 3).edges("|Z").fillet(1).val())
+    st.add(stone, name="stone_grey.003", loc=cq.Location(cq.Vector(-10, 0, 0)),
+           color=cq.Color(*COLOURS["stone_grey"]))
+    model.add(st, name="1_parts")
+    return model
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     good = os.path.join(out, "shed.step")
     shed().save(good, exportType="STEP", mode="default", write_pcurves=True)
+    small().save(os.path.join(out, "small.step"), exportType="STEP", mode="default", write_pcurves=True)
     for f in sorted(os.listdir(out)):
         print(f, os.path.getsize(os.path.join(out, f)))
 

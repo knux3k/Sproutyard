@@ -113,8 +113,8 @@ fn normals_follow_the_surface() {
         for t in p.indices.chunks_exact(3) {
             let [a, b, c] = [0, 1, 2].map(|k| p.positions[t[k] as usize].map(f64::from));
             let n = cross(sub(b, a), sub(c, a));
-            for k in 0..3 {
-                let v = p.normals[t[k] as usize].map(f64::from);
+            for &i in t {
+                let v = p.normals[i as usize].map(f64::from);
                 assert!(dot(n, v) > 0.0, "{}: a normal faces against its triangle", p.path);
             }
         }
