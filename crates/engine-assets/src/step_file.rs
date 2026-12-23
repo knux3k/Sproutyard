@@ -1,0 +1,250 @@
+//! STEP files (`.step`, `.stp`) as models (decision 0790, roadmap AST-17).
+//!
+//! Each solid of the file is one [`Part`]. Its vertices stay in the solid's own frame, in
+//! metres, and its transform is that frame's placement in the model, so the frame (along the
+//! grain for a plank) is kept for whatever reads it later. The model is turned from the CAD
+//! layout (Z up, front facing -Y) to the engine's (Y up, front facing +Z) unless the import
+//! settings say `"up_axis": "y"`.
+//!
+//! Rig nodes name the assembly: one node per assembly level and one per part (named by its
+//! path, `stage/part`), parents first, so `file.step#stage` is the stage as a piece. Every node
+//! rests at its part's placement and stage nodes at the model's origin, so a stage lifted out
+//! as a piece keeps its place in the building.
+//!
+//! Materials: one per material name, the part name before its first `.` (`wood_oak.014` is
+//! `wood_oak`), coloured by the first part of that name. A part that is not read is skipped
+//! and named in a note with the reason; the others load.
+//!
+//! Ownership: [`load`] reads the file's bytes through the game file layer, hands them to
+//! `engine_step::read` by reference and turns its owned parts into the model's owned meshes.
+
+use crate::import_settings::{self, UpAxis};
+use crate::rig::{Rig, RigNode};
+use crate::{MaterialData, MeshData, ModelData, NOTES_LIMIT, Part};
+use glam::{Mat3, Mat4, Quat, Vec3};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+/// Millimetres to metres.
+const MM: f32 = 0.001;
+
+/// Whether `path` names a STEP file by its extension.
+pub fn is_step(path: &Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("step") || e.eq_ignore_ascii_case("stp"))
+}
+
+/// The mesher's settings from the file's import settings.
+fn settings(path: &Path) -> Result<engine_step::Settings, String> {
+    let s = import_settings::load_for(path)?;
+    let mut out = engine_step::Settings::default();
+    if let Some(c) = s.chord_mm {
+        out.chord_mm = c;
+    }
+    if let Some(a) = s.angle_deg {
+        out.angle_rad = a.to_radians();
+    }
+    if let Some(a) = s.smooth_deg {
+        out.smooth_angle_rad = a.to_radians();
+    }
+    Ok(out)
+}
+
+/// The turn and scale the import settings put on the whole model.
+fn root(path: &Path) -> Result<Mat4, String> {
+    let s = import_settings::load_for(path)?;
+    let scale = Mat4::from_scale(Vec3::splat(s.scale.unwrap_or(1.0)));
+    // CAD files are Z up with their front facing -Y: a quarter turn about X takes
+    // (x, y, z) to (x, z, -y), so up becomes +Y and the front +Z.
+    let up = match s.up_axis.unwrap_or(UpAxis::Z) {
+        UpAxis::Z => Mat4::from_rotation_x(-std::f32::consts::FRAC_PI_2),
+        UpAxis::Y => Mat4::IDENTITY,
+    };
+    Ok(up * scale)
+}
+
+/// Loads a STEP file as a model.
+pub fn load(path: &Path) -> Result<ModelData, String> {
+    let bytes =
+        engine_host::files::read(path).map_err(|e| format!("cannot load STEP {}: {e}", path.display()))?;
+    let cad = engine_step::read(&bytes, &settings(path)?)
+        .map_err(|e| format!("cannot load STEP {}: {e} ({})", path.display(), e.code()))?;
+    if cad.parts.is_empty() {
+        let why = cad.failed.first().map_or_else(
+            || "no solids".to_string(),
+            |f| format!("{}: {}", f.path, f.reason),
+        );
+        return Err(format!(
+            "cannot load STEP {}: no part could be read ({} failed; first {why})",
+            path.display(),
+            cad.failed.len()
+        ));
+    }
+    let root = root(path)?;
+    let mut model = ModelData::default();
+    let mut materials: BTreeMap<String, usize> = BTreeMap::new();
+    let mut nodes: BTreeMap<String, usize> = BTreeMap::new();
+    for p in cad.parts {
+        let frame = frame_matrix(&p.frame);
+        let transform = root * frame;
+        let material = *materials
+            .entry(material_name(&p.name).to_string())
+            .or_insert_with(|| {
+                let c = p.colour.unwrap_or([0.8, 0.8, 0.8]);
+                model.materials.push(MaterialData {
+                    base_color: [c[0], c[1], c[2], 1.0],
+                    roughness: 0.8,
+                    ..MaterialData::default()
+                });
+                model.materials.len() - 1
+            });
+        let node = node_for(&mut model.rig, &mut nodes, &p.path, transform);
+        model.parts.push(Part {
+            mesh: MeshData {
+                positions: p.positions.iter().map(|v| v.map(|c| c * MM)).collect(),
+                normals: p.normals,
+                indices: p.indices,
+                ..MeshData::default()
+            },
+            material,
+            transform,
+            node: Some(node),
+            skin: None,
+        });
+    }
+    let failed = cad.failed.len();
+    for f in cad.failed.iter().take(NOTES_LIMIT.saturating_sub(1)) {
+        model
+            .notes
+            .push(format!("part {} not read: {} ({})", f.path, f.reason, f.code));
+    }
+    if failed >= NOTES_LIMIT {
+        model
+            .notes
+            .push(format!("{} more parts not read", failed - (NOTES_LIMIT - 1)));
+    }
+    Ok(model)
+}
+
+/// The material name of a part: its name before the first `.`.
+pub fn material_name(part: &str) -> &str {
+    part.split('.').next().unwrap_or(part)
+}
+
+/// A part's frame (rows of a 3x4 matrix, millimetres) as a matrix in metres.
+fn frame_matrix(m: &[[f64; 4]; 3]) -> Mat4 {
+    let c = |j: usize| Vec3::new(m[0][j] as f32, m[1][j] as f32, m[2][j] as f32);
+    let mut out = Mat4::from_mat3(Mat3::from_cols(c(0), c(1), c(2)));
+    out.w_axis = (c(3) * MM).extend(1.0);
+    out
+}
+
+/// The node of `path` (made with its parents when new), resting at `transform`; parents rest
+/// at the model's origin.
+fn node_for(rig: &mut Rig, nodes: &mut BTreeMap<String, usize>, path: &str, transform: Mat4) -> usize {
+    let mut parent = None;
+    let mut prefix = String::new();
+    let levels: Vec<&str> = path.split('/').collect();
+    for (i, level) in levels.iter().enumerate() {
+        if !prefix.is_empty() {
+            prefix.push('/');
+        }
+        prefix.push_str(level);
+        let last = i + 1 == levels.len();
+        let index = match nodes.get(&prefix) {
+            Some(&n) if !last => n,
+            _ => {
+                let pose = if last { transform } else { Mat4::IDENTITY };
+                let (scale, rotation, translation) = pose.to_scale_rotation_translation();
+                let rotation = if rotation.is_finite() {
+                    rotation
+                } else {
+                    Quat::IDENTITY
+                };
+                rig.nodes.push(RigNode {
+                    // A stage is reached by its own name; a part by its whole path, since a
+                    // part's name may repeat in another stage.
+                    name: if last { prefix.clone() } else { level.to_string() },
+                    parent,
+                    translation: translation.to_array(),
+                    rotation: rotation.to_array(),
+                    scale: scale.to_array(),
+                });
+                let n = rig.nodes.len() - 1;
+                if !last {
+                    nodes.insert(prefix.clone(), n);
+                }
+                n
+            }
+        };
+        parent = Some(index);
+    }
+    parent.unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::load_model;
+    use glam::Vec3;
+    use std::path::{Path, PathBuf};
+
+    fn dir() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine-step/tests/fixtures")
+    }
+
+    fn bounds(m: &crate::ModelData) -> (Vec3, Vec3) {
+        let mut lo = Vec3::splat(f32::MAX);
+        let mut hi = Vec3::splat(f32::MIN);
+        for part in &m.parts {
+            for p in &part.mesh.positions {
+                let v = part.transform.transform_point3(Vec3::from(*p));
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+        }
+        (lo, hi)
+    }
+
+    #[test]
+    fn a_step_file_loads_in_metres_with_y_up() {
+        let m = load_model("shed.step", &dir()).unwrap();
+        assert_eq!(m.parts.len(), 12);
+        assert!(m.notes.is_empty(), "{:?}", m.notes);
+        // Five materials by name, coloured from their parts.
+        assert_eq!(m.materials.len(), 5);
+        assert_eq!(
+            m.materials[m.parts[2].material].base_color,
+            [0.55, 0.38, 0.2, 1.0]
+        );
+        let (lo, hi) = bounds(&m);
+        // The shed stands on the ground, about 0.17 m tall.
+        assert!(lo.y.abs() < 1e-4, "{lo}");
+        assert!((0.12..0.2).contains(&hi.y), "{hi}");
+        // The vase stands 20 mm in front of the middle (CAD -Y): engine +Z.
+        let vase = m.parts[11].transform.w_axis;
+        assert!((vase.z - 0.02).abs() < 1e-6 && vase.y.abs() < 1e-6, "{vase}");
+    }
+
+    #[test]
+    fn a_stage_and_a_part_are_pieces() {
+        let roof = load_model("shed.step#4_roof", &dir()).unwrap();
+        assert_eq!(roof.parts.len(), 2);
+        let one = load_model("shed.step#4_roof/felt_blue.002", &dir()).unwrap();
+        assert_eq!(one.parts.len(), 1);
+        // The roof keeps its place: it sits on top of the whole shed.
+        let (_, whole) = bounds(&load_model("shed.step", &dir()).unwrap());
+        let (lo, hi) = bounds(&roof);
+        assert!(lo.y > 0.06 && (hi.y - whole.y).abs() < 1e-4, "{lo} {hi} {whole}");
+    }
+
+    #[test]
+    fn a_broken_file_is_an_error() {
+        let tmp = engine_host::temp_dir("step-file-test").unwrap();
+        let path = tmp.path().join("cut.step");
+        let whole = std::fs::read(dir().join("shed.step")).unwrap();
+        std::fs::write(&path, &whole[..whole.len() / 2]).unwrap();
+        let e = load_model("cut.step", tmp.path()).err().unwrap();
+        assert!(e.contains("step.syntax"), "{e}");
+    }
+}
