@@ -420,7 +420,6 @@ fn any_scatter(world: &mut World) -> bool {
         .is_some_and(|mut q| q.iter(world).next().is_some())
 }
 
-/// `present` is kept between ticks so a scene without scatters builds no query each tick.
 /// What a refresh reads of each scatter's entity.
 type ScatterQuery =
     QueryState<(Entity, &'static SceneId, Option<&'static Transform>, Has<Off>), With<Scatter>>;
@@ -442,6 +441,7 @@ impl FromWorld for RefreshQueries {
     }
 }
 
+/// `present` is kept between ticks so a scene without scatters builds no query each tick.
 fn scatter_tick(
     world: &mut World,
     present: &mut QueryState<(), With<Scatter>>,

@@ -108,8 +108,6 @@ fn v3(v: engine_core::spatial::Vec3) -> [f32; 3] {
     [v.x, v.y, v.z]
 }
 
-/// Joints, forces and impulses of the scene, each in scene id order. Impulses are set back
-/// to zero here: they apply once.
 /// The queries a physics tick reads every tick, kept between ticks in the system's `Local`:
 /// building a query walks every archetype of the world, which cost more than the reads
 /// themselves in a scene of few bodies. The schedule is rebuilt whenever the sim swaps its
@@ -139,6 +137,8 @@ impl TickQueries {
     }
 }
 
+/// Joints, forces and impulses of the scene, each in scene id order. Impulses are set back
+/// to zero here: they apply once.
 pub(crate) fn gather(world: &mut World, q: &mut TickQueries) -> (Vec<(u64, Joint)>, Pushes) {
     let mut joints: Vec<(u64, Joint)> = q.joints.iter(world).map(|(id, j)| (id.0, *j)).collect();
     joints.sort_by_key(|(id, _)| *id);
