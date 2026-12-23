@@ -1,11 +1,11 @@
 # World cells: a large world loaded by position
 
-For a world too big to hold at once (open worlds, strategy maps, a town at a time). Optional:
+For a world too big to hold at once (open worlds, strategy maps, towns). Optional:
 a scene without `WorldCells` runs as before. Decisions 0377 and 0378.
 
 1. Cut the world: build it as one scene, then `world_cells_bake` (`scene`, `out`, `cell_m`,
-   `folder` default `cells`). Entities that refer to each other stay together; anything with
-   a `StreamAnchor` or without a place stays in the main scene. Or write cell files yourself:
+   `folder` default `cells`; `replace: true` over old cells). Entities that refer to
+   each other stay together; a `StreamAnchor` or anything without a place stays in the main scene. Or write cell files yourself:
    `<folder>/<x>_<z>.cell.json`, ordinary scene files; cell (x, z) covers
    `x*cell_m <= X < (x+1)*cell_m` on X and the same on Z. A missing file is an empty cell.
 2. The resource `WorldCells`: `folder`, `cell_m`, `bands` (ascending metres from the nearest

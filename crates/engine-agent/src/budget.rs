@@ -90,6 +90,61 @@ pub fn cap_errors(errors: Errors) -> Errors {
     Errors(kept)
 }
 
+/// An answer with its lists of diagnostics capped together as [`cap_errors`] caps an error:
+/// the first that fit [`ERROR_BYTES`], then one warning per cut list that counts the rest.
+/// Checks such as `project_validate` return what they found in the answer itself. A list whose
+/// object counts a `total` is a page already: cutting it would lose the rows between the cut
+/// and the next page.
+pub fn cap_answer(mut answer: Value) -> Value {
+    let mut left = ERROR_BYTES;
+    cap_lists(&mut answer, &mut left);
+    answer
+}
+
+fn cap_lists(v: &mut Value, left: &mut usize) {
+    match v {
+        Value::Object(m) => {
+            let paged = m.contains_key("total");
+            for x in m.values_mut() {
+                let page = paged && x.as_array().is_some_and(|l| l.iter().all(is_diagnostic));
+                if !page {
+                    cap_lists(x, left);
+                }
+            }
+        }
+        Value::Array(list) if !list.is_empty() && list.iter().all(is_diagnostic) => {
+            let all = list.len();
+            let mut kept = 0;
+            for d in list.iter() {
+                let size = serde_json::to_string(d).map_or(0, |s| s.len() + 1);
+                // Each list shows its first one, so its codes are never all hidden.
+                if size > *left && kept > 0 {
+                    break;
+                }
+                *left = left.saturating_sub(size);
+                kept += 1;
+            }
+            if kept < all {
+                list.truncate(kept);
+                let note = Diagnostic::warning(
+                    codes::TRUNCATED,
+                    format!("{} more left out ({all} in all)", all - kept),
+                )
+                .fix("fix the ones shown and call again");
+                list.extend(serde_json::to_value(note));
+            }
+        }
+        Value::Array(list) => list.iter_mut().for_each(|x| cap_lists(x, left)),
+        _ => {}
+    }
+}
+
+fn is_diagnostic(v: &Value) -> bool {
+    ["code", "severity", "message"]
+        .iter()
+        .all(|k| v.get(k).is_some_and(Value::is_string))
+}
+
 fn cut(mut text: String) -> String {
     if text.chars().count() > TEXT_CHARS {
         let end = text.char_indices().nth(TEXT_CHARS).map_or(text.len(), |(i, _)| i);

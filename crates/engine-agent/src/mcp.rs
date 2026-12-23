@@ -252,6 +252,7 @@ impl McpServer {
     fn with_tools(agent: Agent, enabled: BTreeSet<&'static str>, spec: Vec<String>, lean: bool) -> Self {
         let mut agent = agent;
         agent.record_stats();
+        agent.serve_remote();
         let listing = listing(&agent, enabled, lean);
         let (changed, _) = watch::channel(0);
         Self {

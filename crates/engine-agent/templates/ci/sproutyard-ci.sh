@@ -14,7 +14,7 @@ out=$("${M[@]}" --json op project_validate)
 code=$?
 if [ "$code" -ne 0 ] || printf '%s' "$out" | grep -q '"ok":false'; then
     printf '%s\n' "$out"
-    echo "FAILED: project_validate (fix every diagnostic above)"
+    echo "FAILED: project_validate (fix the diagnostics above and run again; a long list shows its first page)"
     failed=1
 else
     echo "ok"
