@@ -4438,12 +4438,12 @@ Input:
 | `cell_mm` | integer \| null |  | Default 1000. |
 | `folder` | string |  |  |
 | `follow_cells` | boolean \| null |  | Default true. |
-| `heights` | string |  | Greyscale PNG cut into tile files in `folder` (one pixel per vertex, nearest). |
+| `heights` | string |  | Greyscale PNG cut into tiles in `folder` (a pixel per vertex, nearest). |
 | `layers` | array of any |  |  |
 | `name` | string \| null |  |  |
 | `noise` | any |  |  |
 | `position` | array of number |  | Corner of tile (0, 0), metres. |
-| `replace` | boolean |  | Cut over tile files already in `folder`. |
+| `replace` | boolean |  | Overwrite tile files. |
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
 | `step_mm` | integer \| null |  | Default 10. |

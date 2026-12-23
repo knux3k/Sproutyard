@@ -580,10 +580,10 @@ pub struct TilesCreateInput {
     pub step_mm: Option<u32>,
     #[serde(default)]
     pub folder: String,
-    /// Greyscale PNG cut into tile files in `folder` (one pixel per vertex, nearest).
+    /// Greyscale PNG cut into tiles in `folder` (a pixel per vertex, nearest).
     #[serde(default)]
     pub heights: String,
-    /// Cut over tile files already in `folder`.
+    /// Overwrite tile files.
     #[serde(default)]
     pub replace: bool,
     pub noise: Option<Value>,

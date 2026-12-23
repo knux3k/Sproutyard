@@ -73,4 +73,5 @@ Numbers (decision 0330):
 | 0776 | Cells, far views, string tables, fluid types and the files mods are judged against come through the file layer, so a packed game is the game its folder is; `files::list`, `own_read`; the guard covers the newer crates | accepted |
 | 0779 | The offline platform hands its files to one writer thread; reads see what waits, a failed write is the next call's error, `CloudFiles::flush` waits, `sync_dir` flushes the cloud before its base | accepted |
 | 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
+| 0781 | An Android manifest declares every configuration change its SDK knows: one it leaves out makes Android restart the activity, which hangs the app | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
