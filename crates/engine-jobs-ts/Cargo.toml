@@ -31,7 +31,7 @@ js-sys = "0.3.107"
 
 [dev-dependencies]
 engine-script = { path = "../engine-script" }
-rquickjs = "0.14"
+rquickjs = "0.15"
 sha2.workspace = true
 
 [lints]
