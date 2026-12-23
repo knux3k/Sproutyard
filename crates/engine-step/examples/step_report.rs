@@ -50,13 +50,87 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         model.failed.len(),
         took.as_secs_f64()
     );
+    // Cracks: edges not shared by exactly two triangles once points within 0.1 um are joined.
+    let mut open_parts = 0usize;
+    let mut open_edges = 0usize;
+    let mut stages: std::collections::BTreeMap<&str, usize> = std::collections::BTreeMap::new();
+    let mut odd_names = Vec::new();
+    let mut seen = std::collections::BTreeSet::new();
+    let mut no_colour = 0usize;
+    let mut small = 0usize;
+    for p in &model.parts {
+        let mut weld: std::collections::HashMap<[i64; 3], u32> = std::collections::HashMap::new();
+        let ids: Vec<u32> = p
+            .positions
+            .iter()
+            .map(|v| {
+                let n = weld.len() as u32;
+                *weld
+                    .entry(v.map(|c| (f64::from(c) * 1.0e4).round() as i64))
+                    .or_insert(n)
+            })
+            .collect();
+        let mut edges: std::collections::HashMap<(u32, u32), i32> = std::collections::HashMap::new();
+        for t in p.indices.chunks_exact(3) {
+            for k in 0..3 {
+                let (a, b) = (ids[t[k] as usize], ids[t[(k + 1) % 3] as usize]);
+                *edges.entry((a.min(b), a.max(b))).or_insert(0) += 1;
+            }
+        }
+        let open = edges.values().filter(|&&n| n != 2).count();
+        if open > 0 {
+            open_parts += 1;
+            open_edges += open;
+            if std::env::var("OPEN").is_ok() {
+                let once = edges.values().filter(|&&n| n == 1).count();
+                let many = edges.values().filter(|&&n| n > 2).count();
+                let mut pos = vec![[0.0f32; 3]; weld.len()];
+                for (i, &id) in ids.iter().enumerate() {
+                    pos[id as usize] = p.positions[i];
+                }
+                let longest = edges
+                    .iter()
+                    .filter(|(_, n)| **n != 2)
+                    .map(|((a, b), _)| {
+                        let (u, v) = (pos[*a as usize], pos[*b as usize]);
+                        ((u[0] - v[0]).powi(2) + (u[1] - v[1]).powi(2) + (u[2] - v[2]).powi(2)).sqrt()
+                    })
+                    .fold(0.0f32, f32::max);
+                println!(
+                    "  open: {} {open} edges ({once} once, {many} more than twice, longest {longest:.4} mm)",
+                    p.path
+                );
+            }
+        }
+        let (stage, name) = p.path.split_once('/').unwrap_or(("", &p.path));
+        *stages.entry(stage).or_insert(0) += 1;
+        let ok = name
+            .split_once('.')
+            .is_some_and(|(m, n)| !m.is_empty() && !n.is_empty() && n.bytes().all(|c| c.is_ascii_digit()));
+        if !ok || name.contains('/') {
+            odd_names.push(p.path.clone());
+        }
+        if !seen.insert(p.path.as_str()) {
+            odd_names.push(format!("{} (twice)", p.path));
+        }
+        no_colour += usize::from(p.colour.is_none());
+        small += usize::from(p.volume_mm3 <= 0.0);
+    }
+    println!("  stages {stages:?}");
+    println!(
+        "  cracks: {open_edges} open edges in {open_parts} parts; {} odd or repeated names; {no_colour} without colour; {small} with volume <= 0",
+        odd_names.len()
+    );
+    for n in odd_names.iter().take(8) {
+        println!("  name: {n}");
+    }
     for p in model.parts.iter().take(4) {
         println!(
             "  {} colour {:?} volume {:.1} mm3",
             p.path, p.colour, p.volume_mm3
         );
     }
-    for f in model.failed.iter().take(8) {
+    for f in model.failed.iter().take(40) {
         println!("  failed {}: {} ({})", f.path, f.reason, f.code);
     }
     Ok(())

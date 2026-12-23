@@ -17,6 +17,9 @@ pub fn discretize_edge(e: &Edge, o: &Options) -> Result<Vec<P3>, Error> {
         Curve::Line { .. } => vec![t_start, t_end],
         Curve::Circle { r, .. } => uniform(t_start, t_end, *r, o)?,
         Curve::Ellipse { a, b, .. } => uniform(t_start, t_end, a.max(*b), o)?,
+        Curve::Hyperbola { .. } | Curve::Parabola { .. } => {
+            sample_curve(&|t| e.curve.derivs(t), t_start, t_end, &[], o)?
+        }
         Curve::Nurbs(n) => crate::geom::bounds::sample_nurbs(n, t_start, t_end, o)?,
     };
     if ts.len() < 2 {

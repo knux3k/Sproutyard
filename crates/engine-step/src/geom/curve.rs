@@ -24,6 +24,17 @@ pub enum Curve {
         a: f64,
         b: f64,
     },
+    /// `origin + a·cosh t·x + b·sinh t·y`: the branch on the frame's +x side.
+    Hyperbola {
+        frame: Frame,
+        a: f64,
+        b: f64,
+    },
+    /// `origin + f·t²·x + 2f·t·y`, `f` the focal distance.
+    Parabola {
+        frame: Frame,
+        f: f64,
+    },
     Nurbs(Nurbs1),
 }
 
@@ -37,13 +48,29 @@ impl Curve {
             Curve::Line { origin, dir } => (add(*origin, mul(*dir, t)), *dir),
             Curve::Circle { frame, r } => conic(frame, *r, *r, t),
             Curve::Ellipse { frame, a, b } => conic(frame, *a, *b, t),
+            Curve::Hyperbola { frame, a, b } => {
+                let (ch, sh) = (t.cosh_d(), t.sinh_d());
+                (
+                    add(frame.origin, add(mul(frame.x, a * ch), mul(frame.y, b * sh))),
+                    add(mul(frame.x, a * sh), mul(frame.y, b * ch)),
+                )
+            }
+            Curve::Parabola { frame, f } => (
+                add(
+                    frame.origin,
+                    add(mul(frame.x, f * t * t), mul(frame.y, 2.0 * f * t)),
+                ),
+                add(mul(frame.x, 2.0 * f * t), mul(frame.y, 2.0 * f)),
+            ),
             Curve::Nurbs(n) => n.derivs(t),
         }
     }
 
     pub fn param_range(&self) -> (f64, f64) {
         match self {
-            Curve::Line { .. } => (f64::NEG_INFINITY, f64::INFINITY),
+            Curve::Line { .. } | Curve::Hyperbola { .. } | Curve::Parabola { .. } => {
+                (f64::NEG_INFINITY, f64::INFINITY)
+            }
             Curve::Circle { .. } | Curve::Ellipse { .. } => (0.0, TAU),
             Curve::Nurbs(n) => n.range(),
         }
@@ -60,7 +87,7 @@ impl Curve {
     /// Period of a closed curve: conics, and B-splines that end where they start.
     pub fn period(&self) -> Option<f64> {
         match self {
-            Curve::Line { .. } => None,
+            Curve::Line { .. } | Curve::Hyperbola { .. } | Curve::Parabola { .. } => None,
             Curve::Circle { .. } | Curve::Ellipse { .. } => Some(TAU),
             Curve::Nurbs(n) => n.closed().then(|| n.range().1 - n.range().0),
         }
@@ -72,6 +99,10 @@ impl Curve {
             Curve::Line { origin, dir } => dot(sub(p, *origin), *dir),
             Curve::Circle { frame, .. } => angle(frame, p, 1.0, 1.0),
             Curve::Ellipse { frame, a, b } => self.refine(p, angle(frame, p, *a, *b)),
+            Curve::Hyperbola { frame, b, .. } => {
+                self.refine(p, (dot(sub(p, frame.origin), frame.y) / b).asinh_d())
+            }
+            Curve::Parabola { frame, f } => self.refine(p, dot(sub(p, frame.origin), frame.y) / (2.0 * f)),
             Curve::Nurbs(n) => {
                 let (t0, t1) = n.range();
                 let samples = (4 * n.ctrl.len()).max(16);
@@ -142,4 +173,44 @@ pub(crate) fn interior_knots(knots: &[f64], (lo, hi): (f64, f64)) -> Vec<f64> {
     let mut out: Vec<f64> = knots.iter().copied().filter(|&k| k > lo && k < hi).collect();
     out.dedup();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn frame() -> Frame {
+        Frame {
+            origin: [1.0, 2.0, 3.0],
+            x: [0.0, 1.0, 0.0],
+            y: [0.0, 0.0, 1.0],
+            z: [1.0, 0.0, 0.0],
+        }
+    }
+
+    /// Hyperbolas and parabolas find their own points again, and their tangents are the
+    /// derivative (edges of real CAD files use both).
+    #[test]
+    fn open_conics_project_and_differentiate() {
+        let curves = [
+            Curve::Hyperbola {
+                frame: frame(),
+                a: 3.0,
+                b: 2.0,
+            },
+            Curve::Parabola {
+                frame: frame(),
+                f: 0.5,
+            },
+        ];
+        for c in &curves {
+            for t in [-2.0, -0.3, 0.0, 0.7, 1.9] {
+                let back = c.project(c.point(t));
+                assert!((back - t).abs() < 1e-9, "{c:?} {t} -> {back}");
+                let h = 1e-6;
+                let fd = mul(sub(c.point(t + h), c.point(t - h)), 0.5 / h);
+                assert!(dist2(fd, c.derivs(t).1) < 1e-10, "{c:?} {t}");
+            }
+        }
+    }
 }

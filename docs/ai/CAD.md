@@ -89,5 +89,8 @@ while it plays is AST-18; until then use STEP files while making a game, not in 
 - Surface-only models (an open shell is `step.open_shell`) and wireframes.
 - AP242 tessellated data and surface kinds other than those above, Bézier and offset
   surfaces (a part that has one is skipped as `step.unsupported`).
+- Known: at fine chords a thin, much-bent B-spline part can get zero-area sliver triangles
+  along a collapsed patch edge (no holes: every edge still has two triangles). A coarser
+  chord removes most of them.
 - Textures: STEP has none. Grain coordinates and baked wear are AST-21; levels of detail
   AST-22; colliders per piece AST-19.

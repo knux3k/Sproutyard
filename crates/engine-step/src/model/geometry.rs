@@ -88,6 +88,15 @@ impl Decoder<'_> {
                 a: self.length(id, r.params.get(2), s, false)?,
                 b: self.length(id, r.params.get(3), s, false)?,
             }),
+            "HYPERBOLA" => Ok(Curve::Hyperbola {
+                frame: self.frame(self.reference(id, r.params.get(1))?, s)?,
+                a: self.length(id, r.params.get(2), s, false)?,
+                b: self.length(id, r.params.get(3), s, false)?,
+            }),
+            "PARABOLA" => Ok(Curve::Parabola {
+                frame: self.frame(self.reference(id, r.params.get(1))?, s)?,
+                f: self.length(id, r.params.get(2), s, false)?,
+            }),
             // The 3D curve; pcurves are not read (boundary points are projected onto the surface).
             "SURFACE_CURVE" | "SEAM_CURVE" | "INTERSECTION_CURVE" => {
                 self.nested_curve(self.reference(id, r.params.get(1))?, units, depth + 1)
