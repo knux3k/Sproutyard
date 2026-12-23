@@ -13,20 +13,20 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "project_init",
             "Create a new project from the template: PROTOCOL.md (the owner's rules; read it first), \
-             AGENTS.md, marionette.json, scenes/main.scene.json, tests/main.test.json, the handoff files (docs/ai, \
+             AGENTS.md, marionette.json, a scene, a test, the handoff files (docs/ai, \
              docs/decisions) and the game skills (`.claude/skills`, `.agents/skills`).",
             true,
             init,
         ),
         op(
             "project_validate",
-            "Validate every *.<kind>.json under the project (kinds scene, prefab, animgraph, animevents, humanoid, timeline, test), with prefab problems (missing files, stale copies) and the cheap script checks of `script_check`. Read-only.",
+            "Validate every *.<kind>.json of the project (scene, prefab, animgraph, animevents, humanoid, timeline, test), prefab copies and scripts",
             false,
-            validate_all,
+            validate,
         ),
         op(
             "project_ci",
-            "Write a game repository's checks: `.github/workflows/sproutyard.yml` (build the engine at the pinned `engine_rev`, or the game's own binary; on Linux and Windows run `.github/sproutyard-ci.sh`: project_validate, test_run, fast stability; package on a `v*` tag) and, when missing, `stability/suite.json`. Rerun to move the pin.",
+            "Write a game repository's checks: `.github/workflows/sproutyard.yml` (on Linux and Windows, with the engine at `engine_rev` or the game's own binary: project_validate, test_run, fast stability; package on a `v*` tag) and a missing `stability/suite.json`. Rerun to move the pin.",
             true,
             crate::project_ci::project_ci,
         ),
@@ -222,7 +222,8 @@ fn init(agent: &mut Agent, input: InitInput) -> Result<InitOutput, Errors> {
 #[serde(deny_unknown_fields)]
 pub struct Empty {}
 
-#[derive(Serialize, JsonSchema)]
+// Clone: a page of the reports is copied out of the whole list.
+#[derive(Clone, Serialize, JsonSchema)]
 pub struct FileReport {
     pub path: String,
     pub ok: bool,
@@ -233,7 +234,11 @@ pub struct FileReport {
 #[derive(Serialize, JsonSchema)]
 pub struct ValidateAllOutput {
     pub ok: bool,
+    pub total: usize,
+    pub failed: usize,
     pub files: Vec<FileReport>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub next_offset: Option<usize>,
 }
 
 /// All files under `dir` with the given suffix, sorted, skipping hidden and build directories.
@@ -267,7 +272,30 @@ pub(crate) fn rel(agent: &Agent, p: &Path) -> String {
         .replace('\\', "/")
 }
 
-pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOutput, Errors> {
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ValidateAllInput {
+    #[serde(default)]
+    pub offset: usize,
+}
+
+/// Files with errors come first, then those with warnings, so the first page has what matters.
+fn validate(agent: &mut Agent, input: ValidateAllInput) -> Result<ValidateAllOutput, Errors> {
+    let mut all = check_all(agent);
+    all.sort_by_key(|f| (f.ok, f.diagnostics.0.is_empty()));
+    let failed = all.iter().filter(|f| !f.ok).count();
+    let (files, next_offset) = crate::page(&all, input.offset, None);
+    Ok(ValidateAllOutput {
+        ok: failed == 0,
+        total: all.len(),
+        failed,
+        files,
+        next_offset,
+    })
+}
+
+/// Checks every file of the project the engine can check; one report per file.
+pub(crate) fn check_all(agent: &mut Agent) -> Vec<FileReport> {
     let root = agent.root().to_path_buf();
     let mut files = Vec::new();
     for p in find_files(&root, ".scene.json") {
@@ -421,10 +449,7 @@ pub(crate) fn validate_all(agent: &mut Agent, _: Empty) -> Result<ValidateAllOut
             diagnostics,
         });
     }
-    Ok(ValidateAllOutput {
-        ok: files.iter().all(|f| f.ok),
-        files,
-    })
+    files
 }
 
 /// Validates a scene file; returns (entity count, canonical?).
@@ -632,6 +657,14 @@ pub(crate) fn load_sim(agent: &Agent, scene: &str, seed: u64) -> Result<Sim, Err
 }
 
 fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
+    if agent.read_only() && (input.saves.is_some() || input.bindings.is_some() || input.settings.is_some()) {
+        return Err(Diagnostic::error(
+            crate::codes::READ_ONLY,
+            "`saves`, `bindings` and `settings` name files the run may write, and this server is read-only",
+        )
+        .fix("leave them out, or restart without --read-only")
+        .into());
+    }
     // The mods the settings file enables are laid for this run only (decision 0619).
     let mut mods = match &input.settings {
         Some(f) => Some(crate::mods::lay_for_scene(

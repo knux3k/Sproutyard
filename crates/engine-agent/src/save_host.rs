@@ -19,7 +19,10 @@ impl Saves {
     #[cfg(feature = "save")]
     pub(crate) fn open(agent: &Agent, dir: &str, sim: &mut Sim) -> Result<Self, Errors> {
         let registry = std::sync::Arc::new(engine_core::module::registry_with(sim.modules()));
-        let mut host = engine_save::SaveHost::open(agent.resolve(dir)?, sim, registry, true)?;
+        let folder = agent.resolve(dir)?;
+        // The store writes its slots itself.
+        crate::may_write(&folder, dir)?;
+        let mut host = engine_save::SaveHost::open(folder, sim, registry, true)?;
         let events = host.attach(sim);
         engine_input::feed(&mut sim.world, &events)?;
         Ok(Self(host))

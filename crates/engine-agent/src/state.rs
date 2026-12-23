@@ -372,7 +372,14 @@ pub(crate) fn bisect_recorded(
     }
     let step = rec.every.max(1);
     let mut lo = a.tick();
-    let mut hi = lo + ticks.min(rec.ticks);
+    // Only every `step`th tick is recorded and can be compared.
+    let mut hi = lo + ticks.min(rec.ticks) / step * step;
+    if hi == lo && ticks > 0 {
+        return Err(bad(
+            format!("the trace holds a hash every {step} ticks, so {ticks} ticks compare nothing"),
+            "give `ticks` of at least that",
+        ));
+    }
     let every = (step > 1).then_some(step);
     let finish = |agent: &Agent, a: &mut Sim, first: u64, last: Option<u64>, ran: u64| {
         let diff = match rec.snapshot_at(first) {
@@ -415,7 +422,7 @@ pub(crate) fn bisect_recorded(
         });
     }
     // Invariant: this run matches the trace at `lo` and not at `hi`, both recorded ticks
-    // (`hi` is the run's last tick, which a trace always records).
+    // (`hi - lo` stays a multiple of `step`, so `mid` lies between them).
     while hi - lo > step {
         let mid = lo + (hi - lo) / step / 2 * step;
         a.restore(&lo_a)?;

@@ -512,6 +512,12 @@ enum Runner<'a> {
 }
 
 fn bench_op(agent: &mut Agent, input: BenchInput) -> Result<BenchOutput, Errors> {
+    if agent.remote() && (!input.command.is_empty() || input.sproutyard.is_some()) {
+        return Err(crate::bad_input(
+            "`command` and `sproutyard` start a program, which a client of this server may not choose",
+            "a person runs `sproutyard op agent_bench '<json>'` in a terminal; `standin` works here",
+        ));
+    }
     let given = input.tasks.as_deref().unwrap_or("bench");
     let p = agent.resolve(given)?;
     let files = if p.is_dir() {
@@ -706,6 +712,7 @@ fn run_task(agent: &mut Agent, task_path: &Path, task: &Task, runner: &Runner) -
         Runner::None => {}
         Runner::Standin(file) => {
             let mut a = Agent::with_engine(&work, false, agent.engine().clone());
+            a.inherit_remote(agent);
             a.record_calls(CallLog::new(&log_path));
             if let Err(e) = run_standin(&mut a, &task_dir.join(file), pool.as_deref()) {
                 runner_error = Some(e.to_string());
@@ -834,6 +841,7 @@ fn run_task(agent: &mut Agent, task_path: &Path, task: &Task, runner: &Runner) -
         copy_tree(&checks_src, &work.join(CHECKS_DIR))?;
     }
     let mut work_agent = Agent::with_engine(&work, false, agent.engine().clone());
+    work_agent.inherit_remote(agent);
     for (i, c) in task.checks.iter().enumerate() {
         run_check(
             task_dir,
@@ -878,6 +886,7 @@ fn prepare(agent: &Agent, task_dir: &Path, task: &Task, start: &Path) -> Result<
     let brief: Value = serde_json::from_str(&read_text(&task_dir.join(brief_file), shown)?)
         .map_err(|e| bad_task(format!("invalid brief: {e}"), shown))?;
     let mut maker = Agent::with_engine(start.parent().unwrap_or(start), false, agent.engine().clone());
+    maker.inherit_remote(agent);
     maker.call(
         "game_make",
         json!({ "path": start.to_string_lossy(), "brief": brief }),
@@ -1012,6 +1021,7 @@ fn run_check(
         Check::Validate {} => {
             let (passed, message) = match work.call("project_validate", json!({})) {
                 Ok(v) => {
+                    // The first page, files with errors first.
                     let bad: Vec<&str> = v["files"]
                         .as_array()
                         .into_iter()
@@ -1024,7 +1034,7 @@ fn run_check(
                         if bad.is_empty() {
                             "valid".into()
                         } else {
-                            format!("invalid: {}", bad.join(", "))
+                            format!("{} invalid: {}", v["failed"], bad.join(", "))
                         },
                     )
                 }

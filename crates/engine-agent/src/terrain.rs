@@ -580,9 +580,12 @@ pub struct TilesCreateInput {
     pub step_mm: Option<u32>,
     #[serde(default)]
     pub folder: String,
-    /// Greyscale PNG cut into tile files in `folder` (one pixel per vertex, nearest).
+    /// Greyscale PNG cut into tiles in `folder` (a pixel per vertex, nearest).
     #[serde(default)]
     pub heights: String,
+    /// Overwrite tile files.
+    #[serde(default)]
+    pub replace: bool,
     pub noise: Option<Value>,
     #[serde(default)]
     pub layers: Vec<Value>,
@@ -651,6 +654,16 @@ fn terrain_tiles_create(agent: &mut Agent, input: TilesCreateInput) -> Result<Ti
             ));
         }
         let dir = target_dir(agent, &input.target)?;
+        let taken = (0..tz)
+            .flat_map(|z| (0..tx).map(move |x| (x, z)))
+            .map(|(x, z)| tiles::tile_path(&dir.join(&input.folder), x, z))
+            .find(|p| p.exists());
+        if let Some(file) = taken.filter(|_| !input.replace) {
+            return Err(bad(
+                format!("`{}` exists and would be replaced", file.display()),
+                "name another `folder`, or give `replace: true`",
+            ));
+        }
         files = cut_tiles(&dir, &input.heights, &input.folder, [tx, tz], tile_cells)?;
     }
     let p = input.position;
