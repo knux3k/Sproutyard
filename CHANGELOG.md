@@ -49,7 +49,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   fluid types and mods as a loose one does (#514); achievements, cloud files and scores are
   written to disk on a thread of their own, so a slow disk no longer holds a frame up (#515).
 - Security: wasmtime 48.0.12, which runs jobs and other WebAssembly, for three advisories
-  (RUSTSEC-2026-0691, 0692 and 0693) (#516).
+  (RUSTSEC-2026-0691, 0692 and 0693) (#516); rquickjs 0.15 with QuickJS 0.18, which runs game
+  scripts, for use-after-free faults (RUSTSEC-2026-0709) (#518).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
