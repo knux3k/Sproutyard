@@ -1239,6 +1239,10 @@ component WorldWeatherState.row: integer
 component WorldWeatherState.rows: array of string
 component WorldWeatherState.spawned: integer
 component WorldWeatherState: fields
+component WorldWeatherWarmth.pending: array of object {area, shape, value}
+component WorldWeatherWarmth.rows: array of string
+component WorldWeatherWarmth.shift_c: integer
+component WorldWeatherWarmth: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
@@ -1653,6 +1657,7 @@ error ui3d.no_screen_panel
 error weather.recipe
 error weather.settings
 error weather.state
+error weather.warmth
 error weather.watch
 error xr.create
 error xr.no_headset
@@ -4457,9 +4462,11 @@ op weather_read out.size: array of integer
 op weather_read out.tick: integer
 op weather_read out.totals: array of number
 op weather_read out.values: array of integer
+op weather_read out.warmth_shift: number | null
 op weather_read: read-only
 op weather_set in.at?: array | null
 op weather_set in.cloud?: number | null
+op weather_set in.face?: integer | null
 op weather_set in.humidity?: number | null
 op weather_set in.line?: array | null
 op weather_set in.radius?: number
@@ -4468,8 +4475,11 @@ op weather_set in.rect?: array | null
 op weather_set in.scene?: string | null
 op weather_set in.session?: string | null
 op weather_set in.temperature?: number | null
+op weather_set in.warmth?: number | null
+op weather_set in.warmth_shift?: number | null
 op weather_set in.width?: number
 op weather_set in.wind?: array | null
+op weather_set in.world?: integer | null
 op weather_set out.cells: integer
 op weather_set out.queued: boolean
 op weather_set out.target: string
@@ -4827,6 +4837,10 @@ resource WeatherState.rows: array of string
 resource WeatherState.spawned: integer
 resource WeatherState.start: array of object {area, mask, shape, values}
 resource WeatherState: fields
+resource WeatherWarmth.pending: array of object {area, shape, value}
+resource WeatherWarmth.rows: array of string
+resource WeatherWarmth.shift_c: integer
+resource WeatherWarmth: fields
 resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number
@@ -5082,5 +5096,6 @@ script engine.unlisten: unlisten(kind: string): void
 script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
 script engine.weatherSample: weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null
 script engine.weatherSet: weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number
+script engine.weatherWarmth: weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number
 script engine.worldToScreen: worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null
 script engine.}: }

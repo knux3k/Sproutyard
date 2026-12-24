@@ -96,12 +96,19 @@ fn a_change_in_the_middle_of_a_pass_waits_and_is_saved_while_it_waits() {
     assert!(s.world.resource::<WeatherState>().row > 0);
     warmth::set(&mut s.world, None, WarmthPlace::Shift, -250).unwrap();
     let held = s.world.resource::<WeatherWarmth>();
-    assert_eq!((held.shift_c, held.pending.len()), (0, 1), "waits for the pass's end");
+    assert_eq!(
+        (held.shift_c, held.pending.len()),
+        (0, 1),
+        "waits for the pass's end"
+    );
     let mut back = load(&s.snapshot().to_text(), 4);
     for _ in 40..200 {
         back.step();
     }
-    assert!(back.snapshot().to_text() == straight, "a save mid-pass changed the weather");
+    assert!(
+        back.snapshot().to_text() == straight,
+        "a save mid-pass changed the weather"
+    );
     assert_eq!(back.world.resource::<WeatherWarmth>().shift_c, -250);
 }
 

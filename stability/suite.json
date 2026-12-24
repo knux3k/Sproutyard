@@ -1715,6 +1715,15 @@
       "tick_budget_ms": 1.0
     },
     {
+      "name": "weather-warmth",
+      "description": "Warmth a game holds (package WLD-22): the weather-front map with a 3 C shift everywhere, 2 C more over the east half and 4 C less in a circle, kept in the scene and added each pass while centres cross it; headless, saved and restored mid-pass by the suite.",
+      "kind": "sim",
+      "scene": "examples/weather-warmth.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
+    },
+    {
       "name": "sprite-walk-render",
       "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
       "kind": "render",

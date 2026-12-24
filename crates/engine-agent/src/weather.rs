@@ -335,12 +335,18 @@ fn set_in(
     }
     for (place, value) in held {
         queued |= match world {
-            None => sim.world.get_resource::<WeatherState>().is_some_and(|s| s.row > 0),
+            None => sim
+                .world
+                .get_resource::<WeatherState>()
+                .is_some_and(|s| s.row > 0),
             Some(id) => sim
                 .world
                 .get_resource::<engine_weather::globe::Globes>()
                 .and_then(|g| g.list.get(&id))
-                .and_then(|g| sim.world.get::<engine_weather::globe::WorldWeatherState>(g.entity))
+                .and_then(|g| {
+                    sim.world
+                        .get::<engine_weather::globe::WorldWeatherState>(g.entity)
+                })
                 .is_some_and(|s| s.row > 0),
         };
         let n = engine_weather::warmth::set(&mut sim.world, world, *place, *value)

@@ -137,7 +137,10 @@ fn load(
 /// A change is one the step can apply.
 fn check(c: &WarmthChange, round: bool) -> Result<(), String> {
     if !in_range(c.value) {
-        return Err(format!("a change of {} is beyond {MAX_HELD_C} either way", c.value));
+        return Err(format!(
+            "a change of {} is beyond {MAX_HELD_C} either way",
+            c.value
+        ));
     }
     if !c.area.iter().all(|v| v.is_finite()) {
         return Err("a change's area numbers must be finite".into());
@@ -151,7 +154,11 @@ fn check(c: &WarmthChange, round: bool) -> Result<(), String> {
     if ok {
         Ok(())
     } else {
-        Err(format!("shape {} with {} numbers is no change", c.shape, c.area.len()))
+        Err(format!(
+            "shape {} with {} numbers is no change",
+            c.shape,
+            c.area.len()
+        ))
     }
 }
 
@@ -297,12 +304,7 @@ fn numbers(area: WeatherArea) -> (u32, Vec<f64>) {
 
 /// Sets the held warmth (`WarmthAccess::set`): the flat weather when `world` is `None`, else
 /// that round world's own. The component or resource is added when it is not there yet.
-pub fn set(
-    world: &mut World,
-    on: Option<u64>,
-    place: WarmthPlace,
-    value: i32,
-) -> Result<u64, String> {
+pub fn set(world: &mut World, on: Option<u64>, place: WarmthPlace, value: i32) -> Result<u64, String> {
     if !in_range(value) {
         return Err(format!(
             "warmth {:.2} C is beyond {} C either way",
@@ -335,7 +337,9 @@ fn set_flat(world: &mut World, place: WarmthPlace, value: i32) -> Result<u64, St
     let out = if row == 0 {
         Ok(apply_flat(&mut grid, &mut w, &change))
     } else if w.pending.len() >= MAX_PENDING {
-        Err(format!("{MAX_PENDING} warmth changes already wait for the end of this pass"))
+        Err(format!(
+            "{MAX_PENDING} warmth changes already wait for the end of this pass"
+        ))
     } else {
         let covers = match place {
             WarmthPlace::Shift => (grid.nx * grid.nz) as u64,
@@ -349,12 +353,7 @@ fn set_flat(world: &mut World, place: WarmthPlace, value: i32) -> Result<u64, St
     out
 }
 
-fn set_round(
-    world: &mut World,
-    on: Option<u64>,
-    place: WarmthPlace,
-    value: i32,
-) -> Result<u64, String> {
+fn set_round(world: &mut World, on: Option<u64>, place: WarmthPlace, value: i32) -> Result<u64, String> {
     let mut globes = world
         .remove_resource::<Globes>()
         .ok_or_else(|| "the scene has no world weather".to_string())?;
