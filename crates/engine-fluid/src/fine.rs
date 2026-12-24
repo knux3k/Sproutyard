@@ -622,7 +622,7 @@ impl Fine {
                 }
             }
         }
-        self.own(key, coarse, true);
+        self.own(key, coarse, true, true);
         self.tiles.insert(key, tile);
     }
 
@@ -648,7 +648,7 @@ impl Fine {
             }
         }
         self.sync_shadows(key, coarse, cc);
-        self.own(key, coarse, false);
+        self.own(key, coarse, false, true);
         self.tiles.remove(&key);
         true
     }
@@ -658,8 +658,12 @@ impl Fine {
     }
 
     /// Marks the coarse cells of tile `key` owned or not, stops the coarse flows between
-    /// owned cells, and gives closed cells their own ground back.
-    fn own(&self, key: (u32, u32), coarse: &mut Grid, on: bool) {
+    /// owned cells when `stop` (a tile that opens), and gives closed cells their own ground
+    /// back. A loaded tile passes `stop` false: its coarse cells were saved as they were, and
+    /// the momentum the coarse step's second half leaves on faces between owned cells (the
+    /// next first half sets it to zero) must load as saved, or the hash right after a load
+    /// differs from the saved one (decision 0862).
+    fn own(&self, key: (u32, u32), coarse: &mut Grid, on: bool, stop: bool) {
         if coarse.owned.is_empty() {
             coarse.owned = vec![false; coarse.cells()];
         }
@@ -672,6 +676,9 @@ impl Fine {
                 }
                 coarse.wake_cell(c);
             }
+        }
+        if !stop {
+            return;
         }
         // Faces between two owned cells carry nothing; an old flow there would still move.
         for b in 0..self.k {
@@ -1261,7 +1268,7 @@ impl Fine {
                     pending: None,
                 },
             );
-            self.own(key, coarse, true);
+            self.own(key, coarse, true, false);
         }
         let keys: Vec<(u32, u32)> = self.tiles.keys().copied().collect();
         for key in keys {
