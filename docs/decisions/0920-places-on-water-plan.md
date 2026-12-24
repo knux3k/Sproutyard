@@ -48,6 +48,9 @@ Not measured: round worlds, `calm` while a storm crosses, crowds on many areas, 
   ride, NAV-11 crowds and paths over moving platforms, NAV-12 swimmers and boats, ANI-19
   swimming, WLD-29 far views of things that move. Numbers 0921 to 0929, one each. None starts
   before a game asks.
+- Round worlds come first: the first use is a round world of about 1.3 km radius with one sea of
+  about 2 km for great waves. So floating on round fields is the first step of PHY-23, and PHY-21
+  and PHY-22 measure these flat trials again on a round world before they build on them.
 - The long-wave step is an option on the field, not a repair of the default, because it moves
   every fluid hash. Making it the default is a later choice with a migration.
 - Surge is a lean the game sets per kilometre, not a stronger wind: the wind's push is capped,
