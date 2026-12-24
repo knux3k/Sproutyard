@@ -801,12 +801,17 @@ impl Fine {
     }
 
     /// Sets every tile's wind push from the coarse wind `wind` (per coarse cell, m/s; empty:
-    /// still air) and keeps a tile with wind on its water stepping (PHY-14).
-    pub fn set_wind(&mut self, wind: &[[f32; 2]]) {
-        if wind.is_empty() {
-            for t in self.tiles.values_mut() {
+    /// still air) and keeps a tile with wind on its water stepping (PHY-14). With `rest`
+    /// (`FluidWindRest`), the wind is held in steps and only wet cells whose push
+    /// changed wake their tile.
+    pub fn set_wind(&mut self, wind: &[[f32; 2]], rest: Option<crate::FluidWindRest>) {
+        for t in self.tiles.values_mut() {
+            t.grid.wind_min_pull = if rest.is_some() { grid::WIND_MIN_PULL } else { 0 };
+            if wind.is_empty() {
                 t.grid.wind.clear();
             }
+        }
+        if wind.is_empty() {
             return;
         }
         let (side, t, cell_mm) = (self.side(), self.t, self.cell_mm);
@@ -817,33 +822,42 @@ impl Fine {
             let Some(mut push) = self.tiles.get_mut(&key).map(|t| std::mem::take(&mut t.grid.wind)) else {
                 continue;
             };
-            push.clear();
+            // A tile that had no push yet (just opened, or the wind just rose) wakes wherever
+            // it is wet, as without `rest`.
+            let fresh = rest.is_none() || push.len() != side * side;
             push.resize(side * side, [0; 2]);
+            let Some(tile) = self.tiles.get(&key) else {
+                continue;
+            };
+            let mut stir: Vec<usize> = Vec::new();
             for j in 0..t {
                 for i in 0..t {
-                    if let Some(w) = wind.get(self.coarse_of(key, i, j)) {
-                        push[self.at(i, j)] = grid::water_push(*w, cell_mm);
+                    let c = self.at(i, j);
+                    let p = match wind.get(self.coarse_of(key, i, j)) {
+                        Some(w) => grid::water_push(rest.map_or(*w, |r| r.hold(*w)), cell_mm),
+                        None => [0; 2],
+                    };
+                    let wet = tile
+                        .grid
+                        .cell_slots(c)
+                        .iter()
+                        .any(|s| s.kind != EMPTY && s.vol > 0);
+                    // A dry cell's push is kept at zero, so water reaching it later counts as
+                    // a change and wakes the tile.
+                    let p = if wet { p } else { [0; 2] };
+                    let changed = if fresh { p != [0; 2] } else { p != push[c] };
+                    if wet && changed {
+                        stir.push(c);
                     }
+                    push[c] = p;
                 }
             }
             let Some(tile) = self.tiles.get_mut(&key) else {
                 continue;
             };
-            for (c, p) in push.iter_mut().enumerate() {
-                if *p == [0; 2] {
-                    continue;
-                }
-                if tile
-                    .grid
-                    .cell_slots(c)
-                    .iter()
-                    .any(|s| s.kind != EMPTY && s.vol > 0)
-                {
-                    tile.grid.stir_cell(c);
-                    tile.busy = true;
-                } else {
-                    *p = [0; 2];
-                }
+            for &c in &stir {
+                tile.grid.stir_cell(c);
+                tile.busy = true;
             }
             tile.grid.wind = push;
         }
