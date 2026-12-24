@@ -451,6 +451,8 @@
       const v = vec(to);
       return h.crowd_send(idOf(crowd), row, 0, Number(v[0]), Number(v[1]), Number(v[2]));
     },
+    // Who stands near whom (NAV-9): one list of rows per row asked.
+    crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
     crowdCount: (crowd, filter) => h.crowd_count(idOf(crowd), crowdFilter(filter)),
     crowdRow: (crowd, row) => {

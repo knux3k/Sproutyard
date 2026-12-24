@@ -2161,6 +2161,13 @@ op crowd_info out.crowd: any
 op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
+op crowd_near in.crowd: integer
+op crowd_near in.max?: integer
+op crowd_near in.radius: number
+op crowd_near in.rows: array of integer
+op crowd_near in.session: string
+op crowd_near out.near: array of array of integer
+op crowd_near: read-only
 op crowd_remove in.all?: boolean
 op crowd_remove in.crowd: integer
 op crowd_remove in.goal?: integer | null
@@ -5135,6 +5142,7 @@ script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number,
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
+script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null

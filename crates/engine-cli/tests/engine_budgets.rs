@@ -782,6 +782,48 @@ fn crowd_own_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package NAV-9 (decision 0823): who stands near whom. 500 rows asked, each for up to 16 rows
+/// within 5 m, in the 10,000 rows of `examples/nav-crowd-10k.scene.json` at 120 s, once a tick
+/// for a second: the lookup is built again each tick, as the rows have walked. Measured on 4
+/// shared cloud cores: median 0.7 to 0.9 ms, about half of it the build reading every row
+/// just written by the tick's threads. The plan's 0.5 ms is not met there (decision 0823).
+const CROWD_NEAR_MS: f64 = 1.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn crowd_near_budgets() {
+    use engine_core::module::CrowdAccess;
+    let examples = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
+    let text = std::fs::read_to_string(examples.join("nav-crowd-10k.scene.json")).unwrap();
+    let modules = engine_agent::engine::modules();
+    let mut sim = engine_core::Sim::with_modules(&text, None, 1, modules, examples.clone()).unwrap();
+    for _ in 0..7200 {
+        sim.step();
+    }
+    let access = *sim.world.resource::<CrowdAccess>();
+    let asked: Vec<u32> = (0..500u32).map(|k| k * 20).collect();
+    let mut spent = Vec::with_capacity(60);
+    let mut found = 0;
+    for _ in 0..60 {
+        sim.step();
+        let t = Instant::now();
+        let got = (access.near)(&mut sim.world, 1000, &asked, 5.0, 16).unwrap();
+        spent.push(t.elapsed().as_secs_f64() * 1000.0);
+        found += got.iter().map(Vec::len).sum::<usize>();
+    }
+    spent.sort_by(f64::total_cmp);
+    println!(
+        "crowd near: {found} rows found in 60 ticks, worst {:.3} ms",
+        spent[59]
+    );
+    assert!(found > 0);
+    check(
+        "500 questions of who stands near whom in 10,000 rows, median tick",
+        spent[30],
+        CROWD_NEAR_MS,
+    );
+}
+
 /// Package PHY-15 (decision 0608): the same 10,000 rows in four streams on a round world of
 /// radius 1 km, crossing where three faces meet (a cube corner), each stream walking 940 m
 /// over the faces as the flat streams cross the centre, measured from an anchor at that
