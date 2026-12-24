@@ -152,6 +152,8 @@ impl Own {
 pub(super) struct SavedOwn {
     pub crowds: BTreeMap<u64, SavedCrowd>,
     pub graphs: BTreeMap<u64, u64>,
+    /// Crowd and goal of each field that must build again once its present build ends.
+    pub again: Vec<(u64, u16)>,
 }
 
 /// One crowd's part of [`SavedOwn`].
