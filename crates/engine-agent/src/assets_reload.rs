@@ -178,6 +178,9 @@ fn check(dir: &Path, path: &str) -> Result<(), String> {
         "png" | "jpg" | "jpeg" | "webp" | "ktx2" => engine_assets::load_image(path, dir).map(|_| ()),
         "hdr" | "exr" => engine_assets::load_hdr_image(path, dir).map(|_| ()),
         "glb" | "gltf" => engine_assets::load_gltf(&file).map(|_| ()),
+        // A STEP file is read whole to check it (decision 0790): seconds for a large one,
+        // until AST-18 caches the converted mesh.
+        "step" | "stp" => engine_assets::load_model(path, dir).map(|_| ()),
         #[cfg(feature = "audio")]
         "wav" | "ogg" | "mp3" | "flac" => engine_audio::load_sound(path, dir).map(|_| ()),
         _ => Ok(()),

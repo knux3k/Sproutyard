@@ -220,6 +220,7 @@ pub fn bench(o: BenchOptions) -> Result<Value, Errors> {
 
 /// Live input and sound for the window. Input problems are kept and reported at the end.
 pub(crate) struct Live {
+    record: bool,
     /// `--watch`: reloads changed asset files (decision 0540).
     watch: Option<engine_agent::assets_reload::LiveWatch>,
     player: Option<engine::SoundPlayer>,
@@ -311,6 +312,8 @@ pub(crate) struct LiveSetup<'a> {
     pub crash: Option<crate::packaged::Crash>,
     pub mute: bool,
     pub watch: bool,
+    /// Whether someone asked for the input recording.
+    pub record: bool,
 }
 
 impl Live {
@@ -327,7 +330,9 @@ impl Live {
             crash,
             mute,
             watch,
+            record,
         } = setup;
+        engine_input::keep_recording(&mut sim.world, record);
         #[cfg(not(feature = "save"))]
         if saves.is_some() {
             let _ = engine;
@@ -340,6 +345,7 @@ impl Live {
         settings.attach(&mut sim.world);
         let asks = |mode| engine_agent::ask_host::Asks::open(&project_of(path), mode);
         let mut live = Self {
+            record,
             bindings: host,
             settings,
             volumes_at: None,
@@ -623,6 +629,7 @@ impl WindowHooks for Live {
         }
     }
     fn after_ticks(&mut self, sim: &mut Sim) {
+        engine_input::keep_recording(&mut sim.world, self.record);
         #[cfg(feature = "gamepad")]
         self.apply_rumble(sim);
         let tick = sim.tick();
@@ -921,6 +928,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             crash,
             mute,
             watch: flags.watch,
+            record: record.is_some(),
         },
         &mut sim,
     )?;
