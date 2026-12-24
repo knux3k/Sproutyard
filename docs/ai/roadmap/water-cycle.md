@@ -91,7 +91,7 @@ that face; a scene without the resource keeps every pinned hash; a stability mod
 
 ## WLD-23 Water in the air as a counted store
 
-- Status (WLD-23): done 2026-12-24, PR 529, level slice, round worlds pending, counted sea pending, joint totals pending
+- Status (WLD-23): done 2026-12-24, PR 533, level slice, round worlds pending, counted sea pending, joint totals pending
 - Proof (WLD-23): `cargo test -p engine-weather --test water` (joint total equal every pass; dry basin fills; dry wind shrinks a lake; +3 C rains about a fifth more and harder on two seeds; 1 and 4 threads; load mid-pass); stability `weather-water` (release p99 0.97 ms); end of pass 0.36 ms on 16 x 16 over 64 x 64; drift unchanged; cloud container.
 - Unchecked (WLD-23): decade soak (long run); cost on the round world (its part is not built).
 - Tier: Opus. Size: L. Wave: 2. Split the round-world half into a new package if it grows.
