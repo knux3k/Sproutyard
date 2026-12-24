@@ -36,6 +36,10 @@ pub const LEVELS: usize = 3;
 pub const SHADER: &str = "engine/fluid_surface";
 /// Name of the shader for surfaces bent onto a round world (WLD-20).
 pub const SHADER_ROUND: &str = "engine/fluid_surface_round";
+/// The two shaders again with [`FluidSurfaceEdge`]'s fade, stored the first time a field
+/// asks for it (decision 0871).
+pub const SHADER_EDGE: &str = "engine/fluid_surface_edge";
+pub const SHADER_ROUND_EDGE: &str = "engine/fluid_surface_round_edge";
 
 /// Draws a field's surface (on the field's entity). Without it a field draws nothing.
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
@@ -83,6 +87,35 @@ impl Default for FluidSurfaceHold {
     fn default() -> Self {
         FluidSurfaceHold { mm: 2.0 }
     }
+}
+
+/// Fades a drawn surface (with [`FluidSurface`], on the same entity) where it meets the
+/// ground or anything opaque behind it: the water's alpha falls to nothing over the last
+/// `fade_m` metres along the view, so the waterline is soft instead of a hard cut through the
+/// ground's slope (decision 0871). Drawing only. A frame that draws it keeps a depth copy of
+/// its opaque half (decision 0870); without it nothing changes.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidSurfaceEdge {
+    /// Metres along the view over which the water fades in from where it meets the scene.
+    pub fade_m: f32,
+}
+
+impl Default for FluidSurfaceEdge {
+    fn default() -> Self {
+        FluidSurfaceEdge { fade_m: 0.5 }
+    }
+}
+
+/// `source` (one of the surface shaders) with the edge fade: it reads the scene's depth and
+/// takes its alpha down over `game.params[0].z` metres of gap.
+pub fn edge_source(source: &str) -> String {
+    let fade = "    let gap = scene_gap(i.world_pos);\n    (*s).base_color.a = (*s).base_color.a * clamp(gap / max(game.params[0].z, 0.001), 0.0, 1.0);\n";
+    let body = source.replacen(
+        "    (*s).metallic = 0.0;\n",
+        &format!("    (*s).metallic = 0.0;\n{fade}"),
+        1,
+    );
+    format!("// @scene_depth\n{body}")
 }
 
 /// A corner's colour and flow and the patch's drawn cells, rounded to the steps a
@@ -728,6 +761,8 @@ pub(crate) struct Piece {
 #[derive(Default)]
 pub(crate) struct FieldDraw {
     pub look: Option<FluidSurface>,
+    /// [`FluidSurfaceEdge::fade_m`] as drawn, if the field fades at its edge.
+    pub edge: Option<f32>,
     pub shader: Option<ShaderMaterial>,
     pub chunks: Vec<Piece>,
     pub queue: std::collections::VecDeque<usize>,
@@ -751,10 +786,20 @@ pub(crate) fn tile_name(id: u64, key: (u32, u32)) -> String {
 
 /// The surface shader's material for a look: roughness, waves (`round`: the shader for
 /// meshes bent onto a sphere).
-pub(crate) fn shader_of(s: &FluidSurface, round: bool) -> ShaderMaterial {
+pub(crate) fn shader_of(s: &FluidSurface, round: bool, edge: Option<f32>) -> ShaderMaterial {
+    let shader = match (round, edge.is_some()) {
+        (false, false) => SHADER,
+        (true, false) => SHADER_ROUND,
+        (false, true) => SHADER_EDGE,
+        (true, true) => SHADER_ROUND_EDGE,
+    };
+    let mut params = vec![s.roughness.clamp(0.0, 1.0), s.waves.clamp(0.0, 1.0)];
+    if let Some(m) = edge {
+        params.push(m);
+    }
     ShaderMaterial {
-        shader: if round { SHADER_ROUND } else { SHADER }.to_string(),
-        params: vec![s.roughness.clamp(0.0, 1.0), s.waves.clamp(0.0, 1.0)],
+        shader: shader.to_string(),
+        params,
         textures: Vec::new(),
     }
 }

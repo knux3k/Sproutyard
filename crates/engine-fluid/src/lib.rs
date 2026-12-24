@@ -825,6 +825,7 @@ impl Module for FluidModule {
         r.register_component::<fine::FluidFocus>();
         r.register_component::<draw::FluidSurface>();
         r.register_component::<draw::FluidSurfaceHold>();
+        r.register_component::<draw::FluidSurfaceEdge>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<FluidBlock>();
@@ -2288,6 +2289,7 @@ type LookQuery = (
     &'static SceneId,
     &'static draw::FluidSurface,
     Option<&'static draw::FluidSurfaceHold>,
+    Option<&'static draw::FluidSurfaceEdge>,
 );
 
 fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
@@ -2296,13 +2298,27 @@ fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
     };
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     let mut out: Vec<(String, Option<GameMesh>)> = Vec::new();
+    let mut edge_used = false;
     for (&id, rt) in fw.fields.iter_mut() {
-        let found = looks_q.iter(world).find(|(s, _, _)| s.0 == id);
-        let look = found.map(|(_, l, _)| l);
-        let hold = found.and_then(|(_, _, h)| h).map(|h| h.mm.max(0.0) / 1000.0);
-        surface_field(id, rt, look, hold, &jobs, &mut out);
+        let found = looks_q.iter(world).find(|(s, _, _, _)| s.0 == id);
+        let look = found.map(|(_, l, _, _)| l);
+        let hold = found.and_then(|(_, _, h, _)| h).map(|h| h.mm.max(0.0) / 1000.0);
+        let edge = found.and_then(|(_, _, _, e)| e).map(|e| e.fade_m.max(0.0));
+        edge_used |= edge.is_some() && look.is_some();
+        surface_field(id, rt, (look, edge), hold, &jobs, &mut out);
     }
     world.insert_resource(fw);
+    // The fading shaders are stored only once a field fades: every stored shader is built.
+    if edge_used {
+        let mut shaders = world.get_resource_or_insert_with(GameShaders::default);
+        if shaders.get(draw::SHADER_EDGE).is_none() {
+            shaders.set(draw::SHADER_EDGE, &draw::edge_source(draw::SHADER_SOURCE));
+            shaders.set(
+                draw::SHADER_ROUND_EDGE,
+                &draw::edge_source(draw::SHADER_ROUND_SOURCE),
+            );
+        }
+    }
     if out.is_empty() {
         return;
     }
@@ -2321,7 +2337,7 @@ fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
 fn surface_field(
     id: u64,
     rt: &mut FieldRt,
-    look: Option<&draw::FluidSurface>,
+    (look, edge): (Option<&draw::FluidSurface>, Option<f32>),
     hold: Option<f32>,
     jobs: &Jobs,
     out: &mut Vec<(String, Option<GameMesh>)>,
@@ -2331,7 +2347,7 @@ fn surface_field(
     let fd = &mut rt.draw;
     fd.built = 0;
     fd.vertices = 0;
-    if fd.look.as_ref() != look {
+    if fd.look.as_ref() != look || fd.edge != edge {
         // Turned on, off or changed: drop every mesh and start again.
         for (c, p) in fd.chunks.iter().enumerate() {
             if p.live {
@@ -2348,7 +2364,8 @@ fn surface_field(
             return;
         };
         fd.look = Some(l.clone()); // the field keeps its own copy to compare next tick
-        fd.shader = Some(draw::shader_of(l, round.is_some()));
+        fd.edge = edge;
+        fd.shader = Some(draw::shader_of(l, round.is_some(), edge));
         fd.chunks = (0..rt.grid.redraw.len())
             .map(|_| draw::Piece::default())
             .collect();
