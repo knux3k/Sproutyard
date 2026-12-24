@@ -10,13 +10,15 @@
 //! SPROUTYARD_UPDATE_REFERENCES=1 rewrites the three reference images
 //! `examples/reference/far-views-{high,near,fade}.png`.
 
+use bevy_ecs::prelude::With;
 use engine_agent::Agent;
 use engine_cells::{FarRuntime, FarViews, InCell, StreamAnchor, WorldCellState};
 use engine_core::Sim;
 use engine_core::builtin::Position;
 use engine_core::ground::{GroundAccess, GroundEdit, GroundEditMode};
+use engine_core::hierarchy::ChildOf;
 use engine_core::mesh::GameMeshes;
-use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Transform};
+use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Camera, Transform};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
@@ -367,6 +369,106 @@ fn cells_left_untouched_are_not_rebuilt() {
     }
     let stats = sim.world.resource::<FarRuntime>().stats();
     assert_eq!((stats.rebuilt, stats.stale, stats.failed), (0, 0, 0), "{stats:?}");
+}
+
+fn walks(sim: &Sim) -> u64 {
+    sim.world.resource::<FarRuntime>().walks()
+}
+
+/// Steps until a step walks no stand-ins, and panics if the walking never stops.
+fn settle(sim: &mut Sim) {
+    for _ in 0..200 {
+        let before = walks(sim);
+        sim.step();
+        if walks(sim) == before {
+            return;
+        }
+    }
+    panic!("still walking: {:?}", sim.world.resource::<FarRuntime>().stats());
+}
+
+/// Runs one step after `change` and asserts that it walked, then that the walking stops.
+fn walks_after(sim: &mut Sim, what: &str, change: impl FnOnce(&mut Sim)) {
+    settle(sim);
+    change(sim);
+    let before = walks(sim);
+    sim.step();
+    assert!(walks(sim) > before, "no walk after {what}");
+    settle(sim);
+}
+
+/// The step between ticks walks the stand-ins only when its choice can differ.
+#[test]
+fn a_world_at_rest_is_not_walked_again() {
+    let (dir, _) = baked("near", 0.0);
+    let agent = Agent::new(dir.path(), true);
+    let mut sim = agent.load_sim("world.scene.json", 1).unwrap();
+    for _ in 0..60 {
+        sim.step();
+    }
+    settle(&mut sim);
+    let at_rest = walks(&sim);
+    for _ in 0..100 {
+        sim.step();
+    }
+    assert_eq!(walks(&sim), at_rest);
+
+    walks_after(&mut sim, "the eye moved", |sim| {
+        // The camera hangs on the anchor, so its place on the anchor is what moves it.
+        let mut q = sim.world.query_filtered::<&mut ChildOf, With<Camera>>();
+        for mut c in q.iter_mut(&mut sim.world) {
+            c.translation.x += 8000.0;
+        }
+    });
+    walks_after(&mut sim, "a setting changed", |sim| {
+        sim.world.resource_mut::<FarViews>().detail = 3.0;
+    });
+    walks_after(&mut sim, "cells loaded and unloaded", |sim| {
+        let mut q = sim.world.query::<(&StreamAnchor, &mut Position)>();
+        for (_, mut p) in q.iter_mut(&mut sim.world) {
+            p.x += 12_000.0;
+        }
+    });
+    // Dug ground is made into a stand-in when its cell leaves; that is a walk of its own.
+    for _ in 0..60 {
+        sim.step();
+    }
+    let access = *sim.world.resource::<GroundAccess>();
+    let at = sim
+        .world
+        .query::<(&StreamAnchor, &Position)>()
+        .single(&sim.world)
+        .unwrap()
+        .1;
+    // The middle of the anchor's cell, so the stroke stays on loaded tiles.
+    let middle = |v: f32| f64::from((v / CELL_M).floor() * CELL_M + CELL_M / 2.0);
+    let edit = GroundEdit {
+        mode: GroundEditMode::Raise,
+        x: middle(at.x),
+        z: middle(at.z),
+        radius: 900.0,
+        amount: 1000,
+        layer: 0,
+        height: 0,
+    };
+    (access.edit)(&mut sim.world, &edit).unwrap();
+    walks_after(&mut sim, "dug cells left", |sim| {
+        let mut q = sim.world.query::<(&StreamAnchor, &mut Position)>();
+        for (_, mut p) in q.iter_mut(&mut sim.world) {
+            p.x += 24_000.0;
+        }
+    });
+    assert!(sim.world.resource::<FarRuntime>().stats().rebuilt > 0);
+
+    // A restored save builds the drawing side anew, so it walks from the start.
+    let eye = [START[0], 2500.0, START[1] + 6000.0];
+    let snap = sim.save_state();
+    sim.restore(&snap).unwrap();
+    assert_eq!(walks(&sim), 0);
+    sim.step();
+    assert!(walks(&sim) > 0);
+    settle(&mut sim);
+    assert!(!frame(&mut sim, eye).is_empty());
 }
 
 fn gpu_or_skip() -> bool {

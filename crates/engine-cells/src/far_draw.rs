@@ -163,6 +163,24 @@ struct Shared {
     stats: FarStats,
 }
 
+/// What the last walk between ticks chose from. While none of it changes, and the runtime has
+/// not changed either (that drops this), the walk would choose the same again and is skipped.
+struct Walked {
+    eye: Option<[f32; 3]>,
+    views: FarViews,
+    // Copies: the view is replaced every tick, so there is nothing older to borrow.
+    live: BTreeSet<(i32, i32)>,
+    arriving: BTreeSet<(i32, i32)>,
+}
+
+impl Walked {
+    fn still_holds(&self, eye: Option<[f32; 3]>, views: &FarViews, view: Option<&CellView>) -> bool {
+        self.eye == eye
+            && self.views == *views
+            && view.is_some_and(|v| v.live == self.live && v.arriving == self.arriving)
+    }
+}
+
 /// The drawing side's state. Not simulation state: rebuilt by the module's `init`.
 #[derive(Resource)]
 pub struct FarRuntime {
@@ -198,6 +216,8 @@ pub struct FarRuntime {
     /// Kept cells as last seen (length of their entities), to notice a restore.
     kept_seen: BTreeMap<(i32, i32), usize>,
     frame: u64,
+    walked: Option<Walked>,
+    walks: u64,
     shared: Mutex<Shared>,
     worker: Option<Worker>,
     shapes: Shapes,
@@ -250,6 +270,8 @@ impl FarRuntime {
             ground: BTreeMap::new(),
             kept_seen: BTreeMap::new(),
             frame: 0,
+            walked: None,
+            walks: 0,
             shared: Mutex::new(Shared::default()),
             worker: None,
             shapes: Shapes::default(),
@@ -269,6 +291,12 @@ impl FarRuntime {
         s.stale = self.stale.len() + self.check.len();
         s.waiting = self.pending.len();
         s
+    }
+
+    /// How often the step between ticks has walked the stand-ins to choose what to read, since
+    /// the world was built.
+    pub fn walks(&self) -> u64 {
+        self.walks
     }
 
     /// Stand-ins that exist at `level`.
@@ -686,10 +714,21 @@ pub(crate) fn frame(world: &mut World) {
     rt.kept_seen = seen;
     // The camera's view is picked here too, so what the next frame draws is read before it.
     let eye = camera_eye(world, rt.cell_m);
+    let view = world.get_resource::<CellView>();
+    let walk = !rt.walked.as_ref().is_some_and(|w| w.still_holds(eye, &fv, view));
+    if walk {
+        rt.walks += 1;
+        rt.walked = view.map(|v| Walked {
+            eye,
+            views: fv.clone(),    // plain numbers
+            live: v.live.clone(), // kept past this tick, see `Walked`
+            arriving: v.arriving.clone(),
+        });
+    }
     let (wants, used) = match rt.shared.lock() {
         Ok(mut sh) => {
             let mut now_wanted = Vec::new();
-            if let Some(eye) = eye {
+            if let Some(eye) = eye.filter(|_| walk) {
                 let _ = select(world, &rt, &mut sh, eye, &mut now_wanted, false);
             }
             sh.wants.extend(now_wanted);
@@ -714,6 +753,8 @@ pub(crate) fn frame(world: &mut World) {
     let mut jobs: Vec<Job> = Vec::new();
     for (level, x, z) in wants {
         if jobs.len() >= load_cap {
+            // What is left over is only known to the next walk.
+            rt.walked = None;
             break;
         }
         let name = far::mesh_name(level, (x, z));
@@ -811,6 +852,8 @@ pub(crate) fn frame(world: &mut World) {
     // Borrowed only when something changes: a write marks the meshes changed for the renderer.
     let mut meshes = world.get_resource_or_insert_with(GameMeshes::default);
     for d in done {
+        // A stand-in arrived, changed or failed: the choice may differ now.
+        rt.walked = None;
         rt.pending.remove(&d.name);
         match (d.mesh, d.rebuild) {
             (Ok(Built::Mesh(mesh)), rebuild) => match meshes.set(&d.name, mesh) {
@@ -858,6 +901,7 @@ pub(crate) fn frame(world: &mut World) {
             }
             meshes.remove(&n);
             rt.resident.remove(&n);
+            rt.walked = None;
         }
     }
     world.insert_resource(rt);
