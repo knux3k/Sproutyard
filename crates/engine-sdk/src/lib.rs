@@ -370,6 +370,19 @@ supported! {
     "struct" #[cfg(feature = "weather")] engine_weather::WeatherWatch => WeatherWatch;
     "struct" #[cfg(feature = "weather")] engine_weather::globe::WorldWeather => WorldWeather;
     "struct" #[cfg(feature = "weather")] engine_weather::globe::WorldWeatherState => WorldWeatherState;
+    // Plants and other scattered things (decision 0855).
+    "struct" engine_core::module::ScatterAccess => ScatterAccess;
+    "struct" engine_core::module::ScatterPlant => ScatterPlant;
+    "struct" engine_core::module::ScatterFilter => ScatterFilter;
+    "struct" engine_core::module::ScatterRowView => ScatterRowView;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::Scatter => Scatter;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterItem => ScatterItem;
+    "enum" #[cfg(feature = "scatter")] engine_scatter::ScatterSurface => ScatterSurface;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterClimate => ScatterClimate;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterState => ScatterState;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterStage => ScatterStage;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::StageRule => StageRule;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterPiece => ScatterPiece;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

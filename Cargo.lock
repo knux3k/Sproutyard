@@ -2381,6 +2381,7 @@ dependencies = [
  "engine-input",
  "engine-physics",
  "engine-save",
+ "engine-scatter",
  "engine-terrain",
  "engine-weather",
  "engine-xr",
