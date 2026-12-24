@@ -98,8 +98,13 @@ they wait for ANI-12 to be merged and then run one at a time.
    moves its children's offsets with it so limbs stay on the surface, but is not passed to
    their scale; `size` is a uniform scale of the bone and all below it; `swell` pushes the
    bone group's vertices out along their normals by its value times a stated depth in metres
-   (a layer of even depth, which girth cannot give). A byte maps to its range
-   geometrically, so every step is the same share of the value (under 1.4 % on a range of 30 to 1) and a chain grown from a nub moves as smoothly as a full one. Declared in a
+   (a layer of even depth, which girth cannot give); `turn` turns each listed bone about one
+   stated local axis by an angle in its range (degrees, may include 0 and negative), on top
+   of every clip sample and before IK, so it holds in every clip on copies and full
+   characters alike. A byte maps to a scale range geometrically, so every step is the same
+   share of the value (under 1.4 % on a range of 30 to 1) and a chain grown from a nub moves
+   as smoothly as a full one; a `turn` byte maps linearly (under 0.3 degrees a step on a
+   70-degree range). Declared in a
    `*.body.json` next to the model, with the upper-body joint mask (ANI-16) and the place
    groups (ANI-14); operation `anim_bake_body` writes the bake with today's pose image and a
    local one. Limits: 64 joints in a body bake, 32 channels.
