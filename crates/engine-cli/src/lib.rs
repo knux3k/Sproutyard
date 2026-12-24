@@ -804,6 +804,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                     addr_file: addr_file.as_deref(),
                     flags: &session,
                     serve: None,
+                    plays: true,
                 },
             ),
             NetRole::Join {

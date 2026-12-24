@@ -55,6 +55,43 @@ fn check_images(document: &gltf::Document) -> Result<(), String> {
     Ok(())
 }
 
+/// Refuses a node graph that is not a set of trees, as the format demands: every walk over the
+/// nodes would run for ever on a node below itself, and a node under two parents doubles the
+/// work at each level it does so (decision 0778).
+pub(crate) fn check_nodes(document: &gltf::Document) -> Result<(), String> {
+    let nodes = &document.as_json().nodes;
+    let mut parent = vec![None; nodes.len()];
+    for (i, node) in nodes.iter().enumerate() {
+        for child in node.children.iter().flatten() {
+            // An index past the end was refused when the file was read.
+            if let Some(p) = parent.get_mut(child.value())
+                && p.replace(i).is_some()
+            {
+                return Err(format!("node {} is a child twice", child.value()));
+            }
+        }
+    }
+    // With one parent each, a walk up from every node meets a loop or a root. `done` marks the
+    // nodes known to lead to a root, so the whole check is one pass.
+    let mut done = vec![false; nodes.len()];
+    let mut path = Vec::new();
+    for start in 0..nodes.len() {
+        let mut at = Some(start);
+        path.clear();
+        while let Some(i) = at.filter(|i| !done[*i]) {
+            if path.len() == nodes.len() {
+                return Err(format!("node {start} is below itself"));
+            }
+            path.push(i);
+            at = parent[i];
+        }
+        for i in &path {
+            done[*i] = true;
+        }
+    }
+    Ok(())
+}
+
 /// Extensions a file may require that the engine reads in no build: compressed meshes and
 /// textures, each with why (decision 0550). A file that requires one cannot be drawn right, so
 /// it is refused with its name here instead of the `gltf` crate's bare "Unsupported extension".
@@ -123,7 +160,9 @@ pub(crate) fn open(path: &Path) -> Result<(gltf::Document, Vec<gltf::buffer::Dat
     })?;
     let gltf::Gltf { document, mut blob } =
         parsed.map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
-    check_images(&document).map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
+    check_nodes(&document)
+        .and_then(|()| check_images(&document))
+        .map_err(|e| format!("cannot load glTF {}: {e}", path.display()))?;
     let dir = path.parent().unwrap_or(Path::new(""));
     let mut buffers = Vec::with_capacity(document.buffers().len());
     for buffer in document.buffers() {

@@ -34,8 +34,11 @@ pub enum NetMode {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields, default)]
 pub struct SimulateOptions {
-    /// Players at the start, including the host (1..=8).
+    /// Players at the start, including the host when it plays (1..=8).
     pub players: u8,
+    /// The host holds slot 0 and plays (default). False: a host that only runs the session,
+    /// like a dedicated server (decision 0811); `players` are then all clients.
+    pub host_plays: bool,
     /// Ticks the host runs.
     pub ticks: u64,
     /// Seed of the sims, the inputs and the network.
@@ -82,6 +85,7 @@ impl Default for SimulateOptions {
     fn default() -> Self {
         Self {
             players: 2,
+            host_plays: true,
             ticks: 600,
             seed: 1,
             link: LinkConditions {
@@ -292,6 +296,9 @@ pub fn simulate_each(
         return Err("players must be 1 to 8".into());
     }
     if opts.mode == NetMode::Rollback {
+        if !opts.host_plays {
+            return Err("rollback has no host: host_plays is for lockstep".into());
+        }
         return simulate_rollback(opts, make_sim).map(|r| (r, Vec::new()));
     }
     if opts.host_drop_at.is_some() && opts.players < 2 {
@@ -310,6 +317,7 @@ pub fn simulate_each(
         hash_interval: opts.hash_interval,
         timeout_us: 3_000_000,
         max_players: 8,
+        host_plays: opts.host_plays,
         late_join: true,
         host_migration: opts.host_drop_at.is_some(),
         rejoin_grace_us: match (opts.rejoin_grace_ms, opts.rejoin_at) {
@@ -346,10 +354,12 @@ pub fn simulate_each(
             reported: false,
         }
     };
-    for i in 1..opts.players {
+    // Slot hints: what each client will be given, for its input seed before the welcome.
+    let first_client = u8::from(opts.host_plays);
+    for i in first_client..opts.players {
         peers.push(new_peer(
             &net,
-            usize::from(i),
+            peers.len() + 1,
             i,
             Client::new(cfg.clone(), host_id),
         ));
@@ -376,7 +386,7 @@ pub fn simulate_each(
     let (mut late_joined, mut watchers_joined, mut dropped, mut host_dropped) = (false, false, false, false);
     let mut rejoin_index: Option<usize> = None;
     let mut host_alive = true;
-    let mut host_slot = 0u8;
+    let mut host_slot = host.local_slot();
     let mut migrations: Vec<(u8, u64)> = Vec::new();
     let mut former_hosts: Vec<PeerReport> = Vec::new();
     let mut iterations = 0u64;

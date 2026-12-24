@@ -659,6 +659,15 @@ Rust type: `engine_fluid::bodies::FluidIgnore`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `FluidNoWind`
+
+On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow.
+
+Rust type: `engine_fluid::FluidNoWind`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `FluidSink`
 
 Takes fluid each step from the cells within `radius` of the entity.
@@ -723,6 +732,17 @@ Rust type: `engine_fluid::bodies::FluidVolume`.
 | `drag` | number | yes | Drag as `BODY_DRAG` is for fields. |
 | `flow` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `size` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+
+### `FluidWindRest`
+
+On a field's entity: water at rest stays asleep in a steady wind. The wind on the water is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's). Without it, every wet chunk steps every coarse step while any wind blows.
+
+Rust type: `engine_fluid::FluidWindRest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `calm_mps` | number | yes |  |
+| `step_mps` | number | yes |  |
 
 ### `Follow`
 

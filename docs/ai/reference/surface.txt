@@ -437,6 +437,7 @@ component FluidFocus.field: integer
 component FluidFocus.radius: number
 component FluidFocus: fields
 component FluidIgnore: fields
+component FluidNoWind: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
 component FluidSink.radius: number
@@ -462,6 +463,9 @@ component FluidVolume.drag: number
 component FluidVolume.flow: object {x, y, z}
 component FluidVolume.size: object {x, y, z}
 component FluidVolume: fields
+component FluidWindRest.calm_mps: number
+component FluidWindRest.step_mps: number
+component FluidWindRest: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields
@@ -2932,6 +2936,7 @@ op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
 op net_simulate in.hash_interval?: integer | null
 op net_simulate in.host_drop_at?: integer | null
+op net_simulate in.host_plays?: boolean | null
 op net_simulate in.input_change?: number | null
 op net_simulate in.input_delay?: integer | null
 op net_simulate in.late_join_at?: integer | null
@@ -4952,6 +4957,24 @@ rust engine_sdk::ExternalImpulse: struct
 rust engine_sdk::FEATURES: const
 rust engine_sdk::FileOrigin: struct
 rust engine_sdk::FixedStep: struct
+rust engine_sdk::FluidAccess: struct
+rust engine_sdk::FluidAir: struct
+rust engine_sdk::FluidBlock: struct
+rust engine_sdk::FluidCells: struct
+rust engine_sdk::FluidEdges: enum
+rust engine_sdk::FluidField: struct
+rust engine_sdk::FluidFine: struct
+rust engine_sdk::FluidFocus: struct
+rust engine_sdk::FluidGround: enum
+rust engine_sdk::FluidIgnore: struct
+rust engine_sdk::FluidLedger: struct
+rust engine_sdk::FluidLedgerField: struct
+rust engine_sdk::FluidLedgerType: struct
+rust engine_sdk::FluidSink: struct
+rust engine_sdk::FluidSource: struct
+rust engine_sdk::FluidSurface: struct
+rust engine_sdk::FluidSwim: struct
+rust engine_sdk::FluidVolume: struct
 rust engine_sdk::GameBody: struct
 rust engine_sdk::Grabbable: struct
 rust engine_sdk::GroundAccess: struct
