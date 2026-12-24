@@ -30,6 +30,11 @@ struct CrowdLooksU {
 };
 @group(3) @binding(3) var<uniform> crowd_looks: CrowdLooksU;
 
+// Shaped copies' palette (decision 0831): four vec4 per entry, the slot's skin matrix rows and
+// its swell. A mesh copy whose look lane 3 is not 0 reads entries from `look.w - 1` on, written
+// this frame by the shaping pass (body.wgsl); other copies never read it.
+@group(3) @binding(4) var<storage, read> body_palette: array<vec4<f32>>;
+
 struct CrowdIn {
     // Position x, y, z and uniform scale.
     @location(3) place: vec4<f32>,
@@ -46,7 +51,8 @@ struct CrowdIn {
     @location(14) up: vec4<f32>,
     // The look block (decision 0824): x the second colour (8-bit rgb, strength in the top
     // byte), y the fade (bits 0-7), patch (8-15, 0 none) and place (16-23), z the parts
-    // hidden, w the body index (reserved).
+    // hidden, w on meshes a shaped copy's first palette entry plus one (decision 0831; 0: not
+    // shaped), on cards the body index.
     @location(15) look: vec4<u32>,
 };
 
@@ -107,8 +113,12 @@ struct CrowdSkin {
     @location(11) weights: vec4<f32>,
 };
 
-// Row r of the joint matrix of slot offset `j`, blended between frames and clips.
+// Row r of the joint matrix of slot offset `j`, blended between frames and clips; a shaped
+// copy's own palette row.
 fn crowd_row(c: CrowdIn, j: u32, r: u32) -> vec4<f32> {
+    if (c.look.w != 0u) {
+        return body_palette[(c.look.w - 1u + crowd_part.slot.x + j) * 4u + r];
+    }
     let f = c.frames + vec4<u32>(crowd_part.slot.x + j);
     let a = mix(crowd_poses[f.x * 3u + r], crowd_poses[f.y * 3u + r], c.motion.y);
     if (c.motion.w <= 0.0) {
@@ -133,6 +143,15 @@ fn crowd_skin_row(c: CrowdIn, s: CrowdSkin, r: u32) -> vec4<f32> {
     return m;
 }
 
+// A shaped copy's swell at a vertex: its joints' swells by weight.
+fn crowd_swell(c: CrowdIn, s: CrowdSkin) -> f32 {
+    let base = c.look.w - 1u + crowd_part.slot.x;
+    return body_palette[(base + s.joints.x) * 4u + 3u].x * s.weights.x
+        + body_palette[(base + s.joints.y) * 4u + 3u].x * s.weights.y
+        + body_palette[(base + s.joints.z) * 4u + 3u].x * s.weights.z
+        + body_palette[(base + s.joints.w) * 4u + 3u].x * s.weights.w;
+}
+
 struct CrowdPoint {
     world: vec3<f32>,
     normal: vec3<f32>,
@@ -143,8 +162,21 @@ fn crowd_point(in: VsIn, c: CrowdIn, s: CrowdSkin) -> CrowdPoint {
     let s1 = crowd_skin_row(c, s, 1u);
     let s2 = crowd_skin_row(c, s, 2u);
     let p = vec4<f32>(in.position, 1.0);
-    let local = vec4<f32>(dot(s0, p), dot(s1, p), dot(s2, p), 1.0);
-    let ln = vec3<f32>(dot(s0.xyz, in.normal), dot(s1.xyz, in.normal), dot(s2.xyz, in.normal));
+    var local = vec4<f32>(dot(s0, p), dot(s1, p), dot(s2, p), 1.0);
+    var ln = vec3<f32>(dot(s0.xyz, in.normal), dot(s1.xyz, in.normal), dot(s2.xyz, in.normal));
+    if (c.look.w != 0u) {
+        // A shaped copy's matrices may scale unevenly: normals take the cofactor (the inverse
+        // transpose up to a positive factor), and the swell pushes along the normal.
+        ln = vec3<f32>(
+            dot(cross(s1.xyz, s2.xyz), in.normal),
+            dot(cross(s2.xyz, s0.xyz), in.normal),
+            dot(cross(s0.xyz, s1.xyz), in.normal),
+        );
+        let swell = crowd_swell(c, s);
+        if (swell != 0.0) {
+            local = vec4<f32>(local.xyz + normalize(ln) * swell, 1.0);
+        }
+    }
     // The copy's transform: yaw about its up, stood on that up, uniform scale, then position.
     let sn = sin(c.motion.x);
     let cs = cos(c.motion.x);

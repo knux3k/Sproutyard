@@ -300,6 +300,10 @@ struct CrowdRt {
     /// Rows with a look of their own (package ANI-12), by row. Presentation: saved in the
     /// module's bytes, never in `Crowd::state` or the hash.
     looks: BTreeMap<u32, RowLook>,
+    /// Rows drawn with a body of their own (package ANI-13, decision 0832): the row's index in
+    /// the `BodyTable`. Presentation and runtime, like the table: a game sets them again after
+    /// a load.
+    bodies: BTreeMap<u32, u32>,
 }
 
 /// A row's look as the crowd keeps it: each value in 8 bits, as the renderer's instance holds
@@ -438,6 +442,7 @@ impl Module for CrowdModule {
             send: access_send,
             near: access_near,
             look: access_look,
+            body: set_row_body,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -1496,6 +1501,7 @@ fn drop_lost_members(world: &mut World, cw: &mut CrowdWorld) {
                 *r = Row::default();
                 rt.own.clear(i as u32);
                 rt.looks.remove(&(i as u32));
+                rt.bodies.remove(&(i as u32));
             }
         }
     }
@@ -2053,6 +2059,7 @@ pub fn remove_rows(
                 *r = Row::default();
                 rt.own.clear(i as u32);
                 rt.looks.remove(&(i as u32));
+                rt.bodies.remove(&(i as u32));
                 n += 1;
             }
         }
@@ -2234,6 +2241,37 @@ pub fn set_row_look(
         rt.looks.insert(row, l);
     }
     Ok(())
+}
+
+/// Draws row `row` with body `body` of the `BodyTable` (package ANI-13, decision 0832); 0
+/// takes its body away. Drawing reads it each frame; the simulation never does.
+pub fn set_row_body(world: &mut World, crowd: u64, row: u32, body: u32) -> std::result::Result<(), String> {
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let rt = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if rt
+        .rows
+        .get(row as usize)
+        .is_none_or(|r| r.status == RowStatus::Free)
+    {
+        return Err(format!("crowd {crowd} has no row {row}"));
+    }
+    if body == 0 {
+        rt.bodies.remove(&row);
+    } else {
+        rt.bodies.insert(row, body);
+    }
+    Ok(())
+}
+
+/// Row `row`'s body, if it has one.
+pub fn row_body(world: &World, crowd: u64, row: u32) -> Option<u32> {
+    let cw = world.get_resource::<CrowdWorld>()?;
+    cw.crowds.get(&crowd)?.bodies.get(&row).copied()
 }
 
 /// Row `row`'s look, if it has one of its own.
@@ -2691,6 +2729,7 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
             };
             let walking = speed > 0.1;
             let look = rt.looks.get(&(i as u32));
+            let body = rt.bodies.get(&(i as u32)).copied().unwrap_or(0);
             let unit = |v: u8| f32::from(v) / 255.0;
             by_draw.entry(draw).or_default().push(CrowdCopy {
                 position: Vec3::new(p[0], p[1], p[2]),
@@ -2712,6 +2751,7 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 patch: look.map_or(0, |l| u32::from(l.patch)),
                 patch_place: look.map_or(0, |l| u32::from(l.place)),
                 hide: look.map_or(0, |l| l.hide),
+                body,
                 ..CrowdCopy::default()
             });
         }

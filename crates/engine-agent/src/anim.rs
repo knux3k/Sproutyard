@@ -67,9 +67,19 @@ pub(crate) fn ops() -> Vec<Op> {
             "Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF \
              from the project root), `out` (default: the asset with `.crowd`), `clips` (order = \
              copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` \
-             (0.12). Lists clips by number, joints, frames, bytes and the card atlas.",
+             (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With \
+             `channels` (ANI-13) copies with a body are shaped: each {name, kind length|girth|\
+             size|swell|turn, bones, min, max, axis?, depth?}.",
             true,
             bake_crowd,
+        ),
+        op(
+            "body_set",
+            "Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies \
+             that name it: `values` by channel name of the body bake `bake`, or raw `bytes` \
+             (-1 unset), and `stance` 0-1. Presentation only: never in the state hash.",
+            true,
+            body_set,
         ),
         op(
             "anim_graph_check",
@@ -704,6 +714,42 @@ pub struct BakeCrowdInput {
     pub mid: Option<f32>,
     /// Share of triangles in the far mesh (default 0.12).
     pub far: Option<f32>,
+    /// Shape channels (package ANI-13): with any, the bake gets a body section.
+    #[serde(default)]
+    pub channels: Vec<ChannelInput>,
+}
+
+/// One shape channel of a body bake (decision 0831).
+#[derive(Deserialize, JsonSchema)]
+pub struct ChannelInput {
+    pub name: String,
+    pub kind: String,
+    pub bones: Vec<String>,
+    pub min: f32,
+    pub max: f32,
+    /// A one-axis girth or a turn's axis, in the bone's own space.
+    pub axis: Option<[f32; 3]>,
+    /// A swell's depth in model units (default 0.01).
+    pub depth: Option<f32>,
+}
+
+/// A bake's body section: nodes shaped, and per channel its byte for the neutral value.
+#[derive(Serialize, JsonSchema)]
+pub struct BodyInfo {
+    pub nodes: usize,
+    pub channels: Vec<ChannelInfo>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ChannelInfo {
+    /// Its byte in a body record.
+    pub index: usize,
+    pub name: String,
+    pub kind: &'static str,
+    pub min: f32,
+    pub max: f32,
+    /// The byte that gives the neutral value.
+    pub neutral: u8,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -735,6 +781,9 @@ pub struct BakeCrowdOutput {
     /// Why there is no card atlas, and what to change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_cards: Option<String>,
+    /// The body section, when `channels` were given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<BodyInfo>,
 }
 
 /// A bake's card atlas (0469, 0763): level-sheet cells, cell and sheet pixels (the high sheet
@@ -779,7 +828,25 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
         mid_share: input.mid.unwrap_or(engine_anim::crowd::DEFAULT_MID_SHARE),
         far_share: input.far.unwrap_or(engine_anim::crowd::DEFAULT_FAR_SHARE),
     };
-    let bake = engine_anim::crowd::bake(&rig, &model, &settings).map_err(|m| {
+    let specs: Vec<engine_anim::crowd::ChannelSpec> = input
+        .channels
+        .iter()
+        .map(|c| engine_anim::crowd::ChannelSpec {
+            name: c.name.clone(),
+            kind: c.kind.clone(),
+            bones: c.bones.clone(),
+            min: c.min,
+            max: c.max,
+            axis: c.axis,
+            depth: c.depth,
+        })
+        .collect();
+    let made = if specs.is_empty() {
+        engine_anim::crowd::bake(&rig, &model, &settings)
+    } else {
+        engine_anim::crowd::bake_body(&rig, &model, &settings, &specs)
+    };
+    let bake = made.map_err(|m| {
         Errors::from(
             Diagnostic::error(anim_codes::BAKE, m)
                 .file(&input.asset)
@@ -824,6 +891,22 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
         model: bake.model,
         cards,
         no_cards,
+        body: bake.body.as_ref().map(|b| BodyInfo {
+            nodes: b.nodes.len(),
+            channels: b
+                .channels
+                .iter()
+                .enumerate()
+                .map(|(index, c)| ChannelInfo {
+                    index,
+                    name: c.name.clone(),
+                    kind: c.kind.name(),
+                    min: c.min,
+                    max: c.max,
+                    neutral: c.neutral_byte(),
+                })
+                .collect(),
+        }),
     })
 }
 
@@ -1065,4 +1148,100 @@ mod tests {
         assert_eq!(super::parent_of("assets/knight.crowd"), "assets");
         assert_eq!(super::parent_of("knight.crowd"), "");
     }
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BodySetInput {
+    pub session: String,
+    pub index: u32,
+    /// The body bake whose channels `values` names (relative to the project root).
+    pub bake: Option<String>,
+    /// Channel name to value (in the channel's range).
+    #[serde(default)]
+    pub values: std::collections::BTreeMap<String, f32>,
+    /// Raw bytes in channel order; -1 leaves a channel at the bake's own value.
+    #[serde(default)]
+    pub bytes: Vec<i32>,
+    /// 0 (all legs carry) to 1 (only the back pair).
+    pub stance: Option<f32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BodySetOutput {
+    pub index: u32,
+    /// The bytes stored, in channel order (-1 unset).
+    pub bytes: Vec<i32>,
+}
+
+fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Errors> {
+    let bad = |m: String| {
+        Errors::from(
+            Diagnostic::error(codes::BAD_INPUT, m)
+                .fix("anim_bake_crowd with `channels` lists a body bake's channels"),
+        )
+    };
+    let mut body = engine_core::spatial::Body::default();
+    if input.bytes.len() > body.channels.len() {
+        return Err(bad(format!("at most {} bytes", body.channels.len())));
+    }
+    for (i, &b) in input.bytes.iter().enumerate() {
+        if b < 0 {
+            continue;
+        }
+        body.channels[i] = u8::try_from(b).map_err(|_| bad(format!("byte {i} is {b}, not 0 to 255")))?;
+        body.set |= 1 << i;
+    }
+    if !input.values.is_empty() {
+        let Some(file) = &input.bake else {
+            return Err(bad("`values` needs the `bake` whose channels they name".into()));
+        };
+        let root = agent.resolve(".")?;
+        let bake = engine_assets::crowd::load_crowd_bake(file, &root).map_err(bad)?;
+        let Some(b) = bake.body else {
+            return Err(bad(format!(
+                "`{file}` has no body section: bake it with `channels`"
+            )));
+        };
+        for (name, &v) in &input.values {
+            let Some(i) = b.channels.iter().position(|c| &c.name == name) else {
+                let names: Vec<&str> = b.channels.iter().map(|c| c.name.as_str()).collect();
+                return Err(bad(format!(
+                    "`{file}` has no channel `{name}`; it has {}",
+                    names.join(", ")
+                )));
+            };
+            if !v.is_finite() {
+                return Err(bad(format!("channel `{name}` is not a number")));
+            }
+            body.channels[i] = b.channels[i].byte(v);
+            body.set |= 1 << i;
+        }
+    }
+    let stance = input.stance.unwrap_or(0.0);
+    if !(0.0..=1.0).contains(&stance) {
+        return Err(bad(format!("stance {stance} is outside 0 to 1")));
+    }
+    body.stance = (stance * 65535.0).round() as u16;
+    crate::edit::load_pending(agent, &input.session)?;
+    let s = crate::session::get_mut(agent, &input.session)?;
+    s.sim
+        .world
+        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+        .set(input.index, body)
+        .map_err(bad)?;
+    s.log("edit", format!("body {}", input.index));
+    let bytes = (0..body.channels.len())
+        .map(|i| {
+            if body.set & (1 << i) != 0 {
+                i32::from(body.channels[i])
+            } else {
+                -1
+            }
+        })
+        .collect::<Vec<i32>>();
+    let last = bytes.iter().rposition(|&b| b >= 0).map_or(0, |i| i + 1);
+    Ok(BodySetOutput {
+        index: input.index,
+        bytes: bytes[..last].to_vec(),
+    })
 }

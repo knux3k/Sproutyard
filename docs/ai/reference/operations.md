@@ -122,7 +122,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_stop` | yes | Fade out one clip, or every clip when `clip` is omitted, over `fade` seconds. |
 | `anim_space` | yes | Define or steer a blend space: clips mixed by parameter `x` (and `y`), e.g. idle at 0, walk at 1.5, run at 4 by speed. `points` (re)defines it; `x`/`y` set where it goes (gliding at `rate` units/s). Play it with anim_play using its `name` as clip. |
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
-| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. |
+| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}. |
+| `body_set` | yes | Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), and `stance` 0-1. Presentation only: never in the state hash. |
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
@@ -141,7 +142,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
-| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. |
 | `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
@@ -3348,7 +3349,7 @@ Output:
 
 ## `anim_bake_crowd`
 
-Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas.
+Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}.
 
 Mutating: yes.
 
@@ -3357,6 +3358,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `asset` | string | yes | glTF file relative to the project root. |
+| `channels` | array of ChannelInput |  | Shape channels (package ANI-13): with any, the bake gets a body section. |
 | `clips` | array of string |  | Clip names in the order copies number them (default: every clip in file order). |
 | `far` | number \| null |  | Share of triangles in the far mesh (default 0.12). |
 | `fps` | number \| null |  | Samples per second of each clip (1 to 120, default 30). |
@@ -3367,6 +3369,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `body` | BodyInfo \| null |  | The body section, when `channels` were given. |
 | `bytes` | integer | yes |  |
 | `cards` | CardAtlasInfo \| null |  | Far-copy card atlas (absent: far mesh kept, see `no_cards`). |
 | `clips` | array of BakedClipInfo | yes | At most 32 clips; `more` counts the rest. |
@@ -3377,6 +3380,30 @@ Output:
 | `model` | string | yes | The model as the bake names it, relative to the bake file. |
 | `more` | integer | yes |  |
 | `no_cards` | string \| null |  | Why there is no card atlas, and what to change. |
+
+## `body_set`
+
+Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), and `stance` 0-1. Presentation only: never in the state hash.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bake` | string \| null |  | The body bake whose channels `values` names (relative to the project root). |
+| `bytes` | array of integer |  | Raw bytes in channel order; -1 leaves a channel at the bake's own value. |
+| `index` | integer | yes |  |
+| `session` | string | yes |  |
+| `stance` | number \| null |  | 0 (all legs carry) to 1 (only the back pair). |
+| `values` | object |  | Channel name to value (in the channel's range). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | array of integer | yes | The bytes stored, in channel order (-1 unset). |
+| `index` | integer | yes |  |
 
 ## `anim_graph_check`
 
@@ -3866,7 +3893,7 @@ Output:
 
 ## `crowd_look`
 
-Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept.
 
 Mutating: yes.
 
@@ -3874,6 +3901,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `body` | integer \| null |  |  |
 | `crowd` | integer | yes |  |
 | `fade` | number \| null |  |  |
 | `hide` | integer \| null |  |  |

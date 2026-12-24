@@ -2518,6 +2518,39 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_body",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, body: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    (access.body)(world, crowd as u64, row as u32, body.max(0.0) as u32)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "body_set",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, index: f64, channels: Vec<f64>, stance: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let body = body_of(&channels, stance)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    world
+                        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+                        .set(index.max(0.0) as u32, body)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_near",
         Function::new(
             ctx.clone(),
@@ -4676,4 +4709,27 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
         script_error(world, stage, store, tick, Some(id), path, &message);
     }
     host.restart_if_stuck(world, tick);
+}
+
+/// A body from a script's channel bytes (-1 leaves a channel unset) and stance 0 to 1.
+fn body_of(channels: &[f64], stance: f64) -> std::result::Result<engine_core::spatial::Body, String> {
+    let mut body = engine_core::spatial::Body::default();
+    if channels.len() > body.channels.len() {
+        return Err(format!("at most {} channels", body.channels.len()));
+    }
+    for (i, &v) in channels.iter().enumerate() {
+        if v < 0.0 {
+            continue;
+        }
+        if v.is_nan() || v > 255.0 {
+            return Err(format!("channel {i} is {v}; a channel is a byte, 0 to 255"));
+        }
+        body.channels[i] = v.round() as u8;
+        body.set |= 1 << i;
+    }
+    if !(0.0..=1.0).contains(&stance) {
+        return Err(format!("stance {stance} is outside 0 to 1"));
+    }
+    body.stance = (stance * 65535.0).round() as u16;
+    Ok(body)
 }
