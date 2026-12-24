@@ -13,6 +13,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: one bad client no longer stops an online game; a player who left can come back; large
   Steam messages arrive whole; changes made without a network go up later (#547).
 
+Internal: #562.
+
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
