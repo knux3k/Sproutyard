@@ -71,7 +71,9 @@ cli netplay host --hash-interval?: value
 cli netplay host --input-change?: value
 cli netplay host --jitter-ms?: value
 cli netplay host --latency-ms?: value
+cli netplay host --load?: value
 cli netplay host --loss?: value
+cli netplay host --save-dir?: value
 cli netplay host --seed?: value
 cli netplay host --settings?: value
 cli netplay host --streams?: switch

@@ -26,6 +26,7 @@ use engine_net::{
     Client, Conditioned, Endpoint, Host, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
     SessionEvent, Transport, UdpDatagram, apply_frame, restore_snapshot, udp,
 };
+use engine_save::{Pending, SaveInfo, SaveStore, SaveWriter, WriteResult};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
@@ -346,6 +347,22 @@ pub struct HostRun<'a> {
     /// The host holds a slot and plays (`netplay host`); false for a dedicated server, whose
     /// slots all go to clients (decision 0811).
     pub plays: bool,
+    /// Start from this save instead of the scene's start (decision 0814).
+    pub load: Option<&'a SaveSpot>,
+}
+
+/// A save slot in a folder: where a session starts from, or where a server keeps its world.
+pub struct SaveSpot {
+    pub dir: std::path::PathBuf,
+    pub slot: String,
+}
+
+/// How a dedicated server keeps its world (decision 0814): a save every `every_us` while it
+/// runs and one more when it stops, written on the save writer's thread.
+pub struct ServeSaves {
+    pub to: SaveSpot,
+    /// Microseconds between saves (0: only the one on stopping).
+    pub every_us: Micros,
 }
 
 /// What a dedicated server adds to the host loop: it has no player of its own (no random
@@ -362,6 +379,8 @@ pub struct ServeRun<'a> {
     pub log: &'a mut dyn FnMut(Value),
     /// The session's streams (decision 0812), from `server.json`.
     pub streams: Vec<StreamSpec>,
+    /// Where the world is kept, if it is (`save_dir` in `server.json`).
+    pub saves: Option<ServeSaves>,
 }
 
 /// Runs the host until the last tick, then until every client left (or the time-out plus
@@ -371,6 +390,10 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut serve = run.serve;
     let mut mods = flags.mods(agent, run.scene)?;
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
+    let loaded = match run.load {
+        Some(spot) => Some(load_world(&mut sim, spot)?),
+        None => None,
+    };
     let mut cfg = flags.config(&sim)?;
     cfg.host_plays = run.plays;
     if let Some(s) = serve.as_mut()
@@ -398,8 +421,14 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             .is_some_and(|s| s.stop.load(std::sync::atomic::Ordering::Relaxed))
     };
     let mut host = Host::new(cfg.clone(), t.local(), start, &[]);
-    let mut packer = Packer::start(Arc::new(engine_core::module::registry_with(sim.modules())));
+    // One registry for the packer and the save writer: each thread holds a reference count.
+    let registry = Arc::new(engine_core::module::registry_with(sim.modules()));
+    let mut packer = Packer::start(Arc::clone(&registry));
     let (mut capture_ms, mut largest_snapshot) = (0.0f64, 0usize);
+    let mut keeper = match serve.as_mut().and_then(|s| s.saves.take()) {
+        Some(s) => Some(Keeper::start(s, Arc::clone(&registry))?),
+        None => None,
+    };
     let host_peer = t.local();
     let clock = Instant::now();
 
@@ -517,6 +546,9 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             largest_snapshot = largest_snapshot.max(bytes.len());
             host.finish_snapshot(tick, &bytes);
         }
+        if let Some(k) = keeper.as_mut() {
+            k.tick(&mut sim, now);
+        }
         // Frames go out after new ticks, and at least once a tick while idle (resends and
         // keep-alives); flushing on every 1 ms wake-up would send each frame many times.
         if stepped > 0 || now >= next_flush {
@@ -568,6 +600,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 "live_bytes": engine_host::alloc::stats().live_bytes,
                 "bytes_sent": t.stats().bytes_sent,
                 "bytes_received": t.stats().bytes_received,
+                "last_save": keeper.as_ref().and_then(Keeper::last),
             }));
         }
         if host.next_tick() >= end {
@@ -590,9 +623,12 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         }
         pause();
     }
+    let saved = keeper.map(|k| k.stop(&mut sim));
     let desyncs = events.kept.iter().filter(|e| e.get("desync").is_some()).count();
     Ok(json!({
         "role": if serve.is_some() { "server" } else { "host" },
+        "loaded": loaded,
+        "saves": saved,
         "stopped_by": stop_reason,
         "addr": local.to_string(),
         "final_tick": sim.tick(),
@@ -611,6 +647,105 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         "seconds": micros(clock) as f64 / 1e6,
         "traffic": traffic(&t),
     }))
+}
+
+/// Loads `spot` into `sim` and empties it of players (decision 0814): what the report says
+/// was loaded, with the state hash a single-player load of the same file also gives.
+fn load_world(sim: &mut Sim, spot: &SaveSpot) -> Result<Value, Errors> {
+    let store = SaveStore::open(&spot.dir)?;
+    let loaded = engine_save::load(sim, &store, &spot.slot)?;
+    engine_net::sim::forget_players(&mut sim.world);
+    Ok(json!({
+        "slot": spot.slot,
+        "tick": loaded.tick,
+        "exact": loaded.exact,
+        "recovered": loaded.recovered,
+        "hash": sim.state_hash(),
+    }))
+}
+
+/// A dedicated server's saves (decision 0814). The tick pays for the state copy
+/// (`Pending::capture`, measured); the save writer's thread makes the file and writes it
+/// with a backup, so a kill mid-write leaves the last good save. Owns the writer; results
+/// come back through it and only the newest is kept.
+struct Keeper {
+    writer: SaveWriter,
+    slot: String,
+    every_us: Micros,
+    next: Micros,
+    saves: u32,
+    longest_capture_ms: f64,
+    last: Option<WriteResult>,
+    error: Option<String>,
+}
+
+impl Keeper {
+    fn start(s: ServeSaves, registry: Arc<Registry>) -> Result<Self, Errors> {
+        let writer = SaveWriter::new(SaveStore::open(&s.to.dir)?, registry)?;
+        Ok(Self {
+            writer,
+            slot: s.to.slot,
+            every_us: s.every_us,
+            next: s.every_us,
+            saves: 0,
+            longest_capture_ms: 0.0,
+            last: None,
+            error: None,
+        })
+    }
+
+    /// Once per wake-up: takes finished writes and saves when one is due.
+    fn tick(&mut self, sim: &mut Sim, now: Micros) {
+        self.collect();
+        if self.every_us > 0 && now >= self.next {
+            self.next = now + self.every_us;
+            self.save(sim);
+        }
+    }
+
+    fn save(&mut self, sim: &mut Sim) {
+        let at = Instant::now();
+        let pending = Pending::capture(
+            sim,
+            SaveInfo {
+                label: "server".into(),
+                meta: json!({}),
+            },
+        );
+        self.longest_capture_ms = self.longest_capture_ms.max(at.elapsed().as_secs_f64() * 1000.0);
+        match self.writer.submit(&self.slot, pending) {
+            Ok(()) => self.saves += 1,
+            Err(e) => self.error = Some(e.to_string()),
+        }
+    }
+
+    fn collect(&mut self) {
+        for r in self.writer.take_results() {
+            if let Some(e) = &r.error {
+                self.error = Some(e.clone()); // kept for the report; the result is dropped
+            }
+            self.last = Some(r);
+        }
+    }
+
+    /// The newest finished write, for the status line.
+    fn last(&self) -> Option<Value> {
+        self.last.as_ref().and_then(|r| serde_json::to_value(r).ok())
+    }
+
+    /// Saves once more, waits for the writer and reports.
+    fn stop(mut self, sim: &mut Sim) -> Value {
+        self.save(sim);
+        self.writer.flush();
+        self.collect();
+        json!({
+            "slot": self.slot,
+            "saves": self.saves,
+            "longest_capture_ms": self.longest_capture_ms,
+            "last": self.last(),
+            "error": self.error,
+        })
+    }
 }
 
 pub struct JoinRun<'a> {
