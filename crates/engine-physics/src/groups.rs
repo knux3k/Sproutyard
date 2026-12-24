@@ -27,9 +27,7 @@
 //! the step each group's world is moved out of the map into a local (a move, not a copy),
 //! stepped with the ECS world borrowed mutably, and moved back.
 
-use crate::{
-    BodyTracking, Physics, PhysicsMode, PhysicsSettings, Pushes, StepInput, dims, run_step, scene_ids,
-};
+use crate::{BodyTracking, Physics, PhysicsMode, PhysicsSettings, Pushes, StepInput, dims, run_step};
 use bevy_ecs::prelude::*;
 use engine_core::frame::{CellFrame, CellPoint, CellPosition, FrameAnchor};
 use engine_core::spatial::{Transform, Vec3};
@@ -157,7 +155,7 @@ struct Taken {
 }
 
 /// The grouped physics step (see the module text).
-pub(crate) fn tick(world: &mut World, frame: &CellFrame) {
+pub(crate) fn tick(world: &mut World, frame: &CellFrame, q: &mut crate::TickQueries) {
     let Some(main) = world.remove_resource::<Physics>() else {
         return;
     };
@@ -197,9 +195,9 @@ pub(crate) fn tick(world: &mut World, frame: &CellFrame) {
         groups.ready = true;
     }
 
-    let ids = scene_ids(world);
+    let ids = q.scene_ids(world);
     let cells = cells_of(world, &ids);
-    let (joints, pushes) = crate::gather(world);
+    let (joints, pushes) = crate::gather(world, q);
     let plans = plan(&frame.anchors);
     let mut done: Vec<(u64, Taken)> = Vec::with_capacity(plans.len());
     let mut written = BTreeMap::new();
