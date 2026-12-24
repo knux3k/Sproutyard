@@ -14,6 +14,13 @@ engine builds for the web and Android, and a whole-engine review fixed saves, cr
 advisories before this tag. `engine-sdk`, the supported Rust surface, is in a tag for the first
 time. Feature levels are in `docs/ai/STATUS.md`.
 
+### Known issues
+
+- With `SPROUTYARD_RUN_ROOT` set to a folder that holds other files, the start-up sweep can
+  delete folders there that the engine did not make. Point it only at an empty folder. Fixed in
+  0.9.1.
+- Play online games only with people you trust until 0.9.1, which fixes a fault in online play.
+
 ### Added
 
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
