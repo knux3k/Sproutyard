@@ -6659,6 +6659,7 @@ Input:
 | `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer \| null |  | Seed of the sims, the inputs and the network. Default 1. |
+| `streams` | boolean \| null |  | Every player also streams two moving hand poses and two grips (decision 0812); the report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep only. Default false. |
 | `ticks` | integer \| null |  | Ticks the host runs. Default 600. |
 | `watch_join_at` | integer \| null |  | Host tick at which the watchers join. Default 0. |
 | `watchers` | integer \| null |  | Watching peers (1 to 32): no slot, no input; each gets a snapshot when it joins and must end in the host's state. They appear in `peers` with slot 255. |
@@ -6677,11 +6678,13 @@ Output:
 | `hash_checks` | integer | yes | Hash comparisons made by the session protocol. |
 | `host_bytes_per_tick` | number | yes | Host bytes sent per tick, average. |
 | `host_hash` | string | yes |  |
+| `largest_datagram` | integer | yes | The largest datagram sent by any peer, transport header included. |
 | `migrations` | array of array of any | yes | Host migrations (`host_drop_at`): the new host's slot and the tick it took over at. `host_hash` is then the last host's, and a former host is listed in `peers` without a final hash. |
 | `peers` | array of PeerReport | yes |  |
 | `rejoined_slot` | integer \| null |  | The slot the player of `rejoin_at` was welcomed into (the dropped slot when the rejoin came within the grace time). |
 | `rollback` | RollbackReport \| null |  | With `mode: rollback`: rollback counts and costs. |
 | `seconds` | number | yes | Virtual seconds of play. |
+| `stream_age_ms` | integer \| null |  | With `streams`: the oldest a stream value was when the host stamped it into a frame, in milliseconds from its sample (the trip from client to host plus the wait for a tick). |
 
 ## `desync_compare`
 
