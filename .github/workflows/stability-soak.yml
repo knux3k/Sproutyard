@@ -47,7 +47,7 @@ jobs:
     timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           key: release
@@ -95,7 +95,7 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           key: release
@@ -120,7 +120,7 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
         with:
           key: release

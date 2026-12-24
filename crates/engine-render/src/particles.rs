@@ -111,7 +111,7 @@ pub fn span(e: &ParticleEmitter, time: f64) -> Option<Span> {
     let count = (newest - first + 1.0).clamp(0.0, ParticleEmitter::MAX as f64) as u32;
     // With more than MAX alive, the newest MAX are drawn.
     let first = newest + 1.0 - count as f64;
-    (count > 0).then(|| Span {
+    (count > 0).then_some(Span {
         first: first as u64,
         count,
         age_first: time - first / rate,
