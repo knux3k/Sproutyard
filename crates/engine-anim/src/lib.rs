@@ -16,6 +16,7 @@
 pub mod blend;
 pub mod crowd;
 pub mod events;
+pub mod gait;
 pub mod graph;
 pub mod hand_pose;
 pub mod humanoid;
@@ -30,6 +31,7 @@ pub mod spring;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
 pub use events::{AnimEvent, AnimEvents, ClipMarks};
+pub use gait::{AnimGait, AnimGaitState, GaitFoot, GaitKind, GaitLeg};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
 pub use hand_pose::{HandFinger, HandGrip, HandPose, HandPoseState};
 pub use ik::{AnimIk, IkChain, IkKind};
@@ -73,6 +75,9 @@ pub mod codes {
     /// A `SpringBones` chain names a bone the model lacks, bones that are not parent and
     /// child, a last bone without a tip, or a value out of range.
     pub const SPRING_BONES: &str = "anim.spring_bones";
+    /// An `AnimGait` names a bone the model lacks, a leg without upper, lower and end bones
+    /// below one another, no legs or too many, or a value out of range.
+    pub const GAIT: &str = "anim.gait";
 }
 
 /// One clip playing on an `Animator`.
@@ -239,6 +244,8 @@ impl Module for AnimModule {
         r.register_component::<AnimParams>();
         r.register_component::<AnimGraphState>();
         r.register_component::<AnimIk>();
+        r.register_component::<AnimGait>();
+        r.register_component::<AnimGaitState>();
         r.register_component::<HandPose>();
         r.register_component::<HandPoseState>();
         r.register_component::<HandGrip>();
@@ -526,6 +533,17 @@ fn check(
                     .fix("name a bone from anim_clips, or leave it empty"),
             );
         }
+    }
+    if let Some(gait) = world.get::<AnimGait>(entity)
+        && let Some((msg, field)) = gait::problem(rig, gait)
+    {
+        errors.push(
+            Diagnostic::error(codes::GAIT, format!("`{asset}`: {msg}"))
+                .entity(id)
+                .component("AnimGait")
+                .field(field)
+                .fix("anim_clips lists the model's bones; a leg lists upper, lower and end, the back pair has the highest number"),
+        );
     }
     if let Some(hp) = world.get::<HandPose>(entity)
         && let Some((msg, field)) = hand_pose::problem(rig, hp)
@@ -881,6 +899,18 @@ fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Op
         // Reacting layers on the blended pose, before IK so a reach still lands (decision 0467).
         if let Some(react) = world.get::<AnimReact>(entity).cloned() {
             react_step(world, entity, &rig, &react, &mut local, tick, dt);
+        }
+        // Stepping on the blended pose, before IK so a look or a reach still lands (decision 0836).
+        // Borrowed, not copied: the step reads the world and writes only `local`.
+        let stepped = world.get::<AnimGait>(entity).map(|gait| {
+            let before = world.get::<AnimGaitState>(entity);
+            let state = gait::apply(world, entity, &rig, gait, before, &mut local, dt.unwrap_or(0.0));
+            // Posing at load keeps a restored stride as it was.
+            let write = (dt.is_some() || before.is_none()) && before != Some(&state);
+            (state, write)
+        });
+        if let Some((state, true)) = stepped {
+            world.entity_mut(entity).insert(state);
         }
         // Inverse kinematics on the blended pose (decision 0456).
         let mut nodes = match world.get::<AnimIk>(entity) {
