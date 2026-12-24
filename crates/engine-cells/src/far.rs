@@ -1175,7 +1175,7 @@ mod tests {
         // Ground comes first: two triangles a square. The rest is the skirt.
         let skirt = &m.indices[GROUND * GROUND * 6..];
         assert!(!skirt.is_empty());
-        for t in skirt.chunks_exact(3) {
+        for t in skirt.as_chunks::<3>().0 {
             let p = |k: usize| Vec3::from(m.positions[t[k] as usize]);
             let front = (p(1) - p(0)).cross(p(2) - p(0));
             let out = Vec3::from(m.normals[t[0] as usize]);
