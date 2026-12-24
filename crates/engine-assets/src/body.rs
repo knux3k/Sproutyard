@@ -285,7 +285,7 @@ impl BodyBake {
         u(out, self.slot_node.len() as u32);
         u(out, self.channels.len() as u32);
         for n in &self.nodes {
-            u(out, n.parent.map_or(u32::MAX, |p| p));
+            u(out, n.parent.unwrap_or(u32::MAX));
             n.axis.iter().for_each(|&v| f(out, v));
         }
         for (s, b) in self.slot_node.iter().zip(&self.slot_bind) {
