@@ -6621,13 +6621,14 @@ Input:
 | `drop_slot` | integer \| null |  | A client slot whose game vanishes at `drop_at`. |
 | `hash_interval` | integer \| null |  | Compare state hashes every this many ticks (0 = never). Default 60. |
 | `host_drop_at` | integer \| null |  | The host's game vanishes at this host tick; the lowest slot left takes over. |
+| `host_plays` | boolean \| null |  | False: the host only runs the session, like a dedicated server, and every player is a client (decision 0811). Lockstep only. Default true. |
 | `input_change` | number \| null |  | Chance per tick per action that a player changes it. Default 0.05. |
 | `input_delay` | integer \| null |  | Rollback: ticks local input waits before it runs (0 to 15). Default 0. |
 | `late_join_at` | integer \| null |  | A player who joins at this host tick (gets a snapshot). |
 | `link` | LinkConditions \| null |  | Simulated link, each direction. Default 40 ms, 10 ms jitter, 2% loss. |
 | `max_rollback` | integer \| null |  | Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12. |
 | `mode` | NetMode \| null |  | `lockstep` (default) or `rollback`. |
-| `players` | integer \| null |  | Players at the start, including the host (1 to 8). Default 2. |
+| `players` | integer \| null |  | Players at the start, including the host when it plays (1 to 8). Default 2. |
 | `rejoin_at` | integer \| null |  | The `drop_slot` player comes back at this host tick from a new address. |
 | `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |

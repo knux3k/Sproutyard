@@ -107,8 +107,14 @@ pub struct LockstepConfig {
     pub hash_interval: u64,
     /// A peer silent this long (microseconds) has left.
     pub timeout_us: Micros,
-    /// Players including the host.
+    /// Players including the host, when the host plays.
     pub max_players: u8,
+    /// The host is a player with a slot of its own (slot 0 at the start). False: a host that
+    /// only runs the session, such as a dedicated server (decision 0811). It takes no slot,
+    /// sends no input and is in no roster, so all `max_players` slots go to clients; a client
+    /// needs nothing new to join it. A host made by [`Client::into_host`] always plays.
+    #[serde(skip_serializing_if = "is_true")]
+    pub host_plays: bool,
     /// Let peers that were not in the starting list join a running session.
     pub late_join: bool,
     /// When the host falls silent, the player with the lowest slot takes over (decision
@@ -135,6 +141,7 @@ impl Default for LockstepConfig {
             hash_interval: 60,
             timeout_us: 10_000_000,
             max_players: 8,
+            host_plays: true,
             late_join: true,
             host_migration: false,
             rejoin_grace_us: 0,
@@ -144,7 +151,12 @@ impl Default for LockstepConfig {
     }
 }
 
-/// Who joined or left at a frame. Slot 0 is the host.
+/// For `skip_serializing_if`: settings written before a field existed read back the same.
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
+/// Who joined or left at a frame. Slot 0 is the host when it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum RosterEvent {
     Join { slot: u8, peer: PeerId },
@@ -202,6 +214,8 @@ pub enum SessionEvent {
 
 /// Why a peer with other content is refused.
 pub const OTHER_CONTENT: &str = "another set of mods";
+/// Why a peer is refused when every slot is taken (decision 0811).
+pub const SESSION_FULL: &str = "the session is full";
 
 /// A `HELLO`: `second` 0 joins, 1 watches, 2 rejoins with `token`; then the build tag and,
 /// after it, the content (the active mod set's id, decision 0620). Without a build tag and
@@ -463,11 +477,15 @@ pub struct Host {
 
 impl Host {
     /// A session starting at `start_tick` with `clients` (for example the lobby members),
-    /// who all load the same scene and seed. They get slots 1, 2, ... in the order given.
+    /// who all load the same scene and seed. They get slots 1, 2, ... in the order given, or
+    /// 0, 1, ... when the host does not play ([`LockstepConfig::host_plays`]).
     pub fn new(cfg: LockstepConfig, local: PeerId, start_tick: u64, clients: &[PeerId]) -> Self {
-        let mut h = Self::empty(cfg, local, 0, start_tick);
+        let plays = cfg.host_plays;
+        let mut h = Self::empty(cfg, local, if plays { 0 } else { WATCHER_SLOT }, start_tick);
         let mut first = Vec::new();
-        first.push(RosterEvent::Join { slot: 0, peer: local });
+        if plays {
+            first.push(RosterEvent::Join { slot: 0, peer: local });
+        }
         for &c in clients {
             if c == local || h.remotes.contains_key(&c) {
                 continue;
@@ -490,7 +508,12 @@ impl Host {
             local_last: BTreeMap::new(),
             local_batches: VecDeque::new(),
             remotes: BTreeMap::new(),
-            slots: BTreeMap::from([(local_slot, local)]),
+            // A host that does not play holds no slot (its `local_slot` is WATCHER_SLOT).
+            slots: if local_slot == WATCHER_SLOT {
+                BTreeMap::new()
+            } else {
+                BTreeMap::from([(local_slot, local)])
+            },
             frames: BTreeMap::new(),
             joins: Vec::new(),
             watch_joins: Vec::new(),
@@ -572,8 +595,19 @@ impl Host {
     }
 
     /// The host player's own slot: 0, or the slot it played in before a migration.
+    /// [`WATCHER_SLOT`] for a host that does not play.
     pub fn local_slot(&self) -> u8 {
         self.local_slot
+    }
+
+    /// Whether the host holds a slot of its own ([`LockstepConfig::host_plays`]).
+    pub fn plays(&self) -> bool {
+        self.local_slot != WATCHER_SLOT
+    }
+
+    /// Players in the session other than the host itself.
+    pub fn remote_players(&self) -> usize {
+        self.slots.values().filter(|p| **p != self.local).count()
     }
 
     /// Players who said hello and get a slot (with a snapshot) at the next frame. A host that
@@ -593,8 +627,12 @@ impl Host {
         &self.slots
     }
 
-    /// The host player's current action values; changes go into the next frame.
+    /// The host player's current action values; changes go into the next frame. Does
+    /// nothing for a host that does not play: it has no slot to stamp them under.
     pub fn set_local(&mut self, values: &BTreeMap<String, f32>) {
+        if !self.plays() {
+            return;
+        }
         let d = diff(&self.cfg, &mut self.local_last, values);
         self.local_batches.extend(d.chunks(MAX_BATCH).map(<[_]>::to_vec));
     }
@@ -949,15 +987,20 @@ impl Host {
             if self.remotes.contains_key(&peer) {
                 continue;
             }
-            if let Some(slot) = self.free_slot() {
-                self.add_remote(peer, slot, tick + 1, None);
-                if let Some(r) = self.remotes.get_mut(&peer) {
-                    r.last_heard = Some(self.now);
-                    r.greeted = true;
-                }
-                f.roster.push(RosterEvent::Join { slot, peer });
-                self.awaiting_snapshot.push(peer);
+            let Some(slot) = self.free_slot() else {
+                // Said once: the peer's game reports it instead of waiting for a welcome.
+                // A copy: `refuse` takes `&mut self`, so it cannot also borrow the settings.
+                let build = self.cfg.build.clone();
+                self.refuse(peer, build.as_bytes(), SESSION_FULL);
+                continue;
+            };
+            self.add_remote(peer, slot, tick + 1, None);
+            if let Some(r) = self.remotes.get_mut(&peer) {
+                r.last_heard = Some(self.now);
+                r.greeted = true;
             }
+            f.roster.push(RosterEvent::Join { slot, peer });
+            self.awaiting_snapshot.push(peer);
         }
         for peer in std::mem::take(&mut self.watch_joins) {
             if self.remotes.contains_key(&peer) {
@@ -1425,6 +1468,10 @@ impl Client {
         let local = *roster.get(&slot)?;
         let grace = cfg.rejoin_grace_us;
         let local_last = unknown_actions(&cfg);
+        let mut cfg = cfg;
+        // The player who takes over keeps its slot, so the new host plays whatever the
+        // settings said for the old one (a dedicated server hands over to a player).
+        cfg.host_plays = true;
         let mut h = Host::empty(cfg, local, slot, next_tick);
         h.now = now;
         h.local_last = local_last;
