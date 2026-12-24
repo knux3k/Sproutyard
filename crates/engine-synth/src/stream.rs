@@ -236,6 +236,9 @@ pub fn open_stream(
             let mut chunk: Vec<[f32; 2]> = Vec::with_capacity(8192);
             let mut resampler = Resampler::default();
             let mut converted: Vec<[f32; 2]> = Vec::with_capacity(16_384);
+            // Frames read since the file was last opened: a pass with none ends a looping
+            // stream, which would otherwise reopen the file without pause for ever.
+            let mut pass_frames = 0usize;
             loop {
                 if reader_shared.stop.load(Relaxed) {
                     return;
@@ -247,6 +250,7 @@ pub fn open_stream(
                 chunk.clear();
                 match decoder.next(&mut chunk) {
                     Ok(true) => {
+                        pass_frames += chunk.len();
                         let target = reader_stats.rate().max(8000);
                         resampler.run(&chunk, decoder.rate, target, &mut converted);
                         for f in converted.drain(..) {
@@ -262,7 +266,8 @@ pub fn open_stream(
                         }
                     }
                     Ok(false) => {
-                        if looping {
+                        if looping && pass_frames > 0 {
+                            pass_frames = 0;
                             match FileDecoder::open(&path) {
                                 Ok(d) => decoder = d,
                                 Err(e) => {

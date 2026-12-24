@@ -296,6 +296,31 @@ fn streams_loop_and_resample_without_holes() {
     assert_eq!(r.stats.underruns, 0);
 }
 
+/// A looping stream over a file with no frames ends instead of reopening the file for ever:
+/// the offline render returns, with silence.
+#[test]
+fn a_looping_empty_stream_ends() {
+    let dir = engine_host::temp_dir("synth-empty").unwrap();
+    std::fs::write(dir.path().join("empty.wav"), wav_stereo_bytes(&[], 48_000)).unwrap();
+    let s = Score {
+        seconds: 0.5,
+        streams: vec![score::ScoreStream {
+            file: "empty.wav".into(),
+            at: 0.0,
+            gain: 1.0,
+            looping: true,
+        }],
+        ..Default::default()
+    };
+    let path = dir.path().to_path_buf();
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tx.send(render_score(&s, &path).map(|r| analyze(&r.frames, r.rate).peak));
+    });
+    let peak = rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
+    assert_eq!(peak.unwrap(), 0.0);
+}
+
 /// OGG, FLAC and MP3 stream from disk like WAV (AUD-6): the same 0.25 s, 440 Hz test tones the
 /// sound player decodes (`crates/engine-audio/tests/fixtures/SOURCE.md`), resampled to the
 /// synth's rate, heard at the right pitch with no underrun.

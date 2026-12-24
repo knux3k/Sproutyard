@@ -291,7 +291,9 @@ impl ModelLoader {
             .name("sproutyard-model-loader".into())
             .spawn(move || {
                 for (asset, base, want) in requests {
-                    let loaded = decode_model(&asset, &base, want);
+                    // A panic inside a decoder fails that model only; the thread goes on.
+                    let loaded = std::panic::catch_unwind(|| decode_model(&asset, &base, want))
+                        .unwrap_or_else(|_| Err(format!("cannot load model {asset}: its decoder panicked")));
                     if reply.send((asset, loaded)).is_err() {
                         break;
                     }
@@ -303,6 +305,29 @@ impl ModelLoader {
             ask,
             done,
             pending: BTreeSet::new(),
+        }
+    }
+
+    /// The next model the thread finished, waiting for it when `wait`; `None` when nothing
+    /// is ready or nothing is pending. When the thread is gone, each model still pending
+    /// comes back as an error, so nothing (a loading screen) waits for it for ever.
+    fn next(&mut self, wait: bool) -> Option<(String, Result<Decoded, String>)> {
+        let got = if wait {
+            self.done.recv().map_err(|_| mpsc::TryRecvError::Disconnected)
+        } else {
+            self.done.try_recv()
+        };
+        match got {
+            Ok((asset, loaded)) => {
+                self.pending.remove(&asset);
+                Some((asset, loaded))
+            }
+            Err(mpsc::TryRecvError::Empty) => None,
+            Err(mpsc::TryRecvError::Disconnected) => {
+                let asset = self.pending.pop_first()?;
+                let why = format!("cannot load model {asset}: the model loader stopped while decoding it");
+                Some((asset, Err(why)))
+            }
         }
     }
 }
@@ -484,13 +509,12 @@ impl Renderer {
             let Some(loader) = self.loader.as_mut() else {
                 return;
             };
-            match loader.done.recv() {
-                Ok((asset, loaded)) => {
-                    loader.pending.remove(&asset);
+            match loader.next(true) {
+                Some((asset, loaded)) => {
                     let gpu = loaded.map(|m| self.upload_model(&m));
                     self.models.insert(asset, gpu);
                 }
-                Err(_) => {
+                None => {
                     self.loader = None; // the thread is gone; later loads start a new one
                     return;
                 }
@@ -574,10 +598,9 @@ impl Renderer {
             let Some(loader) = self.loader.as_mut() else {
                 return;
             };
-            let Ok((asset, loaded)) = loader.done.try_recv() else {
+            let Some((asset, loaded)) = loader.next(false) else {
                 return;
             };
-            loader.pending.remove(&asset);
             let gpu = loaded.map(|m| self.upload_model(&m));
             self.models.insert(asset, gpu);
             if start.elapsed() >= self.upload_budget {
@@ -915,4 +938,29 @@ pub(super) fn material_group(
             },
         ],
     })
+}
+
+#[cfg(test)]
+mod loader_tests {
+    use super::*;
+
+    /// A loader thread that is gone (a panic while decoding) answers every model still
+    /// pending with an error, so a loading screen waiting for them ends.
+    #[test]
+    fn a_gone_loader_answers_its_pending_models() {
+        let (ask, _requests) = mpsc::channel();
+        let (reply, done) = mpsc::channel::<(String, Result<Decoded, String>)>();
+        drop(reply);
+        let mut loader = ModelLoader {
+            ask,
+            done,
+            pending: ["a.glb", "b.glb"].map(String::from).into(),
+        };
+        for wait in [false, true] {
+            let (asset, got) = loader.next(wait).unwrap();
+            assert!(asset.ends_with(".glb") && got.is_err());
+        }
+        assert!(loader.pending.is_empty());
+        assert!(loader.next(true).is_none());
+    }
 }

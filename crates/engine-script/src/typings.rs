@@ -692,7 +692,8 @@ declare const engine: {
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
-   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. */
+   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. An inbox
+   *  keeps 256 messages (an off entity's waits); past it the oldest go. */
   send(target: Entity | number, kind: string, detail?: unknown): void;
   /** Job TypeScript (`*.job.ts`, compiled, parallel) and job arrays (`JobData`). */
   readonly jobs: Jobs;

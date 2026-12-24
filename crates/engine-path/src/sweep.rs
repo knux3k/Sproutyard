@@ -118,8 +118,17 @@ fn rings(curve: &Curve, recipe: &PathSweep) -> Result<Vec<Ring>, String> {
     if step < 0.05 {
         return Err(format!("step {step} is below 0.05"));
     }
-    let places = ring_places(curve, step);
+    // Every ring has at least two vertices: more rings than half the vertex limit can never
+    // be swept, so they are refused before they are placed in memory. A straight path has
+    // rings only at its points.
     let len = curve.length();
+    if curve.kind() != PathKind::Straight && len / step > (MAX_VERTICES / 2) as f64 {
+        return Err(format!(
+            "the sweep would make more than {MAX_VERTICES} vertices ({} m of path every {step} m); raise `step` or shorten the path",
+            len.round()
+        ));
+    }
+    let places = ring_places(curve, step);
     let segs = curve.segments();
     let mut out = Vec::with_capacity(places.len());
     let mut last_up = [0.0, 1.0, 0.0];
@@ -461,6 +470,17 @@ mod tests {
         let (dx, dz) = (corner[0][0] - corner[6][0], corner[0][2] - corner[6][2]);
         let width = (dx * dx + dz * dz).sqrt();
         assert!((width - 0.5 * 2f32.sqrt()).abs() < 1e-4, "{width}");
+    }
+
+    /// A huge path with a small step is refused by its ring count, before the rings are
+    /// placed in memory.
+    #[test]
+    fn a_huge_path_is_refused_before_its_rings_are_made() {
+        let path = Curve::new(&[[0.0, 0.0, 0.0], [3.0e10, 0.0, 0.0]], false, PathKind::Smooth).unwrap();
+        let mut r = recipe(&[[-1.0, 0.0], [1.0, 0.0]], false);
+        r.step = 0.05;
+        let err = sweep(&path, &r).err().unwrap();
+        assert!(err.contains("vertices"), "{err}");
     }
 
     #[test]
