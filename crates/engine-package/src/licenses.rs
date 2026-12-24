@@ -127,7 +127,11 @@ pub fn write_for(
                 .filter(|f| f.is_file());
         }
         if p["source"].is_null() {
-            continue; // the engine's own crates: covered by the sproutyard license files
+            // The engine's own crates are covered by the sproutyard license files. Code one of
+            // them took from another project keeps that project's notice beside it, named
+            // `LICENSE-<kind>.<project>` (engine-step from stepmesh, decision 0790).
+            vendored(p, &mut list, &mut texts);
+            continue;
         }
         count += 1;
         let name = p["name"].as_str().unwrap_or("?");
@@ -197,6 +201,57 @@ pub fn write_for(
     Ok(count)
 }
 
+/// Adds the notices of code a workspace crate took from another project: files named
+/// `LICENSE-<kind>.<project>` in the crate's folder.
+fn vendored(p: &Value, list: &mut String, texts: &mut BTreeMap<String, (String, Vec<String>)>) {
+    let Some(dir) = p["manifest_path"].as_str().and_then(|m| Path::new(m).parent()) else {
+        return;
+    };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut found: Vec<_> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|f| {
+            f.is_file()
+                && f.file_name()
+                    .and_then(|n| n.to_str())
+                    .is_some_and(|n| n.starts_with("LICENSE-") && n.contains('.'))
+        })
+        .collect();
+    found.sort();
+    let name = p["name"].as_str().unwrap_or("?");
+    let mut projects = BTreeSet::new();
+    for f in found {
+        let Some(file) = f.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
+        let Some((_, project)) = file.split_once('.') else {
+            continue;
+        };
+        let Ok(text) = std::fs::read_to_string(&f) else {
+            continue;
+        };
+        projects.insert(project.to_string());
+        let key: String = Sha256::digest(text.trim().as_bytes())
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect();
+        texts
+            .entry(key)
+            .or_insert_with(|| (text, Vec::new()))
+            .1
+            .push(format!("{project}, in {name} ({file})"));
+    }
+    for project in projects {
+        let _ = writeln!(
+            list,
+            "{project}: code in the engine's {name} crate, see its license below"
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,5 +272,11 @@ mod tests {
         assert!(text.contains("SIL OPEN FONT LICENSE") && text.contains("Inter"));
         let list = std::fs::read_to_string(dir.path().join("THIRD-PARTY.txt")).unwrap();
         assert!(list.contains("fonts-LICENSE.txt"));
+        // Code taken into a workspace crate keeps its project's notice (decision 0790).
+        assert!(
+            list.contains("stepmesh: code in the engine's engine-step crate"),
+            "{list:.400}"
+        );
+        assert!(list.contains("stepmesh, in engine-step (LICENSE-MIT.stepmesh)"));
     }
 }

@@ -53,6 +53,7 @@ table below is for everything else.
 | Package a game (Windows, Linux, Steam Deck, Steam Frame) | [PACKAGING.md](PACKAGING.md) |
 | Run a game in a web page (WebAssembly) | [WEB.md](WEB.md) |
 | Generating images and models | [GENERATION.md](GENERATION.md) |
+| Models from CAD (STEP files) | [CAD.md](CAD.md) |
 | The six proof games and their gaps | [PROOF-SCENES.md](PROOF-SCENES.md) |
 | Add or update a skill | `.claude/skills/engine-add-skill/SKILL.md` |
 | Terms | [GLOSSARY.md](GLOSSARY.md) |

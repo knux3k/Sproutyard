@@ -44,6 +44,7 @@ members = [
     "crates/engine-settings",
     "crates/engine-starter",
     "crates/engine-steam",
+    "crates/engine-step",
     "crates/engine-studio",
     "crates/engine-synth",
     "crates/engine-terrain",
