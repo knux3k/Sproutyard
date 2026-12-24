@@ -7,6 +7,13 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-24
+
+Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
+engine builds for the web and Android, and a whole-engine review fixed saves, crashes and
+advisories before this tag. `engine-sdk`, the supported Rust surface, is in a tag for the first
+time. Feature levels are in `docs/ai/STATUS.md`.
+
 ### Added
 
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
@@ -71,13 +78,14 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Sound: files marked `"streaming": true` are decoded while they play on the device player
   (AST-7, #490).
 - Speed: script turns, navigation steps, tile map loading, bulk draw copies and rollback
-  restores are cheaper (#508); a native build compiles the script prelude once per process
+  restores are cheaper (#508); physics, terrain and scatter keep their per-tick queries between
+  ticks, so a tick of any scene with physics is cheaper (#517); a native build compiles the script prelude once per process
   and loads it as bytecode (one reviewed `unsafe` call, decision 0767).
 - Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512.
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512, #519.
 
 ## [0.8.0] - 2026-12-13
 

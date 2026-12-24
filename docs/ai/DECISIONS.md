@@ -75,4 +75,5 @@ Numbers (decision 0330):
 | 0790 | STEP models from CAD planned as AST-17 to AST-23 (`roadmap/cad.md`, numbers 0791 to 0799); five kernels measured on made test files; the owner chose the engine's own crate started from stepmesh | accepted |
 | 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
 | 0781 | An Android manifest declares every configuration change its SDK knows: one it leaves out makes Android restart the activity, which hangs the app | accepted |
+| 0782 | Release 0.9.0: version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
