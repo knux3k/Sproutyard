@@ -1892,18 +1892,29 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, qui
             ob.radius.to_bits(),
             0,
         ];
-        if let Some(old) = nav.obstacles.get(&id) {
-            if old.key == key && old.surface == ob.surface.0 {
+        if let Some(old) = nav.obstacles.get(&id)
+            && old.key == key
+            && old.surface == ob.surface.0
+        {
+            continue;
+        }
+        let cells = nav
+            .surfaces
+            .get(&ob.surface.0)
+            .map(|s| s.grid.cells_within(s.to_local(p), ob.radius + s.clearance()));
+        if let Some(old) = nav.obstacles.get_mut(&id) {
+            // Moved within the same cells: nothing changed for a route or a flow field.
+            if old.surface == ob.surface.0 && cells.as_ref() == Some(&old.cells) {
+                old.key = key;
                 continue;
             }
             if let Some(old) = nav.obstacles.remove(&id) {
                 unstamp(nav, &old);
             }
         }
-        let Some(s) = nav.surfaces.get_mut(&ob.surface.0) else {
+        let (Some(s), Some(cells)) = (nav.surfaces.get_mut(&ob.surface.0), cells) else {
             continue;
         };
-        let cells = s.grid.cells_within(s.to_local(p), ob.radius + s.clearance());
         for &c in &cells {
             s.grid.blocks[c as usize] = s.grid.blocks[c as usize].saturating_add(1);
         }
@@ -2320,19 +2331,11 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
                             },
                         )];
                     }
-                    let shared = if job.starts.len() > 1 {
-                        search::shared_for(g, job.goal, &job.starts, budget, job.clear)
-                    } else {
-                        vec![None]
-                    };
+                    let routes = search::together(g, job.goal, &job.starts, budget, job.clear);
                     job.agents
                         .iter()
-                        .zip(&job.starts)
-                        .zip(shared)
-                        .map(|((&i, &st), r)| {
-                            let r = r.unwrap_or_else(|| {
-                                search::astar_for(g, st, job.goal, budget, &[], 0, job.clear)
-                            });
+                        .zip(routes)
+                        .map(|(&i, r)| {
                             let cells = search::smooth_for(g, &r.cells, job.clear);
                             (
                                 i,
