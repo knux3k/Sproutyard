@@ -71,6 +71,7 @@ time. Feature levels are in `docs/ai/STATUS.md`.
   `rows`, a filter or `all: true`; `project_validate` is paged (#520).
 - Fixed: an Android game no longer hangs when the system language, text size or the like changes
   while it runs (#520).
+- Fixed: drawing a STEP model no longer panics the renderer (AST-17, #527).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
