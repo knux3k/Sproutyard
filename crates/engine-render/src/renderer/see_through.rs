@@ -164,6 +164,8 @@ pub(super) struct Images {
     composite_group: wgpu::BindGroup,
     /// The depth copy as soft particles read it (their group 3, REN-13).
     particle_depth: wgpu::BindGroup,
+    /// The frame's material groups of game shaders with `// @scene_depth`, over `depth`.
+    game_depth: Vec<(usize, wgpu::BindGroup)>,
 }
 
 fn image(
@@ -219,11 +221,12 @@ pub(super) fn prepare(
     meshes: &mut Meshes,
     inst: &Instances,
     eye: Vec3,
-    (copies, shared, deform_layout, particle_depth): (
+    (copies, shared, deform_layout, particle_depth, game): (
         &mut SceneCopies,
         &Shared,
         &wgpu::BindGroupLayout,
         &wgpu::BindGroupLayout,
+        Option<&super::game_shader::GameShading>,
     ),
     (color_format, samples): (wgpu::TextureFormat, u32),
     frame: &FrameData,
@@ -287,8 +290,13 @@ pub(super) fn prepare(
     let colour = reads && (any_scene || !crossing.is_empty());
     // Soft particles (REN-13) read the depth copy; none go into probe captures.
     let soft = !post.capture && frame.particles.iter().any(|p| p.parts.soft.is_some());
+    // So do blended game shaders with `// @scene_depth`; a probe capture draws them over
+    // the far texel instead.
+    let reads_depth = |c: &DrawCall| c.game.is_some_and(|(g, _)| g.options.scene_depth);
+    let scene_depth =
+        !post.capture && (game_tail.iter().any(reads_depth) || sorted.iter().any(|(_, _, c)| reads_depth(c)));
     let mut plan = Plan {
-        active: colour || soft,
+        active: colour || soft || scene_depth,
         colour,
         crossing: first_crossing..first_sorted,
         sorted: first_sorted..first_game,
@@ -359,6 +367,27 @@ pub(super) fn prepare(
         if !gpu.images.contains_key(&key) {
             let images = gpu.images_of(&shared.device, key, particle_depth);
             gpu.images.insert(key, images);
+        }
+    }
+    // Material groups over each depth copy, made again every frame: a material's group can
+    // be made again between frames (a changed image or shader), and so can its address.
+    for images in gpu.images.values_mut() {
+        images.game_depth.clear();
+        let Some(game) = game.filter(|_| scene_depth) else {
+            continue;
+        };
+        for (_, group) in meshes
+            .calls
+            .iter()
+            .filter_map(|c| c.game.filter(|(g, _)| g.options.scene_depth))
+        {
+            let at = group as *const wgpu::BindGroup as usize;
+            if images.game_depth.iter().any(|(a, _)| *a == at) {
+                continue;
+            }
+            if let Some(with_depth) = game.scene_depth_group(&shared.device, group, &images.depth) {
+                images.game_depth.push((at, with_depth));
+            }
         }
     }
     plan
@@ -731,6 +760,7 @@ impl Gpu {
             group,
             composite_group,
             particle_depth,
+            game_depth: Vec::new(),
         }
     }
 }
@@ -874,7 +904,7 @@ pub(super) fn world_pass<'e>(
         stats.draw_calls += 1;
     }
     let scene = Scene { gpu, images };
-    draw_blended(r, plan, &mut pass, at, Some(&scene), stats);
+    draw_blended(r, plan, &mut pass, at, (Some(&scene), &images.game_depth), stats);
     let soft = Some(&images.particle_depth);
     super::draw_world_after_see_through(r, plan, &mut pass, at, soft, stats);
     pass
@@ -941,7 +971,7 @@ fn depth_only_split<'e>(
     let depth = (t.depth, wgpu::LoadOp::Load, t.depth_store);
     let mut pass = begin(encoder, "see-through", color, depth, timer);
     // Every see-through draw with plain alpha: none reads the copies on such a frame.
-    draw_blended(r, plan, &mut pass, at, None, stats);
+    draw_blended(r, plan, &mut pass, at, (None, &images.game_depth), stats);
     let soft = Some(&images.particle_depth);
     super::draw_world_after_see_through(r, plan, &mut pass, at, soft, stats);
     pass
@@ -1023,7 +1053,7 @@ fn draw_blended(
     plan: &FramePlan,
     pass: &mut wgpu::RenderPass,
     at: &At,
-    scene: Option<&Scene>,
+    (scene, depth_groups): (Option<&Scene>, &super::meshes::SceneGroups),
     stats: &mut RenderStats,
 ) {
     let st = &plan.see_through;
@@ -1057,7 +1087,7 @@ fn draw_blended(
                     bound_lights = lights;
                 }
                 pass.set_bind_group(2, call.material, &[]);
-                pass.set_bind_group(3, game_group, &[]);
+                pass.set_bind_group(3, super::meshes::scene_group(depth_groups, game_group), &[]);
                 pass.set_vertex_buffer(0, call.part.vertices.slice(..));
                 pass.set_index_buffer(call.indices.0.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(
@@ -1107,6 +1137,7 @@ fn draw_blended(
     // tail on (every field is a borrow or a number).
     let rest = MeshCalls {
         first_blended: st.first_game,
+        scene_groups: depth_groups,
         ..plan.meshes
     };
     rest.draw_lit(
@@ -1131,7 +1162,7 @@ pub(super) fn draw(
 ) {
     // Crossing draws exist only on frames that split, which never come here; plain alpha
     // otherwise.
-    draw_blended(r, plan, pass, at, None, stats);
+    draw_blended(r, plan, pass, at, (None, &[]), stats);
 }
 
 #[cfg(test)]

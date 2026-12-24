@@ -103,6 +103,22 @@ pub(super) struct MeshCalls<'a> {
     /// Cut-outs draw with alpha to coverage (REN-2, decision 0384): `AntiAliasing.cutouts`
     /// on a multisampled renderer.
     pub coverage: bool,
+    /// In the second half of a split world pass: per material group of a shader with
+    /// `// @scene_depth`, the same group over the view's depth copy ([`SceneGroups`]).
+    /// Empty elsewhere.
+    pub scene_groups: &'a SceneGroups,
+}
+
+/// Per material group (by its address, as it stands this frame) of a game shader with
+/// `// @scene_depth`: the same group with a view's depth copy in place of the far texel.
+/// An address and not a borrow, so the list lives with the copy it binds, frame to frame;
+/// it is made again every frame the copy is drawn.
+pub(super) type SceneGroups = [(usize, wgpu::BindGroup)];
+
+/// The group a game draw binds at 3: its own, or the one over the view's depth copy.
+pub(super) fn scene_group<'g>(groups: &'g SceneGroups, group: &'g wgpu::BindGroup) -> &'g wgpu::BindGroup {
+    let at = group as *const wgpu::BindGroup as usize;
+    groups.iter().find(|(a, _)| *a == at).map_or(group, |(_, g)| g)
 }
 
 impl MeshCalls<'_> {
@@ -437,7 +453,7 @@ impl MeshCalls<'_> {
                         sink.group(1, empty, None);
                         sink.group(2, empty, None);
                     }
-                    sink.group(3, group, None);
+                    sink.group(3, scene_group(self.scene_groups, group), None);
                 }
                 sink.vertices(0, &call.part.vertices);
                 sink.indices(call.indices.0);

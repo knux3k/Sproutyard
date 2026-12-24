@@ -77,6 +77,7 @@ Options are comment lines anywhere in the source:
 | `// @backdrop` | an opaque backdrop (sky dome, far scenery): its draws come after every other opaque draw, so its shader runs only where nothing covers it (decision 0714). Same picture, less cost |
 | `// @cut_shadows` | an opaque shader whose shadow is cut where `surface` discards or alpha falls under the material's cutoff: leaves cast leaf shapes (decision 0596). In shadow maps `Surface` starts from the tinted base colour; lighting functions see no shadow maps there |
 | `// @sorted` | a blended shader's copies are sorted back to front with the standard see-through draws, one draw per copy (decision 0596). Without it they follow those in one draw per group |
+| `// @scene_depth` | a blended shader reads the opaque scene behind it: `scene_gap(i.world_pos)` is the meters along the eye ray to it, `SCENE_GAP_NONE` with only sky behind; fade where water meets the ground with `clamp(scene_gap(i.world_pos) / k, 0.0, 1.0)`. Takes tex3's place; a frame with one splits its world pass as soft particles do, and a headset draws a pass per eye (decision 0870) |
 | `// @texture texN data` | slot N (0 to 3) is read as numbers with `textureLoad`: any game image, 32-bit floats included; `game_samp` may not sample it (decision 0596) |
 | `// @texture texN layers` | slot N is a `texture_2d_array<f32>` (`textureLoad(t, p, layer, 0)`, `textureSampleLevel(t, s, uv, layer, 0.0)`); both words may follow one slot |
 
@@ -182,6 +183,8 @@ scene until it compiles. Example: `examples/shaders/sky-bands.wgsl` in
   MASK) with `AntiAliasing.cutouts` under multisampling, an opaque game shader draws with
   alpha to coverage (REN-2): the edge comes from the texture's alpha, read before `surface`
   runs. Skinned game-shaded parts and its one-pass stereo form keep the hard cut.
+- `// @scene_depth` shaders have three texture slots, and their skinned draws use the
+  standard skinned shader. Probe captures draw them whole.
 - A post shader has no textures of its own and reads no `game_frame` values yet.
 - In ray-traced frames (decision 0090) game-shaded draws use the standard shadow maps, not
   ray-traced shadows, and game meshes are left out of the ray-traced scene.
