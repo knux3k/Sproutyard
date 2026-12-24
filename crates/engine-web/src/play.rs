@@ -35,6 +35,8 @@ pub struct Player {
     frames: u64,
     /// What could not be drawn and was told already (decision 0773).
     problems: engine_render::Problems,
+    /// Whether the page asked for the input recording.
+    record: bool,
     /// Sound, once the page allows it: a browser starts audio only after a click or a key.
     sound: Option<engine_audio::Player>,
     /// The pointer actions last sent and the screen panel a left press holds (decisions 0512,
@@ -110,6 +112,7 @@ impl Player {
             last_ms: None,
             frames: 0,
             problems: engine_render::Problems::default(),
+            record: false,
             sound: None,
             feed: PointerFeed::default(),
             press: ScreenPress::default(),
@@ -309,6 +312,7 @@ impl Player {
     /// One tick, then what it asked of the save host: saves written to the page's folder, a
     /// load, and the slot actions, queued for the next tick as recorded input.
     fn step_once(&mut self) -> Result<(), String> {
+        engine_input::keep_recording(&mut self.sim.world, self.record);
         self.pace.step(&mut self.sim);
         let events = self.saves.after_step(&mut self.sim);
         if !events.is_empty() {
@@ -341,7 +345,14 @@ impl Player {
         }
     }
 
-    /// The input recording so far (`*.inputs.json` text): what the page's keys and buttons
+    /// Records the inputs from now on, for [`Player::recording`]. Off at the start: a player's
+    /// page would keep every pointer move of the session.
+    pub fn record(&mut self) {
+        self.record = true;
+        engine_input::keep_recording(&mut self.sim.world, true);
+    }
+
+    /// The input recording since [`Player::record`] (`*.inputs.json` text): what the page's keys and buttons
     /// queued, which replays to the same state natively.
     pub fn recording(&self) -> String {
         engine_input::recording(&self.sim.world).to_text()
