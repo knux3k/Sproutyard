@@ -12,6 +12,8 @@
 
 use bevy_ecs::prelude::*;
 
+use crate::round::{Sphere, round_world};
+
 /// A sample that lies on no ground.
 pub const NO_GROUND: i64 = i64::MIN;
 
@@ -112,6 +114,93 @@ impl GroundAccess {
     pub fn read_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> Option<usize> {
         let a = world.get_resource::<GroundAccess>()?;
         Some((a.heights)(world, read, out))
+    }
+
+    /// Height (metres) and unit normal of the ground at world `(x, z)`; `None` off the ground
+    /// or without a ground module. On round ground `x` and `z` are strip coordinates
+    /// ([`GroundStrip`]); [`GroundAccess::height_at_point`] takes a point in space instead.
+    pub fn height_at(world: &World, x: f64, z: f64) -> Option<(f64, [f64; 3])> {
+        let a = world.get_resource::<GroundAccess>()?;
+        (a.height_at)(world, x, z)
+    }
+
+    /// The ground under a point in space (metres): on flat ground straight below or above it,
+    /// on round ground on the line from the planet's centre. `None` off the ground, at the
+    /// planet's centre or without a ground module. On a round world this looks the planet up
+    /// in the scene; a system that asks for many points takes a [`GroundStrip`] once.
+    pub fn height_at_point(world: &World, p: [f64; 3]) -> Option<GroundPoint> {
+        match GroundStrip::of(world) {
+            Some(strip) => strip.height_at_point(world, p),
+            // Round ground whose planet is missing has no flat reading to give.
+            None if GroundFaces::face_mm(world).is_some() => None,
+            None => {
+                let (height, _) = Self::height_at(world, p[0], p[2])?;
+                Some(GroundPoint {
+                    height,
+                    point: [p[0], height, p[2]],
+                })
+            }
+        }
+    }
+
+    /// One stroke on the ground (what the `terrain_edit` operation does), seen by
+    /// [`GroundAccess::height_at`] at once. Returns the vertices changed; `None` without a
+    /// ground module.
+    pub fn edit(world: &mut World, e: &GroundEdit) -> Option<Result<usize, String>> {
+        let a = *world.get_resource::<GroundAccess>()?;
+        Some((a.edit)(world, e))
+    }
+}
+
+/// The ground under a point in space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundPoint {
+    /// Metres: world Y on flat ground, above the sphere on round ground.
+    pub height: f64,
+    /// The point on the ground, in the same frame as the point asked about.
+    pub point: [f64; 3],
+}
+
+/// How points in space find a round world's ground strip: the planet's cube map and the face
+/// side. Plain data by value; it stays right for as long as the scene's planet does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundStrip {
+    sphere: Sphere,
+    face_mm: i64,
+}
+
+impl GroundStrip {
+    /// The strip of this world's round ground; `None` when the ground is flat or missing.
+    /// Looks through the scene's entities for the planet.
+    pub fn of(world: &World) -> Option<Self> {
+        let face_mm = GroundFaces::face_mm(world).filter(|&m| m > 0)?;
+        let (_, rw, _) = round_world(world)?;
+        Some(Self {
+            sphere: Sphere::new(f64::from(rw.radius_m), face_mm as f64 / 1000.0),
+            face_mm,
+        })
+    }
+
+    /// The strip `(x, z)` in metres under a point from the planet's centre: what
+    /// [`GroundEdit`], [`StoreEdit`] and [`GroundAccess::height_at`] take on round ground.
+    pub fn xz(&self, p: [f64; 3]) -> (f64, f64) {
+        let (x, z) = self.sphere.strip_mm(p, self.face_mm);
+        (x as f64 / 1000.0, z as f64 / 1000.0)
+    }
+
+    /// [`GroundAccess::height_at_point`] without looking the planet up again.
+    pub fn height_at_point(&self, world: &World, p: [f64; 3]) -> Option<GroundPoint> {
+        let out = libm::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        if !(out.is_finite() && out > 0.0) {
+            return None;
+        }
+        let (x, z) = self.xz(p);
+        let (height, _) = GroundAccess::height_at(world, x, z)?;
+        let r = self.sphere.radius + height;
+        Some(GroundPoint {
+            height,
+            point: p.map(|v| v / out * r),
+        })
     }
 }
 

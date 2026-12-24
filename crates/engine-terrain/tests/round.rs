@@ -5,7 +5,7 @@
 
 use bevy_ecs::entity::Entity;
 use engine_core::Sim;
-use engine_core::ground::{GroundAccess, GroundEdit, GroundEditMode, GroundRead};
+use engine_core::ground::{GroundAccess, GroundEdit, GroundEditMode, GroundRead, GroundStrip};
 use engine_core::round::{Sphere, shared_vertices};
 use engine_core::scene::{Scene, SceneId};
 use engine_core::spatial::{BulkDrawContext, BulkDrawHooks, Transform};
@@ -486,4 +486,46 @@ fn a_character_walks_round_the_world_through_a_corner() {
         "round tiles {back} m, smooth sphere {smooth} m"
     );
     assert_eq!(walk_round(false).3, hash, "the walk repeats bit for bit");
+}
+
+#[test]
+fn the_height_under_a_point_in_space_follows_a_dig() {
+    let mut s = sim(&scene(planet(3.0, false), Vec::new(), false));
+    s.run(2);
+    let sp = sphere();
+    let strip = GroundStrip::of(&s.world).unwrap();
+    // A point 10 m above face 3 (-Y), away from the strip's flat reading of its x and z.
+    let p = sp.point_at(3, 40.0, 70.0, 10.0);
+    let (x, z) = strip.xz(p);
+    assert!(
+        (x - (3.0 * SIDE + 40.0)).abs() < 2e-3 && (z - 70.0).abs() < 2e-3,
+        "{x} {z}"
+    );
+    let before = GroundAccess::height_at_point(&s.world, p).unwrap();
+    let mm = seam_mm(&s, (x * 1000.0).round() as i64, 70_000);
+    assert!(
+        (before.height * 1000.0 - mm as f64).abs() < 10.0,
+        "{before:?} {mm}"
+    );
+    assert!((sp.height_of(before.point) - before.height).abs() < 1e-5);
+    let dug = GroundAccess::edit(
+        &mut s.world,
+        &GroundEdit {
+            mode: GroundEditMode::Lower,
+            x,
+            z,
+            radius: 4.0,
+            amount: 200,
+            layer: 0,
+            height: 0,
+        },
+    )
+    .unwrap()
+    .unwrap();
+    assert!(dug > 0);
+    let after = GroundAccess::height_at_point(&s.world, p).unwrap();
+    assert!(after.height < before.height - 0.5, "{before:?} -> {after:?}");
+    assert_eq!(strip.height_at_point(&s.world, p), Some(after));
+    // The planet's centre is under no ground.
+    assert_eq!(GroundAccess::height_at_point(&s.world, [0.0; 3]), None);
 }

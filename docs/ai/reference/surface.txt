@@ -4857,6 +4857,15 @@ rust engine_sdk::FEATURES: const
 rust engine_sdk::FileOrigin: struct
 rust engine_sdk::FixedStep: struct
 rust engine_sdk::Grabbable: struct
+rust engine_sdk::GroundAccess: struct
+rust engine_sdk::GroundEdit: struct
+rust engine_sdk::GroundEditMode: enum
+rust engine_sdk::GroundFaces: struct
+rust engine_sdk::GroundPoint: struct
+rust engine_sdk::GroundRead: struct
+rust engine_sdk::GroundRect: struct
+rust engine_sdk::GroundStoreAccess: struct
+rust engine_sdk::GroundStrip: struct
 rust engine_sdk::Hand: struct
 rust engine_sdk::HandCommand: struct
 rust engine_sdk::HandGestureState: struct
@@ -4873,6 +4882,7 @@ rust engine_sdk::MigrationFile: enum
 rust engine_sdk::MigrationStep: struct
 rust engine_sdk::Migrations: struct
 rust engine_sdk::Module: trait
+rust engine_sdk::NO_GROUND: const
 rust engine_sdk::Op: struct
 rust engine_sdk::OpInfo: struct
 rust engine_sdk::Part: struct
@@ -4896,6 +4906,11 @@ rust engine_sdk::SimSnapshot: struct
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
+rust engine_sdk::StoreEdit: struct
+rust engine_sdk::StoreEditMode: enum
+rust engine_sdk::StreamAnchor: struct
+rust engine_sdk::Terrain: struct
+rust engine_sdk::TerrainTiles: struct
 rust engine_sdk::TimeOfDay: struct
 rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
