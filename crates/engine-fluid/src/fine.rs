@@ -151,6 +151,12 @@ pub(crate) struct Fine {
     round: Option<FineRound>,
 }
 
+/// Fine cells of the tiles stepping in a tick below which they step on the calling thread:
+/// 16 tiles of 16 x 16 cells. Measured on 4 cores (decision 0860): 3 to 12 tiles of 256 cells
+/// took 2 to 40 % longer on the pool than on one thread; from about 20 tiles, or 5 tiles of
+/// 1,024 cells, the pool wins.
+pub const PARALLEL_MIN_CELLS: usize = 4096;
+
 /// How fine tiles meet across a round world's face edges (PHY-18, decision 0599). Plain
 /// tables held by value (a few kilobytes), made once when the field loads.
 pub(crate) struct FineRound {
@@ -872,7 +878,16 @@ impl Fine {
             self.fill_halo(key, HaloPart::All);
         }
         // The halves of the step run on the pool, a tile per job: each sees only its own
-        // grid (the halos hold the copies it needs).
+        // grid (the halos hold the copies it needs). A few small tiles go faster on this
+        // thread than handed out (waking the pool costs more than the work), so the pool is
+        // used only from `PARALLEL_MIN_CELLS` cells; each tile steps alone either way, so the
+        // result is the same bits.
+        let inline = Jobs::inline();
+        let jobs = if run.len() * self.t * self.t >= PARALLEL_MIN_CELLS {
+            jobs
+        } else {
+            &inline
+        };
         let consts = &self.consts;
         let mut list: Vec<&mut Tile> = self
             .tiles

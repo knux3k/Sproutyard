@@ -180,6 +180,23 @@ AST-20 needs no STEP reader and may run beside AST-17:
 | AST-21, then AST-22 | Opus | grain, wear, then levels of detail | one thread, two pull requests in order |
 | AST-23 the game's buildings, measured | Opus | the game's own proof | needs the owner's machine and files |
 
+## Eight players in large shared worlds (decision 0810)
+
+Eight packages on [network-3.md](network-3.md), from a game with up to eight players, headset
+and desktop, in one large lockstep world kept by a player or a server. All start after
+decision 0775 (online-play fixes) is on main. One thread at a time in `lockstep.rs`:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| NET-17 a host that holds no slot | Opus | eight players beside a server; every proof here uses it | a host that plays keeps its bytes and hashes |
+| NET-18 streamed values and poses | Opus | 8 players with 16 changing values fall 40 s behind today | one wire version; rounding pinned by a table |
+| NET-19 a server that keeps its world | Opus | saves, restarts, weeks of ticks | beside NET-18 (`serve.rs`, not `lockstep.rs`) |
+| NET-20 joining a big world | Opus | 5 to 8 MB snapshots made on the tick, sent in bursts | after NET-18; the host's longest tick |
+| NET-22 a server reached by join code | Sonnet | NET-5's pending part | beside the others |
+| NET-23 one speed, slow machines | Opus | `TimeControl` in sessions, lag events, going back | after NET-17 |
+| NET-24 same bits for a big world | Sonnet | no fluid or weather scene in the matrix | runner minutes of the weekly axis |
+| NET-21 sessions from inside a game | Opus | the game's menus and headset loop | last: the API of the others |
+
 ## A closed water cycle (decision 0800)
 
 Six packages on [water-cycle.md](water-cycle.md), from a game whose lakes and rivers come
@@ -203,6 +220,22 @@ own life. In this order; one thread at a time in `crates/engine-nav/src/crowd.rs
 | NAV-8 rows with places of their own | Opus | the game's first need | today's crowds keep their state text and cost |
 | NAV-9 who stands near whom | Sonnet | small; scripts cannot answer it today | answers equal a brute-force scan |
 | ANI-12 copies that look like individuals | Opus | people that differ at a glance | the renderer lane; no extra draw per copy |
+
+## Bodies from shared parts (decision 0830)
+
+Eight packages on [bodies.md](bodies.md), from a game whose people and animals are built from one
+library of parts. ANI-13, ANI-14 and ANI-18 wait for ANI-12 and then share the crowd renderer
+lane; NAV-10 waits for NAV-8 and NAV-9 in their lane:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| ANI-15 stepping for any stance | Opus | needs no renderer; may start now | poses the same on 1 and 4 threads |
+| ANI-13 shape per copy | Opus | every other body package shapes through it | `body` 0 copies cost and draw as today |
+| ANI-14 a body of many parts | Opus | the game's main need | welded edges meet exactly at any shape |
+| ANI-16 crowd movement, ANI-17 full bodies | Opus | after ANI-13, ANI-14, ANI-15 | the swap shows no change |
+| FRM-9 no hitch at first sight | Sonnet | after ANI-14 | zero late pipelines |
+| ANI-18 far bodies, NAV-10 rows in the air | Opus | after their needs | card memory; hashes in flight |
+| WLD-26 plants whose copies differ | Opus | any time; scatter only | the hash unchanged by looks |
 
 ## Lanes
 
@@ -281,6 +314,9 @@ XR-3 left this list in the third refresh (the Mods and Hands lanes).
 NET-3 (done 2026-12-16, decision 0569) added NET-11 to NET-16 on
 [network-2.md](network-2.md), in build order, for the next refresh to place in a lane; NET-11
 needs nothing and may be taken now.
+CORE-12 (modules that rest by name, [core.md](core.md)) and then WLD-27 (big world changes
+without a hitch, [world-2.md](world-2.md)) came from the long-skip question of decision 0810;
+both wait until a game asks for them, and neither goes before work already started.
 A thread may still take one whose needs are on main when its lane above is empty.
 
 ## Owner asks to collect

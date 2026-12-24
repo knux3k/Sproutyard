@@ -8,6 +8,11 @@
 //! and one I/O thread, and the game never waits on the I/O side. A tick calls only
 //! `try_send` and `try_recv`: a dead server, a slow one or a full queue never blocks it.
 //!
+//! What the server has not confirmed is written down in `<dir>/unsent.json` and sent again by
+//! [`HttpPlatform::pull`], in a later run too. A file or stat in that list is this machine's:
+//! a pull leaves it alone, and takes everything else from the server as it is there. No clocks
+//! are compared (decision 0775).
+//!
 //! Requests are bounded: each has a timeout (the transport's), at most [`HttpConfig::retries`]
 //! retries with doubling back-off up to [`HttpConfig::max_delay`], bodies under
 //! [`HttpConfig::max_file`], and at most [`HttpConfig::queue`] jobs wait. Retries happen on
@@ -35,7 +40,9 @@ use crate::boards::{
 };
 use crate::offline::{OfflinePlatform, State};
 use crate::{Achievements, CloudFiles, PlatformError, Result, StatValue, check_name, codes};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, Sender, SyncSender, TryRecvError, TrySendError, channel, sync_channel};
@@ -109,9 +116,9 @@ struct Shared {
 }
 
 enum Job {
-    Achievements(Vec<u8>),
-    PutFile(String, Vec<u8>),
-    DeleteFile(String),
+    Achievements(Vec<u8>, u64),
+    PutFile(String, Vec<u8>, u64),
+    DeleteFile(String, u64),
     Pull,
     Find {
         request: BoardRequest,
@@ -136,13 +143,96 @@ enum Back {
     File {
         name: String,
         data: Vec<u8>,
-        modified: u64,
     },
+    /// How a change went: the file (`None`: the achievements), its number, and whether the
+    /// server has it.
+    Sent(Option<String>, u64, bool),
+}
+
+/// A local change the server has not confirmed.
+#[derive(Clone, Copy, Default, Serialize, Deserialize)]
+struct Change {
+    /// Tells it from an earlier change of the same thing that is still on its way.
+    #[serde(skip)]
+    number: u64,
+    /// The worker has it.
+    #[serde(skip)]
+    on_its_way: bool,
+}
+
+const UNSENT: &str = "unsent.json";
+
+/// Every such change, kept on disk.
+#[derive(Default, Serialize, Deserialize)]
+struct Unsent {
+    #[serde(default)]
+    achievements: Option<Change>,
+    #[serde(default)]
+    files: BTreeMap<String, Change>,
+    #[serde(skip)]
+    last: u64,
+}
+
+impl Unsent {
+    /// A damaged list counts as empty: what it named goes up with its next change.
+    fn open(dir: &Path) -> Self {
+        std::fs::read(dir.join(UNSENT))
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self, local: &mut OfflinePlatform) {
+        local.note(UNSENT, &serde_json::to_vec(self).unwrap_or_default());
+    }
+
+    /// Notes a change of `name` (`None`: the achievements) and returns its number.
+    fn add(&mut self, name: Option<&str>, local: &mut OfflinePlatform) -> u64 {
+        self.last += 1;
+        let change = Change {
+            number: self.last,
+            on_its_way: false,
+        };
+        let known = match name {
+            None => self.achievements.replace(change),
+            Some(n) => self.files.insert(n.to_string(), change),
+        };
+        if known.is_none() {
+            self.save(local);
+        }
+        self.last
+    }
+
+    fn get_mut(&mut self, name: Option<&str>) -> Option<&mut Change> {
+        match name {
+            None => self.achievements.as_mut(),
+            Some(n) => self.files.get_mut(n),
+        }
+    }
+
+    /// The worker is done with change `number` of `name`.
+    fn sent(&mut self, name: Option<&str>, number: u64, ok: bool, local: &mut OfflinePlatform) {
+        let Some(change) = self.get_mut(name).filter(|c| c.number == number) else {
+            return; // changed again meanwhile
+        };
+        change.on_its_way = false;
+        if ok {
+            match name {
+                None => self.achievements = None,
+                Some(n) => {
+                    self.files.remove(n);
+                }
+            }
+            // Not written down: it is sent once more, no harm.
+            self.save(local);
+        }
+    }
 }
 
 /// The HTTP backend. Not `Sync`: one game thread uses it, the worker is its own.
 pub struct HttpPlatform {
     local: OfflinePlatform,
+    unsent: Unsent,
     jobs: SyncSender<Job>,
     back: Receiver<Back>,
     shared: Arc<Shared>,
@@ -162,6 +252,8 @@ impl HttpPlatform {
         transport: T,
         config: HttpConfig,
     ) -> Result<Self> {
+        let dir = dir.into();
+        let unsent = Unsent::open(&dir);
         let mut local = OfflinePlatform::open(dir)?;
         local.set_player(1, "Player");
         let (jobs, rx) = sync_channel(config.queue.max(1));
@@ -180,6 +272,7 @@ impl HttpPlatform {
             .map_err(|e| PlatformError::new(codes::IO, format!("worker thread: {e}")))?;
         Ok(Self {
             local,
+            unsent,
             jobs,
             back,
             shared,
@@ -210,10 +303,50 @@ impl HttpPlatform {
         }
     }
 
-    /// Asks the server for its achievements and cloud files; what is newer there reaches the
-    /// local cache through [`HttpPlatform::pump`]. Call at start-up and now and then.
+    /// Sends again what the server has not confirmed, then asks it for its achievements and
+    /// cloud files, which reach the local cache through [`HttpPlatform::pump`]. Call at
+    /// start-up and now and then.
     pub fn pull(&mut self) {
+        // What the worker finished since the last pump is not sent twice.
+        self.pump();
+        let waiting: Vec<String> = self
+            .unsent
+            .files
+            .iter()
+            .filter(|(_, c)| !c.on_its_way)
+            .map(|(n, _)| n.clone())
+            .collect();
+        for name in waiting {
+            // One that cannot be read now is tried at the next pull.
+            if let Ok(data) = self.local.read(&name) {
+                let number = self.unsent.add(Some(&name), &mut self.local);
+                self.send_file(&name, data, number);
+            }
+        }
+        if self.unsent.achievements.is_some_and(|c| !c.on_its_way) {
+            let number = self.unsent.add(None, &mut self.local);
+            self.send_achievements(number);
+        }
         self.queue(Job::Pull);
+    }
+
+    /// Queues change `number` of a file: its bytes, or `None` when it was deleted.
+    fn send_file(&mut self, name: &str, data: Option<Vec<u8>>, number: u64) {
+        let queued = self.queue(match data {
+            Some(data) => Job::PutFile(name.to_string(), data, number),
+            None => Job::DeleteFile(name.to_string(), number),
+        });
+        if let Some(c) = self.unsent.get_mut(Some(name)) {
+            c.on_its_way = queued;
+        }
+    }
+
+    fn send_achievements(&mut self, number: u64) {
+        let body = self.local.state_json();
+        let queued = self.queue(Job::Achievements(body, number));
+        if let Some(c) = self.unsent.get_mut(None) {
+            c.on_its_way = queued;
+        }
     }
 
     /// Applies what the worker has brought back (never waits). Called by `poll`; call it
@@ -226,18 +359,21 @@ impl HttpPlatform {
                     for id in &remote.unlocked {
                         let _ = self.local.unlock(id);
                     }
+                    let ours = self.unsent.achievements.is_some();
                     for (id, v) in remote.stats {
-                        if matches!(self.local.stat(&id), Ok(None)) {
+                        if !ours || matches!(self.local.stat(&id), Ok(None)) {
                             let _ = self.local.set_stat(&id, v);
                         }
                     }
                 }
-                Ok(Back::File { name, data, modified }) => {
-                    // Keep a local copy that is newer than the server's.
-                    let mine = self.local.modified(&name).ok().flatten();
-                    if mine.is_none_or(|m| m < modified) {
+                Ok(Back::File { name, data }) => {
+                    let same = matches!(self.local.read(&name), Ok(Some(mine)) if mine == data);
+                    if !same && !self.unsent.files.contains_key(&name) {
                         let _ = self.local.keep(&name, Some(&data));
                     }
+                }
+                Ok(Back::Sent(name, number, ok)) => {
+                    self.unsent.sent(name.as_deref(), number, ok, &mut self.local);
                 }
                 Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
             }
@@ -308,13 +444,12 @@ impl Achievements for HttpPlatform {
     fn stat(&self, id: &str) -> Result<Option<StatValue>> {
         self.local.stat(id)
     }
-    /// Saves locally, then queues the whole state for the server; later saves replace a
-    /// lost one, so a failed send needs no repair.
+    /// Saves locally, then queues the whole state for the server.
     fn store(&mut self) -> Result<()> {
+        let number = self.unsent.add(None, &mut self.local);
         // The error may be an earlier write's: the server gets the state either way.
         let kept = self.local.store();
-        let body = self.local.state_json();
-        self.queue(Job::Achievements(body));
+        self.send_achievements(number);
         kept
     }
 }
@@ -335,16 +470,21 @@ impl CloudFiles for HttpPlatform {
                 ),
             ));
         }
+        self.local.need_cloud()?;
+        let number = self.unsent.add(Some(name), &mut self.local);
         self.local.keep(name, Some(data))?;
-        self.queue(Job::PutFile(name.to_string(), data.to_vec()));
+        self.send_file(name, Some(data.to_vec()), number);
         self.local.file_error()
     }
     fn read(&self, name: &str) -> Result<Option<Vec<u8>>> {
         self.local.read(name)
     }
     fn delete(&mut self, name: &str) -> Result<()> {
+        check_name(name)?;
+        self.local.need_cloud()?;
+        let number = self.unsent.add(Some(name), &mut self.local);
         self.local.keep(name, None)?;
-        self.queue(Job::DeleteFile(name.to_string()));
+        self.send_file(name, None, number);
         self.local.file_error()
     }
     /// Waits for the local folder, not for the server.
@@ -472,7 +612,6 @@ pub(crate) fn decode(s: &str) -> Option<String> {
 struct RemoteFile {
     name: String,
     size: u64,
-    modified: u64,
 }
 
 #[derive(Deserialize)]
@@ -544,15 +683,19 @@ impl<T: Transport> Worker<T> {
 
     fn job(&mut self, job: Job) -> bool {
         match job {
-            Job::Achievements(body) => self
-                .call("PUT", "/v1/achievements".into(), body)
-                .is_some_and(|r| r.status < 300),
-            Job::PutFile(name, data) => self
-                .call("PUT", format!("/v1/files/{}", encode(&name)), data)
-                .is_some_and(|r| r.status < 300),
-            Job::DeleteFile(name) => self
-                .call("DELETE", format!("/v1/files/{}", encode(&name)), Vec::new())
-                .is_some_and(|r| r.status < 300 || r.status == 404),
+            Job::Achievements(body, number) => {
+                let r = self.call("PUT", "/v1/achievements".into(), body);
+                self.sent(None, number, r.is_some_and(|r| r.status < 300))
+            }
+            Job::PutFile(name, data, number) => {
+                let r = self.call("PUT", format!("/v1/files/{}", encode(&name)), data);
+                self.sent(Some(name), number, r.is_some_and(|r| r.status < 300))
+            }
+            Job::DeleteFile(name, number) => {
+                let r = self.call("DELETE", format!("/v1/files/{}", encode(&name)), Vec::new());
+                let gone = r.is_some_and(|r| r.status < 300 || r.status == 404);
+                self.sent(Some(name), number, gone)
+            }
             Job::Pull => self.pull(),
             Job::Find {
                 request,
@@ -614,6 +757,12 @@ impl<T: Transport> Worker<T> {
         }
     }
 
+    /// Tells the game thread how a change went.
+    fn sent(&self, name: Option<String>, number: u64, ok: bool) -> bool {
+        let _ = self.tx.send(Back::Sent(name, number, ok));
+        ok
+    }
+
     fn pull(&mut self) -> bool {
         let Some(state) = self
             .call("GET", "/v1/achievements".into(), Vec::new())
@@ -641,7 +790,6 @@ impl<T: Transport> Worker<T> {
                 let _ = self.tx.send(Back::File {
                     name: f.name,
                     data: r.body,
-                    modified: f.modified,
                 });
             }
         }

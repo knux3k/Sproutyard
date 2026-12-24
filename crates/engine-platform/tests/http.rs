@@ -253,3 +253,87 @@ fn a_dead_server_never_blocks_the_game_thread() {
     // Dropping the platform stops the worker without draining the queue.
     drop(p);
 }
+
+/// The reference server behind a cable that can be pulled.
+struct Cable {
+    server: Direct,
+    cut: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl Transport for Cable {
+    fn send(&mut self, r: &HttpRequest) -> std::result::Result<HttpResponse, String> {
+        if self.cut.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("no network".into());
+        }
+        self.server.send(r)
+    }
+}
+
+/// Decision 0775: what was played without a network reaches the server from a later run, and
+/// no clock decides which copy is the right one.
+#[test]
+fn offline_changes_go_up_in_the_next_run_and_others_come_down() {
+    let server = ReferenceServer::new();
+    // The server's clock is far ahead of this machine's.
+    server.set_clock(4_000_000_000);
+    let mut other = open("late-b", &server, 1);
+    other.write("a.sav", b"old a").unwrap();
+    other.write("b.sav", b"old b").unwrap();
+    other.write("gone.sav", b"x").unwrap();
+    other.set_stat("built", StatValue::Int(1)).unwrap();
+    other.store().unwrap();
+    assert!(other.wait_idle(WAIT));
+
+    let dir = tmp("late-a");
+    let cut = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let start = || {
+        let cable = Cable {
+            server: Direct {
+                server: Arc::clone(&server),
+                player: 1,
+            },
+            cut: Arc::clone(&cut),
+        };
+        HttpPlatform::new(&dir, cable, fast()).unwrap()
+    };
+    let settle = |p: &mut HttpPlatform| {
+        p.pull();
+        assert!(p.wait_idle(WAIT));
+        p.pump();
+    };
+    let mut a = start();
+    settle(&mut a);
+    cut.store(true, std::sync::atomic::Ordering::SeqCst);
+    a.write("a.sav", b"played offline").unwrap();
+    a.delete("gone.sav").unwrap();
+    a.set_stat("built", StatValue::Int(5)).unwrap();
+    a.store().unwrap();
+    assert!(a.wait_idle(WAIT));
+    drop(a);
+    // Meanwhile the other machine plays on.
+    other.write("b.sav", b"new b").unwrap();
+    assert!(other.wait_idle(WAIT));
+
+    cut.store(false, std::sync::atomic::Ordering::SeqCst);
+    let mut a = start();
+    settle(&mut a);
+    assert_eq!(a.read("a.sav").unwrap().as_deref(), Some(&b"played offline"[..]));
+    assert_eq!(a.read("b.sav").unwrap().as_deref(), Some(&b"new b"[..]));
+    assert!(a.read("gone.sav").unwrap().is_none());
+    settle(&mut other);
+    assert_eq!(
+        other.read("a.sav").unwrap().as_deref(),
+        Some(&b"played offline"[..])
+    );
+    assert_eq!(other.stat("built").unwrap(), Some(StatValue::Int(5)));
+    // Nothing is left to send, on disk either.
+    let sent = server.requests();
+    drop(a);
+    let mut a = start();
+    settle(&mut a);
+    assert_eq!(
+        server.requests() - sent,
+        4,
+        "two lists and two files are read, nothing is sent"
+    );
+}

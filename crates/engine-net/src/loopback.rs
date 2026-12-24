@@ -106,6 +106,16 @@ impl LoopbackNet {
         }
     }
 
+    /// The endpoint at `id` again, as a game started a second time opens the same port. What
+    /// is on its way there arrives at both holders' reads, whichever comes first.
+    pub fn reopen(&self, id: PeerId) -> LoopbackSocket {
+        self.hub().inbox.entry(id).or_default();
+        LoopbackSocket {
+            net: self.clone(),
+            id,
+        }
+    }
+
     /// Current virtual time.
     pub fn now(&self) -> Micros {
         self.hub().now
