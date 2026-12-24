@@ -33,7 +33,8 @@ or triangles, how many files use each; `kind`, `unused`); `asset_info` goes deep
 `asset.texture_block`, `asset.mesh_no_normals`, `asset.sound_clips`, `asset.no_provenance` and
 `asset.bad_import`. `project_validate` runs the cheap ones. A file `<asset>.import.json` sets
 `colour_space`, `max_size`, `filter`, `compression`, `scale`, `up_axis` or `streaming` for
-that asset (docs/ai/ASSETS-AND-LICENSES.md has the table).
+that asset (docs/ai/ASSETS-AND-LICENSES.md has the table). A CAD model loads from its STEP
+file directly, `models/shed.step` or one stage `models/shed.step#4_roof` (docs/ai/CAD.md).
 
 `bench.md`: measure one model (`asset_stats`), look at it alone (`asset_view`, `sproutyard
 view`), compare two versions (`asset_compare`) and record a verdict (`asset_verdict`).
