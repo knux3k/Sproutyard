@@ -8,6 +8,7 @@ rust-version.workspace = true
 
 [dependencies]
 engine-host.workspace = true
+engine-step = { path = "../engine-step", optional = true }
 glam = "0.34"
 serde.workspace = true
 serde_json.workspace = true
@@ -31,7 +32,7 @@ unicode-linebreak = { version = "0.1", optional = true }
 unicode-script = { version = "0.5", optional = true }
 
 [features]
-default = ["exr", "text", "scripts", "jpeg", "webp", "ktx2", "quantized"]
+default = ["exr", "text", "scripts", "jpeg", "webp", "ktx2", "quantized", "step"]
 # OpenEXR environment images (decision 0091); `.hdr` files need no feature.
 exr = ["dep:exr"]
 # JPEG images by content (decision 0550). Without it a `.jpg` fails with a sentence naming this.
@@ -40,6 +41,8 @@ jpeg = ["dep:zune-jpeg"]
 webp = ["dep:image-webp"]
 # KTX2 containers: 8-bit RGBA/RGB/RG/R and block formats BC1, BC3, BC7, read into RGBA8.
 ktx2 = ["dep:ktx2", "dep:texture2ddecoder"]
+# STEP files from CAD as models (decision 0790): `.step` and `.stp`.
+step = ["dep:engine-step"]
 # glTF `KHR_mesh_quantization`: 8 and 16-bit integer positions, normals and texture coordinates.
 quantized = []
 # Text from font files (decision 0520): distance-field glyph atlases, layout, two embedded

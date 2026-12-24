@@ -61,3 +61,5 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Script engine update for the audit (0780): rquickjs 0.15; hashes, saves and netplay compared with the version before. |  |
 | 2026-12-22 | Critical read, fourth fixes (0772): agent calls refuse unknown fields, cell baking and crowd removal need an explicit yes to destroy, read-only holds everywhere, long answers paged. |  |
 | 2026-12-23 | Android (0781): the manifest declares every configuration change, as a restarted activity hung the app; found by the device check on main. |  |
+| 2026-12-24 | engine-sdk names for game systems (0850): Transform, SimClock, TimeOfDay, ids, save parts and migrations, ActionState and the pointer ray, hands by feature. |  |
+| 2026-12-22 | Critical read, memory fixes (0774): animated shader materials, many surface textures and input recordings no longer grow or reload for as long as a game runs. |  |

@@ -44,6 +44,7 @@ members = [
     "crates/engine-settings",
     "crates/engine-starter",
     "crates/engine-steam",
+    "crates/engine-step",
     "crates/engine-studio",
     "crates/engine-synth",
     "crates/engine-terrain",
@@ -58,7 +59,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.9.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 rust-version = "1.95"
