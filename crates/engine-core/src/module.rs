@@ -375,6 +375,8 @@ pub struct CrowdAccess {
     /// Rows near each of some rows (package NAV-9, decision 0823): crowd, rows, radius in
     /// metres, most per row. Nearest first.
     pub near: CrowdNearFn,
+    /// A row's look (package ANI-12, decision 0824): crowd, row, look.
+    pub look: fn(&mut World, u64, u32, CrowdRowLook) -> std::result::Result<(), String>,
 }
 
 /// [`CrowdAccess::near`].
@@ -511,6 +513,35 @@ pub struct CrowdFilter {
     pub tag: Option<u32>,
     /// Within a sphere: world x, y, z and radius.
     pub near: Option<[f32; 4]>,
+}
+
+/// How a crowd row's drawn copy looks beside its kind's tint (package ANI-12, decision 0824):
+/// the values `CrowdCopy` carries, kept for the row by the crowd and given to its copy each
+/// frame. What they mean (which parts, which patches) is the drawing entity's `CrowdLooks`.
+/// The default is a row with no look of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrowdRowLook {
+    /// Second colour, red, green, blue and strength, each 0 to 1.
+    pub second: [f32; 4],
+    /// How much of the copy shows, 0 to 1.
+    pub fade: f32,
+    /// Patch number (1 is the first; 0 none) and the place it goes, each at most 255.
+    pub patch: u32,
+    pub patch_place: u32,
+    /// Hide mask over `CrowdLooks::hide_parts`.
+    pub hide: u32,
+}
+
+impl Default for CrowdRowLook {
+    fn default() -> Self {
+        Self {
+            second: [1.0, 1.0, 1.0, 0.0],
+            fade: 1.0,
+            patch: 0,
+            patch_place: 0,
+            hide: 0,
+        }
+    }
 }
 
 /// A crowd row as games see it.

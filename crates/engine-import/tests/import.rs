@@ -487,12 +487,13 @@ fn unitypackage_brings_in_textures_models_and_materials() {
     assert_eq!(doc["unity"]["unmapped_textures"], json!(["_DetailMask"]));
     assert_eq!(doc["alpha_mode"], json!("OPAQUE"));
     assert_eq!(m.uses.len(), 3);
-    // Metallic R=255 -> B=255; smoothness A=128 -> roughness G=127.
+    // Metallic R=255 -> B=255; smoothness A=128 times the material's
+    // `_Smoothness` 0.5, as URP does -> roughness G=191.
     let mr = engine_assets::decode_png(
         &std::fs::read(lib.asset_dir(&m.id).join("metallic_roughness.png")).unwrap(),
     )
     .unwrap();
-    assert_eq!(&mr.rgba[..4], &[255, 127, 255, 255]);
+    assert_eq!(&mr.rgba[..4], &[255, 191, 255, 255]);
 }
 
 #[test]
@@ -648,4 +649,58 @@ fn texture_type_is_read_from_content_not_extension() {
     let dir = lib.asset_dir(&a.id);
     assert!(dir.join("source.jpeg").is_file());
     assert!(engine_assets::decode_png(&std::fs::read(dir.join("texture.png")).unwrap()).is_ok());
+}
+
+/// Decision 0778: the id comes from the main file, so a buffer that was missing, or a texture
+/// that changed, did not count as a change.
+#[test]
+fn importing_again_after_a_dependency_changed_updates_the_asset() {
+    let (base, lib) = setup("again");
+    let dir = base.join("kit");
+    let (gltf, bin) = gltf_pair("tri.bin");
+    write(&dir.join("tri.gltf"), &gltf);
+    let decl = base.join("kit.license.json");
+    declare(&decl, "yes", json!({}));
+    let first = run(&lib, &dir, &[&decl]);
+    let id = first.imported[0].id.clone();
+    assert!(!first.imported[0].engine_ready, "{first:#?}");
+
+    write(&dir.join("tri.bin"), &bin);
+    let second = run(&lib, &dir, &[&decl]);
+    assert_eq!(second.counts.imported, 1, "{second:#?}");
+    assert_eq!(second.imported[0].id, id);
+    assert!(second.imported[0].engine_ready, "{second:#?}");
+    assert!(second.imported[0].notes.iter().any(|n| n.starts_with("updated")));
+    assert!(lib.get(&id).unwrap().engine_ready);
+    assert!(lib.asset_dir(&id).join("deps/tri.bin").is_file());
+    let third = run(&lib, &dir, &[&decl]);
+    assert_eq!((third.counts.imported, third.counts.already_in_library), (0, 1));
+
+    // A changed buffer comes in; a missing one does not take away the copy that works.
+    let mut moved = bin.clone();
+    moved[12..16].copy_from_slice(&0.5f32.to_le_bytes());
+    write(&dir.join("tri.bin"), &moved);
+    assert_eq!(run(&lib, &dir, &[&decl]).counts.imported, 1);
+    assert_eq!(
+        std::fs::read(lib.asset_dir(&id).join("deps/tri.bin")).unwrap(),
+        moved
+    );
+    std::fs::remove_file(dir.join("tri.bin")).unwrap();
+    let kept = run(&lib, &dir, &[&decl]);
+    assert_eq!(kept.counts.already_in_library, 1);
+    assert!(kept.already_in_library[0].notes[0].contains("kept"), "{kept:#?}");
+    assert!(lib.asset_dir(&id).join("deps/tri.bin").is_file());
+
+    // The same main file elsewhere, with another buffer, does not take turns with the first.
+    write(&dir.join("tri.bin"), &moved);
+    write(&dir.join("other/tri.gltf"), &gltf);
+    write(&dir.join("other/tri.bin"), &bin);
+    for _ in 0..2 {
+        let r = run(&lib, &dir, &[&decl]);
+        assert_eq!((r.counts.imported, r.counts.already_in_library), (0, 2), "{r:#?}");
+        assert_eq!(
+            std::fs::read(lib.asset_dir(&id).join("deps/tri.bin")).unwrap(),
+            moved
+        );
+    }
 }
