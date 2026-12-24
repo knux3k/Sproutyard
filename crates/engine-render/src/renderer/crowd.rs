@@ -140,7 +140,8 @@ pub(crate) struct CrowdInstance {
     /// The look block, lanes: 0 the second colour as 8-bit red, green, blue and strength;
     /// 1 the fade (bits 0 to 7, 255 all shown), the patch number (8 to 15, 0 none) and its
     /// place (16 to 23); 2 on meshes the model parts hidden (bit per part, the first 32), on
-    /// cards the parts the second colour takes; 3 the body index (reserved, 0).
+    /// cards the parts the second colour takes; 3 on meshes a shaped copy's first palette entry
+    /// plus one (0 not shaped, decision 0832), on cards the body index.
     pub(super) look: [u32; 4],
 }
 
@@ -1051,7 +1052,7 @@ pub(super) fn prepare(
                         let mut inst = instance(&crowds.clocks, slots, copy, frame.time_f64, level, shown);
                         inst.look = look_lanes(copy, meaning, false);
                         // A copy with a body is shaped into palette entries of its own
-                        // (decision 0831); lane 3 then holds its first entry plus one.
+                        // (decision 0832); lane 3 then holds its first entry plus one.
                         if let (Some(n), true) = (shaped, copy.body != 0)
                             && let Some(first) = crowds.bodies.take(table, copy.body, n)
                         {

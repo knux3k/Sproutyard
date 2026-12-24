@@ -51,7 +51,7 @@ struct CrowdIn {
     @location(14) up: vec4<f32>,
     // The look block (decision 0824): x the second colour (8-bit rgb, strength in the top
     // byte), y the fade (bits 0-7), patch (8-15, 0 none) and place (16-23), z the parts
-    // hidden, w on meshes a shaped copy's first palette entry plus one (decision 0831; 0: not
+    // hidden, w on meshes a shaped copy's first palette entry plus one (decision 0832; 0: not
     // shaped), on cards the body index.
     @location(15) look: vec4<u32>,
 };
