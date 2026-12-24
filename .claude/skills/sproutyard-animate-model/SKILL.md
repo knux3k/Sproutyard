@@ -21,13 +21,12 @@ is deterministic and replayable.
    0.7 and run 0.3 for a jog.
 4. Stop: `anim_stop` fades out one clip, or all of them.
 5. Check a bone: `anim_pose` returns world position and rotation of nodes after `ticks`
-   (attach points, hit checks).
+   (attach points).
 
 ## From a script
 
 `self.playClip(clip, { fade, speed, looping })`, `self.blendClip(clip, weight, options)`,
-`self.stopClip(clip)`. Drive blends from game state in `update`, for example speed over top
-speed as the run weight.
+`self.stopClip(clip)`. Drive blends from game state in `update` (run weight = speed over top).
 
 ## A character with states: an animation graph
 
@@ -60,8 +59,8 @@ lasts one tick. Two states cannot share a clip on one layer.
 ## Reaching, looking, feet on the ground
 
 A hand on a target, a head that follows something, feet on slopes and steps: `AnimIk`
-chains, page `ik.md`. Fingers round held things, lean, flinch: `hands-react.md`. Ragdolls,
-springy hair: `ragdoll.md`.
+chains, page `ik.md`. Stepping, no clip: `gait.md`. Fingers round held things,
+lean, flinch: `hands-react.md`. Ragdolls, springy hair: `ragdoll.md`.
 
 ## Footsteps and root motion
 

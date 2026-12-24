@@ -244,6 +244,23 @@ component AngularVelocity: fields
 component AnimEvents.events: array of object {clip, name, time, weight}
 component AnimEvents.tick: integer
 component AnimEvents: fields
+component AnimGait.forward: object {x, y, z}
+component AnimGait.hips: string
+component AnimGait.legs: array of object {bones, pair, side}
+component AnimGait.probe: number
+component AnimGait.spine: string
+component AnimGait.stance: number
+component AnimGait.weight: number
+component AnimGait: fields
+component AnimGaitState.accel: number
+component AnimGaitState.feet: array of object {at, down, planted, swing}
+component AnimGaitState.gait: "Stand" | "Walk" | "Trot" | "Run"
+component AnimGaitState.heading: object {x, y, z}
+component AnimGaitState.last: object {x, y, z}
+component AnimGaitState.phase: number
+component AnimGaitState.speed: number
+component AnimGaitState.turn: number
+component AnimGaitState: fields
 component AnimGraph.file: string
 component AnimGraph: fields
 component AnimGraphState.layers: array of object {fade, from, name, state, time}
@@ -1299,6 +1316,7 @@ error agent.unknown_operation
 error anim.asset
 error anim.events
 error anim.events_file
+error anim.gait
 error anim.graph
 error anim.graph_clip
 error anim.graph_file
