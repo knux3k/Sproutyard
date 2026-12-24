@@ -91,12 +91,26 @@ they wait for ANI-12 to be merged and then run one at a time.
 
 **Build.**
 1. Shape channels in the bake (decision 0831): up to 32, each named and listing bones, with
-   a kind (`length`: the bone's offset from its parent; `girth`: scale across the bone's
-   axis, not passed to children; `size`: a uniform scale of the bone and all below it) and a
-   range (for example 0.6 to 1.6). Declared in a `*.body.json` next to the model; operation
-   `anim_bake_body` writes the bake with today's pose image and a local one.
+   a kind and a range (both ends above 0). Kinds: `length` scales a
+   listed bone along its own axis (its vertices and the offsets of its children, not their
+   scale), so listing a limb segment lengthens that segment; `girth` scales across the
+   bone's axis, both cross axes or one named axis (flat parts), and
+   moves its children's offsets with it so limbs stay on the surface, but is not passed to
+   their scale; `size` is a uniform scale of the bone and all below it; `swell` pushes the
+   bone group's vertices out along their normals by its value times a stated depth in metres
+   (a layer of even depth, which girth cannot give). A byte maps to its range
+   geometrically, so every step is the same share of the value (under 1.4 % on a range of 30 to 1) and a chain grown from a nub moves as smoothly as a full one. Declared in a
+   `*.body.json` next to the model, with the upper-body joint mask (ANI-16) and the place
+   groups (ANI-14); operation `anim_bake_body` writes the bake with today's pose image and a
+   local one. Limits: 64 joints in a body bake, 32 channels.
 2. Body records (decision 0832): resource `BodyTable` (runtime, never saved in scenes, never
-   hashed), a body per index with one byte per channel. Rust `set_body`, operation
+   hashed), a body per index with one byte per channel, a stance (`u16`, 0 all legs carry to
+   1 only the back pair, a field of the record and not a channel, read by the compute pass,
+   ANI-16 and, through ANI-17, `AnimGait`), a variant byte per place and the place mask. Up
+   to 65,535 bodies; the table is sized at load and grows in steps outside the frame. Writes
+   are queued and land at the start of the next tick, so a full character's gait (hashed,
+   decision 0837) sees a change at the same tick on every machine; any number may be written
+   per tick, and only changed records are sent to the GPU. Rust `set_body`, operation
    `body_set`, script `engine.bodySet(index, values)`. `CrowdCopy` gets `body: u32` (hook-set,
    0 none); the crowd module's draw hook passes a row's body as ANI-12 passes its look
    (`set_row_body`, operation `crowd_body`, script `engine.crowdBody`).
@@ -109,7 +123,8 @@ they wait for ANI-12 to be merged and then run one at a time.
 5. Far copies use the far mesh with the palette of the nearest joint set (the bake keeps up to
    16 far joints); cards wait for ANI-18.
 
-**Cost.** Instance grows by 4 bytes (the body index); a body record is 32 bytes, palettes are
+**Cost.** Instance grows by 4 bytes (the body index); a body record is 34 bytes plus one per place and one bit per place (about 200 bytes at 150
+places), palettes are
 GPU-written (48 bytes per joint per near or mid copy, about 3 MB for 1,000 copies of 64
 joints). Compute cost per 1,000 copies stated; render CPU for 10,000 copies within ANI-8's
 1 ms budget.
@@ -140,14 +155,18 @@ bodies of 200 parts, and a draw per part is worse.
    are copied from the surface, and weights blend into the part over a stated band. An edge
    further than a stated tolerance from the surface's is refused with an error naming the
    part. Adding a part is adding a file and baking again: no code.
-2. Optional chains: every chain is on the skeleton; a body whose place on a chain is `none`
+2. Place groups: a place may be declared as a group of two or four smaller places; a body
+   picks a variant for the whole group or one for each smaller place, and the weld uses the
+   edge of whichever it picked. Limits: 512 places (and so groups' smaller places) per
+   library, 255 variants per place.
+3. Optional chains: every chain is on the skeleton; a body whose place on a chain is `none`
    draws no part on it and the chain's bones are not posed (saves compute).
-3. Drawing (decision 0834): a compute step turns visible body copies into part instances
+4. Drawing (decision 0834): a compute step turns visible body copies into part instances
    grouped by variant (counts, a prefix sum, a scatter in copy order, so the image is the
    same every run) and writes indirect draw arguments; each pass draws all near parts with
    one `multi_draw_indexed_indirect`, all mid parts with one more. One material for every
    part (one texture atlas per library).
-4. Distance (decision 0835): near draws every chosen part; mid draws the parts the library
+5. Distance (decision 0835): near draws every chosen part; mid draws the parts the library
    marks large at a reduced mesh (edges locked while reducing, so they still meet) and the
    body surface for the rest; far draws the body surface alone, reduced. A copy changes band
    whole, never part by part, so mixed bands never meet. The place mask hides surface under
@@ -213,10 +232,19 @@ stability mode.
 
 **Build.** At bake, ANI-15 runs on the bake's skeleton over a grid of bands (stance in five,
 leg length in three) and gaits (stand, walk, trot, run, turn), each a looping cycle in the
-local pose image (decision 0838). Per copy the compute pass blends the four nearest bands by
-the body's stance and leg channels and plays the gait at a phase rate from speed over the
+local pose image (decision 0838). Bands: stance in five, back leg length over torso
+length in three, front over back leg in three, from the channels; a body with a middle pair
+of legs (a chain whose places are not `none`) gets a second band set with a three-pair
+footfall. Per copy the compute pass blends the nearest bands by the record's stance and the
+leg ratios and plays the gait at a phase rate from speed over the
 body's own stride, so feet keep pace with the ground. Copies keep no feet state; the hip
 height follows the ground under the copy.
+
+Made clips at any stance: a clip may be baked at two or three stance bands (named
+`clip@stance`, for example `hold@0` and `hold@1`) and is played by its plain name; the
+compute pass blends the two nearest bands by the record's stance, as it blends gaits. A copy
+may play one clip on the bake's upper-body mask over its gait band (holding something), blended
+in the local pose before the shape is applied.
 
 **Cost.** Pose image bytes per bake; compute for 500 and 5,000 copies of mixed stances.
 
@@ -240,17 +268,27 @@ shape, and the game lets a player hold a body, pick a part, ease it out and resh
    is applied to the rig's bone lengths before sampling, so `Animator`, `AnimIk` and
    `AnimGait` work on the stretched body; the renderer draws it through ANI-14's path with a
    palette the CPU writes. The crowd swap (ANI-8) carries `body` over.
-2. Parts by place (decision 0840): Rust `body_part_at(ray)`, operation `body_pick`, script
+2. Stance and leg lengths flow one way: the record's stance is written to `AnimGait` each
+   tick and its legs measured on the stretched rig, so copy and character step alike. A
+   made clip baked at stance bands plays the same on the character (`Animator` weights from
+   the stance). `AnimGait` gains a fade (0 to 1) so a clip can take the body over (lying
+   down, flying) and a per-pair release so a clip or a reach owns a
+   front pair (holding) while the back legs keep stepping.
+3. Parts by place (decision 0840): Rust `body_part_at(ray)`, operation `body_pick`, script
    `engine.bodyPick`: the place and variant under a ray or a point, from posed capsules per
    part and then its triangles. Per body up to 16 parts eased along their normal and marked
-   (an outline value), and the surface under an eased part shown. A shape value or part set
+   (an outline value), and the surface under an eased part shown. The eased set is looks
+   only: it may change every frame (a hand moving over a body) and shows that frame; an
+   eased part moves after posing and shaping, so it follows both. Picking and easing are on
+   full characters; a copy the player reaches for is swapped up first. A shape value or part set
    while held shows the next frame.
 
 **Cost.** 100 full bodies with IK and gait: tick and render cost stated.
 
 **Done when.** A copy and its full character match in a reference image at the swap at the
 extreme shapes (largest vertex difference stated); reach, look and foot IK tests pass on a
-stretched body; a ray returns the part by place; a changed shape shows the next frame; the
+stretched body; the stepping tests of ANI-15 pass at the extreme leg ratios the channels allow
+(slide and clearance stated); a clip at stance bands and an upper-body clip over walking shown; a ray returns the part by place; a changed shape shows after the next tick; the
 cost of 100 full bodies is stated.
 
 ## FRM-9 No hitch when bodies first come into view
@@ -288,9 +326,11 @@ shows zero late pipelines and no frame over a stated budget, on a first run and 
 
 **Why.** An atlas per body is 16 MB; thousands of bodies cannot have one each.
 
-**Build** (decision 0842). A body bake names a few class bodies (records, for example four:
+**Build** (decision 0842). A body bake names up to eight class bodies (records, for example
 low and long, low and short, half upright, upright). Each gets one card atlas at a stated
-smaller size. Past `mid` a body copy shows the card of the class nearest its shape values,
+smaller size, 64 MB for all classes at most. A class may hold only some clips (a class with
+only flight clips), and a far copy takes the class nearest its shape among those that
+hold the clip it plays. Past `mid` a body copy shows the card of the class nearest its shape values,
 stretched by its own height and length channels and coloured by its tint and ANI-12's
 second colour; the mid-to-card fade of ANI-10 stays.
 
