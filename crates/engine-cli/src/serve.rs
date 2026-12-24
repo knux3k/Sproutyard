@@ -1,5 +1,6 @@
 //! `sproutyard serve <config.json>`: a dedicated server (decision 0572). It is the lockstep
-//! host of `netplay host` with no player of its own, run until a signal (Ctrl-C or SIGTERM)
+//! host of `netplay host` with no player of its own and no slot (decision 0811), so all eight
+//! slots go to players, run until a signal (Ctrl-C or SIGTERM)
 //! or `max_ticks`, with a status line as JSON on stdout every few seconds.
 //!
 //! Ownership: the config is parsed once into [`Config`]; the loop in `netplay::host` owns the
@@ -20,6 +21,9 @@ use std::sync::atomic::AtomicBool;
 
 const CODE: &str = "cli.serve";
 
+/// Players a server takes: every slot of a session (`LockstepConfig::max_players`).
+pub const MAX_PLAYERS: u8 = 8;
+
 /// Set by the signal handler; the host loop reads it once per wake-up.
 static STOP: AtomicBool = AtomicBool::new(false);
 
@@ -38,7 +42,7 @@ pub struct Config {
     #[serde(default = "default_bind")]
     pub bind: String,
     /// Players to wait for before the first tick (0 starts at once; later ones join by
-    /// snapshot). At most 7: the server holds slot 0 itself.
+    /// snapshot). At most [`MAX_PLAYERS`]: the server holds no slot (decision 0811).
     #[serde(default = "default_players")]
     pub players: u8,
     /// Ticks to run before leaving by itself; absent: until stopped.
@@ -63,9 +67,23 @@ pub struct Config {
     /// Keep desync bundles in this folder (see `netplay host --desync-dir`).
     #[serde(default)]
     pub desync_dir: Option<String>,
+    /// For tests only: delay, jitter, loss and duplicates on the server's own socket, as
+    /// `netplay host --latency-ms` and the rest put on a player's. Absent: a clean socket.
+    #[serde(default)]
+    pub simulate_link: Option<SimulatedLink>,
     /// A relay to register with. No relay exists yet (NET-4), so any value is refused.
     #[serde(default)]
     pub relay: Option<String>,
+}
+
+/// [`Config::simulate_link`]: milliseconds and fractions from 0 to 1.
+#[derive(Deserialize, Debug, Default)]
+#[serde(deny_unknown_fields, default)]
+pub struct SimulatedLink {
+    pub latency_ms: f64,
+    pub jitter_ms: f64,
+    pub loss: f64,
+    pub duplicate: f64,
 }
 
 fn default_bind() -> String {
@@ -102,8 +120,8 @@ pub fn read_config(path: &Path) -> Result<Config, Errors> {
                 .with_file(&path.display().to_string()),
         );
     }
-    if c.players > 7 {
-        return Err(err("`players` is at most 7 (the server holds slot 0)"));
+    if c.players > MAX_PLAYERS {
+        return Err(err(format!("`players` is at most {MAX_PLAYERS}")));
     }
     if !c.status_every_s.is_finite() || c.status_every_s < 0.0 {
         return Err(err("`status_every_s` is 0 or more"));
@@ -117,6 +135,7 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
     // The handler covers SIGINT, SIGTERM and SIGHUP (and Ctrl-C on Windows).
     ctrlc::set_handler(|| STOP.store(true, std::sync::atomic::Ordering::Relaxed))
         .map_err(|e| err(format!("cannot install the signal handler: {e}")))?;
+    let link = c.simulate_link.unwrap_or_default();
     let flags = SessionFlags {
         ticks: 0,
         seed: c.seed,
@@ -125,10 +144,10 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
         input_change: 0.0,
         actions: c.actions.clone(), // the session settings own their list
         timeout_s: c.timeout_s,
-        latency_ms: 0.0,
-        jitter_ms: 0.0,
-        loss: 0.0,
-        duplicate: 0.0,
+        latency_ms: link.latency_ms,
+        jitter_ms: link.jitter_ms,
+        loss: link.loss,
+        duplicate: link.duplicate,
         desync_dir: c.desync_dir.clone(),
         // A dedicated server plays the game as shipped; a server for a modded game is
         // later work (it would read its mod set from server.json).
@@ -160,6 +179,7 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
                 status_every_us: every,
                 log: &mut print,
             }),
+            plays: false,
         },
     )
 }

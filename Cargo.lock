@@ -2376,6 +2376,7 @@ dependencies = [
  "engine-cells",
  "engine-cli",
  "engine-core",
+ "engine-fluid",
  "engine-hands",
  "engine-host",
  "engine-input",

@@ -269,6 +269,13 @@ fn import_root(path: &Path) -> Result<Option<Mat4>, String> {
     Ok(Some(up * scale))
 }
 
+/// A node's placement in the space the import settings' matrix `root` (C) puts the vertices in.
+/// The file places a vertex at `L v`, so the settings ask for `C L v`; the vertices are kept as
+/// `C v` already, which makes the placement `C L C^-1`.
+pub(crate) fn settled(root: Mat4, local: Mat4) -> Mat4 {
+    root * local * root.inverse()
+}
+
 /// The box (min, max) around every triangle mesh of a model at rest, in the model's own
 /// space (each part's node transform applied). Reads the file's structure and vertex
 /// buffers only: no image is decoded, so it is cheap beside `load_model`. A skinned part
@@ -325,7 +332,7 @@ fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), Str
                 }
                 quant::positions(&prim, &buffers)?
                     .into_iter()
-                    .for_each(|p| grow(world * root, p));
+                    .for_each(|p| grow(root * world, p));
             }
             stack.extend(node.children().map(|c| (c, world)));
         }
@@ -595,9 +602,9 @@ fn load_gltf_checked(path: &Path) -> Result<ModelData, String> {
             ));
         }
         let turn = glam::Mat3::from_mat4(root);
+        model.rig.settle(root);
         for part in &mut model.parts {
-            // Part transforms are applied after this, so the matrix goes on the vertices
-            // before them, in the file's own space.
+            part.transform = settled(root, part.transform);
             for p in &mut part.mesh.positions {
                 *p = root.transform_point3(Vec3::from(*p)).to_array();
             }

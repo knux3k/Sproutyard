@@ -88,6 +88,15 @@ pub struct FluidField {
     pub chunks: Vec<String>,
 }
 
+/// On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one
+/// band steps each tick, so a large moving field costs about the same every tick instead of
+/// all of it one tick in `every` (decision 0863). Each band still steps once every `every`
+/// ticks with the same step length. Water is counted exactly: across the edge between two
+/// bands only the band that steps sends, and the other side takes it. The water moves band by
+/// band, so results differ from a field without it.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct FluidBands;
+
 #[derive(Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FluidCells {
     pub x: u32,
@@ -313,6 +322,8 @@ struct FieldRt {
     consts: Vec<Consts>,
     origin: [f32; 3],
     every: u32,
+    /// `FluidBands`: one band of the coarse grid steps each tick.
+    bands: bool,
     /// Step length in seconds.
     dt: f32,
     /// Chunk strings as last written to the component.
@@ -688,10 +699,16 @@ impl FieldRt {
     /// block of cells about `WIND_BLOCK_M` wide (at its first cell): gusts and weather cells
     /// are far wider than a cell, and reading the wind at every cell cost more than a gas
     /// step. Returns false, with every cell still, when the world has no wind at all.
-    fn read_wind(&mut self, world: &World) -> bool {
+    fn read_wind(&mut self, world: &World, rows: [usize; 2]) -> bool {
         let cells = self.grid.cells();
-        self.air_wind.clear();
-        self.air_wind.resize(cells, [0.0; 2]);
+        // Only rows `rows` are read and written; the rest keep what they held.
+        if self.air_wind.len() != cells {
+            self.air_wind.clear();
+            self.air_wind.resize(cells, [0.0; 2]);
+        }
+        let (nx, nz) = (self.grid.nx, self.grid.nz);
+        let [z0, z1] = [rows[0].min(nz), rows[1].min(nz)];
+        self.air_wind[z0 * nx..z1 * nx].fill([0.0; 2]);
         // Wind on a round world's water is not built (decision 0607): its weather and the
         // global wind are not in the faces' frames.
         if self.round.is_some() {
@@ -700,15 +717,16 @@ impl FieldRt {
         let Some(src) = WindSrc::of(world) else {
             return false;
         };
-        let (nx, nz) = (self.grid.nx, self.grid.nz);
         let b = self.wind_block();
         let mut any = false;
-        for cz in (0..nz).step_by(b) {
+        // Blocks start every `b` rows from row 0 whatever rows are asked for, so a band reads
+        // the same values a whole read would.
+        for cz in (z0 - z0 % b..z1).step_by(b) {
             for cx in (0..nx).step_by(b) {
                 let w = self.wind_reading(world, &src, cx, cz);
                 any |= w != [0.0; 2];
                 // The block's every cell takes its first cell's reading.
-                for z in cz..(cz + b).min(nz) {
+                for z in cz.max(z0)..(cz + b).min(z1) {
                     self.air_wind[z * nx + cx..z * nx + (cx + b).min(nx)].fill(w);
                 }
             }
@@ -769,37 +787,34 @@ impl FieldRt {
     /// Sets the wind's push on the water of every wet cell from `air_wind` (PHY-14,
     /// decision 0372) and wakes the chunks it blows over; clears it in still air, so a
     /// field without wind steps exactly as before.
-    fn set_water_wind(&mut self, windy: bool, rest: Option<FluidWindRest>) {
+    fn set_water_wind(&mut self, windy: bool, rows: [usize; 2], rest: Option<FluidWindRest>) {
         let g = &mut self.grid;
         g.wind_min_pull = if rest.is_some() { grid::WIND_MIN_PULL } else { 0 };
         if !windy {
             g.wind.clear();
             return;
         }
+        let [z0, z1] = [rows[0].min(g.nz), rows[1].min(g.nz)];
+        let span = z0 * g.nx..z1 * g.nx;
         // Without `FluidWindRest`, or with no push from the last step to compare (the first
         // windy step, or after a load: a load wakes every wet chunk anyway), every wet chunk
-        // steps.
-        let Some(q) = rest else {
+        // of the rows steps. In bands the rows are the stepping band's: only they read the
+        // wind this tick.
+        let fresh = rest.is_none() || g.wind.len() != g.cells();
+        if fresh {
             g.wind.resize(g.cells(), [0; 2]);
-            fill_push(&mut g.wind, &self.air_wind, g.cell_mm, None);
-            g.stir_wet();
-            return;
-        };
-        if g.wind.len() != g.cells() {
-            g.wind.resize(g.cells(), [0; 2]);
-            fill_push(&mut g.wind, &self.air_wind, g.cell_mm, Some(q));
-            g.stir_wet();
+            fill_push(&mut g.wind[span.clone()], &self.air_wind[span], g.cell_mm, rest);
+            g.stir_wet_rows(z0, z1);
             return;
         }
         // Held in steps, the push changes only where the wind crossed a step: those chunks
         // wake, the rest of the water keeps sleeping (stepping it would change nothing, as
-        // it rests under the same push).
-        // The last push moves to the scratch and this step's is written over the buffer
-        // that held it before (no allocation once sized).
-        std::mem::swap(&mut g.wind, &mut self.last_push);
-        g.wind.resize(g.cells(), [0; 2]);
-        fill_push(&mut g.wind, &self.air_wind, g.cell_mm, Some(q));
-        g.stir_changed(&self.last_push);
+        // it rests under the same push). The rows' last push goes to the scratch (no
+        // allocation once sized) before this step's is written over it.
+        self.last_push.clear();
+        self.last_push.extend_from_slice(&g.wind[span.clone()]);
+        fill_push(&mut g.wind[span.clone()], &self.air_wind[span], g.cell_mm, rest);
+        g.stir_changed_rows(&self.last_push, z0, z1);
     }
 
     /// One gas step: the wind and the height under every cell that holds gas, then
@@ -872,6 +887,7 @@ impl Module for FluidModule {
 
     fn register(&self, r: &mut Registry) {
         r.register_component::<FluidField>();
+        r.register_component::<FluidBands>();
         r.register_component::<FluidSource>();
         r.register_component::<FluidSink>();
         r.register_component::<fine::FluidFine>();
@@ -900,7 +916,7 @@ impl Module for FluidModule {
 
     /// The working arrays are built from the field at load.
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["FluidField", "FluidFine"]
+        &["FluidField", "FluidFine", "FluidBands"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -912,6 +928,8 @@ impl Module for FluidModule {
             remove: access_remove,
             add_cm3: access_add_cm3,
             remove_cm3: access_remove_cm3,
+            flow: access_flow,
+            ledger: access_ledger,
         });
         BeforeExtract::add(world, "fluid", flush);
         BulkDrawHooks::add(world, draw_hook);
@@ -996,6 +1014,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     consts,
                     origin,
                     every: field.every.max(1),
+                    bands: world.get::<FluidBands>(entity).is_some(),
                     dt: tick_dt * field.every.max(1) as f32,
                     encoded,
                     stepped: 0,
@@ -1700,10 +1719,13 @@ fn fluid_tick(
             rt.fine_stepped = f.step(&jobs);
             f.sync_all(&mut rt.grid, &rt.consts);
         }
-        if !tick.is_multiple_of(u64::from(rt.every)) {
+        // In bands (decision 0863) band `phase` steps this tick; else all of it once in
+        // `every` ticks. Sources and sinks keep their tick either way.
+        let phase = (tick % u64::from(rt.every)) as usize;
+        if phase != 0 && !rt.bands {
             continue;
         }
-        for s in sources.iter().filter(|s| s.field == id) {
+        for s in sources.iter().filter(|s| s.field == id && phase == 0) {
             let at = rt.plane(s.at3);
             let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
             if let Some(g) = rt.gas(&s.kind) {
@@ -1728,7 +1750,7 @@ fn fluid_tick(
             let put = rt.spread(&cells, kind, vol);
             ledger.entry(id, &s.kind).added += put;
         }
-        for s in sinks.iter().filter(|s| s.field == id) {
+        for s in sinks.iter().filter(|s| s.field == id && phase == 0) {
             let at = rt.plane(s.at3);
             if rt.air.is_some() {
                 let vol =
@@ -1771,8 +1793,19 @@ fn fluid_tick(
                 ledger.entry(id, &name).removed += got;
             }
         }
-        let windy = !no_wind && rt.read_wind(world);
-        rt.set_water_wind(windy, rest);
+        rt.grid.band = rt.bands.then(|| rt.grid.band_cells(rt.every as usize, phase));
+        // In bands only the stepping band's rows read the wind (each at this tick, as a whole
+        // read would give them), and only its chunks wake: reading and waking the whole field
+        // every tick cost as much as the step. Gases step on phase 0 over the whole field, so
+        // a field with gases reads it all then.
+        let nx = rt.grid.nx.max(1);
+        let rows = match rt.grid.band {
+            Some(_) if phase == 0 && rt.air.is_some() => [0, rt.grid.nz],
+            Some([a, b]) => [a / nx, b / nx],
+            None => [0, rt.grid.nz],
+        };
+        let windy = !no_wind && rt.read_wind(world, rows);
+        rt.set_water_wind(windy, rows, rest);
         let report = match rt.fine.as_mut() {
             Some(f) => {
                 // The seams of the coarse step go into the tiles' edge cells; what is dissolved
@@ -1791,12 +1824,15 @@ fn fluid_tick(
             }
             None => rt.grid.step(&rt.consts, &jobs),
         };
+        rt.grid.band = None;
         rt.stepped = report.chunks;
         for (k, got) in report.left {
             let name = rt.types.name(k).to_string();
             ledger.entry(id, &name).removed += got;
         }
-        rt.step_air(id, &mut ledger, &jobs);
+        if phase == 0 {
+            rt.step_air(id, &mut ledger, &jobs);
+        }
         // No chunk stepped: nothing changed, so no meeting began (still fields stay free).
         if !rt.meets.is_empty() && report.chunks > 0 {
             let now = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
@@ -2329,6 +2365,22 @@ fn kind_opt(kind: &str) -> Option<&str> {
 
 fn access_sample(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
     sample(world, None, x, z).map(|s| [s.depth, s.surface])
+}
+
+fn access_flow(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
+    sample(world, None, x, z).map(|s| s.flow)
+}
+
+fn access_ledger(world: &World, kind: &str) -> Option<[u64; 2]> {
+    let (id, _) = pick(world.get_resource::<FluidWorld>()?, None)?;
+    let ledger = world.get_resource::<FluidLedger>()?;
+    let lines = &ledger.fields.iter().find(|f| f.field == id)?.types;
+    Some(
+        lines
+            .iter()
+            .filter(|t| kind.is_empty() || t.kind == kind)
+            .fold([0, 0], |sum, t| [sum[0] + t.added, sum[1] + t.removed]),
+    )
 }
 
 fn access_volume(world: &World, kind: &str, a: [f32; 3]) -> f64 {

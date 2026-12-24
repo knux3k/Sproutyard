@@ -480,6 +480,11 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
+   *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
+   *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
+   *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
+  crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
   /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
    *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
    *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
@@ -1448,6 +1453,24 @@ type CrowdDraw = {
 /** Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`. */
 type CrowdFarMesh = Record<string, never>;
 
+/** Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored. */
+type CrowdLooks = {
+  /** Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. */
+  hide_parts: Array<string>;
+  patch_count: number;
+  /** An image, relative to the scene file, of `patch_count` square patches side by side; empty for none. */
+  patches: string;
+  /** Up to 16 places a patch may go, as rectangles of the model's texture coordinates. */
+  places: Array<{
+    height: number;
+    u: number;
+    v: number;
+    width: number;
+  }>;
+  /** Parts whose base colour a copy's second colour multiplies. Far image cards keep it. */
+  second_parts: Array<string>;
+};
+
 /** On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row. */
 type CrowdMember = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
@@ -1656,6 +1679,9 @@ type FluidAir = {
   /** Gas types it carries, by name, up to four (empty: every gas of the types file). */
   gases: Array<string>;
 };
+
+/** On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one band steps each tick, so a large moving field costs about the same every tick instead of all of it one tick in `every` (decision 0863). Each band still steps once every `every` ticks with the same step length. Water is counted exactly: across the edge between two bands only the band that steps sends, and the other side takes it. The water moves band by band, so results differ from a field without it. */
+type FluidBands = Record<string, never>;
 
 /** A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change. */
 type FluidBlock = {
@@ -5641,6 +5667,7 @@ interface Components {
   Crowd: Crowd;
   CrowdDraw: CrowdDraw;
   CrowdFarMesh: CrowdFarMesh;
+  CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;
@@ -5652,6 +5679,7 @@ interface Components {
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
   FluidAir: FluidAir;
+  FluidBands: FluidBands;
   FluidBlock: FluidBlock;
   FluidField: FluidField;
   FluidFine: FluidFine;

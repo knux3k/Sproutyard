@@ -368,6 +368,12 @@ component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
 component CrowdFarMesh: fields
+component CrowdLooks.hide_parts: array of string
+component CrowdLooks.patch_count: integer
+component CrowdLooks.patches: string
+component CrowdLooks.places: array of object {height, u, v, width}
+component CrowdLooks.second_parts: array of string
+component CrowdLooks: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
@@ -410,6 +416,7 @@ component ExternalImpulse: fields
 component FluidAir.chunks: array of string
 component FluidAir.gases: array of string
 component FluidAir: fields
+component FluidBands: fields
 component FluidBlock.size: object {x, y, z}
 component FluidBlock: fields
 component FluidField.cell_mm: integer
@@ -2165,6 +2172,16 @@ op crowd_info out.crowd: any
 op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
+op crowd_look in.crowd: integer
+op crowd_look in.fade?: number | null
+op crowd_look in.hide?: integer | null
+op crowd_look in.patch?: integer | null
+op crowd_look in.place?: integer | null
+op crowd_look in.rows: array of integer
+op crowd_look in.second?: array | null
+op crowd_look in.session: string
+op crowd_look out.rows: integer
+op crowd_look: mutating
 op crowd_near in.crowd: integer
 op crowd_near in.max?: integer
 op crowd_near in.radius: number
@@ -2908,6 +2925,7 @@ op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
 op net_simulate in.hash_interval?: integer | null
 op net_simulate in.host_drop_at?: integer | null
+op net_simulate in.host_plays?: boolean | null
 op net_simulate in.input_change?: number | null
 op net_simulate in.input_delay?: integer | null
 op net_simulate in.late_join_at?: integer | null
@@ -4928,6 +4946,24 @@ rust engine_sdk::ExternalImpulse: struct
 rust engine_sdk::FEATURES: const
 rust engine_sdk::FileOrigin: struct
 rust engine_sdk::FixedStep: struct
+rust engine_sdk::FluidAccess: struct
+rust engine_sdk::FluidAir: struct
+rust engine_sdk::FluidBlock: struct
+rust engine_sdk::FluidCells: struct
+rust engine_sdk::FluidEdges: enum
+rust engine_sdk::FluidField: struct
+rust engine_sdk::FluidFine: struct
+rust engine_sdk::FluidFocus: struct
+rust engine_sdk::FluidGround: enum
+rust engine_sdk::FluidIgnore: struct
+rust engine_sdk::FluidLedger: struct
+rust engine_sdk::FluidLedgerField: struct
+rust engine_sdk::FluidLedgerType: struct
+rust engine_sdk::FluidSink: struct
+rust engine_sdk::FluidSource: struct
+rust engine_sdk::FluidSurface: struct
+rust engine_sdk::FluidSwim: struct
+rust engine_sdk::FluidVolume: struct
 rust engine_sdk::GameBody: struct
 rust engine_sdk::Grabbable: struct
 rust engine_sdk::GroundAccess: struct
@@ -5146,6 +5182,7 @@ script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number,
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
+script engine.crowdLook: crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number
 script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
