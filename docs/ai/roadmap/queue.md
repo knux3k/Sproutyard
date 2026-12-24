@@ -207,6 +207,7 @@ lane; NAV-10 waits for NAV-8 and NAV-9 in their lane:
 | ANI-16 crowd movement, ANI-17 full bodies | Opus | after ANI-13, ANI-14, ANI-15 | the swap shows no change |
 | FRM-9 no hitch at first sight | Sonnet | after ANI-14 | zero late pipelines |
 | ANI-18 far bodies, NAV-10 rows in the air | Opus | after their needs | card memory; hashes in flight |
+| WLD-26 plants whose copies differ | Opus | any time; scatter only | the hash unchanged by looks |
 
 ## Lanes
 
