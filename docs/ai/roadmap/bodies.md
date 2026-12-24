@@ -305,8 +305,13 @@ shape, and the game lets a player hold a body, pick a part, ease it out and resh
    takes shorter contact while its pair takes longer (a limp). One leg left in its pair on
    an upright body hops. The game writes leg states at the tick, from the record's cut and
    variant, so the hashed gait state is the same on every machine. Crowd copies (ANI-16) get
-   baked band sets for a short or gone leg per leg position, made only for the positions a
-   bake asks for; bytes per set stated.
+   baked band sets for a short or gone leg, made only for the cases a bake asks for (by
+   pair and kind, one side each): a copy with the case on the other side plays the set
+   mirrored, its left and right joints swapped and the turns reflected across the body's
+   middle plane while the compute pass reads them (no extra bytes, a few operations per
+   joint). Mirroring needs a skeleton whose rest pose is the same on both sides within a
+   stated tolerance and a left and right joint pairing (by a naming rule or listed in the
+   body file); the bake checks both. Bytes per set stated.
 4. Parts by place (decision 0840): Rust `body_part_at(ray)`, operation `body_pick`, script
    `engine.bodyPick`: the place and variant under a ray or a point, from posed capsules per
    part and then its triangles. Per body up to 16 parts eased along their normal and marked
