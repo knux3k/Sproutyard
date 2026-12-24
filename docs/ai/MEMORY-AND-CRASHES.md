@@ -44,8 +44,12 @@ Anything that records history must have a bound:
   `Offscreen::trim`) after switching scenes.
 - The BC7 texture cache (decision 0283, `engine_assets::compress`) is on disk, bounded at
   `CACHE_LIMIT` (2 GB) by least-recently-used eviction; files are written then renamed.
+- Materials of game shaders and textures of entity surfaces are kept while recent frames draw
+  them; past a limit the rest go (decision 0774). A cache a single frame can overfill must
+  evict by last use, never empty itself: it would load everything again every frame.
 - Kept on purpose, freed with their session: input recordings (one entry per action change),
-  named snapshots (`session_snapshot`). Stopping the session frees them.
+  named snapshots (`session_snapshot`). Stopping the session frees them. A player's game keeps
+  no recording: a host calls `engine_input::keep_recording(world, false)` every frame.
 
 New caches and logs: give them a bound or a documented owner that frees them, and add them to
 the leak test.

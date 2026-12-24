@@ -180,6 +180,19 @@ AST-20 needs no STEP reader and may run beside AST-17:
 | AST-21, then AST-22 | Opus | grain, wear, then levels of detail | one thread, two pull requests in order |
 | AST-23 the game's buildings, measured | Opus | the game's own proof | needs the owner's machine and files |
 
+## A closed water cycle (decision 0800)
+
+Six packages on [water-cycle.md](water-cycle.md), from a game whose lakes and rivers come
+from its weather. In this order; one thread at a time in the fluid crate:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| WLD-22 warmth a game holds | Sonnet | the game's first need; WLD-23's warmer-world proof uses it | no new field on `Weather` |
+| WLD-23 water in the air as a counted store | Opus | the game's second need; every other package here reports into its totals | size L: split off the round half if it grows |
+| WLD-24 high ground, snow and melt | Opus | windward rain and a slow store | the ground seam reread only for changed rectangles |
+| PHY-19, then PHY-20 | Opus | ground carried by water, then bends that move | the fluid step's cost; one thread in the fluid crate |
+| WLD-25 ground water | Opus | springs through a dry season | WLD-16's pinned pair order |
+
 ## Crowds of individuals (decision 0820)
 
 Three packages on [crowd-lives.md](crowd-lives.md), from a game whose people each live their

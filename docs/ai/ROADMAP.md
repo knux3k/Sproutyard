@@ -158,7 +158,7 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
 | REN | [rendering.md](roadmap/rendering.md), [rendering-2.md](roadmap/rendering-2.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light, game shader gaps, weather from above; shader snippet library, stylised surfaces |
 | FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
-| WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes |
+| WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md), [water-cycle.md](roadmap/water-cycle.md) | 0425-0439; water cycle 0801-0809 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes; a closed water cycle (also PHY-19, PHY-20) |
 | TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
 | ANI | [animation.md](roadmap/animation.md), [crowd-lives.md](roadmap/crowd-lives.md) | 0450-0469; crowds of individuals 0821-0829 | a real character, graphs, events, IK, retargeting, ragdolls, timelines; copies that look like individuals |
 | PHY | [physics-nav.md](roadmap/physics-nav.md) | 0470-0484 | characters, platforms, vehicles, shapes, fluids, grid modules on round worlds, structures in stages and pieces |
