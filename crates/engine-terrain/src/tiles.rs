@@ -1068,6 +1068,17 @@ type Found = (
 /// Brings every tiled terrain up to date: builds a set again when its fields changed, loads
 /// and unloads tiles (by cells only when `ticking`, so a load happens in the fixed step),
 /// rebuilds touched colliders, and builds up to [`MESH_CAP`] waiting chunk meshes.
+/// What [`refresh`] reads of each tile set's entity.
+pub(crate) type TileSetQuery = QueryState<(
+    Entity,
+    &'static SceneId,
+    &'static TerrainTiles,
+    Option<&'static engine_core::spatial::Transform>,
+    Has<engine_core::active::Off>,
+    Option<&'static engine_core::round::RoundWorld>,
+    Option<&'static crate::recipe::WorldRecipe>,
+)>;
+
 pub(crate) fn refresh(
     world: &mut World,
     tw: &mut TerrainWorld,
@@ -1075,16 +1086,8 @@ pub(crate) fn refresh(
     this_run: bevy_ecs::change_detection::Tick,
     ticking: bool,
     report: &mut Report,
+    q: &mut TileSetQuery,
 ) {
-    let mut q = world.query::<(
-        Entity,
-        &SceneId,
-        &TerrainTiles,
-        Option<&engine_core::spatial::Transform>,
-        Has<engine_core::active::Off>,
-        Option<&engine_core::round::RoundWorld>,
-        Option<&crate::recipe::WorldRecipe>,
-    )>();
     let mut list: Vec<Found> = q
         .iter(world)
         .map(|(e, id, _, t, off, rw, wr)| {
