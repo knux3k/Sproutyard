@@ -24,6 +24,12 @@ in the `sproutyard` tool; a game adds it to its engine features). It is not draw
   z1] and `width`) or everything; `wind`, `cloud`, `rain`, `temperature`, `humidity`. While a
   pass is under way the paint waits for its end. Wind and rain are worked out again each
   pass: paint cloud and humidity to make rain.
+- Hold warmth (decision 0801) to warm or cool a world without repainting it: `weather_set`
+  `warmth_shift` (C, everywhere) and `warmth` (C, the cells of the area); both are kept
+  (`WeatherWarmth`, or `WorldWeatherWarmth` with `world` and `face` on a round world, a
+  circle or everything) and added to the warmth cells relax toward each pass. -50 to 50 C.
+  `weather_read` shows `warmth_shift`. Scripts: `engine.weatherWarmth("shift" | area,
+  celsius, world?, face?)`. Error: `weather.warmth`.
 - Watch: `WeatherWatch` {`quantity`, `above`} on an entity with a position raises
   events of kind weather_above and weather_below when its cell crosses the line.
 - Scripts: `engine.weatherSample(x, z)`, `engine.weatherRead(quantity, x, z, cellM, nx, nz,

@@ -21,6 +21,7 @@
 #![deny(clippy::clone_on_ref_ptr)]
 
 mod ffi;
+mod split;
 
 use engine_net::{
     Delivery, LobbyEvent, LobbyId, LobbyInfo, Micros, NetError, Packet, PeerId, Transport, TransportStats,
@@ -31,6 +32,7 @@ use engine_platform::{
 };
 use ffi::{CallbackMsg, Fns, Ptr, id, offset};
 use libloading::Library;
+use split::{Incoming, Outgoing, Sent};
 use std::collections::{BTreeMap, VecDeque};
 use std::ffi::{CStr, CString, c_char};
 use std::path::{Path, PathBuf};
@@ -96,6 +98,22 @@ struct Ifaces {
     storage: Ptr,
     messages: Ptr,
     friends: Ptr,
+}
+
+impl Ifaces {
+    /// Before any is asked for; nothing is called on these.
+    fn none() -> Self {
+        let p: Ptr = std::ptr::null_mut();
+        Self {
+            user: p,
+            utils: p,
+            matchmaking: p,
+            stats: p,
+            storage: p,
+            messages: p,
+            friends: p,
+        }
+    }
 }
 
 struct Inner {
@@ -164,7 +182,21 @@ impl Steam {
             )
         })?;
         unsafe { init(&lib) }?;
-        let iface = |names| unsafe { ffi::interface(&lib, names) }.map_err(|e| err(codes::INIT, e));
+        // From here on dropping `inner` shuts the API down again, on the error paths too.
+        let mut inner = Inner {
+            f,
+            i: Ifaces::none(),
+            pipe: 0,
+            calls: BTreeMap::new(),
+            lobby_events: VecDeque::new(),
+            boards: BTreeMap::new(),
+            board_events: VecDeque::new(),
+            next_request: 0,
+            shut: false,
+            _lib: lib,
+        };
+        let (f, lib) = (&inner.f, &inner._lib);
+        let iface = |names| unsafe { ffi::interface(lib, names) }.map_err(|e| err(codes::INIT, e));
         let i = Ifaces {
             user: iface(ffi::USER)?,
             utils: iface(ffi::UTILS)?,
@@ -176,7 +208,7 @@ impl Steam {
         };
         unsafe {
             (f.SteamAPI_ManualDispatch_Init)();
-            if let Ok(utils) = ffi::interface(&lib, ffi::NET_UTILS) {
+            if let Ok(utils) = ffi::interface(lib, ffi::NET_UTILS) {
                 (f.SteamAPI_ISteamNetworkingUtils_InitRelayNetworkAccess)(utils);
             }
             // Libraries older than SDK 1.61 load stats only on request.
@@ -192,18 +224,8 @@ impl Steam {
             app_id: unsafe { (f.SteamAPI_ISteamUtils_GetAppID)(i.utils) },
             user: unsafe { (f.SteamAPI_ISteamUser_GetSteamID)(i.user) },
         };
-        let inner = Inner {
-            f,
-            i,
-            pipe,
-            calls: BTreeMap::new(),
-            lobby_events: VecDeque::new(),
-            boards: BTreeMap::new(),
-            board_events: VecDeque::new(),
-            next_request: 0,
-            shut: false,
-            _lib: lib,
-        };
+        inner.i = i;
+        inner.pipe = pipe;
         Ok((Steam(Arc::new(Mutex::new(inner))), info))
     }
 
@@ -223,12 +245,15 @@ impl Steam {
         self.inner().dispatch();
     }
 
-    pub fn transport(&self, channels: u8) -> SteamTransport {
+    /// A transport for games that send on channels 0 to `channels_of_game` - 1. The hosted
+    /// sessions' own channel is read as well.
+    pub fn transport(&self, channels_of_game: u8) -> SteamTransport {
         SteamTransport {
             steam: self.clone(),
-            channels: channels.max(1),
+            channels: channels(channels_of_game),
             received: VecDeque::new(),
-            partial: BTreeMap::new(),
+            outgoing: Outgoing::default(),
+            incoming: Incoming::default(),
             stats: TransportStats::default(),
         }
     }
@@ -517,15 +542,60 @@ impl Inner {
     }
 }
 
-/// [`Transport`] over Steam networking messages. Reliable messages larger than Steam's
-/// 512 KiB limit are split and rebuilt; every message carries one leading byte (bit 0: more
-/// parts follow, bit 1: sent reliably).
+/// [`Transport`] over Steam networking messages. Reliable messages larger than Steam's send
+/// buffer are split, held back while it is full and rebuilt ([`split`]).
 pub struct SteamTransport {
     steam: Steam,
-    channels: u8,
+    channels: Vec<u8>,
     received: VecDeque<Packet>,
-    partial: BTreeMap<(PeerId, u8), Vec<u8>>,
+    outgoing: Outgoing,
+    incoming: Incoming,
     stats: TransportStats,
+}
+
+/// The channels a transport reads: the game's own, 0 to `count` - 1, and the one the engine's
+/// hosted sessions say hello on, which no count reaches.
+fn channels(count: u8) -> Vec<u8> {
+    (0..count.max(1))
+        .chain(std::iter::once(engine_net::hosted::CONTROL))
+        .collect()
+}
+
+/// Hands one message to Steam.
+fn send_message(
+    s: &Inner,
+    stats: &mut TransportStats,
+    to: PeerId,
+    delivery: Delivery,
+    channel: u8,
+    msg: &[u8],
+) -> Sent {
+    let ident = s.identity(to);
+    let flags = id::SEND_AUTO_RESTART
+        | match delivery {
+            Delivery::Unreliable => id::SEND_UNRELIABLE_NO_NAGLE,
+            Delivery::Reliable => id::SEND_RELIABLE,
+        };
+    let r = unsafe {
+        (s.f.SteamAPI_ISteamNetworkingMessages_SendMessageToUser)(
+            s.i.messages,
+            ident.as_ptr().cast(),
+            msg.as_ptr().cast(),
+            msg.len() as u32,
+            flags,
+            channel as i32,
+        )
+    };
+    if r == id::RESULT_LIMIT_EXCEEDED {
+        return Sent::Full;
+    }
+    stats.bytes_sent += msg.len() as u64;
+    stats.datagrams_sent += 1;
+    if r == id::RESULT_OK {
+        Sent::Yes
+    } else {
+        Sent::Failed(r)
+    }
 }
 
 impl Transport for SteamTransport {
@@ -534,60 +604,37 @@ impl Transport for SteamTransport {
     }
 
     fn send(&mut self, to: PeerId, delivery: Delivery, channel: u8, data: &[u8]) -> Result<(), NetError> {
-        let s = self.steam.inner();
-        let ident = s.identity(to);
-        let (flags, part) = match delivery {
-            Delivery::Unreliable => {
-                if data.len() > engine_net::MAX_UNRELIABLE {
-                    return Err(NetError::new(
-                        engine_net::codes::TOO_LARGE,
-                        "unreliable message too large",
-                    ));
-                }
-                (
-                    id::SEND_UNRELIABLE_NO_NAGLE | id::SEND_AUTO_RESTART,
-                    data.len().max(1),
-                )
-            }
-            Delivery::Reliable => (id::SEND_RELIABLE | id::SEND_AUTO_RESTART, id::MAX_MESSAGE - 1),
-        };
-        let chunks: Vec<&[u8]> = if data.is_empty() {
-            vec![data]
-        } else {
-            data.chunks(part).collect()
-        };
-        let last = chunks.len() - 1;
-        for (i, c) in chunks.iter().enumerate() {
-            let mut msg = Vec::with_capacity(c.len() + 1);
-            msg.push(u8::from(i < last) | if delivery == Delivery::Reliable { 2 } else { 0 });
-            msg.extend_from_slice(c);
-            let r = unsafe {
-                (s.f.SteamAPI_ISteamNetworkingMessages_SendMessageToUser)(
-                    s.i.messages,
-                    ident.as_ptr().cast(),
-                    msg.as_ptr().cast(),
-                    msg.len() as u32,
-                    flags,
-                    channel as i32,
-                )
-            };
-            self.stats.bytes_sent += msg.len() as u64;
-            self.stats.datagrams_sent += 1;
-            if r != id::RESULT_OK && delivery == Delivery::Reliable {
-                return Err(NetError::new(
-                    engine_net::codes::IO,
-                    format!("SendMessageToUser to {to} returned {r}"),
-                ));
-            }
+        if delivery == Delivery::Unreliable && data.len() > engine_net::MAX_UNRELIABLE {
+            return Err(NetError::new(
+                engine_net::codes::TOO_LARGE,
+                "unreliable message too large",
+            ));
         }
-        Ok(())
+        let s = self.steam.inner();
+        let stats = &mut self.stats;
+        let mut send = |channel: u8, msg: &[u8]| send_message(&s, stats, to, delivery, channel, msg);
+        let parts = split::parts(delivery, data);
+        if delivery == Delivery::Unreliable {
+            for msg in &parts {
+                send(channel, msg); // one that cannot leave is a lost one
+            }
+            return Ok(());
+        }
+        self.outgoing.push(to, channel, parts, &mut send)
     }
 
     fn poll(&mut self, _now: Micros) {
         let mut s = self.steam.inner();
         s.dispatch();
+        for to in self.outgoing.peers() {
+            let stats = &mut self.stats;
+            let mut send =
+                |channel: u8, msg: &[u8]| send_message(&s, stats, to, Delivery::Reliable, channel, msg);
+            // A failure drops what waited; the session notices the silent peer.
+            let _ = self.outgoing.pump(to, &mut send);
+        }
         let mut msgs: [Ptr; 64] = [std::ptr::null_mut(); 64];
-        for ch in 0..self.channels {
+        for &ch in &self.channels {
             loop {
                 let n = unsafe {
                     (s.f.SteamAPI_ISteamNetworkingMessages_ReceiveMessagesOnChannel)(
@@ -606,7 +653,12 @@ impl Transport for SteamTransport {
                         let ptr = std::ptr::read_unaligned(base.add(offset::MSG_DATA).cast::<*const u8>());
                         let len = std::ptr::read_unaligned(base.add(offset::MSG_SIZE).cast::<i32>()).max(0)
                             as usize;
-                        let data = std::slice::from_raw_parts(ptr, len).to_vec();
+                        // Steam may give no pointer for an empty message, which a slice must have.
+                        let data = if len == 0 || ptr.is_null() {
+                            Vec::new()
+                        } else {
+                            std::slice::from_raw_parts(ptr, len).to_vec()
+                        };
                         let from = (s.f.SteamAPI_SteamNetworkingIdentity_GetSteamID64)(
                             base.add(offset::MSG_PEER).cast(),
                         );
@@ -614,19 +666,7 @@ impl Transport for SteamTransport {
                         (data, PeerId(from))
                     };
                     self.stats.bytes_received += data.len() as u64;
-                    let Some((&head, body)) = data.split_first() else {
-                        continue;
-                    };
-                    let buf = self.partial.entry((from, ch)).or_default();
-                    buf.extend_from_slice(body);
-                    if head & 1 == 0 {
-                        let whole = std::mem::take(buf);
-                        self.partial.remove(&(from, ch));
-                        let delivery = if head & 2 != 0 {
-                            Delivery::Reliable
-                        } else {
-                            Delivery::Unreliable
-                        };
+                    if let Some((delivery, whole)) = self.incoming.take(from, ch, &data) {
                         self.received.push_back(Packet {
                             from,
                             channel: ch,
@@ -644,6 +684,15 @@ impl Transport for SteamTransport {
 
     fn receive(&mut self) -> Option<Packet> {
         self.received.pop_front()
+    }
+
+    fn forget(&mut self, peer: PeerId) {
+        self.outgoing.forget(peer);
+        self.incoming.forget(peer);
+    }
+
+    fn restart(&mut self, peer: PeerId) {
+        self.outgoing.forget(peer);
     }
 
     fn stats(&self) -> TransportStats {
@@ -1099,6 +1148,14 @@ impl engine_platform::Presence for SteamPlatform {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_hosted_sessions_channel_is_read_whatever_the_game_asks_for() {
+        assert_eq!(channels(0), [0, 255]);
+        assert_eq!(channels(2), [0, 1, 255]);
+        let all = channels(255);
+        assert_eq!((all.len(), all.last()), (256, Some(&engine_net::hosted::CONTROL)));
+    }
 
     #[test]
     fn missing_library_is_a_clean_error() {

@@ -188,6 +188,15 @@
       "tick_budget_ms": 8.0
     },
     {
+      "name": "nav-crowd-own",
+      "description": "Crowd rows with places of their own: 2,000 rows each sent to its own point round four walls, a tenth changing every second for 20 s, some following another row or a moving entity.",
+      "kind": "sim",
+      "scene": "examples/nav-crowd-own.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 108000,
+      "tick_budget_ms": 8.0
+    },
+    {
       "name": "physics-2d",
       "description": "2D game: 2D physics, character controller, random player input.",
       "kind": "sim",
@@ -1710,6 +1719,15 @@
       "description": "Weather field (package WLD-14): a 256 km map of 1 km cells moved 16 rows a tick; a painted rain front and six seeded pressure centres cross it while a farm and a pass watch rain and warmth; headless, saved and restored mid-pass by the suite.",
       "kind": "sim",
       "scene": "examples/weather-front.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
+    },
+    {
+      "name": "weather-warmth",
+      "description": "Warmth a game holds (package WLD-22): the weather-front map with a 3 C shift everywhere, 2 C more over the east half and 4 C less in a circle, kept in the scene and added each pass while centres cross it; headless, saved and restored mid-pass by the suite.",
+      "kind": "sim",
+      "scene": "examples/weather-warmth.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 1.0

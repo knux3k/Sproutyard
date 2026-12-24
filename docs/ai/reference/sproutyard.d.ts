@@ -474,6 +474,12 @@ declare const engine: {
   /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
    *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
   crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sends one row to a place of its own beside the shared goals (NAV-8): a point, another
+   *  row of the crowd (`{ row }`) or an entity (`{ entity }`), the last two followed where they
+   *  go. The row waits in the crowd's route queue, then walks; its goal reads 65535. A shared
+   *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
+   *  entity or row, or a row that would follow itself. */
+  crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -535,6 +541,12 @@ declare const engine: {
    *  pass under way.
    *  Returns the cells covered. Wind and rain are worked out again each pass. */
   weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
+  /** Holds warmth over the weather (kept and added each pass, so the cells relax toward
+   *  it): `"shift"` adds `celsius` everywhere; an area (as `weatherSet`, or null for every
+   *  cell) sets the field there. `world`: a round world's entity, whose field takes a circle
+   *  `{x, z, radius}` on `face` (metres on it) or null. -50 to 50 C. Applies at the end of
+   *  the pass under way. Returns the cells covered. */
+  weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
@@ -1364,6 +1376,18 @@ type CrowdMember = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   crowd: number;
   row: number;
+};
+
+/** Tunables of own routes (optional resource; these defaults apply without it). */
+type CrowdRouteSettings = {
+  /** Cells one search expands at most; past it the route ends as near as it got. */
+  cells_per_search: number;
+  /** Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). */
+  graph_tiles_per_tick: number;
+  /** Metres a followed target may move from where the route ended before the row asks for a new route. */
+  reroute_distance: number;
+  /** Route searches each crowd runs a tick at most. */
+  searches_per_tick: number;
 };
 
 /** Crowd tunables (optional resource; these defaults apply without it). */
@@ -5191,6 +5215,20 @@ type WeatherState = {
   }>;
 };
 
+/** Warmth the game holds over the flat weather (`Weather`). Scene data, saved and hashed. */
+type WeatherWarmth = {
+  /** Changes waiting for the end of the pass under way, in order. */
+  pending: Array<{
+    area: Array<number>;
+    shape: number;
+    value: number;
+  }>;
+  /** The field, hundredths of a degree C per cell, one string per 16 rows; empty: none. */
+  rows: Array<string>;
+  /** Added to every cell, hundredths of a degree C (at most 5000 either way). */
+  shift_c: number;
+};
+
 /** Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units. */
 type WeatherWatch = {
   above: number;
@@ -5340,6 +5378,17 @@ type WorldWeatherState = {
   rows: Array<string>;
   /** Centres made so far (draws the next one from the seed). */
   spawned: number;
+};
+
+/** Warmth the game holds over a round world's own weather (`WorldWeather` on the same entity). The field runs over the six faces side by side, as the world's grid does. */
+type WorldWeatherWarmth = {
+  pending: Array<{
+    area: Array<number>;
+    shape: number;
+    value: number;
+  }>;
+  rows: Array<string>;
+  shift_c: number;
 };
 
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
@@ -5703,6 +5752,7 @@ interface Components {
   WorldTiling: WorldTiling;
   WorldWeather: WorldWeather;
   WorldWeatherState: WorldWeatherState;
+  WorldWeatherWarmth: WorldWeatherWarmth;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;
@@ -5730,6 +5780,7 @@ interface Resources {
   CloudQuality: CloudQuality;
   Clouds: Clouds;
   ColorGrading: ColorGrading;
+  CrowdRouteSettings: CrowdRouteSettings;
   CrowdSettings: CrowdSettings;
   Darkness2d: Darkness2d;
   DepthOfField: DepthOfField;
@@ -5799,6 +5850,7 @@ interface Resources {
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;
+  WeatherWarmth: WeatherWarmth;
   Wind: Wind;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;

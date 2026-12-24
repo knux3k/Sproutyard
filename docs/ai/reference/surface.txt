@@ -1240,6 +1240,10 @@ component WorldWeatherState.row: integer
 component WorldWeatherState.rows: array of string
 component WorldWeatherState.spawned: integer
 component WorldWeatherState: fields
+component WorldWeatherWarmth.pending: array of object {area, shape, value}
+component WorldWeatherWarmth.rows: array of string
+component WorldWeatherWarmth.shift_c: integer
+component WorldWeatherWarmth: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
@@ -1654,6 +1658,7 @@ error ui3d.no_screen_panel
 error weather.recipe
 error weather.settings
 error weather.state
+error weather.warmth
 error weather.watch
 error xr.create
 error xr.no_headset
@@ -2149,6 +2154,18 @@ op crowd_remove in.session: string
 op crowd_remove in.tag?: integer | null
 op crowd_remove out.rows: integer
 op crowd_remove: mutating
+op crowd_send in.crowd: integer
+op crowd_send in.from_goal?: integer | null
+op crowd_send in.kind?: integer | null
+op crowd_send in.near?: array | null
+op crowd_send in.rows?: array of integer
+op crowd_send in.session: string
+op crowd_send in.tag?: integer | null
+op crowd_send in.to_entity?: integer | null
+op crowd_send in.to_point?: array | null
+op crowd_send in.to_row?: integer | null
+op crowd_send out.rows: integer
+op crowd_send: mutating
 op crowd_take in.crowd?: integer | null
 op crowd_take in.put?: integer | null
 op crowd_take in.row?: integer | null
@@ -4458,9 +4475,11 @@ op weather_read out.size: array of integer
 op weather_read out.tick: integer
 op weather_read out.totals: array of number
 op weather_read out.values: array of integer
+op weather_read out.warmth_shift: number | null
 op weather_read: read-only
 op weather_set in.at?: array | null
 op weather_set in.cloud?: number | null
+op weather_set in.face?: integer | null
 op weather_set in.humidity?: number | null
 op weather_set in.line?: array | null
 op weather_set in.radius?: number
@@ -4469,8 +4488,11 @@ op weather_set in.rect?: array | null
 op weather_set in.scene?: string | null
 op weather_set in.session?: string | null
 op weather_set in.temperature?: number | null
+op weather_set in.warmth?: number | null
+op weather_set in.warmth_shift?: number | null
 op weather_set in.width?: number
 op weather_set in.wind?: array | null
+op weather_set in.world?: integer | null
 op weather_set out.cells: integer
 op weather_set out.queued: boolean
 op weather_set out.target: string
@@ -4587,6 +4609,11 @@ resource ColorGrading.saturation: number
 resource ColorGrading.temperature: number
 resource ColorGrading.tint: number
 resource ColorGrading: fields
+resource CrowdRouteSettings.cells_per_search: integer
+resource CrowdRouteSettings.graph_tiles_per_tick: integer
+resource CrowdRouteSettings.reroute_distance: number
+resource CrowdRouteSettings.searches_per_tick: integer
+resource CrowdRouteSettings: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
@@ -4828,6 +4855,10 @@ resource WeatherState.rows: array of string
 resource WeatherState.spawned: integer
 resource WeatherState.start: array of object {area, mask, shape, values}
 resource WeatherState: fields
+resource WeatherWarmth.pending: array of object {area, shape, value}
+resource WeatherWarmth.rows: array of string
+resource WeatherWarmth.shift_c: integer
+resource WeatherWarmth: fields
 resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number
@@ -4845,7 +4876,19 @@ resource WorldCells.folder: string
 resource WorldCells.lead: integer
 resource WorldCells.per_tick: integer
 resource WorldCells: fields
+rust engine_sdk::ActionState: struct
 rust engine_sdk::Agent: struct
+rust engine_sdk::BodyAccess: struct
+rust engine_sdk::BodyForces: struct
+rust engine_sdk::BodyKind: enum
+rust engine_sdk::BodyProbe: struct
+rust engine_sdk::BodyState: struct
+rust engine_sdk::Camera: struct
+rust engine_sdk::CellPoint: struct
+rust engine_sdk::Collider: struct
+rust engine_sdk::ColliderShape: enum
+rust engine_sdk::CollisionLayers: struct
+rust engine_sdk::Contact: struct
 rust engine_sdk::Counting: struct
 rust engine_sdk::Diagnostic: struct
 rust engine_sdk::Engine: struct
@@ -4853,36 +4896,107 @@ rust engine_sdk::EngineBuilder: struct
 rust engine_sdk::EngineEvent: struct
 rust engine_sdk::Errors: struct
 rust engine_sdk::EventLog: struct
+rust engine_sdk::ExternalImpulse: struct
 rust engine_sdk::FEATURES: const
 rust engine_sdk::FileOrigin: struct
 rust engine_sdk::FixedStep: struct
+rust engine_sdk::GameBody: struct
+rust engine_sdk::Grabbable: struct
+rust engine_sdk::GroundAccess: struct
+rust engine_sdk::GroundEdit: struct
+rust engine_sdk::GroundEditMode: enum
+rust engine_sdk::GroundFaces: struct
+rust engine_sdk::GroundPoint: struct
+rust engine_sdk::GroundRead: struct
+rust engine_sdk::GroundRect: struct
+rust engine_sdk::GroundStoreAccess: struct
+rust engine_sdk::GroundStrip: struct
+rust engine_sdk::Hand: struct
+rust engine_sdk::HandCommand: struct
+rust engine_sdk::HandGestureState: struct
+rust engine_sdk::HandGestures: struct
+rust engine_sdk::HandGrip: struct
+rust engine_sdk::HandPose: struct
+rust engine_sdk::HandPoseState: struct
+rust engine_sdk::HandState: struct
+rust engine_sdk::HandTarget: struct
+rust engine_sdk::JoinFn: type
 rust engine_sdk::Kind: enum
+rust engine_sdk::MigrationAction: enum
+rust engine_sdk::MigrationFile: enum
+rust engine_sdk::MigrationStep: struct
+rust engine_sdk::Migrations: struct
 rust engine_sdk::Module: trait
+rust engine_sdk::NO_GROUND: const
 rust engine_sdk::Op: struct
 rust engine_sdk::OpInfo: struct
+rust engine_sdk::Part: struct
+rust engine_sdk::PartFns: struct
+rust engine_sdk::PartMigrate: struct
 rust engine_sdk::Position: struct
 rust engine_sdk::Quat: struct
+rust engine_sdk::QueryHit: struct
+rust engine_sdk::QueryOptions: struct
+rust engine_sdk::RayFilter: struct
+rust engine_sdk::RayHit: struct
 rust engine_sdk::Registry: struct
+rust engine_sdk::RigidBody: struct
+rust engine_sdk::RumbleRequest: struct
+rust engine_sdk::RustStep: type
+rust engine_sdk::SaveModule: struct
 rust engine_sdk::Scene: struct
 rust engine_sdk::SceneDir: struct
 rust engine_sdk::SceneId: struct
 rust engine_sdk::SceneRef: struct
 rust engine_sdk::Severity: enum
 rust engine_sdk::Sim: struct
+rust engine_sdk::SimClock: struct
 rust engine_sdk::SimRng: struct
 rust engine_sdk::SimSnapshot: struct
+rust engine_sdk::SpawnIds: struct
+rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
+rust engine_sdk::StoreEdit: struct
+rust engine_sdk::StoreEditMode: enum
+rust engine_sdk::StreamAnchor: struct
+rust engine_sdk::Target: enum
+rust engine_sdk::Terrain: struct
+rust engine_sdk::TerrainTiles: struct
+rust engine_sdk::TileCell: struct
+rust engine_sdk::TimeOfDay: struct
+rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
 rust engine_sdk::Vec3: struct
 rust engine_sdk::Velocity: struct
+rust engine_sdk::ViewScale: struct
+rust engine_sdk::XrHand: struct
+rust engine_sdk::XrRig: struct
+rust engine_sdk::XrTracked: struct
+rust engine_sdk::add_body: fn
+rust engine_sdk::body_contacts: fn
+rust engine_sdk::body_state: fn
 rust engine_sdk::codes: module
 rust engine_sdk::core_codes: module
 rust engine_sdk::file_exists: fn
 rust engine_sdk::file_origin: fn
+rust engine_sdk::max_scene_id: fn
 rust engine_sdk::op: fn
+rust engine_sdk::overlap: fn
+rust engine_sdk::point_of: fn
+rust engine_sdk::pointer: module
+rust engine_sdk::push_body: fn
+rust engine_sdk::raycast: fn
+rust engine_sdk::raycast_all: fn
+rust engine_sdk::raycast_first: fn
 rust engine_sdk::read_file: fn
 rust engine_sdk::read_file_to_string: fn
+rust engine_sdk::remove_body: fn
+rust engine_sdk::set_body_pose: fn
+rust engine_sdk::set_body_velocity: fn
+rust engine_sdk::shape_cast: fn
 rust engine_sdk::spawn_scene_entity: fn
+rust engine_sdk::take_ids: fn
+rust engine_sdk::view_scale: fn
 script AnimEvent.clip: clip: string
 script AnimEvent.entity: entity: number
 script AnimEvent.name: name: string
@@ -5007,6 +5121,7 @@ script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, go
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdSend: crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number
 script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
@@ -5083,5 +5198,6 @@ script engine.unlisten: unlisten(kind: string): void
 script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
 script engine.weatherSample: weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null
 script engine.weatherSet: weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number
+script engine.weatherWarmth: weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number
 script engine.worldToScreen: worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null
 script engine.}: }

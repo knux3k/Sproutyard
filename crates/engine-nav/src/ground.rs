@@ -170,9 +170,7 @@ impl RoundMap {
     /// The strip point (mm) under a world point, and the world direction to it from the
     /// planet's centre. A face point is clamped into its face, so a read never crosses an edge.
     fn strip_of(&self, p: [f64; 3]) -> (i64, i64) {
-        let (f, sm, tm) = self.sphere.locate(p);
-        let inside = |m: f64| ((m * 1000.0).round() as i64).clamp(0, self.face_mm - 1);
-        (f as i64 * self.face_mm + inside(sm), inside(tm))
+        self.sphere.strip_mm(p, self.face_mm)
     }
 
     /// The world point at strip point `(x_mm, z_mm)` on the sphere, `None` off the strip.

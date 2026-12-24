@@ -14,7 +14,9 @@ use crate::edit::{EditTarget, apply, load_pending};
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
 use engine_core::scene::Scene;
-use engine_core::weather::{WeatherArea, WeatherQuantity, WeatherRect, in_units, values_from_units};
+use engine_core::weather::{
+    MAX_HELD_C, WarmthPlace, WeatherArea, WeatherQuantity, WeatherRect, in_units, values_from_units,
+};
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_weather::{Weather, WeatherState};
 use schemars::JsonSchema;
@@ -39,7 +41,8 @@ pub(crate) fn ops() -> Vec<Op> {
             "weather_set",
             "Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or \
              everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, \
-             `humidity` 0-1.",
+             `humidity` 0-1. Held warmth (kept, added each pass): `warmth_shift` C everywhere, \
+             `warmth` C in the area; on a round world (`world`, `face`) a circle or everywhere.",
             true,
             weather_set,
         ),
@@ -86,6 +89,9 @@ pub struct ReadOutput {
     pub points: Vec<Option<[f64; 7]>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub values: Vec<i64>,
+    /// Held warmth shift, C (WLD-22); absent when none is held.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub warmth_shift: Option<f64>,
 }
 
 fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors> {
@@ -155,6 +161,9 @@ fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Error
             ],
             points,
             values,
+            warmth_shift: world
+                .get_resource::<engine_weather::warmth::WeatherWarmth>()
+                .map(|w| f64::from(w.shift_c) / 100.0),
         })
     })
 }
@@ -197,8 +206,18 @@ fn read_globe(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
             ],
             points,
             values: Vec::new(),
+            warmth_shift: held_shift(world, input.world),
         })
     })
+}
+
+/// The held warmth shift of a round world (the lowest without `world`), C.
+fn held_shift(world: &bevy_ecs::world::World, on: Option<u64>) -> Option<f64> {
+    let globes = world.get_resource::<engine_weather::globe::Globes>()?;
+    let id = on.or_else(|| globes.list.keys().next().copied())?;
+    let g = globes.list.get(&id)?;
+    let w = world.get::<engine_weather::warmth::WorldWeatherWarmth>(g.entity)?;
+    Some(f64::from(w.shift_c) / 100.0)
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -217,6 +236,14 @@ pub struct SetInput {
     pub rain: Option<f64>,
     pub temperature: Option<f64>,
     pub humidity: Option<f64>,
+    /// Held warmth added to every cell, C (WLD-22).
+    pub warmth_shift: Option<f64>,
+    /// Held warmth of the cells in the area, C.
+    pub warmth: Option<f64>,
+    /// Round world (`WorldWeather`) for held warmth: its entity.
+    pub world: Option<u64>,
+    /// With `world`: the face (0-5) of `at`.
+    pub face: Option<u32>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -265,6 +292,80 @@ fn paint_in(
     Ok((cells, queued))
 }
 
+/// The held warmth changes a `weather_set` asks for (WLD-22): the shift, then the field.
+fn warmth_of(input: &SetInput, area: WeatherArea) -> Result<Vec<(WarmthPlace, i32)>, Errors> {
+    let face = input.face.unwrap_or(0) as usize;
+    let mut out = Vec::new();
+    for (value, place) in [
+        (input.warmth_shift, WarmthPlace::Shift),
+        (input.warmth, WarmthPlace::Field { area, face }),
+    ] {
+        if let Some(c) = value {
+            if !(c.is_finite() && c.abs() <= f64::from(MAX_HELD_C) / 100.0) {
+                return Err(bad(
+                    format!("held warmth {c} C is out of range"),
+                    "give -50 to 50 C",
+                ));
+            }
+            out.push((place, (c * 100.0).round() as i32));
+        }
+    }
+    if input.world.is_some() && out.is_empty() {
+        return Err(bad(
+            "a round world's weather takes held warmth only",
+            "give `warmth_shift` or `warmth`; `weather_read` with `world` shows it",
+        ));
+    }
+    Ok(out)
+}
+
+/// Paints and holds warmth in `sim`; returns the cells and whether a change waits for the
+/// pass's end.
+fn set_in(
+    sim: &mut Sim,
+    area: WeatherArea,
+    values: &engine_core::weather::WeatherValues,
+    held: &[(WarmthPlace, i32)],
+    world: Option<u64>,
+) -> Result<(u64, bool), Errors> {
+    let mut cells = 0;
+    let mut queued = false;
+    if values.iter().any(Option::is_some) {
+        (cells, queued) = paint_in(sim, area, values)?;
+    }
+    for (place, value) in held {
+        queued |= match world {
+            None => sim
+                .world
+                .get_resource::<WeatherState>()
+                .is_some_and(|s| s.row > 0),
+            Some(id) => sim
+                .world
+                .get_resource::<engine_weather::globe::Globes>()
+                .and_then(|g| g.list.get(&id))
+                .and_then(|g| {
+                    sim.world
+                        .get::<engine_weather::globe::WorldWeatherState>(g.entity)
+                })
+                .is_some_and(|s| s.row > 0),
+        };
+        let n = engine_weather::warmth::set(&mut sim.world, world, *place, *value)
+            .map_err(|m| bad(m, "`weather_read` shows the field and the held shift"))?;
+        cells = cells.max(n);
+    }
+    Ok((cells, queued))
+}
+
+/// Has the weather the call edits: the flat field, or with `world` a round world's own.
+fn has_weather(sim: &Sim, world: Option<u64>) -> bool {
+    match world {
+        None => sim.world.get_resource::<Weather>().is_some(),
+        Some(id) => engine_weather::globe::worlds(&sim.world)
+            .iter()
+            .any(|w| w.0 == id),
+    }
+}
+
 fn weather_set(agent: &mut Agent, input: SetInput) -> Result<SetOutput, Errors> {
     let area = area_of(&input)?;
     let wind = input.wind.map_or([None, None], |[x, z]| [Some(x), Some(z)]);
@@ -277,20 +378,28 @@ fn weather_set(agent: &mut Agent, input: SetInput) -> Result<SetOutput, Errors> 
         input.humidity,
     ])
     .map_err(|m| bad(m, "pass values in m/s, 0-1, mm/h and C"))?;
-    if values.iter().all(Option::is_none) {
+    let held = warmth_of(&input, area)?;
+    if values.iter().all(Option::is_none) && held.is_empty() {
         return Err(bad(
             "no value to paint",
-            "give `wind`, `cloud`, `rain`, `temperature` or `humidity`",
+            "give `wind`, `cloud`, `rain`, `temperature`, `humidity`, `warmth_shift` or `warmth`",
         ));
     }
+    if input.world.is_some() && values.iter().any(Option::is_some) {
+        return Err(bad(
+            "a round world's weather takes held warmth only",
+            "paint a round world's weather from a script (`engine.weatherSet` on a world)",
+        ));
+    }
+    let on = input.world;
     match (&input.target.scene, &input.target.session) {
         (None, Some(sid)) => {
             load_pending(agent, sid)?;
             let session = crate::session::get_mut(agent, sid)?;
-            if session.sim.world.get_resource::<Weather>().is_none() {
+            if !has_weather(&session.sim, on) {
                 return Err(no_weather(&format!("session {sid}")));
             }
-            let (cells, queued) = paint_in(&mut session.sim, area, &values)?;
+            let (cells, queued) = set_in(&mut session.sim, area, &values, &held, on)?;
             session.log("edit", format!("weather: {cells} cells"));
             Ok(SetOutput {
                 target: format!("session {sid}"),
@@ -307,16 +416,28 @@ fn weather_set(agent: &mut Agent, input: SetInput) -> Result<SetOutput, Errors> 
                 input: None,
             };
             let (cells, after) = with_world(agent, &scratch, |_, sim, shown| {
-                if sim.world.get_resource::<Weather>().is_none() {
+                if !has_weather(sim, on) {
                     return Err(no_weather(shown));
                 }
-                let (cells, _) = paint_in(sim, area, &values)?;
+                let (cells, _) = set_in(sim, area, &values, &held, on)?;
                 Ok((cells, sim.snapshot()))
             })?;
             let (shown, _) = apply(agent, &input.target, |scene: &mut Scene, _| {
-                if let Some(state) = after.resources.get("WeatherState") {
-                    // An owned copy: the scratch scene is dropped when the call ends.
-                    scene.resources.insert("WeatherState".into(), state.clone());
+                // Owned copies: the scratch scene is dropped when the call ends.
+                for name in ["WeatherState", "WeatherWarmth"] {
+                    if let Some(v) = after.resources.get(name) {
+                        scene.resources.insert(name.into(), v.clone());
+                    }
+                }
+                if let Some(id) = on {
+                    let held = after
+                        .entities
+                        .iter()
+                        .find(|e| e.id == id)
+                        .and_then(|e| e.components.get("WorldWeatherWarmth"));
+                    if let (Some(v), Some(e)) = (held, scene.entities.iter_mut().find(|e| e.id == id)) {
+                        e.components.insert("WorldWeatherWarmth".into(), v.clone());
+                    }
                 }
                 Ok(())
             })?;

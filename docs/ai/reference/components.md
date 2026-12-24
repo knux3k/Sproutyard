@@ -2878,6 +2878,18 @@ Rust type: `engine_weather::globe::WorldWeatherState`.
 | `rows` | array of string | yes | The finished grid, one string per 16 strip rows; empty while `pass` is 0. |
 | `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
 
+### `WorldWeatherWarmth`
+
+Warmth the game holds over a round world's own weather (`WorldWeather` on the same entity). The field runs over the six faces side by side, as the world's grid does.
+
+Rust type: `engine_weather::warmth::WorldWeatherWarmth`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pending` | array of object {area, shape, value} | yes |  |
+| `rows` | array of string | yes |  |
+| `shift_c` | integer | yes |  |
+
 ### `XrCharacter`
 
 Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code).
@@ -3153,6 +3165,19 @@ Rust type: `engine_core::post::ColorGrading`.
 | `saturation` | number | yes | Colour strength (0 = grey, 1 = unchanged, 1.3 vivid). |
 | `temperature` | number | yes | White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. |
 | `tint` | number | yes | From -1 (greener) to 1 (more magenta); 0 = unchanged. |
+
+### `CrowdRouteSettings`
+
+Tunables of own routes (optional resource; these defaults apply without it).
+
+Rust type: `engine_nav::crowd::route::CrowdRouteSettings`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells_per_search` | integer | yes | Cells one search expands at most; past it the route ends as near as it got. |
+| `graph_tiles_per_tick` | integer | yes | Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). |
+| `reroute_distance` | number | yes | Metres a followed target may move from where the route ended before the row asks for a new route. |
+| `searches_per_tick` | integer | yes | Route searches each crowd runs a tick at most. |
 
 ### `CrowdSettings`
 
@@ -3946,6 +3971,18 @@ Rust type: `engine_weather::WeatherState`.
 | `rows` | array of string | yes | The finished grid, one string per 16 rows ([`codec`]); empty while `pass` is 0. |
 | `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
 | `start` | array of object {area, mask, shape, values} | yes | Paints made before the first pass ended, in order. While `pass` is 0 the grid is not saved: a load builds it from the seed and these, so an authored scene stays small. |
+
+### `WeatherWarmth`
+
+Warmth the game holds over the flat weather (`Weather`). Scene data, saved and hashed.
+
+Rust type: `engine_weather::warmth::WeatherWarmth`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pending` | array of object {area, shape, value} | yes | Changes waiting for the end of the pass under way, in order. |
+| `rows` | array of string | yes | The field, hundredths of a degree C per cell, one string per 16 rows; empty: none. |
+| `shift_c` | integer | yes | Added to every cell, hundredths of a degree C (at most 5000 either way). |
 
 ### `Wind`
 
