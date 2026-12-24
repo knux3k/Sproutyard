@@ -317,6 +317,8 @@ needs nothing and may be taken now.
 CORE-12 (modules that rest by name, [core.md](core.md)) and then WLD-27 (big world changes
 without a hitch, [world-2.md](world-2.md)) came from the long-skip question of decision 0810;
 both wait until a game asks for them, and neither goes before work already started.
+WLD-28 (ground that changes far from every player, [world-2.md](world-2.md), decision 0881)
+also waits for a game's ask; it shares one ground write path with WLD-27 and PHY-19.
 A thread may still take one whose needs are on main when its lane above is empty.
 
 ## Owner asks to collect
