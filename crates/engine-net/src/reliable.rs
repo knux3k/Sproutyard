@@ -312,6 +312,30 @@ impl<D: Datagram> Endpoint<D> {
                 }
             }
         }
+        // Fast resend (decision 0815): a fragment the receiver still lacks while it has three
+        // sent after it is lost, not late. It goes again at once, at most once a round trip,
+        // instead of waiting for its time-out, which doubles with each loss; the fragments
+        // behind it are held up meanwhile.
+        let rtt = p.srtt.unwrap_or(RTO_START);
+        let mut again = Vec::new();
+        for (&s, u) in &mut p.unacked {
+            let d = s.wrapping_sub(next);
+            if d >= 32 {
+                continue; // before `next` is acknowledged above; past the mask nothing is known
+            }
+            // Fragments the receiver has that come after this one.
+            let after = (mask >> d).count_ones();
+            if after >= 3 && now.saturating_sub(u.last_sent) >= rtt {
+                u.last_sent = now;
+                u.sends += 1;
+                again.push(s);
+            }
+        }
+        let out: Vec<Vec<u8>> = again.into_iter().filter_map(|s| p.leaving(s)).collect();
+        self.stats.resends += out.len() as u64;
+        for d in out {
+            self.raw_send(from, &d);
+        }
         self.pump_window(from);
     }
 
@@ -533,6 +557,12 @@ impl<D: Datagram> Transport for Endpoint<D> {
         if let Some(p) = self.peers.get_mut(&peer) {
             p.restart();
         }
+    }
+
+    fn waiting(&self, peer: PeerId) -> usize {
+        self.peers.get(&peer).map_or(0, |p| {
+            p.queued_bytes + p.unacked.values().map(|u| u.datagram.len()).sum::<usize>()
+        })
     }
 
     fn stats(&self) -> TransportStats {
