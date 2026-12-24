@@ -115,5 +115,6 @@ refused. `colour_space` (`srgb`, `linear`) and `max_size` (4 to 16384, halves wh
 when an image loads; `scale` and `up_axis` (`y`, `z`) when a model loads (refused on a model
 with skins, clips or morph targets); `filter` (`linear`, `nearest`) and `compression`
 (`auto`, `none`) in the renderer; `streaming` (bool) makes the device player decode a sound
-file while it plays (decision 0509; the offline mixdown decodes whole). `asset_check` and the cheap part in `project_validate` report
+file while it plays (decision 0509; the offline mixdown decodes whole); `chord_mm`,
+`angle_deg` and `smooth_deg` how finely a STEP model is meshed ([CAD.md](CAD.md)). `asset_check` and the cheap part in `project_validate` report
 problems with the codes `asset.*` (skill `sproutyard-find-assets`).

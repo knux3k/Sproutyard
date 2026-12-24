@@ -26,6 +26,8 @@ mod quant;
 pub mod rig;
 #[cfg(feature = "text")]
 pub mod sdf;
+#[cfg(feature = "step")]
+pub mod step_file;
 #[cfg(feature = "text")]
 pub mod text;
 use glam::{Mat4, Vec2, Vec3};
@@ -236,9 +238,18 @@ pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
         });
     }
     match piece::split(asset) {
-        (file, Some(p)) => piece::pick(load_gltf(&base_dir.join(file))?, p, file),
-        (_, None) => load_gltf(&base_dir.join(asset)),
+        (file, Some(p)) => piece::pick(load_file(&base_dir.join(file))?, p, file),
+        (_, None) => load_file(&base_dir.join(asset)),
     }
+}
+
+/// A model file by its extension: STEP from CAD (decision 0790) or glTF.
+fn load_file(path: &Path) -> Result<ModelData, String> {
+    #[cfg(feature = "step")]
+    if step_file::is_step(path) {
+        return step_file::load(path);
+    }
+    load_gltf(path)
 }
 
 /// The matrix a model's sidecar asks for (scale, then Z up turned to Y up), or `None` when it
@@ -267,6 +278,22 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
 }
 
 fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String> {
+    #[cfg(feature = "step")]
+    if step_file::is_step(&base_dir.join(piece::file_of(asset))) {
+        // A STEP file has no structure to read apart from its geometry: the bounds come from
+        // the loaded model (AST-18's cache makes this cheap).
+        let model = load_model(asset, base_dir)?;
+        let mut lo = Vec3::splat(f32::MAX);
+        let mut hi = Vec3::splat(f32::MIN);
+        for part in &model.parts {
+            for p in &part.mesh.positions {
+                let v = part.transform.transform_point3(Vec3::from(*p));
+                lo = lo.min(v);
+                hi = hi.max(v);
+            }
+        }
+        return Ok((lo, hi));
+    }
     let mut lo = Vec3::splat(f32::MAX);
     let mut hi = Vec3::splat(f32::MIN);
     let mut grow = |m: Mat4, p: [f32; 3]| {

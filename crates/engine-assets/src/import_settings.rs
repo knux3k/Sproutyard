@@ -65,10 +65,19 @@ pub struct ImportSettings {
     pub compression: Option<Compression>,
     /// Models: a factor on every position (1 = as authored).
     pub scale: Option<f32>,
-    /// Models: `y` (default) or `z`.
+    /// Models: `y` (default; `z` for STEP files, whose default is the CAD layout) or `z`.
     pub up_axis: Option<UpAxis>,
     /// Sounds: decode while playing instead of before.
     pub streaming: Option<bool>,
+    /// CAD models (STEP): largest distance of the mesh from the true surface, in millimetres
+    /// (default 0.25).
+    pub chord_mm: Option<f64>,
+    /// CAD models: largest angle between neighbouring normals along a curve, in degrees
+    /// (default 20).
+    pub angle_deg: Option<f64>,
+    /// CAD models: faces meeting within this angle share smooth normals, sharper edges stay
+    /// hard, in degrees (default 15).
+    pub smooth_deg: Option<f64>,
 }
 
 impl ImportSettings {
@@ -88,6 +97,21 @@ impl ImportSettings {
             && !(s.is_finite() && s > 0.0 && s <= 1.0e6)
         {
             return Err(format!("scale {s} must be a number above 0 and at most 1000000"));
+        }
+        if let Some(c) = self.chord_mm
+            && !(c.is_finite() && (0.001..=100.0).contains(&c))
+        {
+            return Err(format!("chord_mm {c} must be between 0.001 and 100"));
+        }
+        if let Some(a) = self.angle_deg
+            && !(a.is_finite() && (1.0..=90.0).contains(&a))
+        {
+            return Err(format!("angle_deg {a} must be between 1 and 90"));
+        }
+        if let Some(a) = self.smooth_deg
+            && !(a.is_finite() && (0.0..=90.0).contains(&a))
+        {
+            return Err(format!("smooth_deg {a} must be between 0 and 90"));
         }
         Ok(())
     }

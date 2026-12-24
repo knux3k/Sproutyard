@@ -76,4 +76,5 @@ Numbers (decision 0330):
 | 0800 | A closed water cycle planned as WLD-22 to WLD-25, PHY-19 and PHY-20 (`roadmap/water-cycle.md`, numbers 0801 to 0809): warmth a game holds, counted water in the air with rain into fluid, high ground and snow, ground water, ground carried by running water; all in the engine, rates from the game | accepted |
 | 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
 | 0781 | An Android manifest declares every configuration change its SDK knows: one it leaves out makes Android restart the activity, which hangs the app | accepted |
+| 0782 | Release 0.9.0: version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |

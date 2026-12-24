@@ -1,0 +1,20 @@
+[package]
+name = "engine-step"
+description = "Sproutyard STEP reader: CAD assemblies of B-rep solids (ISO 10303-21) to closed, named, coloured triangle meshes with surface normals. Started from stepmesh 0.2 (decision 0790)."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+# Pure Rust maths the same on every system: sines, cosines and roots come from here, never from
+# the platform's library, so a model meshes to the same bytes on Windows and Linux.
+libm = "0.2.16"
+spade = "2.15"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+# The shared hostile-input harness (tools/hostile) mutates JSON too.
+serde_json.workspace = true
