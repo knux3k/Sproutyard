@@ -79,3 +79,4 @@ Numbers (decision 0330):
 | 0782 | Release 0.9.0: version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
 | 0861 | The fluid body pass skips when the world has no fluid field and no `FluidVolume` (same bytes; with 200 resting bodies the module's extra cost over physics alone fell from 44 % to 0.6 % of instructions) | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
+| 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
