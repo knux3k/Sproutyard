@@ -196,6 +196,13 @@ cli stability-join --summary?: value
 cli stability-join --title?: value
 cli stability-join: command
 cli stability: command
+cli standin --hold?: value
+cli standin --hz?: value
+cli standin --no-wait?: switch
+cli standin --port?: value
+cli standin --wait?: value
+cli standin <script>: value
+cli standin: command
 cli studio --dark?: switch
 cli studio --demo?: value
 cli studio --focus?: switch
@@ -1639,6 +1646,8 @@ error settings.game_key
 error settings.unknown_key
 error sprite.atlas
 error sprite.no_region
+error standin.no_driver
+error standin.setup
 error starter.bad_answer
 error starter.bad_brief
 error starter.config_edited
