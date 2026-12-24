@@ -2378,6 +2378,7 @@ dependencies = [
  "engine-hands",
  "engine-host",
  "engine-input",
+ "engine-physics",
  "engine-save",
  "engine-terrain",
  "engine-xr",
