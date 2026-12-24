@@ -28,7 +28,7 @@ fn the_exports_are_the_names_the_surface_file_lists() {
 fn the_kinds_are_the_ones_rust_has() {
     for (name, kind) in engine_sdk::SURFACE {
         assert!(
-            ["struct", "enum", "trait", "fn", "const", "module"].contains(kind),
+            ["struct", "enum", "trait", "fn", "const", "module", "type"].contains(kind),
             "{name}: {kind}"
         );
     }

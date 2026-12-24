@@ -351,6 +351,12 @@ pub(crate) struct GameShading {
     pub(super) shaders: BTreeMap<String, BuiltShader>,
     /// Group 3 per distinct material (key: shader, params bits, textures).
     pub(super) groups: BTreeMap<String, wgpu::BindGroup>,
+    /// Per material key: the `now` it was last drawn at.
+    used: BTreeMap<String, u64>,
+    /// Counts the frames synced.
+    now: u64,
+    /// Materials left by the last eviction; the next waits for twice as many.
+    kept: usize,
     pub(super) textures: BTreeMap<String, Result<super::game_image::SlotImage, String>>,
     /// Per material of the current frame (`FrameData::shader_materials`, then one per bulk
     /// draw): (shader name, group key), or `None` when it cannot draw yet.
@@ -501,6 +507,9 @@ impl GameShading {
             white_array,
             shaders: BTreeMap::new(),
             groups: BTreeMap::new(),
+            used: BTreeMap::new(),
+            now: 0,
+            kept: 0,
             textures: BTreeMap::new(),
             frame: Vec::new(),
         }
@@ -512,6 +521,40 @@ impl GameShading {
         self.layouts
             .entry(bits)
             .or_insert_with(|| SlotLayouts::new(shared, empty, bits))
+    }
+
+    /// Marks the frame's materials as used and lets go of those no recent frame drew, once there
+    /// are many. The key holds the bits of the params, so a param that moves makes a new
+    /// material every frame (decision 0774).
+    fn evict(&mut self) {
+        self.now += 1;
+        for (_, key) in self.frame.iter().flatten() {
+            match self.used.get_mut(key) {
+                Some(used) => *used = self.now,
+                None => {
+                    // The map outlives the frame's list, so it owns its keys.
+                    self.used.insert(key.clone(), self.now);
+                }
+            }
+        }
+        if self.used.len() <= SPARE_MATERIALS.max(self.kept * 2) {
+            return;
+        }
+        let oldest = self.now.saturating_sub(RECENT);
+        self.used.retain(|_, used| *used >= oldest);
+        self.kept = self.used.len();
+        self.groups.retain(|k, _| self.used.contains_key(k));
+        self.materials.retain(|k, _| self.used.contains_key(k));
+    }
+
+    /// Lets go of every material and image (they are made again when drawn), for a new scene.
+    pub(super) fn clear_materials(&mut self) {
+        self.groups.clear();
+        self.materials.clear();
+        self.textures.clear();
+        self.used.clear();
+        self.kept = 0;
+        self.frame.clear();
     }
 
     /// Keeps `built` as shader `name`, dropping the material groups made for its earlier
@@ -628,6 +671,12 @@ pub(crate) fn compose(
     Ok((format!("{head}{snippets}{source}\n"), line, block_line))
 }
 
+/// Materials kept before unused ones go, see `GameShading::evict`.
+const SPARE_MATERIALS: usize = 128;
+/// Frames a material outlives its last use past that: the views of one frame (eyes, camera
+/// images) are synced one after another and must not evict each other's.
+const RECENT: u64 = 16;
+
 fn material_key(m: &ShaderMaterial) -> String {
     let mut key = m.shader.clone();
     for p in m.params.iter().take(MAX_SHADER_PARAMS) {
@@ -718,6 +767,7 @@ impl Renderer {
         problems.dedup();
         if let Some(g) = self.game.as_mut() {
             g.frame = slots;
+            g.evict();
         }
         problems
     }

@@ -210,6 +210,17 @@ from its weather. In this order; one thread at a time in the fluid crate:
 | PHY-19, then PHY-20 | Opus | ground carried by water, then bends that move | the fluid step's cost; one thread in the fluid crate |
 | WLD-25 ground water | Opus | springs through a dry season | WLD-16's pinned pair order |
 
+## Crowds of individuals (decision 0820)
+
+Three packages on [crowd-lives.md](crowd-lives.md), from a game whose people each live their
+own life. In this order; one thread at a time in `crates/engine-nav/src/crowd.rs`:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| NAV-8 rows with places of their own | Opus | the game's first need | today's crowds keep their state text and cost |
+| NAV-9 who stands near whom | Sonnet | small; scripts cannot answer it today | answers equal a brute-force scan |
+| ANI-12 copies that look like individuals | Opus | people that differ at a glance | the renderer lane; no extra draw per copy |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
