@@ -73,7 +73,8 @@ and IK, so the swap shows no change.
 ANI-13 first (everything shapes through it). ANI-15 needs no renderer and may run beside it.
 ANI-14 after ANI-13; ANI-16 after ANI-13 and ANI-15; ANI-17 after ANI-14 and ANI-15; FRM-9
 after ANI-14; ANI-18 after ANI-14. NAV-10 after NAV-8 and NAV-9 (crowd-lives.md), in their
-lane. ANI-13, ANI-14 and ANI-18 edit the crowd renderer (`renderer/crowd.rs`, `crowd.wgsl`):
+lane. WLD-26 (plants whose copies differ) needs only WLD-17 and may run at any
+time. ANI-13, ANI-14 and ANI-18 edit the crowd renderer (`renderer/crowd.rs`, `crowd.wgsl`):
 they wait for ANI-12 to be merged and then run one at a time.
 
 ## ANI-13 Shape per copy
@@ -382,3 +383,44 @@ in flight; a crowd with no `CrowdFlight` keeps its pinned hashes; a stability mo
 
 **Later, not planned now.** A game's own WGSL vertex function on crowd copies and body parts,
 reading the body record as laid out here; cloth and feathers that move on their own.
+
+## WLD-26 Plants whose copies differ
+
+- Status (WLD-26): open
+- Tier: Opus. Size: M. Wave: 2.
+- Needs: WLD-17.
+- Decision numbers: 0845.
+- Touches: `crates/engine-scatter/src/state.rs` and `copies.rs` (a look per row, its save),
+  the scatter draw hook in `crates/engine-scatter/src/lib.rs`, `BulkDraw` in
+  `crates/engine-core/src/spatial.rs` (one optional list), the standard and sway shaders'
+  instance input, `ScatterAccess`, operations and script typings.
+
+**Why.** A scatter row has a size set when it is planted and two numbers the game keeps, but
+nothing it draws comes from them after planting: one stage shows one model, every copy the
+same colour. A game whose plants inherit traits needs each copy's size, colour and a little
+of its shape to show, without a model per variety. Plants have no skeleton, so ANI-13's body
+table does not fit; crowd looks (ANI-12) are on crowd copies, not scatter rows.
+
+**Build** (decision 0845).
+1. A look per row: height scale, width scale (both on the copy's transform, so they cost
+   nothing to draw), a tint (four bytes, multiplied into the base colour) and two shape
+   values (bytes). Rust and `ScatterAccess` `set_look`, operation `scatter_look`, script
+   `engine.scatterLook`, a filter form as `set_stage` has. Looks are saved with the rows, so a
+   load shows them without the game setting them again, and are left out of the state hash
+   (presentation, as ANI-12's looks).
+2. Drawing: `BulkDraw` gets one optional per-copy tint list that the standard shader reads
+   (any bulk draw may use it; empty draws as today). The two shape values go to the sway
+   shader as a bend and a lean of the top (the item names how far each may go), and to a
+   game shader that a stage may name, as its per-copy value (decision 0402), for anything
+   else.
+3. Rows without a look draw as today, at today's cost.
+
+**Cost.** Bytes per row and per drawn copy; the draw hook's time for 100,000 copies with and
+without looks; render CPU unchanged within noise.
+
+**Done when.** 10,000 copies of one stage show different heights, widths, tints and bends in
+the same number of draws as today; a save and load keeps them; the scene hash does not change
+when only looks change; a scatter without looks gives today's reference images.
+
+This package is not about bodies; it is here because it came with them and this page had
+spare numbers. It shares no files with the body packages and may run at any time.

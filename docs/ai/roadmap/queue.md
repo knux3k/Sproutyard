@@ -180,6 +180,23 @@ AST-20 needs no STEP reader and may run beside AST-17:
 | AST-21, then AST-22 | Opus | grain, wear, then levels of detail | one thread, two pull requests in order |
 | AST-23 the game's buildings, measured | Opus | the game's own proof | needs the owner's machine and files |
 
+## Eight players in large shared worlds (decision 0810)
+
+Eight packages on [network-3.md](network-3.md), from a game with up to eight players, headset
+and desktop, in one large lockstep world kept by a player or a server. All start after
+decision 0775 (online-play fixes) is on main. One thread at a time in `lockstep.rs`:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| NET-17 a host that holds no slot | Opus | eight players beside a server; every proof here uses it | a host that plays keeps its bytes and hashes |
+| NET-18 streamed values and poses | Opus | 8 players with 16 changing values fall 40 s behind today | one wire version; rounding pinned by a table |
+| NET-19 a server that keeps its world | Opus | saves, restarts, weeks of ticks | beside NET-18 (`serve.rs`, not `lockstep.rs`) |
+| NET-20 joining a big world | Opus | 5 to 8 MB snapshots made on the tick, sent in bursts | after NET-18; the host's longest tick |
+| NET-22 a server reached by join code | Sonnet | NET-5's pending part | beside the others |
+| NET-23 one speed, slow machines | Opus | `TimeControl` in sessions, lag events, going back | after NET-17 |
+| NET-24 same bits for a big world | Sonnet | no fluid or weather scene in the matrix | runner minutes of the weekly axis |
+| NET-21 sessions from inside a game | Opus | the game's menus and headset loop | last: the API of the others |
+
 ## A closed water cycle (decision 0800)
 
 Six packages on [water-cycle.md](water-cycle.md), from a game whose lakes and rivers come
@@ -297,6 +314,9 @@ XR-3 left this list in the third refresh (the Mods and Hands lanes).
 NET-3 (done 2026-12-16, decision 0569) added NET-11 to NET-16 on
 [network-2.md](network-2.md), in build order, for the next refresh to place in a lane; NET-11
 needs nothing and may be taken now.
+CORE-12 (modules that rest by name, [core.md](core.md)) and then WLD-27 (big world changes
+without a hitch, [world-2.md](world-2.md)) came from the long-skip question of decision 0810;
+both wait until a game asks for them, and neither goes before work already started.
 A thread may still take one whose needs are on main when its lane above is empty.
 
 ## Owner asks to collect

@@ -43,7 +43,9 @@ NAV-9 both edit `crates/engine-nav/src/crowd.rs`: one thread at a time.
 
 ## NAV-8 Rows with places of their own
 
-- Status (NAV-8): open
+- Status (NAV-8): open; built 2026-12-24, its pull request waits for 0.9.0
+- Proof (NAV-8): `cargo test -p engine-nav --test crowd_own` (300 rows round a wall, followers, refused targets, 1 and 4 threads, a snapshot with rows waiting, round ground); `cargo test -p engine-nav --lib crowd_graph`; `engine_budgets crowd_own_budgets` (2,000 rows, each tick the fastest of four identical runs: mean 2.0 ms, p99 3.0 ms, worst 3.5 ms of NAV-8 work, under 4 ms; one plain run on the shared container reads 4 to 7 ms worst from its stalls; all arrive by 300 s); stability mode `nav-crowd-own`; every crowd example and the drift scene hash as before. Linux cloud container.
+- Unchecked (NAV-8): Windows hashes; drawn copies on the headset; a crowd over 10,000 rows with own targets.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NAV-5, NAV-7 (round ground).
 - Decision numbers: 0821, 0822.
@@ -55,14 +57,13 @@ NAV-9 both edit `crates/engine-nav/src/crowd.rs`: one thread at a time.
 their mind through the day. A goal per destination runs out at 64, and a field per goal
 costs a whole-area Dijkstra.
 
-**Method** (decision 0821). A capped number of path searches per tick, each a budgeted A*
-(`search::astar_for`) from the row's cell to its target's cell, smoothed to corners
-(`search::smooth_for`); the row then walks corner to corner and the last stretch straight to
-the target. Chosen over shared road or district fields because the engine has no districts
-(a game would have to cut its map, and a field per district still needs a search for the
-last stretch), and over more flow fields because a field costs every cell of the area
-while an A* costs the cells near one line. The single-agent search queue of NAV-1 already
-works this way.
+**Method** (decision 0821). A capped number of route searches per tick from a first-come
+queue, each through a graph of the grid's 16 by 16 cell tiles (doorways between tiles, costs
+inside them) that the crowd builds in slices; smoothed to corners; the row walks corner to
+corner and the last stretch straight to the target. Chosen over shared road or district
+fields because the engine has no districts a game draws, and over more flow fields because
+a field costs every cell of the area. The plan's plain capped A* was measured at 8 to 10 ms a
+search through walls, so the tile graph replaced it (0821).
 
 **Build.**
 1. A row's own target beside the shared goals: a point, another row of the same crowd, or an
@@ -73,7 +74,8 @@ works this way.
    calls in tick order, then rows the tick re-queues in row order); a row keeps its place
    when its target changes while it waits. Each tick takes up to a capped number from the
    front, searches them on the job pool and writes the routes back in queue order. Optional
-   resource `CrowdRouteSettings` (searches per tick, cells per search, re-route distance).
+   resource `CrowdRouteSettings` (searches per tick, cells per search, re-route distance,
+   graph tiles per tick).
 3. A followed row or entity that moves further than the re-route distance from where the
    route ended puts the row back in the queue; it walks the old route meanwhile. A target
    that is gone ends the walk as blocked. A changed area re-queues every own route.
