@@ -567,6 +567,12 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
+   *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
+   *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
+   *  out. One lookup is shared by every call until the rows change, so ask for many rows in
+   *  one call. */
+  crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */

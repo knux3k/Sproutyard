@@ -96,7 +96,9 @@ skill names the calls.
 
 ## NAV-9 Who stands near whom
 
-- Status (NAV-9): open
+- Status (NAV-9): open; built 2026-12-24, its pull request waits for 0.9.0
+- Proof (NAV-9): `cargo test -p engine-nav --test crowd_near` (answers equal a scan over every row, flat as rows walk on four threads, round, taken-out rows, refusals); `cargo test -p engine-agent --test crowd_near` (a script asks about 500 rows in one call; the operation); `engine_budgets crowd_near_budgets` (500 questions in 10,000 rows with the build: median 0.7 to 0.9 ms on 4 shared cloud cores, budget 1.0 ms; the 0.5 ms asked is not met there, decision 0823). Linux cloud container.
+- Unchecked (NAV-9): the 0.5 ms on uncontended cores; Windows.
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: NAV-5.
 - Decision numbers: 0823.

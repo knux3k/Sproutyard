@@ -34,9 +34,10 @@ keeps at most 16 fields: more than 16 goals in use at once rebuild often.
 A row can head for a place of its own (0821): a point, a row or an entity it follows
 (`crowd_send`, `engine.crowdSend(crowd, row, {x, y, z} | {row} | {entity})`). Its goal
 reads `65535`; a shared goal ends it. Routes queue, `CrowdRouteSettings.searches_per_tick`
-(8) a tick. Send thousands over several ticks.
+(8) a tick. Send thousands over several ticks. Who stands near whom (0823): `crowd_near`,
+`engine.crowdNear(crowd, rows, radius, max)`, nearest first; many rows a call.
 
-Statuses: `waiting`, `moving`, `arrived` (stands; others walk through it), `blocked` (no way
+Statuses: `waiting`, `moving`, `arrived` (stands; others pass through), `blocked` (no way
 from where it stands; it tries again when the cells change), `out` (taken out).
 
 ## The game gives meaning
@@ -47,13 +48,12 @@ from where it stands; it tries again when the cells change), `out` (taken out).
   band and goal, the busiest cells with rows per goal, fields built, one `row`.
 - Scripts: `engine.crowdAdd(crowd, at, goal, kind?, tag?)`, `crowdRemove(crowd, row)`,
   `crowdGoal(crowd, goal, filter?)`, `crowdCount(crowd, filter?)`, `crowdRow(crowd, row)`,
-  `crowdTake(crowd, row)` (an entity with a `Transform` and a `CrowdMember`; pick it up,
-  talk to it), `crowdPut(entity)` (the same row again, where the entity stands).
-  Destroying a taken-out entity removes its row.
+  `crowdTake(crowd, row)` (an entity with a `Transform` and a `CrowdMember`),
+  `crowdPut(entity)` (the row again, where it stands). Destroying it removes its row.
 - Events in the log: kinds "crowd_arrived" and "crowd_blocked" with `{row, goal}`, at most
-  `CrowdSettings.events_per_tick` (64) per crowd and tick; `crowd_info` counts the rest.
-- Rust: `engine_nav::crowd::{add_rows, remove_rows, set_goal, send_row, send_rows, count,
-  row_view, take, put, summary}`.
+  `CrowdSettings.events_per_tick` (64) per crowd and tick.
+- Rust: `engine_nav::crowd::{add_rows, remove_rows, set_goal, send_row(s), near_rows,
+  count, row_view, take, put, summary}`.
 
 ## Check it
 

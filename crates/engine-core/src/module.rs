@@ -364,7 +364,13 @@ pub struct CrowdAccess {
     /// Sends one row to a target of its own (package NAV-8, decision 0821): crowd, row,
     /// target.
     pub send: fn(&mut World, u64, u32, CrowdTarget) -> std::result::Result<(), String>,
+    /// Rows near each of some rows (package NAV-9, decision 0823): crowd, rows, radius in
+    /// metres, most per row. Nearest first.
+    pub near: CrowdNearFn,
 }
+
+/// [`CrowdAccess::near`].
+pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;
 
 /// Where a crowd row with a destination of its own heads (package NAV-8, decision 0821),
 /// beside the crowd's shared goals. Such a row's goal reads as [`CROWD_OWN_GOAL`].
