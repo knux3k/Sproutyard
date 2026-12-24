@@ -599,6 +599,10 @@ fn check(
 
 /// Entities with an `Animator`, sorted by scene id.
 fn animated(world: &mut World) -> Vec<(u64, Entity)> {
+    // Skip building the query (it allocates) in the many scenes without one.
+    if !engine_core::present::any::<Animator>(world) {
+        return Vec::new();
+    }
     let mut q = world.query_filtered::<(Entity, &SceneId), With<Animator>>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_by_key(|(id, _)| *id);
@@ -708,9 +712,13 @@ fn animate(world: &mut World) {
 
 /// Poses every animated entity; with `dt`, advances its layers first.
 fn write_poses(world: &mut World, dt: Option<f32>) {
-    let Some(rigs) = world.get_resource::<Rigs>().map(|r| r.0.clone()) else {
-        return;
-    };
+    // The rigs are lent out of the world for the step (nothing in it reads `Rigs`), instead of
+    // copying the map, which cost one allocation per loaded model every tick.
+    world.try_resource_scope(|world, rigs: Mut<Rigs>| write_poses_with(world, &rigs.0, dt));
+}
+
+/// [`write_poses`] with the rigs taken out of the world.
+fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Option<f32>) {
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut finished: Vec<(u64, String)> = Vec::new();
     let mut fired_log: Vec<(u64, serde_json::Value)> = Vec::new();

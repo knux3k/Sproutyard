@@ -140,6 +140,10 @@ impl Module for JobsModule {
 
 /// Entities with a schedule, in scene-id order.
 fn scheduled(world: &mut World) -> Vec<(u64, Entity)> {
+    // Skip building the query (it allocates) in the many scenes without one.
+    if !engine_core::present::any::<JobSchedule>(world) {
+        return Vec::new();
+    }
     let mut q = world.query_filtered::<(Entity, &SceneId), With<JobSchedule>>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_unstable();

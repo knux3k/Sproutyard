@@ -4546,6 +4546,10 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
 /// first. An `onDestroy` may mark more entities; they go in the next round, up to
 /// [`MAX_DESTROY_ROUNDS`] rounds per tick.
 fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u64, game: u64) {
+    // Nothing is marked in most ticks of most scenes: skip building any query.
+    if !engine_core::present::any::<DestroyAt>(world) {
+        return;
+    }
     // A world without scripts has no host to keep the query in; it makes one per tick.
     let mut own = cost::Kept::<cost::DestroyData>::default();
     for _ in 0..MAX_DESTROY_ROUNDS {

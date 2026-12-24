@@ -1322,11 +1322,17 @@ macro_rules! backend {
         /// Only bodies whose `RigidBody` says `Dynamic` change, so nothing else is visited
         /// but held bodies and kinematic ones.
         fn hold(state: &mut State, world: &mut World, ids: &BTreeMap<u64, Entity>) {
-            let mut held: Vec<u64> = world
-                .query_filtered::<&engine_core::scene::SceneId, bevy_ecs::query::With<engine_core::spatial::KinematicHold>>()
-                .iter(world)
-                .map(|id| id.0)
-                .collect();
+            // Without any `KinematicHold` the list is empty and building the query (it
+            // allocates) is skipped; the walk below still frees bodies that lost theirs.
+            let mut held: Vec<u64> = if engine_core::present::any::<engine_core::spatial::KinematicHold>(world) {
+                world
+                    .query_filtered::<&engine_core::scene::SceneId, bevy_ecs::query::With<engine_core::spatial::KinematicHold>>()
+                    .iter(world)
+                    .map(|id| id.0)
+                    .collect()
+            } else {
+                Vec::new()
+            };
             held.sort_unstable();
             let pw = &mut state.world;
             for (&id, h) in state.entities.iter_mut() {
@@ -1975,7 +1981,11 @@ macro_rules! backend {
                 .joints
                 .keys()
                 .filter(|id| {
-                    let now = joints.iter().find(|(j, _)| j == *id).map(|(_, j)| j);
+                    // `joints` is sorted by id: a search, not a scan per built joint.
+                    let now = joints
+                        .binary_search_by_key(*id, |(j, _)| *j)
+                        .ok()
+                        .map(|i| &joints[i].1);
                     let alive = state.entities.contains_key(id)
                         && now.is_some_and(|j| j.other == 0 || state.entities.contains_key(&j.other));
                     !alive || now != track.joints.get(id)

@@ -72,3 +72,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Critical read, online fixes (0775): bad or oversized inputs stop nobody, players can come back, large messages get through Steam, uploads made offline are repeated. |  |
 | 2026-12-24 | Fluid load hash (0862): with fine tiles open, the hash right after a load, a late join or a rollback is the saved one; running results unchanged. |  |
 | 2026-12-24 | Fixed Rust version for the checks (0783): Rust 1.101 turned every pull request red; its four clippy findings are fixed and the workflows name one version. |  |
+| 2026-12-24 | Speed review, part 1 (0880): idle modules build no queries in a tick, and animation and physics stop copying rigs and actions. Allocations a tick fall by 52 to 99 percent, proof-game ticks are 13 to 30 percent faster, and results are the same. |  |
