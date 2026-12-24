@@ -46,6 +46,13 @@ pub(crate) fn ops() -> Vec<Op> {
             send,
         ),
         op(
+            "crowd_near",
+            "Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd \
+             within `radius` m, nearest first; one shared lookup per crowd until the rows change.",
+            false,
+            near,
+        ),
+        op(
             "crowd_take",
             "Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), \
              or `put` such an entity back as its row where it stands.",
@@ -257,6 +264,43 @@ fn send(agent: &mut Agent, input: SendInput) -> Result<CountOutput, Errors> {
         crowd::send_rows(&mut sim.world, input.crowd, &listed, &filter, target)
     })?;
     Ok(CountOutput { rows })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct NearInput {
+    pub session: String,
+    pub crowd: u64,
+    /// The rows asked about (at most 4,096).
+    pub rows: Vec<u32>,
+    /// Metres, straight through space.
+    pub radius: f32,
+    /// Rows given back per row asked (at most 256; default 16).
+    #[serde(default = "default_near_max")]
+    pub max: u32,
+}
+
+fn default_near_max() -> u32 {
+    16
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct NearOutput {
+    /// One list per row asked, in the order asked: rows nearest first.
+    pub near: Vec<Vec<u32>>,
+}
+
+fn near(agent: &mut Agent, input: NearInput) -> Result<NearOutput, Errors> {
+    load_pending(agent, &input.session)?;
+    let s = crate::session::get_mut(agent, &input.session)?;
+    let near = crowd::near_rows(
+        &mut s.sim.world,
+        input.crowd,
+        &input.rows,
+        input.radius,
+        input.max,
+    )
+    .map_err(bad)?;
+    Ok(NearOutput { near })
 }
 
 #[derive(Deserialize, JsonSchema)]

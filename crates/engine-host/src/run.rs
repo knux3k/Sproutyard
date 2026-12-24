@@ -127,10 +127,27 @@ pub fn sweep_stale() -> Vec<PathBuf> {
     sweep_stale_in(&runs_root())
 }
 
-/// Removes run folders under `root` whose owner process is gone. A folder is stale when
-/// its lock file can be locked (the OS drops a dead process's locks) or is missing, and the
-/// lock file or folder is older than a short grace period.
+/// Whether `name` is one [`run_dir`] gives: a process id, `-`, eight or more hex digits.
+fn is_run_name(name: &std::ffi::OsStr) -> bool {
+    name.to_str()
+        .and_then(|n| n.split_once('-'))
+        .is_some_and(|(pid, rest)| {
+            !pid.is_empty()
+                && pid.bytes().all(|b| b.is_ascii_digit())
+                && rest.len() > 8
+                && rest.bytes().all(|b| b.is_ascii_hexdigit())
+        })
+}
+
+/// Removes run folders under `root` whose owner process is gone. A folder is stale when it is
+/// named as [`run_dir`] names them and its lock file, older than a short grace period, can be
+/// locked (the OS drops a dead process's locks). Everything else under `root` belongs to
+/// someone else and stays (decision 0777); a root that is a link is not followed. A folder
+/// whose owner died before it made the lock file goes only when it is empty.
 pub fn sweep_stale_in(root: &Path) -> Vec<PathBuf> {
+    if !std::fs::symlink_metadata(root).is_ok_and(|m| m.is_dir()) {
+        return Vec::new();
+    }
     let own = lock_run().as_ref().map(|r| r.path.clone());
     let Ok(entries) = std::fs::read_dir(root) else {
         return Vec::new();
@@ -138,7 +155,10 @@ pub fn sweep_stale_in(root: &Path) -> Vec<PathBuf> {
     let mut swept = Vec::new();
     for entry in entries.flatten() {
         let path = entry.path();
-        if Some(&path) == own.as_ref() || !entry.file_type().is_ok_and(|t| t.is_dir()) {
+        if Some(&path) == own.as_ref()
+            || !entry.file_type().is_ok_and(|t| t.is_dir())
+            || !is_run_name(&entry.file_name())
+        {
             continue;
         }
         let lock_path = path.join(LOCK);
@@ -152,15 +172,16 @@ pub fn sweep_stale_in(root: &Path) -> Vec<PathBuf> {
         if !old_enough {
             continue;
         }
-        let dead = match OpenOptions::new().read(true).write(true).open(&lock_path) {
+        let removed = match OpenOptions::new().read(true).write(true).open(&lock_path) {
             Ok(f) => match f.try_lock() {
-                Ok(()) => true,
-                Err(TryLockError::WouldBlock) => false,
-                Err(TryLockError::Error(_)) => false,
+                Ok(()) => std::fs::remove_dir_all(&path),
+                Err(TryLockError::WouldBlock | TryLockError::Error(_)) => continue,
             },
-            Err(e) => e.kind() == io::ErrorKind::NotFound,
+            // Refused by the system unless the folder is empty.
+            Err(e) if e.kind() == io::ErrorKind::NotFound => std::fs::remove_dir(&path),
+            Err(_) => continue,
         };
-        if dead && std::fs::remove_dir_all(&path).is_ok() {
+        if removed.is_ok() {
             swept.push(path);
         }
     }

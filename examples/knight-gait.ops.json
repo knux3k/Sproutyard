@@ -1,0 +1,278 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "examples/knight-gait.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/knight-gait.scene.json",
+    "resource": "AmbientLight",
+    "value": {
+     "color": {
+      "r": 0.6,
+      "g": 0.7,
+      "b": 1.0,
+      "a": 1.0
+     },
+     "intensity": 0.35
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "examples/knight-gait.scene.json",
+    "resource": "PhysicsSettings",
+    "value": {
+     "gravity": {
+      "x": 0.0,
+      "y": -9.81,
+      "z": 0.0
+     },
+     "mode": "Dim3"
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-gait.scene.json",
+    "name": "camera",
+    "components": {
+     "Camera": {
+      "clear_color": {
+       "r": 0.55,
+       "g": 0.68,
+       "b": 0.85,
+       "a": 1.0
+      },
+      "projection": {
+       "Perspective": {
+        "far": 100.0,
+        "fov_y_degrees": 30.0,
+        "near": 0.1
+       }
+      }
+     },
+     "LookAt": {
+      "target": {
+       "x": 0.0,
+       "y": 0.3,
+       "z": 0.0
+      },
+      "up": {
+       "x": 0.0,
+       "y": 1.0,
+       "z": 0.0
+      }
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 3.0,
+       "z": 8.5
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-gait.scene.json",
+    "name": "sun",
+    "components": {
+     "DirectionalLight": {
+      "color": {
+       "r": 1.0,
+       "g": 0.96,
+       "b": 0.9,
+       "a": 1.0
+      },
+      "direction": {
+       "x": -0.5,
+       "y": -1.0,
+       "z": -0.6
+      },
+      "illuminance": 1.1
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-gait.scene.json",
+    "name": "ground",
+    "components": {
+     "Model": {
+      "asset": "primitive:cube"
+     },
+     "Material": {
+      "base_color": {
+       "r": 0.4,
+       "g": 0.5,
+       "b": 0.4,
+       "a": 1.0
+      },
+      "metallic": 0.0,
+      "roughness": 0.9
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": -0.1,
+       "z": 0.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 0.0,
+       "w": 1.0
+      },
+      "scale": {
+       "x": 30.0,
+       "y": 0.2,
+       "z": 30.0
+      }
+     },
+     "RigidBody": {
+      "kind": "Fixed",
+      "linear_damping": 0.0,
+      "angular_damping": 0.0,
+      "gravity_scale": 1.0,
+      "lock_rotations": false
+     },
+     "Collider": {
+      "shape": {
+       "Cuboid": {
+        "half_extents": {
+         "x": 0.5,
+         "y": 0.5,
+         "z": 0.5
+        }
+       }
+      },
+      "friction": 0.8,
+      "restitution": 0.0,
+      "density": 1.0,
+      "sensor": false
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "examples/knight-gait.scene.json",
+    "name": "walker",
+    "components": {
+     "Model": {
+      "asset": "assets/knight.glb"
+     },
+     "Animator": {
+      "layers": [
+       {
+        "clip": "Idle",
+        "time": 0.0,
+        "speed": 1.0,
+        "looping": true,
+        "weight": 1.0,
+        "target_weight": 1.0,
+        "fade": 0.0
+       }
+      ]
+     },
+     "AnimGait": {
+      "legs": [
+       {
+        "bones": [
+         "upperarm.l",
+         "lowerarm.l",
+         "hand.l"
+        ],
+        "pair": 0,
+        "side": -1.0
+       },
+       {
+        "bones": [
+         "upperarm.r",
+         "lowerarm.r",
+         "hand.r"
+        ],
+        "pair": 0,
+        "side": 1.0
+       },
+       {
+        "bones": [
+         "upperleg.l",
+         "lowerleg.l",
+         "foot.l"
+        ],
+        "pair": 1,
+        "side": -1.0
+       },
+       {
+        "bones": [
+         "upperleg.r",
+         "lowerleg.r",
+         "foot.r"
+        ],
+        "pair": 1,
+        "side": 1.0
+       }
+      ],
+      "hips": "hips",
+      "spine": "spine",
+      "forward": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 1.0
+      },
+      "stance": 1.0,
+      "weight": 0.4,
+      "probe": 0.4
+     },
+     "Script": {
+      "path": "scripts/knight-walker.ts"
+     },
+     "Transform": {
+      "translation": {
+       "x": 0.0,
+       "y": 0.0,
+       "z": 3.0
+      },
+      "rotation": {
+       "x": 0.0,
+       "y": 0.7071067811865476,
+       "z": 0.0,
+       "w": 0.7071067811865476
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     }
+    }
+   }
+  }
+ ]
+}
