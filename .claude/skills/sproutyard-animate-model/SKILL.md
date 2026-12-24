@@ -59,7 +59,7 @@ lasts one tick. Two states cannot share a clip on one layer.
 ## Reaching, looking, feet on the ground
 
 A hand on a target, a head that follows something, feet on slopes and steps: `AnimIk`
-chains, page `ik.md`. Stepping, no clip: `gait.md`. Fingers round held things,
+chains, page `ik.md`. Stepping, no clip: `AnimGait`, `ik.md`. Fingers round held things,
 lean, flinch: `hands-react.md`. Ragdolls, springy hair: `ragdoll.md`.
 
 ## Footsteps and root motion

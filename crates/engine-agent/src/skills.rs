@@ -66,7 +66,6 @@ pub const ALL: &[Skill] = &[
         [
             "crowd.md",
             "events.md",
-            "gait.md",
             "hands-react.md",
             "ik.md",
             "ragdoll.md",

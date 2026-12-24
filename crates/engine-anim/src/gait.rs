@@ -508,12 +508,14 @@ pub(crate) fn step(
             // The hip's height over the body's ground, as the body now stands.
             let r = g.pos(idx[0]);
             let height = dot(r, up_m) - ground_y - ankle[k];
-            let c = ((0.97 * length[k]).powi(2) - height * height)
+            let reach = 0.97 * length[k];
+            let c = (reach * reach - height * height)
                 .max(0.0)
                 .sqrt()
                 .max(0.05 * length[k]);
             let r = sub(r, scale(up_m, dot(r, up_m)));
-            let hip_speed = (st.speed * st.speed + (st.turn * len(r)).powi(2)).sqrt();
+            let side = st.turn * len(r);
+            let hip_speed = (st.speed * st.speed + side * side).sqrt();
             freq = freq.max(duty * hip_speed / (2.0 * c * 0.9));
         }
     }
