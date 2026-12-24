@@ -287,6 +287,9 @@ XR-3 left this list in the third refresh (the Mods and Hands lanes).
 NET-3 (done 2026-12-16, decision 0569) added NET-11 to NET-16 on
 [network-2.md](network-2.md), in build order, for the next refresh to place in a lane; NET-11
 needs nothing and may be taken now.
+CORE-12 (modules that rest by name, [core.md](core.md)) and then WLD-27 (big world changes
+without a hitch, [world-2.md](world-2.md)) came from the long-skip question of decision 0810;
+both wait until a game asks for them, and neither goes before work already started.
 A thread may still take one whose needs are on main when its lane above is empty.
 
 ## Owner asks to collect

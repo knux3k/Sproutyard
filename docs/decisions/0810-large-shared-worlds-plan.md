@@ -138,3 +138,15 @@ link.
   fragmented or dropped on common paths, and a larger window is a larger burst.
 - Rounding poses inside each game: every game would pick its own step and some would round
   differently on different machines; the engine states one.
+
+## Later: a long skip (added the same day)
+
+A game asked how years may pass without running the full game. The answer: never move the
+tick count past ticks (frames, timers and the far-tick `f32` clocks all depend on it); run
+the skip as ordinary ticks, one per skipped day, with the date in the game's own state and
+randomness from a seed of the world and the day, replacing `SimRng` from a system. Hashes,
+replays, saves, late joiners and every peer skipping on the same tick then need nothing new;
+NET-23's session speed makes a skip quick in real time. Two engine packages make it cheap,
+planned and waiting for a game's ask: CORE-12, modules that rest by name (0876), then WLD-27,
+big world changes spread over ticks in a fixed order (0877).
+

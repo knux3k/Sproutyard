@@ -413,3 +413,35 @@ share (default 8 ms on a screen, 4 ms in a headset).
 character on `WhilePaused` keeps animating, with the paused world's hash parts unchanged;
 speed 64 on a small scene and on one that cannot keep up give the same hash at the same
 tick; the headset loop holds its rate while fast forward is asked (simulated headset).
+
+## CORE-12 Modules that rest by name
+
+- Status (CORE-12): open; waits for a game's ask (see decision 0810's long-skip note).
+- Tier: Opus. Size: M. Wave: 3.
+- Needs: nothing.
+- Decision numbers: 0876.
+- Touches: `crates/engine-core/src/time.rs`, `crates/engine-core/src/sim.rs`, each module
+  crate's `add_systems` (one run condition), a new test file in `crates/engine-cli/tests/`.
+
+**Today.** `TimeControl.paused` stops `Stage::Logic`, `Stage::Physics` and `Stage::Effects`
+whole, a game's own systems with them. A game that wants long stretches of time to pass by
+running a cheap summary step of its own, one tick per long step, has no way to rest the
+engine's heavy modules (physics, fluid, crowds, weather, scatter growth) while its own
+systems run.
+
+**Build.**
+1. New optional resource `ModuleRest { names }`: module names (`Module::name`) whose
+   systems skip their stages. It is saved and hashed, and like a pause it takes hold from the
+   next tick (decided once at a tick's start, decision 0340's rule), so every tick is wholly
+   rested or not on every peer.
+2. Each module's stage systems get one run condition on its own name. A resting module's
+   state is untouched: no step, no wake-up work, no drift of its clocks; it continues on
+   waking as if those ticks had not been.
+3. Scripts and operations read and write it like `TimeControl`; `engine-sdk` exports it.
+
+**Cost.** One resource lookup per module per tick; none without the resource.
+
+**Done when.** A scene with physics, fluid, a crowd and weather rests each module for
+1,000 ticks and wakes it: its hash parts are unchanged across the rest; the same run on 1
+and 4 threads and through a save in the middle ends on the same hash; a lockstep session
+rests and wakes on the same tick on every peer.
