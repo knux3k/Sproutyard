@@ -46,7 +46,7 @@ after NET-17. NET-21 last: it puts the API the others settle on into engine-sdk.
 - Unchecked (NET-17): real routers (OWN-6); Windows.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: NET-5.
-- Decisions: 0811.
+- Decision numbers: 0811.
 - Touches: `crates/engine-net/src/lockstep.rs`, `crates/engine-cli/src/serve.rs` and
   `netplay.rs`, `crates/engine-cli/tests/serve_e2e.rs`, `net_simulate`.
 
