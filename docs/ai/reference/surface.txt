@@ -2153,6 +2153,18 @@ op crowd_remove in.session: string
 op crowd_remove in.tag?: integer | null
 op crowd_remove out.rows: integer
 op crowd_remove: mutating
+op crowd_send in.crowd: integer
+op crowd_send in.from_goal?: integer | null
+op crowd_send in.kind?: integer | null
+op crowd_send in.near?: array | null
+op crowd_send in.rows?: array of integer
+op crowd_send in.session: string
+op crowd_send in.tag?: integer | null
+op crowd_send in.to_entity?: integer | null
+op crowd_send in.to_point?: array | null
+op crowd_send in.to_row?: integer | null
+op crowd_send out.rows: integer
+op crowd_send: mutating
 op crowd_take in.crowd?: integer | null
 op crowd_take in.put?: integer | null
 op crowd_take in.row?: integer | null
@@ -4596,6 +4608,11 @@ resource ColorGrading.saturation: number
 resource ColorGrading.temperature: number
 resource ColorGrading.tint: number
 resource ColorGrading: fields
+resource CrowdRouteSettings.cells_per_search: integer
+resource CrowdRouteSettings.graph_tiles_per_tick: integer
+resource CrowdRouteSettings.reroute_distance: number
+resource CrowdRouteSettings.searches_per_tick: integer
+resource CrowdRouteSettings: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
@@ -4871,6 +4888,15 @@ rust engine_sdk::FEATURES: const
 rust engine_sdk::FileOrigin: struct
 rust engine_sdk::FixedStep: struct
 rust engine_sdk::Grabbable: struct
+rust engine_sdk::GroundAccess: struct
+rust engine_sdk::GroundEdit: struct
+rust engine_sdk::GroundEditMode: enum
+rust engine_sdk::GroundFaces: struct
+rust engine_sdk::GroundPoint: struct
+rust engine_sdk::GroundRead: struct
+rust engine_sdk::GroundRect: struct
+rust engine_sdk::GroundStoreAccess: struct
+rust engine_sdk::GroundStrip: struct
 rust engine_sdk::Hand: struct
 rust engine_sdk::HandCommand: struct
 rust engine_sdk::HandGestureState: struct
@@ -4887,6 +4913,7 @@ rust engine_sdk::MigrationFile: enum
 rust engine_sdk::MigrationStep: struct
 rust engine_sdk::Migrations: struct
 rust engine_sdk::Module: trait
+rust engine_sdk::NO_GROUND: const
 rust engine_sdk::Op: struct
 rust engine_sdk::OpInfo: struct
 rust engine_sdk::Part: struct
@@ -4910,6 +4937,11 @@ rust engine_sdk::SimSnapshot: struct
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
+rust engine_sdk::StoreEdit: struct
+rust engine_sdk::StoreEditMode: enum
+rust engine_sdk::StreamAnchor: struct
+rust engine_sdk::Terrain: struct
+rust engine_sdk::TerrainTiles: struct
 rust engine_sdk::TimeOfDay: struct
 rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
@@ -5053,6 +5085,7 @@ script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, go
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdSend: crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number
 script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
