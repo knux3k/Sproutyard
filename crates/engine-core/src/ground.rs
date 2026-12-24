@@ -12,7 +12,7 @@
 
 use bevy_ecs::prelude::*;
 
-use crate::round::{Sphere, round_world};
+use crate::round::{FACES, Sphere, round_world};
 
 /// A sample that lies on no ground.
 pub const NO_GROUND: i64 = i64::MIN;
@@ -134,10 +134,11 @@ impl GroundAccess {
             // Round ground whose planet is missing has no flat reading to give.
             None if GroundFaces::face_mm(world).is_some() => None,
             None => {
-                let (height, _) = Self::height_at(world, p[0], p[2])?;
+                let (height, normal) = Self::height_at(world, p[0], p[2])?;
                 Some(GroundPoint {
                     height,
                     point: [p[0], height, p[2]],
+                    normal,
                 })
             }
         }
@@ -159,6 +160,9 @@ pub struct GroundPoint {
     pub height: f64,
     /// The point on the ground, in the same frame as the point asked about.
     pub point: [f64; 3],
+    /// The unit normal of the ground there, out of it, in the same frame as `point`: what
+    /// something standing on a slope takes as its up.
+    pub normal: [f64; 3],
 }
 
 /// How points in space find a round world's ground strip: the planet's cube map and the face
@@ -195,12 +199,42 @@ impl GroundStrip {
             return None;
         }
         let (x, z) = self.xz(p);
-        let (height, _) = GroundAccess::height_at(world, x, z)?;
+        let (height, flat) = GroundAccess::height_at(world, x, z)?;
         let r = self.sphere.radius + height;
         Some(GroundPoint {
             height,
             point: p.map(|v| v / out * r),
+            normal: self.bent_normal(x, z, r, flat),
         })
+    }
+
+    /// The seam's normal at strip `(x, z)` is the one of the face laid flat. This is the one
+    /// of the same slopes on the sphere, at `r` metres from the centre: a face's cells are
+    /// not the same size everywhere, and its axes turn from place to place.
+    fn bent_normal(&self, x: f64, z: f64, r: f64, flat: [f64; 3]) -> [f64; 3] {
+        // Small against any cell, large against f64 rounding.
+        const STEP: f64 = 1e-4;
+        let side = self.sphere.side;
+        let face = ((x / side) as usize).min(FACES - 1);
+        let s = x - face as f64 * side;
+        let up = self.sphere.dir_at(face, s, z);
+        // The ground's tangent along one strip axis: how the direction from the centre
+        // turns, times the distance out, plus the rise along that direction.
+        let tangent = |ds: f64, dt: f64, slope: f64| -> [f64; 3] {
+            let a = self.sphere.dir_at(face, s - ds, z - dt);
+            let b = self.sphere.dir_at(face, s + ds, z + dt);
+            std::array::from_fn(|i| (b[i] - a[i]) / (2.0 * STEP) * r + up[i] * slope)
+        };
+        let ts = tangent(STEP, 0.0, -flat[0] / flat[1]);
+        let tt = tangent(0.0, STEP, -flat[2] / flat[1]);
+        // `t x s` points out on every face.
+        let n = [
+            tt[1] * ts[2] - tt[2] * ts[1],
+            tt[2] * ts[0] - tt[0] * ts[2],
+            tt[0] * ts[1] - tt[1] * ts[0],
+        ];
+        let len = libm::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        n.map(|v| v / len)
     }
 }
 
