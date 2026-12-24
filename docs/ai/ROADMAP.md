@@ -160,9 +160,9 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
 | WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes |
 | TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
-| ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
+| ANI | [animation.md](roadmap/animation.md), [crowd-lives.md](roadmap/crowd-lives.md) | 0450-0469; crowds of individuals 0821-0829 | a real character, graphs, events, IK, retargeting, ragdolls, timelines; copies that look like individuals |
 | PHY | [physics-nav.md](roadmap/physics-nav.md) | 0470-0484 | characters, platforms, vehicles, shapes, fluids, grid modules on round worlds, structures in stages and pieces |
-| NAV | [navigation.md](roadmap/navigation.md) | 0485-0494 | navigation on flat worlds and in 2D, crowds |
+| NAV | [navigation.md](roadmap/navigation.md), [crowd-lives.md](roadmap/crowd-lives.md) | 0485-0494; crowds of individuals 0821-0829 | navigation on flat worlds and in 2D, crowds; rows with places of their own, who stands near whom |
 | AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |
 | INP | [input.md](roadmap/input.md) | 0510-0519 | rebinding, pointer, text entry, pads, hands, gestures |
 | UI | [input-ui.md](roadmap/input-ui.md) | 0520-0539 | fonts, layout, widgets, focus, menus |

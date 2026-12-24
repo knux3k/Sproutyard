@@ -180,6 +180,17 @@ AST-20 needs no STEP reader and may run beside AST-17:
 | AST-21, then AST-22 | Opus | grain, wear, then levels of detail | one thread, two pull requests in order |
 | AST-23 the game's buildings, measured | Opus | the game's own proof | needs the owner's machine and files |
 
+## Crowds of individuals (decision 0820)
+
+Three packages on [crowd-lives.md](crowd-lives.md), from a game whose people each live their
+own life. In this order; one thread at a time in `crates/engine-nav/src/crowd.rs`:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| NAV-8 rows with places of their own | Opus | the game's first need | today's crowds keep their state text and cost |
+| NAV-9 who stands near whom | Sonnet | small; scripts cannot answer it today | answers equal a brute-force scan |
+| ANI-12 copies that look like individuals | Opus | people that differ at a glance | the renderer lane; no extra draw per copy |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the

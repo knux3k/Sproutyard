@@ -73,6 +73,7 @@ Numbers (decision 0330):
 | 0776 | Cells, far views, string tables, fluid types and the files mods are judged against come through the file layer, so a packed game is the game its folder is; `files::list`, `own_read`; the guard covers the newer crates | accepted |
 | 0779 | The offline platform hands its files to one writer thread; reads see what waits, a failed write is the next call's error, `CloudFiles::flush` waits, `sync_dir` flushes the cloud before its base | accepted |
 | 0790 | STEP models from CAD planned as AST-17 to AST-23 (`roadmap/cad.md`, numbers 0791 to 0799); five kernels measured on made test files; the owner chose the engine's own crate started from stepmesh | accepted |
+| 0820 | Crowds of individuals planned as NAV-8, NAV-9 and ANI-12 (`roadmap/crowd-lives.md`, numbers 0821 to 0829): own targets by capped searches, a shared nearby lookup, per-copy looks; rows keep their index, and a game tells a reused slot by an id it writes into the row | accepted |
 | 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
 | 0781 | An Android manifest declares every configuration change its SDK knows: one it leaves out makes Android restart the activity, which hangs the app | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
