@@ -218,6 +218,36 @@ fn two_runs_and_a_save_and_load_give_the_same_bytes() {
     assert!(ta == tc, "save and load changed the run");
 }
 
+/// Two crates bobbing side by side stand in each other's ring of cells, so the buoyancy of one
+/// reads what the other pushed aside on the tick before.
+#[test]
+fn neighbours_saved_while_they_bob_go_on_the_same() {
+    let mut s = load(&scene(&[
+        field(1, 24, 24, 250, ""),
+        crate_at(2, 2.4, 2.2, 3.0, 0.5, 700.0, ""),
+        crate_at(3, 3.7, 2.5, 3.0, 0.5, 700.0, ""),
+    ]));
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 2.0).unwrap();
+    s.run(20);
+    let mut saves = Vec::new();
+    for _ in 0..5 {
+        saves.push((s.save_state(), s.checkpoint()));
+        s.run(9);
+    }
+    let end = s.snapshot().to_text();
+    let last = s.tick();
+    for (saved, checkpoint) in &saves {
+        let mut c = load(&saved.scene);
+        c.restore(saved).unwrap();
+        let from = c.tick();
+        c.run(last - from);
+        assert!(c.snapshot().to_text() == end, "saved at tick {from}");
+        s.rewind(checkpoint).unwrap();
+        s.run(last - from);
+        assert!(s.snapshot().to_text() == end, "rewound to tick {from}");
+    }
+}
+
 #[test]
 fn the_example_pool_sorts_its_crates_by_density() {
     let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));

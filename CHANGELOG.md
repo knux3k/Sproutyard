@@ -12,6 +12,10 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Changed: every player of an online game needs this version; an older one gets no answer.
 - Fixed: one bad client no longer stops an online game; a player who left can come back; large
   Steam messages arrive whole; changes made without a network go up later (#547).
+- Fixed: crowds reach goals while obstacles move; `OnStart` sounds start in later scenes and on
+  spawned entities; a restored run stays the same with bodies floating in a fluid; cells and
+  prefabs take components from `components.json`; the start-up sweep deletes only folders the
+  engine made (#558).
 - Content: a STEP file is read once into a cached model that packages carry, so packaged games
   need no STEP reader (AST-18).
 
