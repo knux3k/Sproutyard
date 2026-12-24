@@ -762,11 +762,11 @@ fn cluster_light(list: vec2<u32>, k: u32) -> LocalLight {
 }
 
 // Diffuse and specular light from one clustered light on the standard material.
-fn local_light_lit(lt: LocalLight, p: vec3<f32>, n_geo: vec3<f32>, ng: vec3<f32>, n: vec3<f32>, v: vec3<f32>, base: vec3<f32>, f0: vec3<f32>, metallic: f32, a2: f32) -> vec3<f32> {
+fn local_light_lit(lt: LocalLight, p: vec3<f32>, ng: vec3<f32>, n: vec3<f32>, v: vec3<f32>, base: vec3<f32>, f0: vec3<f32>, metallic: f32, a2: f32) -> vec3<f32> {
     let to_light = lt.pos_range.xyz - p;
     let dist2 = max(dot(to_light, to_light), 1e-4);
     let l = to_light * inverseSqrt(dist2);
-    var atten = cluster_attenuation(lt, p, n_geo, l, dist2);
+    var atten = cluster_attenuation(lt, p, ng, l, dist2);
     if (atten > 0.0 && (lights.count.z & FLAG_RT_SHADOWS) != 0u) {
         // Mask 1: models holding a shadow-casting lamp do not block lamps (decision 0065).
         atten = atten * rt_visible(p, ng, l, sqrt(dist2), 1u);
@@ -1443,7 +1443,8 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
     let a2 = a * a;
 
     let flags = lights.count.z;
-    // Geometric normal facing the viewer's side, for ray origins.
+    // Geometric normal facing the viewer's side, for ray origins and shadow lookups: seen from
+    // behind, a double-sided surface would else look its shadow up inside itself.
     var ng = normalize(in.normal);
     if (!front) {
         ng = -ng;
@@ -1481,7 +1482,7 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
         // Scaled by PI so illuminance 1.0 lights a white diffuse surface to 1.0.
         var lit = (diffuse + d * vis * f) * lights.radiance[i].rgb * n_dot_l * PI;
         if (i == 0u && (flags & FLAG_SHADOWS) != 0u) {
-            lit = lit * shadow_factor(in.world_pos, normalize(in.normal), l);
+            lit = lit * shadow_factor(in.world_pos, ng, l);
         }
         if (i == 0u && (flags & FLAG_CLOUDS) != 0u) {
             lit = lit * cloud_shade(in.world_pos, l);
@@ -1497,7 +1498,7 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
         let to_light = lights.local_pos[j].xyz - in.world_pos;
         let dist2 = max(dot(to_light, to_light), 1e-4);
         let l = to_light * inverseSqrt(dist2);
-        var atten = local_attenuation(j, in.world_pos, normalize(in.normal), l, dist2);
+        var atten = local_attenuation(j, in.world_pos, ng, l, dist2);
         if (atten > 0.0 && (flags & FLAG_RT_SHADOWS) != 0u) {
             // Mask 1: models holding a shadow-casting lamp do not block lamps (decision 0065).
             atten = atten * rt_visible(in.world_pos, ng, l, sqrt(dist2), 1u);
@@ -1507,10 +1508,9 @@ fn lit_pixel(in: VsOut, front: bool, coverage: bool) -> vec4<f32> {
         }
     }
     if ((flags & FLAG_CLUSTERS) != 0u) {
-        let n_geo = normalize(in.normal);
         let list = cluster_list(in.world_pos);
         for (var k = 0u; k < list.y; k = k + 1u) {
-            color += local_light_lit(cluster_light(list, k), in.world_pos, n_geo, ng, n, v, base.rgb, f0, metallic, a2);
+            color += local_light_lit(cluster_light(list, k), in.world_pos, ng, n, v, base.rgb, f0, metallic, a2);
         }
     }
     // Ambient: diffuse part plus a rough stand-in for reflected sky (no environment map yet).

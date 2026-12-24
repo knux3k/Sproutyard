@@ -118,6 +118,43 @@ pub enum FluidGround {
     Ground { detail: u32 },
 }
 
+/// On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off).
+/// Its gases still blow.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct FluidNoWind;
+
+/// On a field's entity: water at rest stays asleep in a steady wind. The wind on the water
+/// is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the
+/// water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk
+/// wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in
+/// 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's).
+/// Without it, every wet chunk steps every coarse step while any wind blows.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidWindRest {
+    pub calm_mps: f32,
+    pub step_mps: f32,
+}
+
+impl Default for FluidWindRest {
+    fn default() -> Self {
+        FluidWindRest {
+            calm_mps: 3.0,
+            step_mps: 1.0,
+        }
+    }
+}
+
+impl FluidWindRest {
+    /// The wind the water takes for wind `w` (m/s along X and Z).
+    pub fn hold(&self, w: [f32; 2]) -> [f32; 2] {
+        if w[0].hypot(w[1]) < self.calm_mps {
+            return [0.0; 2];
+        }
+        let step = self.step_mps.max(0.01);
+        [(w[0] / step).round() * step, (w[1] / step).round() * step]
+    }
+}
+
 /// A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis-
 /// aligned, `size` metres (full sides) about the entity's translation (its turn is not
 /// used). Standing on the ground (its bottom at or below it), it raises the ground under it
@@ -315,6 +352,8 @@ struct FieldRt {
     air_consts: Vec<air::GasConsts>,
     /// Scratch for the gas step: wind (m/s, X and Z) and height (um) per cell, and what left.
     air_wind: Vec<[f32; 2]>,
+    /// Scratch for the water's last push, compared with this step's under `FluidWindRest`.
+    last_push: Vec<[i64; 2]>,
     air_height: Vec<i64>,
     air_left: Vec<u64>,
     /// The sphere, when the field is on a round world's faces (PHY-15, decision 0607).
@@ -748,25 +787,34 @@ impl FieldRt {
     /// Sets the wind's push on the water of every wet cell from `air_wind` (PHY-14,
     /// decision 0372) and wakes the chunks it blows over; clears it in still air, so a
     /// field without wind steps exactly as before.
-    fn set_water_wind(&mut self, windy: bool, rows: [usize; 2]) {
+    fn set_water_wind(&mut self, windy: bool, rows: [usize; 2], rest: Option<FluidWindRest>) {
         let g = &mut self.grid;
+        g.wind_min_pull = if rest.is_some() { grid::WIND_MIN_PULL } else { 0 };
         if !windy {
             g.wind.clear();
             return;
         }
-        g.wind.resize(g.cells(), [0; 2]);
         let [z0, z1] = [rows[0].min(g.nz), rows[1].min(g.nz)];
         let span = z0 * g.nx..z1 * g.nx;
-        // The wind comes in blocks of equal readings: one push per reading. Dry cells take it
-        // too (only a cell's fluid reads it).
-        let mut last = ([f32::NAN; 2], [0i64; 2]);
-        for (p, w) in g.wind[span.clone()].iter_mut().zip(&self.air_wind[span]) {
-            if *w != last.0 {
-                last = (*w, grid::water_push(*w, g.cell_mm));
-            }
-            *p = last.1;
+        // Without `FluidWindRest`, or with no push from the last step to compare (the first
+        // windy step, or after a load: a load wakes every wet chunk anyway), every wet chunk
+        // of the rows steps. In bands the rows are the stepping band's: only they read the
+        // wind this tick.
+        let fresh = rest.is_none() || g.wind.len() != g.cells();
+        if fresh {
+            g.wind.resize(g.cells(), [0; 2]);
+            fill_push(&mut g.wind[span.clone()], &self.air_wind[span], g.cell_mm, rest);
+            g.stir_wet_rows(z0, z1);
+            return;
         }
-        g.stir_wet_rows(z0, z1);
+        // Held in steps, the push changes only where the wind crossed a step: those chunks
+        // wake, the rest of the water keeps sleeping (stepping it would change nothing, as
+        // it rests under the same push). The rows' last push goes to the scratch (no
+        // allocation once sized) before this step's is written over it.
+        self.last_push.clear();
+        self.last_push.extend_from_slice(&g.wind[span.clone()]);
+        fill_push(&mut g.wind[span.clone()], &self.air_wind[span], g.cell_mm, rest);
+        g.stir_changed_rows(&self.last_push, z0, z1);
     }
 
     /// One gas step: the wind and the height under every cell that holds gas, then
@@ -848,6 +896,8 @@ impl Module for FluidModule {
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<FluidBlock>();
+        r.register_component::<FluidNoWind>();
+        r.register_component::<FluidWindRest>();
         r.register_component::<air::FluidAir>();
         r.register_component::<bodies::FluidSwim>();
         r.register_resource::<FluidLedger>();
@@ -974,6 +1024,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     base: Vec::new(),
                     air: None,
                     air_consts: Vec::new(),
+                    last_push: Vec::new(),
                     air_wind: Vec::new(),
                     air_height: Vec::new(),
                     air_left: Vec::new(),
@@ -1283,6 +1334,28 @@ fn seam_of(world: &World) -> Option<(&World, engine_core::ground::GroundHeightsF
     world
         .get_resource::<engine_core::ground::GroundAccess>()
         .map(|a| (world, a.heights))
+}
+
+/// The push of each cell's wind into `push` (one [`grid::water_push`] per run of equal
+/// readings), held by `rest` when given.
+fn fill_push(push: &mut [[i64; 2]], wind: &[[f32; 2]], cell_mm: u32, rest: Option<FluidWindRest>) {
+    // The wind comes in blocks of equal readings: one push per reading. Dry cells take it
+    // too (only a cell's fluid reads it).
+    let mut last = ([f32::NAN; 2], [0i64; 2]);
+    for (p, w) in push.iter_mut().zip(wind) {
+        if *w != last.0 {
+            last = (*w, grid::water_push(rest.map_or(*w, |r| r.hold(*w)), cell_mm));
+        }
+        *p = last.1;
+    }
+}
+
+/// Whether the field's entity turns the wind off its water, and its rest step if any.
+fn wind_mode(world: &World, e: Entity) -> (bool, Option<FluidWindRest>) {
+    (
+        world.get::<FluidNoWind>(e).is_some(),
+        world.get::<FluidWindRest>(e).copied(),
+    )
 }
 
 /// Where the wind is read, looked up once per field step.
@@ -1637,9 +1710,10 @@ fn fluid_tick(
         }
         // The tiles take this tick's wind over their coarse cells (read afresh every tick, so
         // nothing about it has to be saved).
-        let windy = rt.fine.is_some() && rt.read_tile_wind(world);
+        let (no_wind, rest) = wind_mode(world, rt.entity);
+        let windy = !no_wind && rt.fine.is_some() && rt.read_tile_wind(world);
         if let Some(f) = rt.fine.as_mut() {
-            f.set_wind(if windy { &rt.air_wind } else { &[] });
+            f.set_wind(if windy { &rt.air_wind } else { &[] }, rest);
             rt.fine_stepped = f.step(&jobs);
             f.sync_all(&mut rt.grid, &rt.consts);
         }
@@ -1728,8 +1802,8 @@ fn fluid_tick(
             Some([a, b]) => [a / nx, b / nx],
             None => [0, rt.grid.nz],
         };
-        let windy = rt.read_wind(world, rows);
-        rt.set_water_wind(windy, rows);
+        let windy = !no_wind && rt.read_wind(world, rows);
+        rt.set_water_wind(windy, rows, rest);
         let report = match rt.fine.as_mut() {
             Some(f) => {
                 // The seams of the coarse step go into the tiles' edge cells; what is dissolved

@@ -331,6 +331,66 @@ fn members_cross_borders_and_walk_into_unloaded_cells() {
     assert!(here.contains(&rock));
 }
 
+/// Something of a cell that the anchor carries (`ChildOf`) stays when its cell leaves, is not
+/// there twice when the cell comes back, and once let go belongs to the cell it lies in.
+#[test]
+fn what_is_carried_out_of_a_cell_goes_along() {
+    use engine_core::builtin::SceneRef;
+    use engine_core::hierarchy::ChildOf;
+    let dir = engine_host::temp_dir("cells-carried").unwrap();
+    write_cells(dir.path(), 10);
+    let mut s = sim(dir.path(), &scene([150.0, 150.0], [0.0, 0.0], 60.0, 2, 500));
+    s.step();
+    let all = members(&mut s);
+    let rock = |m: &BTreeMap<u64, (InCell, Position)>, x: i32, z: i32| -> Vec<u64> {
+        let (px, pz) = ((x as f32 + 0.5) * CELL, (z as f32 + 0.5) * CELL);
+        m.iter()
+            .filter(|(_, (_, p))| (p.x, p.y, p.z) == (px, 0.0, pz))
+            .map(|(id, _)| *id)
+            .collect()
+    };
+    let crate_id = rock(&all, 1, 1)[0];
+    let entity = |s: &mut Sim, id: u64| {
+        let mut q = s.world.query::<(bevy_ecs::entity::Entity, &SceneId)>();
+        q.iter(&s.world).find(|(_, i)| i.0 == id).map(|(e, _)| e)
+    };
+    let held = entity(&mut s, crate_id).unwrap();
+    s.world.entity_mut(held).insert(ChildOf {
+        parent: SceneRef(1),
+        translation: engine_core::spatial::Vec3::default(),
+        rotation: engine_core::spatial::Transform::default().rotation,
+        scale: engine_core::spatial::Transform::default().scale,
+    });
+    let walk = |s: &mut Sim, x: f32| {
+        set_pos(s, 1, Position { x, y: 0.0, z: 150.0 });
+        for _ in 0..20 {
+            s.step();
+        }
+    };
+    walk(&mut s, 750.0);
+    assert!(
+        state(&s).live.iter().all(|c| c.x > 4),
+        "the crate's cell has left"
+    );
+    assert!(entity(&mut s, crate_id).is_some(), "still carried");
+    // Let go here, it is of this cell: it stays behind when the anchor goes on.
+    let held = entity(&mut s, crate_id).unwrap();
+    s.world.entity_mut(held).remove::<ChildOf>();
+    s.world.entity_mut(held).insert(Position {
+        x: 740.0,
+        y: 0.0,
+        z: 150.0,
+    });
+    s.step();
+    assert_eq!(members(&mut s)[&crate_id].0, InCell { x: 7, z: 1 });
+    walk(&mut s, 150.0);
+    assert!(entity(&mut s, crate_id).is_none(), "left with its new cell");
+    let back = members(&mut s);
+    assert!(rock(&back, 1, 1).is_empty(), "not there twice: {back:?}");
+    walk(&mut s, 750.0);
+    assert!(entity(&mut s, crate_id).is_some(), "where it was let go");
+}
+
 #[test]
 fn a_scene_without_world_cells_gets_no_hook() {
     let text = r#"{"format":"marionette.scene","version":1,"entities":[{"id":1,"components":{"Position":{"x":1.0,"y":0.0,"z":0.0},"StreamAnchor":{"radius":10.0,"keep":1.0}}}]}"#;
@@ -443,4 +503,65 @@ fn a_bake_keeps_cameras_and_placed_entities_where_they_are() {
         cam.components["Transform"]["translation"]["x"], 900.0,
         "the camera did not move"
     );
+}
+
+#[test]
+fn cells_hold_components_the_game_declares() {
+    let dir = engine_host::temp_dir("cells-declared").unwrap();
+    std::fs::write(dir.path().join("marionette.json"), "{}").unwrap();
+    std::fs::write(
+        dir.path().join("components.json"),
+        r#"{"version":1,"components":{"Ore":{"fields":{"left":{"type":"integer"},"next":{"type":"entity"}}}}}"#,
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.path().join("cells")).unwrap();
+    std::fs::write(
+        dir.path().join("cells/0_0.cell.json"),
+        r#"{"format":"marionette.scene","version":1,"entities":[
+        {"id":1,"name":"rock","components":{"Position":{"x":50.0,"y":0.0,"z":50.0},"Ore":{"left":4,"next":1}}}]}"#,
+    )
+    .unwrap();
+    let mut s = sim(dir.path(), &scene([50.0, 50.0], [0.0, 0.0], 120.0, 2, 500));
+    s.run(4);
+    let ore = |s: &mut Sim| {
+        let mut q = s.world.query::<(&SceneId, &engine_core::game_data::GameData)>();
+        q.iter(&s.world)
+            .map(|(id, d)| (id.0, d.get("Ore").map(engine_core::game_data::part_to_json)))
+            .collect::<Vec<_>>()
+    };
+    let there = [(2, Some(serde_json::json!({ "left": 4, "next": 2 })))];
+    assert_eq!(ore(&mut s), there);
+    // Moved, stored when its cell goes, and back as it was left.
+    set_pos(
+        &mut s,
+        2,
+        Position {
+            x: 20.0,
+            y: 0.0,
+            z: 30.0,
+        },
+    );
+    set_pos(
+        &mut s,
+        1,
+        Position {
+            x: 1050.0,
+            y: 0.0,
+            z: 1050.0,
+        },
+    );
+    s.run(4);
+    assert_eq!(state(&s).stored.len(), 1);
+    assert_eq!(ore(&mut s), []);
+    set_pos(
+        &mut s,
+        1,
+        Position {
+            x: 50.0,
+            y: 0.0,
+            z: 50.0,
+        },
+    );
+    s.run(4);
+    assert_eq!(ore(&mut s), there);
 }

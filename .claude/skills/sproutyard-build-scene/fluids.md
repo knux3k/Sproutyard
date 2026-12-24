@@ -44,9 +44,9 @@ the `sproutyard` tool; a game adds it to its engine features).
 - Gases: types with `"phase": "gas"` (`diffusion` m2/s; `settle` m/s downhill: a heavy
   gas) and `FluidAir` `{"gases": [], "chunks": []}` on the field: column totals the wind
   (the weather's, else `Wind`) carries. Same sources, sinks, edits and ledger; `points`
-  list them after the layers in m3 per m2. That wind also pushes the top liquid layer:
-  lakes tilt, windy lakes never sleep.
-- Cost: still water sleeps; moving 256 x 256 cells ~3 ms a tick (4 cores), surface +0.5.
-  `FluidBands` `{}` (`every` > 1) steps one band of rows a tick: a third of the peak.
+  list them after the layers (m3/m2). It pushes the top liquid: lakes
+  tilt; `FluidWindRest` lets calm water sleep, `FluidNoWind` stops it.
+- Cost: still water sleeps; moving 256 x 256 ~3 ms a tick (4 cores), surface and
+  gases +0.5 each. `FluidBands` `{}` (`every` > 1): a band of rows a tick, 1/3 the peak.
 - Errors: `fluid.field`, `fluid.types`, `fluid.ground`, `fluid.state`. At run time a
   broken field does not step and an event of kind fluid_error says why.

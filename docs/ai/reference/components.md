@@ -58,6 +58,39 @@ Rust type: `engine_anim::events::AnimEvents`.
 | `events` | array of object {clip, name, time, weight} | yes |  |
 | `tick` | integer | yes |  |
 
+### `AnimGait`
+
+Feet that step by themselves (decision 0836): see the module text. Do not also list the same legs as `Foot` chains in `AnimIk`; other chains (a look, a reach) run after it.
+
+Rust type: `engine_anim::gait::AnimGait`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `forward` | object {x, y, z} | yes | Forward in the model's own axes. |
+| `hips` | string | yes | Bone moved for the body's height and turned for leaning (usually the hips). |
+| `legs` | array of object {bones, pair, side} | yes | Up to [`MAX_LEGS`] legs. |
+| `probe` | number | yes | Metres above and below the body's ground the ray looks for ground. |
+| `spine` | string | yes | Bone turned to raise or lower the front of the body with `stance` (the first spine bone above the hips); empty: the body keeps the clip's pitch. |
+| `stance` | number | yes | 0: every pair of legs carries the body; 1: only the back pair does. |
+| `weight` | number | yes | 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. |
+
+### `AnimGaitState`
+
+Where an [`AnimGait`] is (decision 0837): written by the engine every tick.
+
+Rust type: `engine_anim::gait::AnimGaitState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `accel` | number | yes | Change of speed, m/s^2, smoothed. |
+| `feet` | array of object {at, down, planted, swing} | yes | One per leg, in the order of `AnimGait::legs`. |
+| `gait` | "Stand" \| "Walk" \| "Trot" \| "Run" | yes | Which gait an [`AnimGaitState`] is in. |
+| `heading` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `last` | object {x, y, z} | yes | Where the entity was, and which way it faced, last tick. |
+| `phase` | number | yes | Share of the stride cycle, 0 to 1. |
+| `speed` | number | yes | Speed over the ground, m/s, smoothed. |
+| `turn` | number | yes | Turn rate about up, rad/s, smoothed (positive: counter-clockwise seen from above). |
+
 ### `AnimGraph`
 
 Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`.
@@ -621,6 +654,15 @@ Rust type: `engine_fluid::bodies::FluidIgnore`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `FluidNoWind`
+
+On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow.
+
+Rust type: `engine_fluid::FluidNoWind`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `FluidSink`
 
 Takes fluid each step from the cells within `radius` of the entity.
@@ -685,6 +727,17 @@ Rust type: `engine_fluid::bodies::FluidVolume`.
 | `drag` | number | yes | Drag as `BODY_DRAG` is for fields. |
 | `flow` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `size` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+
+### `FluidWindRest`
+
+On a field's entity: water at rest stays asleep in a steady wind. The wind on the water is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's). Without it, every wet chunk steps every coarse step while any wind blows.
+
+Rust type: `engine_fluid::FluidWindRest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `calm_mps` | number | yes |  |
+| `step_mps` | number | yes |  |
 
 ### `Follow`
 
