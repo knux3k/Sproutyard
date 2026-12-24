@@ -2867,6 +2867,7 @@ op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
 op net_simulate in.hash_interval?: integer | null
 op net_simulate in.host_drop_at?: integer | null
+op net_simulate in.host_plays?: boolean | null
 op net_simulate in.input_change?: number | null
 op net_simulate in.input_delay?: integer | null
 op net_simulate in.late_join_at?: integer | null
