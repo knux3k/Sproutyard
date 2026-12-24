@@ -324,8 +324,8 @@ over ticks, the same on every machine, and right when a player arrives.
    cell in a fixed order (remainders to the lowest index first), so the fine total equals the
    coarse total exactly. It is kept as one bulk edit on the tile, and rebuilds follow WLD-27's
    capped queue (or today's same-tick rebuild until WLD-27).
-3. Unloaded tiles: the write goes into a far store, one `i32` per coarse sample (1 KB a
-   tile, only for tiles written), in `TerrainTiles` beside `edited`. It is in the state hash
+3. Unloaded tiles: the write goes into a far store per coarse sample (only for tiles
+   written, sized in step 5), in `TerrainTiles` beside `edited`. It is in the state hash
    and saved as one part per tile, like edited tiles. Coarse reads add it at once, so the
    coarse fluid grid, weather's ground per cell (WLD-24), navigation over unloaded ground and
    far stand-ins see the change before any player arrives. A stand-in whose ground changed
@@ -335,11 +335,48 @@ over ticks, the same on every machine, and right when a player arrives.
    machine loads it in the same tick and gets the same bytes. The hash after a load is the
    one before it.
 5. A joining player gets the far store in the snapshot, since it is scene state. A save and
-   a server that keeps its world (NET-19) carry it as parts. Memory is bounded by the tiles
-   written (4,096 tiles of a 4 km world: 4 MB at most); past a stated limit a write is
-   refused with a code.
+   a server that keeps its world (NET-19) carry it as parts. Per written tile it holds 16 by
+   16 cells of an `i32` change and two `u16` bounds, 2 KB a tile, so a 4 km world of 4,096
+   tiles is 8 MB at most. Past a stated limit a write is refused with a code. It is a new
+   save part kind, and a save without it loads with an empty store, so old saves need no
+   migration.
 6. Cost is a slow-system pass (CORE-10) a game drives at its own rate: a write is an array
    add; the rebuilds it causes go under the caps above.
+7. Exact amounts. The unit is the vertex step: one `step_mm` at one fine vertex, a volume of
+   `step_mm` times the vertex's cell area, an integer that `GroundBulk` and its report also
+   give in mm³. A call asks for whole vertex steps per coarse cell, so nothing is rounded
+   inside the engine; turning metres into steps is the caller's one rounding.
+   - Each coarse cell owns its fine vertices half-open, so the vertex row a tile shares with
+     its neighbour belongs to the neighbour's first cell. It is written into both tiles'
+     grids, as strokes already do, and counted once.
+   - The spread of step 2 gives each owned vertex an equal share, with the remainder going
+     to the lowest index first. A vertex at a limit takes what it can and passes the rest on
+     in the same order.
+   - The limits are the u16 bounds and an optional floor and ceiling in mm that the call
+     passes, one number or one per cell, for a game's own bedrock or height bound. What
+     cannot fit stays unmoved and is reported so.
+   - For an unloaded tile, the first write builds its grid once (about 3 ms) and keeps the
+     lowest and highest fine height of each coarse cell in the far store. A write takes at
+     most what the equal spread is sure to fit between those bounds and the call's limits,
+     and the bounds move with each write. The amount reported at write time is then exactly
+     what lands when the tile loads, on every machine.
+   - The report holds the moved vertex steps per coarse cell (the applied amount, not the
+     asked one), their sum, and the mm³ of each.
+8. What moved, for a game's own layers. Every change to the tiled ground goes into one list
+   for the tick: `GroundBulk` writes, strokes on loaded tiles, and PHY-19's wear.
+   - The list is `GroundChanges`, read through the seam. Each entry holds the tile, the
+     coarse cell, its centre in metres, the vertex steps moved (signed), the mm³, and the
+     cell's lowest and highest fine height after the change.
+   - It is written in the fixed step, in tile and cell order, and emptied at the next tick's
+     start, so it is the same on every machine and never saved.
+   - A game reads it after the writes: in Rust through the seam's read call (engine-sdk), in
+     a script through `engine.groundChanges()` (plain objects, paged past 4,096 entries).
+   - With its own soil, clay and stone depths per point, a game knows what came out (the
+     negative steps, deepest layer first from the old surface) and what is now exposed (its
+     layer at the new lowest height). The layers stay in the game's state; the engine names
+     none.
+   - Past 65,536 entries in a tick, the entries of one tile merge into one per coarse cell
+     (still exact), and the list says so.
 
 **Rejected.** Loading a tile for each far write (option b of 0880): about 460 KB and 3 ms per
 tile each time, too dear for change that never stops. Exact fine detail far away: no use
@@ -351,4 +388,6 @@ two peers, and a hash on 1 and 4 threads. The fine total equals the coarse total
 and a late join while far writes are pending give the same hash. A slow pass writing 1,000
 coarse cells a second across a 4 km world stays under a stated budget, with memory bounded.
 PHY-19's coarse wear books the same whole steps over a tile nobody is near as over a
-loaded one.
+loaded one. The reported amounts equal the fine heights' change after a load, also across
+tile edges, at the u16 bounds and at a call's floor. `GroundChanges` is the same list on two
+peers, in a script and in Rust.

@@ -34,8 +34,16 @@ same refusal (0880), so nothing drifts, but nothing changes either.
 - One package, WLD-28 in `docs/ai/roadmap/world-2.md`, number 0882. It waits for a game's ask.
 - One write path for all three uses: PHY-19's bulk seam (`GroundBulk`) on the coarse lattice
   of the tiled ground. It writes to the fine grid of a loaded tile, spread exactly. It writes
-  to a far store of one `i32` per coarse sample on an unloaded tile. The store is scene
+  to a far store per coarse sample on an unloaded tile. The store is scene
   state: hashed, saved as parts, and sent in a joiner's snapshot.
+- Exact amounts: the unit is the vertex step, an integer. A coarse cell owns its vertices
+  half-open across tile edges. An unloaded tile keeps each cell's lowest and highest fine
+  height, so a write takes only what is sure to fit. The report gives the amount really
+  moved, which is exactly what lands at load.
+- What moved: one list per tick, `GroundChanges` (cell, signed steps, mm³, height after),
+  for every kind of ground change. A game with its own layers reads it in Rust or a script,
+  the same on every machine. The far store is then 2 KB a written tile (8 MB at most for
+  4 km), a new save part kind that old saves load without.
 - Coarse reads add the far store at once, so water, weather, navigation and far stand-ins
   see the change before a player comes. A tile that loads folds its store into one bulk edit
   in the fixed step, so every machine gets the same bytes.
