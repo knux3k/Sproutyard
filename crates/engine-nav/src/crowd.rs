@@ -793,16 +793,16 @@ fn update_graphs(
             continue;
         };
         if let Some(ready_at) = cw.graphs_restored.remove(&id) {
-            let mut g = graph::TileGraph::start(&s.grid, jobs, tick, per_tick);
+            let mut g = graph::TileGraph::start(&s.grid, tick, per_tick);
             g.step(&s.grid, jobs, usize::MAX);
             g.ready_at = ready_at;
             cw.graphs.insert(id, g);
             continue;
         }
         if changed.contains(&id) || !cw.graphs.contains_key(&id) {
-            // The doorways are this tick's share; the tiles start next tick.
+            // The build's shares start next tick.
             cw.graphs
-                .insert(id, graph::TileGraph::start(&s.grid, jobs, tick, per_tick));
+                .insert(id, graph::TileGraph::start(&s.grid, tick, per_tick));
             continue;
         }
         if let Some(g) = cw.graphs.get_mut(&id) {
@@ -2092,11 +2092,13 @@ pub fn send_row(
     target: CrowdTarget,
 ) -> std::result::Result<(), String> {
     check_target(world, &target)?;
-    // Called once per row from scripts (thousands a tick): reads the crowd's area without
-    // cloning its `Crowd` (whose saved state text holds every row).
+    // Called once per row from scripts (thousands a tick), so it reads the crowd's area from
+    // its runtime (the area the crowd step uses) instead of searching the entities for the
+    // `Crowd`.
     let area = world
-        .try_query::<(&SceneId, &Crowd)>()
-        .and_then(|mut q| q.iter(world).find(|(id, _)| id.0 == crowd).map(|(_, c)| c.area.0))
+        .get_resource::<CrowdWorld>()
+        .and_then(|cw| cw.crowds.get(&crowd))
+        .map(|rt| rt.surface)
         .ok_or(format!("entity {crowd} has no Crowd"))?;
     if world
         .get_resource::<NavWorld>()

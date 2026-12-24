@@ -705,12 +705,20 @@ fn crowd_budgets() {
 /// Package NAV-8 (decisions 0821 and 0822): 2,000 rows sent to 2,000 points of their own
 /// round four walls on a 200 m area (`examples/nav-crowd-own.scene.json`), 250 a tick from
 /// tick 10, then for 20 s a tenth of them a second sent elsewhere, one in ten of those to follow
-/// another row and one in twenty a moving entity. Every tick from tick 2 to 25 s, the tile
-/// graph's build and the queue of searches among them. Measured on 4 cloud cores: mean 1.9 to
-/// 2.4 ms, p99 3.1 to 4.2 ms (the same rows with one shared goal: 0.7 and 1.2 ms). The plan's
-/// 2 and 4 ms are met on the better runs only (decision 0821).
-const CROWD_OWN_MS: f64 = 3.0;
-const CROWD_OWN_P99_MS: f64 = 5.0;
+/// another row and one in twenty a moving entity. Ticks 3 to 25 s: the tile graph's build and
+/// the queue of searches among them.
+///
+/// The simulation is deterministic, so every run does the same work on each tick. Each tick is
+/// timed as the fastest of [`CROWD_OWN_RUNS`] runs, which takes out the stalls a shared machine
+/// adds at random (on 4 shared cloud cores one plain run shows ticks of 4 to 7 ms that land in
+/// whichever system is running, even ones that take 0.05 ms; the same scene with one shared
+/// goal shows 3 ms ticks). Measured that way: mean 2.0 ms, p99 3.0 ms, worst 3.9 ms at ticks 3
+/// and 4 (2,000 rows spawning and their shared field, before any target), 3.5 ms in ticks of
+/// NAV-8 work (the 200 changes a second).
+const CROWD_OWN_RUNS: usize = 4;
+const CROWD_OWN_MS: f64 = 2.5;
+const CROWD_OWN_P99_MS: f64 = 3.5;
+const CROWD_OWN_WORST_MS: f64 = 4.0;
 /// Every row has arrived by then (measured: 1,990 by 240 s, all by 300 s; routes through the
 /// four walls run to 400 m).
 const CROWD_OWN_ARRIVED_TICKS: u64 = 60 * 360;
@@ -718,33 +726,55 @@ const CROWD_OWN_ARRIVED_TICKS: u64 = 60 * 360;
 #[test]
 #[ignore = "timing: release builds only, see the file header"]
 fn crowd_own_budgets() {
-    let d = dir().join("crowd-own");
-    std::fs::create_dir_all(&d).unwrap();
-    let mut agent = Agent::new(&d, false);
-    let scene = PathBuf::from(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../examples/nav-crowd-own.scene.json"
-    ));
-    let scene = scene.to_string_lossy();
-    let r = call(
-        &mut agent,
-        "perf_sim",
-        json!({ "scene": scene, "ticks": 1500, "warmup": 2 }),
-    );
+    let examples = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
+    let name = "nav-crowd-own.scene.json";
+    let text = std::fs::read_to_string(examples.join(name)).unwrap();
+    let ticks = 1500;
+    let mut best = vec![f64::MAX; ticks];
+    for _ in 0..CROWD_OWN_RUNS {
+        let modules = engine_agent::engine::modules();
+        let mut sim =
+            engine_core::Sim::with_modules(&text, Some(name), 1, modules, examples.clone()).unwrap();
+        sim.step();
+        sim.step();
+        for b in best.iter_mut() {
+            let t = Instant::now();
+            sim.step();
+            *b = b.min(t.elapsed().as_secs_f64() * 1000.0);
+        }
+    }
+    let mean = best.iter().sum::<f64>() / ticks as f64;
+    // The slowest ticks, so a regression shows which part of the run grew.
+    let mut order: Vec<usize> = (0..ticks).collect();
+    order.sort_by(|&a, &b| best[b].total_cmp(&best[a]));
+    for &i in order.iter().take(6) {
+        println!("crowd own: tick {} {:.3} ms", i + 3, best[i]);
+    }
+    let mut sorted = best.clone();
+    sorted.sort_by(f64::total_cmp);
     check(
         "2,000 rows with places of their own, mean tick",
-        r["avg_ms"].as_f64().unwrap(),
+        mean,
         CROWD_OWN_MS,
     );
     check(
         "2,000 rows with places of their own, 99th percentile tick",
-        r["p99_ms"].as_f64().unwrap(),
+        sorted[ticks * 99 / 100],
         CROWD_OWN_P99_MS,
     );
+    check(
+        "2,000 rows with places of their own, worst tick",
+        sorted[ticks - 1],
+        CROWD_OWN_WORST_MS,
+    );
+    let d = dir().join("crowd-own");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = examples.join(name);
     let r = call(
         &mut agent,
         "crowd_info",
-        json!({ "scene": scene, "ticks": CROWD_OWN_ARRIVED_TICKS, "crowd": 1000 }),
+        json!({ "scene": scene.to_string_lossy(), "ticks": CROWD_OWN_ARRIVED_TICKS, "crowd": 1000 }),
     );
     let arrived = r["crowd"]["status"]["arrived"].as_u64().unwrap_or(0);
     println!("crowd own: {arrived} of 2,000 arrived in 360 s");

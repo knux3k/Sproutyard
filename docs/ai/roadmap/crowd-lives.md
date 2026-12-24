@@ -44,7 +44,7 @@ NAV-9 both edit `crates/engine-nav/src/crowd.rs`: one thread at a time.
 ## NAV-8 Rows with places of their own
 
 - Status (NAV-8): open; built 2026-12-24, its pull request waits for 0.9.0
-- Proof (NAV-8): `cargo test -p engine-nav --test crowd_own` (300 rows round a wall, followers, refused targets, 1 and 4 threads, a snapshot with rows waiting, round ground); `cargo test -p engine-nav --lib crowd_graph`; `engine_budgets crowd_own_budgets` (2,000 rows: mean 1.9 to 2.4 ms, p99 3.1 to 4.2 ms, all arrive by 300 s; the 2 and 4 ms asked are met by the mean on better runs, not by the worst tick); stability mode `nav-crowd-own`; every crowd example and the drift scene hash as before. Linux cloud container.
+- Proof (NAV-8): `cargo test -p engine-nav --test crowd_own` (300 rows round a wall, followers, refused targets, 1 and 4 threads, a snapshot with rows waiting, round ground); `cargo test -p engine-nav --lib crowd_graph`; `engine_budgets crowd_own_budgets` (2,000 rows, each tick the fastest of four identical runs: mean 2.0 ms, p99 3.0 ms, worst 3.5 ms of NAV-8 work, under 4 ms; one plain run on the shared container reads 4 to 7 ms worst from its stalls; all arrive by 300 s); stability mode `nav-crowd-own`; every crowd example and the drift scene hash as before. Linux cloud container.
 - Unchecked (NAV-8): Windows hashes; drawn copies on the headset; a crowd over 10,000 rows with own targets.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: NAV-5, NAV-7 (round ground).

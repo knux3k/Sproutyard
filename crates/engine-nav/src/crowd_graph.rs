@@ -52,28 +52,58 @@ pub(super) struct TileGraph {
     tile_nodes: Vec<Vec<u32>>,
     /// Tiles whose inner edges are built.
     done: usize,
+    /// Cells scanned for crossings so far, and the crossings found, one list per tile.
+    scanned: usize,
+    crossings: Vec<Vec<Crossing>>,
+    /// The doorways' nodes are made (after the scan, before the tiles).
+    joined: bool,
     /// The tick from which searches use the graph.
     pub ready_at: u64,
 }
 
 impl TileGraph {
-    /// Starts a build at `tick`: doorways now, the inner edges `per_tick` tiles a tick from
-    /// the next tick on. The graph is used from `ready_at`, the tick after the last slice.
-    pub fn start(g: &Grid, jobs: &Jobs, tick: u64, per_tick: u32) -> Self {
-        let mut out = Self::doorways(g, jobs);
-        let slices = out.tile_nodes.len().div_ceil(per_tick.max(1) as usize) as u64;
-        out.ready_at = tick + slices.max(1) + 1;
-        out
+    /// Starts a build at `tick`. Nothing is done on that tick; from the next one each step
+    /// does one share: [`SCAN_PER_STEP`] cells scanned for crossings, then the doorways'
+    /// nodes made, then `per_tick` tiles' inner edges. The graph is used from `ready_at`, the
+    /// tick after the last share, fixed now from the grid's size.
+    pub fn start(g: &Grid, tick: u64, per_tick: u32) -> Self {
+        let scans = g.cells().div_ceil(SCAN_PER_STEP).max(1) as u64;
+        let slices = g.tiles().div_ceil(per_tick.max(1) as usize).max(1) as u64;
+        Self {
+            crossings: vec![Vec::new(); g.tiles()],
+            ready_at: tick + scans + 1 + slices + 1,
+            ..Self::default()
+        }
     }
 
     pub fn complete(&self) -> bool {
-        self.done >= self.tile_nodes.len()
+        self.joined && self.done >= self.tile_nodes.len()
     }
 
-    /// Builds up to `tiles` more tiles' inner edges on the job pool.
+    /// Does the next share of the build on the job pool: a slice of the scan, the doorways'
+    /// nodes, or up to `tiles` tiles' inner edges. `usize::MAX` builds everything that is left.
     pub fn step(&mut self, g: &Grid, jobs: &Jobs, tiles: usize) {
+        let all = tiles == usize::MAX;
+        while self.scanned < g.cells() {
+            let to = if all {
+                g.cells()
+            } else {
+                (self.scanned + SCAN_PER_STEP).min(g.cells())
+            };
+            self.scan(g, jobs, self.scanned..to);
+            self.scanned = to;
+            if !all {
+                return;
+            }
+        }
+        if !self.joined {
+            self.join(g);
+            if !all {
+                return;
+            }
+        }
         let from = self.done;
-        let to = (from + tiles).min(self.tile_nodes.len());
+        let to = from.saturating_add(tiles).min(self.tile_nodes.len());
         if from >= to {
             return;
         }
@@ -99,7 +129,9 @@ impl TileGraph {
     /// Every doorway between neighbouring tiles: a run of crossings (a cell, and a neighbour
     /// in another tile it can step into) whose cells on each side join each other, with one
     /// node pair at the run's middle crossing. Links that cross tiles are doorways of their own.
-    fn doorways(g: &Grid, jobs: &Jobs) -> Self {
+    ///
+    /// The scan of `cells` adds their crossings to the per-tile lists, in cell order.
+    fn scan(&mut self, g: &Grid, jobs: &Jobs, cells: std::ops::Range<usize>) {
         // On a sphere or one floor, a cell off its tile's edge steps only inside its tile.
         let one_floor = !g.is_flat() || g.layers() == 1;
         let (w, h) = g.face_size();
@@ -134,23 +166,28 @@ impl TileGraph {
             }
             out
         };
-        // Into one list per tile in scan (cell) order, then a stable sort by the other tile:
-        // the same order on every thread count, without sorting all crossings at once.
-        let mut by_tile: Vec<Vec<Crossing>> = vec![Vec::new(); g.tiles()];
-        for list in jobs.map_chunks_heavy(g.cells(), SCAN_CELLS, scan) {
+        // Into one list per tile in scan (cell) order: slices go in cell order too, so the
+        // lists are the same on every thread count and however the scan is sliced.
+        let base = cells.start;
+        let lists = jobs.map_chunks_heavy(cells.len(), SCAN_CELLS, |r| scan(base + r.start..base + r.end));
+        for list in lists {
             for e in list {
-                if let Some(b) = by_tile.get_mut(e.0 as usize) {
+                if let Some(b) = self.crossings.get_mut(e.0 as usize) {
                     b.push(e);
                 }
             }
         }
+    }
+
+    /// The doorways' nodes from the scanned crossings: per tile a stable sort by the other
+    /// tile (without sorting all crossings at once), then one node pair per run.
+    fn join(&mut self, g: &Grid) {
+        let mut by_tile = std::mem::take(&mut self.crossings);
         for b in &mut by_tile {
             b.sort_by_key(|e| e.1);
         }
-        let mut out = Self {
-            tile_nodes: vec![Vec::new(); g.tiles()],
-            ..Self::default()
-        };
+        let out: &mut Self = self;
+        out.tile_nodes = vec![Vec::new(); g.tiles()];
         let mut node_of: Vec<u32> = vec![NONE; g.cells()];
         let mut node = |out: &mut Self, cell: u32| -> u32 {
             let slot = &mut node_of[cell as usize];
@@ -170,15 +207,15 @@ impl TileGraph {
         for list in by_tile.iter().flat_map(|b| b.chunk_by(|p, q| p.1 == q.1)) {
             for run in runs(g, list) {
                 let (_, _, c, o, cost) = run[run.len() / 2];
-                let a = node(&mut out, c);
-                let b = node(&mut out, o);
+                let a = node(out, c);
+                let b = node(out, o);
                 out.edges[a as usize].push((b, cost & !LINK));
             }
         }
         for list in &mut out.tile_nodes {
             list.sort_unstable();
         }
-        out
+        out.joined = true;
     }
 
     /// A route from `start` to `goal` through the graph, or `None` when the graph has no
@@ -321,6 +358,8 @@ type Crossing = (u32, u32, u32, u32, u64);
 
 /// Cells one job scans for doorways.
 const SCAN_CELLS: usize = 4_096;
+/// Cells a build step scans for crossings (a 200 m area at 1 m cells takes three steps).
+const SCAN_PER_STEP: usize = 16_384;
 
 /// Marks a link's crossing among a tile pair's crossings (costs stay far below it).
 const LINK: u64 = 1 << 62;
@@ -604,7 +643,7 @@ mod tests {
             }
         }
         let jobs = Jobs::with_threads(2);
-        let mut graph = TileGraph::start(&g, &jobs, 0, 4);
+        let mut graph = TileGraph::start(&g, 0, 4);
         assert!(!graph.complete());
         while !graph.complete() {
             graph.step(&g, &jobs, 4);
@@ -640,8 +679,8 @@ mod tests {
             let c = g.index(0, i, 32);
             g.blocks[c as usize] = 1;
         }
-        let mut graph = TileGraph::start(&g, &jobs, 0, 64);
-        graph.step(&g, &jobs, 64);
+        let mut graph = TileGraph::start(&g, 0, 64);
+        graph.step(&g, &jobs, usize::MAX);
         assert!(graph.route(&g, start, goal).is_none_or(|f| !f.complete));
     }
 }
