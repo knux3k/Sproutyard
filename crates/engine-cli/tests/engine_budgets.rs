@@ -982,6 +982,90 @@ fn animation_ik_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package ANI-15 (decisions 0836, 0837): 100 knights moved round a circle by the example's
+/// walker script, each with an `AnimGait` stepping two legs and swinging two arms over a
+/// ground collider, against the same 100 knights and scripts without it. Measured on 4 cloud
+/// cores (`cargo test --release -p engine-anim --test gait timing -- --ignored`): the stepping
+/// 0.99 ms a tick for 100 (10 microseconds a knight).
+const GAIT_100_EXTRA_MS: f64 = 2.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn animation_gait_budgets() {
+    let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let d = dir().join("gait");
+    std::fs::create_dir_all(d.join("scenes/assets")).unwrap();
+    std::fs::create_dir_all(d.join("scenes/scripts")).unwrap();
+    std::fs::copy(
+        repo.join("examples/assets/knight.glb"),
+        d.join("scenes/assets/knight.glb"),
+    )
+    .unwrap();
+    std::fs::copy(
+        repo.join("examples/scripts/knight-walker.ts"),
+        d.join("scenes/scripts/knight-walker.ts"),
+    )
+    .unwrap();
+    let mut agent = Agent::new(&d, false);
+    let v = |x: f32, y: f32, z: f32| json!({ "x": x, "y": y, "z": z });
+    let mut tick_ms = Vec::new();
+    for gait in [false, true] {
+        let scene = if gait {
+            "scenes/gait.scene.json"
+        } else {
+            "scenes/plain.scene.json"
+        };
+        let mut ops = vec![
+            json!({ "op": "scene_create", "input": { "scene": scene } }),
+            json!({ "op": "resource_set", "input": { "scene": scene, "resource": "PhysicsSettings",
+                "value": { "gravity": v(0.0, -9.81, 0.0), "mode": "Dim3" } } }),
+            json!({ "op": "entity_create", "input": { "scene": scene, "components": {
+                "Transform": { "translation": v(0.0, -0.1, 0.0), "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(30.0, 0.2, 30.0) },
+                "RigidBody": { "kind": "Fixed", "linear_damping": 0.0, "angular_damping": 0.0, "gravity_scale": 1.0, "lock_rotations": false },
+                "Collider": { "shape": { "Cuboid": { "half_extents": v(0.5, 0.5, 0.5) } }, "friction": 0.8, "restitution": 0.0, "density": 1.0, "sensor": false } } } }),
+        ];
+        let mut legs = Vec::new();
+        for (pair, [up, low, end]) in [
+            (0, ["upperarm", "lowerarm", "hand"]),
+            (1, ["upperleg", "lowerleg", "foot"]),
+        ] {
+            for (side, tag) in [(-1.0, "l"), (1.0, "r")] {
+                legs.push(
+                    json!({ "bones": [format!("{up}.{tag}"), format!("{low}.{tag}"), format!("{end}.{tag}")],
+                    "pair": pair, "side": side }),
+                );
+            }
+        }
+        for i in 0..100u32 {
+            let a = i as f32 * std::f32::consts::TAU / 100.0;
+            let mut c = json!({
+                "Transform": { "translation": v(a.sin() * 3.0, 0.0, a.cos() * 3.0), "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": v(1.0, 1.0, 1.0) },
+                "Model": { "asset": "assets/knight.glb" },
+                "Script": { "path": "scripts/knight-walker.ts" },
+                "Animator": { "layers": [ { "clip": "Idle", "time": (i as f32) * 0.01, "speed": 1, "looping": true, "weight": 1, "target_weight": 1, "fade": 0 } ] } });
+            if gait {
+                c["AnimGait"] = json!({ "legs": legs, "hips": "hips", "spine": "spine", "forward": v(0.0, 0.0, 1.0),
+                    "stance": 1.0, "weight": 0.4, "probe": 0.4 });
+            }
+            ops.push(json!({ "op": "entity_create", "input": { "scene": scene, "components": c } }));
+        }
+        call(&mut agent, "batch_run", json!({ "ops": ops }));
+        // From the walk (tick 120) into the trot.
+        let r = call(
+            &mut agent,
+            "perf_sim",
+            json!({ "scene": scene, "ticks": 300, "warmup": 120 }),
+        );
+        tick_ms.push(r["avg_ms"].as_f64().unwrap());
+    }
+    check(
+        "stepping over plain animation, 100 knights",
+        (tick_ms[1] - tick_ms[0]).max(0.0),
+        GAIT_100_EXTRA_MS,
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package ANI-9 (decision 0467): hand poses and reacting layers. Hands: 20 copies of the
 /// example's two tracked hands, each holding its ball or handle with fingers closed round the
 /// collider (rays every tick), against the same scene without `HandPose`; the cost of 2 hands
