@@ -373,10 +373,35 @@ impl RumbleRequest {
     }
 }
 
-/// Every action change so far; written out as a replayable events file.
+/// Every action change so far, unless the host keeps none ([`keep_recording`]); written out as
+/// a replayable events file.
 #[derive(Resource, Serialize, Deserialize, Debug, Clone, Default)]
 pub struct InputRecording {
     pub events: Vec<InputEvent>,
+    /// The host's choice, not state: no save holds it.
+    #[serde(skip)]
+    off: bool,
+}
+
+/// Turns the recording on (as every world starts) or off for a host nobody will ask for it, such
+/// as a player's game: axes and poses change every tick, which came to tens of megabytes an hour
+/// in memory and again in every save (decision 0774). Off also empties it. Call it every frame:
+/// a loaded save brings a recording of its own.
+pub fn keep_recording(world: &mut World, keep: bool) {
+    match world.get_resource_mut::<InputRecording>() {
+        Some(r) if r.off != keep && (keep || r.events.is_empty()) => {}
+        Some(mut r) => {
+            r.off = !keep;
+            if !keep {
+                r.events = Vec::new();
+            }
+        }
+        None if keep => {}
+        None => world.insert_resource(InputRecording {
+            events: Vec::new(),
+            off: true,
+        }),
+    }
 }
 
 fn bad(code: &'static str, file: &str, msg: String, fix: &str) -> Errors {
@@ -919,10 +944,10 @@ fn apply_input(world: &mut World) {
         world.insert_resource(latch);
     }
     if !changes.is_empty() {
-        world
-            .get_resource_or_insert_with(InputRecording::default)
-            .events
-            .extend(changes);
+        let mut recording = world.get_resource_or_insert_with(InputRecording::default);
+        if !recording.off {
+            recording.events.extend(changes);
+        }
     }
 }
 
@@ -1294,6 +1319,53 @@ mod tests {
                 .message
                 .contains("both hold_ticks and double_tap_ticks")
         );
+    }
+
+    /// Decision 0774: a player's game keeps no recording, not in memory and not in its saves,
+    /// also after a save that holds one is loaded and after a rewind.
+    #[test]
+    fn a_host_can_keep_no_recording() {
+        let press = |tick| InputEvent {
+            tick,
+            action: Some("jump".into()),
+            value: (tick % 2) as f32,
+            ..InputEvent::default()
+        };
+        let play = |w: &mut World, ticks: std::ops::Range<u64>| {
+            for t in ticks {
+                w.resource_mut::<SimClock>().tick = t;
+                feed(w, &[press(t)]).unwrap();
+                apply_input(w);
+            }
+        };
+        let mut w = World::new();
+        w.insert_resource(ActionState::default());
+        w.insert_resource(SimClock { tick: 0 });
+        play(&mut w, 0..10);
+        let recorded = InputModule.save(&w).unwrap();
+        assert_eq!(recording(&w).events.len(), 10, "on unless a host says otherwise");
+
+        keep_recording(&mut w, false);
+        play(&mut w, 10..20);
+        assert!(recording(&w).events.is_empty());
+        assert!(InputModule.save(&w).unwrap().len() < recorded.len());
+
+        InputModule.load(&mut w, &recorded).unwrap();
+        keep_recording(&mut w, false);
+        play(&mut w, 20..30);
+        assert!(recording(&w).events.is_empty());
+
+        let point = InputModule.checkpoint(&w).unwrap();
+        let mut back = World::new();
+        back.insert_resource(ActionState::default());
+        back.insert_resource(SimClock { tick: 30 });
+        InputModule.rewind(&mut w, &mut back, &point).unwrap();
+        play(&mut back, 30..40);
+        assert!(recording(&back).events.is_empty(), "off outlives a rewind");
+
+        keep_recording(&mut back, true);
+        play(&mut back, 40..50);
+        assert_eq!(recording(&back).events.len(), 10);
     }
 
     #[test]

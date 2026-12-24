@@ -88,6 +88,7 @@ try {
     fit();
   }
   const game = await Game.start(canvas, q.get("scene") ?? manifest.entry ?? "scenes/main.scene.json", BigInt(q.get("seed") ?? "1"));
+  if (q.has("record")) game.record();
   status.remove();
   // Milliseconds from opening the page to a game ready to play: the start time WEB.md records.
   const started_ms = Math.round(performance.now());

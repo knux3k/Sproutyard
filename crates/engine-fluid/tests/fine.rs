@@ -275,3 +275,73 @@ fn hashes_match_on_any_thread_count_and_after_save_and_load() {
     assert_eq!(a.snapshot().to_text(), c.snapshot().to_text());
     assert!(conserved(&a));
 }
+
+/// Fine tiles stepping fewer than `PARALLEL_MIN_CELLS` cells in a tick step on the calling
+/// thread, more on the pool (decision 0860): the same bytes on 1 and 4 threads on both sides.
+#[test]
+fn few_tiles_step_on_one_thread_and_many_on_the_pool_with_the_same_bytes() {
+    // 128 x 128 m of 2 m cells, tiles of 16 cells of 0.25 m; a pond spilling at each focus.
+    let run = |foci: &[(f32, f32, f32)], threads: usize| {
+        let mut s = sim(&scene(64, 64, 2000, 4, 8, 16, foci));
+        s.world.insert_resource(Jobs::with_threads(threads));
+        engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 0.3).unwrap();
+        for f in foci {
+            let block = Region::Rect {
+                x0: f.0 - 2.0,
+                z0: f.1 - 2.0,
+                x1: f.0,
+                z1: f.1 + 2.0,
+            };
+            engine_fluid::fill_level(&mut s.world, None, "water", block, 1.0).unwrap();
+        }
+        let mut most = 0;
+        for _ in 0..40 {
+            s.step();
+            most = most.max(summary(&s.world, None).unwrap().fine_stepped);
+        }
+        (most, s.state_hash())
+    };
+    let few: Vec<(f32, f32, f32)> = vec![(20.0, 20.0, 1.5), (60.0, 20.0, 1.5)];
+    let many: Vec<(f32, f32, f32)> = (0..24)
+        .map(|i| (10.0 + (i % 8) as f32 * 14.0, 10.0 + (i / 8) as f32 * 14.0, 1.5))
+        .collect();
+    let (cells_few, a1) = run(&few, 1);
+    let (_, a4) = run(&few, 4);
+    let (cells_many, b1) = run(&many, 1);
+    let (_, b4) = run(&many, 4);
+    let min = engine_fluid::fine::PARALLEL_MIN_CELLS;
+    assert!(cells_few > 0 && cells_few < min, "few: {cells_few}");
+    assert!(cells_many >= min, "many: {cells_many}");
+    assert_eq!(a1, a4, "below the line");
+    assert_eq!(b1, b4, "above the line");
+}
+
+/// A save made with fine tiles open loads with the hash it was saved with, before any tick
+/// (decision 0862). Netplay sends a late joiner `Sim::save_state` bytes and compares hashes
+/// from the tick it joins; a rollback returns to a checkpoint and compares too.
+#[test]
+fn a_restored_save_with_open_tiles_has_the_hash_it_was_saved_with() {
+    let mut a = flooded(1);
+    for t in 0..120 {
+        move_focus(&mut a, 10, 14.0 + t as f32 * 0.05, 16.0);
+        a.step();
+    }
+    assert!(
+        !summary(&a.world, None).unwrap().tiles.is_empty(),
+        "tiles are open"
+    );
+    let saved = a.state_hash();
+    let snap = a.save_state();
+    let back = a.checkpoint();
+    let mut c = flooded(1);
+    c.restore(&snap).unwrap();
+    assert_eq!(c.state_hash(), saved, "right after the load");
+    a.step();
+    c.step();
+    assert_eq!(c.state_hash(), a.state_hash(), "one tick on");
+    for _ in 0..5 {
+        a.step();
+    }
+    a.rewind(&back).unwrap();
+    assert_eq!(a.state_hash(), saved, "right after a rollback");
+}

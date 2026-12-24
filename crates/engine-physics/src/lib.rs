@@ -295,6 +295,8 @@ impl Module for PhysicsModule {
         world.insert_resource(engine_core::module::RayAllQuery(game::script_ray_all));
         world.insert_resource(engine_core::module::RayFirstQuery(game::script_ray_first));
         world.insert_resource(engine_core::bodies::BodyAccess { probe: probe_bodies });
+        // There from the start, so a game's system can take it as a plain `ResMut`.
+        world.init_resource::<engine_core::bodies::BodyForces>();
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
             world.remove_resource::<PhysicsPlane>();

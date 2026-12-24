@@ -235,6 +235,99 @@ supported! {
     "fn" engine_host::files::exists => file_exists;
     "fn" engine_host::files::which => file_origin;
     "struct" engine_host::files::Origin => FileOrigin;
+    // Places, time and ids a game's systems use (decision 0850).
+    "struct" engine_core::spatial::Transform => Transform;
+    "struct" engine_core::builtin::SimClock => SimClock;
+    "struct" engine_core::sky::TimeOfDay => TimeOfDay;
+    "struct" engine_core::copy::SpawnIds => SpawnIds;
+    "fn" engine_core::copy::take_ids => take_ids;
+    "fn" engine_core::copy::max_scene_id => max_scene_id;
+    // A game's own save parts and scene migrations (`Registry::add_parts`,
+    // `Registry::add_migration`).
+    "struct" engine_core::parts::Part => Part;
+    "struct" engine_core::parts::PartMigrate => PartMigrate;
+    "struct" engine_core::parts::PartFns => PartFns;
+    "type" engine_core::parts::SplitFn => SplitFn;
+    "type" engine_core::parts::JoinFn => JoinFn;
+    "struct" engine_core::migrate::Step => MigrationStep;
+    "enum" engine_core::migrate::Action => MigrationAction;
+    "enum" engine_core::migrate::FileKind => MigrationFile;
+    "struct" #[cfg(feature = "save")] engine_save::Migrations => Migrations;
+    "type" #[cfg(feature = "save")] engine_save::migrate::RustStep => RustStep;
+    "struct" #[cfg(feature = "save")] engine_save::SaveModule => SaveModule;
+    // Input a system reads: recorded actions (hashed, sent in lockstep), never the raw
+    // device values, which are neither.
+    "struct" engine_core::actions::ActionState => ActionState;
+    "module" engine_core::pointer => pointer;
+    "struct" engine_input::RumbleRequest => RumbleRequest;
+    // Hands. Gameplay reads `Hand` and `HandState`: in a shared world other players' hands
+    // arrive as streamed values, while the `Xr*` components are this machine's headset.
+    "struct" #[cfg(feature = "hands")] engine_hands::Hand => Hand;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandState => HandState;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandTarget => HandTarget;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandCommand => HandCommand;
+    "struct" #[cfg(feature = "hands")] engine_hands::Grabbable => Grabbable;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandGestures => HandGestures;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandGestureState => HandGestureState;
+    "struct" #[cfg(feature = "anim")] engine_anim::HandPose => HandPose;
+    "struct" #[cfg(feature = "anim")] engine_anim::HandGrip => HandGrip;
+    "struct" #[cfg(feature = "anim")] engine_anim::HandPoseState => HandPoseState;
+    "struct" engine_xr::XrRig => XrRig;
+    "struct" engine_xr::XrHand => XrHand;
+    "struct" engine_xr::XrTracked => XrTracked;
+    // Ground (decision 0851): the core seams, so a game links no ground module. The
+    // components that a scene file holds come with `terrain` and `cells`.
+    "struct" engine_core::ground::GroundAccess => GroundAccess;
+    "struct" engine_core::ground::GroundPoint => GroundPoint;
+    "struct" engine_core::ground::GroundStrip => GroundStrip;
+    "struct" engine_core::ground::GroundFaces => GroundFaces;
+    "struct" engine_core::ground::GroundEdit => GroundEdit;
+    "enum" engine_core::ground::GroundEditMode => GroundEditMode;
+    "struct" engine_core::ground::GroundRead => GroundRead;
+    "struct" engine_core::ground::GroundRect => GroundRect;
+    "const" engine_core::ground::NO_GROUND => NO_GROUND;
+    "struct" engine_core::ground::GroundStoreAccess => GroundStoreAccess;
+    "struct" engine_core::ground::StoreEdit => StoreEdit;
+    "enum" engine_core::ground::StoreEditMode => StoreEditMode;
+    "struct" #[cfg(feature = "terrain")] engine_terrain::Terrain => Terrain;
+    "struct" #[cfg(feature = "terrain")] engine_terrain::TerrainTiles => TerrainTiles;
+    "struct" #[cfg(feature = "cells")] engine_cells::StreamAnchor => StreamAnchor;
+    // Bodies and view (decision 0852).
+    "struct" engine_core::spatial::Camera => Camera;
+    "struct" engine_core::frame::ViewScale => ViewScale;
+    "fn" engine_core::frame::view_scale => view_scale;
+    "fn" engine_core::frame::point_of => point_of;
+    "struct" engine_core::frame::CellPoint => CellPoint;
+    "fn" engine_core::frame::raycast => raycast;
+    "struct" engine_core::module::RayFilter => RayFilter;
+    "struct" engine_core::module::RayHit => RayHit;
+    "struct" engine_core::module::TileCell => TileCell;
+    "struct" engine_core::bodies::BodyAccess => BodyAccess;
+    "struct" engine_core::bodies::BodyProbe => BodyProbe;
+    "struct" engine_core::bodies::BodyForces => BodyForces;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::RigidBody => RigidBody;
+    "enum" #[cfg(feature = "physics")] engine_physics::components::BodyKind => BodyKind;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::Collider => Collider;
+    "enum" #[cfg(feature = "physics")] engine_physics::components::ColliderShape => ColliderShape;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::CollisionLayers => CollisionLayers;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::ExternalImpulse => ExternalImpulse;
+    "struct" #[cfg(feature = "physics")] engine_physics::GameBody => GameBody;
+    "struct" #[cfg(feature = "physics")] engine_physics::BodyState => BodyState;
+    "struct" #[cfg(feature = "physics")] engine_physics::Contact => Contact;
+    "enum" #[cfg(feature = "physics")] engine_physics::Target => Target;
+    "struct" #[cfg(feature = "physics")] engine_physics::QueryOptions => QueryOptions;
+    "struct" #[cfg(feature = "physics")] engine_physics::Hit => QueryHit;
+    "fn" #[cfg(feature = "physics")] engine_physics::add_body => add_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::remove_body => remove_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::body_state => body_state;
+    "fn" #[cfg(feature = "physics")] engine_physics::body_contacts => body_contacts;
+    "fn" #[cfg(feature = "physics")] engine_physics::set_body_velocity => set_body_velocity;
+    "fn" #[cfg(feature = "physics")] engine_physics::set_body_pose => set_body_pose;
+    "fn" #[cfg(feature = "physics")] engine_physics::push_body => push_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::overlap => overlap;
+    "fn" #[cfg(feature = "physics")] engine_physics::shape_cast => shape_cast;
+    "fn" #[cfg(feature = "physics")] engine_physics::raycast_all => raycast_all;
+    "fn" #[cfg(feature = "physics")] engine_physics::raycast_first => raycast_first;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

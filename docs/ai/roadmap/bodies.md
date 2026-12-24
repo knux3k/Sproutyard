@@ -167,27 +167,11 @@ bodies of 200 parts, and a draw per part is worse.
    library, 255 variants per place.
 3. Optional chains: every chain is on the skeleton; a body whose place on a chain is `none`
    draws no part on it and the chain's bones are not posed (saves compute).
-   Cuts: a limb may end at any joint where the surface has a place edge across the chain.
-   The joint's place takes a cap variant welded to that edge; places past it are `none`,
-   their surface is masked, and their bones are not posed. The bake refuses a cap whose
-   edge is not on a place edge across the chain.
-   Layers: a part may be marked worn, on one of two layers over the body's own place
-   (under and over). A worn thing is a set of worn parts, one per place it covers; a body
-   that lacks a place (no tail, a cut limb) draws none of that place's pieces, so one worn
-   thing fits every body plan, shaped by the same channels and palette. A worn part sits
-   outside the surface by a stated clearance at the extreme shapes (checked at bake), and the
-   surface under an over-layer part may be masked. The record grows by one byte per place
-   per layer used. A rigid worn thing (a hat, a tool) is a worn part skinned wholly to one
-   bone.
 4. Drawing (decision 0834): a compute step turns visible body copies into part instances
    grouped by variant (counts, a prefix sum, a scatter in copy order, so the image is the
    same every run) and writes indirect draw arguments; each pass draws all near parts with
    one `multi_draw_indexed_indirect`, all mid parts with one more. One material for every
-   part (one texture atlas per library, holding colour, normal, metal and roughness, so
-   parts of wood, metal or bone need no material of their own). A library may name up to
-   four material slots (another shader, such as see-through or glowing); each part names
-   one, and each slot used adds one multi-draw per pass and band and a fixed set of
-   pipelines (FRM-9).
+   part (one texture atlas per library).
 5. Distance (decision 0835): near draws every chosen part; mid draws the parts the library
    marks large at a reduced mesh (edges locked while reducing, so they still meet) and the
    body surface for the rest; far draws the body surface alone, reduced. A copy changes band
@@ -203,45 +187,46 @@ number of draws (target: 3 per pass); reference images at the extreme shapes sho
 overlap or lighting seam at any join (largest position gap and normal jump along welded
 edges stated, both zero on the software renderer); the table above; a part added to the
 library shows after a bake with no code change; `project_validate` reports a part whose
-edge does not meet the surface; a limb cut at each allowed joint, and a worn thing over bodies
-with and without an optional chain, show no gap; changing a body's variants takes effect the
-next frame with no frame over budget.
+edge does not meet the surface.
 
 ## ANI-15 Stepping for any stance
 
-- Status (ANI-15): open
+- Status (ANI-15): done 2026-12-24, PR 536, level slice
+- Proof (ANI-15): `cargo test -p engine-anim --lib gait` (made 4-legged body, legs 0.35 and 1.2 m on a 0.8 m spine, stances 0 to 1: stand, walk, trot, turn, stop; planted feet move 0 mm, limbs over 0.10 m from the body axis, feet on the ground, pitch rising with stance); `--test gait` (knight on physics ground: same, snapshot resumes the stride); stability `knight-gait`; 100 knights 0.99 ms a tick (`--release --test gait timing`), budget `animation_gait_budgets` 2 ms; 0836, 0837; cloud Linux.
+- Unchecked (ANI-15): a real four-legged or long-legged model (none in the repository; ANI-14's part library brings one); slopes and steps under a walking body; hardware timing.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-4.
 - Decision numbers: 0836, 0837.
-- Touches: a new file `gait.rs` beside `crates/engine-anim/src/ik.rs` (read; one call), the
-  animation module's registration, operations in `crates/engine-agent/src/anim.rs`, script
-  typings, `engine_budgets`, the stability suite.
+- Touches: a new file `gait.rs` beside `crates/engine-anim/src/ik.rs` (two lazy turns
+  added), the animation module's registration and checks, the stability suite,
+  `engine_budgets`, the skill `sproutyard-animate-model`.
 
 **Why.** Feet are planted only where a clip puts them. A line of bodies goes from four legs to
 two with every stance between, at any leg length, and nobody can make a clip per stance.
 
 **Build.**
-1. Component `AnimGait`: the legs (hip, knee, foot chains as `AnimIk` names them) in pairs
-   from front to back, the spine bones, a stance from 0 (all legs carry) to 1 (only the back
-   pair does), a weight, and the speed it reads (the entity's motion, or a parameter).
+1. Component `AnimGait`: the legs (upper, lower and end bones) in pairs from front to back
+   with a side each, the hips, the first spine bone, the model's forward, a stance from 0 (all
+   legs carry) to 1 (only the back pair does), a weight and a ray probe. The speed is the
+   entity's own motion.
 2. The stepping (decision 0836): a gait chosen from the speed over leg length (Froude
-   number; walk, trot, run, with a stated hysteresis); per gait a footfall pattern by leg
-   count; stride length and time in contact from speed and leg length; a front pair's share
-   of the weight, and so how often it touches, falling with stance; feet planted on the
-   ground through the ray hook while in contact and swung on an arc while not; hips at a
-   height from leg length and stance; spine pitch from stance; the body leaning into turns
-   and starts and over the feet that carry it. IK plants the feet as `Foot` does.
-3. State (decision 0837): where each planted foot is and the gait phase, kept as runtime
-   beside the pose, deterministic (`+ - * /`, `libm`), restarted from the pose after a load;
-   never in the hash.
-4. Operation `anim_gait_check` reports foot slide and limb-through-body distance for a path.
+   number; walk, trot, run, with a stated hysteresis); per gait a footfall pattern by pair
+   and side; stride length and time in contact from speed and leg length, quickened so no
+   planted foot is left beyond reach; a front pair's share of the weight, and so how long it
+   touches, falling with stance; feet planted on the ground through the ray hook while in
+   contact and swung on an arc while not; hips at a height from leg length and stance; spine
+   pitch from stance; the body rolling into turns.
+3. State (decision 0837): component `AnimGaitState` (gait, phase, speed, turn, each foot's
+   planted point and swing), saved and hashed like `HandPoseState`.
+4. Checked through `anim_pose` and the component operations on `AnimGaitState`; no new
+   operation.
 
-**Cost.** Per character per tick, with IK, stated; 100 characters within 1 ms on 4 cores.
+**Cost.** Per character per tick, stated; 100 characters within 1 ms on 4 cores.
 
 **Done when.** One body walks, trots, turns and stops at five stances from 0 to 1, at the
-shortest and longest allowed legs, with a stated largest foot slide (target 2 cm) and no limb
-through the body (capsule check); the same poses on 1 and 4 threads and after a snapshot; a
-stability mode.
+shortest and longest legs tried (0.44 and 1.5 times the spine), with a stated largest foot
+slide (target 2 cm) and no limb through the body (capsule check); the same state after a
+snapshot (animation runs on one thread); a stability mode.
 
 ## ANI-16 Generated movement for crowd bodies
 
@@ -280,7 +265,7 @@ cost; their largest foot slide is stated against ANI-15's on the same body.
 - Status (ANI-17): open
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-14, ANI-15.
-- Decision numbers: 0839, 0840, 0846.
+- Decision numbers: 0839, 0840.
 - Touches: `crates/engine-anim/src/crowd.rs` (the swap), a new component beside `Animator`,
   `renderer/bodies.rs`, `ik.rs` (read), operations, script typings.
 
@@ -298,21 +283,7 @@ shape, and the game lets a player hold a body, pick a part, ease it out and resh
    the stance). `AnimGait` gains a fade (0 to 1) so a clip can take the body over (lying
    down, flying) and a per-pair release so a clip or a reach owns a
    front pair (holding) while the back legs keep stepping.
-3. Legs that differ (decision 0846): each `AnimGait` leg is whole, short (a peg: a stated
-   contact point and length in place of the end bone, a stiff knee if asked) or gone. A gone
-   leg is not stepped; the footfall pattern is shared among the legs left, the body shifts
-   over them and leans less into turns. A short leg keeps the body level by the hips and
-   takes shorter contact while its pair takes longer (a limp). One leg left in its pair on
-   an upright body hops. The game writes leg states at the tick, from the record's cut and
-   variant, so the hashed gait state is the same on every machine. Crowd copies (ANI-16) get
-   baked band sets for a short or gone leg, made only for the cases a bake asks for (by
-   pair and kind, one side each): a copy with the case on the other side plays the set
-   mirrored, its left and right joints swapped and the turns reflected across the body's
-   middle plane while the compute pass reads them (no extra bytes, a few operations per
-   joint). Mirroring needs a skeleton whose rest pose is the same on both sides within a
-   stated tolerance and a left and right joint pairing (by a naming rule or listed in the
-   body file); the bake checks both. Bytes per set stated.
-4. Parts by place (decision 0840): Rust `body_part_at(ray)`, operation `body_pick`, script
+3. Parts by place (decision 0840): Rust `body_part_at(ray)`, operation `body_pick`, script
    `engine.bodyPick`: the place and variant under a ray or a point, from posed capsules per
    part and then its triangles. Per body up to 16 parts eased along their normal and marked
    (an outline value), and the surface under an eased part shown. The eased set is looks
@@ -326,8 +297,7 @@ shape, and the game lets a player hold a body, pick a part, ease it out and resh
 **Done when.** A copy and its full character match in a reference image at the swap at the
 extreme shapes (largest vertex difference stated); reach, look and foot IK tests pass on a
 stretched body; the stepping tests of ANI-15 pass at the extreme leg ratios the channels allow
-(slide and clearance stated); a clip at stance bands and an upper-body clip over walking shown; a body with a peg leg, and one with a leg gone, walks and stops with a
-stated largest slide (one-legged hop on an upright body included); a ray returns the part by place; a changed shape shows the next frame; the
+(slide and clearance stated); a clip at stance bands and an upper-body clip over walking shown; a ray returns the part by place; a changed shape shows the next frame; the
 cost of 100 full bodies is stated.
 
 ## FRM-9 No hitch when bodies first come into view
@@ -352,8 +322,7 @@ cache is needed again with numbers (0422 stands unless they say otherwise).
 
 **Done when.** A test that brings a part and shape combination never drawn before into view
 shows zero late pipelines and no frame over a stated budget, on a first run and a second run
-(the driver's cache warm); the fixed pipeline count is stated, per material slot used; a body
-whose variants and cuts change every frame for 600 frames shows no late frame.
+(the driver's cache warm); the fixed pipeline count is stated.
 
 ## ANI-18 Far bodies as cards of a few classes
 

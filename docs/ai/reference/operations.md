@@ -190,7 +190,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins. |
 | `world_cells_far` | yes | Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing. |
 | `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
-| `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. |
+| `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. Held warmth (kept, added each pass): `warmth_shift` C everywhere, `warmth` C in the area; on a round world (`world`, `face`) a circle or everywhere. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
@@ -5226,10 +5226,11 @@ Output:
 | `tick` | integer | yes |  |
 | `totals` | array of number | yes | Mean cloud 0-1; rain m3/s; raining cells; mean C. |
 | `values` | array of integer | yes |  |
+| `warmth_shift` | number \| null |  | Held warmth shift, C (WLD-22); absent when none is held. |
 
 ## `weather_set`
 
-Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1.
+Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. Held warmth (kept, added each pass): `warmth_shift` C everywhere, `warmth` C in the area; on a round world (`world`, `face`) a circle or everywhere.
 
 Mutating: yes.
 
@@ -5239,6 +5240,7 @@ Input:
 | --- | --- | --- | --- |
 | `at` | array \| null |  |  |
 | `cloud` | number \| null |  |  |
+| `face` | integer \| null |  | With `world`: the face (0-5) of `at`. |
 | `humidity` | number \| null |  |  |
 | `line` | array \| null |  |  |
 | `radius` | number |  |  |
@@ -5247,8 +5249,11 @@ Input:
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
 | `temperature` | number \| null |  |  |
+| `warmth` | number \| null |  | Held warmth of the cells in the area, C. |
+| `warmth_shift` | number \| null |  | Held warmth added to every cell, C (WLD-22). |
 | `width` | number |  |  |
 | `wind` | array \| null |  |  |
+| `world` | integer \| null |  | Round world (`WorldWeather`) for held warmth: its entity. |
 
 Output:
 
