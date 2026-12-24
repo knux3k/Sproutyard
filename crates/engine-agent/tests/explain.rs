@@ -317,3 +317,34 @@ fn explain_does_not_change_a_session() {
     assert_eq!(before["state_hash"], after["state_hash"]);
     assert_eq!(before["tick"], 20);
 }
+
+/// What the tool cannot read is not given as the cause: a button whose action is read only in
+/// a file a script imports is "unknown", not "no script reads its action".
+#[test]
+fn a_fact_it_cannot_read_is_unknown_not_the_cause() {
+    let mut p = Project::new();
+    std::fs::write(
+        p.agent.root().join("fire.ts"),
+        "export function fired(): boolean {\n  return engine.justPressed(\"fire\");\n}\n",
+    )
+    .unwrap();
+    std::fs::write(
+        p.agent.root().join("split.ts"),
+        "import { fired } from \"./fire\";\nexport function update(self: Entity): void {\n  if (fired()) engine.log(\"fire\");\n}\n",
+    )
+    .unwrap();
+    let button = json!({ "UiNode": node(10.0, 10.0, 200.0, 60.0, 0),
+        "UiRect": { "color": { "r": 1, "g": 1, "b": 1, "a": 1 } }, "UiButton": { "action": "fire" } });
+    let split = json!({ "id": 20, "name": "brain", "components": { "Script": { "path": "split.ts" } } });
+    let out = p.ask(
+        scene(
+            json!([{ "id": 10, "name": "fire", "components": button }, split]),
+            json!({}),
+        ),
+        "clickable",
+        0,
+    );
+    assert_eq!(out["answer"], false, "{out}");
+    assert!(out.get("cause").is_none(), "{out}");
+    assert_eq!(out["unknown"], "action_read", "{out}");
+}
