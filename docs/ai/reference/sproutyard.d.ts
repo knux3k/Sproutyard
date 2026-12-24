@@ -480,6 +480,12 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
+   *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
+   *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
+   *  out. One lookup is shared by every call until the rows change, so ask for many rows in
+   *  one call. */
+  crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -698,6 +704,76 @@ type AnimEvents = {
     weight: number;
   }>;
   tick: number;
+};
+
+/** Feet that step by themselves (decision 0836): see the module text. Do not also list the same legs as `Foot` chains in `AnimIk`; other chains (a look, a reach) run after it. */
+type AnimGait = {
+  /** Forward in the model's own axes. */
+  forward: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Bone moved for the body's height and turned for leaning (usually the hips). */
+  hips: string;
+  /** Up to [`MAX_LEGS`] legs. */
+  legs: Array<{
+    /** Upper, lower and end bone (hip, knee, foot; shoulder, elbow, hand), each a descendant of the one before. */
+    bones: Array<string>;
+    /** Pair number, 0 for the front pair. The highest number is the back pair, which always carries the body. */
+    pair: number;
+    /** Which side of its pair: a negative number for one, zero or positive for the other. */
+    side: number;
+  }>;
+  /** Metres above and below the body's ground the ray looks for ground. */
+  probe: number;
+  /** Bone turned to raise or lower the front of the body with `stance` (the first spine bone above the hips); empty: the body keeps the clip's pitch. */
+  spine: string;
+  /** 0: every pair of legs carries the body; 1: only the back pair does. */
+  stance: number;
+  /** 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. */
+  weight: number;
+};
+
+/** Where an [`AnimGait`] is (decision 0837): written by the engine every tick. */
+type AnimGaitState = {
+  /** Change of speed, m/s^2, smoothed. */
+  accel: number;
+  /** One per leg, in the order of `AnimGait::legs`. */
+  feet: Array<{
+    /** World point where the foot is planted, or where its swing began. */
+    at: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Seconds it has been planted. */
+    down: number;
+    /** On the ground (planted at `at`), or in the air (swinging from `at`). */
+    planted: boolean;
+    /** Share of its swing done, 0 to 1, while in the air. */
+    swing: number;
+  }>;
+  /** Which gait an [`AnimGaitState`] is in. */
+  gait: "Stand" | "Walk" | "Trot" | "Run";
+  /** A 3D vector (`x`, `y`, `z`). */
+  heading: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Where the entity was, and which way it faced, last tick. */
+  last: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Share of the stride cycle, 0 to 1. */
+  phase: number;
+  /** Speed over the ground, m/s, smoothed. */
+  speed: number;
+  /** Turn rate about up, rad/s, smoothed (positive: counter-clockwise seen from above). */
+  turn: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -1665,6 +1741,9 @@ type FluidLedger = {
   }>;
 };
 
+/** On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow. */
+type FluidNoWind = Record<string, never>;
+
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
   field: number;
@@ -1725,6 +1804,12 @@ type FluidVolume = {
     y: number;
     z: number;
   };
+};
+
+/** On a field's entity: water at rest stays asleep in a steady wind. The wind on the water is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's). Without it, every wet chunk steps every coarse step while any wind blows. */
+type FluidWindRest = {
+  calm_mps: number;
+  step_mps: number;
 };
 
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
@@ -5522,6 +5607,8 @@ type XrTracked = {
 interface Components {
   AngularVelocity: AngularVelocity;
   AnimEvents: AnimEvents;
+  AnimGait: AnimGait;
+  AnimGaitState: AnimGaitState;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
@@ -5570,11 +5657,13 @@ interface Components {
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;
   FluidIgnore: FluidIgnore;
+  FluidNoWind: FluidNoWind;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
+  FluidWindRest: FluidWindRest;
   Follow: Follow;
   FromScene: FromScene;
   GhostTrack: GhostTrack;

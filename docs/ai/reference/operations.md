@@ -141,6 +141,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
+| `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
 | `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
@@ -3861,6 +3862,28 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `rows` | integer | yes |  |
+
+## `crowd_near`
+
+Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `max` | integer |  | Rows given back per row asked (at most 256; default 16). |
+| `radius` | number | yes | Metres, straight through space. |
+| `rows` | array of integer | yes | The rows asked about (at most 4,096). |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `near` | array of array of integer | yes | One list per row asked, in the order asked: rows nearest first. |
 
 ## `crowd_take`
 

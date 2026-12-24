@@ -2558,6 +2558,34 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_near",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  crowd: f64,
+                  rows: Vec<f64>,
+                  radius: f64,
+                  max: f64|
+                  -> rquickjs::Result<Vec<Vec<f64>>> {
+                try_world(&ctx, &b, |world, bridge| {
+                    let access = crowd_access(&ctx, world)?;
+                    // Each row asked and each row given back is engine work like a call.
+                    bridge.charge(Cost::CALL.saturating_mul(rows.len() as u64 / 16));
+                    let asked: Vec<u32> = rows.iter().map(|&r| r as u32).collect();
+                    (access.near)(world, crowd as u64, &asked, radius as f32, max as u32)
+                        .map(|lists| {
+                            lists
+                                .into_iter()
+                                .map(|l| l.into_iter().map(f64::from).collect())
+                                .collect()
+                        })
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_set_data",
         Function::new(
             ctx.clone(),
