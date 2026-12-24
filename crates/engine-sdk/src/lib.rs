@@ -275,6 +275,23 @@ supported! {
     "struct" engine_xr::XrRig => XrRig;
     "struct" engine_xr::XrHand => XrHand;
     "struct" engine_xr::XrTracked => XrTracked;
+    // Ground (decision 0851): the core seams, so a game links no ground module. The
+    // components that a scene file holds come with `terrain` and `cells`.
+    "struct" engine_core::ground::GroundAccess => GroundAccess;
+    "struct" engine_core::ground::GroundPoint => GroundPoint;
+    "struct" engine_core::ground::GroundStrip => GroundStrip;
+    "struct" engine_core::ground::GroundFaces => GroundFaces;
+    "struct" engine_core::ground::GroundEdit => GroundEdit;
+    "enum" engine_core::ground::GroundEditMode => GroundEditMode;
+    "struct" engine_core::ground::GroundRead => GroundRead;
+    "struct" engine_core::ground::GroundRect => GroundRect;
+    "const" engine_core::ground::NO_GROUND => NO_GROUND;
+    "struct" engine_core::ground::GroundStoreAccess => GroundStoreAccess;
+    "struct" engine_core::ground::StoreEdit => StoreEdit;
+    "enum" engine_core::ground::StoreEditMode => StoreEditMode;
+    "struct" #[cfg(feature = "terrain")] engine_terrain::Terrain => Terrain;
+    "struct" #[cfg(feature = "terrain")] engine_terrain::TerrainTiles => TerrainTiles;
+    "struct" #[cfg(feature = "cells")] engine_cells::StreamAnchor => StreamAnchor;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

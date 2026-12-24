@@ -400,6 +400,21 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("XrRig", "struct"),
     ("XrHand", "struct"),
     ("XrTracked", "struct"),
+    ("GroundAccess", "struct"),
+    ("GroundPoint", "struct"),
+    ("GroundStrip", "struct"),
+    ("GroundFaces", "struct"),
+    ("GroundEdit", "struct"),
+    ("GroundEditMode", "enum"),
+    ("GroundRead", "struct"),
+    ("GroundRect", "struct"),
+    ("NO_GROUND", "const"),
+    ("GroundStoreAccess", "struct"),
+    ("StoreEdit", "struct"),
+    ("StoreEditMode", "enum"),
+    ("Terrain", "struct"),
+    ("TerrainTiles", "struct"),
+    ("StreamAnchor", "struct"),
 ];
 
 /// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).
