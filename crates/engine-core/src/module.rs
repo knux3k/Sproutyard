@@ -318,8 +318,10 @@ impl BeforeExtract {
 /// Fluid reads and edits offered by the fluid module to code that must not depend on it
 /// (scripts' `engine.fluid*` calls, decision 0719). The module inserts it in its `init`; not
 /// simulation state. Points are world `x`, `z`; an area is `[x, z, radius]` (radius 0: the
-/// one cell under the point); volumes are cubic metres; a type name "" means every type. All
-/// act on the field with the lowest scene id.
+/// one cell under the point, so an exact volume goes to or comes from that cell alone: a fine
+/// cell where a fine tile is open); volumes are cubic metres; a type name "" means every type.
+/// All act on the field with the lowest scene id. On a round world `x`, `z` are the field's
+/// strip coordinates.
 #[derive(Resource, Clone, Copy)]
 pub struct FluidAccess {
     /// Total depth and surface height (world y) at a point; `None` outside every field.
@@ -335,6 +337,12 @@ pub struct FluidAccess {
     pub add_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
     /// [`FluidAccess::remove`] in whole cubic centimetres: what was taken.
     pub remove_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
+    /// Velocity of the top layer at a point in m/s along X and Z (zero when dry); `None`
+    /// outside every field.
+    pub flow: fn(&World, f32, f32) -> Option<[f32; 2]>,
+    /// Cubic centimetres of a type ever added to the field and ever removed from it: what it
+    /// holds now is the first minus the second. `None` without a working field.
+    pub ledger: fn(&World, &str) -> Option<[u64; 2]>,
 }
 
 /// Crowd calls offered by the crowd module (navigation, package NAV-5, decision 0492) to code
@@ -364,7 +372,13 @@ pub struct CrowdAccess {
     /// Sends one row to a target of its own (package NAV-8, decision 0821): crowd, row,
     /// target.
     pub send: fn(&mut World, u64, u32, CrowdTarget) -> std::result::Result<(), String>,
+    /// Rows near each of some rows (package NAV-9, decision 0823): crowd, rows, radius in
+    /// metres, most per row. Nearest first.
+    pub near: CrowdNearFn,
 }
+
+/// [`CrowdAccess::near`].
+pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;
 
 /// Where a crowd row with a destination of its own heads (package NAV-8, decision 0821),
 /// beside the crowd's shared goals. Such a row's goal reads as [`CROWD_OWN_GOAL`].

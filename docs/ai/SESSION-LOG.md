@@ -64,12 +64,16 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Script engine update for the audit (0780): rquickjs 0.15; hashes, saves and netplay compared with the version before. |  |
 | 2026-12-22 | Critical read, fourth fixes (0772): agent calls refuse unknown fields, cell baking and crowd removal need an explicit yes to destroy, read-only holds everywhere, long answers paged. |  |
 | 2026-12-23 | Android (0781): the manifest declares every configuration change, as a restarted activity hung the app; found by the device check on main. |  |
+| 2026-12-24 | Fluid body pass skips without water (0861): a dry world with the fluid module costs 0.6 % over physics alone, was 44 %, same bytes. |  |
 | 2026-12-24 | Few fine fluid tiles on one thread (0860): below 4,096 fine cells a tick the tiles skip the pool, 3 small tiles 0.75 to 0.51 ms a tick on four threads; large scenes unchanged. |  |
 | 2026-12-24 | engine-sdk names for game systems (0850): Transform, SimClock, TimeOfDay, ids, save parts and migrations, ActionState and the pointer ray, hands by feature. |  |
 | 2026-12-24 | engine-sdk ground seam for game systems (0851): height under a point on flat and round ground, edits, stores. |  |
 | 2026-12-24 | engine-sdk bodies and view for game systems (0852): rays, body seam, game bodies and queries. |  |
+| 2026-12-24 | engine-sdk water for game systems (0853): the fluid seam with flow and ledger, fluid components. |  |
 | 2026-12-22 | Critical read, memory fixes (0774): animated shader materials, many surface textures and input recordings no longer grow or reload for as long as a game runs. |  |
 | 2026-12-22 | Critical read, online fixes (0775): bad or oversized inputs stop nobody, players can come back, large messages get through Steam, uploads made offline are repeated. |  |
 | 2026-12-24 | Fluid load hash (0862): with fine tiles open, the hash right after a load, a late join or a rollback is the saved one; running results unchanged. |  |
+| 2026-12-24 | Calm water in wind (0864): `FluidWindRest` lets water at rest sleep in a steady wind and wakes only where the held wind changed; `FluidNoWind` turns the wind off a field's water. Off by default. |  |
 | 2026-12-24 | Fixed Rust version for the checks (0783): Rust 1.101 turned every pull request red; its four clippy findings are fixed and the workflows name one version. |  |
 | 2026-12-22 | Critical read, wrong results (0777): crowds beside moving obstacles, tile seams, shadow spots, sounds in later scenes and across cells, fluid saves, declared components in prefabs and cells, a start-up sweep that keeps to its own folders. |  |
+| 2026-12-22 | Critical read, importer fixes (0778): damaged files are refused instead of hanging, wrapped Unity strings, model scale on node placements, URP roughness, importing again renews changed assets. |  |
