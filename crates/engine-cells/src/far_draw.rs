@@ -350,7 +350,7 @@ pub(crate) fn note(world: &mut World, touched: &[(i32, i32)], left: &[(i32, i32)
             }
             let h = out
                 .iter()
-                .map(|v| (*v != NO_GROUND).then(|| (*v as f64 / 1000.0) as f32))
+                .map(|v| (*v != NO_GROUND).then_some((*v as f64 / 1000.0) as f32))
                 .collect();
             ground.push((*c, h));
         }
