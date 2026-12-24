@@ -45,8 +45,8 @@ at a7de1f7:
 - Eight packages on `docs/ai/roadmap/bodies.md`: ANI-13 shape per copy, ANI-14 bodies of many
   parts, ANI-15 stepping, ANI-16 crowd movement, ANI-17 full bodies with parts to touch,
   FRM-9 no hitch at first sight, ANI-18 far bodies, NAV-10 rows that leave the ground.
-  Numbers 0831 to 0849 are set aside for them; 0845 went to WLD-26 (plants whose copies differ, added later); 0846 to 0849 stay
-  spare.
+  Numbers 0831 to 0849 are set aside for them; 0845 went to WLD-26 (plants whose copies differ, added later); 0846 went to legs that differ
+  (ANI-17, added later); 0847 to 0849 stay spare.
 - ANI-12 (per-copy looks) lands before the renderer packages here, and leaves one 32-bit lane
   in the instance for the body index. NAV-10 runs after NAV-8 and NAV-9 in their lane.
 
