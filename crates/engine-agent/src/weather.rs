@@ -33,7 +33,7 @@ pub(crate) fn ops() -> Vec<Op> {
             "weather_read",
             "Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, \
              C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, \
-             others means: mm/s, thousandths, C/100).",
+             others means: mm/s, thousandths, C/100); `water` m3 when counted.",
             false,
             weather_read,
         ),
@@ -92,6 +92,10 @@ pub struct ReadOutput {
     /// Held warmth shift, C (WLD-22); absent when none is held.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warmth_shift: Option<f64>,
+    /// Counted water (WLD-23), m3: vapour, cloud, started, evaporated, rained, rained last
+    /// pass; absent without `WeatherWater`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub water: Option<[f64; 6]>,
 }
 
 fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors> {
@@ -164,8 +168,22 @@ fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Error
             warmth_shift: world
                 .get_resource::<engine_weather::warmth::WeatherWarmth>()
                 .map(|w| f64::from(w.shift_c) / 100.0),
+            water: water_of(world),
         })
     })
+}
+
+/// The counted water of the flat weather in m3 (cm3 / 1e6), as `ReadOutput::water`.
+fn water_of(world: &bevy_ecs::world::World) -> Option<[f64; 6]> {
+    let t = engine_weather::water::totals(world)?;
+    let last = world
+        .get_resource::<engine_weather::WeatherGrid>()?
+        .water
+        .as_ref()?
+        .books
+        .last_rained;
+    let m3 = |v: u64| v as f64 / 1e6;
+    Some([m3(t[0]), m3(t[1]), m3(t[2]), m3(t[3]), m3(t[4]), m3(last)])
 }
 
 /// `weather_read` of a round world's own weather (PHY-15, decision 0608): points per face.
@@ -207,6 +225,7 @@ fn read_globe(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
             points,
             values: Vec::new(),
             warmth_shift: held_shift(world, input.world),
+            water: None,
         })
     })
 }

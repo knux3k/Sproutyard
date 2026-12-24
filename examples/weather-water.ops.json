@@ -1,0 +1,24 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {"op": "scene_create", "input": {"scene": "examples/weather-water.scene.json"}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-water.scene.json", "resource": "FixedStep",
+   "value": {"dt": 0.016666668}}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-water.scene.json", "resource": "TimeOfDay",
+   "value": {"hours": 6.0, "day_length_seconds": 43.2, "latitude": 45.0}}},
+  {"op": "fluid_create", "input": {"scene": "examples/weather-water.scene.json", "id": 1, "name": "basin",
+   "types": "", "cells": [64, 64], "cell_mm": 16000, "layers": 1, "every": 2,
+   "image": "assets/fluid-basin.png", "low": 0.0, "high": 4.0}},
+  {"op": "fluid_edit", "input": {"mode": "fill", "scene": "examples/weather-water.scene.json", "kind": "water",
+   "level": 1.0, "rect": [0, 0, 1024, 1024]}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-water.scene.json", "resource": "Weather",
+   "value": {"cell_m": 64, "size": {"x": 16, "z": 16}, "origin": {"x": 0, "z": 0},
+    "recipe": "weather-water.weather.json", "seed": 5, "period": 8}}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-water.scene.json", "resource": "WeatherWater",
+   "value": {"field": 1, "kind": ""}}},
+  {"op": "entity_create", "input": {"scene": "examples/weather-water.scene.json", "name": "shore",
+   "components": {"Position": {"x": 300.0, "y": 0.0, "z": 500.0},
+    "WeatherWatch": {"quantity": "rain", "above": 100}}}}
+ ]
+}

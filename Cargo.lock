@@ -2511,6 +2511,7 @@ dependencies = [
  "bevy_ecs",
  "bevy_reflect",
  "engine-core",
+ "engine-fluid",
  "engine-host",
  "engine-jobs",
  "libm",

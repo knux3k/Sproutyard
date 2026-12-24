@@ -91,7 +91,9 @@ that face; a scene without the resource keeps every pinned hash; a stability mod
 
 ## WLD-23 Water in the air as a counted store
 
-- Status (WLD-23): open
+- Status (WLD-23): done 2026-12-24, PR 529, level slice, round worlds pending, counted sea pending, joint totals pending
+- Proof (WLD-23): `cargo test -p engine-weather --test water` (joint total equal every pass; dry basin fills; dry wind shrinks a lake; +3 C rains about a fifth more and harder on two seeds; 1 and 4 threads; load mid-pass); stability `weather-water` (release p99 0.97 ms); end of pass 0.36 ms on 16 x 16 over 64 x 64; drift unchanged; cloud container.
+- Unchecked (WLD-23): decade soak (long run); cost on the round world (its part is not built).
 - Tier: Opus. Size: L. Wave: 2. Split the round-world half into a new package if it grows.
 - Needs: WLD-14, PHY-15, WLD-22 (for the warmer-world proof only), PHY-10.
 - Decision numbers: 0802, 0803, 0804.
@@ -110,10 +112,10 @@ and rivers cannot come from its weather, and a warmer world rains no more than a
    centimetres (saved as text with the grid); humidity and cloud in the existing cell are
    then derived from them, so clouds, rain drawing (REN-14), reads and watches keep working.
 2. Transport that counts: vapour and cloud water move between neighbouring cells by
-   integer upwind fluxes per face, each computed once from the finished grid and the
-   face's wind and taken from one cell and given to the other, so a pass's rows stay
-   independent and the total is exact. When the wind would move more than half a cell in a
-   pass the pass is cut into sub-steps; the count is in the record.
+   integer upwind fluxes per face, from the new grid's wind at the end of the pass, taken
+   from one cell and given to the other, so the total is exact. Sub-steps keep each face
+   at most a quarter of a store (at most 64). As built the flat grid wraps instead of
+   having walls (decision 0802): with walls a steady wind piles all water on one edge.
 3. Capacity rises with warmth: a pinned table of saturation per whole degree (−60 to +60,
    about 7 % per degree, from a fixed formula worked out once and stored as integers),
    blended linearly between degrees. Vapour above capacity condenses to cloud water; cloud
@@ -128,8 +130,8 @@ and rivers cannot come from its weather, and a warmer world rains no more than a
    cells in whole cubic centimetres, the remainder in a pinned order. Snow is WLD-24.
 6. Bulk seam for both: `FluidBulk` in core, filled by the fluid module: per rectangle (and
    face) the wet cells and volume of a type, an exact take spread over wet cells and an
-   exact give spread over all cells, each returning what moved. Exchanges run with the rows
-   of the slice that made them, so the work is spread over the pass, not bunched at its end.
+   exact give spread over all cells, each returning what moved. As built (0802) the
+   exchanges run once at the end of the pass, so a load mid-pass continues exactly.
 7. Sea: on a world whose sea is fluid, the sea is fluid water and only a read (cells below
    a level a game sets). On a world whose sea is a drawn plane (WLD-5) a counted
    `sea_cm3` in the state: evaporation over sea cells takes from it and a fluid sink

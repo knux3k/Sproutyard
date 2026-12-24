@@ -5214,6 +5214,33 @@ type WeatherWatch = {
   quantity: string;
 };
 
+/** Counting is on for the flat weather (`Weather`) and trades with one fluid field. */
+type WeatherWater = {
+  /** Scene id of the fluid field it trades with; 0: the field with the lowest id. */
+  field: number;
+  /** Fluid type that evaporates and rains; "": water. */
+  kind: string;
+};
+
+/** The counted stores and their books. Scene data, saved and hashed; the text is written when the world is read as a scene. */
+type WeatherWaterState = {
+  /** Cloud water per cell, cm3, as `vapour`. */
+  cloud: Array<string>;
+  /** Taken from the field since the start, cm3. */
+  evaporated_cm3: number;
+  /** The same two for the last pass. */
+  last_evaporated_cm3: number;
+  last_rained_cm3: number;
+  /** Given to the field since the start, cm3. */
+  rained_cm3: number;
+  /** Vapour the air started with, cm3. */
+  started_cm3: number;
+  /** Sub-steps the last pass's carry took. */
+  sub_steps: number;
+  /** Vapour per cell, cm3, one string per 16 rows ([`codec::encode_u64`]); empty: start from the cells' humidity. */
+  vapour: Array<string>;
+};
+
 /** Put on an entity that stays alive while the game is paused (a pause menu, a player's hands). Its script runs, and its `engine.tick` and timers count every tick (the tick counter), not game time. Its animation, particles, world panel, `Hand` and headset tracking keep going too (decision 0357). What it holds moves with it; forces it gives (a throw) wait until the world runs again. */
 type WhilePaused = Record<string, never>;
 
@@ -5828,6 +5855,8 @@ interface Resources {
   Weather: Weather;
   WeatherState: WeatherState;
   WeatherWarmth: WeatherWarmth;
+  WeatherWater: WeatherWater;
+  WeatherWaterState: WeatherWaterState;
   Wind: Wind;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;
