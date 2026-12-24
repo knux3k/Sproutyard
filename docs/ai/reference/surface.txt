@@ -244,6 +244,23 @@ component AngularVelocity: fields
 component AnimEvents.events: array of object {clip, name, time, weight}
 component AnimEvents.tick: integer
 component AnimEvents: fields
+component AnimGait.forward: object {x, y, z}
+component AnimGait.hips: string
+component AnimGait.legs: array of object {bones, pair, side}
+component AnimGait.probe: number
+component AnimGait.spine: string
+component AnimGait.stance: number
+component AnimGait.weight: number
+component AnimGait: fields
+component AnimGaitState.accel: number
+component AnimGaitState.feet: array of object {at, down, planted, swing}
+component AnimGaitState.gait: "Stand" | "Walk" | "Trot" | "Run"
+component AnimGaitState.heading: object {x, y, z}
+component AnimGaitState.last: object {x, y, z}
+component AnimGaitState.phase: number
+component AnimGaitState.speed: number
+component AnimGaitState.turn: number
+component AnimGaitState: fields
 component AnimGraph.file: string
 component AnimGraph: fields
 component AnimGraphState.layers: array of object {fade, from, name, state, time}
@@ -1303,6 +1320,7 @@ error agent.unknown_operation
 error anim.asset
 error anim.events
 error anim.events_file
+error anim.gait
 error anim.graph
 error anim.graph_clip
 error anim.graph_file
@@ -2153,6 +2171,18 @@ op crowd_remove in.session: string
 op crowd_remove in.tag?: integer | null
 op crowd_remove out.rows: integer
 op crowd_remove: mutating
+op crowd_send in.crowd: integer
+op crowd_send in.from_goal?: integer | null
+op crowd_send in.kind?: integer | null
+op crowd_send in.near?: array | null
+op crowd_send in.rows?: array of integer
+op crowd_send in.session: string
+op crowd_send in.tag?: integer | null
+op crowd_send in.to_entity?: integer | null
+op crowd_send in.to_point?: array | null
+op crowd_send in.to_row?: integer | null
+op crowd_send out.rows: integer
+op crowd_send: mutating
 op crowd_take in.crowd?: integer | null
 op crowd_take in.put?: integer | null
 op crowd_take in.row?: integer | null
@@ -4596,6 +4626,11 @@ resource ColorGrading.saturation: number
 resource ColorGrading.temperature: number
 resource ColorGrading.tint: number
 resource ColorGrading: fields
+resource CrowdRouteSettings.cells_per_search: integer
+resource CrowdRouteSettings.graph_tiles_per_tick: integer
+resource CrowdRouteSettings.reroute_distance: number
+resource CrowdRouteSettings.searches_per_tick: integer
+resource CrowdRouteSettings: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
@@ -4860,6 +4895,17 @@ resource WorldCells.per_tick: integer
 resource WorldCells: fields
 rust engine_sdk::ActionState: struct
 rust engine_sdk::Agent: struct
+rust engine_sdk::BodyAccess: struct
+rust engine_sdk::BodyForces: struct
+rust engine_sdk::BodyKind: enum
+rust engine_sdk::BodyProbe: struct
+rust engine_sdk::BodyState: struct
+rust engine_sdk::Camera: struct
+rust engine_sdk::CellPoint: struct
+rust engine_sdk::Collider: struct
+rust engine_sdk::ColliderShape: enum
+rust engine_sdk::CollisionLayers: struct
+rust engine_sdk::Contact: struct
 rust engine_sdk::Counting: struct
 rust engine_sdk::Diagnostic: struct
 rust engine_sdk::Engine: struct
@@ -4867,10 +4913,21 @@ rust engine_sdk::EngineBuilder: struct
 rust engine_sdk::EngineEvent: struct
 rust engine_sdk::Errors: struct
 rust engine_sdk::EventLog: struct
+rust engine_sdk::ExternalImpulse: struct
 rust engine_sdk::FEATURES: const
 rust engine_sdk::FileOrigin: struct
 rust engine_sdk::FixedStep: struct
+rust engine_sdk::GameBody: struct
 rust engine_sdk::Grabbable: struct
+rust engine_sdk::GroundAccess: struct
+rust engine_sdk::GroundEdit: struct
+rust engine_sdk::GroundEditMode: enum
+rust engine_sdk::GroundFaces: struct
+rust engine_sdk::GroundPoint: struct
+rust engine_sdk::GroundRead: struct
+rust engine_sdk::GroundRect: struct
+rust engine_sdk::GroundStoreAccess: struct
+rust engine_sdk::GroundStrip: struct
 rust engine_sdk::Hand: struct
 rust engine_sdk::HandCommand: struct
 rust engine_sdk::HandGestureState: struct
@@ -4887,6 +4944,7 @@ rust engine_sdk::MigrationFile: enum
 rust engine_sdk::MigrationStep: struct
 rust engine_sdk::Migrations: struct
 rust engine_sdk::Module: trait
+rust engine_sdk::NO_GROUND: const
 rust engine_sdk::Op: struct
 rust engine_sdk::OpInfo: struct
 rust engine_sdk::Part: struct
@@ -4894,7 +4952,12 @@ rust engine_sdk::PartFns: struct
 rust engine_sdk::PartMigrate: struct
 rust engine_sdk::Position: struct
 rust engine_sdk::Quat: struct
+rust engine_sdk::QueryHit: struct
+rust engine_sdk::QueryOptions: struct
+rust engine_sdk::RayFilter: struct
+rust engine_sdk::RayHit: struct
 rust engine_sdk::Registry: struct
+rust engine_sdk::RigidBody: struct
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
@@ -4910,25 +4973,47 @@ rust engine_sdk::SimSnapshot: struct
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
+rust engine_sdk::StoreEdit: struct
+rust engine_sdk::StoreEditMode: enum
+rust engine_sdk::StreamAnchor: struct
+rust engine_sdk::Target: enum
+rust engine_sdk::Terrain: struct
+rust engine_sdk::TerrainTiles: struct
+rust engine_sdk::TileCell: struct
 rust engine_sdk::TimeOfDay: struct
 rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
 rust engine_sdk::Vec3: struct
 rust engine_sdk::Velocity: struct
+rust engine_sdk::ViewScale: struct
 rust engine_sdk::XrHand: struct
 rust engine_sdk::XrRig: struct
 rust engine_sdk::XrTracked: struct
+rust engine_sdk::add_body: fn
+rust engine_sdk::body_contacts: fn
+rust engine_sdk::body_state: fn
 rust engine_sdk::codes: module
 rust engine_sdk::core_codes: module
 rust engine_sdk::file_exists: fn
 rust engine_sdk::file_origin: fn
 rust engine_sdk::max_scene_id: fn
 rust engine_sdk::op: fn
+rust engine_sdk::overlap: fn
+rust engine_sdk::point_of: fn
 rust engine_sdk::pointer: module
+rust engine_sdk::push_body: fn
+rust engine_sdk::raycast: fn
+rust engine_sdk::raycast_all: fn
+rust engine_sdk::raycast_first: fn
 rust engine_sdk::read_file: fn
 rust engine_sdk::read_file_to_string: fn
+rust engine_sdk::remove_body: fn
+rust engine_sdk::set_body_pose: fn
+rust engine_sdk::set_body_velocity: fn
+rust engine_sdk::shape_cast: fn
 rust engine_sdk::spawn_scene_entity: fn
 rust engine_sdk::take_ids: fn
+rust engine_sdk::view_scale: fn
 script AnimEvent.clip: clip: string
 script AnimEvent.entity: entity: number
 script AnimEvent.name: name: string
@@ -5053,6 +5138,7 @@ script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, go
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdSend: crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number
 script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }

@@ -275,6 +275,59 @@ supported! {
     "struct" engine_xr::XrRig => XrRig;
     "struct" engine_xr::XrHand => XrHand;
     "struct" engine_xr::XrTracked => XrTracked;
+    // Ground (decision 0851): the core seams, so a game links no ground module. The
+    // components that a scene file holds come with `terrain` and `cells`.
+    "struct" engine_core::ground::GroundAccess => GroundAccess;
+    "struct" engine_core::ground::GroundPoint => GroundPoint;
+    "struct" engine_core::ground::GroundStrip => GroundStrip;
+    "struct" engine_core::ground::GroundFaces => GroundFaces;
+    "struct" engine_core::ground::GroundEdit => GroundEdit;
+    "enum" engine_core::ground::GroundEditMode => GroundEditMode;
+    "struct" engine_core::ground::GroundRead => GroundRead;
+    "struct" engine_core::ground::GroundRect => GroundRect;
+    "const" engine_core::ground::NO_GROUND => NO_GROUND;
+    "struct" engine_core::ground::GroundStoreAccess => GroundStoreAccess;
+    "struct" engine_core::ground::StoreEdit => StoreEdit;
+    "enum" engine_core::ground::StoreEditMode => StoreEditMode;
+    "struct" #[cfg(feature = "terrain")] engine_terrain::Terrain => Terrain;
+    "struct" #[cfg(feature = "terrain")] engine_terrain::TerrainTiles => TerrainTiles;
+    "struct" #[cfg(feature = "cells")] engine_cells::StreamAnchor => StreamAnchor;
+    // Bodies and view (decision 0852).
+    "struct" engine_core::spatial::Camera => Camera;
+    "struct" engine_core::frame::ViewScale => ViewScale;
+    "fn" engine_core::frame::view_scale => view_scale;
+    "fn" engine_core::frame::point_of => point_of;
+    "struct" engine_core::frame::CellPoint => CellPoint;
+    "fn" engine_core::frame::raycast => raycast;
+    "struct" engine_core::module::RayFilter => RayFilter;
+    "struct" engine_core::module::RayHit => RayHit;
+    "struct" engine_core::module::TileCell => TileCell;
+    "struct" engine_core::bodies::BodyAccess => BodyAccess;
+    "struct" engine_core::bodies::BodyProbe => BodyProbe;
+    "struct" engine_core::bodies::BodyForces => BodyForces;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::RigidBody => RigidBody;
+    "enum" #[cfg(feature = "physics")] engine_physics::components::BodyKind => BodyKind;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::Collider => Collider;
+    "enum" #[cfg(feature = "physics")] engine_physics::components::ColliderShape => ColliderShape;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::CollisionLayers => CollisionLayers;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::ExternalImpulse => ExternalImpulse;
+    "struct" #[cfg(feature = "physics")] engine_physics::GameBody => GameBody;
+    "struct" #[cfg(feature = "physics")] engine_physics::BodyState => BodyState;
+    "struct" #[cfg(feature = "physics")] engine_physics::Contact => Contact;
+    "enum" #[cfg(feature = "physics")] engine_physics::Target => Target;
+    "struct" #[cfg(feature = "physics")] engine_physics::QueryOptions => QueryOptions;
+    "struct" #[cfg(feature = "physics")] engine_physics::Hit => QueryHit;
+    "fn" #[cfg(feature = "physics")] engine_physics::add_body => add_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::remove_body => remove_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::body_state => body_state;
+    "fn" #[cfg(feature = "physics")] engine_physics::body_contacts => body_contacts;
+    "fn" #[cfg(feature = "physics")] engine_physics::set_body_velocity => set_body_velocity;
+    "fn" #[cfg(feature = "physics")] engine_physics::set_body_pose => set_body_pose;
+    "fn" #[cfg(feature = "physics")] engine_physics::push_body => push_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::overlap => overlap;
+    "fn" #[cfg(feature = "physics")] engine_physics::shape_cast => shape_cast;
+    "fn" #[cfg(feature = "physics")] engine_physics::raycast_all => raycast_all;
+    "fn" #[cfg(feature = "physics")] engine_physics::raycast_first => raycast_first;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

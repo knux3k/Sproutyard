@@ -15,6 +15,9 @@ engine-cli = { path = "../engine-cli", default-features = false }
 engine-input = { path = "../engine-input" }
 engine-xr = { path = "../engine-xr" }
 # Only with the feature that runs their module.
+engine-physics = { path = "../engine-physics", optional = true }
+engine-terrain = { path = "../engine-terrain", optional = true }
+engine-cells = { path = "../engine-cells", optional = true }
 engine-hands = { path = "../engine-hands", optional = true }
 engine-anim = { path = "../engine-anim", optional = true }
 engine-save = { workspace = true, optional = true }
@@ -30,7 +33,7 @@ serde_json.workspace = true
 # None is on by default: a game lists what it uses.
 [features]
 default = []
-physics = ["engine-cli/physics"]
+physics = ["engine-cli/physics", "dep:engine-physics"]
 audio = ["engine-cli/audio"]
 anim = ["engine-cli/anim", "dep:engine-anim"]
 hands = ["engine-cli/hands", "dep:engine-hands"]
@@ -55,10 +58,10 @@ nav = ["engine-cli/nav"]
 path = ["engine-cli/path"]
 tilemap = ["engine-cli/tilemap"]
 timeline = ["engine-cli/timeline"]
-terrain = ["engine-cli/terrain"]
+terrain = ["engine-cli/terrain", "dep:engine-terrain"]
 scatter = ["engine-cli/scatter"]
 fluid = ["engine-cli/fluid"]
-cells = ["engine-cli/cells"]
+cells = ["engine-cli/cells", "dep:engine-cells"]
 weather = ["engine-cli/weather"]
 net = ["engine-cli/net"]
 

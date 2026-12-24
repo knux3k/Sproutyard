@@ -19,11 +19,12 @@ use crate::space::{
 use crate::synth_host::SynthHost;
 use crate::voices::{Candidate, FAR_EVERY, FAR_SHARE, Ranker, SoundCounts, SoundField, advance};
 use crate::{
-    AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, head_cues, hear,
-    listener_ear, load_clip, place,
+    AudioSource, Ear, Heard, HearingCell, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox,
+    head_cues, hear, listener_ear, load_clip, place,
 };
 use bevy_ecs::prelude::*;
 use engine_core::builtin::Position;
+use engine_core::frame::{CellPoint, CellPosition};
 use engine_core::module::EventLog;
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
@@ -104,6 +105,7 @@ type FollowQuery = QueryState<(
     Option<&'static SoundSpatial>,
     Option<&'static SoundPitch>,
     Option<&'static SoundOcclusion>,
+    Option<&'static CellPosition>,
 )>;
 
 /// A followed entity as read this frame (owned copies of a few numbers).
@@ -127,15 +129,20 @@ fn follow(
 ) -> Option<Followed> {
     let id = v.id?;
     let mut read = |e: Entity| {
-        let (sid, off, source, t, p, spatial, pitch, occlusion) = q.get(world, e).ok()?;
+        let (sid, off, source, t, p, spatial, pitch, occlusion, cell) = q.get(world, e).ok()?;
         if sid.0 != id || off {
             return None;
         }
         let t = t.copied().unwrap_or_default();
         Some(Followed {
-            pos: p.map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
-                [p.x, p.y, p.z]
-            }),
+            // In the listener's cell, as `place` puts the first hearing (decision 0379).
+            pos: crate::in_hearing_cell(
+                world,
+                cell.map_or([0; 3], CellPosition::cell),
+                p.map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
+                    [p.x, p.y, p.z]
+                }),
+            ),
             volume: source.filter(|s| s.sound == v.sound).map(|s| s.volume),
             spatial: spatial.copied(),
             rate: pitch.map_or(1.0, |p| p.rate),
@@ -436,6 +443,8 @@ pub struct Player<B: Backend = DefaultBackend> {
     music: BTreeMap<u64, MusicVoice>,
     head: Option<([f32; 3], [f32; 4])>,
     last_ear: Option<[f32; 3]>,
+    /// The listener's cell on the last frame: places are measured from it.
+    last_cell: Option<HearingCell>,
     /// The `SoundBank` buffers already converted (by `bank:` name), to convert each once.
     bank_seen: BTreeMap<String, Arc<[f32]>>,
     bank_version: Option<u64>,
@@ -594,6 +603,7 @@ impl<B: Backend> Player<B> {
             music: BTreeMap::new(),
             head: None,
             last_ear: None,
+            last_cell: None,
             bank_seen: BTreeMap::new(),
             bank_version: None,
             synth: None,
@@ -1088,6 +1098,7 @@ impl<B: Backend> Player<B> {
                 scale,
             });
         }
+        self.follow_cell(world);
         if let Some(e) = ear.as_mut() {
             if let Some(last) = self.last_ear
                 && dt > 0.0
@@ -1214,6 +1225,25 @@ impl<B: Backend> Player<B> {
         self.mixer
             .update(&sounding, dt, engine_core::time::paused_now(world));
         problems
+    }
+
+    /// When the listener went into another cell, moves what is remembered of the last frame
+    /// into it: measured from the old cell it would read as a jump of a whole cell, and be
+    /// heard as one (Doppler).
+    fn follow_cell(&mut self, world: &World) {
+        let now = world.get_resource::<HearingCell>().copied();
+        if let (Some(old), Some(new)) = (self.last_cell, now)
+            && old != new
+        {
+            let moved = |p: [f32; 3]| {
+                CellPoint::new(old.cell, p).minus(&CellPoint::new(new.cell, [0.0; 3]), new.cell_m)
+            };
+            self.last_ear = self.last_ear.map(moved);
+            for v in &mut self.voices {
+                v.last_position = v.last_position.map(moved);
+            }
+        }
+        self.last_cell = now;
     }
 
     /// Makes the space's reverb the first time the world has a `ReverbZone` and steers it to
@@ -1810,5 +1840,58 @@ mod tests {
         p.play_new(&log);
         assert_eq!(p.voices(), 1);
         assert_eq!(p.voices[0].sound, "builtin:beep");
+    }
+
+    /// A source one metre from the listener across a cell border, and both of them carried on
+    /// into the next cell: it stays as loud as at the first hearing, with no Doppler jump.
+    #[test]
+    fn a_voice_across_a_cell_border_is_heard_from_where_it_is() {
+        use engine_core::frame::CellFrame;
+        let mut world = World::new();
+        world.insert_resource(CellFrame {
+            cell_m: 40.0,
+            ..CellFrame::default()
+        });
+        world.insert_resource(EventLog::default());
+        let at = |x: f32| Position { x, y: 0.0, z: 0.0 };
+        let cell = |x: i32| CellPosition { x, y: 0, z: 0 };
+        let ears = world
+            .spawn((
+                SceneId(1),
+                crate::AudioListener { volume: 1.0 },
+                at(39.5),
+                cell(0),
+            ))
+            .id();
+        let spatial = SoundSpatial {
+            max_distance: 20.0,
+            doppler: 1.0,
+            ..SoundSpatial::default()
+        };
+        let source = AudioSource {
+            sound: "builtin:beep".into(),
+            volume: 1.0,
+            looping: true,
+            trigger: crate::SoundTrigger::OnJump,
+        };
+        world.spawn((SceneId(2), source, spatial, at(0.5), cell(1)));
+        let mut p = Player::offline(PathBuf::new(), 48_000).unwrap();
+        world.resource_mut::<EventLog>().push(
+            0,
+            "sound",
+            Some(2),
+            None,
+            json!({ "sound": "builtin:beep", "gain": 1.0, "pan": 0.0, "looping": true, "lowpass_hz": 20000.0 }),
+        );
+        for frame in 0..4 {
+            assert_eq!(p.frame(&mut world, 1.0 / 60.0), Vec::<String>::new());
+            let v = &p.voices[0];
+            assert!(v.gain > 0.9, "frame {frame}: gain {}", v.gain);
+            assert!((v.rate - 1.0).abs() < 1e-3, "frame {frame}: rate {}", v.rate);
+            if frame == 1 {
+                // The same place, named from the next cell.
+                world.entity_mut(ears).insert((at(-0.5), cell(1)));
+            }
+        }
     }
 }

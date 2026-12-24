@@ -9,7 +9,7 @@ use engine_core::module::{CrowdFilter, EventLog};
 use engine_core::spatial::{Transform, Vec3};
 use engine_jobs::Jobs;
 use engine_nav::NavObstacle;
-use engine_nav::crowd::{self, CrowdMember, CrowdSettings};
+use engine_nav::crowd::{self, Crowd, CrowdMember, CrowdSettings};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -356,4 +356,90 @@ fn goals_by_filter_and_rows_added_and_removed() {
     // A freed slot is taken again first.
     let again = crowd::add_rows(&mut sim.world, CROWD, [0.0, 0.0, 50.0], 0.0, 1, 0, 0, 0).unwrap();
     assert_eq!(again, vec![rows[0]]);
+}
+
+fn small_steps(sim: &mut Sim) {
+    sim.world.insert_resource(CrowdSettings {
+        field_cells_per_tick: 2_000,
+        events_per_tick: 64,
+    });
+}
+
+/// Something that moves all the time over the area must not keep the flow fields from ever
+/// being done: neither by a millimetre (the same cells) nor by a metre a tick.
+#[test]
+fn a_moving_obstacle_does_not_stop_the_fields() {
+    for step in [0.001f32, 1.0] {
+        let mut sim = ring(5);
+        small_steps(&mut sim);
+        let (car, _) = engine_core::copy::spawn_scene_entity(&mut sim.world, Some("car"));
+        sim.world.entity_mut(car).insert((
+            NavObstacle {
+                surface: engine_core::builtin::SceneRef(AREA),
+                radius: 1.0,
+            },
+            Transform {
+                translation: Vec3::new(0.0, 0.0, 50.0),
+                ..Transform::default()
+            },
+        ));
+        for t in 0..120 {
+            let x = (t % 40) as f32 * step;
+            if let Some(mut tf) = sim.world.get_mut::<Transform>(car) {
+                tf.translation.x = x;
+            }
+            sim.step();
+        }
+        let s = crowd::summary(&sim.world, CROWD, &CrowdFilter::default(), 0).unwrap();
+        assert!(
+            s.fields.iter().all(|f| f.builds > 0),
+            "{step} m a tick: {:?}",
+            s.fields
+        );
+        assert!(status(&sim, "moving") > 0, "{step} m a tick: {:?}", s.status);
+        // Saved while a field waits for its next build, the restored run stays the same.
+        let snap = sim.save_state();
+        let mut again = ring(5);
+        small_steps(&mut again);
+        again.restore(&snap).unwrap();
+        for _ in 0..60 {
+            sim.step();
+            again.step();
+        }
+        assert_eq!(sim.state_hash(), again.state_hash(), "{step} m a tick");
+    }
+}
+
+/// More goals in use than fields are kept: they take turns, and every row gets there.
+#[test]
+fn more_goals_than_fields_take_turns() {
+    let mut sim = ring(0);
+    small_steps(&mut sim);
+    let goals = 40u16;
+    let at = |k: u16| -55.0 + f32::from(k % 8) * 5.0;
+    let mut crowd = sim
+        .world
+        .query::<&mut Crowd>()
+        .single_mut(&mut sim.world)
+        .unwrap();
+    crowd.goals = (0..goals)
+        .map(|k| Vec3::new(at(k), 0.0, -20.0 + f32::from(k / 8) * 8.0))
+        .collect();
+    crowd.capacity = 100;
+    for k in 0..goals {
+        let from = [at(k), 0.0, 40.0 + f32::from(k / 8)];
+        crowd::add_rows(&mut sim.world, CROWD, from, 0.0, 1, u32::from(k), 0, 0).unwrap();
+    }
+    for _ in 0..600 {
+        sim.step();
+    }
+    assert!(status(&sim, "waiting") < u64::from(goals), "none ever moved");
+    for _ in 0..60 * 150 {
+        sim.step();
+        if status(&sim, "arrived") == u64::from(goals) {
+            return;
+        }
+    }
+    let s = crowd::summary(&sim.world, CROWD, &CrowdFilter::default(), 0).unwrap();
+    panic!("{:?} {:?}", s.status, s.fields);
 }

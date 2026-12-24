@@ -101,7 +101,8 @@ pub struct Grid {
     pub drem: Vec<[u32; MAX_SOLUTES]>,
     /// Per cell, micrometres that bodies floating or sunk in it add to its head: the fluid
     /// they push aside (PHY-11, decision 0483). Worked out again every tick from the bodies'
-    /// poses, so not saved; zero without bodies.
+    /// poses and the level around them, which includes last tick's; so it is saved with the
+    /// cells (decision 0777). Zero without bodies.
     pub disp: Vec<i64>,
     /// Per cell, the wind's push on a water surface (PHY-14, decision 0372): wind stress over
     /// water's density and g, times the cell side, in square micrometres along X and Z. A
@@ -465,6 +466,12 @@ impl Grid {
             i => self.hyps[i as usize] = t,
         }
         self.ground[cell] = t[0];
+    }
+
+    /// Puts back what bodies pushed aside in one cell when the state was saved.
+    pub fn load_disp(&mut self, cell: usize, um: i64) {
+        self.disp[cell] = um;
+        self.disp_cells.push(cell);
     }
 
     /// Sets what bodies push aside: `cells` sorted by cell, each `(cell, micrometres)`;

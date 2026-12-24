@@ -5,8 +5,8 @@
 
 use bevy_ecs::prelude::*;
 use engine_sdk::{
-    ActionState, MigrationAction, MigrationFile, MigrationStep, PartFns, SimClock, SpawnIds, TimeOfDay,
-    Transform, max_scene_id, pointer, take_ids,
+    ActionState, GroundAccess, GroundEdit, GroundEditMode, GroundStrip, MigrationAction, MigrationFile,
+    MigrationStep, PartFns, SimClock, SpawnIds, TimeOfDay, Transform, max_scene_id, pointer, take_ids,
 };
 
 /// What a system reads each tick, as plain values.
@@ -72,6 +72,41 @@ fn migration_and_part_types_can_be_named() {
     };
     assert_eq!(step.since, "0.10.0");
     let _: Option<PartFns> = None;
+}
+
+/// Digs under a point and says how high the ground there is now.
+fn dig(world: &mut World, p: [f64; 3]) -> Option<f64> {
+    let (x, z) = GroundStrip::of(world).map_or((p[0], p[2]), |s| s.xz(p));
+    let stroke = GroundEdit {
+        mode: GroundEditMode::Lower,
+        x,
+        z,
+        radius: 1.0,
+        amount: 10,
+        layer: 0,
+        height: 0,
+    };
+    GroundAccess::edit(world, &stroke)?.ok()?;
+    Some(GroundAccess::height_at_point(world, p)?.height)
+}
+
+#[test]
+fn a_world_without_ground_answers_none() {
+    let mut world = World::new();
+    assert_eq!(GroundAccess::height_at(&world, 0.0, 0.0), None);
+    assert_eq!(dig(&mut world, [0.0, 5.0, 0.0]), None);
+}
+
+#[cfg(feature = "terrain")]
+#[allow(dead_code)]
+fn tiled(world: &World, e: Entity) -> Option<&engine_sdk::TerrainTiles> {
+    world.get::<engine_sdk::TerrainTiles>(e)
+}
+
+#[cfg(feature = "cells")]
+#[allow(dead_code)]
+fn anchor(world: &World, e: Entity) -> Option<&engine_sdk::StreamAnchor> {
+    world.get::<engine_sdk::StreamAnchor>(e)
 }
 
 #[cfg(feature = "hands")]

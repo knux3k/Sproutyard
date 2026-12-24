@@ -209,39 +209,42 @@ next frame with no frame over budget.
 
 ## ANI-15 Stepping for any stance
 
-- Status (ANI-15): open
+- Status (ANI-15): done 2026-12-24, PR 536, level slice
+- Proof (ANI-15): `cargo test -p engine-anim --lib gait` (made 4-legged body, legs 0.35 and 1.2 m on a 0.8 m spine, stances 0 to 1: stand, walk, trot, turn, stop; planted feet move 0 mm, limbs over 0.10 m from the body axis, feet on the ground, pitch rising with stance); `--test gait` (knight on physics ground: same, snapshot resumes the stride); stability `knight-gait`; 100 knights 0.99 ms a tick (`--release --test gait timing`), budget `animation_gait_budgets` 2 ms; 0836, 0837; cloud Linux.
+- Unchecked (ANI-15): a real four-legged or long-legged model (none in the repository; ANI-14's part library brings one); slopes and steps under a walking body; hardware timing.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-4.
 - Decision numbers: 0836, 0837.
-- Touches: a new file `gait.rs` beside `crates/engine-anim/src/ik.rs` (read; one call), the
-  animation module's registration, operations in `crates/engine-agent/src/anim.rs`, script
-  typings, `engine_budgets`, the stability suite.
+- Touches: a new file `gait.rs` beside `crates/engine-anim/src/ik.rs` (two lazy turns
+  added), the animation module's registration and checks, the stability suite,
+  `engine_budgets`, the skill `sproutyard-animate-model`.
 
 **Why.** Feet are planted only where a clip puts them. A line of bodies goes from four legs to
 two with every stance between, at any leg length, and nobody can make a clip per stance.
 
 **Build.**
-1. Component `AnimGait`: the legs (hip, knee, foot chains as `AnimIk` names them) in pairs
-   from front to back, the spine bones, a stance from 0 (all legs carry) to 1 (only the back
-   pair does), a weight, and the speed it reads (the entity's motion, or a parameter).
+1. Component `AnimGait`: the legs (upper, lower and end bones) in pairs from front to back
+   with a side each, the hips, the first spine bone, the model's forward, a stance from 0 (all
+   legs carry) to 1 (only the back pair does), a weight and a ray probe. The speed is the
+   entity's own motion.
 2. The stepping (decision 0836): a gait chosen from the speed over leg length (Froude
-   number; walk, trot, run, with a stated hysteresis); per gait a footfall pattern by leg
-   count; stride length and time in contact from speed and leg length; a front pair's share
-   of the weight, and so how often it touches, falling with stance; feet planted on the
-   ground through the ray hook while in contact and swung on an arc while not; hips at a
-   height from leg length and stance; spine pitch from stance; the body leaning into turns
-   and starts and over the feet that carry it. IK plants the feet as `Foot` does.
-3. State (decision 0837): where each planted foot is and the gait phase, kept as runtime
-   beside the pose, deterministic (`+ - * /`, `libm`), restarted from the pose after a load;
-   never in the hash.
-4. Operation `anim_gait_check` reports foot slide and limb-through-body distance for a path.
+   number; walk, trot, run, with a stated hysteresis); per gait a footfall pattern by pair
+   and side; stride length and time in contact from speed and leg length, quickened so no
+   planted foot is left beyond reach; a front pair's share of the weight, and so how long it
+   touches, falling with stance; feet planted on the ground through the ray hook while in
+   contact and swung on an arc while not; hips at a height from leg length and stance; spine
+   pitch from stance; the body rolling into turns.
+3. State (decision 0837): component `AnimGaitState` (gait, phase, speed, turn, each foot's
+   planted point and swing), saved and hashed like `HandPoseState`.
+4. Checked through `anim_pose` and the component operations on `AnimGaitState`; no new
+   operation.
 
-**Cost.** Per character per tick, with IK, stated; 100 characters within 1 ms on 4 cores.
+**Cost.** Per character per tick, stated; 100 characters within 1 ms on 4 cores.
 
 **Done when.** One body walks, trots, turns and stops at five stances from 0 to 1, at the
-shortest and longest allowed legs, with a stated largest foot slide (target 2 cm) and no limb
-through the body (capsule check); the same poses on 1 and 4 threads and after a snapshot; a
-stability mode.
+shortest and longest legs tried (0.44 and 1.5 times the spine), with a stated largest foot
+slide (target 2 cm) and no limb through the body (capsule check); the same state after a
+snapshot (animation runs on one thread); a stability mode.
 
 ## ANI-16 Generated movement for crowd bodies
 

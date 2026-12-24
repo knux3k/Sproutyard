@@ -170,6 +170,7 @@ fn every_example_is_valid_and_canonical() {
         "hand-gestures",
         "knight",
         "knight-ik",
+        "knight-gait",
         "knight-ragdoll",
         "puppet-stride",
         "hand-poses",

@@ -474,6 +474,12 @@ declare const engine: {
   /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
    *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
   crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sends one row to a place of its own beside the shared goals (NAV-8): a point, another
+   *  row of the crowd (`{ row }`) or an entity (`{ entity }`), the last two followed where they
+   *  go. The row waits in the crowd's route queue, then walks; its goal reads 65535. A shared
+   *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
+   *  entity or row, or a row that would follow itself. */
+  crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -691,6 +697,76 @@ type AnimEvents = {
     weight: number;
   }>;
   tick: number;
+};
+
+/** Feet that step by themselves (decision 0836): see the module text. Do not also list the same legs as `Foot` chains in `AnimIk`; other chains (a look, a reach) run after it. */
+type AnimGait = {
+  /** Forward in the model's own axes. */
+  forward: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Bone moved for the body's height and turned for leaning (usually the hips). */
+  hips: string;
+  /** Up to [`MAX_LEGS`] legs. */
+  legs: Array<{
+    /** Upper, lower and end bone (hip, knee, foot; shoulder, elbow, hand), each a descendant of the one before. */
+    bones: Array<string>;
+    /** Pair number, 0 for the front pair. The highest number is the back pair, which always carries the body. */
+    pair: number;
+    /** Which side of its pair: a negative number for one, zero or positive for the other. */
+    side: number;
+  }>;
+  /** Metres above and below the body's ground the ray looks for ground. */
+  probe: number;
+  /** Bone turned to raise or lower the front of the body with `stance` (the first spine bone above the hips); empty: the body keeps the clip's pitch. */
+  spine: string;
+  /** 0: every pair of legs carries the body; 1: only the back pair does. */
+  stance: number;
+  /** 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. */
+  weight: number;
+};
+
+/** Where an [`AnimGait`] is (decision 0837): written by the engine every tick. */
+type AnimGaitState = {
+  /** Change of speed, m/s^2, smoothed. */
+  accel: number;
+  /** One per leg, in the order of `AnimGait::legs`. */
+  feet: Array<{
+    /** World point where the foot is planted, or where its swing began. */
+    at: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Seconds it has been planted. */
+    down: number;
+    /** On the ground (planted at `at`), or in the air (swinging from `at`). */
+    planted: boolean;
+    /** Share of its swing done, 0 to 1, while in the air. */
+    swing: number;
+  }>;
+  /** Which gait an [`AnimGaitState`] is in. */
+  gait: "Stand" | "Walk" | "Trot" | "Run";
+  /** A 3D vector (`x`, `y`, `z`). */
+  heading: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Where the entity was, and which way it faced, last tick. */
+  last: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Share of the stride cycle, 0 to 1. */
+  phase: number;
+  /** Speed over the ground, m/s, smoothed. */
+  speed: number;
+  /** Turn rate about up, rad/s, smoothed (positive: counter-clockwise seen from above). */
+  turn: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -1370,6 +1446,18 @@ type CrowdMember = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   crowd: number;
   row: number;
+};
+
+/** Tunables of own routes (optional resource; these defaults apply without it). */
+type CrowdRouteSettings = {
+  /** Cells one search expands at most; past it the route ends as near as it got. */
+  cells_per_search: number;
+  /** Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). */
+  graph_tiles_per_tick: number;
+  /** Metres a followed target may move from where the route ended before the row asks for a new route. */
+  reroute_distance: number;
+  /** Route searches each crowd runs a tick at most. */
+  searches_per_tick: number;
 };
 
 /** Crowd tunables (optional resource; these defaults apply without it). */
@@ -5503,6 +5591,8 @@ type XrTracked = {
 interface Components {
   AngularVelocity: AngularVelocity;
   AnimEvents: AnimEvents;
+  AnimGait: AnimGait;
+  AnimGaitState: AnimGaitState;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
@@ -5758,6 +5848,7 @@ interface Resources {
   CloudQuality: CloudQuality;
   Clouds: Clouds;
   ColorGrading: ColorGrading;
+  CrowdRouteSettings: CrowdRouteSettings;
   CrowdSettings: CrowdSettings;
   Darkness2d: Darkness2d;
   DepthOfField: DepthOfField;
