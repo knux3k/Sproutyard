@@ -273,3 +273,45 @@ fn a_sea_over_all_six_faces_rises_evenly_and_sleeps() {
     }
     assert_eq!(summary(&s.world, None).unwrap().stepped, 0);
 }
+
+#[test]
+fn bodies_kept_between_trades_match_a_fresh_search_beside_moving_water_and_fine_tiles() {
+    // A 96 x 64 m lake (six chunks) with a source pouring into one corner and a moving focus
+    // opening and closing fine tiles: the trades keep the bodies and rebuild only touched
+    // chunks; a debug build checks each against a whole search. Everything stays counted.
+    let src = format!(
+        r#"{{"id":2,"components":{{"FluidSource":{{"field":1,"kind":"water","rate":0.05,"radius":1.0}},{}}}}},
+        {{"id":3,"components":{{"FluidFocus":{{"field":1,"radius":3.0}},{}}}}}"#,
+        at(4.0, 0.0, 4.0),
+        at(80.0, 0.0, 40.0)
+    );
+    let text = format!(
+        r#"{{"format":"marionette.scene","version":1,"entities":[
+        {{"id":1,"components":{{"FluidField":{{"types":"","cells":{{"x":96,"z":64}},"cell_mm":1000,
+          "layers":1,"ground":{{"Flat":{{"height":0.0}}}},"edges":"Closed","every":1,"chunks":[]}},
+          "FluidFine":{{"ratio":2,"tile_cells":8,"radius":4.0,"keep_ticks":10,"tiles":[]}}}}}},{src}]}}"#
+    );
+    let mut s = sim(&text);
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 0.2).unwrap();
+    let g = BulkGrid { origin: [0, 0], cell_m: 16, n: [6, 4], faces: 0, calm: true };
+    let mut q = s
+        .world
+        .query::<(&engine_core::scene::SceneId, &mut engine_core::spatial::Transform)>();
+    for round in 0..40u64 {
+        for _ in 0..5 {
+            s.step();
+        }
+        // The focus walks along the lake, so tiles open and close.
+        for (id, mut t) in q.iter_mut(&mut s.world) {
+            if id.0 == 3 {
+                t.translation.x = 20.0 + (round % 10) as f32 * 6.0;
+            }
+        }
+        let mut give = vec![0u64; 24];
+        let mut take = vec![0u64; 24];
+        give[(round % 24) as usize] = 200_000 + round * 1_000;
+        take[((round * 7) % 24) as usize] = 150_000;
+        trade(&mut s, &g, &take, &give);
+        assert!(summary(&s.world, None).unwrap().conserved, "round {round}");
+    }
+}

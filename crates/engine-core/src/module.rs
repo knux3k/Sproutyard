@@ -359,11 +359,18 @@ pub struct BulkGrid {
     pub calm: bool,
 }
 
-/// [`FluidBulk::read`]: world, field (`None`: the lowest scene id), type ("" water), grid, out
-/// (cleared, then per grid cell in row order `[wet, area, cm3]`: the area in cm2 of the
-/// places holding the type, the area of every place, and the type's volume).
-pub type FluidBulkReadFn =
-    fn(&World, Option<u64>, &str, &BulkGrid, &mut Vec<[u64; 3]>) -> std::result::Result<(), String>;
+/// [`FluidBulk::read`]: world, field (`None`: the lowest scene id), type ("" water), grid, the
+/// grid cells to read (a range in row order, so a caller may read a grid in slices), out
+/// (cleared, then per cell of the range `[wet, area, cm3]`: the area in cm2 of the places
+/// holding the type, the area of every place, and the type's volume).
+pub type FluidBulkReadFn = fn(
+    &mut World,
+    Option<u64>,
+    &str,
+    &BulkGrid,
+    std::ops::Range<usize>,
+    &mut Vec<[u64; 3]>,
+) -> std::result::Result<(), String>;
 /// [`FluidBulk::trade`]: world, field, type, grid, cm3 to take from each cell (in proportion
 /// to what its places hold), cm3 to give to each (spread by area), out (cleared, then per cell
 /// `[taken, given]`). Exact: the field's ledger books what moved, and only that.

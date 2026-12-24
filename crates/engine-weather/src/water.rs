@@ -164,7 +164,7 @@ pub struct Counted {
     /// `hold_um` as cm3 per cell (micrometres times square metres); 0: trade every pass.
     hold_cm3: u64,
     /// Trade over calm bodies evenly (`calm`).
-    calm: bool,
+    pub(crate) calm: bool,
     pub books: Books,
     // Scratch reused every pass, so a pass allocates nothing after the first.
     cap: Vec<u64>,
@@ -175,6 +175,7 @@ pub struct Counted {
     qx: Vec<i64>,
     qz: Vec<i64>,
     read: Vec<[u64; 3]>,
+    cap_part: Vec<u64>,
     moved: Vec<[u64; 2]>,
     /// A round world's faces between cells, listed once at load; empty on a flat grid.
     pairs: Vec<Pair>,
@@ -253,8 +254,36 @@ pub fn load_flat(world: &mut World, grid: &mut WeatherGrid) -> Result<(), String
     if !world.contains_resource::<WeatherWaterState>() {
         world.insert_resource(WeatherWaterState::default());
     }
+    let mut c = c;
+    let g = BulkGrid {
+        origin: grid.origin,
+        cell_m: grid.cell_m,
+        n: [grid.nx as u32, grid.nz as u32],
+        faces: 0,
+        calm: c.calm,
+    };
+    prepare(world, &mut c, &g);
     grid.water = Some(c);
     Ok(())
+}
+
+/// With `calm`, a trade of nothing at load, so the fluid finds its calm bodies and the
+/// grid's places then, while the scene loads, and not on the first pass's last tick. It
+/// moves no water; without a fluid field yet it does nothing (the first trade finds them).
+pub fn prepare(world: &mut World, c: &mut Counted, g: &BulkGrid) {
+    if !c.calm {
+        return;
+    }
+    let Some(b) = world.get_resource::<FluidBulk>().copied() else {
+        return;
+    };
+    let n = g.n[0] as usize * g.n[1] as usize;
+    c.take.clear();
+    c.take.resize(n, 0);
+    c.give.clear();
+    c.give.resize(n, 0);
+    // Nothing moves either way, so a refusal (no field yet) changes nothing.
+    let _ = (b.trade)(world, c.field, &c.kind, g, &c.take, &c.give, &mut c.moved);
 }
 
 /// Saved stores as the scene holds them (borrowed from the resource or the component):
@@ -369,7 +398,7 @@ pub fn finish_flat(world: &mut World, grid: &mut WeatherGrid, state: &WeatherSta
         area: cell_m * cell_m,
         grid: g,
     };
-    settle(world, &mut c, &mut grid.next, &at, pressure);
+    settle(world, &mut c, &mut grid.next, &at, pressure, true);
     grid.water = Some(c);
 }
 
@@ -392,12 +421,44 @@ struct Pass<'a> {
 /// either reaches `hold_cm3`, so water at rest under it is left asleep between trades; with
 /// `hold_cm3` 0 every cell trades every pass. What the field could not give or take is
 /// dropped from `owed` and kept in `held`.
+/// Adds the evaporation the air would take from what lies under grid cells `from..` (`cells`
+/// is that run of the grid being worked out: its warmth and wind) to what they are owed.
+/// Returns whether the field could be read.
+fn owe(world: &mut World, c: &mut Counted, cells: &[crate::Cell], from: usize, at: &Pass) -> bool {
+    let Some(b) = world.get_resource::<FluidBulk>().copied() else {
+        return false;
+    };
+    let to = from + cells.len();
+    let r = at.recipe;
+    if (b.read)(world, c.field, &c.kind, &at.grid, from..to, &mut c.read).is_err() || c.read.len() != cells.len() {
+        return false;
+    }
+    capacities(cells, at.area, r.air_depth_m, &mut c.cap_part);
+    let base = r.evaporate_mm_day / 86_400.0 * 1000.0 * at.dt / 1e4 / sat_mg(20.0);
+    for (j, cell) in cells.iter().enumerate() {
+        let i = from + j;
+        let [wet, _, vol] = c.read[j];
+        let cap = c.cap_part[j];
+        let air = c.vapour[i] + c.owed[i];
+        if wet > 0 && vol > c.owed[i] && air < cap {
+            let dry = 1.0 - air as f64 / cap as f64;
+            let (wx, wz) = (f64::from(cell[WX]) / 1000.0, f64::from(cell[WZ]) / 1000.0);
+            let wind = 1.0 + r.evaporate_wind * (wx * wx + wz * wz).sqrt();
+            let warm = sat_mg(f64::from(cell[TEMP]) / 100.0);
+            let want = base * dry * wind * warm * wet as f64;
+            c.owed[i] += part(want, (cap - air).min(vol - c.owed[i]));
+        }
+    }
+    true
+}
+
 fn settle(
     world: &mut World,
     c: &mut Counted,
     cells: &mut [crate::Cell],
     at: &Pass,
     pressure: impl Fn(usize) -> f64,
+    owe_now: bool,
 ) {
     let n = cells.len();
     let r = at.recipe;
@@ -436,29 +497,16 @@ fn settle(
             c.vapour[i] += m;
         }
     }
-    // 3. Evaporation owed, from what lies under each cell; the cells that are due trade (the
-    // rest pass 0 and 0, which the field skips).
+    // 3. Evaporation owed, from what lies under each cell (a round world owes in the pass's
+    // slices, `owe_round`); the cells that are due trade (the rest pass 0 and 0, which the
+    // field skips).
+    let read = !owe_now || owe(world, c, cells, 0, at);
     let bulk = world.get_resource::<FluidBulk>().copied();
     let g = &at.grid;
     let mut traded = false;
-    if let Some(b) = bulk
-        && (b.read)(world, c.field, &c.kind, g, &mut c.read).is_ok()
-        && c.read.len() == n
-    {
-        let base = r.evaporate_mm_day / 86_400.0 * 1000.0 * dt / 1e4 / sat_mg(20.0);
+    if read && let Some(b) = bulk {
         let hold = c.hold_cm3.max(1);
-        for (i, cell) in cells.iter().enumerate() {
-            let [wet, _, vol] = c.read[i];
-            let cap = c.cap[i];
-            let air = c.vapour[i] + c.owed[i];
-            if wet > 0 && vol > c.owed[i] && air < cap {
-                let dry = 1.0 - air as f64 / cap as f64;
-                let (wx, wz) = (f64::from(cell[WX]) / 1000.0, f64::from(cell[WZ]) / 1000.0);
-                let wind = 1.0 + r.evaporate_wind * (wx * wx + wz * wz).sqrt();
-                let warm = sat_mg(f64::from(cell[TEMP]) / 100.0);
-                let want = base * dry * wind * warm * wet as f64;
-                c.owed[i] += part(want, (cap - air).min(vol - c.owed[i]));
-            }
+        for i in 0..n {
             if c.held[i].max(c.owed[i]) >= hold {
                 c.take[i] = c.owed[i];
                 c.give[i] = c.held[i];
@@ -742,10 +790,42 @@ pub fn finish_round(world: &mut World, g: &mut crate::globe::Globe, pressure: &[
             calm: c.calm,
         },
     };
-    settle(world, &mut c, &mut g.next, &at, |i| {
-        pressure.get(i).copied().unwrap_or(0.0)
-    });
+    settle(
+        world,
+        &mut c,
+        &mut g.next,
+        &at,
+        |i| pressure.get(i).copied().unwrap_or(0.0),
+        false,
+    );
     g.water = Some(c);
+}
+
+/// Owes rows `from..to` of a round world's grid being worked out their evaporation, in the
+/// slice that worked them out (so the pass's fluid reads go over its slices). Returns whether
+/// the stores changed.
+pub fn owe_round(world: &mut World, g: &mut crate::globe::Globe, from: usize, to: usize) -> bool {
+    let Some(mut c) = g.water.take() else {
+        return false;
+    };
+    let w = g.strip();
+    let n = g.n as u32;
+    let cell_m = g.cell_m();
+    let at = Pass {
+        recipe: &g.recipe,
+        dt: g.dt,
+        area: cell_m * cell_m,
+        grid: BulkGrid {
+            origin: [0, 0],
+            cell_m: 0,
+            n: [6 * n, n],
+            faces: n,
+            calm: c.calm,
+        },
+    };
+    let ok = from < to && owe(world, &mut c, &g.next[from * w..to * w], from * w, &at);
+    g.water = Some(c);
+    ok
 }
 
 /// Plans the carry of the pass that starts now, from the winds of the grid just finished

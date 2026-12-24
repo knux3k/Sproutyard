@@ -2,52 +2,80 @@
 //! lower evenly without waking it.
 //!
 //! A calm body is a connected set of coarse cells (four neighbours, across face edges on a
-//! round world) that hold the type in their own layer, send nothing through any face (as
-//! every cell of a sleeping chunk does) and are not under a fine tile. Rain onto it and evaporation from it are pooled over the whole body and
-//! laid down as one even volume per cell, so no cell rises above its neighbours and nothing
-//! starts to flow: a small bump on a sleeping sea otherwise rings round it for thousands of
-//! steps. Separate lakes are separate bodies.
+//! round world) that hold only the type, nothing dissolved, have no level table, are not
+//! under a fine tile and send nothing through any face (as every cell of a sleeping chunk
+//! does). Rain onto it and evaporation from it are pooled over the whole body and laid down
+//! as one even volume per cell, so no cell rises above its neighbours and nothing starts to
+//! flow: a small bump on a sleeping sea otherwise rings round it for thousands of steps.
+//! Separate lakes are separate bodies.
 //!
-//! Ownership in C terms: [`Bodies`] is plain arrays (a label per cell, the bodies' cells in
-//! one flat list with start offsets) owned by the field's runtime struct; a trade borrows it
-//! read-only while it changes the grid. It is found again whenever the field's stamp moves,
-//! so it never decides anything a fresh search would decide otherwise.
+//! Every test reads the saved state, never the awake flags, which a load does not keep (it
+//! wakes every wet chunk): a run and the same run loaded at any tick find the same bodies.
 //!
-//! A body's shore (its cells beside a cell outside it that is not a wall) is kept apart: a
-//! change that lifts the body above dry ground beside it, or drops it below water beside it,
-//! wakes both there, so the shore floods or drains as it would have. A sea with no shore
-//! never wakes. Cells with uneven ground (a level table) are left out of bodies, because the
-//! same volume would raise them by a different height.
+//! The search is kept per chunk. Each chunk holds its calm pieces (cells joined inside the
+//! chunk); the grid marks a chunk touched when anything in it may have changed, and a trade
+//! builds the pieces of touched chunks again, in parallel, then joins pieces across chunk
+//! borders (a list of the border faces made once) and numbers the bodies. A sea at rest
+//! costs one pass over the border faces a trade; moving water costs its own chunks. The
+//! result is what a whole search would give, and a debug build checks that at every trade.
+//!
+//! Ownership in C terms: [`Bodies`] is plain arrays owned by the field's runtime struct (a
+//! piece number per cell, per chunk its pieces' cells as one flat list with start offsets,
+//! per piece its body); a trade borrows it while it changes the grid.
+//!
+//! A body's shore (its cells beside a cell outside it that is not a wall) is checked after
+//! each change: where the body now stands above dry ground beside it, or below water beside
+//! it, both cells wake, so the shore floods or drains as it would have.
 
-use crate::grid::{CHUNK, EMPTY, Grid, WALL_UM};
+use crate::grid::{CHUNK, EMPTY, Grid, Slot, WALL_UM};
+use crate::types::Consts;
 use engine_jobs::Jobs;
 
-/// Label of a cell in no calm body.
+/// Body of a cell in no calm body.
 pub const NONE: u32 = u32::MAX;
+const NO_PIECE: u16 = u16::MAX;
 
-/// The calm bodies of one type, as found under one stamp.
-pub struct Bodies {
-    pub stamp: u64,
-    pub kind: u8,
-    /// Per coarse cell, its body or [`NONE`].
-    pub label: Vec<u32>,
-    /// Body `b`'s cells are `cells[start[b]..start[b + 1]]`, in index order.
-    pub cells: Vec<usize>,
-    pub start: Vec<usize>,
-    /// Body `b`'s chunks (each once, ascending) are `chunks[chunk_start[b]..chunk_start[b + 1]]`.
-    pub chunks: Vec<usize>,
-    pub chunk_start: Vec<usize>,
-    /// Body `b`'s shore cells are `shore[shore_start[b]..shore_start[b + 1]]`.
-    pub shore: Vec<usize>,
-    pub shore_start: Vec<usize>,
+/// One chunk's calm pieces: piece `p`'s cells are `cells[start[p]..start[p + 1]]`, in index
+/// order; `shore` lists its cells beside a non-wall cell of the same chunk outside any piece.
+#[derive(Default, Clone, PartialEq, Debug)]
+struct Pieces {
+    cells: Vec<u32>,
+    start: Vec<u32>,
+    shore: Vec<u32>,
 }
 
-/// Whether coarse `cell` can be part of a calm body of `kind`: it sends nothing through any
-/// face. That is read from the saved state, never from the chunk's awake flag, which a load
-/// does not keep (it wakes every wet chunk): a run and the same run loaded mid-way must find
-/// the same bodies. A sleeping chunk sends nothing, so a sea at rest is one body; water that
-/// was just raised and has not begun to flow is in it too, and flows as before, since a
-/// deposit leaves the awake flags as they were.
+impl Pieces {
+    fn count(&self) -> usize {
+        self.start.len().saturating_sub(1)
+    }
+}
+
+/// The calm bodies of one type.
+pub struct Bodies {
+    pub kind: u8,
+    /// Per cell, its piece within its chunk or `NO_PIECE`.
+    local: Vec<u16>,
+    /// Per cell, its chunk (fixed by the grid's shape).
+    chunk_at: Vec<u32>,
+    /// Neighbouring cells in different chunks, each pair once (fixed by the grid's shape).
+    border: Vec<[u32; 2]>,
+    chunks: Vec<Pieces>,
+    /// Per chunk, the number of its first piece among all pieces (one more entry at the end).
+    first: Vec<u32>,
+    /// Per piece, its body.
+    body_of: Vec<u32>,
+    /// Per piece, where its first cell stands in its body's order.
+    at_in_body: Vec<u64>,
+    /// Body `b`'s pieces, in piece order, are `members[member_start[b]..member_start[b + 1]]`.
+    members: Vec<u32>,
+    member_start: Vec<usize>,
+    /// Cells per body.
+    size: Vec<u64>,
+    /// `(body, cell)`: shore cells beside a cell of another chunk, in border order.
+    cross: Vec<[u32; 2]>,
+}
+
+/// Whether coarse `cell` can be part of a calm body of `kind` (see the module notes).
 fn calm(grid: &Grid, cell: usize, kind: u8) -> bool {
     if grid.ground[cell] >= WALL_UM {
         return false;
@@ -63,7 +91,7 @@ fn calm(grid: &Grid, cell: usize, kind: u8) -> bool {
         return false;
     }
     // Only the type itself: its layer is the cell's only one, so a deposit is a plain change
-    // of that slot's volume (see [`give`]).
+    // of that slot's volume.
     if grid
         .cell_slots(cell)
         .iter()
@@ -72,181 +100,6 @@ fn calm(grid: &Grid, cell: usize, kind: u8) -> bool {
         return false;
     }
     own(grid, cell, kind) > 0
-}
-
-/// Marks every chunk of body `b` changed (saved again, drawn again) without touching its
-/// awake flags.
-fn changed(grid: &mut Grid, bodies: &Bodies, b: usize) {
-    for &ch in bodies.chunks_of(b) {
-        grid.dirty[ch] = true;
-        grid.redraw[ch] = true;
-    }
-}
-
-/// Splits body `b`'s cells into about four pieces a thread, as `(first, end)` positions in
-/// its list, and the matching ends in `grid.slots` (each piece's cells lie wholly inside its
-/// slot segment, because the list is in cell order).
-fn pieces(grid: &Grid, cells: &[usize], jobs: &Jobs) -> (Vec<(usize, usize)>, Vec<usize>) {
-    let per = cells.len().div_ceil(4 * jobs.threads().max(1)).max(1);
-    let mut parts = Vec::new();
-    let mut ends = Vec::new();
-    let mut first = 0;
-    while first < cells.len() {
-        let end = (first + per).min(cells.len());
-        parts.push((first, end));
-        ends.push(if end < cells.len() {
-            cells[end] * grid.layers
-        } else {
-            grid.slots.len()
-        });
-        first = end;
-    }
-    (parts, ends)
-}
-
-/// Adds `vol` cm3 to body `b` (each cell holding only `kind`, nothing dissolved), the same
-/// to each and the remainder one each to the first. That is what `Grid::add` does to such a
-/// cell, without its carrier search, layer sort and wake: a plain change of one slot's
-/// volume, in parallel over pieces of the body (each piece owns a disjoint run of slots, so
-/// the result cannot depend on the threads). Returns what fitted (all of it unless a slot
-/// would pass `u64::MAX`).
-pub fn give(grid: &mut Grid, bodies: &Bodies, b: usize, kind: u8, vol: u64, jobs: &Jobs) -> u64 {
-    let cells = bodies.of(b);
-    let n = cells.len() as u64;
-    if n == 0 || vol == 0 {
-        return 0;
-    }
-    let (q, r) = (vol / n, vol % n);
-    let (parts, ends) = pieces(grid, cells, jobs);
-    let layers = grid.layers;
-    let mut put = vec![0u64; parts.len()];
-    // The segments start where the previous piece's ended; the first starts at slot 0.
-    let starts: Vec<usize> = std::iter::once(0).chain(ends.iter().copied()).collect();
-    let mut segs = Vec::with_capacity(parts.len());
-    let mut rest: &mut [crate::grid::Slot] = &mut grid.slots;
-    for (j, &end) in ends.iter().enumerate() {
-        let (head, tail) = rest.split_at_mut(end - starts[j]);
-        segs.push((j, head, 0u64));
-        rest = tail;
-    }
-    jobs.for_each_mut_heavy(&mut segs, |_, (j, seg, got)| {
-        let (first, end) = parts[*j];
-        for (p, &c) in cells[first..end].iter().enumerate() {
-            let v = q + u64::from(((first + p) as u64) < r);
-            let at = c * layers - starts[*j];
-            if let Some(s) = seg[at..at + layers].iter_mut().find(|s| s.kind == kind) {
-                let add = v.min(u64::MAX - s.vol);
-                s.vol += add;
-                *got += add;
-            }
-        }
-    });
-    for (j, _, got) in &segs {
-        put[*j] = *got;
-    }
-    drop(segs);
-    changed(grid, bodies, b);
-    put.iter().sum()
-}
-
-/// Takes `vol` cm3 from body `b` as evenly as its water allows: the same from each cell,
-/// then what the shallow ones lacked from the rest, a few rounds and then in order. The first
-/// round runs in parallel like [`give`], except at cells that hold no more than their share:
-/// those run dry through `Grid::take` (which empties the slot) afterwards, in order, with
-/// their chunks' awake flags kept. Returns what was taken and whether a cell ran dry.
-pub fn take(
-    grid: &mut Grid,
-    bodies: &Bodies,
-    b: usize,
-    kind: u8,
-    vol: u64,
-    consts: &[crate::types::Consts],
-    jobs: &Jobs,
-) -> (u64, bool) {
-    let cells = bodies.of(b);
-    let n = cells.len() as u64;
-    if n == 0 || vol == 0 {
-        return (0, false);
-    }
-    let (q, r) = (vol / n, vol % n);
-    let share = |p: usize| q + u64::from((p as u64) < r);
-    // Round 1: every cell of a body holds water when it is found (a cell running dry wakes
-    // its chunk, so the bodies are checked again there), and the shares add up to `vol`.
-    let (parts, ends) = pieces(grid, cells, jobs);
-    let layers = grid.layers;
-    let starts: Vec<usize> = std::iter::once(0).chain(ends.iter().copied()).collect();
-    let mut segs = Vec::with_capacity(parts.len());
-    let mut rest: &mut [crate::grid::Slot] = &mut grid.slots;
-    for (j, &end) in ends.iter().enumerate() {
-        let (head, tail) = rest.split_at_mut(end - starts[j]);
-        segs.push((j, head, 0u64, Vec::<usize>::new()));
-        rest = tail;
-    }
-    jobs.for_each_mut_heavy(&mut segs, |_, (j, seg, got, dry)| {
-        let (first, end) = parts[*j];
-        for (p, &c) in cells[first..end].iter().enumerate() {
-            let w = share(first + p);
-            let at = c * layers - starts[*j];
-            match seg[at..at + layers].iter_mut().find(|s| s.kind == kind) {
-                Some(s) if s.vol > w => {
-                    s.vol -= w;
-                    *got += w;
-                }
-                Some(s) if s.vol > 0 => dry.push(first + p),
-                _ => {}
-            }
-        }
-    });
-    let mut left = vol;
-    let mut drying = Vec::new();
-    for (_, _, got, dry) in &mut segs {
-        left -= *got;
-        drying.append(dry);
-    }
-    drop(segs);
-    let mut dried = false;
-    for p in drying {
-        let c = cells[p];
-        let ch = grid.chunk_of(c);
-        let was = grid.awake[ch];
-        let got = grid.take(c, kind, share(p), consts).got;
-        grid.awake[ch] = was;
-        left -= got;
-        dried = true;
-    }
-    // Later rounds (only after a cell ran dry): what is left, from the cells still wet.
-    for round in 1..9 {
-        let live = cells.iter().filter(|&&c| own(grid, c, kind) > 0).count() as u64;
-        if left == 0 || live == 0 {
-            break;
-        }
-        let (q, r) = (left / live, left % live);
-        let mut j = 0u64;
-        for &c in cells {
-            if left == 0 {
-                break;
-            }
-            let have = own(grid, c, kind);
-            if have == 0 {
-                continue;
-            }
-            // The last round takes whatever is left in order.
-            let want = if round == 8 { left } else { q + u64::from(j < r) };
-            j += 1;
-            let w = want.min(have).min(left);
-            if w == 0 {
-                continue;
-            }
-            let ch = grid.chunk_of(c);
-            let was = grid.awake[ch];
-            let got = grid.take(c, kind, w, consts).got;
-            grid.awake[ch] = was;
-            left -= got;
-            dried |= got == have;
-        }
-    }
-    changed(grid, bodies, b);
-    (vol - left, dried)
 }
 
 /// The volume of `kind` in its own layer of `cell`, when nothing is dissolved in that layer
@@ -261,178 +114,487 @@ pub fn own(grid: &Grid, cell: usize, kind: u8) -> u64 {
         .map_or(0, |(_, s)| s.vol)
 }
 
-/// Every calm body of `kind`. Each cell is judged once, the bodies are joined by union-find
-/// over the cells in index order (each set's root is its lowest cell), numbered by that
-/// lowest cell, and each body lists its cells in index order: pinned, and walked in memory
-/// order by the deposits.
-pub fn find(grid: &Grid, kind: u8, stamp: u64) -> Bodies {
-    let n = grid.cells();
-    let ok: Vec<bool> = (0..n).map(|c| calm(grid, c, kind)).collect();
-    // Union-find over u32 cell numbers; a link always points to the lower root.
-    let mut parent: Vec<u32> = (0..n as u32).collect();
-    fn root(p: &mut [u32], mut a: u32) -> u32 {
-        while p[a as usize] != a {
-            let up = p[p[a as usize] as usize];
-            p[a as usize] = up;
-            a = up;
-        }
-        a
+/// Cells `x0..x1` by `z0..z1` of chunk `ch`.
+fn bounds(grid: &Grid, ch: usize) -> (usize, usize, usize, usize) {
+    let ncx = grid.chunks_x();
+    let (x0, z0) = ((ch % ncx) * CHUNK, (ch / ncx) * CHUNK);
+    (x0, (x0 + CHUNK).min(grid.nx), z0, (z0 + CHUNK).min(grid.nz))
+}
+
+/// Root of `a` in a union-find over small indices, halving the path as it goes.
+fn root<T: Copy + Into<usize> + PartialEq>(p: &mut [T], mut a: T) -> T {
+    while p[a.into()] != a {
+        let up = p[p[a.into()].into()];
+        p[a.into()] = up;
+        a = up;
     }
-    let nx = grid.nx;
-    let union = |p: &mut [u32], a: usize, b: usize| {
-        let (ra, rb) = (root(p, a as u32), root(p, b as u32));
+    a
+}
+
+/// Chunk `ch`'s pieces of `kind`, and each of its cells' piece in row order of the chunk.
+/// Pieces are numbered by their first cell in index order; a link always points to the
+/// lower root, so a set's root is its first cell.
+fn build_chunk(grid: &Grid, ch: usize, kind: u8) -> (Pieces, Vec<u16>) {
+    let (x0, x1, z0, z1) = bounds(grid, ch);
+    let (w, nx) = (x1 - x0, grid.nx);
+    let m = w * (z1 - z0);
+    let cell = |p: usize| (z0 + p / w) * nx + x0 + p % w;
+    let inside = |c: usize| {
+        let (x, z) = (c % nx, c / nx);
+        (x >= x0 && x < x1 && z >= z0 && z < z1).then(|| (z - z0) * w + (x - x0))
+    };
+    let ok: Vec<bool> = (0..m).map(|p| calm(grid, cell(p), kind)).collect();
+    let mut parent: Vec<u16> = (0..m as u16).collect();
+    let join = |p: &mut Vec<u16>, a: usize, b: usize| {
+        let (ra, rb) = (root(p, a as u16), root(p, b as u16));
         if ra != rb {
             p[ra.max(rb) as usize] = ra.min(rb);
         }
     };
-    for c in 0..n {
-        if !ok[c] {
-            continue;
-        }
-        let (x, z) = (c % nx, c / nx);
-        if grid.plain_at(x, z) {
-            // Only the lower neighbours: the higher ones join when their turn comes.
-            if x > 0 && ok[c - 1] {
-                union(&mut parent, c, c - 1);
-            }
-            if z > 0 && ok[c - nx] {
-                union(&mut parent, c, c - nx);
-            }
-        } else {
-            for nb in grid.cells_beside(c).into_iter().flatten() {
-                if nb < c && ok[nb] {
-                    union(&mut parent, c, nb);
+    let mut shore = Vec::new();
+    for p in 0..m {
+        let c = cell(p);
+        let (lx, lz) = (p % w, p / w);
+        let plain = grid.plain_at(x0 + lx, z0 + lz);
+        if ok[p] {
+            if plain {
+                if lx > 0 && ok[p - 1] {
+                    join(&mut parent, p, p - 1);
+                }
+                if lz > 0 && ok[p - w] {
+                    join(&mut parent, p, p - w);
+                }
+            } else {
+                for nb in grid.cells_beside(c).into_iter().flatten() {
+                    if let Some(q) = inside(nb)
+                        && q < p
+                        && ok[q]
+                    {
+                        join(&mut parent, p, q);
+                    }
                 }
             }
+            let open = |nb: usize| inside(nb).is_some_and(|q| !ok[q]) && grid.ground[nb] < WALL_UM;
+            if grid.cells_beside(c).into_iter().flatten().any(open) {
+                shore.push(c as u32);
+            }
         }
     }
-    let mut label = vec![NONE; n];
-    let mut sizes: Vec<usize> = Vec::new();
-    for c in 0..n {
-        if !ok[c] {
+    let mut local = vec![NO_PIECE; m];
+    let mut sizes: Vec<u32> = Vec::new();
+    for p in 0..m {
+        if !ok[p] {
             continue;
         }
-        let r = root(&mut parent, c as u32) as usize;
-        // The root is the set's lowest cell, so it was numbered first.
-        let b = if r == c {
+        let r = root(&mut parent, p as u16) as usize;
+        let id = if r == p {
             sizes.push(0);
-            (sizes.len() - 1) as u32
+            (sizes.len() - 1) as u16
         } else {
-            label[r]
+            local[r]
         };
-        label[c] = b;
-        sizes[b as usize] += 1;
+        local[p] = id;
+        sizes[id as usize] += 1;
     }
     let mut start = Vec::with_capacity(sizes.len() + 1);
-    start.push(0);
+    start.push(0u32);
     for s in &sizes {
         start.push(start[start.len() - 1] + s);
     }
-    let mut cells = vec![0usize; start[sizes.len()]];
-    let mut fill = start.clone(); // write cursors, one per body (the offsets stay in `start`)
-    for (c, &b) in label.iter().enumerate() {
-        if b != NONE {
-            cells[fill[b as usize]] = c;
-            fill[b as usize] += 1;
+    let mut cells = vec![0u32; start[sizes.len()] as usize];
+    let mut fill = start.clone(); // write cursors, one per piece
+    for (p, &id) in local.iter().enumerate() {
+        if id != NO_PIECE {
+            cells[fill[id as usize] as usize] = cell(p) as u32;
+            fill[id as usize] += 1;
         }
     }
-    let mut chunks = Vec::new();
-    let mut chunk_start = vec![0];
-    let mut seen = vec![u32::MAX; grid.awake.len()];
-    for b in 0..start.len() - 1 {
-        let from = chunks.len();
-        for &c in &cells[start[b]..start[b + 1]] {
-            let ch = grid.chunk_of(c);
-            if seen[ch] != b as u32 {
-                seen[ch] = b as u32;
-                chunks.push(ch);
-            }
+    (Pieces { cells, start, shore }, local)
+}
+
+/// The pieces of `chunks`, built in parallel and written into `b`.
+fn rebuild(grid: &Grid, b: &mut Bodies, list: &[usize], jobs: &Jobs) {
+    let kind = b.kind;
+    let built = jobs.map_chunks_heavy(list.len(), 1, |r| {
+        r.map(|i| build_chunk(grid, list[i], kind)).collect::<Vec<_>>()
+    });
+    for (&ch, (pieces, local)) in list.iter().zip(built.into_iter().flatten()) {
+        let (x0, x1, z0, _) = bounds(grid, ch);
+        let w = x1 - x0;
+        for (p, id) in local.into_iter().enumerate() {
+            b.local[(z0 + p / w) * grid.nx + x0 + p % w] = id;
         }
-        chunks[from..].sort_unstable();
-        chunk_start.push(chunks.len());
-    }
-    let mut shore = Vec::new();
-    let mut shore_start = vec![0];
-    for b in 0..start.len() - 1 {
-        for &c in &cells[start[b]..start[b + 1]] {
-            let open = |nb: &usize| label[*nb] != b as u32 && grid.ground[*nb] < WALL_UM;
-            if grid.cells_beside(c).iter().flatten().any(open) {
-                shore.push(c);
-            }
-        }
-        shore_start.push(shore.len());
-    }
-    Bodies {
-        stamp,
-        kind,
-        label,
-        cells,
-        start,
-        chunks,
-        chunk_start,
-        shore,
-        shore_start,
+        b.chunks[ch] = pieces;
     }
 }
 
-/// Whether `bodies` (found for `kind`) are still what [`find`] would find now: every cell of
-/// each chunk marked `touched` since is judged again and must be in a body exactly when it
-/// was. A cell's judgement reads only its own state, which changes only in a touched chunk
-/// (a field with fine tiles or an edit moves the stamp instead, and the bodies are found
-/// again). In a debug build the answer is checked against a fresh search.
-pub fn still_hold(grid: &Grid, bodies: &Bodies, kind: u8) -> bool {
-    let ncx = grid.chunks_x();
-    let holds = grid
-        .touched
-        .iter()
-        .enumerate()
-        .filter(|(_, t)| **t)
-        .all(|(ch, _)| {
-            let (x0, z0) = ((ch % ncx) * CHUNK, (ch / ncx) * CHUNK);
-            let (x1, z1) = ((x0 + CHUNK).min(grid.nx), (z0 + CHUNK).min(grid.nz));
-            (z0..z1).all(|z| {
-                (x0..x1).all(|x| {
-                    let c = z * grid.nx + x;
-                    calm(grid, c, kind) == (bodies.label[c] != NONE)
-                })
-            })
-        });
-    if cfg!(debug_assertions) && holds {
-        let fresh = find(grid, kind, bodies.stamp);
-        debug_assert!(
-            fresh.label == bodies.label && fresh.cells == bodies.cells,
-            "calm bodies went stale"
-        );
+/// The grid's fixed shape: each cell's chunk, and every pair of neighbours in different
+/// chunks (found from the cells at chunk edges and a round world's face edges only).
+fn shape(grid: &Grid) -> (Vec<u32>, Vec<[u32; 2]>) {
+    let n = grid.cells();
+    let nx = grid.nx;
+    let mut chunk_at = vec![0u32; n];
+    let mut border = Vec::new();
+    for (c, at) in chunk_at.iter_mut().enumerate() {
+        *at = grid.chunk_of(c) as u32;
     }
-    holds
+    for c in 0..n {
+        let (x, z) = (c % nx, c / nx);
+        let edge = x % CHUNK == 0 || x % CHUNK == CHUNK - 1 || x + 1 == nx;
+        let edge = edge || z % CHUNK == 0 || z % CHUNK == CHUNK - 1 || z + 1 == grid.nz;
+        if !edge && grid.plain_at(x, z) {
+            continue;
+        }
+        for nb in grid.cells_beside(c).into_iter().flatten() {
+            if nb > c && chunk_at[nb] != chunk_at[c] {
+                border.push([c as u32, nb as u32]);
+            }
+        }
+    }
+    (chunk_at, border)
 }
 
 impl Bodies {
+    /// The bodies of `kind` now: `kept` brought up to date where the grid marks chunks
+    /// touched, or a whole search when there is none (or it was for another type). Clears
+    /// the touched marks.
+    pub fn refresh(kept: Option<Bodies>, grid: &mut Grid, kind: u8, jobs: &Jobs) -> Bodies {
+        let mut b = match kept {
+            Some(b) if b.kind == kind && b.local.len() == grid.cells() => {
+                let list: Vec<usize> = (0..grid.touched.len()).filter(|&c| grid.touched[c]).collect();
+                let mut b = b;
+                rebuild(grid, &mut b, &list, jobs);
+                b
+            }
+            _ => {
+                let (chunk_at, border) = shape(grid);
+                let mut b = Bodies {
+                    kind,
+                    local: vec![NO_PIECE; grid.cells()],
+                    chunk_at,
+                    border,
+                    chunks: vec![Pieces::default(); grid.awake.len()],
+                    first: Vec::new(),
+                    body_of: Vec::new(),
+                    at_in_body: Vec::new(),
+                    members: Vec::new(),
+                    member_start: Vec::new(),
+                    size: Vec::new(),
+                    cross: Vec::new(),
+                };
+                let all: Vec<usize> = (0..grid.awake.len()).collect();
+                rebuild(grid, &mut b, &all, jobs);
+                b
+            }
+        };
+        grid.touched.fill(false);
+        b.join(grid);
+        if cfg!(debug_assertions) {
+            let all: Vec<usize> = (0..grid.awake.len()).collect();
+            let mut fresh = b.empty_like();
+            rebuild(grid, &mut fresh, &all, jobs);
+            fresh.join(grid);
+            debug_assert!(
+                fresh.chunks == b.chunks && fresh.body_of == b.body_of,
+                "calm bodies went stale"
+            );
+        }
+        b
+    }
+
+    /// A copy of the fixed shape with no pieces (for the debug check).
+    fn empty_like(&self) -> Bodies {
+        Bodies {
+            kind: self.kind,
+            local: vec![NO_PIECE; self.local.len()],
+            chunk_at: self.chunk_at.clone(), // the check's own copy; debug builds only
+            border: self.border.clone(),
+            chunks: vec![Pieces::default(); self.chunks.len()],
+            first: Vec::new(),
+            body_of: Vec::new(),
+            at_in_body: Vec::new(),
+            members: Vec::new(),
+            member_start: Vec::new(),
+            size: Vec::new(),
+            cross: Vec::new(),
+        }
+    }
+
+    /// Joins pieces across chunk borders and numbers the bodies by their first piece.
+    fn join(&mut self, grid: &Grid) {
+        self.first.clear();
+        self.first.push(0);
+        for p in &self.chunks {
+            let next = self.first[self.first.len() - 1] + p.count() as u32;
+            self.first.push(next);
+        }
+        let total = self.first[self.first.len() - 1] as usize;
+        let mut parent: Vec<u32> = (0..total as u32).collect();
+        let gid = |b: &Bodies, c: u32| -> Option<u32> {
+            let l = b.local[c as usize];
+            (l != NO_PIECE).then(|| b.first[b.chunk_at[c as usize] as usize] + u32::from(l))
+        };
+        let mut cross_cells: Vec<u32> = Vec::new();
+        for &[a, c] in &self.border {
+            match (gid(self, a), gid(self, c)) {
+                (Some(ga), Some(gc)) => {
+                    let (ra, rc) = (root32(&mut parent, ga), root32(&mut parent, gc));
+                    if ra != rc {
+                        parent[ra.max(rc) as usize] = ra.min(rc);
+                    }
+                }
+                (Some(_), None) if grid.ground[c as usize] < WALL_UM => cross_cells.push(a),
+                (None, Some(_)) if grid.ground[a as usize] < WALL_UM => cross_cells.push(c),
+                _ => {}
+            }
+        }
+        self.body_of.clear();
+        self.body_of.resize(total, NONE);
+        self.size.clear();
+        let mut count: Vec<usize> = Vec::new();
+        for g in 0..total {
+            let r = root32(&mut parent, g as u32) as usize;
+            let b = if r == g {
+                self.size.push(0);
+                count.push(0);
+                (self.size.len() - 1) as u32
+            } else {
+                self.body_of[r]
+            };
+            self.body_of[g] = b;
+            count[b as usize] += 1;
+        }
+        self.member_start.clear();
+        self.member_start.push(0);
+        for c in &count {
+            let next = self.member_start[self.member_start.len() - 1] + c;
+            self.member_start.push(next);
+        }
+        self.members.clear();
+        self.members.resize(total, 0);
+        self.at_in_body.clear();
+        self.at_in_body.resize(total, 0);
+        let mut fill = self.member_start.clone(); // write cursors, one per body
+        for (ch, pieces) in self.chunks.iter().enumerate() {
+            for p in 0..pieces.count() {
+                let g = self.first[ch] as usize + p;
+                let b = self.body_of[g] as usize;
+                self.members[fill[b]] = g as u32;
+                fill[b] += 1;
+                self.at_in_body[g] = self.size[b];
+                self.size[b] += u64::from(pieces.start[p + 1] - pieces.start[p]);
+            }
+        }
+        self.cross.clear();
+        for c in cross_cells {
+            if let Some(g) = gid(self, c) {
+                self.cross.push([self.body_of[g as usize], c]);
+            }
+        }
+    }
+
     pub fn count(&self) -> usize {
-        self.start.len() - 1
+        self.size.len()
     }
 
-    pub fn of(&self, b: usize) -> &[usize] {
-        &self.cells[self.start[b]..self.start[b + 1]]
+    /// The body of `cell`, or [`NONE`].
+    pub fn body_at(&self, cell: usize) -> u32 {
+        match self.local[cell] {
+            NO_PIECE => NONE,
+            l => self.body_of[(self.first[self.chunk_at[cell] as usize] + u32::from(l)) as usize],
+        }
     }
 
-    pub fn chunks_of(&self, b: usize) -> &[usize] {
-        &self.chunks[self.chunk_start[b]..self.chunk_start[b + 1]]
-    }
-
-    pub fn shore_of(&self, b: usize) -> &[usize] {
-        &self.shore[self.shore_start[b]..self.shore_start[b + 1]]
+    /// The cells of piece `g` (a number among all pieces).
+    fn piece(&self, g: u32) -> &[u32] {
+        let ch = self.first.partition_point(|f| *f <= g) - 1;
+        let p = &self.chunks[ch];
+        let i = (g - self.first[ch]) as usize;
+        &p.cells[p.start[i] as usize..p.start[i + 1] as usize]
     }
 }
 
-/// Wakes the shore of body `b` where water could now flow across it: from a body cell whose
-/// surface stands above the cell beside it, or into one from a wet cell standing above it.
-/// Returns whether anything woke.
-pub fn wake_shore(grid: &mut Grid, bodies: &Bodies, b: usize) -> bool {
-    let mut woke = false;
-    for &c in bodies.shore_of(b) {
+fn root32(p: &mut [u32], a: u32) -> u32 {
+    let mut a = a as usize;
+    while p[a] as usize != a {
+        let up = p[p[a] as usize];
+        p[a] = up;
+        a = up as usize;
+    }
+    a as u32
+}
+
+/// Lays each body's net change evenly: `nets[b]` is `[take, give]` in cm3. Each body's
+/// cells, in its order (pieces in number order, cells in index order inside each), get the
+/// same, the remainder one each to the first. A give is a plain change of each cell's one
+/// slot; a take is too where the cell holds more than its share, and a cell that holds no
+/// more runs dry through `Grid::take` afterwards (in body order), what it lacked then
+/// taken from the cells still wet, a few rounds and then in order. The first round runs in
+/// parallel over bands of 32 rows (disjoint runs of slots: the threads cannot change a
+/// bit). Leaves awake flags as they were. Returns what each body took and gave.
+pub fn deposit(
+    grid: &mut Grid,
+    bodies: &Bodies,
+    nets: &[[u64; 2]],
+    consts: &[Consts],
+    jobs: &Jobs,
+) -> Vec<[u64; 2]> {
+    let nb = bodies.count();
+    // Per body: share and remainder, and whether it gives (else takes).
+    let plan: Vec<(u64, u64, bool)> = (0..nb)
+        .map(|b| {
+            let [t, g] = nets[b];
+            let n = bodies.size[b].max(1);
+            let v = t.abs_diff(g);
+            (v / n, v % n, g > t)
+        })
+        .collect();
+    let layers = grid.layers;
+    let band = CHUNK * grid.nx * layers;
+    let ncx = grid.chunks_x();
+    let mut segs: Vec<(&mut [Slot], Vec<(u32, u64, u32)>, Vec<usize>)> = grid
+        .slots
+        .chunks_mut(band)
+        .map(|s| (s, Vec::new(), Vec::new()))
+        .collect();
+    let nets_on = |b: usize| plan[b].0 > 0 || plan[b].1 > 0;
+    jobs.for_each_mut_heavy(&mut segs, |bz, (seg, dry, touched)| {
+        let base = bz * band;
+        for cx in 0..ncx {
+            let ch = bz * ncx + cx;
+            let Some(pieces) = bodies.chunks.get(ch) else { continue };
+            let mut any = false;
+            for p in 0..pieces.count() {
+                let g = bodies.first[ch] as usize + p;
+                let b = bodies.body_of[g] as usize;
+                if !nets_on(b) {
+                    continue;
+                }
+                any = true;
+                let (q, r, gives) = plan[b];
+                let cells = &pieces.cells[pieces.start[p] as usize..pieces.start[p + 1] as usize];
+                for (j, &c) in cells.iter().enumerate() {
+                    let at = bodies.at_in_body[g] + j as u64;
+                    let v = q + u64::from(at < r);
+                    if v == 0 {
+                        continue;
+                    }
+                    let i = c as usize * layers - base;
+                    let Some(s) = seg[i..i + layers].iter_mut().find(|s| s.kind != EMPTY) else {
+                        continue;
+                    };
+                    if gives {
+                        // A slot past u64::MAX cm3 is beyond any field's volume limit.
+                        s.vol = s.vol.saturating_add(v);
+                    } else if s.vol > v {
+                        s.vol -= v;
+                    } else {
+                        dry.push((b as u32, at, c));
+                    }
+                }
+            }
+            if any {
+                touched.push(ch);
+            }
+        }
+    });
+    let mut moved = vec![[0u64; 2]; nb];
+    let mut dry: Vec<(u32, u64, u32)> = Vec::new();
+    let mut changed = Vec::new();
+    for (_, d, t) in segs.iter_mut() {
+        dry.append(d);
+        changed.append(t);
+    }
+    // Every share went, except at the cells that ran dry (counted below).
+    for b in 0..nb {
+        let (q, r, gives) = plan[b];
+        let all = q * bodies.size[b] + r;
+        if gives {
+            moved[b][1] = all;
+        } else {
+            moved[b][0] = all;
+        }
+    }
+    drop(segs);
+    for &ch in &changed {
+        grid.dirty[ch] = true;
+        grid.redraw[ch] = true;
+    }
+    // Cells that held no more than their share: they run dry, in body order.
+    dry.sort_unstable();
+    let mut left = vec![0u64; nb];
+    for &(b, at, c) in &dry {
+        let (q, r, _) = plan[b as usize];
+        let want = q + u64::from(at < r);
+        let c = c as usize;
+        let ch = grid.chunk_of(c);
+        let was = grid.awake[ch];
+        let got = grid.take(c, bodies.kind, want, consts).got;
+        grid.awake[ch] = was;
+        left[b as usize] += want - got;
+    }
+    // What they lacked, from the cells of the body still wet.
+    for b in 0..nb {
+        if left[b] == 0 {
+            continue;
+        }
+        let taken = take_rest(grid, bodies, b, left[b], consts);
+        moved[b][0] -= left[b] - taken;
+    }
+    moved
+}
+
+/// Takes `vol` from body `b`'s cells still wet: the same from each, a few rounds, the last
+/// in order. Returns what it took.
+fn take_rest(grid: &mut Grid, bodies: &Bodies, b: usize, vol: u64, consts: &[Consts]) -> u64 {
+    let kind = bodies.kind;
+    let mut left = vol;
+    let members = &bodies.members[bodies.member_start[b]..bodies.member_start[b + 1]];
+    for round in 1..9 {
+        let live: u64 = members
+            .iter()
+            .flat_map(|&g| bodies.piece(g))
+            .filter(|&&c| own(grid, c as usize, kind) > 0)
+            .count() as u64;
+        if left == 0 || live == 0 {
+            break;
+        }
+        let (q, r) = (left / live, left % live);
+        let mut j = 0u64;
+        for &g in members {
+            for &c in bodies.piece(g) {
+                if left == 0 {
+                    break;
+                }
+                let c = c as usize;
+                let have = own(grid, c, kind);
+                if have == 0 {
+                    continue;
+                }
+                let want = if round == 8 { left } else { q + u64::from(j < r) };
+                j += 1;
+                let w = want.min(have).min(left);
+                if w == 0 {
+                    continue;
+                }
+                let ch = grid.chunk_of(c);
+                let was = grid.awake[ch];
+                let got = grid.take(c, kind, w, consts).got;
+                grid.awake[ch] = was;
+                left -= got;
+            }
+        }
+    }
+    vol - left
+}
+
+/// Wakes the shores of the bodies marked in `changed` where water could now flow across
+/// them: from a body cell whose surface stands above the cell beside it, or into one from a
+/// wet cell standing above it.
+pub fn wake_shores(grid: &mut Grid, bodies: &Bodies, changed: &[bool]) {
+    let check = |grid: &mut Grid, c: usize, b: u32| {
         for nb in grid.cells_beside(c).into_iter().flatten() {
-            if bodies.label[nb] == b as u32 || grid.ground[nb] >= WALL_UM {
+            if bodies.body_at(nb) == b || grid.ground[nb] >= WALL_UM {
                 continue;
             }
             let (hc, hn) = (grid.surface_um(c), grid.surface_um(nb));
@@ -440,9 +602,20 @@ pub fn wake_shore(grid: &mut Grid, bodies: &Bodies, b: usize) -> bool {
             if hc > hn + grid.still_um || (wet_nb && hn > hc + grid.still_um) {
                 grid.wake_cell(c);
                 grid.wake_cell(nb);
-                woke = true;
+            }
+        }
+    };
+    for pieces in &bodies.chunks {
+        for &c in &pieces.shore {
+            let b = bodies.body_at(c as usize);
+            if b != NONE && changed[b as usize] {
+                check(grid, c as usize, b);
             }
         }
     }
-    woke
+    for &[b, c] in &bodies.cross {
+        if changed[b as usize] {
+            check(grid, c as usize, b);
+        }
+    }
 }

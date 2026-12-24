@@ -366,10 +366,10 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
     let tick_dt = f64::from(world.get_resource::<FixedStep>().map_or(1.0 / 60.0, |f| f.dt));
     let period = found[0].2.period;
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
+    // Read once, so the loop below may lend the world out (the calm bodies' first search).
+    let hours = world.get_resource::<TimeOfDay>().map(|t| f64::from(t.hours));
     let day = |r: &Recipe| {
-        world.get_resource::<TimeOfDay>().map_or(0, |t| {
-            step::round(step::day_warmth(f64::from(t.hours), r.day_swing) * 100.0)
-        })
+        hours.map_or(0, |h| step::round(step::day_warmth(h, r.day_swing) * 100.0))
     };
     let mut errors = Vec::new();
     let mut globes = Globes::default();
@@ -475,6 +475,15 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
                 crate::water::plan_round(&mut g);
                 if let Some(c) = g.water.as_mut() {
                     c.skip_to(state.row as usize, g.n);
+                    let n = g.n as u32;
+                    let grid = engine_core::module::BulkGrid {
+                        origin: [0, 0],
+                        cell_m: 0,
+                        n: [6 * n, n],
+                        faces: n,
+                        calm: c.calm,
+                    };
+                    crate::water::prepare(world, c, &grid);
                 }
             }
             Err(m) => {
@@ -683,8 +692,12 @@ fn slice(world: &mut World, from: u64, to: u64) {
             rows(g, s, ra, rb, &jobs).apply(g);
             s.row = rb as u32;
             ended = rb == g.n;
-            // Counted water's carry follows the rows (the pass's end runs the rest).
+            // Counted water's carry follows the rows (the pass's end runs the rest), and the
+            // rows just worked out owe their evaporation now.
             if !ended && crate::water::carry_round_to(g, rb) {
+                g.dirty = true;
+            }
+            if crate::water::owe_round(world, g, ra, rb) {
                 g.dirty = true;
             }
         }

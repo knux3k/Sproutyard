@@ -118,8 +118,9 @@ pub struct Grid {
     /// `dirty`, cleared by the drawing, so saves and drawing do not clear each other's marks.
     pub redraw: Vec<bool>,
     /// Per chunk: something in it may have changed since the calm bodies (WLD-23) were last
-    /// found or checked: a step covered it, a cell in it was woken, walled, copied or given
-    /// new ground. Cleared by the bulk trade that checks the bodies against it.
+    /// brought up to date: a step changed an outflow or a cell in it (a step over water at
+    /// rest changes nothing and marks nothing), or a cell in it was woken, walled, copied or
+    /// given new ground. Cleared by the calm trade that rebuilds those chunks.
     pub touched: Vec<bool>,
     /// Per cell, the index of its volume-to-level table in `hyps`, or [`NO_HYPS`]: a cell
     /// whose ground is uneven inside (a pond smaller than the cell) fills from its lowest
@@ -232,6 +233,13 @@ pub(crate) struct Piece {
     bz: usize,
     cx0: usize,
     cx1: usize,
+}
+
+/// Marks the chunks of `set` touched.
+fn mark(touched: &mut [bool], set: &[bool]) {
+    for (t, s) in touched.iter_mut().zip(set) {
+        *t |= *s;
+    }
 }
 
 /// Puts a piece's copy (see [`Grid::gather`]) back into the grid's array, row after row.
@@ -713,23 +721,36 @@ impl Grid {
         // Pass A: outflows of the cells of chunks in set A, piece by piece, from the old state.
         let me = &*self;
         let pieces = self.pieces();
-        let parts_a: Vec<Option<(Vec<[u64; 4]>, bool)>> = self.run_pieces(jobs, &pieces, |p| {
+        type PartA = (Vec<[u64; 4]>, bool, Vec<bool>);
+        let parts_a: Vec<Option<PartA>> = self.run_pieces(jobs, &pieces, |p| {
             if !(p.cx0..p.cx1).any(|cx| set_a[p.bz * ncx + cx]) {
                 return None;
             }
             let mut outs = me.gather(&me.out, p);
             let mut new_kind = false;
+            // Per chunk of the piece: whether any outflow changed (the calm bodies' marks).
+            let mut moved = vec![false; p.cx1 - p.cx0];
             me.each_cell(p, &set_a, |cell, x, z, local| {
-                let local = local * me.layers;
-                new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + me.layers]);
+                let (local, l) = (local * me.layers, me.layers);
+                let mut old = [[0u64; 4]; MAX_LAYERS];
+                old[..l].copy_from_slice(&outs[local..local + l]);
+                new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + l]);
+                if outs[local..local + l] != old[..l] {
+                    moved[x / CHUNK - p.cx0] = true;
+                }
             });
-            Some((outs, new_kind))
+            Some((outs, new_kind, moved))
         });
         let mut new_kind = false;
         for (p, part) in pieces.iter().zip(parts_a) {
-            if let Some((outs, nk)) = part {
+            if let Some((outs, nk, moved)) = part {
                 scatter(&mut self.out, &outs, p, self.nx, self.nz, self.layers);
                 new_kind |= nk;
+                for (i, m) in moved.into_iter().enumerate() {
+                    if m {
+                        self.touched[p.bz * ncx + p.cx0 + i] = true;
+                    }
+                }
             }
         }
         // A type that would enter a cell with no slot for it: the first free slots go to the
@@ -742,10 +763,12 @@ impl Grid {
         // time on a one-type sea whose shore keeps a chunk awake) is skipped.
         if new_kind && !self.halo && consts.len() > self.layers {
             self.refuse_new_kinds(&set_b);
+            mark(&mut self.touched, &set_b);
         }
         // Open edges: what leaves the field.
         if self.open {
             report.left = self.edge_losses(&set_a, consts);
+            mark(&mut self.touched, &set_a);
         }
         Some(Pending {
             awake,
@@ -761,9 +784,6 @@ impl Grid {
         let Pending {
             awake, set_b, report, ..
         } = pending;
-        for (t, b) in self.touched.iter_mut().zip(&set_b) {
-            *t |= *b;
-        }
         let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
         let me = &*self;
@@ -773,6 +793,7 @@ impl Grid {
             Vec<[u32; 4]>,
             Vec<[u64; MAX_SOLUTES]>,
             Vec<[u32; MAX_SOLUTES]>,
+            Vec<bool>,
             Vec<bool>,
         );
         let pieces = self.pieces();
@@ -790,26 +811,33 @@ impl Grid {
                 (Vec::new(), Vec::new())
             };
             let mut busy = vec![false; ncx];
+            // Per chunk: whether an outflow changed without the cell staying busy (it came
+            // to rest), which changes what is calm there.
+            let mut eased = vec![false; ncx];
             me.each_cell(p, &set_b, |cell, x, z, local| {
                 let r = local * me.layers..(local + 1) * me.layers;
                 let d = if mixing { r.clone() } else { 0..0 };
+                let mut old = [[0u64; 4]; MAX_LAYERS];
+                old[..me.layers].copy_from_slice(&outs[r.clone()]);
                 let mut c = CellMut {
                     cs: &mut slots[r.clone()],
                     os: &mut outs[r.clone()],
-                    rs: &mut cars[r],
+                    rs: &mut cars[r.clone()],
                     ds: &mut dis[d.clone()],
                     qs: &mut drem[d],
                 };
                 if me.settle(cell, (x, z), consts, &mut c) {
                     busy[x / CHUNK] = true;
+                } else if outs[r] != old[..me.layers] {
+                    eased[x / CHUNK] = true;
                 }
             });
-            Some((slots, outs, cars, dis, drem, busy))
+            Some((slots, outs, cars, dis, drem, busy, eased))
         });
         let mut next_awake = vec![false; awake.len()];
         let (nx, nz, layers) = (self.nx, self.nz, self.layers);
         for (p, part) in pieces.iter().zip(parts_b) {
-            if let Some((slots, outs, cars, dis, drem, busy)) = part {
+            if let Some((slots, outs, cars, dis, drem, busy, eased)) = part {
                 scatter(&mut self.slots, &slots, p, nx, nz, layers);
                 scatter(&mut self.out, &outs, p, nx, nz, layers);
                 scatter(&mut self.carry, &cars, p, nx, nz, layers);
@@ -817,10 +845,16 @@ impl Grid {
                     scatter(&mut self.dis, &dis, p, nx, nz, layers);
                     scatter(&mut self.drem, &drem, p, nx, nz, layers);
                 }
+                for (cx, e) in eased.iter().enumerate() {
+                    if *e {
+                        self.touched[p.bz * ncx + cx] = true;
+                    }
+                }
                 for (cx, b) in busy.into_iter().enumerate() {
                     if b {
                         let k = p.bz * ncx + cx;
                         next_awake[k] = true;
+                        self.touched[k] = true;
                         self.dirty[k] = true;
                         self.redraw[k] = true;
                     }
