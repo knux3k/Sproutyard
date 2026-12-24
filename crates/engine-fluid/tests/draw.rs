@@ -138,19 +138,60 @@ fn a_changed_chunk_is_eased_once_then_settles_and_still_water_builds_nothing() {
         "{:?}",
         eased.positions[0]
     );
-    // The tick after, the same surface is built once more with nothing to ease ...
+    // The hook eases it by the frame's place between ticks on the tick it was built ...
+    let value = |s: &Sim| {
+        draws(s, Some([8.0, 2.0, 8.0]))
+            .into_iter()
+            .find(|d| d.asset == format!("mesh:{name}"))
+            .map(|d| d.values[0][0])
+    };
+    assert_eq!(value(&s), Some(0.25));
+    // ... and from the tick after shows it where it ended, with no second build.
     s.step();
-    assert!(surface_stats(&s.world).0 > 0);
-    let settled = mesh(&s);
-    assert!(
-        settled.normals.iter().all(|n| n[1] == 0.0),
-        "easing left after settling"
-    );
-    // ... and then nothing is rebuilt.
+    assert_eq!(surface_stats(&s.world).0, 0, "a settled mesh was built again");
+    assert_eq!(value(&s), Some(1.0));
     s.step();
     assert_eq!(surface_stats(&s.world).0, 0);
+    assert_eq!(value(&s), Some(1.0));
     // The vertex colour's alpha grows with depth: 1.1 m of water is mostly opaque.
-    assert!(settled.colors.iter().all(|c| c[3] > 0.5));
+    assert!(mesh(&s).colors.iter().all(|c| c[3] > 0.5));
+}
+
+#[test]
+fn a_chunk_that_changes_again_before_it_settles_eases_on_from_its_last_mesh() {
+    let mut s = pool(1.0);
+    s.step();
+    s.step();
+    let name = "fluid/1/c0/0";
+    let mesh = |s: &Sim| s.world.resource::<GameMeshes>().get(name).unwrap().clone();
+    let value = |s: &Sim| {
+        draws(s, Some([8.0, 2.0, 8.0]))
+            .into_iter()
+            .find(|d| d.asset == format!("mesh:{name}"))
+            .map(|d| d.values[0][0])
+    };
+    // Raised 0.1 m on three ticks running: each mesh starts where the one before ended
+    // (it eases by the whole 0.1 m from the last mesh's heights) and is eased on its tick.
+    for (k, top) in [1.1f32, 1.2, 1.3].into_iter().enumerate() {
+        add(&mut s.world, None, "water", Region::All, 32 * 32 * 100_000).unwrap();
+        s.step();
+        let m = mesh(&s);
+        assert!(
+            (m.positions[0][1] - top).abs() < 0.002,
+            "rise {k}: {:?}",
+            m.positions[0]
+        );
+        assert!(
+            m.normals.iter().all(|n| (n[1] + 0.1).abs() < 0.002),
+            "rise {k}: {:?}",
+            m.normals[0]
+        );
+        assert_eq!(value(&s), Some(0.25), "rise {k}");
+    }
+    // Where a frame starts on each tick is where the frame before it ended up.
+    s.step();
+    assert_eq!(value(&s), Some(1.0));
+    assert_eq!(surface_stats(&s.world).0, 0);
 }
 
 #[test]
@@ -166,7 +207,8 @@ fn the_hook_draws_far_chunks_coarser_and_passes_the_frame_place() {
         near[0].asset
     );
     assert!(far.iter().all(|d| d.asset.ends_with("/2")), "{:?}", far[0].asset);
-    assert!(near.iter().all(|d| d.values == vec![[0.25, 0.0, 0.0, 0.0]]));
+    // Built on this tick but with nothing to ease from (the first mesh): shown where it is.
+    assert!(near.iter().all(|d| d.values == vec![[1.0, 0.0, 0.0, 0.0]]));
     assert!(near.iter().all(|d| {
         d.shader
             .as_ref()

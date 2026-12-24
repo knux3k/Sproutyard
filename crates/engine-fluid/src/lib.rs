@@ -2348,11 +2348,20 @@ fn surface_field(
         return;
     };
     let min_um = i64::from(l.min_depth_mm) * 1000;
+    fd.frame += 1;
+    let frame = fd.frame;
+    // A round chunk's frames (48 bytes a vertex) are kept only while it moves: a chunk that
+    // stood a whole tick unchanged drops them, and makes them again once if it wakes.
+    for p in &mut fd.chunks {
+        if !p.bends.is_empty() && p.eased_at.is_none_or(|t| t + 1 < frame) {
+            p.bends = Vec::new();
+        }
+    }
     let cell_m = rt.grid.cell_mm as f32 / 1000.0;
     // Chunks that changed, and those built with easing last tick, join the queue.
     for c in 0..rt.grid.redraw.len() {
         let p = &mut fd.chunks[c];
-        if (rt.grid.redraw[c] || p.settle) && !p.queued {
+        if rt.grid.redraw[c] && !p.queued {
             p.queued = true;
             fd.queue.push_back(c);
         }
@@ -2393,7 +2402,6 @@ fn surface_field(
     for (c, b) in take.into_iter().zip(built) {
         let p = &mut fd.chunks[c];
         p.queued = false;
-        p.settle = false;
         let Some((heights, eased, meshes, at, bends)) = b else {
             if p.live {
                 out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
@@ -2409,7 +2417,7 @@ fn surface_field(
             out.push((draw::chunk_name(id, c, level), m));
         }
         p.live = true;
-        p.settle = eased;
+        p.eased_at = eased.then_some(fd.frame);
         p.heights = heights;
         p.at = at;
         // A round chunk's frames (48 bytes a vertex) are kept only while its levels move: a
@@ -2448,7 +2456,7 @@ fn surface_field(
         let p = fd.tiles.entry(*k).or_default();
         let changed = tile.grid.redraw.iter().any(|r| *r);
         tile.grid.redraw.fill(false);
-        if !changed && !p.settle {
+        if !changed {
             continue;
         }
         let patch = draw::Patch {
@@ -2461,7 +2469,7 @@ fn surface_field(
         };
         let built = draw::corners(&patch, &look_f).and_then(|cs| {
             let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
-            p.settle = prev.is_some_and(|h| h != cs.height.as_slice());
+            p.eased_at = prev.is_some_and(|h| h != cs.height.as_slice()).then_some(frame);
             // Skirts only toward coarse cells: two tiles meet at one height.
             let neighbour = |dx: i64, dz: i64| {
                 let n = (i64::from(k.0) + dx, i64::from(k.1) + dz);
@@ -2516,7 +2524,7 @@ fn surface_field(
                     out.push((draw::tile_name(id, *k), None));
                 }
                 p.live = false;
-                p.settle = false;
+                p.eased_at = None;
                 p.heights.clear();
             }
         }
@@ -2542,14 +2550,23 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
         let side = cell_m * grid::CHUNK as f32;
         let ncx = rt.grid.chunks_x();
         let o = rt.origin;
-        let mut push = |asset: String, at: [f32; 3]| {
+        // A mesh built on the latest tick eases by the frame's place between ticks; an older
+        // one shows where it ended (1: nothing left to ease).
+        let ease = |p: &draw::Piece| {
+            if p.eased_at == Some(fd.frame) {
+                ctx.alpha
+            } else {
+                1.0
+            }
+        };
+        let mut push = |asset: String, at: [f32; 3], alpha: f32| {
             out.push(BulkDraw {
                 asset,
                 material: None,
                 transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, at[0], at[1], at[2]]],
                 shader: Some(shader.clone()), // the frame owns its draws
                 palettes: Vec::new(),
-                values: vec![[ctx.alpha, 0.0, 0.0, 0.0]],
+                values: vec![[alpha, 0.0, 0.0, 0.0]],
                 no_shadows: false,
             });
         };
@@ -2566,7 +2583,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                     let far = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - side * 0.5;
                     draw::level_for(far.max(0.0), side)
                 });
-                push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
+                push(format!("mesh:{}", draw::chunk_name(id, c, level)), at, ease(p));
                 continue;
             }
             let at = [
@@ -2578,7 +2595,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 let (dx, dz) = (e[0] - (at[0] + side * 0.5), e[2] - (at[2] + side * 0.5));
                 draw::level_for((dx * dx + dz * dz).sqrt(), side)
             });
-            push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
+            push(format!("mesh:{}", draw::chunk_name(id, c, level)), at, ease(p));
         }
         let Some(f) = rt.fine.as_ref() else {
             continue;
@@ -2591,7 +2608,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 } else {
                     [o[0] + k.0 as f32 * tile_m, o[1], o[2] + k.1 as f32 * tile_m]
                 };
-                push(format!("mesh:{}", draw::tile_name(id, *k)), at);
+                push(format!("mesh:{}", draw::tile_name(id, *k)), at, ease(p));
             }
         }
     }

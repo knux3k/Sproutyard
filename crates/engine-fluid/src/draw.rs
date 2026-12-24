@@ -13,7 +13,8 @@
 //!   for the moving ripples.
 //! - Heights are eased between ticks: the normal's Y holds how far the vertex moved since the
 //!   mesh before (the shader blends by the frame's place between ticks), X and Z the slope.
-//!   A changed mesh is built once more the tick after, with nothing left to ease.
+//!   The draw hook passes that place only for meshes built on the latest tick and 1 (fully
+//!   moved) for older ones, so a mesh that stops changing is not built again.
 //! - Only chunks whose cells changed are rebuilt, at most `chunks_per_tick` a tick (nearest
 //!   to the field's first fine tile is not known in the step, so in chunk order from where
 //!   the last tick stopped); tiles that stepped are rebuilt every tick.
@@ -557,8 +558,10 @@ fn wall(m: &mut GameMesh, bent: bool, skirt: f32, v0: usize, v1: usize) {
 pub(crate) struct Piece {
     /// Has a mesh in `GameMeshes`.
     pub live: bool,
-    /// Built with easing last time: build again to settle.
-    pub settle: bool,
+    /// The draw tick (`FieldDraw::frame`) of its last build if that build eased. The draw
+    /// hook eases a mesh only on the tick it was built; later frames show it settled, so a
+    /// mesh that stops changing needs no second build.
+    pub eased_at: Option<u64>,
     /// Waits in the queue.
     pub queued: bool,
     /// Full-detail corner heights of the last mesh.
@@ -579,6 +582,8 @@ pub(crate) struct FieldDraw {
     pub chunks: Vec<Piece>,
     pub queue: std::collections::VecDeque<usize>,
     pub tiles: BTreeMap<(u32, u32), Piece>,
+    /// Counts the field's draw ticks (`surface_tick` calls).
+    pub frame: u64,
     /// Coarse chunk meshes and tile meshes built last tick, and vertices in them.
     pub built: usize,
     pub vertices: usize,
