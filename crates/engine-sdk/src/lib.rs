@@ -347,6 +347,32 @@ supported! {
     "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidSwim => FluidSwim;
     "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidIgnore => FluidIgnore;
     "struct" #[cfg(feature = "fluid")] engine_fluid::draw::FluidSurface => FluidSurface;
+    // Sky and weather (decision 0854).
+    "struct" engine_core::sky::Sky => Sky;
+    "enum" engine_core::sky::SkyKind => SkyKind;
+    "struct" engine_core::time::TimeControl => TimeControl;
+    "struct" engine_core::time::TimeLimits => TimeLimits;
+    "struct" engine_core::time::WhilePaused => WhilePaused;
+    "struct" engine_core::time::TimeSpeed => TimeSpeed;
+    "struct" engine_core::spatial::SkyLight => SkyLight;
+    "struct" engine_core::clouds::Clouds => Clouds;
+    "struct" engine_core::clouds::Precipitation => Precipitation;
+    "enum" engine_core::clouds::PrecipitationKind => PrecipitationKind;
+    "struct" engine_core::weather::WeatherAccess => WeatherAccess;
+    "struct" engine_core::weather::WorldWeatherAccess => WorldWeatherAccess;
+    "struct" engine_core::weather::WeatherSample => WeatherSample;
+    "enum" engine_core::weather::WeatherQuantity => WeatherQuantity;
+    "struct" engine_core::weather::WeatherRect => WeatherRect;
+    "enum" engine_core::weather::WeatherArea => WeatherArea;
+    "type" engine_core::weather::WeatherValues => WeatherValues;
+    "fn" engine_core::weather::values_from_units => weather_values;
+    "struct" #[cfg(feature = "weather")] engine_weather::Weather => Weather;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherSize => WeatherSize;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherOrigin => WeatherOrigin;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherState => WeatherState;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherWatch => WeatherWatch;
+    "struct" #[cfg(feature = "weather")] engine_weather::globe::WorldWeather => WorldWeather;
+    "struct" #[cfg(feature = "weather")] engine_weather::globe::WorldWeatherState => WorldWeatherState;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,
