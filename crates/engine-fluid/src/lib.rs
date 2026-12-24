@@ -2404,16 +2404,17 @@ fn surface_field(
         let Some(cs) = draw::corners(&draw::chunk_patch(grid, c), &look_c) else {
             return draw::ChunkBuild::Dry;
         };
+        if let Some(m) = hold
+            && draw::near(old, &cs.height, m)
+            && draw::same_look(&cs, &pieces[c].key)
+        {
+            return draw::ChunkBuild::Held;
+        }
         let key = if hold.is_some() {
             draw::look_key(&cs)
         } else {
             Vec::new()
         };
-        if let Some(m) = hold
-            && draw::held(old, &pieces[c].key, &cs.height, &key, m)
-        {
-            return draw::ChunkBuild::Held;
-        }
         let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
         let eased = prev.is_some_and(|h| h != cs.height.as_slice());
         let meshes = (0..draw::LEVELS)
@@ -2506,20 +2507,24 @@ fn surface_field(
             let mut skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
                 .map(|(dx, dz)| if neighbour(dx, dz) { 0.0 } else { cell_m * 0.5 });
             // A held tile also rebuilds when a neighbour tile opens or closes (its skirts).
-            let key = match hold {
-                Some(_) => {
-                    let mut key = draw::look_key(&cs);
-                    key.extend(skirt.map(|v| u64::from(v.to_bits())));
-                    key
-                }
-                None => Vec::new(),
-            };
+            let skirt_key = skirt.map(|v| u64::from(v.to_bits()));
             if let Some(m) = hold
-                && draw::held(&p.heights, &p.key, &cs.height, &key, m)
+                && draw::near(&p.heights, &cs.height, m)
+                && p.key.len() >= 4
+                && p.key[p.key.len() - 4..] == skirt_key
+                && draw::same_look(&cs, &p.key[..p.key.len() - 4])
             {
                 kept = true;
                 return None;
             }
+            let key = match hold {
+                Some(_) => {
+                    let mut key = draw::look_key(&cs);
+                    key.extend(skirt_key);
+                    key
+                }
+                None => Vec::new(),
+            };
             let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
             p.eased_at = prev.is_some_and(|h| h != cs.height.as_slice()).then_some(frame);
             let on = round.map(|sphere| {

@@ -88,24 +88,40 @@ impl Default for FluidSurfaceHold {
 /// A corner's colour and flow and the patch's drawn cells, rounded to the steps a
 /// [`FluidSurfaceHold`] compares: one value a corner, then one a cell.
 pub(crate) fn look_key(cs: &Corners) -> Vec<u64> {
-    let tint = |v: f32| (v.clamp(0.0, 1.0) * 63.0).round() as u64;
-    let speed = |v: f32| ((v * 10.0).round().clamp(-32_000.0, 32_000.0) as i64 + 32_768) as u64;
-    let corners = cs.color.iter().zip(&cs.flow).map(|(c, f)| {
+    let mut key = Vec::with_capacity(cs.color.len() + cs.drawn.len());
+    key.extend(corner_keys(cs));
+    key.extend(cs.drawn.iter().map(|&d| u64::from(d)));
+    key
+}
+
+/// The corner values of [`look_key`]. Plain casts after adding a half round to nearest
+/// (`f32::round` is a library call, and this runs for every held chunk's every corner).
+fn corner_keys(cs: &Corners) -> impl Iterator<Item = u64> + '_ {
+    let tint = |v: f32| (v.clamp(0.0, 1.0) * 63.0 + 0.5) as u64;
+    let speed = |v: f32| (v * 10.0 + 32_768.5).clamp(0.0, 65_535.0) as u64;
+    cs.color.iter().zip(&cs.flow).map(move |(c, f)| {
         tint(c[0])
             | tint(c[1]) << 6
             | tint(c[2]) << 12
             | tint(c[3]) << 18
             | speed(f[0]) << 24
             | speed(f[1]) << 40
-    });
-    corners.chain(cs.drawn.iter().map(|&d| u64::from(d))).collect()
+    })
 }
 
-/// True when a patch drawn with `old` heights and `old_key` may stay as it is (see
-/// [`FluidSurfaceHold`]). Non-finite heights mark parts that held no water.
-pub(crate) fn held(old: &[f32], old_key: &[u64], heights: &[f32], key: &[u64], m: f32) -> bool {
+/// True when `cs` gives `key` (as [`look_key`] would), compared as it goes: no key is made
+/// for a chunk that stays held.
+pub(crate) fn same_look(cs: &Corners, key: &[u64]) -> bool {
+    let n = cs.color.len();
+    key.len() == n + cs.drawn.len()
+        && corner_keys(cs).zip(&key[..n]).all(|(a, &b)| a == b)
+        && cs.drawn.iter().zip(&key[n..]).all(|(&d, &b)| u64::from(d) == b)
+}
+
+/// True when every height stands within `m` of the one drawn. Non-finite heights mark parts
+/// that held no water and must match exactly.
+pub(crate) fn near(old: &[f32], heights: &[f32], m: f32) -> bool {
     old.len() == heights.len()
-        && old_key == key
         && old.iter().zip(heights).all(|(a, b)| {
             if a.is_finite() && b.is_finite() {
                 (a - b).abs() <= m
@@ -763,18 +779,19 @@ pub(crate) fn round_chunk(
         spans.push(start..heights.len());
     }
     // A dry patch adds one marker to the key, so a patch turning wet or dry is a change.
-    let key: Vec<u64> = match hold {
-        Some(_) => built
+    let key_of = || -> Vec<u64> {
+        built
             .iter()
             .flat_map(|cs| cs.as_ref().map_or_else(|| vec![u64::MAX], look_key))
-            .collect(),
-        None => Vec::new(),
+            .collect()
     };
     if let Some(m) = hold
-        && held(old, &last.key, &heights, &key, m)
+        && near(old, &heights, m)
+        && key_of() == last.key
     {
         return ChunkBuild::Held;
     }
+    let key = if hold.is_some() { key_of() } else { Vec::new() };
     // A chunk's shape on the sphere never changes: made on its first build and kept.
     let made: Vec<Bend> = if cached.len() == parts.len() {
         Vec::new()
