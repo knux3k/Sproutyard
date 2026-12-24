@@ -112,6 +112,7 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
             crash: crash.as_mut().and_then(|c| c.take()),
             mute: r.mute,
             watch: false,
+            record: r.record.is_some(),
         },
         &mut sim,
     )?;

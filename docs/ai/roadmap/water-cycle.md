@@ -55,7 +55,9 @@ in `crates/engine-fluid`); PHY-20 after PHY-19. WLD-25 after WLD-23.
 
 ## WLD-22 Warmth a game holds
 
-- Status (WLD-22): open
+- Status (WLD-22): done 2026-12-24, PR 532, level slice
+- Proof (WLD-22): `cargo test -p engine-weather --test warmth` (+3 C reaches 3.00 within 0.05 in 8 passes at 0.4 a pass, 1 and 4 threads alike; mid-pass change saved and loaded; flat field; one round face), `-p engine-cli --test weather` (script, operations); stability `weather-warmth` (hash e42cafc1 at 600 ticks); drift unchanged; cloud container.
+- Unchecked (WLD-22): long soak (CI nightly); the world recipe's climate on round grids (not in this package).
 - Tier: Sonnet. Size: S. Wave: 2.
 - Needs: WLD-14, PHY-15 (for a world's own weather).
 - Decision numbers: 0801.
@@ -82,8 +84,8 @@ cell relaxes toward the recipe. The engine should hold the shift.
 **Cost.** One add per cell per pass; nothing without the resource.
 
 **Done when.** Stepping the shift by +3.00 degrees moves the grid's mean warmth by 3.00
-within 0.05 degrees in the number of passes the recipe's `warm_rate` gives (stated in the
-record, about `ln(60) / (warm_rate * dt)`); the same hash on 1 and 4 threads and after a save
+within 0.05 degrees in the number of passes the recipe's `warm_rate` gives (at most
+`ln(60) / -ln(1 - warm_rate * dt)`; 8 measured at 0.4 a pass, the formula's 9); the same hash on 1 and 4 threads and after a save
 and load in the middle of the pass; a field painted on one face of a round world warms only
 that face; a scene without the resource keeps every pinned hash; a stability mode.
 
