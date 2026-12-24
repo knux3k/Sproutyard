@@ -529,3 +529,96 @@ fn the_height_under_a_point_in_space_follows_a_dig() {
     // The planet's centre is under no ground.
     assert_eq!(GroundAccess::height_at_point(&s.world, [0.0; 3]), None);
 }
+
+/// Unit normal of three ground points a few centimetres apart round `(face, s, t)`, read
+/// only through their positions: a check that owes nothing to how `normal` is worked out.
+fn measured_normal(s: &Sim, sp: &Sphere, face: usize, u: f64, v: f64) -> [f64; 3] {
+    let at = |du: f64, dv: f64| {
+        let p = sp.point_at(face, u + du, v + dv, 10.0);
+        GroundAccess::height_at_point(&s.world, p).unwrap().point
+    };
+    let along = |a: [f64; 3], b: [f64; 3]| [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    let ts = along(at(0.02, 0.0), at(-0.02, 0.0));
+    let tt = along(at(0.0, 0.02), at(0.0, -0.02));
+    let n = [
+        tt[1] * ts[2] - tt[2] * ts[1],
+        tt[2] * ts[0] - tt[0] * ts[2],
+        tt[0] * ts[1] - tt[1] * ts[0],
+    ];
+    let len = n.iter().map(|v| v * v).sum::<f64>().sqrt();
+    n.map(|v| v / len)
+}
+
+fn degrees_between(a: [f64; 3], b: [f64; 3]) -> f64 {
+    let dot: f64 = a.iter().zip(b).map(|(x, y)| x * y).sum();
+    dot.clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+/// Checks the normal against the ground's own points at places inside one triangle each
+/// (0.7 and 0.3 into a 1 m cell); returns the largest lean from straight up, in degrees.
+fn normals_match(s: &Sim, places: &[(usize, f64, f64)]) -> f64 {
+    let sp = sphere();
+    let mut steepest = 0.0f64;
+    for &(face, u, v) in places {
+        let p = sp.point_at(face, u, v, 10.0);
+        let got = GroundAccess::height_at_point(&s.world, p).unwrap().normal;
+        let want = measured_normal(s, &sp, face, u, v);
+        let off = degrees_between(got, want);
+        // Strip points are whole millimetres: under a degree over 4 cm.
+        assert!(
+            off < 4.0,
+            "face {face} ({u}, {v}): {got:?} against {want:?}, {off}"
+        );
+        steepest = steepest.max(degrees_between(got, sp.dir_at(face, u, v)));
+    }
+    steepest
+}
+
+#[test]
+fn the_normal_under_a_point_leans_with_the_slope() {
+    let mut s = sim(&scene(planet(10.0, false), Vec::new(), false));
+    s.run(2);
+    // Face middles and near a corner, where cells are least like flat ones.
+    let places: Vec<(usize, f64, f64)> = (0..6)
+        .flat_map(|f| [(f, 64.7, 64.3), (f, 9.7, 11.3), (f, 40.7, 101.3)])
+        .collect();
+    let steepest = normals_match(&s, &places);
+    assert!(steepest > 10.0, "the noise has slopes: {steepest}");
+
+    // Both sides of the edge between faces 2 and 0, then a hole dug across it.
+    let edge = [(2, 126.7, 64.3), (2, 127.7, 62.3)];
+    normals_match(&s, &edge);
+    let g = entity(&mut s, 1);
+    let stroke = GroundEdit {
+        mode: GroundEditMode::Lower,
+        x: 2.0 * SIDE + 127.0,
+        z: 64.0,
+        radius: 6.0,
+        amount: 600,
+        layer: 0,
+        height: 0,
+    };
+    let sp = sphere();
+    let before = GroundAccess::height_at_point(&s.world, sp.point_at(2, 124.7, 64.3, 10.0))
+        .unwrap()
+        .normal;
+    assert!(tiles::edit(&mut s.world, g, &stroke).unwrap() > 0);
+    let after = GroundAccess::height_at_point(&s.world, sp.point_at(2, 124.7, 64.3, 10.0))
+        .unwrap()
+        .normal;
+    assert!(degrees_between(before, after) > 5.0, "{before:?} -> {after:?}");
+    // The same ground point on the far side of the edge, found through face 0.
+    let over = |u: f64| {
+        let p = sp.point_at(2, u, 64.3, 10.0);
+        let (face, a, b) = sp.locate(p);
+        (face, a, b)
+    };
+    let (face, a, b) = over(130.3);
+    assert_eq!(face, 0);
+    let across = [
+        (2, 124.7, 64.3),
+        (2, 127.7, 64.3),
+        (face, a.floor() + 0.7, b.floor() + 0.3),
+    ];
+    normals_match(&s, &across);
+}

@@ -10,7 +10,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 ### Added
 
 - A game's own Rust systems read and dig the ground through `engine-sdk` (0851), and
-  `GroundAccess::height_at_point` takes a point in space, on round worlds too.
+  `GroundAccess::height_at_point` takes a point in space, on round worlds too, and returns
+  the point on the ground with its normal.
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
   a `web` package target), touch as recorded input with tap, drag and pinch (PLT-3), a device
   check and seams for closed platforms (PLT-4, PLT-5). Android phones, tablets and standalone
