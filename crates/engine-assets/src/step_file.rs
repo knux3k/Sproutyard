@@ -222,6 +222,11 @@ mod tests {
         // The vase stands 20 mm in front of the middle (CAD -Y): engine +Z.
         let vase = m.parts[11].transform.w_axis;
         assert!((vase.z - 0.02).abs() < 1e-6 && vase.y.abs() < 1e-6, "{vase}");
+        // One normal and one texture coordinate per position: the renderer reads both.
+        for p in &m.parts {
+            assert_eq!(p.mesh.normals.len(), p.mesh.positions.len());
+            assert_eq!(p.mesh.uvs.len(), p.mesh.positions.len());
+        }
     }
 
     #[test]
