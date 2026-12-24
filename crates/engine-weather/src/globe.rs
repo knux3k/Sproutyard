@@ -468,7 +468,15 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
         rows(&g, &state, 0, state.row as usize, &jobs).apply(&mut g);
         // Counted water (WLD-23) from the finished grid's humidity or its saved stores.
         match crate::water::load_round(world, &g, id) {
-            Ok(c) => g.water = c,
+            Ok(c) => {
+                // The carry of the pass under way, planned as its start planned it and
+                // caught up to the saved row (those sub-steps are in the saved stores).
+                g.water = c;
+                crate::water::plan_round(&mut g);
+                if let Some(c) = g.water.as_mut() {
+                    c.skip_to(state.row as usize, g.n);
+                }
+            }
             Err(m) => {
                 errors.push(
                     Diagnostic::error(codes::WATER, format!("the counted water cannot be read: {m}"))
@@ -675,6 +683,10 @@ fn slice(world: &mut World, from: u64, to: u64) {
             rows(g, s, ra, rb, &jobs).apply(g);
             s.row = rb as u32;
             ended = rb == g.n;
+            // Counted water's carry follows the rows (the pass's end runs the rest).
+            if !ended && crate::water::carry_round_to(g, rb) {
+                g.dirty = true;
+            }
         }
         if ended {
             // Counted water (WLD-23) on the new grid before it is swapped in: it trades with
@@ -693,6 +705,7 @@ fn slice(world: &mut World, from: u64, to: u64) {
             if let Some(mut st) = world.get_mut::<WorldWeatherState>(g.entity) {
                 finish(g, &mut st, day_hours);
             }
+            crate::water::plan_round(g);
         }
         // The changes to the held warmth that waited for this pass to end (WLD-22).
         if std::mem::take(&mut ended) {

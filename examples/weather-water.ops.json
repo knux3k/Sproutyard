@@ -16,7 +16,7 @@
    "value": {"cell_m": 64, "size": {"x": 16, "z": 16}, "origin": {"x": 0, "z": 0},
     "recipe": "weather-water.weather.json", "seed": 5, "period": 8}}},
   {"op": "resource_set", "input": {"scene": "examples/weather-water.scene.json", "resource": "WeatherWater",
-   "value": {"field": 1, "kind": "", "hold_um": 0}}},
+   "value": {"field": 1, "kind": "", "hold_um": 0, "calm": false}}},
   {"op": "entity_create", "input": {"scene": "examples/weather-water.scene.json", "name": "shore",
    "components": {"Position": {"x": 300.0, "y": 0.0, "z": 500.0},
     "WeatherWatch": {"quantity": "rain", "above": 100}}}}

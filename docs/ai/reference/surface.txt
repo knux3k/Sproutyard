@@ -1243,6 +1243,7 @@ component WorldWeatherWarmth.pending: array of object {area, shape, value}
 component WorldWeatherWarmth.rows: array of string
 component WorldWeatherWarmth.shift_c: integer
 component WorldWeatherWarmth: fields
+component WorldWeatherWater.calm: boolean
 component WorldWeatherWater.field: integer
 component WorldWeatherWater.hold_um: integer
 component WorldWeatherWater.kind: string
@@ -4858,6 +4859,7 @@ resource WeatherWarmth.pending: array of object {area, shape, value}
 resource WeatherWarmth.rows: array of string
 resource WeatherWarmth.shift_c: integer
 resource WeatherWarmth: fields
+resource WeatherWater.calm: boolean
 resource WeatherWater.field: integer
 resource WeatherWater.hold_um: integer
 resource WeatherWater.kind: string

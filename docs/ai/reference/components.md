@@ -2889,6 +2889,7 @@ Rust type: `engine_weather::water::WorldWeatherWater`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `calm` | boolean | yes | As [`WeatherWater::calm`]. |
 | `field` | integer | yes | Scene id of the fluid field it trades with; 0: the field on this world's own entity. |
 | `hold_um` | integer | yes | As [`WeatherWater::hold_um`]. |
 | `kind` | string | yes | Fluid type that evaporates and rains; "": water. |
@@ -4001,8 +4002,9 @@ Rust type: `engine_weather::water::WeatherWater`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `calm` | boolean | yes | Rain onto water at rest and evaporation from it are laid down evenly over each whole calm lake or sea, which stays asleep (`BulkGrid::calm`); moving water and land trade as without it. Off: every place trades its own share and wakes. |
 | `field` | integer | yes | Scene id of the fluid field it trades with; 0: the field with the lowest id. |
-| `hold_um` | integer | yes | Depth a cell holds back, micrometres over its area: rain that fell and evaporation it is owed wait in the cell until either reaches this, then go in one trade. 0: every pass. Water at rest under a cell sleeps between its trades; see the module text. |
+| `hold_um` | integer | yes | Depth a cell holds back, micrometres over its area: rain that fell and evaporation it is owed wait in the cell until either reaches this, then go in one trade. 0: every pass. |
 | `kind` | string | yes | Fluid type that evaporates and rains; "": water. |
 
 ### `WeatherWaterState`

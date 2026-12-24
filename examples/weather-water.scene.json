@@ -103,6 +103,7 @@
       }
     },
     "WeatherWater": {
+      "calm": false,
       "field": 1,
       "hold_um": 0,
       "kind": ""

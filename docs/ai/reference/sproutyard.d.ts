@@ -5216,9 +5216,11 @@ type WeatherWatch = {
 
 /** Counting is on for the flat weather (`Weather`) and trades with one fluid field. */
 type WeatherWater = {
+  /** Rain onto water at rest and evaporation from it are laid down evenly over each whole calm lake or sea, which stays asleep (`BulkGrid::calm`); moving water and land trade as without it. Off: every place trades its own share and wakes. */
+  calm: boolean;
   /** Scene id of the fluid field it trades with; 0: the field with the lowest id. */
   field: number;
-  /** Depth a cell holds back, micrometres over its area: rain that fell and evaporation it is owed wait in the cell until either reaches this, then go in one trade. 0: every pass. Water at rest under a cell sleeps between its trades; see the module text. */
+  /** Depth a cell holds back, micrometres over its area: rain that fell and evaporation it is owed wait in the cell until either reaches this, then go in one trade. 0: every pass. */
   hold_um: number;
   /** Fluid type that evaporates and rains; "": water. */
   kind: string;
@@ -5405,6 +5407,8 @@ type WorldWeatherWarmth = {
 
 /** Counting is on for a round world's weather (`WorldWeather`, on the entity with `RoundWorld`) and trades with one fluid field over the same faces. */
 type WorldWeatherWater = {
+  /** As [`WeatherWater::calm`]. */
+  calm: boolean;
   /** Scene id of the fluid field it trades with; 0: the field on this world's own entity. */
   field: number;
   /** As [`WeatherWater::hold_um`]. */

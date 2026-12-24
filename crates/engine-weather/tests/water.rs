@@ -37,7 +37,7 @@ fn world(recipe: &str, seed: u64, extra: &str) -> String {
         "FixedStep":{{"dt":0.016666668}},
         "Weather":{{"cell_m":64,"size":{{"x":8,"z":8}},"origin":{{"x":0,"z":0}},
           "recipe":"{recipe}","seed":{seed},"period":{PERIOD}}},
-        "WeatherWater":{{"field":0,"kind":"","hold_um":0}}{extra}}}}}"#
+        "WeatherWater":{{"field":0,"kind":"","hold_um":0,"calm":false}}{extra}}}}}"#
     )
 }
 
@@ -206,7 +206,7 @@ const RPERIOD: u64 = 8;
 /// field over the same faces of 49 cells of 32 m a face (1,568 m, within 2 % of the face's
 /// 1,571 m), stepped every 2 ticks, counted.
 fn round_world(recipe: &str, seed: u64, extra: &str) -> String {
-    round_world_of(recipe, seed, extra, (49, 32_000, 2), 0)
+    round_world_of(recipe, seed, extra, (49, 32_000, 2), (0, false))
 }
 
 /// [`round_world`] with a fluid field of `cells` cells of `cell_mm` a face, every `every`,
@@ -216,14 +216,14 @@ fn round_world_of(
     seed: u64,
     extra: &str,
     (cells, cell_mm, every): (u32, u32, u32),
-    hold: u32,
+    (hold, calm): (u32, bool),
 ) -> String {
     let strip = 6 * cells;
     format!(
         r#"{{"format":"marionette.scene","version":1,
         "entities":[{{"id":1,"components":{{"RoundWorld":{{"radius_m":1000.0,"face_cells":16}},
           "WorldWeather":{{"cells":8,"recipe":"{recipe}","seed":{seed},"period":{RPERIOD}}},
-          "WorldWeatherWater":{{"field":0,"kind":"","hold_um":{hold}}}{extra},
+          "WorldWeatherWater":{{"field":0,"kind":"","hold_um":{hold},"calm":{calm}}}{extra},
           "FluidField":{{"types":"","cells":{{"x":{strip},"z":{cells}}},
           "cell_mm":{cell_mm},"layers":1,"ground":{{"Flat":{{"height":0.0}}}},"edges":"Closed",
           "every":{every},"chunks":[]}}}}}}],
@@ -336,7 +336,7 @@ fn on_a_round_world_a_broken_store_is_refused_with_its_code() {
 /// air's water is what is measured, and a finer sea made this test take minutes.
 fn round_year(seed: u64, warmer: bool) -> (u64, u64) {
     let mut s = load(
-        &round_world_of("cycle.weather.json", seed, "", (16, 98_000, 8), 0),
+        &round_world_of("cycle.weather.json", seed, "", (16, 98_000, 8), (0, false)),
         1,
     );
     let side = 16 * 98;
@@ -378,7 +378,7 @@ fn a_warmer_round_world_rains_more_and_harder() {
 #[test]
 fn held_back_water_stays_counted_through_a_load_and_trades_in_lumps() {
     // 2 mm held back: a cell trades only once its rain or owed evaporation reaches it.
-    let text = round_world_of("cycle.weather.json", 4, "", (49, 32_000, 2), 2_000);
+    let text = round_world_of("cycle.weather.json", 4, "", (49, 32_000, 2), (2_000, false));
     let mut s = load(&text, 1);
     let side = 49 * 32;
     engine_fluid::add(
@@ -414,6 +414,83 @@ fn held_back_water_stays_counted_through_a_load_and_trades_in_lumps() {
         back.step();
     }
     for _ in 0..6 {
+        round_pass(&mut s);
+        round_pass(&mut back);
+    }
+    assert_eq!(round_totals(&s), round_totals(&back));
+    assert_eq!(s.snapshot().to_text(), back.snapshot().to_text());
+}
+
+#[test]
+fn a_calm_sea_takes_rain_and_evaporation_asleep_and_a_save_while_water_is_owed_continues() {
+    // A sea 0.5 m deep over all six faces, its deposits laid evenly (`calm`), with 0.5 mm
+    // held back so some cells owe evaporation at any moment.
+    let text = round_world_of("cycle.weather.json", 4, "", (49, 32_000, 2), (500, true));
+    let mut s = load(&text, 1);
+    let side = 49 * 32;
+    engine_fluid::add(
+        &mut s.world,
+        None,
+        "water",
+        Region::All,
+        6 * side * side * 500_000,
+    )
+    .unwrap();
+    for _ in 0..2_000 {
+        s.step();
+        if engine_fluid::summary(&s.world, None).unwrap().awake == 0 {
+            break;
+        }
+    }
+    assert_eq!(
+        engine_fluid::summary(&s.world, None).unwrap().awake,
+        0,
+        "the sea is at rest"
+    );
+    let start = round_joint(&s);
+    let mut traded = 0;
+    for _ in 0..30 {
+        let before = lake(&s);
+        round_pass(&mut s);
+        assert_eq!(round_joint(&s), start, "equal, not close");
+        assert_eq!(
+            engine_fluid::summary(&s.world, None).unwrap().awake,
+            0,
+            "still asleep"
+        );
+        traded += u64::from(lake(&s) != before);
+    }
+    assert!(traded > 0, "the sea gained or lost water");
+    for _ in 0..RPERIOD / 2 {
+        s.step();
+    }
+    let saved = s.snapshot().to_text();
+    let state = &s
+        .world
+        .query::<&engine_weather::water::WorldWeatherWaterState>()
+        .single(&s.world)
+        .unwrap();
+    assert!(!state.owed_vapour.is_empty(), "owed evaporation is saved");
+    let mut back = load(&saved, 1);
+    assert_eq!(round_joint(&back), start, "the load keeps what is owed");
+    for _ in 0..RPERIOD / 2 {
+        s.step();
+        back.step();
+    }
+    for _ in 0..6 {
+        round_pass(&mut s);
+        round_pass(&mut back);
+    }
+    assert_eq!(round_totals(&s), round_totals(&back));
+    assert_eq!(s.snapshot().to_text(), back.snapshot().to_text());
+    assert_eq!(engine_fluid::summary(&back.world, None).unwrap().awake, 0);
+    // Saved one tick before a pass ends: the load wakes every wet chunk, and the trade that
+    // follows still finds the same bodies (they are read from the state, not the flags).
+    for _ in 0..RPERIOD - 1 {
+        s.step();
+    }
+    let mut back = load(&s.snapshot().to_text(), 1);
+    for _ in 0..3 {
         round_pass(&mut s);
         round_pass(&mut back);
     }

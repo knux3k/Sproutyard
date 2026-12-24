@@ -346,12 +346,17 @@ pub struct FluidAccess {
 /// (`n` is `[6 * faces, faces]`, `origin` and `cell_m` unused): a place belongs by its share
 /// of its face, so the two grids need not share a cell size or a face length, and only a
 /// round field matches.
+///
+/// With `calm`, a trade lays its share over water at rest as one even volume per cell of
+/// each connected body, pooled over the whole body, so the body stays asleep (see the fluid
+/// module's calm bodies); the rest of each cell trades as without it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BulkGrid {
     pub origin: [i64; 2],
     pub cell_m: u32,
     pub n: [u32; 2],
     pub faces: u32,
+    pub calm: bool,
 }
 
 /// [`FluidBulk::read`]: world, field (`None`: the lowest scene id), type ("" water), grid, out

@@ -117,6 +117,10 @@ pub struct Grid {
     /// Per chunk: changed since its surface was last drawn (WLD-10, decision 0439). Set with
     /// `dirty`, cleared by the drawing, so saves and drawing do not clear each other's marks.
     pub redraw: Vec<bool>,
+    /// Per chunk: something in it may have changed since the calm bodies (WLD-23) were last
+    /// found or checked: a step covered it, a cell in it was woken, walled, copied or given
+    /// new ground. Cleared by the bulk trade that checks the bodies against it.
+    pub touched: Vec<bool>,
     /// Per cell, the index of its volume-to-level table in `hyps`, or [`NO_HYPS`]: a cell
     /// whose ground is uneven inside (a pond smaller than the cell) fills from its lowest
     /// part (PHY-10, decision 0482). Empty: no cell has one.
@@ -306,6 +310,7 @@ impl Grid {
             awake: vec![false; chunks],
             dirty: vec![false; chunks],
             redraw: vec![true; chunks],
+            touched: vec![true; chunks],
             hyp_of: Vec::new(),
             hyps: Vec::new(),
             wind: Vec::new(),
@@ -441,6 +446,8 @@ impl Grid {
     /// Sets the ground of `cell` from `HYPS` or more samples inside it (any order): a table
     /// when they differ by more than `flat_um`, else their mean as flat ground.
     pub fn set_ground_samples(&mut self, cell: usize, samples: &mut [i64], flat_um: i64) {
+        let ch = self.chunk_of(cell);
+        self.touched[ch] = true;
         samples.sort_unstable();
         let (lo, hi) = (samples[0], samples[samples.len() - 1]);
         if samples.len() < HYPS || hi - lo <= flat_um {
@@ -490,8 +497,25 @@ impl Grid {
         }
     }
 
+    /// The four cells beside `cell` (fewer at a flat grid's edge), across face edges on a
+    /// round world.
+    pub fn cells_beside(&self, cell: usize) -> [Option<usize>; 4] {
+        let (x, z) = (cell % self.nx, cell / self.nx);
+        self.neighbours(cell, x, z).map(|n| n.map(|(c, _)| c))
+    }
+
+    /// Whether the cell at column `x`, row `z` has the plain neighbours `cell ± 1` and
+    /// `cell ± nx` (those inside the grid): false only for a round world's edge cells.
+    pub fn plain_at(&self, x: usize, z: usize) -> bool {
+        match &self.round {
+            Some(r) => !(r.edge_col[x] || z == 0 || z + 1 == self.nz),
+            None => true,
+        }
+    }
+
     pub fn wake_cell(&mut self, cell: usize) {
         let c = self.chunk_of(cell);
+        self.touched[c] = true;
         self.awake[c] = true;
         self.dirty[c] = true;
         self.redraw[c] = true;
@@ -737,6 +761,9 @@ impl Grid {
         let Pending {
             awake, set_b, report, ..
         } = pending;
+        for (t, b) in self.touched.iter_mut().zip(&set_b) {
+            *t |= *b;
+        }
         let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
         let me = &*self;
@@ -969,6 +996,8 @@ impl Grid {
     /// Copies every array of cell `from` of `src` into cell `to` (a halo cell): the state the
     /// neighbour steps from. Ground included, so heads agree on both sides.
     pub fn copy_cell(&mut self, to: usize, src: &Grid, from: usize) {
+        let ch = self.chunk_of(to);
+        self.touched[ch] = true;
         let (a, b, n) = (to * self.layers, from * src.layers, self.layers);
         self.ground[to] = src.ground[from];
         self.disp[to] = src.disp[from];
@@ -982,6 +1011,8 @@ impl Grid {
     /// [`Grid::copy_cell`] from a cell across a round world's face edge, whose directions
     /// are turned: `turn[e]` is the direction here of the source's direction `e` (PHY-18).
     pub fn copy_cell_turned(&mut self, to: usize, src: &Grid, from: usize, turn: [usize; 4]) {
+        let ch = self.chunk_of(to);
+        self.touched[ch] = true;
         let (a, b, n) = (to * self.layers, from * src.layers, self.layers);
         self.ground[to] = src.ground[from];
         self.disp[to] = src.disp[from];
@@ -997,6 +1028,8 @@ impl Grid {
     /// Makes `cell` a wall: dry, flowless and far above any head, so nothing flows into it.
     pub fn wall(&mut self, cell: usize) {
         let (a, n) = (cell * self.layers, self.layers);
+        let ch = self.chunk_of(cell);
+        self.touched[ch] = true;
         self.ground[cell] = WALL_UM;
         self.disp[cell] = 0;
         self.slots[a..a + n].fill(Slot::NONE);

@@ -62,8 +62,12 @@ pub struct WeatherWater {
     pub kind: String,
     /// Depth a cell holds back, micrometres over its area: rain that fell and evaporation it
     /// is owed wait in the cell until either reaches this, then go in one trade. 0: every
-    /// pass. Water at rest under a cell sleeps between its trades; see the module text.
+    /// pass.
     pub hold_um: u32,
+    /// Rain onto water at rest and evaporation from it are laid down evenly over each whole
+    /// calm lake or sea, which stays asleep (`BulkGrid::calm`); moving water and land trade
+    /// as without it. Off: every place trades its own share and wakes.
+    pub calm: bool,
 }
 
 /// The fields of a counted state, flat ([`WeatherWaterState`], a resource) or round
@@ -159,6 +163,8 @@ pub struct Counted {
     pub owed: Vec<u64>,
     /// `hold_um` as cm3 per cell (micrometres times square metres); 0: trade every pass.
     hold_cm3: u64,
+    /// Trade over calm bodies evenly (`calm`).
+    calm: bool,
     pub books: Books,
     // Scratch reused every pass, so a pass allocates nothing after the first.
     cap: Vec<u64>,
@@ -172,8 +178,13 @@ pub struct Counted {
     moved: Vec<[u64; 2]>,
     /// A round world's faces between cells, listed once at load; empty on a flat grid.
     pairs: Vec<Pair>,
-    /// Each pair's share per sub-step (1/65536, sign: from `a` to `b`).
+    /// Each pair's share per sub-step (1/65536, sign: from `a` to `b`), from the winds of the
+    /// pass being worked out, which the carry follows while the next one is.
     q: Vec<i64>,
+    /// Sub-steps of `q` this pass, and how many are done: a round world's carry is spread
+    /// over the pass's slices (both follow from the saved grid and row, so nothing is saved).
+    sub: u32,
+    carried: u32,
 }
 
 /// The face between strip cells `a < b` of a round world: `da` is the step from `a` that
@@ -236,6 +247,7 @@ pub fn load_flat(world: &mut World, grid: &mut WeatherGrid) -> Result<(), String
             state,
         )?;
         c.hold_cm3 = hold_cm3(w.hold_um, area);
+        c.calm = w.calm;
         c
     };
     if !world.contains_resource::<WeatherWaterState>() {
@@ -349,6 +361,7 @@ pub fn finish_flat(world: &mut World, grid: &mut WeatherGrid, state: &WeatherSta
         cell_m: grid.cell_m,
         n: [nx as u32, nz as u32],
         faces: 0,
+        calm: c.calm,
     };
     let at = Pass {
         recipe: &grid.recipe,
@@ -595,6 +608,12 @@ pub fn totals(world: &World) -> Option<[u64; 6]> {
 }
 
 impl Counted {
+    /// Marks the carry done up to `row` of `n` without running it: after a load, whose saved
+    /// stores already hold those sub-steps.
+    pub fn skip_to(&mut self, row: usize, n: usize) {
+        self.carried = (self.sub as usize * row.min(n) / n.max(1)) as u32;
+    }
+
     /// As [`totals`].
     pub fn totals(&self) -> [u64; 6] {
         [
@@ -620,6 +639,8 @@ pub struct WorldWeatherWater {
     pub kind: String,
     /// As [`WeatherWater::hold_um`].
     pub hold_um: u32,
+    /// As [`WeatherWater::calm`].
+    pub calm: bool,
 }
 
 water_state!(
@@ -634,6 +655,8 @@ water_state!(
 /// table, kept from the lower-numbered cell, so a face across a cube edge or at a corner is
 /// one face like any other. `id` is the world entity's scene id (the default field).
 pub fn load_round(world: &World, g: &crate::globe::Globe, id: u64) -> Result<Option<Counted>, String> {
+    // The carry is planned (`plan_round`) and caught up (`carry_round_to`) by the caller once
+    // the stores are in the grid.
     let Some(w) = world.get::<WorldWeatherWater>(g.entity) else {
         return Ok(None);
     };
@@ -653,6 +676,7 @@ pub fn load_round(world: &World, g: &crate::globe::Globe, id: u64) -> Result<Opt
         saved,
     )?;
     c.hold_cm3 = hold_cm3(w.hold_um, c_m * c_m);
+    c.calm = w.calm;
     pairs_of(n, &mut c.pairs);
     Ok(Some(c))
 }
@@ -698,12 +722,44 @@ pub fn finish_round(world: &mut World, g: &mut crate::globe::Globe, pressure: &[
     let Some(mut c) = g.water.take() else {
         return;
     };
+    // 1. The rest of this pass's carry (most of it ran in the pass's slices).
+    for _ in c.carried..c.sub {
+        carry_pairs(&mut c.vapour, &mut c.cloud, &c.pairs, &c.q, &mut c.delta);
+    }
+    c.carried = c.sub;
+    c.books.sub_steps = c.sub;
+    let n = g.n as u32;
     let cell_m = g.cell_m();
-    let k = g.dt / cell_m / 2000.0;
-    // 1. Each face's share (mean wind from `a` to `b`) and the sub-steps the fastest needs.
+    let at = Pass {
+        recipe: &g.recipe,
+        dt: g.dt,
+        area: cell_m * cell_m,
+        grid: BulkGrid {
+            origin: [0, 0],
+            cell_m: 0,
+            n: [6 * n, n],
+            faces: n,
+            calm: c.calm,
+        },
+    };
+    settle(world, &mut c, &mut g.next, &at, |i| {
+        pressure.get(i).copied().unwrap_or(0.0)
+    });
+    g.water = Some(c);
+}
+
+/// Plans the carry of the pass that starts now, from the winds of the grid just finished
+/// (`g.cur`, after any painted changes): each face's share, the mean wind from `a` to `b`,
+/// and the sub-steps the fastest needs. Called when a pass ends and at load, so a run and
+/// the same run loaded mid-pass plan the same.
+pub fn plan_round(g: &mut crate::globe::Globe) {
+    let k = g.dt / g.cell_m() / 2000.0;
+    let Some(c) = g.water.as_mut() else {
+        return;
+    };
     let mut most = 0.0f64;
     for p in &c.pairs {
-        let (ca, cb) = (&g.next[p.a as usize], &g.next[p.b as usize]);
+        let (ca, cb) = (&g.cur[p.a as usize], &g.cur[p.b as usize]);
         let s = f64::from(out_along(ca, p.da) - out_along(cb, p.db)) * k;
         most = most.max(s.abs());
     }
@@ -715,30 +771,29 @@ pub fn finish_round(world: &mut World, g: &mut crate::globe::Globe, pressure: &[
     let sub = sub.clamp(1, MAX_SUB);
     c.q.clear();
     for p in &c.pairs {
-        let (ca, cb) = (&g.next[p.a as usize], &g.next[p.b as usize]);
+        let (ca, cb) = (&g.cur[p.a as usize], &g.cur[p.b as usize]);
         let s = f64::from(out_along(ca, p.da) - out_along(cb, p.db)) * k;
         c.q.push(i64::from(step::round(s / f64::from(sub) * 65536.0)).clamp(-QUARTER, QUARTER));
     }
-    c.books.sub_steps = sub;
-    for _ in 0..sub {
-        carry_pairs(&mut c.vapour, &mut c.cloud, &c.pairs, &c.q, &mut c.delta);
-    }
-    let n = g.n as u32;
-    let at = Pass {
-        recipe: &g.recipe,
-        dt: g.dt,
-        area: cell_m * cell_m,
-        grid: BulkGrid {
-            origin: [0, 0],
-            cell_m: 0,
-            n: [6 * n, n],
-            faces: n,
-        },
+    c.sub = sub;
+    c.carried = 0;
+}
+
+/// Carries a round world's water on to where `row` of `n` rows of this pass stands: the
+/// pass's sub-steps go evenly over its slices instead of all at its end. Returns whether any
+/// ran (the stores changed).
+pub fn carry_round_to(g: &mut crate::globe::Globe, row: usize) -> bool {
+    let n = g.n.max(1);
+    let Some(c) = g.water.as_mut() else {
+        return false;
     };
-    settle(world, &mut c, &mut g.next, &at, |i| {
-        pressure.get(i).copied().unwrap_or(0.0)
-    });
-    g.water = Some(c);
+    let target = (c.sub as usize * row.min(n) / n) as u32;
+    let ran = c.carried < target;
+    while c.carried < target {
+        carry_pairs(&mut c.vapour, &mut c.cloud, &c.pairs, &c.q, &mut c.delta);
+        c.carried += 1;
+    }
+    ran
 }
 
 /// [`carry`] over a list of faces: every face's flux from the store upwind of it, worked out
