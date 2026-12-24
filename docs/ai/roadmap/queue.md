@@ -197,6 +197,19 @@ decision 0775 (online-play fixes) is on main. One thread at a time in `lockstep.
 | NET-24 same bits for a big world | Sonnet | no fluid or weather scene in the matrix | runner minutes of the weekly axis |
 | NET-21 sessions from inside a game | Opus | the game's menus and headset loop | last: the API of the others |
 
+## A closed water cycle (decision 0800)
+
+Six packages on [water-cycle.md](water-cycle.md), from a game whose lakes and rivers come
+from its weather. In this order; one thread at a time in the fluid crate:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| WLD-22 warmth a game holds | Sonnet | the game's first need; WLD-23's warmer-world proof uses it | no new field on `Weather` |
+| WLD-23 water in the air as a counted store | Opus | the game's second need; every other package here reports into its totals | size L: split off the round half if it grows |
+| WLD-24 high ground, snow and melt | Opus | windward rain and a slow store | the ground seam reread only for changed rectangles |
+| PHY-19, then PHY-20 | Opus | ground carried by water, then bends that move | the fluid step's cost; one thread in the fluid crate |
+| WLD-25 ground water | Opus | springs through a dry season | WLD-16's pinned pair order |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
