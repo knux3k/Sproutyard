@@ -1701,6 +1701,8 @@ type FluidSurface = {
 
 /** Fades a drawn surface (with [`FluidSurface`], on the same entity) where it meets the ground or anything opaque behind it: the water's alpha falls to nothing over the last `fade_m` metres along the view, so the waterline is soft instead of a hard cut through the ground's slope (decision 0871). Drawing only. A frame that draws it keeps a depth copy of its opaque half (decision 0870); without it nothing changes. */
 type FluidSurfaceEdge = {
+  /** Tint by the water each pixel looks through (the gap along the view, light falling off as `FluidSurface::fade_m` says) instead of by each cell's mean depth: smooth across cells, and deeper where the view is shallow. Off by default. */
+  depth_tint: boolean;
   /** Metres along the view over which the water fades in from where it meets the scene. */
   fade_m: number;
 };

@@ -2303,7 +2303,7 @@ fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
         let found = looks_q.iter(world).find(|(s, _, _, _)| s.0 == id);
         let look = found.map(|(_, l, _, _)| l);
         let hold = found.and_then(|(_, _, h, _)| h).map(|h| h.mm.max(0.0) / 1000.0);
-        let edge = found.and_then(|(_, _, _, e)| e).map(|e| e.fade_m.max(0.0));
+        let edge = found.and_then(|(_, _, _, e)| e).copied();
         edge_used |= edge.is_some() && look.is_some();
         surface_field(id, rt, (look, edge), hold, &jobs, &mut out);
     }
@@ -2337,7 +2337,7 @@ fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
 fn surface_field(
     id: u64,
     rt: &mut FieldRt,
-    (look, edge): (Option<&draw::FluidSurface>, Option<f32>),
+    (look, edge): (Option<&draw::FluidSurface>, Option<draw::FluidSurfaceEdge>),
     hold: Option<f32>,
     jobs: &Jobs,
     out: &mut Vec<(String, Option<GameMesh>)>,
@@ -2399,6 +2399,7 @@ fn surface_field(
         consts: &rt.consts,
         min_um,
         fade_m: l.fade_m,
+        type_alpha: fd.edge.is_some_and(|e| e.depth_tint),
         dt: rt.dt,
     };
     // This tick's chunks, built on the job pool (each a pure function of the grid and its
@@ -2484,6 +2485,7 @@ fn surface_field(
         consts: &f.consts,
         min_um,
         fade_m: l.fade_m,
+        type_alpha: fd.edge.is_some_and(|e| e.depth_tint),
         dt: rt.dt / rt.every.max(1) as f32,
     };
     let fine_m = f.cell_mm as f32 / 1000.0;

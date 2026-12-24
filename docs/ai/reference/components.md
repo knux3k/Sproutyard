@@ -660,6 +660,7 @@ Rust type: `engine_fluid::draw::FluidSurfaceEdge`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `depth_tint` | boolean | yes | Tint by the water each pixel looks through (the gap along the view, light falling off as `FluidSurface::fade_m` says) instead of by each cell's mean depth: smooth across cells, and deeper where the view is shallow. Off by default. |
 | `fade_m` | number | yes | Metres along the view over which the water fades in from where it meets the scene. |
 
 ### `FluidSurfaceHold`

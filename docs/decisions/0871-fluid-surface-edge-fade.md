@@ -17,9 +17,26 @@ opaque scene behind it, along the view (`scene_gap`, decision 0870). It picks tw
 shaders, `engine/fluid_surface_edge` and `engine/fluid_surface_round_edge`: the plain ones with
 `// @scene_depth` and one line that scales the alpha, and the length as their third
 parameter. They are stored only once a field fades, since every stored shader is built.
+`depth_tint` (off by default) tints by the water each pixel looks through instead of each
+cell's mean depth: the mesh's alpha is then the type's own (that of `FluidSurface::fade_m`),
+and the shader applies Beer-Lambert over the same gap along the view, with no further reads.
+Colour no longer steps from cell to cell, and water seen at a grazing angle is deeper.
+
 A new component rather than a field of `FluidSurface`: every field of a component is required
 in scene text, so a new one would break saved scenes. Drawing only; the step, saves and hashes
 do not see it.
+
+## Ripples
+
+The pond still showed a regular checker in the middle. It was not depth: the same pond with
+`waves` 0 shows none. The surface shaders laid three fixed waves whose crests met in a grid.
+Both shaders (flat and round, with or without the fade) now use five waves whose directions
+turn by the golden angle and whose lengths step by the golden ratio, over a slow drifting
+warp, with deep-water speeds. Each wave fades out from 16 down to 8 pixels a wave length
+(the pixel's footprint grows with distance and where the view grazes the surface), so far
+water neither shimmers nor shows lines: from tick to tick the far third of a picture did not
+change at all, and close up the waves stay irregular. The fluid surfaces example still
+matches its reference images.
 
 ## Cost
 

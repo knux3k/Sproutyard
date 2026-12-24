@@ -430,6 +430,7 @@ component FluidSurface.min_depth_mm: integer
 component FluidSurface.roughness: number
 component FluidSurface.waves: number
 component FluidSurface: fields
+component FluidSurfaceEdge.depth_tint: boolean
 component FluidSurfaceEdge.fade_m: number
 component FluidSurfaceEdge: fields
 component FluidSurfaceHold.mm: number
