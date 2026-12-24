@@ -906,3 +906,41 @@ fn a_recorded_capture_replays_through_the_adapters() {
     assert!(Replay::open(&bad).unwrap_err().contains("format"));
     let _ = std::fs::remove_dir_all(&base);
 }
+
+#[test]
+fn verify_holds_hand_written_records_to_the_admission_rules() {
+    let base = engine_host::temp_dir("pool-verify-rules").unwrap();
+    let pool = new_pool(base.path());
+    let id = add(
+        &pool,
+        made("Plum", vec![("texture.png", png([90, 20, 90, 255]))]),
+        None,
+        false,
+    )
+    .unwrap()
+    .id;
+    let record = pool.root().join("assets").join(&id).join("asset.json");
+    let problems = |pool: &Pool| -> Vec<String> {
+        engine_pool::verify::verify(pool)
+            .problems
+            .into_iter()
+            .filter(|p| p.asset == id)
+            .map(|p| p.message)
+            .collect()
+    };
+    assert!(problems(&pool).is_empty(), "{:?}", problems(&pool));
+    let good: serde_json::Value = serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
+    // A hand-written online record with no page and no license file.
+    let mut online = good.clone();
+    online["source"] = json!({ "origin": "online", "library": "kenney" });
+    std::fs::write(&record, serde_json::to_vec_pretty(&online).unwrap()).unwrap();
+    let found = problems(&pool);
+    assert!(found.iter().any(|m| m.contains("page")), "{found:?}");
+    assert!(found.iter().any(|m| m.contains("license file")), "{found:?}");
+    // A listed path that leaves the asset folder.
+    let mut outside = good.clone();
+    outside["files"][0]["path"] = json!("../../pool.json");
+    std::fs::write(&record, serde_json::to_vec_pretty(&outside).unwrap()).unwrap();
+    let found = problems(&pool);
+    assert!(found.iter().any(|m| m.contains("not a plain path")), "{found:?}");
+}

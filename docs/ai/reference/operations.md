@@ -2990,7 +2990,7 @@ Output:
 | --- | --- | --- | --- |
 | `changes` | array of Change | yes | Changes beyond the threshold (and outside the run-to-run range when several runs are given), largest first. |
 | `output_mismatches` | array of string | yes |  |
-| `outputs_identical` | boolean | yes | Every state hash equal, and every image hash equal when both ran on the same GPU. |
+| `outputs_identical` | boolean | yes | Every case in every report, run, and with every state hash equal (and every image hash when both ran on the same GPU). A skipped or unmatched case makes it false. |
 | `runs` | array of any | yes | Runs read per side. |
 | `same_gpu` | boolean | yes |  |
 | `same_machine` | boolean | yes |  |

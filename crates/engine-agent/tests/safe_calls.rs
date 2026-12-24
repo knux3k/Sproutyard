@@ -58,7 +58,8 @@ fn a_read_only_agent_writes_nothing_in_the_project() {
         assert_eq!(std::fs::read_to_string(&file).unwrap(), text, "{op}");
     }
     // A scenario's failure is its result, not the call's.
-    let scenario = json!({ "scene": s, "ticks": 1, "saves": "saves", "assertions": [] });
+    let scenario =
+        json!({ "scene": s, "ticks": 1, "saves": "saves", "assertions": [{ "count": { "equals": 0 } }] });
     let v = agent.call("test_run", json!({ "scenario": scenario })).unwrap();
     assert_eq!(v["results"][0]["errors"][0]["code"], "agent.read_only", "{v}");
     let names: Vec<_> = std::fs::read_dir(dir.path().join("scenes")).unwrap().collect();
@@ -166,4 +167,41 @@ fn a_second_bake_does_not_empty_the_cells() {
     // Another cell size writes other files and would move this one.
     let other = json!({ "scene": "scenes/w.scene.json", "cell_m": 2.0 });
     assert!(agent.call("world_cells_bake", other).is_err());
+}
+
+/// Decision 0885: a scenario that cannot fail is refused, and a count the capped event log
+/// cannot know is not a pass.
+#[test]
+fn scenarios_that_cannot_fail_are_not_passed() {
+    let (dir, mut agent) = project("safe-scenario", false);
+    std::fs::create_dir_all(dir.path().join("scenes/scripts")).unwrap();
+    std::fs::write(
+        dir.path().join("scenes/scripts/chatty.ts"),
+        "export function update(self: Entity): void {\n  for (let i = 0; i < 200; i++) engine.emit(\"chat\", { i });\n  if (engine.tick == 1) engine.emit(\"rare\", {});\n}\n",
+    )
+    .unwrap();
+    let talker =
+        json!([{ "id": 1, "name": "talker", "components": { "Script": { "path": "scripts/chatty.ts" } } }]);
+    std::fs::write(dir.path().join("scenes/a.scene.json"), scene(talker)).unwrap();
+    let s = "scenes/a.scene.json";
+    let first_error = |agent: &mut Agent, scenario: Value| -> String {
+        let v = agent.call("test_run", json!({ "scenario": scenario })).unwrap();
+        assert_eq!(v["failed"], 1, "{v}");
+        v["results"][0]["errors"][0]["code"]
+            .as_str()
+            .unwrap_or("")
+            .to_string()
+    };
+    let none = json!({ "scene": s, "ticks": 1, "assertions": [] });
+    assert_eq!(first_error(&mut agent, none), "agent.bad_input");
+    let typo =
+        json!({ "scene": s, "ticks": 1, "assertions": [{ "count": { "with": ["Trnsform"], "equals": 0 } }] });
+    assert_eq!(first_error(&mut agent, typo), "agent.not_found");
+    // 200 events a tick for 100 ticks: the log has dropped the early ones.
+    let never =
+        json!({ "scene": s, "ticks": 100, "assertions": [{ "event": { "kind": "rare", "at_most": 0 } }] });
+    let v = agent.call("test_run", json!({ "scenario": never })).unwrap();
+    assert_eq!(v["failed"], 1, "{v}");
+    let message = v["results"][0]["assertions"][0]["message"].as_str().unwrap();
+    assert!(message.contains("dropped"), "{message}");
 }

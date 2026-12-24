@@ -52,7 +52,7 @@ pub fn is_license_file_name(path: &str) -> bool {
 
 /// True for text files that may state a license although their name does not say so (a
 /// readme): they are read, and one that names another license refuses the asset.
-fn is_note_file_name(path: &str) -> bool {
+pub(crate) fn is_note_file_name(path: &str) -> bool {
     let name = path.to_ascii_lowercase();
     name.ends_with(".txt") || name.ends_with(".md")
 }

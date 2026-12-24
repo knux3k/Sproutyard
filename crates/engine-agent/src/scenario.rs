@@ -252,7 +252,9 @@ pub(crate) fn run_project_tests(agent: &mut Agent) -> (usize, usize) {
         },
     ) {
         Ok(out) => (out.passed, out.failed),
-        Err(_) => (0, 0),
+        // No test files at all is no test; any other error is a test that did not run.
+        Err(e) if e.0.iter().all(|d| d.code == codes::NOT_FOUND) => (0, 0),
+        Err(_) => (0, 1),
     }
 }
 
@@ -317,7 +319,31 @@ fn audio_holds(
 }
 
 fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
+    if s.assertions.is_empty() && s.image.is_none() {
+        return Err(Diagnostic::error(
+            codes::BAD_INPUT,
+            "the scenario has no assertions and no image, so it cannot fail",
+        )
+        .fix("add an assertion, such as a `state_hash` or a `count`")
+        .into());
+    }
     let mut sim = crate::project::load_sim(agent, &s.scene, s.seed)?;
+    // The world's own registry, so a game's declared components count (as observe_query).
+    for a in &s.assertions {
+        if let Assertion::Count { with, .. } = a
+            && let Some(name) = with
+                .iter()
+                .find(|n| sim.registry().get(n).is_none() && sim.registry().game().get(n).is_none())
+        {
+            return Err(Diagnostic::error(
+                codes::NOT_FOUND,
+                format!("unknown component `{name}` in `count.with`"),
+            )
+            .component(name.clone())
+            .fix("list component names with project_schema")
+            .into());
+        }
+    }
     crate::engine::feed(agent, &mut sim, s.input.as_deref(), &[])?;
     // With an audio assertion the ticks run inside the mixdown (the same steps, plus sound).
     let audio = s.assertions.iter().any(|a| matches!(a, Assertion::Audio { .. }));
@@ -392,12 +418,28 @@ fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
                     .filter(|e| sound.as_ref().is_none_or(|s| e.detail["sound"] == s.as_str()))
                     .count();
                 let min = at_least.unwrap_or(if at_most.is_some() { 0 } else { 1 });
-                let ok = n >= min && at_most.is_none_or(|m| n <= m);
+                // The log keeps the newest events only: with some dropped, a count under
+                // `at_most` may have missed some, unless the tick asked for is still kept.
+                let log = sim.events();
+                let first_kept = log.events.front().map_or(u64::MAX, |e| e.tick);
+                let unsure = log.dropped > 0 && at_most.is_some() && tick.is_none_or(|t| t <= first_kept);
+                let ok = n >= min && at_most.is_none_or(|m| n <= m) && !unsure;
                 let range = match at_most {
                     Some(m) => format!("{min} to {m}"),
                     None => format!("at least {min}"),
                 };
-                (ok, format!("{n} matching `{kind}` events; expected {range}"))
+                let note = if unsure {
+                    format!(
+                        " (the event log dropped its {} oldest events, so the count is unknown)",
+                        log.dropped
+                    )
+                } else {
+                    String::new()
+                };
+                (
+                    ok,
+                    format!("{n} matching `{kind}` events; expected {range}{note}"),
+                )
             }
             Assertion::StateHash(expected) => (
                 &hash == expected,
