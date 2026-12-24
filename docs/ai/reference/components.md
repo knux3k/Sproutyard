@@ -3157,6 +3157,19 @@ Rust type: `engine_core::post::ColorGrading`.
 | `temperature` | number | yes | White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. |
 | `tint` | number | yes | From -1 (greener) to 1 (more magenta); 0 = unchanged. |
 
+### `CrowdRouteSettings`
+
+Tunables of own routes (optional resource; these defaults apply without it).
+
+Rust type: `engine_nav::crowd::route::CrowdRouteSettings`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells_per_search` | integer | yes | Cells one search expands at most; past it the route ends as near as it got. |
+| `graph_tiles_per_tick` | integer | yes | Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). |
+| `reroute_distance` | number | yes | Metres a followed target may move from where the route ended before the row asks for a new route. |
+| `searches_per_tick` | integer | yes | Route searches each crowd runs a tick at most. |
+
 ### `CrowdSettings`
 
 Crowd tunables (optional resource; these defaults apply without it).

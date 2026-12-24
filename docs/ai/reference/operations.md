@@ -140,6 +140,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
+| `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
 | `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
@@ -3827,6 +3828,33 @@ Input:
 | `rows` | array of integer |  |  |
 | `session` | string | yes |  |
 | `tag` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
+## `crowd_send`
+
+Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `from_goal` | integer \| null |  | Only rows heading for this shared goal now. |
+| `kind` | integer \| null |  |  |
+| `near` | array \| null |  | World x, y, z and radius. |
+| `rows` | array of integer |  |  |
+| `session` | string | yes |  |
+| `tag` | integer \| null |  |  |
+| `to_entity` | integer \| null |  |  |
+| `to_point` | array \| null |  | One of these three: a world point, a row of the crowd to follow, an entity to follow. |
+| `to_row` | integer \| null |  |  |
 
 Output:
 
