@@ -515,6 +515,11 @@
       const wind = v.wind ?? [];
       return h.weather_set(shape, nums.map(Number), [n(wind[0]), n(wind[1]), n(v.cloud), n(v.rain), n(v.temperature), n(v.humidity)]);
     },
+    weatherWarmth: (area, celsius, world, face) => {
+      const a = area ?? {};
+      const [shape, nums] = area === "shift" ? [4, []] : a.line ? [2, [...a.line, a.width ?? 0]] : a.rect ? [1, a.rect] : a.x !== undefined ? [0, [a.x, a.z, a.radius ?? 0]] : [3, []];
+      return h.weather_warmth(shape, nums.map(Number), Number(celsius), world === undefined || world === null ? -1 : Number(world), Number(face ?? 0));
+    },
     // `state` is what the new entity's first `start` sees as `self.state`.
     spawn: (components, name, state) =>
       new Entity(h.spawn(json(components), name === undefined ? undefined : String(name), startState(state))),
