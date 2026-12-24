@@ -454,6 +454,20 @@ Rust type: `engine_core::spatial::CrowdFarMesh`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `CrowdLooks`
+
+Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored.
+
+Rust type: `engine_core::spatial::CrowdLooks`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hide_parts` | array of string | yes | Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. |
+| `patch_count` | integer | yes |  |
+| `patches` | string | yes | An image, relative to the scene file, of `patch_count` square patches side by side; empty for none. |
+| `places` | array of object {height, u, v, width} | yes | Up to 16 places a patch may go, as rectangles of the model's texture coordinates. |
+| `second_parts` | array of string | yes | Parts whose base colour a copy's second colour multiplies. Far image cards keep it. |
+
 ### `CrowdMember`
 
 On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row.
@@ -583,6 +597,15 @@ Rust type: `engine_fluid::air::FluidAir`.
 | --- | --- | --- | --- |
 | `chunks` | array of string | yes | Saved state: one string per chunk of 32 x 32 cells that holds any gas, `"<chunk>:<base64>"` (per cell of the chunk the amount of each gas, LEB128). |
 | `gases` | array of string | yes | Gas types it carries, by name, up to four (empty: every gas of the types file). |
+
+### `FluidBands`
+
+On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one band steps each tick, so a large moving field costs about the same every tick instead of all of it one tick in `every` (decision 0863). Each band still steps once every `every` ticks with the same step length. Water is counted exactly: across the edge between two bands only the band that steps sends, and the other side takes it. The water moves band by band, so results differ from a field without it.
+
+Rust type: `engine_fluid::FluidBands`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
 
 ### `FluidBlock`
 

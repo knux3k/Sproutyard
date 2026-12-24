@@ -41,7 +41,9 @@ after NET-17. NET-21 last: it puts the API the others settle on into engine-sdk.
 
 ## NET-17 A host that holds no slot
 
-- Status (NET-17): open
+- Status (NET-17): done 2026-12-24, PR 560, level usable
+- Proof (NET-17): cloud Linux, 4 cores. `engine-net --test server_slots` (7): eight players beside a host with no slot, a full session refused, a player taking over from a silent server keeps its slot. `engine-cli --test serve_e2e`: nine processes (a server and eight players) for 36,000 ticks over a simulated bad link, equal hashes. Decision 0811.
+- Unchecked (NET-17): real routers (OWN-6); Windows.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: NET-5.
 - Decision numbers: 0811.

@@ -16,6 +16,9 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   spawned entities; a restored run stays the same with bodies floating in a fluid; cells and
   prefabs take components from `components.json`; the start-up sweep deletes only folders the
   engine made (#558).
+- Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
+  and `up_axis` move the parts of a model with it; importing again picks up added textures
+  (#566).
 
 Internal: #562.
 

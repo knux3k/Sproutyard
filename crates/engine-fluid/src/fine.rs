@@ -1082,7 +1082,8 @@ impl Fine {
                         };
                         for si in 0..coarse.layers {
                             let s = coarse.slots[c * coarse.layers + si];
-                            if s.kind != EMPTY {
+                            // In bands (decision 0863) only cells of the band send.
+                            if s.kind != EMPTY && coarse.sends(c) {
                                 let m = moved(
                                     coarse.out[c * coarse.layers + si][d],
                                     coarse.carry[c * coarse.layers + si][d],
@@ -1091,7 +1092,7 @@ impl Fine {
                             }
                             if let Some((n, back)) = nb {
                                 let s = coarse.slots[n * coarse.layers + si];
-                                if s.kind != EMPTY {
+                                if s.kind != EMPTY && coarse.sends(n) {
                                     let k = n * coarse.layers + si;
                                     let m = moved(coarse.out[k][back], coarse.carry[k][back]);
                                     count(s.kind, m as i64);

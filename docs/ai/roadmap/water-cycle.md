@@ -244,7 +244,9 @@ slower and cannot share a ledger with the fluid.
    cells that moved this step do any work.
 4. Writes to the ground in whole steps, in batches on a slow system with a stated budget,
    through a new bulk seam (`GroundBulk`: add an array of whole steps over a rectangle,
-   returning what was applied at the u16 limits); the rest stays carried. Meshes, colliders,
+   returning what was applied at the u16 limits); the rest stays carried. That seam is
+   WLD-28's write path in [world-2.md](world-2.md), so wear over tiles nobody is near goes
+   to their far store. Meshes, colliders,
    navigation (NAV-6), the fluid's own ground (PHY-10) and the seam's changed rectangles
    follow as for any edit.
 5. Joint totals: ground in place plus ground carried, per field, in `fluid_read` and

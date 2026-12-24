@@ -9,7 +9,7 @@
 use crate::edit::load_pending;
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
-use engine_core::module::{CrowdFilter, CrowdTarget};
+use engine_core::module::{CrowdFilter, CrowdRowLook, CrowdTarget};
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_nav::crowd::{self, CrowdSummary};
 use schemars::JsonSchema;
@@ -44,6 +44,13 @@ pub(crate) fn ops() -> Vec<Op> {
              row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter.",
             true,
             send,
+        ),
+        op(
+            "crowd_look",
+            "Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], \
+             `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.",
+            true,
+            look,
         ),
         op(
             "crowd_near",
@@ -262,6 +269,37 @@ fn send(agent: &mut Agent, input: SendInput) -> Result<CountOutput, Errors> {
     let listed = input.rows.unwrap_or_default();
     let rows = in_session(agent, &input.session, "send", |sim| {
         crowd::send_rows(&mut sim.world, input.crowd, &listed, &filter, target)
+    })?;
+    Ok(CountOutput { rows })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct LookInput {
+    pub session: String,
+    pub crowd: u64,
+    pub rows: Vec<u32>,
+    // Meanings in the operation's description and `CrowdLooks`: the listing stays short.
+    pub second: Option<[f32; 4]>,
+    pub fade: Option<f32>,
+    pub patch: Option<u32>,
+    pub place: Option<u32>,
+    pub hide: Option<u32>,
+}
+
+fn look(agent: &mut Agent, input: LookInput) -> Result<CountOutput, Errors> {
+    let plain = CrowdRowLook::default();
+    let l = CrowdRowLook {
+        second: input.second.unwrap_or(plain.second),
+        fade: input.fade.unwrap_or(plain.fade),
+        patch: input.patch.unwrap_or(0),
+        patch_place: input.place.unwrap_or(0),
+        hide: input.hide.unwrap_or(0),
+    };
+    let rows = in_session(agent, &input.session, "look", |sim| {
+        for &r in &input.rows {
+            crowd::set_row_look(&mut sim.world, input.crowd, r, l)?;
+        }
+        Ok(input.rows.len() as u32)
     })?;
     Ok(CountOutput { rows })
 }

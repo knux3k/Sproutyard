@@ -141,6 +141,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. |
 | `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
@@ -3863,6 +3864,31 @@ Output:
 | --- | --- | --- | --- |
 | `rows` | integer | yes |  |
 
+## `crowd_look`
+
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `fade` | number \| null |  |  |
+| `hide` | integer \| null |  |  |
+| `patch` | integer \| null |  |  |
+| `place` | integer \| null |  |  |
+| `rows` | array of integer | yes |  |
+| `second` | array \| null |  |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
 ## `crowd_near`
 
 Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change.
@@ -6621,13 +6647,14 @@ Input:
 | `drop_slot` | integer \| null |  | A client slot whose game vanishes at `drop_at`. |
 | `hash_interval` | integer \| null |  | Compare state hashes every this many ticks (0 = never). Default 60. |
 | `host_drop_at` | integer \| null |  | The host's game vanishes at this host tick; the lowest slot left takes over. |
+| `host_plays` | boolean \| null |  | False: the host only runs the session, like a dedicated server, and every player is a client (decision 0811). Lockstep only. Default true. |
 | `input_change` | number \| null |  | Chance per tick per action that a player changes it. Default 0.05. |
 | `input_delay` | integer \| null |  | Rollback: ticks local input waits before it runs (0 to 15). Default 0. |
 | `late_join_at` | integer \| null |  | A player who joins at this host tick (gets a snapshot). |
 | `link` | LinkConditions \| null |  | Simulated link, each direction. Default 40 ms, 10 ms jitter, 2% loss. |
 | `max_rollback` | integer \| null |  | Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12. |
 | `mode` | NetMode \| null |  | `lockstep` (default) or `rollback`. |
-| `players` | integer \| null |  | Players at the start, including the host (1 to 8). Default 2. |
+| `players` | integer \| null |  | Players at the start, including the host when it plays (1 to 8). Default 2. |
 | `rejoin_at` | integer \| null |  | The `drop_slot` player comes back at this host tick from a new address. |
 | `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
