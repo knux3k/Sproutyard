@@ -121,6 +121,14 @@ pub(crate) fn body_tick(
     let Some(access) = world.get_resource::<BodyAccess>().copied() else {
         return;
     };
+    // No field and no `FluidVolume`: no body can be in fluid, so there is nothing to push
+    // aside and every force would be zero. Skip the probe of every body (decision 0861).
+    let no_field = world
+        .get_resource::<FluidWorld>()
+        .is_none_or(|fw| fw.fields.is_empty());
+    if no_field && volumes.iter(world).next().is_none() {
+        return;
+    }
     let Scratch {
         bodies,
         skip,

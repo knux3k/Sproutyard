@@ -2558,6 +2558,63 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_look",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, v: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    // The prelude passes red, green, blue, strength, fade, patch, place, hide.
+                    let at = |i: usize, d: f64| v.get(i).copied().unwrap_or(d);
+                    let look = engine_core::module::CrowdRowLook {
+                        second: [
+                            at(0, 1.0) as f32,
+                            at(1, 1.0) as f32,
+                            at(2, 1.0) as f32,
+                            at(3, 0.0) as f32,
+                        ],
+                        fade: at(4, 1.0) as f32,
+                        patch: at(5, 0.0) as u32,
+                        patch_place: at(6, 0.0) as u32,
+                        hide: at(7, 0.0) as u32,
+                    };
+                    (access.look)(world, crowd as u64, row as u32, look)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_near",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  crowd: f64,
+                  rows: Vec<f64>,
+                  radius: f64,
+                  max: f64|
+                  -> rquickjs::Result<Vec<Vec<f64>>> {
+                try_world(&ctx, &b, |world, bridge| {
+                    let access = crowd_access(&ctx, world)?;
+                    // Each row asked and each row given back is engine work like a call.
+                    bridge.charge(Cost::CALL.saturating_mul(rows.len() as u64 / 16));
+                    let asked: Vec<u32> = rows.iter().map(|&r| r as u32).collect();
+                    (access.near)(world, crowd as u64, &asked, radius as f32, max as u32)
+                        .map(|lists| {
+                            lists
+                                .into_iter()
+                                .map(|l| l.into_iter().map(f64::from).collect())
+                                .collect()
+                        })
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_set_data",
         Function::new(
             ctx.clone(),

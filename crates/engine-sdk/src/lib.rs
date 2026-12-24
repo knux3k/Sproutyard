@@ -292,6 +292,61 @@ supported! {
     "struct" #[cfg(feature = "terrain")] engine_terrain::Terrain => Terrain;
     "struct" #[cfg(feature = "terrain")] engine_terrain::TerrainTiles => TerrainTiles;
     "struct" #[cfg(feature = "cells")] engine_cells::StreamAnchor => StreamAnchor;
+    // Bodies and view (decision 0852).
+    "struct" engine_core::spatial::Camera => Camera;
+    "struct" engine_core::frame::ViewScale => ViewScale;
+    "fn" engine_core::frame::view_scale => view_scale;
+    "fn" engine_core::frame::point_of => point_of;
+    "struct" engine_core::frame::CellPoint => CellPoint;
+    "fn" engine_core::frame::raycast => raycast;
+    "struct" engine_core::module::RayFilter => RayFilter;
+    "struct" engine_core::module::RayHit => RayHit;
+    "struct" engine_core::module::TileCell => TileCell;
+    "struct" engine_core::bodies::BodyAccess => BodyAccess;
+    "struct" engine_core::bodies::BodyProbe => BodyProbe;
+    "struct" engine_core::bodies::BodyForces => BodyForces;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::RigidBody => RigidBody;
+    "enum" #[cfg(feature = "physics")] engine_physics::components::BodyKind => BodyKind;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::Collider => Collider;
+    "enum" #[cfg(feature = "physics")] engine_physics::components::ColliderShape => ColliderShape;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::CollisionLayers => CollisionLayers;
+    "struct" #[cfg(feature = "physics")] engine_physics::components::ExternalImpulse => ExternalImpulse;
+    "struct" #[cfg(feature = "physics")] engine_physics::GameBody => GameBody;
+    "struct" #[cfg(feature = "physics")] engine_physics::BodyState => BodyState;
+    "struct" #[cfg(feature = "physics")] engine_physics::Contact => Contact;
+    "enum" #[cfg(feature = "physics")] engine_physics::Target => Target;
+    "struct" #[cfg(feature = "physics")] engine_physics::QueryOptions => QueryOptions;
+    "struct" #[cfg(feature = "physics")] engine_physics::Hit => QueryHit;
+    "fn" #[cfg(feature = "physics")] engine_physics::add_body => add_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::remove_body => remove_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::body_state => body_state;
+    "fn" #[cfg(feature = "physics")] engine_physics::body_contacts => body_contacts;
+    "fn" #[cfg(feature = "physics")] engine_physics::set_body_velocity => set_body_velocity;
+    "fn" #[cfg(feature = "physics")] engine_physics::set_body_pose => set_body_pose;
+    "fn" #[cfg(feature = "physics")] engine_physics::push_body => push_body;
+    "fn" #[cfg(feature = "physics")] engine_physics::overlap => overlap;
+    "fn" #[cfg(feature = "physics")] engine_physics::shape_cast => shape_cast;
+    "fn" #[cfg(feature = "physics")] engine_physics::raycast_all => raycast_all;
+    "fn" #[cfg(feature = "physics")] engine_physics::raycast_first => raycast_first;
+    // Water (decision 0853): the core seam; with `fluid`, the components and the ledger.
+    "struct" engine_core::module::FluidAccess => FluidAccess;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidField => FluidField;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidCells => FluidCells;
+    "enum" #[cfg(feature = "fluid")] engine_fluid::FluidGround => FluidGround;
+    "enum" #[cfg(feature = "fluid")] engine_fluid::FluidEdges => FluidEdges;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidSource => FluidSource;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidSink => FluidSink;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidBlock => FluidBlock;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedger => FluidLedger;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedgerField => FluidLedgerField;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedgerType => FluidLedgerType;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFine => FluidFine;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFocus => FluidFocus;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::air::FluidAir => FluidAir;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidVolume => FluidVolume;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidSwim => FluidSwim;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidIgnore => FluidIgnore;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::draw::FluidSurface => FluidSurface;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

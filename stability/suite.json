@@ -1212,6 +1212,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "knight-gait",
+      "description": "Stepping for any stance: a CC0 knight moved round a circle stands, walks, trots, slows and stops while its AnimGait plants its feet on the ground (found by ray) and swings its arms; no clip moves its feet.",
+      "kind": "sim",
+      "scene": "examples/knight-gait.scene.json",
+      "fast_ticks": 720,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-ragdoll",
       "description": "Ragdolls and springy bones: a CC0 knight's ragdoll (12 bodies, cone and hinge joints) falls down a flight of stairs and comes to rest, and a running knight's arms swing on springs.",
       "kind": "sim",

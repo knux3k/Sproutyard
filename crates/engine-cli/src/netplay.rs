@@ -267,6 +267,9 @@ pub struct HostRun<'a> {
     pub flags: &'a SessionFlags,
     /// Run as a dedicated server (`sproutyard serve`, decision 0572); `None` is the soak host.
     pub serve: Option<ServeRun<'a>>,
+    /// The host holds a slot and plays (`netplay host`); false for a dedicated server, whose
+    /// slots all go to clients (decision 0811).
+    pub plays: bool,
 }
 
 /// What a dedicated server adds to the host loop: it has no player of its own (no random
@@ -291,6 +294,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut mods = flags.mods(agent, run.scene)?;
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
     let mut cfg = flags.config(&sim)?;
+    cfg.host_plays = run.plays;
     if let Some(m) = mods.as_mut() {
         cfg.content = std::mem::take(&mut m.content);
     }
@@ -311,6 +315,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             .is_some_and(|s| s.stop.load(std::sync::atomic::Ordering::Relaxed))
     };
     let mut host = Host::new(cfg.clone(), t.local(), start, &[]);
+    let host_peer = t.local();
     let clock = Instant::now();
 
     // Gather: answer hellos (they queue as joins) until enough players are waiting.
@@ -376,7 +381,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             let frame = host.next_frame();
             for r in &frame.roster {
                 match *r {
-                    RosterEvent::Join { slot, .. } if slot != 0 => {
+                    RosterEvent::Join { slot, peer } if peer != host_peer => {
                         joined += 1;
                         events.push(json!({"tick": frame.tick, "join": slot}));
                     }
@@ -454,7 +459,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 "status": "serving",
                 "addr": local.to_string(),
                 "tick": host.next_tick(),
-                "players": host.slots().len() - 1,
+                "players": host.remote_players(),
                 "players_joined": joined,
                 "players_gone": gone,
                 "snapshots_sent": snapshots,
@@ -479,7 +484,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 last_slowest = slowest;
             }
             let at = progress_at.unwrap_or(now);
-            if host.slots().len() == 1 || now.saturating_sub(at) > grace {
+            if host.remote_players() == 0 || now.saturating_sub(at) > grace {
                 break;
             }
         }
@@ -494,7 +499,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         "final_hash": sim.state_hash(),
         "players_joined": joined,
         "players_gone": gone,
-        "players_left_at_end": host.slots().len() - 1,
+        "players_left_at_end": host.remote_players(),
         "snapshots_sent": snapshots,
         "desyncs": desyncs,
         "events": events.kept,

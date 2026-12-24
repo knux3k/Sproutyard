@@ -149,3 +149,38 @@ fn shutdown_removes_the_run_folder_and_temp_dirs_clean_up_on_drop() {
     engine_host::shutdown();
     assert!(!run.exists());
 }
+
+/// `SPROUTYARD_RUN_ROOT` may point at a folder that holds more than run folders, and a root
+/// may be a link someone else made: only what the engine named and locked is ever removed.
+#[test]
+fn the_sweep_leaves_folders_the_engine_did_not_make() {
+    let dir = scratch("bystanders");
+    let root = dir.join("runs");
+    let keep = ["thesis", "2026-photos", "1234-0badcafe0"];
+    for name in keep {
+        std::fs::create_dir_all(root.join(name)).unwrap();
+        std::fs::write(root.join(name).join("work.txt"), b"mine").unwrap();
+    }
+    // Locked by nobody, but not a name the engine gives.
+    std::fs::create_dir_all(root.join("backup")).unwrap();
+    std::fs::write(root.join("backup/owner.lock"), b"").unwrap();
+    // A start cut off before its lock file, and a dead run.
+    std::fs::create_dir_all(root.join("99-000000010")).unwrap();
+    std::fs::create_dir_all(root.join("98-000000010/work-0")).unwrap();
+    std::fs::write(root.join("98-000000010/owner.lock"), b"").unwrap();
+    std::thread::sleep(Duration::from_millis(2100));
+    #[cfg(unix)]
+    {
+        let link = dir.join("link");
+        std::os::unix::fs::symlink(&root, &link).unwrap();
+        assert!(engine_host::sweep_stale_in(&link).is_empty());
+    }
+    let mut swept = engine_host::sweep_stale_in(&root);
+    swept.sort();
+    assert_eq!(swept, [root.join("98-000000010"), root.join("99-000000010")]);
+    for name in keep {
+        assert!(root.join(name).join("work.txt").exists(), "{name}");
+    }
+    assert!(root.join("backup").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}

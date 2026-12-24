@@ -151,6 +151,12 @@ pub(crate) struct Fine {
     round: Option<FineRound>,
 }
 
+/// Fine cells of the tiles stepping in a tick below which they step on the calling thread:
+/// 16 tiles of 16 x 16 cells. Measured on 4 cores (decision 0860): 3 to 12 tiles of 256 cells
+/// took 2 to 40 % longer on the pool than on one thread; from about 20 tiles, or 5 tiles of
+/// 1,024 cells, the pool wins.
+pub const PARALLEL_MIN_CELLS: usize = 4096;
+
 /// How fine tiles meet across a round world's face edges (PHY-18, decision 0599). Plain
 /// tables held by value (a few kilobytes), made once when the field loads.
 pub(crate) struct FineRound {
@@ -792,12 +798,17 @@ impl Fine {
     }
 
     /// Sets every tile's wind push from the coarse wind `wind` (per coarse cell, m/s; empty:
-    /// still air) and keeps a tile with wind on its water stepping (PHY-14).
-    pub fn set_wind(&mut self, wind: &[[f32; 2]]) {
-        if wind.is_empty() {
-            for t in self.tiles.values_mut() {
+    /// still air) and keeps a tile with wind on its water stepping (PHY-14). With `rest`
+    /// (`FluidWindRest`), the wind is held in steps and only wet cells whose push
+    /// changed wake their tile.
+    pub fn set_wind(&mut self, wind: &[[f32; 2]], rest: Option<crate::FluidWindRest>) {
+        for t in self.tiles.values_mut() {
+            t.grid.wind_min_pull = if rest.is_some() { grid::WIND_MIN_PULL } else { 0 };
+            if wind.is_empty() {
                 t.grid.wind.clear();
             }
+        }
+        if wind.is_empty() {
             return;
         }
         let (side, t, cell_mm) = (self.side(), self.t, self.cell_mm);
@@ -808,33 +819,42 @@ impl Fine {
             let Some(mut push) = self.tiles.get_mut(&key).map(|t| std::mem::take(&mut t.grid.wind)) else {
                 continue;
             };
-            push.clear();
+            // A tile that had no push yet (just opened, or the wind just rose) wakes wherever
+            // it is wet, as without `rest`.
+            let fresh = rest.is_none() || push.len() != side * side;
             push.resize(side * side, [0; 2]);
+            let Some(tile) = self.tiles.get(&key) else {
+                continue;
+            };
+            let mut stir: Vec<usize> = Vec::new();
             for j in 0..t {
                 for i in 0..t {
-                    if let Some(w) = wind.get(self.coarse_of(key, i, j)) {
-                        push[self.at(i, j)] = grid::water_push(*w, cell_mm);
+                    let c = self.at(i, j);
+                    let p = match wind.get(self.coarse_of(key, i, j)) {
+                        Some(w) => grid::water_push(rest.map_or(*w, |r| r.hold(*w)), cell_mm),
+                        None => [0; 2],
+                    };
+                    let wet = tile
+                        .grid
+                        .cell_slots(c)
+                        .iter()
+                        .any(|s| s.kind != EMPTY && s.vol > 0);
+                    // A dry cell's push is kept at zero, so water reaching it later counts as
+                    // a change and wakes the tile.
+                    let p = if wet { p } else { [0; 2] };
+                    let changed = if fresh { p != [0; 2] } else { p != push[c] };
+                    if wet && changed {
+                        stir.push(c);
                     }
+                    push[c] = p;
                 }
             }
             let Some(tile) = self.tiles.get_mut(&key) else {
                 continue;
             };
-            for (c, p) in push.iter_mut().enumerate() {
-                if *p == [0; 2] {
-                    continue;
-                }
-                if tile
-                    .grid
-                    .cell_slots(c)
-                    .iter()
-                    .any(|s| s.kind != EMPTY && s.vol > 0)
-                {
-                    tile.grid.stir_cell(c);
-                    tile.busy = true;
-                } else {
-                    *p = [0; 2];
-                }
+            for &c in &stir {
+                tile.grid.stir_cell(c);
+                tile.busy = true;
             }
             tile.grid.wind = push;
         }
@@ -858,7 +878,16 @@ impl Fine {
             self.fill_halo(key, HaloPart::All);
         }
         // The halves of the step run on the pool, a tile per job: each sees only its own
-        // grid (the halos hold the copies it needs).
+        // grid (the halos hold the copies it needs). A few small tiles go faster on this
+        // thread than handed out (waking the pool costs more than the work), so the pool is
+        // used only from `PARALLEL_MIN_CELLS` cells; each tile steps alone either way, so the
+        // result is the same bits.
+        let inline = Jobs::inline();
+        let jobs = if run.len() * self.t * self.t >= PARALLEL_MIN_CELLS {
+            jobs
+        } else {
+            &inline
+        };
         let consts = &self.consts;
         let mut list: Vec<&mut Tile> = self
             .tiles
@@ -1050,7 +1079,8 @@ impl Fine {
                         };
                         for si in 0..coarse.layers {
                             let s = coarse.slots[c * coarse.layers + si];
-                            if s.kind != EMPTY {
+                            // In bands (decision 0863) only cells of the band send.
+                            if s.kind != EMPTY && coarse.sends(c) {
                                 let m = moved(
                                     coarse.out[c * coarse.layers + si][d],
                                     coarse.carry[c * coarse.layers + si][d],
@@ -1059,7 +1089,7 @@ impl Fine {
                             }
                             if let Some((n, back)) = nb {
                                 let s = coarse.slots[n * coarse.layers + si];
-                                if s.kind != EMPTY {
+                                if s.kind != EMPTY && coarse.sends(n) {
                                     let k = n * coarse.layers + si;
                                     let m = moved(coarse.out[k][back], coarse.carry[k][back]);
                                     count(s.kind, m as i64);

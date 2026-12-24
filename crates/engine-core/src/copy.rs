@@ -8,6 +8,7 @@
 
 use crate::builtin::SceneRef;
 use crate::error::{Diagnostic, Errors, Result, codes};
+use crate::game_data::{GameData, GamePart, GameTypes, STORE, part_to_json};
 use crate::registry::{Kind, Registry, TypeEntry};
 use crate::scene::{SceneEntity, SceneId, SceneName};
 use bevy_ecs::prelude::*;
@@ -129,64 +130,132 @@ pub fn remap_reflect(
     Ok(())
 }
 
-fn component<'r>(registry: &'r Registry, name: &str, owner: u64) -> Result<&'r TypeEntry> {
-    registry
-        .get(name)
-        .filter(|e| e.kind == Kind::Component)
-        .ok_or_else(|| {
-            Errors::from(
-                Diagnostic::error(
-                    codes::SCENE_UNKNOWN_COMPONENT,
-                    format!("unknown component `{name}`"),
-                )
-                .entity(owner)
-                .component(name),
-            )
-        })
+/// One component value checked against its type. A component the game declares in its
+/// `components.json` (decision 0365) has no type of its own: its value is the [`GamePart`]
+/// that goes into the entity's one [`GameData`] store.
+enum Typed<'r> {
+    Own(&'r TypeEntry, Box<dyn Reflect>),
+    Declared(GamePart),
 }
 
-/// One component value checked against its type, with its references moved through `map`.
-/// `owner` (the entity's old id) is only used in errors.
-pub fn typed_copy<'r>(
+impl Typed<'_> {
+    fn value(&self) -> &dyn PartialReflect {
+        match self {
+            Typed::Own(_, v) => v.as_partial_reflect(),
+            Typed::Declared(p) => p,
+        }
+    }
+
+    fn value_mut(&mut self) -> &mut dyn PartialReflect {
+        match self {
+            Typed::Own(_, v) => v.as_partial_reflect_mut(),
+            Typed::Declared(p) => p,
+        }
+    }
+
+    fn to_json(&self, registry: &Registry) -> Value {
+        match self {
+            Typed::Own(_, v) => registry.to_json(v.as_partial_reflect()),
+            Typed::Declared(p) => part_to_json(p),
+        }
+    }
+}
+
+/// `game` holds the game's declared components; `owner` (the entity's old id) is only used in
+/// errors.
+fn typed<'r>(
     registry: &'r Registry,
+    game: &GameTypes,
+    name: &str,
+    value: &Value,
+    owner: u64,
+) -> Result<Typed<'r>> {
+    if let Some(decl) = game.get(name) {
+        return decl.read(value).map(Typed::Declared).map_err(|problems| {
+            Errors(
+                problems
+                    .into_iter()
+                    .map(|p| {
+                        let d = Diagnostic::error(p.code, p.message)
+                            .entity(owner)
+                            .component(name)
+                            .fix(p.fix);
+                        match p.field {
+                            Some(f) => d.field(f),
+                            None => d,
+                        }
+                    })
+                    .collect(),
+            )
+        });
+    }
+    let Some(entry) = registry.get(name).filter(|e| e.kind == Kind::Component) else {
+        return Err(Diagnostic::error(
+            codes::SCENE_UNKNOWN_COMPONENT,
+            format!("unknown component `{name}`"),
+        )
+        .entity(owner)
+        .component(name)
+        .into());
+    };
+    match registry.from_json(entry, value) {
+        Ok(boxed) => Ok(Typed::Own(entry, boxed)),
+        Err(e) => Err(Diagnostic::error(
+            codes::SCENE_FIELD_TYPE,
+            format!("`{name}` has a wrong value: {e}"),
+        )
+        .entity(owner)
+        .component(name)
+        .into()),
+    }
+}
+
+/// [`typed`] with the value's references moved through `map`.
+fn typed_copy<'r>(
+    registry: &'r Registry,
+    game: &GameTypes,
     name: &str,
     value: &Value,
     map: &BTreeMap<u64, u64>,
     owner: u64,
-) -> Result<(&'r TypeEntry, Box<dyn Reflect>)> {
-    let entry = component(registry, name, owner)?;
-    let mut boxed = registry.from_json(entry, value).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(
-                codes::SCENE_FIELD_TYPE,
-                format!("`{name}` has a wrong value: {e}"),
-            )
-            .entity(owner)
-            .component(name),
-        )
-    })?;
-    remap_reflect(boxed.as_partial_reflect_mut(), map).map_err(|id| outside(name, owner, id))?;
-    Ok((entry, boxed))
+) -> Result<Typed<'r>> {
+    let mut v = typed(registry, game, name, value, owner)?;
+    remap_reflect(v.value_mut(), map).map_err(|id| outside(name, owner, id))?;
+    Ok(v)
+}
+
+/// The components of `e`, each checked against its type and with its references moved through
+/// `map`, ready for [`TypeEntry::insert`]. Those the game declares come as the entity's one
+/// [`GameData`] store. The caller owns the values.
+pub fn typed_components<'r>(
+    registry: &'r Registry,
+    game: &GameTypes,
+    e: &SceneEntity,
+    map: &BTreeMap<u64, u64>,
+) -> Result<Vec<(&'r TypeEntry, Box<dyn Reflect>)>> {
+    let mut out = Vec::with_capacity(e.components.len());
+    let mut store = GameData::default();
+    for (name, value) in &e.components {
+        match typed_copy(registry, game, name, value, map, e.id)? {
+            Typed::Own(entry, v) => out.push((entry, v)),
+            Typed::Declared(part) => store.set(part),
+        }
+    }
+    if !store.parts.is_empty()
+        && let Some(entry) = registry.get(STORE)
+    {
+        out.push((entry, Box::new(store)));
+    }
+    Ok(out)
 }
 
 /// A component value in canonical form (through its type, so `1` for an `f32` becomes `1.0`),
 /// references unchanged.
 pub fn canonical_value(registry: &Registry, name: &str, value: &Value, owner: u64) -> Result<Value> {
-    let entry = component(registry, name, owner)?;
-    let boxed = registry.from_json(entry, value).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(
-                codes::SCENE_FIELD_TYPE,
-                format!("`{name}` has a wrong value: {e}"),
-            )
-            .entity(owner)
-            .component(name),
-        )
-    })?;
-    Ok(registry.to_json(boxed.as_partial_reflect()))
+    Ok(typed(registry, registry.game(), name, value, owner)?.to_json(registry))
 }
 
-/// [`typed_copy`] back to JSON: the canonical value with its references moved.
+/// [`canonical_value`] with its references moved through `map`.
 pub fn remap_value(
     registry: &Registry,
     name: &str,
@@ -194,8 +263,7 @@ pub fn remap_value(
     map: &BTreeMap<u64, u64>,
     owner: u64,
 ) -> Result<Value> {
-    let (_, boxed) = typed_copy(registry, name, value, map, owner)?;
-    Ok(registry.to_json(boxed.as_partial_reflect()))
+    Ok(typed_copy(registry, registry.game(), name, value, map, owner)?.to_json(registry))
 }
 
 fn outside(name: &str, owner: u64, id: u64) -> Errors {
@@ -212,19 +280,9 @@ fn outside(name: &str, owner: u64, id: u64) -> Errors {
 /// Every entity id that a component value refers to, in field order (through its type, so
 /// only [`SceneRef`] fields count). Used to keep entities that refer to each other together.
 pub fn refs_of(registry: &Registry, name: &str, value: &Value, owner: u64) -> Result<Vec<u64>> {
-    let entry = component(registry, name, owner)?;
-    let boxed = registry.from_json(entry, value).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(
-                codes::SCENE_FIELD_TYPE,
-                format!("`{name}` has a wrong value: {e}"),
-            )
-            .entity(owner)
-            .component(name),
-        )
-    })?;
+    let v = typed(registry, registry.game(), name, value, owner)?;
     let mut out = Vec::new();
-    crate::scene::collect_refs(boxed.as_partial_reflect(), &mut out);
+    crate::scene::collect_refs(v.value(), &mut out);
     Ok(out)
 }
 
@@ -239,20 +297,26 @@ pub fn renumber_value(
     value: &Value,
     moved: &BTreeMap<u64, u64>,
 ) -> Result<Option<Value>> {
-    let Some(entry) = registry.get(name) else {
-        return Ok(None);
-    };
-    let mut boxed = registry.from_json(entry, value).map_err(|e| {
-        Errors::from(
-            Diagnostic::error(
-                codes::SCENE_FIELD_TYPE,
-                format!("`{name}` has a wrong value: {e}"),
+    let mut v = if registry.game().get(name).is_some() {
+        typed(registry, registry.game(), name, value, 0)?
+    } else {
+        // Resources too, so not through [`typed`].
+        let Some(entry) = registry.get(name) else {
+            return Ok(None);
+        };
+        let boxed = registry.from_json(entry, value).map_err(|e| {
+            Errors::from(
+                Diagnostic::error(
+                    codes::SCENE_FIELD_TYPE,
+                    format!("`{name}` has a wrong value: {e}"),
+                )
+                .component(name),
             )
-            .component(name),
-        )
-    })?;
+        })?;
+        Typed::Own(entry, boxed)
+    };
     let mut refs = Vec::new();
-    crate::scene::collect_refs(boxed.as_partial_reflect(), &mut refs);
+    crate::scene::collect_refs(v.value(), &mut refs);
     if !refs.iter().any(|r| moved.contains_key(r)) {
         return Ok(None);
     }
@@ -262,8 +326,8 @@ pub fn renumber_value(
         .map(|r| (*r, moved.get(r).copied().unwrap_or(*r)))
         .collect();
     // Every reference found is in `full`, so the walk cannot stop early.
-    remap_reflect(boxed.as_partial_reflect_mut(), &full).map_err(|id| outside(name, 0, id))?;
-    Ok(Some(registry.to_json(boxed.as_partial_reflect())))
+    remap_reflect(v.value_mut(), &full).map_err(|id| outside(name, 0, id))?;
+    Ok(Some(v.to_json(registry)))
 }
 
 /// The ids `first_id`, `first_id + 1`, ... given to `entities` in order.
@@ -308,17 +372,19 @@ pub fn spawn_entities(
     entities: &[SceneEntity],
     max_live: u64,
 ) -> Result<Vec<(u64, Entity)>> {
+    // The world's own list: a script host's registry does not hold the game's. A clone of one
+    // shared pointer, so that the world can be changed below.
+    let game = match world.get_resource::<GameTypes>() {
+        Some(g) => g.clone(),
+        None => registry.game().clone(),
+    };
     // Ids are only taken once every value is known to be good.
     let next = world.get_resource::<SpawnIds>().map_or(0, |s| s.next);
     let first = next.max(max_live + 1);
     let map = id_map(entities, first);
     let mut typed = Vec::with_capacity(entities.len());
     for e in entities {
-        let mut values = Vec::with_capacity(e.components.len());
-        for (name, value) in &e.components {
-            values.push(typed_copy(registry, name, value, &map, e.id)?);
-        }
-        typed.push(values);
+        typed.push(typed_components(registry, &game, e, &map)?);
     }
     take_ids(world, entities.len() as u64, max_live);
     let mut out = Vec::with_capacity(entities.len());
