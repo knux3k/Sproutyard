@@ -707,7 +707,15 @@ impl Sim {
     /// an answer that reports both builds it once.
     pub fn hashes(&mut self) -> (String, String) {
         let text = self.snapshot().to_text();
-        (self.hash_text(&text, true), self.hash_text(&text, false))
+        let rng = self.world.resource::<SimRng>().state();
+        // Both hashes start with the same scene text, often megabytes: it goes through
+        // SHA-256 once and the hasher's state (about a hundred bytes) is copied for the
+        // second, which then only takes its short tail.
+        let body = text_hasher(&text);
+        (
+            finish_state_hash(body.clone(), Some(self.tick()), rng),
+            finish_state_hash(body, None, rng),
+        )
     }
 
     fn hash_text(&self, text: &str, with_tick: bool) -> String {
@@ -718,8 +726,18 @@ impl Sim {
 
 /// The state hash of scene text, tick (`None`: the content hash) and RNG state.
 fn hash_state_text(text: &str, tick: Option<u64>, rng: u64) -> String {
+    finish_state_hash(text_hasher(text), tick, rng)
+}
+
+/// A SHA-256 state that has taken the scene text, the shared start of every state hash.
+fn text_hasher(text: &str) -> Sha256 {
     let mut h = Sha256::new();
     h.update(text.as_bytes());
+    h
+}
+
+/// The state hash from a hasher that has taken the scene text: adds tick and RNG state.
+fn finish_state_hash(mut h: Sha256, tick: Option<u64>, rng: u64) -> String {
     // Fed in two pieces; SHA-256 sees the same bytes as the one "tick=..\nrng=..\n" piece it
     // was always given, so pinned state hashes do not move.
     if let Some(tick) = tick {
