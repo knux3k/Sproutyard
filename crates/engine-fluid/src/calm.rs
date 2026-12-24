@@ -89,6 +89,17 @@ pub struct Bodies {
     size: Vec<u64>,
     /// `(body, cell)`: shore cells beside a cell of another chunk, in border order.
     cross: Vec<[u32; 2]>,
+    /// `border` is grouped by the two chunks of each pair: group `k` joins chunks
+    /// `pair_chunks[k]` and is `border[pair_start[k]..pair_start[k + 1]]` (fixed shape).
+    pair_start: Vec<usize>,
+    pair_chunks: Vec<[u32; 2]>,
+    /// Per chunk, the groups it is in (fixed shape).
+    pairs_of: Vec<Vec<u32>>,
+    /// Per group, the pieces it joins (`[piece in the first chunk, piece in the second]`,
+    /// each pair once) and the cells of a piece beside a cell of the other chunk that is in
+    /// no piece and no wall. Worked out again only when one of its chunks is searched again.
+    links: Vec<Vec<[u16; 2]>>,
+    pair_cross: Vec<Vec<u32>>,
 }
 
 /// Whether coarse `cell` can be part of a calm body of `kind` (see the module notes).
@@ -333,7 +344,32 @@ fn shape(grid: &Grid) -> (Vec<u32>, Vec<[u32; 2]>) {
             }
         }
     }
+    // Grouped by chunk pair, in order of the pair (a stable sort keeps each group's cells in
+    // index order).
+    border.sort_by_key(|&[a, c]| (chunk_at[a as usize], chunk_at[c as usize]));
     (chunk_at, border)
+}
+
+/// The groups of a grouped border: start of each, its two chunks, and per chunk its groups.
+fn groups(
+    border: &[[u32; 2]],
+    chunk_at: &[u32],
+    chunks: usize,
+) -> (Vec<usize>, Vec<[u32; 2]>, Vec<Vec<u32>>) {
+    let mut start = Vec::new();
+    let mut pair = Vec::new();
+    let mut of = vec![Vec::new(); chunks];
+    for (i, &[a, c]) in border.iter().enumerate() {
+        let k = [chunk_at[a as usize], chunk_at[c as usize]];
+        if pair.last() != Some(&k) {
+            of[k[0] as usize].push(pair.len() as u32);
+            of[k[1] as usize].push(pair.len() as u32);
+            start.push(i);
+            pair.push(k);
+        }
+    }
+    start.push(border.len());
+    (start, pair, of)
 }
 
 impl Bodies {
@@ -349,11 +385,18 @@ impl Bodies {
             }
             _ => {
                 let (chunk_at, border) = shape(grid);
+                let (pair_start, pair_chunks, pairs_of) = groups(&border, &chunk_at, grid.awake.len());
+                let np = pair_chunks.len();
                 let mut b = Bodies {
                     kind,
                     local: vec![NO_PIECE; grid.cells()],
                     chunk_at,
                     border,
+                    pair_start,
+                    pair_chunks,
+                    pairs_of,
+                    links: vec![Vec::new(); np],
+                    pair_cross: vec![Vec::new(); np],
                     chunks: vec![Pieces::default(); grid.awake.len()],
                     first: Vec::new(),
                     body_of: Vec::new(),
@@ -371,14 +414,16 @@ impl Bodies {
         grid.touched.fill(false);
         // Untouched chunks hold the same pieces, and their borders the same ground (a change
         // of ground touches its chunk), so the bodies are those of the last join.
-        if !matches!(&searched, Searched::Chunks(l) if l.is_empty()) {
-            b.join(grid);
+        match &searched {
+            Searched::Chunks(l) if l.is_empty() => {}
+            Searched::Chunks(l) => b.join(grid, Some(l)),
+            Searched::All => b.join(grid, None),
         }
         if cfg!(debug_assertions) {
             let all: Vec<usize> = (0..grid.awake.len()).collect();
             let mut fresh = b.empty_like();
             rebuild(grid, &mut fresh, &all, jobs);
-            fresh.join(grid);
+            fresh.join(grid, None);
             debug_assert!(
                 fresh.chunks == b.chunks
                     && fresh.body_of == b.body_of
@@ -397,6 +442,12 @@ impl Bodies {
             local: vec![NO_PIECE; self.local.len()],
             chunk_at: self.chunk_at.clone(), // the check's own copy; debug builds only
             border: self.border.clone(),
+            // The check's own copies of the fixed shape; debug builds only.
+            pair_start: self.pair_start.clone(),
+            pair_chunks: self.pair_chunks.clone(),
+            pairs_of: self.pairs_of.clone(),
+            links: vec![Vec::new(); self.links.len()],
+            pair_cross: vec![Vec::new(); self.pair_cross.len()],
             chunks: vec![Pieces::default(); self.chunks.len()],
             first: Vec::new(),
             body_of: Vec::new(),
@@ -408,8 +459,10 @@ impl Bodies {
         }
     }
 
-    /// Joins pieces across chunk borders and numbers the bodies by their first piece.
-    fn join(&mut self, grid: &Grid) {
+    /// Joins pieces across chunk borders and numbers the bodies by their first piece. The
+    /// links of each pair of chunks are kept: only the groups of chunks in `again` (every
+    /// group with `None`) are read from the border again.
+    fn join(&mut self, grid: &Grid, again: Option<&[usize]>) {
         self.first.clear();
         self.first.push(0);
         for p in &self.chunks {
@@ -417,23 +470,38 @@ impl Bodies {
             self.first.push(next);
         }
         let total = self.first[self.first.len() - 1] as usize;
-        let mut parent: Vec<u32> = (0..total as u32).collect();
-        let gid = |b: &Bodies, c: u32| -> Option<u32> {
-            let l = b.local[c as usize];
-            (l != NO_PIECE).then(|| b.first[b.chunk_at[c as usize] as usize] + u32::from(l))
-        };
-        let mut cross_cells: Vec<u32> = Vec::new();
-        for &[a, c] in &self.border {
-            match (gid(self, a), gid(self, c)) {
-                (Some(ga), Some(gc)) => {
-                    let (ra, rc) = (root32(&mut parent, ga), root32(&mut parent, gc));
-                    if ra != rc {
-                        parent[ra.max(rc) as usize] = ra.min(rc);
-                    }
+        let mut stale = vec![again.is_none(); self.pair_chunks.len()];
+        for &ch in again.unwrap_or(&[]) {
+            for &k in &self.pairs_of[ch] {
+                stale[k as usize] = true;
+            }
+        }
+        for (k, _) in stale.iter().enumerate().filter(|(_, s)| **s) {
+            let (links, cross) = (&mut self.links[k], &mut self.pair_cross[k]);
+            links.clear();
+            cross.clear();
+            for &[a, c] in &self.border[self.pair_start[k]..self.pair_start[k + 1]] {
+                match (self.local[a as usize], self.local[c as usize]) {
+                    (NO_PIECE, NO_PIECE) => {}
+                    (la, NO_PIECE) if la != NO_PIECE && grid.ground[c as usize] < WALL_UM => cross.push(a),
+                    (NO_PIECE, lc) if lc != NO_PIECE && grid.ground[a as usize] < WALL_UM => cross.push(c),
+                    (la, lc) if la != NO_PIECE && lc != NO_PIECE => links.push([la, lc]),
+                    _ => {}
                 }
-                (Some(_), None) if grid.ground[c as usize] < WALL_UM => cross_cells.push(a),
-                (None, Some(_)) if grid.ground[a as usize] < WALL_UM => cross_cells.push(c),
-                _ => {}
+            }
+            links.sort_unstable();
+            links.dedup();
+        }
+        let mut parent: Vec<u32> = (0..total as u32).collect();
+        for (k, links) in self.links.iter().enumerate() {
+            let [ca, cc] = self.pair_chunks[k];
+            let (fa, fc) = (self.first[ca as usize], self.first[cc as usize]);
+            for &[la, lc] in links {
+                let (ga, gc) = (fa + u32::from(la), fc + u32::from(lc));
+                let (ra, rc) = (root32(&mut parent, ga), root32(&mut parent, gc));
+                if ra != rc {
+                    parent[ra.max(rc) as usize] = ra.min(rc);
+                }
             }
         }
         self.body_of.clear();
@@ -474,8 +542,10 @@ impl Bodies {
             }
         }
         self.cross.clear();
-        for c in cross_cells {
-            if let Some(g) = gid(self, c) {
+        for &c in self.pair_cross.iter().flatten() {
+            let l = self.local[c as usize];
+            if l != NO_PIECE {
+                let g = self.first[self.chunk_at[c as usize] as usize] + u32::from(l);
                 self.cross.push([self.body_of[g as usize], c]);
             }
         }
