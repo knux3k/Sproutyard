@@ -733,6 +733,14 @@ impl Grid {
         }
     }
 
+    /// Cells per row and per column (of one face on a sphere, of one floor on a flat grid).
+    pub fn face_size(&self) -> (u32, u32) {
+        match self.shape {
+            Shape::Sphere { .. } => (self.n, self.n),
+            Shape::Flat { w, h, .. } => (w, h),
+        }
+    }
+
     pub fn tiles(&self) -> usize {
         let (pw, ph) = self.tiles_across();
         let faces = if self.is_flat() { self.layers() as usize } else { 6 };

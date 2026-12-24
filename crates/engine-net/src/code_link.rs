@@ -517,13 +517,16 @@ impl<D: Datagram> CodeLink<D> {
             }
         };
         match h.kind {
-            kind::HELLO => self.on_hello(i, h, body, direct),
+            // Handshakes go through the relay, which vouches for the sender's number. Straight
+            // from an address, any member could make one in another's name (decision 0775).
+            kind::HELLO | kind::WELCOME if direct.is_some() => self.stats.dropped += 1,
+            kind::HELLO => self.on_hello(i, h, body),
             kind::WELCOME => self.on_welcome(i, body),
             _ => self.on_sealed(i, bytes, direct),
         }
     }
 
-    fn on_hello(&mut self, i: usize, h: PeerHeader, body: &[u8], direct: Option<PeerId>) {
+    fn on_hello(&mut self, i: usize, h: PeerHeader, body: &[u8]) {
         // The newer member starts; a first message from an older one is out of turn.
         if h.from < self.me || body.len() != HELLO_LEN {
             self.stats.refused += 1;
@@ -556,7 +559,7 @@ impl<D: Datagram> CodeLink<D> {
         };
         self.header(kind::WELCOME, h.from);
         self.out.extend_from_slice(&welcome);
-        self.send_out(h.from, direct);
+        self.send_out(h.from, None);
     }
 
     fn on_welcome(&mut self, i: usize, body: &[u8]) {

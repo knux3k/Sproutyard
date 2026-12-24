@@ -7,25 +7,40 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Fixed: memory and save files no longer grow for as long as a game runs. A player's window
+  records its input only with `--record`, a web page only after `Game.record()` (#522).
+- Changed: every player of an online game needs this version; an older one gets no answer.
+- Fixed: one bad client no longer stops an online game; a player who left can come back; large
+  Steam messages arrive whole; changes made without a network go up later (#547).
+- Fixed: crowds reach goals while obstacles move; `OnStart` sounds start in later scenes and on
+  spawned entities; a restored run stays the same with bodies floating in a fluid; cells and
+  prefabs take components from `components.json`; the start-up sweep deletes only folders the
+  engine made (#558).
+
+Internal: #562.
+
+## [0.9.0] - 2026-12-24
+
+Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
+engine builds for the web and Android, and a whole-engine review fixed saves, crashes and
+advisories before this tag. `engine-sdk`, the supported Rust surface, is in a tag for the first
+time. Feature levels are in `docs/ai/STATUS.md`.
+
+### Known issues
+
+- With `SPROUTYARD_RUN_ROOT` set to a folder that holds other files, the start-up sweep can
+  delete folders there that the engine did not make. Point it only at an empty folder. Fixed in
+  0.9.1.
+- Play online games only with people you trust until 0.9.1, which fixes a fault in online play.
+
 ### Added
 
-- A game's own Rust systems read and dig the ground through `engine-sdk` (0851), and
-  `GroundAccess::height_at_point` takes a point in space, on round worlds too, and returns
-  the point on the ground with its normal.
-- A game's systems push, make and ray bodies through `engine-sdk` (0852).
-- A game's systems move exact volumes of water and read flow and the ledger (0853).
-- A game's systems read and write weather, on round worlds too (0854).
-- A game's systems plant, find, restage and take scattered copies (0855).
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
   a `web` package target), touch as recorded input with tap, drag and pinch (PLT-3), a device
   check and seams for closed platforms (PLT-4, PLT-5). Android phones, tablets and standalone
   headsets (PLT-3): an `android` package target that makes a signed APK, ASTC and ETC2 texture
   blocks, phone quality presets, pausing when the app leaves the screen, and a device check run
   on an emulator in CI.
-- Rust: `engine-sdk` names what a game's own systems touch (decision 0850): `Transform`,
-  `SimClock`, `TimeOfDay`, `take_ids`, save parts and migration steps, `ActionState` and the
-  `pointer` ray, the headset components, and with `hands`, `anim` and `save` the hand, hand
-  pose and save module types.
 - Network: join codes, a relay program `sproutyard-relay` and Noise sessions, so a game connects
   without a store (NET-4); achievements, boards and cloud saves over HTTP without a store
   (NET-7); rollback play with cheap checkpoints (NET-2); a field codec that sends any registered
@@ -68,6 +83,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   `rows`, a filter or `all: true`; `project_validate` is paged (#520).
 - Fixed: an Android game no longer hangs when the system language, text size or the like changes
   while it runs (#520).
+- Fixed: drawing a STEP model no longer panics the renderer (AST-17, #527).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
@@ -83,13 +99,14 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Sound: files marked `"streaming": true` are decoded while they play on the device player
   (AST-7, #490).
 - Speed: script turns, navigation steps, tile map loading, bulk draw copies and rollback
-  restores are cheaper (#508); a native build compiles the script prelude once per process
+  restores are cheaper (#508); physics, terrain and scatter keep their per-tick queries between
+  ticks, so a tick of any scene with physics is cheaper (#517); a native build compiles the script prelude once per process
   and loads it as bytecode (one reviewed `unsafe` call, decision 0767).
 - Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512.
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512, #519.
 
 ## [0.8.0] - 2026-12-13
 

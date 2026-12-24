@@ -302,6 +302,45 @@ fn scripts_spawn_and_set_declared_components() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Decision 0777: a prefab holds declared components, in the scene and when a script spawns it.
+#[test]
+fn a_script_spawns_a_prefab_with_declared_components() {
+    let d = copy("prefab");
+    std::fs::write(
+        d.join("scenes/rat.prefab.json"),
+        r#"{"format":"marionette.prefab","version":1,"entities":[
+        {"id":1,"name":"rat","components":{"Health":{"hp":2},"Pickup":{"owner":1}}}]}"#,
+    )
+    .unwrap();
+    let mut scene: Value = serde_json::from_str(&std::fs::read_to_string(d.join(SCENE)).unwrap()).unwrap();
+    scene["resources"]["PrefabSet"] = json!({ "files": ["rat.prefab.json"] });
+    std::fs::write(d.join(SCENE), scene.to_string()).unwrap();
+    std::fs::write(
+        d.join("scenes/collector.ts"),
+        r#"export function update(self: Entity): void {
+  if (engine.tick !== 1) return;
+  const e = engine.spawnPrefab("rat.prefab.json")!;
+  const h = e.get("Health")!;
+  engine.emit("rat", { hp: h.hp, max: h.max, own: e.get("Pickup")!.owner === e.id });
+}
+"#,
+    )
+    .unwrap();
+    let mut a = Agent::new(&d, false);
+    let ev = call(&mut a, "observe_events", json!({ "scene": SCENE, "ticks": 3 }));
+    let rat = ev["events"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["kind"] == "rat");
+    assert_eq!(
+        rat.unwrap_or(&ev)["detail"],
+        json!({ "hp": 2, "max": 10, "own": true }),
+        "{ev}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 #[test]
 fn heard_events_survive_a_snapshot_in_the_same_and_a_fresh_simulation() {
     let p = sample().join(SCENE);

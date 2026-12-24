@@ -369,7 +369,31 @@ pub struct CrowdAccess {
     pub goal_row: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
     /// Sets one row's tag and its two numbers: crowd, row, tag, numbers.
     pub set_data: CrowdSetDataFn,
+    /// Sends one row to a target of its own (package NAV-8, decision 0821): crowd, row,
+    /// target.
+    pub send: fn(&mut World, u64, u32, CrowdTarget) -> std::result::Result<(), String>,
+    /// Rows near each of some rows (package NAV-9, decision 0823): crowd, rows, radius in
+    /// metres, most per row. Nearest first.
+    pub near: CrowdNearFn,
 }
+
+/// [`CrowdAccess::near`].
+pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;
+
+/// Where a crowd row with a destination of its own heads (package NAV-8, decision 0821),
+/// beside the crowd's shared goals. Such a row's goal reads as [`CROWD_OWN_GOAL`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CrowdTarget {
+    /// A world point.
+    Point([f32; 3]),
+    /// Another row of the same crowd, followed where it walks.
+    Row(u32),
+    /// An entity by scene id, followed by its `Transform`.
+    Entity(u64),
+}
+
+/// The goal index a crowd row with a [`CrowdTarget`] of its own reads as.
+pub const CROWD_OWN_GOAL: u32 = 65_535;
 
 /// Scatter calls offered by the scatter module (package WLD-17, decision 0581) to code that
 /// must not depend on it (scripts' `engine.scatter*` calls, agent operations). The module

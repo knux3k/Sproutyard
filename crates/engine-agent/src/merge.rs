@@ -276,7 +276,7 @@ fn renumbered(
     for e in &theirs.entities {
         let mut components = BTreeMap::new();
         for (name, value) in &e.components {
-            if registry.get(name).is_none() {
+            if registry.get(name).is_none() && registry.game().get(name).is_none() {
                 unknown.insert(name.as_str());
             }
             let v = engine_core::copy::renumber_value(registry, name, value, moved).map_err(|mut err| {

@@ -101,7 +101,8 @@ pub struct Grid {
     pub drem: Vec<[u32; MAX_SOLUTES]>,
     /// Per cell, micrometres that bodies floating or sunk in it add to its head: the fluid
     /// they push aside (PHY-11, decision 0483). Worked out again every tick from the bodies'
-    /// poses, so not saved; zero without bodies.
+    /// poses and the level around them, which includes last tick's; so it is saved with the
+    /// cells (decision 0777). Zero without bodies.
     pub disp: Vec<i64>,
     /// Per cell, the wind's push on a water surface (PHY-14, decision 0372): wind stress over
     /// water's density and g, times the cell side, in square micrometres along X and Z. A
@@ -139,6 +140,13 @@ pub struct Grid {
     k_q40: i64,
     /// Head differences up to this count as level (see [`STILL_UM`]).
     pub still_um: i64,
+    /// Under `FluidWindRest`: on a face the wind leans, a trickle (under one cubic
+    /// centimetre a step) whose pull adds less than this a step fades instead of building
+    /// up (1/16777216 cm3; 0 without it). Water tilted by the wind settles with its head
+    /// differences a hair over the level band, where a pull that took hundreds of steps to
+    /// move one cubic centimetre kept it creeping downwind and awake for good. Set before
+    /// each step; not state.
+    pub wind_min_pull: i64,
     /// A round world's faces (PHY-15, decision 0607): `None` on a flat field.
     pub round: Option<Box<RoundJoin>>,
 }
@@ -276,6 +284,10 @@ pub fn water_push(w: [f32; 2], cell_mm: u32) -> [i64; 2] {
     [p(w[0]), p(w[1])]
 }
 
+/// [`Grid::wind_min_pull`] under `FluidWindRest`: 1/64 cm3 a step, so a trickle that would
+/// take more than 64 steps to move one cubic centimetre stops.
+pub const WIND_MIN_PULL: i64 = 1 << (OUT_SHIFT - 6);
+
 impl Grid {
     /// A dry grid. `dt` is the step length in seconds (ticks per step times the tick).
     pub fn new(nx: usize, nz: usize, layers: usize, cell_mm: u32, dt: f32, open: bool) -> Self {
@@ -315,6 +327,7 @@ impl Grid {
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
             still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
+            wind_min_pull: 0,
             round: None,
         }
     }
@@ -467,6 +480,12 @@ impl Grid {
         self.ground[cell] = t[0];
     }
 
+    /// Puts back what bodies pushed aside in one cell when the state was saved.
+    pub fn load_disp(&mut self, cell: usize, um: i64) {
+        self.disp[cell] = um;
+        self.disp_cells.push(cell);
+    }
+
     /// Sets what bodies push aside: `cells` sorted by cell, each `(cell, micrometres)`;
     /// every other cell goes back to zero. A cell whose value changes wakes its chunk.
     pub fn set_disp(&mut self, cells: &[(usize, i64)]) {
@@ -521,6 +540,27 @@ impl Grid {
                 })
             });
             self.awake[ch] = wet;
+        }
+    }
+
+    /// Steps next time every sleeping chunk that holds fluid where the wind's push differs
+    /// from `last` (the push it last stepped under; same length as `wind`), without marking
+    /// it changed. Water at rest under an unchanged push stays asleep.
+    pub fn stir_changed(&mut self, last: &[[i64; 2]]) {
+        let ncx = self.chunks_x();
+        for ch in 0..self.awake.len() {
+            if self.awake[ch] {
+                continue;
+            }
+            let (x0, z0) = ((ch % ncx) * CHUNK, (ch / ncx) * CHUNK);
+            let x1 = (x0 + CHUNK).min(self.nx);
+            let stir = (z0..(z0 + CHUNK).min(self.nz)).any(|z| {
+                let row = z * self.nx;
+                (row + x0..row + x1).any(|c| {
+                    self.wind[c] != last[c] && self.cell_slots(c).iter().any(|s| s.kind != EMPTY && s.vol > 0)
+                })
+            });
+            self.awake[ch] = stir;
         }
     }
 
@@ -1156,6 +1196,7 @@ impl Grid {
                     c.keep_q16,
                     self.k_q40,
                     self.still_um,
+                    if lean[d] == 0 { 0 } else { self.wind_min_pull },
                 );
                 // A trickle below one cubic centimetre a step that is not growing would never
                 // move anything: it fades instead of hanging there and keeping its chunk awake.
@@ -1546,14 +1587,16 @@ pub fn moved(out: u64, carry: u32) -> u64 {
 /// below one whole cubic centimetre per step is not damped, so a weak steady pull builds up
 /// until it moves something instead of hanging just below that forever.
 ///
+/// A trickle whose pull is under `min_pull` fades too (see [`Grid::wind_min_pull`]).
+///
 /// This is the rule that makes sleep exact: a face whose result was 0 with the same depths
 /// gives 0 again, since a zero flow only grows by a positive pull, which would have made the
 /// earlier result positive too.
-fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64) -> u64 {
+fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64, min_pull: i64) -> u64 {
     let pull = (i128::from(k_q40) * i128::from(depth) * i128::from(dh)) >> 40;
     let pull = pull.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     let damped = ((u128::from(old) * u128::from(keep_q16)) >> 16) as i64;
-    if dh.abs() <= still_um || pull == 0 {
+    if dh.abs() <= still_um || pull == 0 || (old < 1 << OUT_SHIFT && pull.abs() < min_pull) {
         return (damped / 2) as u64;
     }
     let kept = if old < 1 << OUT_SHIFT { old as i64 } else { damped };

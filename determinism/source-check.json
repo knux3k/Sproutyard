@@ -23,6 +23,11 @@
   ],
   "allow": [
     {
+      "file": "crates/engine-net/src/reliable.rs",
+      "token": "RandomState",
+      "reason": "numbers a connection's stream of reliable messages so a restarted peer is told from the old one (decision 0775); the number is compared, never shown to the simulation"
+    },
+    {
       "file": "crates/engine-net/src/code_link.rs",
       "token": "getrandom",
       "reason": "seeds the session keys of a by-code link (decision 0571); keys only encrypt datagrams and never reach the simulation, and tests pass a fixed seed"

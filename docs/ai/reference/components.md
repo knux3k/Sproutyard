@@ -58,6 +58,39 @@ Rust type: `engine_anim::events::AnimEvents`.
 | `events` | array of object {clip, name, time, weight} | yes |  |
 | `tick` | integer | yes |  |
 
+### `AnimGait`
+
+Feet that step by themselves (decision 0836): see the module text. Do not also list the same legs as `Foot` chains in `AnimIk`; other chains (a look, a reach) run after it.
+
+Rust type: `engine_anim::gait::AnimGait`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `forward` | object {x, y, z} | yes | Forward in the model's own axes. |
+| `hips` | string | yes | Bone moved for the body's height and turned for leaning (usually the hips). |
+| `legs` | array of object {bones, pair, side} | yes | Up to [`MAX_LEGS`] legs. |
+| `probe` | number | yes | Metres above and below the body's ground the ray looks for ground. |
+| `spine` | string | yes | Bone turned to raise or lower the front of the body with `stance` (the first spine bone above the hips); empty: the body keeps the clip's pitch. |
+| `stance` | number | yes | 0: every pair of legs carries the body; 1: only the back pair does. |
+| `weight` | number | yes | 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. |
+
+### `AnimGaitState`
+
+Where an [`AnimGait`] is (decision 0837): written by the engine every tick.
+
+Rust type: `engine_anim::gait::AnimGaitState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `accel` | number | yes | Change of speed, m/s^2, smoothed. |
+| `feet` | array of object {at, down, planted, swing} | yes | One per leg, in the order of `AnimGait::legs`. |
+| `gait` | "Stand" \| "Walk" \| "Trot" \| "Run" | yes | Which gait an [`AnimGaitState`] is in. |
+| `heading` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `last` | object {x, y, z} | yes | Where the entity was, and which way it faced, last tick. |
+| `phase` | number | yes | Share of the stride cycle, 0 to 1. |
+| `speed` | number | yes | Speed over the ground, m/s, smoothed. |
+| `turn` | number | yes | Turn rate about up, rad/s, smoothed (positive: counter-clockwise seen from above). |
+
 ### `AnimGraph`
 
 Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`.
@@ -612,6 +645,15 @@ Rust type: `engine_fluid::bodies::FluidIgnore`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `FluidNoWind`
+
+On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow.
+
+Rust type: `engine_fluid::FluidNoWind`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `FluidSink`
 
 Takes fluid each step from the cells within `radius` of the entity.
@@ -676,6 +718,17 @@ Rust type: `engine_fluid::bodies::FluidVolume`.
 | `drag` | number | yes | Drag as `BODY_DRAG` is for fields. |
 | `flow` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `size` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+
+### `FluidWindRest`
+
+On a field's entity: water at rest stays asleep in a steady wind. The wind on the water is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's). Without it, every wet chunk steps every coarse step while any wind blows.
+
+Rust type: `engine_fluid::FluidWindRest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `calm_mps` | number | yes |  |
+| `step_mps` | number | yes |  |
 
 ### `Follow`
 
@@ -2869,6 +2922,18 @@ Rust type: `engine_weather::globe::WorldWeatherState`.
 | `rows` | array of string | yes | The finished grid, one string per 16 strip rows; empty while `pass` is 0. |
 | `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
 
+### `WorldWeatherWarmth`
+
+Warmth the game holds over a round world's own weather (`WorldWeather` on the same entity). The field runs over the six faces side by side, as the world's grid does.
+
+Rust type: `engine_weather::warmth::WorldWeatherWarmth`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pending` | array of object {area, shape, value} | yes |  |
+| `rows` | array of string | yes |  |
+| `shift_c` | integer | yes |  |
+
 ### `XrCharacter`
 
 Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code).
@@ -3144,6 +3209,19 @@ Rust type: `engine_core::post::ColorGrading`.
 | `saturation` | number | yes | Colour strength (0 = grey, 1 = unchanged, 1.3 vivid). |
 | `temperature` | number | yes | White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. |
 | `tint` | number | yes | From -1 (greener) to 1 (more magenta); 0 = unchanged. |
+
+### `CrowdRouteSettings`
+
+Tunables of own routes (optional resource; these defaults apply without it).
+
+Rust type: `engine_nav::crowd::route::CrowdRouteSettings`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells_per_search` | integer | yes | Cells one search expands at most; past it the route ends as near as it got. |
+| `graph_tiles_per_tick` | integer | yes | Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). |
+| `reroute_distance` | number | yes | Metres a followed target may move from where the route ended before the row asks for a new route. |
+| `searches_per_tick` | integer | yes | Route searches each crowd runs a tick at most. |
 
 ### `CrowdSettings`
 
@@ -3937,6 +4015,18 @@ Rust type: `engine_weather::WeatherState`.
 | `rows` | array of string | yes | The finished grid, one string per 16 rows ([`codec`]); empty while `pass` is 0. |
 | `spawned` | integer | yes | Centres made so far (draws the next one from the seed). |
 | `start` | array of object {area, mask, shape, values} | yes | Paints made before the first pass ended, in order. While `pass` is 0 the grid is not saved: a load builds it from the seed and these, so an authored scene stays small. |
+
+### `WeatherWarmth`
+
+Warmth the game holds over the flat weather (`Weather`). Scene data, saved and hashed.
+
+Rust type: `engine_weather::warmth::WeatherWarmth`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pending` | array of object {area, shape, value} | yes | Changes waiting for the end of the pass under way, in order. |
+| `rows` | array of string | yes | The field, hundredths of a degree C per cell, one string per 16 rows; empty: none. |
+| `shift_c` | integer | yes | Added to every cell, hundredths of a degree C (at most 5000 either way). |
 
 ### `Wind`
 

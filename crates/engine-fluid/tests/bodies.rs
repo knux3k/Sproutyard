@@ -218,6 +218,36 @@ fn two_runs_and_a_save_and_load_give_the_same_bytes() {
     assert!(ta == tc, "save and load changed the run");
 }
 
+/// Two crates bobbing side by side stand in each other's ring of cells, so the buoyancy of one
+/// reads what the other pushed aside on the tick before.
+#[test]
+fn neighbours_saved_while_they_bob_go_on_the_same() {
+    let mut s = load(&scene(&[
+        field(1, 24, 24, 250, ""),
+        crate_at(2, 2.4, 2.2, 3.0, 0.5, 700.0, ""),
+        crate_at(3, 3.7, 2.5, 3.0, 0.5, 700.0, ""),
+    ]));
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 2.0).unwrap();
+    s.run(20);
+    let mut saves = Vec::new();
+    for _ in 0..5 {
+        saves.push((s.save_state(), s.checkpoint()));
+        s.run(9);
+    }
+    let end = s.snapshot().to_text();
+    let last = s.tick();
+    for (saved, checkpoint) in &saves {
+        let mut c = load(&saved.scene);
+        c.restore(saved).unwrap();
+        let from = c.tick();
+        c.run(last - from);
+        assert!(c.snapshot().to_text() == end, "saved at tick {from}");
+        s.rewind(checkpoint).unwrap();
+        s.run(last - from);
+        assert!(s.snapshot().to_text() == end, "rewound to tick {from}");
+    }
+}
+
 #[test]
 fn the_example_pool_sorts_its_crates_by_density() {
     let root = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples"));
@@ -260,4 +290,30 @@ fn the_example_pool_sorts_its_crates_by_density() {
         buoy[0] < 14.0 && buoy[1] > -0.5,
         "still afloat in the tank: {buoy:?}"
     );
+}
+
+/// With no field and no `FluidVolume` the fluid module must leave bodies alone: a crate that
+/// lands on a floor and comes to rest ends with the same bytes as in a world without the
+/// module (decision 0861: the body pass then skips its probe of every body).
+#[test]
+fn with_no_water_the_module_leaves_bodies_as_physics_alone_does() {
+    let floor = format!(
+        r#"{{"id":1,"components":{{{},"RigidBody":{{"kind":"Fixed","linear_damping":0.0,"angular_damping":0.0,"gravity_scale":1.0,"lock_rotations":false}},
+        "Collider":{{"shape":{{"Cuboid":{{"half_extents":{{"x":5.0,"y":0.5,"z":5.0}}}}}},"friction":0.5,"restitution":0.0,"density":1000.0,"sensor":false}}}}}}"#,
+        at(0.0, -0.5, 0.0)
+    );
+    let text = scene(&[floor, crate_at(2, 0.0, 1.0, 0.0, 0.25, 500.0, "")]);
+    let plain: engine_core::Modules = Arc::new(vec![
+        Box::new(engine_input::InputModule) as Box<dyn engine_core::Module>,
+        Box::new(engine_physics::PhysicsModule),
+    ]);
+    let mut with = load(&text);
+    let mut without = Sim::with_modules(&text, Some("test.scene.json"), 1, plain, dir()).unwrap();
+    for _ in 0..600 {
+        with.step();
+        without.step();
+    }
+    assert!(pos(&mut with, 2)[1] < 0.3, "the crate rests on the floor");
+    assert_eq!(pos(&mut with, 2), pos(&mut without, 2));
+    assert_eq!(with.snapshot().to_text(), without.snapshot().to_text());
 }
