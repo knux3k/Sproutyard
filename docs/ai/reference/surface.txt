@@ -1659,6 +1659,7 @@ error weather.settings
 error weather.state
 error weather.warmth
 error weather.watch
+error weather.water
 error xr.create
 error xr.no_headset
 error xr.no_runtime
@@ -4463,6 +4464,7 @@ op weather_read out.tick: integer
 op weather_read out.totals: array of number
 op weather_read out.values: array of integer
 op weather_read out.warmth_shift: number | null
+op weather_read out.water: array | null
 op weather_read: read-only
 op weather_set in.at?: array | null
 op weather_set in.cloud?: number | null
@@ -4841,6 +4843,18 @@ resource WeatherWarmth.pending: array of object {area, shape, value}
 resource WeatherWarmth.rows: array of string
 resource WeatherWarmth.shift_c: integer
 resource WeatherWarmth: fields
+resource WeatherWater.field: integer
+resource WeatherWater.kind: string
+resource WeatherWater: fields
+resource WeatherWaterState.cloud: array of string
+resource WeatherWaterState.evaporated_cm3: integer
+resource WeatherWaterState.last_evaporated_cm3: integer
+resource WeatherWaterState.last_rained_cm3: integer
+resource WeatherWaterState.rained_cm3: integer
+resource WeatherWaterState.started_cm3: integer
+resource WeatherWaterState.sub_steps: integer
+resource WeatherWaterState.vapour: array of string
+resource WeatherWaterState: fields
 resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number

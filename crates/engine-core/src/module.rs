@@ -337,6 +337,44 @@ pub struct FluidAccess {
     pub remove_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
 }
 
+/// A regular grid of whole-metre cells over the XZ plane that a [`FluidBulk`] call works by
+/// (a weather grid): cell (0, 0) has its corner at `origin`, `n[0]` columns along +X, `n[1]`
+/// rows along +Z. Each fluid place belongs to the cell its centre is in; places outside the
+/// grid are left alone.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BulkGrid {
+    pub origin: [i64; 2],
+    pub cell_m: u32,
+    pub n: [u32; 2],
+}
+
+/// [`FluidBulk::read`]: world, field (`None`: the lowest scene id), type ("" water), grid, out
+/// (cleared, then per grid cell in row order `[wet, area, cm3]`: the area in cm2 of the
+/// places holding the type, the area of every place, and the type's volume).
+pub type FluidBulkReadFn =
+    fn(&World, Option<u64>, &str, &BulkGrid, &mut Vec<[u64; 3]>) -> std::result::Result<(), String>;
+/// [`FluidBulk::trade`]: world, field, type, grid, cm3 to take from each cell (in proportion
+/// to what its places hold), cm3 to give to each (spread by area), out (cleared, then per cell
+/// `[taken, given]`). Exact: the field's ledger books what moved, and only that.
+pub type FluidBulkTradeFn = fn(
+    &mut World,
+    Option<u64>,
+    &str,
+    &BulkGrid,
+    &[u64],
+    &[u64],
+    &mut Vec<[u64; 2]>,
+) -> std::result::Result<(), String>;
+
+/// Bulk water trades between a fluid field and a module that must not depend on it (the
+/// weather's counted water, package WLD-23, decision 0802): a whole grid in one call, one
+/// visit per fluid place. Inserted by the fluid module; not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct FluidBulk {
+    pub read: FluidBulkReadFn,
+    pub trade: FluidBulkTradeFn,
+}
+
 /// Crowd calls offered by the crowd module (navigation, package NAV-5, decision 0492) to code
 /// that must not depend on it (scripts' `engine.crowd*` calls). The module inserts it in its
 /// `init`; not simulation state. Crowds and taken-out rows are named by scene entity id;

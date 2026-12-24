@@ -3962,6 +3962,34 @@ Rust type: `engine_weather::warmth::WeatherWarmth`.
 | `rows` | array of string | yes | The field, hundredths of a degree C per cell, one string per 16 rows; empty: none. |
 | `shift_c` | integer | yes | Added to every cell, hundredths of a degree C (at most 5000 either way). |
 
+### `WeatherWater`
+
+Counting is on for the flat weather (`Weather`) and trades with one fluid field.
+
+Rust type: `engine_weather::water::WeatherWater`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `field` | integer | yes | Scene id of the fluid field it trades with; 0: the field with the lowest id. |
+| `kind` | string | yes | Fluid type that evaporates and rains; "": water. |
+
+### `WeatherWaterState`
+
+The counted stores and their books. Scene data, saved and hashed; the text is written when the world is read as a scene.
+
+Rust type: `engine_weather::water::WeatherWaterState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cloud` | array of string | yes | Cloud water per cell, cm3, as `vapour`. |
+| `evaporated_cm3` | integer | yes | Taken from the field since the start, cm3. |
+| `last_evaporated_cm3` | integer | yes | The same two for the last pass. |
+| `last_rained_cm3` | integer | yes |  |
+| `rained_cm3` | integer | yes | Given to the field since the start, cm3. |
+| `started_cm3` | integer | yes | Vapour the air started with, cm3. |
+| `sub_steps` | integer | yes | Sub-steps the last pass's carry took. |
+| `vapour` | array of string | yes | Vapour per cell, cm3, one string per 16 rows ([`codec::encode_u64`]); empty: start from the cells' humidity. |
+
 ### `Wind`
 
 The wind of the whole scene (PHY-7, decision 0479). Zero `strength` is still air. Physics pushes dynamic bodies by it (a `WindZone` changes it in a box), and other modules (grass, weather, gases) read it with [`Wind::at`]; a weather module writes it.

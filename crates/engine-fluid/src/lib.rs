@@ -858,6 +858,10 @@ impl Module for FluidModule {
             add_cm3: access_add_cm3,
             remove_cm3: access_remove_cm3,
         });
+        world.insert_resource(engine_core::module::FluidBulk {
+            read: bulk_read,
+            trade: bulk_trade,
+        });
         BeforeExtract::add(world, "fluid", flush);
         BulkDrawHooks::add(world, draw_hook);
         GameShaders::set_in(world, draw::SHADER, draw::SHADER_SOURCE);
@@ -2242,6 +2246,170 @@ fn area(a: [f32; 3]) -> Region {
         z: a[1],
         r: a[2],
     }
+}
+
+impl FieldRt {
+    /// Calls `f(cell of g, place)` for every place of the field whose centre is inside `g`, at
+    /// the finest scale: coarse cells in order, then fine cells by tile. Flat fields only: a
+    /// round world's strip is not a plane (its counted weather is a later part of WLD-23).
+    fn each_in_grid(
+        &self,
+        g: &engine_core::module::BulkGrid,
+        mut f: impl FnMut(usize, At),
+    ) -> std::result::Result<(), String> {
+        if self.round.is_some() {
+            return Err("bulk trades with a round world's field are not built yet".into());
+        }
+        let (nx, nz) = (g.n[0] as usize, g.n[1] as usize);
+        let c = f64::from(g.cell_m.max(1));
+        let (ox, oz) = (g.origin[0] as f64, g.origin[1] as f64);
+        let index = |x: f32, z: f32| -> Option<usize> {
+            let fx = (f64::from(x) - ox) / c;
+            let fz = (f64::from(z) - oz) / c;
+            (fx >= 0.0 && fz >= 0.0 && fx < nx as f64 && fz < nz as f64)
+                .then(|| fz as usize * nx + fx as usize)
+        };
+        let grid = &self.grid;
+        let l = grid.cell_mm as f32 / 1000.0;
+        for cz in 0..grid.nz {
+            let z = self.origin[2] + (cz as f32 + 0.5) * l;
+            for cx in 0..grid.nx {
+                let cell = cz * grid.nx + cx;
+                if !grid.owned.is_empty() && grid.owned[cell] {
+                    continue;
+                }
+                let x = self.origin[0] + (cx as f32 + 0.5) * l;
+                if let Some(i) = index(x, z) {
+                    f(i, At { tile: None, cell });
+                }
+            }
+        }
+        if let Some(fine) = self.fine.as_ref() {
+            fine.each_cell(|key, cell, x, z| {
+                if let Some(i) = index(x, z) {
+                    f(
+                        i,
+                        At {
+                            tile: Some(key),
+                            cell,
+                        },
+                    );
+                }
+            });
+        }
+        Ok(())
+    }
+
+    /// The places of [`Self::each_in_grid`] grouped by cell of `g` in one flat list (a counting
+    /// sort): cell `i`'s places are `places[start[i]..start[i + 1]]`, in visiting order, so
+    /// every split is pinned.
+    fn places_by_cell(
+        &self,
+        g: &engine_core::module::BulkGrid,
+    ) -> std::result::Result<(Vec<At>, Vec<usize>), String> {
+        let n = g.n[0] as usize * g.n[1] as usize;
+        let mut owner: Vec<(usize, At)> = Vec::new();
+        self.each_in_grid(g, |i, at| owner.push((i, at)))?;
+        let mut start = vec![0usize; n + 1];
+        for (i, _) in &owner {
+            start[i + 1] += 1;
+        }
+        for i in 0..n {
+            start[i + 1] += start[i];
+        }
+        let mut fill = start.clone(); // the write cursor of each cell; `start` stays the answer
+        let mut places = vec![At { tile: None, cell: 0 }; owner.len()];
+        for (i, at) in owner {
+            places[fill[i]] = at;
+            fill[i] += 1;
+        }
+        Ok((places, start))
+    }
+
+    /// Area of a place in square centimetres.
+    fn area_cm2(&self, at: At) -> u64 {
+        let l = u64::from(self.grid.cell_mm) / 10;
+        let coarse = l * l;
+        match &self.fine {
+            Some(f) if at.tile.is_some() => coarse / f.per_coarse().max(1),
+            _ => coarse,
+        }
+    }
+}
+
+/// `FluidBulk::read` (WLD-23, decision 0802): per cell of `g` the wet area, the whole area
+/// (cm2) and the volume of `kind`, at the finest scale there.
+pub fn bulk_read(
+    world: &World,
+    field: Option<u64>,
+    kind: &str,
+    g: &engine_core::module::BulkGrid,
+    out: &mut Vec<[u64; 3]>,
+) -> std::result::Result<(), String> {
+    out.clear();
+    let fw = world
+        .get_resource::<FluidWorld>()
+        .ok_or("the scene has no fluid field")?;
+    let rt = match field {
+        Some(id) => fw.fields.get(&id),
+        None => fw.fields.values().next(),
+    }
+    .ok_or("no working fluid field")?;
+    let name = if kind.is_empty() { "water" } else { kind };
+    let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
+    out.resize(g.n[0] as usize * g.n[1] as usize, [0; 3]);
+    rt.each_in_grid(g, |i, at| {
+        let a = rt.area_cm2(at);
+        let v = rt.grid_at(at).amount(at.cell, k, &rt.consts);
+        let row = &mut out[i];
+        row[0] += if v > 0 { a } else { 0 };
+        row[1] += a;
+        row[2] += v;
+    })
+}
+
+/// `FluidBulk::trade` (WLD-23, decision 0802): per cell of `g`, takes then gives in one edit;
+/// the ledger books what really moved.
+pub fn bulk_trade(
+    world: &mut World,
+    field: Option<u64>,
+    kind: &str,
+    g: &engine_core::module::BulkGrid,
+    take: &[u64],
+    give: &[u64],
+    out: &mut Vec<[u64; 2]>,
+) -> std::result::Result<(), String> {
+    out.clear();
+    let n = g.n[0] as usize * g.n[1] as usize;
+    if take.len() != n || give.len() != n {
+        return Err("one take and one give per grid cell".into());
+    }
+    let name = if kind.is_empty() { "water" } else { kind };
+    edit(world, field, |id, rt, ledger| {
+        let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
+        let (all, start) = rt.places_by_cell(g)?;
+        let (mut taken_all, mut given_all) = (0u64, 0u64);
+        for i in 0..n {
+            let places = &all[start[i]..start[i + 1]];
+            let taken: u64 = if take[i] > 0 {
+                rt.drain(places, Some(k), Some(take[i])).iter().map(|t| t.1).sum()
+            } else {
+                0
+            };
+            let given = if give[i] > 0 {
+                rt.spread(places, k, give[i])
+            } else {
+                0
+            };
+            taken_all += taken;
+            given_all += given;
+            out.push([taken, given]);
+        }
+        let e = ledger.entry(id, name);
+        e.removed += taken_all;
+        e.added += given_all;
+        Ok(())
+    })
 }
 
 fn kind_opt(kind: &str) -> Option<&str> {

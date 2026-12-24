@@ -32,6 +32,7 @@ pub mod globe;
 pub mod recipe;
 pub mod step;
 pub mod warmth;
+pub mod water;
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -64,6 +65,8 @@ pub mod codes {
     pub const WATCH: &str = "weather.watch";
     /// `WeatherWarmth` or `WorldWeatherWarmth` cannot be read back (WLD-22).
     pub const WARMTH: &str = "weather.warmth";
+    /// `WeatherWaterState` cannot be read back (WLD-23).
+    pub const WATER: &str = "weather.water";
 }
 
 /// One cell: wind X, wind Z, cloud, rain, warmth, humidity ([`WeatherQuantity::index`]).
@@ -185,6 +188,8 @@ pub struct WeatherGrid {
     pub warm: Vec<i32>,
     /// Warmth the game holds (WLD-22, `WeatherWarmth`).
     pub held: warmth::Held,
+    /// Counted water in the air (WLD-23, `WeatherWater`); `None`: humidity and cloud as before.
+    pub water: Option<water::Counted>,
     pub recipe: Recipe,
     /// Weather seconds one pass covers.
     pub dt: f64,
@@ -220,6 +225,8 @@ impl Module for WeatherModule {
         r.register_component::<globe::WorldWeatherState>();
         r.register_resource::<warmth::WeatherWarmth>();
         r.register_component::<warmth::WorldWeatherWarmth>();
+        r.register_resource::<water::WeatherWater>();
+        r.register_resource::<water::WeatherWaterState>();
         r.set_check("Weather", check_weather);
         r.set_check("WorldWeather", globe::check);
     }
@@ -231,6 +238,8 @@ impl Module for WeatherModule {
             "Weather",
             "WeatherState",
             "WeatherWarmth",
+            "WeatherWater",
+            "WeatherWaterState",
             "WorldWeather",
             "WorldWeatherState",
             "WorldWeatherWarmth",
@@ -278,6 +287,7 @@ impl Module for WeatherModule {
             bg: background(&weather, &recipe),
             warm: Vec::new(),
             held: warmth::Held::default(),
+            water: None,
             dt: f64::from(weather.period) * tick_dt * recipe.time_scale,
             recipe,
             seed: weather.seed,
@@ -333,6 +343,13 @@ impl Module for WeatherModule {
             }
             None => fresh(world, &mut grid),
         };
+        water::load_flat(world, &mut grid).map_err(|m| {
+            Errors::from(
+                Diagnostic::error(codes::WATER, format!("the counted water cannot be read: {m}"))
+                    .component("WeatherWaterState")
+                    .fix("remove WeatherWaterState to start the counted water from the humidity"),
+            )
+        })?;
         grid.next = vec![[0; 6]; nx * nz];
         redo_rows(&mut grid, &state, world.get_resource::<Jobs>());
         let mut errors = Vec::new();
@@ -625,6 +642,9 @@ fn slice(world: &mut World, from: u64, to: u64) {
 
 /// Ends a pass: events, swap, centres, day, queued paints.
 fn finish(world: &mut World, grid: &mut WeatherGrid, state: &mut WeatherState) {
+    // Counted water (WLD-23) first: the humidity, cloud and rain it derives are what watches
+    // see.
+    water::finish_flat(world, grid, state);
     watch_events(world, grid);
     std::mem::swap(&mut grid.cur, &mut grid.next);
     state.pass += 1;
@@ -776,6 +796,7 @@ fn flush(world: &mut World) {
     if let Some(mut state) = world.get_resource_mut::<WeatherState>() {
         state.rows = rows;
     }
+    water::flush_flat(world);
 }
 
 impl WeatherGrid {
