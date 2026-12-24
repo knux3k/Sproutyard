@@ -15,6 +15,7 @@
 //! What it cannot show: the real display's timing and reprojection, lens look, comfort,
 //! tracking noise, wireless lag and finger tracking. Those still need a worn headset.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+#![deny(clippy::clone_on_ref_ptr)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod play;
