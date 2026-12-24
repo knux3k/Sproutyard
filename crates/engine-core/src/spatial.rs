@@ -897,15 +897,17 @@ impl BodyTable {
     /// Most places a body names a variant for (a part library's limit).
     pub const MAX_PLACES: usize = 512;
 
-    /// Sets body `index`'s variant per place (1 to [`Self::MAX`]; at most
-    /// [`Self::MAX_PLACES`] bytes). The body's shape is set apart with [`Self::set`].
+    /// Sets body `index`'s part bytes (1 to [`Self::MAX`]): a variant per place (0 the
+    /// surface, 255 nothing), then a byte per place for each of the two worn layers (0 none),
+    /// so at most three times [`Self::MAX_PLACES`] bytes (decision 0847). The body's shape is
+    /// set apart with [`Self::set`].
     pub fn set_parts(&mut self, index: u32, variants: &[u8]) -> std::result::Result<(), String> {
         if index == 0 || index > Self::MAX {
             return Err(format!("body index {index} is outside 1 to {}", Self::MAX));
         }
-        if variants.len() > Self::MAX_PLACES {
+        if variants.len() > 3 * Self::MAX_PLACES {
             return Err(format!(
-                "{} places; a body names at most {}",
+                "{} bytes; a body names at most {} places on three layers",
                 variants.len(),
                 Self::MAX_PLACES
             ));

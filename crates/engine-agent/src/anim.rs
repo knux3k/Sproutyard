@@ -7,12 +7,14 @@ use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
 use engine_anim::{AnimOverlays, Animator, BlendPoint, BlendSpaces};
 use engine_assets::glam::{Mat4, Quat, Vec3};
+use engine_assets::parts::append;
 use engine_assets::rig::{Property, Rig, load_rig};
 use engine_core::Registry;
 use engine_core::scene::{Scene, SceneEntity};
 use engine_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -1161,8 +1163,12 @@ pub struct BodySetInput {
     /// 0 (all legs carry) to 1 (only the back pair).
     pub stance: Option<f32>,
     /// Variant byte per place of a part library (decision 0834): 0 the surface, `k` the
-    /// place's `k`-th variant as `anim_bake_parts` lists them.
+    /// place's `k`-th variant as `anim_bake_parts` lists them, 255 nothing (decision 0847).
+    /// Then one byte per place for the under layer and one for the over layer (0 none).
     pub parts: Option<Vec<u8>>,
+    /// The part library (relative to the project root) to check `parts` against: a byte past
+    /// a place's list, or a hole where a limb ends with no cap, is refused.
+    pub library: Option<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1221,6 +1227,13 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
         return Err(bad(format!("stance {stance} is outside 0 to 1")));
     }
     body.stance = (stance * 65535.0).round() as u16;
+    if let (Some(parts), Some(file)) = (&input.parts, &input.library) {
+        let path = agent.resolve(file)?;
+        let bytes = std::fs::read(&path).map_err(|e| bad(format!("`{file}`: {e}")))?;
+        let lib = engine_assets::parts::PartLibrary::from_bytes(&bytes)
+            .map_err(|e| bad(format!("`{file}`: {e}")))?;
+        lib.check_body(parts).map_err(bad)?;
+    }
     crate::edit::load_pending(agent, &input.session)?;
     let s = crate::session::get_mut(agent, &input.session)?;
     s.sim
@@ -1265,6 +1278,19 @@ pub struct BakePartsInput {
     pub tolerance: Option<f32>,
     /// Distance from the join over which a part's skin weights blend into its own.
     pub band: Option<f32>,
+    /// Place groups: a group's name and its two or four smaller places. Parts for the whole
+    /// group go in a folder named as the group.
+    #[serde(default)]
+    pub groups: BTreeMap<String, Vec<String>>,
+    /// Worn parts named `under/place/thing` or `over/place/thing` (files in the part folder's
+    /// `@under` and `@over` folders) that hide the surface of their place under them.
+    #[serde(default)]
+    pub covers: Vec<String>,
+    /// Least distance a worn part sits outside the surface, in metres (default 0.0005).
+    pub clearance: Option<f32>,
+    /// A part at least this long (metres, default 0.1) draws at mid; a smaller one leaves its
+    /// place's surface to stand for it there.
+    pub large: Option<f32>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1274,6 +1300,17 @@ pub struct BakedPlace {
     pub variants: Vec<String>,
     /// The largest gap the weld closed on this place, in metres.
     pub gap: f32,
+    /// A group's smaller places.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub group_of: Vec<String>,
+    /// Places further out on the chain: a body cut here writes 255 at each.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub past: Vec<String>,
+    /// Worn things on the under and over layers, in name order (byte 1 is the first).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub under: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub over: Vec<String>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1347,41 +1384,99 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
         }
         Ok(out)
     };
+    // Each slot's parent slot, for the places' chains.
+    let mut parents: Vec<Option<u16>> = vec![None; bake.joints as usize];
+    for (k, skin) in model.rig.skins.iter().enumerate() {
+        let first = bake.skin_first.get(k).copied().unwrap_or(0);
+        for (j, &n) in skin.joints.iter().enumerate() {
+            let parent = model
+                .rig
+                .nodes
+                .get(n)
+                .and_then(|node| node.parent)
+                .and_then(|p| model.rig.nodes.get(p))
+                .and_then(|p| slots.get(&p.name).copied());
+            if let Some(e) = parents.get_mut((first + j as u32) as usize) {
+                *e = parent;
+            }
+        }
+    }
     let surface = skinned(&input.surface)?;
     let mut parts = Vec::new();
     let folder = agent.resolve(&input.parts)?;
-    let mut places: Vec<_> = std::fs::read_dir(&folder)
-        .map_err(|e| err(format!("`{}`: {e}", input.parts)))?
-        .filter_map(|e| e.ok())
-        .filter(|e| e.path().is_dir())
-        .map(|e| e.file_name().to_string_lossy().into_owned())
-        .collect();
-    places.sort();
-    for place in places {
-        let mut files: Vec<String> = std::fs::read_dir(folder.join(&place))
-            .map_err(|e| err(format!("`{}/{place}`: {e}", input.parts)))?
+    let dirs = |at: &Path, shown: &str| -> Result<Vec<String>, Errors> {
+        let mut v: Vec<String> = std::fs::read_dir(at)
+            .map_err(|e| err(format!("`{shown}`: {e}")))?
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().is_dir())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        Ok(v)
+    };
+    let root_shown = input.parts.trim_end_matches('/');
+    // Every glTF file of one place folder, as (`place/name`, mesh), in name order.
+    let read_place = |at: &Path, shown: &str, place: &str, count: &mut usize| {
+        let mut files: Vec<String> = std::fs::read_dir(at)
+            .map_err(|e| err(format!("`{shown}`: {e}")))?
             .filter_map(|e| e.ok())
             .map(|e| e.file_name().to_string_lossy().into_owned())
             .filter(|n| n.ends_with(".glb") || n.ends_with(".gltf"))
             .collect();
         files.sort();
+        let mut out = Vec::with_capacity(files.len());
         for f in files {
-            if parts.len() >= MAX_PART_FILES {
+            *count += 1;
+            if *count > MAX_PART_FILES {
                 return Err(err(format!("more than {MAX_PART_FILES} parts")));
             }
-            let file = format!("{}/{place}/{f}", input.parts.trim_end_matches('/'));
             let mut mesh = engine_assets::MeshData::default();
-            for (_, m) in skinned(&file)? {
+            for (_, m) in skinned(&format!("{shown}/{f}"))? {
                 append(&mut mesh, &m);
             }
-            let variant = f.rsplit_once('.').map_or(f.as_str(), |(a, _)| a);
-            parts.push((format!("{place}/{variant}"), mesh));
+            let name = f.rsplit_once('.').map_or(f.as_str(), |(a, _)| a);
+            out.push((format!("{place}/{name}"), mesh));
+        }
+        Ok::<_, Errors>(out)
+    };
+    let mut count = 0;
+    let mut worn = Vec::new();
+    for place in dirs(&folder, root_shown)? {
+        let layer = engine_assets::parts::LAYERS
+            .iter()
+            .position(|l| place.strip_prefix('@') == Some(l));
+        if let Some(layer) = layer {
+            let shown = format!("{root_shown}/{place}");
+            for p in dirs(&folder.join(&place), &shown)? {
+                let at = folder.join(&place).join(&p);
+                for (name, mesh) in read_place(&at, &format!("{shown}/{p}"), &p, &mut count)? {
+                    let key = format!("{}/{name}", engine_assets::parts::LAYERS[layer]);
+                    worn.push((layer, name, mesh, input.covers.contains(&key)));
+                }
+            }
+        } else if place.starts_with('@') {
+            return Err(err(format!(
+                "`{root_shown}/{place}`: a worn folder is `@under` or `@over`"
+            )));
+        } else {
+            let shown = format!("{root_shown}/{place}");
+            parts.extend(read_place(&folder.join(&place), &shown, &place, &mut count)?);
+        }
+    }
+    for c in &input.covers {
+        let found = worn
+            .iter()
+            .any(|(l, n, _, _)| format!("{}/{n}", engine_assets::parts::LAYERS[*l]) == *c);
+        if !found {
+            return Err(err(format!("`covers` names `{c}`, which is no worn part")));
         }
     }
     let d = engine_assets::parts::WeldSettings::default();
     let settings = engine_assets::parts::WeldSettings {
         tolerance: input.tolerance.unwrap_or(d.tolerance),
         band: input.band.unwrap_or(d.band),
+        clearance: input.clearance.unwrap_or(d.clearance),
+        large: input.large.unwrap_or(d.large),
     };
     let out = input
         .out
@@ -1390,8 +1485,13 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
     let out_path = agent.resolve(&out)?;
     let lib = engine_assets::parts::PartLibrary::build(
         &relative_to(parent_of(&out), &input.bake),
-        surface,
-        parts,
+        engine_assets::parts::Sources {
+            surface,
+            parts,
+            worn,
+            groups: input.groups.into_iter().collect(),
+            parents,
+        },
         settings,
     )
     .map_err(err)?;
@@ -1403,24 +1503,27 @@ fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutpu
         places: lib
             .places
             .iter()
-            .map(|p| BakedPlace {
-                place: p.name.clone(),
-                variants: p.variants.iter().map(|v| v.name.clone()).collect(),
-                gap: p.variants.iter().map(|v| v.gap).fold(0.0, f32::max),
+            .map(|p| {
+                let names = |ids: &[u32]| {
+                    ids.iter()
+                        .filter_map(|&i| lib.places.get(i as usize))
+                        .map(|q| q.name.clone())
+                        .collect()
+                };
+                let list =
+                    |l: &[engine_assets::parts::PartVariant]| l.iter().map(|v| v.name.clone()).collect();
+                BakedPlace {
+                    place: p.name.clone(),
+                    variants: list(&p.variants),
+                    gap: p.variants.iter().map(|v| v.gap).fold(0.0, f32::max),
+                    group_of: names(&p.children),
+                    past: names(&p.past),
+                    under: list(&p.worn[0]),
+                    over: list(&p.worn[1]),
+                }
             })
             .collect(),
     })
-}
-
-/// Adds `b`'s vertices and triangles to `a`.
-fn append(a: &mut engine_assets::MeshData, b: &engine_assets::MeshData) {
-    let base = a.positions.len() as u32;
-    a.positions.extend_from_slice(&b.positions);
-    a.normals.extend_from_slice(&b.normals);
-    a.uvs.extend_from_slice(&b.uvs);
-    a.joints.extend_from_slice(&b.joints);
-    a.weights.extend_from_slice(&b.weights);
-    a.indices.extend(b.indices.iter().map(|i| i + base));
 }
 
 #[cfg(test)]

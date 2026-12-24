@@ -420,6 +420,8 @@ pub(crate) struct Crowds {
     /// Per crowd of the frame, the library it draws its near and mid copies with.
     frame_libraries: Vec<Option<String>>,
     parts_calls: Vec<super::body_parts::PartsCall>,
+    /// One body's meshes this frame (scratch, kept for its allocation).
+    chosen: Vec<u32>,
     part_args: super::body_parts::PartArgs,
     pairs: Vec<(u32, u32)>,
     counts: Vec<u32>,
@@ -446,7 +448,13 @@ fn model_key(bake_file: &str, model: &str) -> String {
 /// Indices of a reduced mesh keeping about `share` of the triangles, or `None` when the part
 /// is small, the `lod` feature is off or the simplifier saves under a tenth.
 #[cfg(feature = "lod")]
-fn reduced(indices: &[u32], positions: &[[f32; 3]], share: f32, error: f32) -> Option<Vec<u32>> {
+pub(super) fn reduced(
+    indices: &[u32],
+    positions: &[[f32; 3]],
+    share: f32,
+    error: f32,
+    lock_border: bool,
+) -> Option<Vec<u32>> {
     if indices.len() / 3 < crate::cull::LOD_MIN_TRIANGLES || positions.is_empty() {
         return None;
     }
@@ -457,7 +465,11 @@ fn reduced(indices: &[u32], positions: &[[f32; 3]], share: f32, error: f32) -> O
         &adapter,
         target,
         error,
-        meshopt::SimplifyOptions::None,
+        if lock_border {
+            meshopt::SimplifyOptions::LockBorder
+        } else {
+            meshopt::SimplifyOptions::None
+        },
         None,
     );
     if out.is_empty() || out.len() * 10 > indices.len() * 9 {
@@ -467,7 +479,7 @@ fn reduced(indices: &[u32], positions: &[[f32; 3]], share: f32, error: f32) -> O
 }
 
 #[cfg(not(feature = "lod"))]
-fn reduced(_: &[u32], _: &[[f32; 3]], _: f32, _: f32) -> Option<Vec<u32>> {
+pub(super) fn reduced(_: &[u32], _: &[[f32; 3]], _: f32, _: f32, _: bool) -> Option<Vec<u32>> {
     None
 }
 
@@ -541,7 +553,7 @@ impl Crowds {
             let mut indices = p.mesh.indices.clone();
             crate::cull::cache_order(&mut indices, n);
             let level = |share: f32, error: f32| {
-                reduced(&indices, &p.mesh.positions, share, error).map(|ix| {
+                reduced(&indices, &p.mesh.positions, share, error, false).map(|ix| {
                     let buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
                         label: Some("crowd level indices"),
                         contents: bytemuck::cast_slice(&ix),
@@ -1168,11 +1180,9 @@ pub(super) fn prepare(
                     let chosen = variants
                         .and_then(|v| v.get(copy.body as usize))
                         .map_or(&[][..], Vec::as_slice);
-                    for p in 0..lib.places.len() {
-                        if let Some(m) = lib.mesh(p, chosen.get(p).copied().unwrap_or(0)) {
-                            crowds.pairs.push((k, m));
-                        }
-                    }
+                    crowds.chosen.clear();
+                    lib.meshes_of(chosen, level == 1, &mut crowds.chosen);
+                    crowds.pairs.extend(crowds.chosen.iter().map(|&m| (k, m)));
                 }
                 if crowds.pairs.is_empty() {
                     continue;

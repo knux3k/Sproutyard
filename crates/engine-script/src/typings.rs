@@ -574,7 +574,9 @@ declare const engine: {
   crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
   /** Sets body `index`'s part per place (ANI-14): one byte per place of the part library its
    *  crowd draws with (`CrowdParts`), 0 the place's own piece of the body surface, `k` its
-   *  `k`-th variant as `anim_bake_parts` lists them. Presentation only. Returns 1. */
+   *  `k`-th variant as `anim_bake_parts` lists them, 255 nothing (a cut limb, a chain the
+   *  body lacks); then a byte per place for the under and over worn layers (0 none).
+   *  Presentation only. Returns 1. */
   bodyParts(index: number, parts: number[]): number;
   /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a

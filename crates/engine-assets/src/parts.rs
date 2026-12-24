@@ -20,6 +20,11 @@ pub const MAX_PLACES: usize = 512;
 pub const MAX_VARIANTS: usize = 255;
 /// The variant name of a cap: closes its place with no part.
 pub const CAP: &str = "none";
+/// A body's byte for a place that draws nothing: a limb cut off above it, a chain the body
+/// lacks (decision 0847). Worn parts over it are not drawn either.
+pub const NOTHING: u8 = 255;
+/// The worn layers over a place, inner first.
+pub const LAYERS: [&str; 2] = ["under", "over"];
 
 /// How a weld is made.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -28,6 +33,11 @@ pub struct WeldSettings {
     pub tolerance: f32,
     /// Distance from the join over which skin weights blend into the part's own.
     pub band: f32,
+    /// Least distance a worn part sits outside the surface under it.
+    pub clearance: f32,
+    /// A variant whose longest side is at least this draws at mid as a reduced mesh; a smaller
+    /// one leaves its place's surface to stand for it there (decision 0835).
+    pub large: f32,
 }
 
 impl Default for WeldSettings {
@@ -35,6 +45,8 @@ impl Default for WeldSettings {
         Self {
             tolerance: 0.002,
             band: 0.03,
+            clearance: 0.0005,
+            large: 0.1,
         }
     }
 }
@@ -241,16 +253,140 @@ pub const FORMAT: &str = "sproutyard.parts 1";
 pub struct PartVariant {
     pub name: String,
     pub mesh: MeshData,
-    /// The gap the weld closed (the largest distance an edge vertex moved).
+    /// The gap the weld closed (the largest distance an edge vertex moved); for a worn part,
+    /// the least clearance over the surface.
     pub gap: f32,
+    /// Drawn at mid (as a reduced mesh), not left to the surface.
+    pub large: bool,
 }
 
 /// A place on the body surface: its piece of the surface and its variants, in name order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Place {
     pub name: String,
+    /// Its piece of the body surface; empty for a group, which has none of its own.
     pub surface: MeshData,
     pub variants: Vec<PartVariant>,
+    /// For a group, its two or four smaller places (indices into the library's places).
+    pub children: Vec<u32>,
+    /// Places further out along the chain (their main joint lies below this one's): a body
+    /// that ends a limb here with a cap writes [`NOTHING`] at each of them.
+    pub past: Vec<u32>,
+    /// Worn parts on the under and over layers, each in name order.
+    pub worn: [Vec<PartVariant>; 2],
+    /// Worn names (`layer/thing`) that hide this place's surface under them.
+    pub covers: Vec<String>,
+}
+
+/// What a library is built from (decision 0847 adds groups, worn parts and the skeleton).
+#[derive(Debug, Clone, Default)]
+pub struct Sources {
+    /// The body surface's pieces, one per place, by name.
+    pub surface: Vec<(String, MeshData)>,
+    /// Parts named `place/variant`.
+    pub parts: Vec<(String, MeshData)>,
+    /// Worn parts: the layer (0 under, 1 over), the name `place/thing`, the mesh, and whether
+    /// it hides the surface under it.
+    pub worn: Vec<(usize, String, MeshData, bool)>,
+    /// Groups: a name and its two or four smaller places.
+    pub groups: Vec<(String, Vec<String>)>,
+    /// The bake's skeleton: each slot's parent slot. Places' `past` lists come from it.
+    pub parents: Vec<Option<u16>>,
+}
+
+/// The slot that carries most of `mesh`'s weight.
+fn main_joint(mesh: &MeshData) -> Option<u16> {
+    let mut sums: Vec<(u16, f32)> = Vec::new();
+    for (js, ws) in mesh.joints.iter().zip(&mesh.weights) {
+        for (&j, &w) in js.iter().zip(ws) {
+            match sums.iter_mut().find(|e| e.0 == j) {
+                Some(e) => e.1 += w,
+                None => sums.push((j, w)),
+            }
+        }
+    }
+    sums.iter()
+        .max_by(|a, b| a.1.total_cmp(&b.1).then(b.0.cmp(&a.0)))
+        .map(|e| e.0)
+}
+
+/// Whether slot `a` is strictly above slot `b` in the skeleton.
+fn above(parents: &[Option<u16>], a: u16, b: u16) -> bool {
+    let mut at = b;
+    // Bounded by the skeleton's size, so a bad parent list cannot loop.
+    for _ in 0..parents.len() {
+        match parents.get(at as usize).copied().flatten() {
+            Some(p) if p == a => return true,
+            Some(p) => at = p,
+            None => return false,
+        }
+    }
+    false
+}
+
+/// The longest side of a mesh's box.
+fn longest_side(m: &MeshData) -> f32 {
+    let mut lo = [f32::INFINITY; 3];
+    let mut hi = [f32::NEG_INFINITY; 3];
+    for p in &m.positions {
+        for k in 0..3 {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    (0..3).map(|k| hi[k] - lo[k]).fold(0.0, f32::max)
+}
+
+/// Adds `b`'s vertices and triangles to `a`.
+pub fn append(a: &mut MeshData, b: &MeshData) {
+    let base = a.positions.len() as u32;
+    a.positions.extend_from_slice(&b.positions);
+    a.normals.extend_from_slice(&b.normals);
+    a.uvs.extend_from_slice(&b.uvs);
+    a.joints.extend_from_slice(&b.joints);
+    a.weights.extend_from_slice(&b.weights);
+    a.indices.extend(b.indices.iter().map(|i| i + base));
+}
+
+/// Fits worn part `part` (named `name`) over `surface`, the place it covers: each vertex takes
+/// the skin weights of the nearest surface vertex, so the worn thing bends and takes the
+/// body's shape channels exactly as the body under it. Refuses a vertex less than `clearance`
+/// outside the surface (along the surface normal there). Returns the fitted mesh and the least
+/// clearance found.
+pub fn wear(
+    surface: &MeshData,
+    part: &MeshData,
+    name: &str,
+    clearance: f32,
+) -> Result<(MeshData, f32), String> {
+    if surface.positions.is_empty() || surface.joints.len() != surface.positions.len() {
+        return Err(format!("worn part `{name}`: its place has no skinned surface"));
+    }
+    let all: Vec<u32> = (0..surface.positions.len() as u32).collect();
+    // The fitted mesh is a new mesh: the inputs are never changed.
+    let mut out = part.clone();
+    out.joints.resize(out.positions.len(), [0; 4]);
+    out.weights.resize(out.positions.len(), [1.0, 0.0, 0.0, 0.0]);
+    let mut least = f32::INFINITY;
+    for (i, &p) in part.positions.iter().enumerate() {
+        let Some((s, _)) = nearest(surface, &all, p) else {
+            continue;
+        };
+        let s = s as usize;
+        let q = surface.positions[s];
+        let n = surface.normals.get(s).copied().unwrap_or([0.0, 1.0, 0.0]);
+        let out_by = (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1] + (p[2] - q[2]) * n[2];
+        if out_by < clearance {
+            return Err(format!(
+                "worn part `{name}`: at ({:.3}, {:.3}, {:.3}) it is {out_by:.4} outside the surface under it; it must be at least {clearance}",
+                p[0], p[1], p[2]
+            ));
+        }
+        least = least.min(out_by);
+        out.joints[i] = surface.joints[s];
+        out.weights[i] = surface.weights.get(s).copied().unwrap_or([1.0, 0.0, 0.0, 0.0]);
+    }
+    Ok((out, if least.is_finite() { least } else { 0.0 }))
 }
 
 /// A part library: every place of one body surface and every variant of each.
@@ -266,59 +402,242 @@ impl PartLibrary {
     /// Builds a library from the surface's pieces (one per place, by name) and the parts (named
     /// `place/variant`), all skinned to the bake's slots: each part is welded to its place.
     /// Places and variants come out in name order, so the same files give the same bytes.
-    pub fn build(
-        bake: &str,
-        mut surface: Vec<(String, MeshData)>,
-        parts: Vec<(String, MeshData)>,
-        settings: WeldSettings,
-    ) -> Result<Self, String> {
+    pub fn build(bake: &str, src: Sources, settings: WeldSettings) -> Result<Self, String> {
+        let Sources {
+            mut surface,
+            parts,
+            worn,
+            mut groups,
+            parents,
+        } = src;
         surface.sort_by(|a, b| a.0.cmp(&b.0));
-        if surface.len() > MAX_PLACES {
+        groups.sort_by(|a, b| a.0.cmp(&b.0));
+        if surface.len() + groups.len() > MAX_PLACES {
             return Err(format!(
-                "{} places; a library holds at most {MAX_PLACES}",
-                surface.len()
+                "{} places and groups; a library holds at most {MAX_PLACES}",
+                surface.len() + groups.len()
             ));
         }
         if let Some(w) = surface.windows(2).find(|w| w[0].0 == w[1].0) {
             return Err(format!("the body surface has two pieces called `{}`", w[0].0));
         }
+        let place = |name: String, surface: MeshData, children: Vec<u32>| Place {
+            name,
+            surface,
+            variants: Vec::new(),
+            children,
+            past: Vec::new(),
+            worn: [Vec::new(), Vec::new()],
+            covers: Vec::new(),
+        };
         let mut places: Vec<Place> = surface
             .into_iter()
-            .map(|(name, mesh)| Place {
-                name,
-                surface: mesh,
-                variants: Vec::new(),
-            })
+            .map(|(name, mesh)| place(name, mesh, Vec::new()))
             .collect();
-        for (name, mesh) in parts {
-            let (place, variant) = split_name(&name)?;
-            let Some(p) = places.iter_mut().find(|p| p.name == place) else {
-                let names: Vec<&str> = places.iter().map(|p| p.name.as_str()).collect();
+        let pieces = places.len();
+        // A group's edge is the outer edge of its smaller places together: parts chosen for
+        // the whole group weld to that.
+        let mut joined: Vec<MeshData> = Vec::with_capacity(groups.len());
+        for (name, smaller) in groups {
+            if places.iter().any(|p| p.name == name) {
+                return Err(format!("group `{name}` has the name of another place"));
+            }
+            if smaller.len() != 2 && smaller.len() != 4 {
                 return Err(format!(
-                    "part `{name}`: the body surface has no place `{place}`; it has {}",
-                    names.join(", ")
+                    "group `{name}` has {} smaller places; a group has two or four",
+                    smaller.len()
+                ));
+            }
+            let mut children = Vec::with_capacity(smaller.len());
+            let mut edge = MeshData::default();
+            for k in &smaller {
+                let Some(i) = places[..pieces].iter().position(|p| &p.name == k) else {
+                    return Err(format!("group `{name}`: the body surface has no place `{k}`"));
+                };
+                if children.contains(&(i as u32)) {
+                    return Err(format!("group `{name}` names `{k}` twice"));
+                }
+                children.push(i as u32);
+                append(&mut edge, &places[i].surface);
+            }
+            joined.push(edge);
+            places.push(place(name, MeshData::default(), children));
+        }
+        let names = |places: &[Place]| {
+            places
+                .iter()
+                .map(|p| p.name.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        };
+        for (name, mesh) in parts {
+            let (at, variant) = split_name(&name)?;
+            let Some(pi) = places.iter().position(|p| p.name == at) else {
+                return Err(format!(
+                    "part `{name}`: the body surface has no place `{at}`; it has {}",
+                    names(&places)
                 ));
             };
+            let p = &places[pi];
             if p.variants.iter().any(|v| v.name == variant) {
                 return Err(format!("two parts are called `{name}`"));
             }
-            if p.variants.len() >= MAX_VARIANTS {
-                return Err(format!("place `{place}` has more than {MAX_VARIANTS} variants"));
+            // Byte 255 is NOTHING, so a place has at most 254 variants.
+            if p.variants.len() >= MAX_VARIANTS - 1 {
+                return Err(format!(
+                    "place `{at}` has more than {} variants",
+                    MAX_VARIANTS - 1
+                ));
             }
-            let (welded, report) = weld(&p.surface, &mesh, &name, settings)?;
-            p.variants.push(PartVariant {
+            let edge = if pi >= pieces {
+                &joined[pi - pieces]
+            } else {
+                &p.surface
+            };
+            let (welded, report) = weld(edge, &mesh, &name, settings)?;
+            let large = longest_side(&welded) >= settings.large;
+            places[pi].variants.push(PartVariant {
                 name: variant.to_string(),
                 mesh: welded,
                 gap: report.largest_move,
+                large,
             });
         }
-        for p in &mut places {
+        for (layer, name, mesh, covers) in worn {
+            let layer = layer.min(1);
+            let (at, thing) = split_name(&name)?;
+            let Some(pi) = places.iter().position(|p| p.name == at) else {
+                return Err(format!(
+                    "worn part `{name}`: the body surface has no place `{at}`; it has {}",
+                    names(&places)
+                ));
+            };
+            let under = if pi >= pieces {
+                &joined[pi - pieces]
+            } else {
+                &places[pi].surface
+            };
+            let (fitted, gap) = wear(under, &mesh, &name, settings.clearance)?;
+            let large = longest_side(&fitted) >= settings.large;
+            let p = &mut places[pi];
+            if p.worn[layer].iter().any(|v| v.name == thing) {
+                return Err(format!("two {} parts are called `{name}`", LAYERS[layer]));
+            }
+            if p.worn[layer].len() >= MAX_VARIANTS - 1 {
+                return Err(format!(
+                    "place `{at}` has more than {} {} parts",
+                    MAX_VARIANTS - 1,
+                    LAYERS[layer]
+                ));
+            }
+            if covers {
+                p.covers.push(format!("{}/{thing}", LAYERS[layer]));
+            }
+            p.worn[layer].push(PartVariant {
+                name: thing.to_string(),
+                mesh: fitted,
+                gap,
+                large,
+            });
+        }
+        // Each place's main joint; a place is past another when its main joint lies below.
+        let mains: Vec<Option<u16>> = places
+            .iter()
+            .map(|p| {
+                if p.children.is_empty() {
+                    main_joint(&p.surface)
+                } else {
+                    None
+                }
+            })
+            .collect();
+        for (i, p) in places.iter_mut().enumerate() {
             p.variants.sort_by(|a, b| a.name.cmp(&b.name));
+            for l in &mut p.worn {
+                l.sort_by(|a, b| a.name.cmp(&b.name));
+            }
+            p.covers.sort();
+            if let Some(a) = mains[i] {
+                p.past = (0..mains.len() as u32)
+                    .filter(|&q| mains[q as usize].is_some_and(|b| above(&parents, a, b)))
+                    .collect();
+            }
         }
         Ok(Self {
             bake: bake.to_string(),
             places,
         })
+    }
+
+    /// Checks one body's bytes against the library: a byte past a place's variants, and a
+    /// place drawn as its surface beside a place past it that draws nothing (an open hole: cut
+    /// there with a cap instead).
+    pub fn check_body(&self, bytes: &[u8]) -> Result<(), String> {
+        let n = self.places.len();
+        for (i, p) in self.places.iter().enumerate() {
+            for (k, list) in std::iter::once(&p.variants).chain(&p.worn).enumerate() {
+                let v = bytes.get(i + k * n).copied().unwrap_or(0);
+                if v != 0 && v != NOTHING && usize::from(v) > list.len() {
+                    let what = if k == 0 { "variants" } else { LAYERS[k - 1] };
+                    return Err(format!(
+                        "place `{}` has {} {what}; byte {v} names none",
+                        p.name,
+                        list.len()
+                    ));
+                }
+            }
+        }
+        // A place that draws nothing next to the nearest place above it on the chain that
+        // shows its surface leaves an open hole there.
+        for (q, _) in bytes.iter().take(n).enumerate().filter(|(_, b)| **b == NOTHING) {
+            let above = (0..n)
+                .filter(|&r| self.places[r].past.contains(&(q as u32)))
+                .min_by_key(|&r| self.places[r].past.len());
+            let Some(r) = above else { continue };
+            if self.choice(bytes, r) != Some(0) {
+                continue;
+            }
+            let p = &self.places[r];
+            let cap = p
+                .variants
+                .iter()
+                .position(|v| v.name == CAP)
+                .map_or(String::new(), |k| format!(" (its `{CAP}` is variant {})", k + 1));
+            return Err(format!(
+                "place `{}` shows its surface but `{}` past it draws nothing: give `{}` a cap{cap}",
+                p.name, self.places[q].name, p.name
+            ));
+        }
+        Ok(())
+    }
+
+    /// What one body draws at place `i`: the mesh choice (`None` for nothing; `Some(0)` its
+    /// surface, `Some(k)` its k-th variant), read from the body's bytes (place bytes, then one
+    /// block per layer). A group drawn as one hides its smaller places; a smaller place of a
+    /// group drawn whole draws nothing of its own.
+    pub fn choice(&self, bytes: &[u8], i: usize) -> Option<u8> {
+        let p = self.places.get(i)?;
+        let own = bytes.get(i).copied().unwrap_or(0);
+        if own == NOTHING {
+            return None;
+        }
+        if p.children.is_empty() {
+            let whole = self
+                .groups_of(i)
+                .any(|g| !matches!(bytes.get(g).copied().unwrap_or(0), 0 | NOTHING));
+            return (!whole).then_some(own);
+        }
+        // A group draws only when chosen as a whole.
+        (own != 0).then_some(own)
+    }
+
+    /// The groups place `i` belongs to.
+    fn groups_of(&self, i: usize) -> impl Iterator<Item = usize> + '_ {
+        self.places
+            .iter()
+            .enumerate()
+            .filter(move |(_, g)| g.children.contains(&(i as u32)))
+            .map(|(g, _)| g)
     }
 
     /// The bytes of the library file.
@@ -331,12 +650,21 @@ impl PartLibrary {
         for p in &self.places {
             text(&mut out, &p.name);
             mesh(&mut out, &p.surface);
-            u(&mut out, p.variants.len() as u32);
-            for v in &p.variants {
-                text(&mut out, &v.name);
-                f(&mut out, v.gap);
-                mesh(&mut out, &v.mesh);
+            for list in std::iter::once(&p.variants).chain(&p.worn) {
+                u(&mut out, list.len() as u32);
+                for v in list {
+                    text(&mut out, &v.name);
+                    f(&mut out, v.gap);
+                    out.push(u8::from(v.large));
+                    mesh(&mut out, &v.mesh);
+                }
             }
+            for ids in [&p.children, &p.past] {
+                u(&mut out, ids.len() as u32);
+                ids.iter().for_each(|&c| u(&mut out, c));
+            }
+            u(&mut out, p.covers.len() as u32);
+            p.covers.iter().for_each(|c| text(&mut out, c));
         }
         out
     }
@@ -360,24 +688,56 @@ impl PartLibrary {
         for _ in 0..n {
             let name = r.text()?;
             let surface = read_mesh(&mut r)?;
+            let mut lists: [Vec<PartVariant>; 3] = Default::default();
+            for list in &mut lists {
+                let k = r.u32()? as usize;
+                if k > MAX_VARIANTS {
+                    return Err(format!("place `{name}` has {k} variants; at most {MAX_VARIANTS}"));
+                }
+                for _ in 0..k {
+                    let vname = r.text()?;
+                    let gap = r.f32()?;
+                    let large = r.u8()? != 0;
+                    list.push(PartVariant {
+                        name: vname,
+                        gap,
+                        large,
+                        mesh: read_mesh(&mut r)?,
+                    });
+                }
+            }
+            let mut ids: [Vec<u32>; 2] = Default::default();
+            for list in &mut ids {
+                let k = r.u32()? as usize;
+                if k > n {
+                    return Err(format!("place `{name}` names {k} places of {n}"));
+                }
+                for _ in 0..k {
+                    let c = r.u32()?;
+                    if c as usize >= n {
+                        return Err(format!("place `{name}` names place {c} of {n}"));
+                    }
+                    list.push(c);
+                }
+            }
             let k = r.u32()? as usize;
-            if k > MAX_VARIANTS {
-                return Err(format!("place `{name}` has {k} variants; at most {MAX_VARIANTS}"));
+            if k > 2 * MAX_VARIANTS {
+                return Err(format!("place `{name}` has {k} covering parts"));
             }
-            let mut variants = Vec::with_capacity(k);
+            let mut covers = Vec::with_capacity(k);
             for _ in 0..k {
-                let vname = r.text()?;
-                let gap = r.f32()?;
-                variants.push(PartVariant {
-                    name: vname,
-                    gap,
-                    mesh: read_mesh(&mut r)?,
-                });
+                covers.push(r.text()?);
             }
+            let [variants, under, over] = lists;
+            let [children, past] = ids;
             places.push(Place {
                 name,
                 surface,
                 variants,
+                children,
+                past,
+                worn: [under, over],
+                covers,
             });
         }
         if r.left() != 0 {
@@ -573,7 +933,13 @@ mod tests {
             ("arm/none".to_string(), tube(&[1.0, 1.01], 0.1, 8, 1, true)),
             ("leg/hoof".to_string(), tube(&[0.2, 0.3], 0.1, 8, 4, true)),
         ];
-        let lib = PartLibrary::build("a.crowd", surface.clone(), parts, WeldSettings::default()).unwrap();
+        let src = |surface: Vec<(String, MeshData)>, parts| Sources {
+            surface,
+            parts,
+            ..Sources::default()
+        };
+        let lib =
+            PartLibrary::build("a.crowd", src(surface.clone(), parts), WeldSettings::default()).unwrap();
         assert_eq!(
             lib.places.iter().map(|p| p.variants.len()).collect::<Vec<_>>(),
             [2, 1]
@@ -583,12 +949,88 @@ mod tests {
         assert_eq!(back, lib);
         let e = PartLibrary::build(
             "a.crowd",
-            surface,
-            vec![("tail/long".into(), tube(&[1.0, 1.5], 0.1, 8, 2, true))],
+            src(
+                surface,
+                vec![("tail/long".into(), tube(&[1.0, 1.5], 0.1, 8, 2, true))],
+            ),
             WeldSettings::default(),
         )
         .unwrap_err();
         assert!(e.contains("tail") && e.contains("arm, leg"), "{e}");
         assert!(PartLibrary::from_bytes(&lib.to_bytes()[..60]).is_err());
+    }
+
+    /// A limb of three places on a chain (upper on slot 1, lower on 2, foot on 4 below 2).
+    fn limb() -> Sources {
+        Sources {
+            surface: vec![
+                ("upper".to_string(), tube(&[0.0, 0.5], 0.1, 8, 1, false)),
+                ("lower".to_string(), tube(&[0.5, 1.0], 0.1, 8, 2, false)),
+                ("foot".to_string(), tube(&[1.0, 1.2], 0.1, 8, 4, false)),
+            ],
+            parts: vec![
+                ("lower/none".to_string(), tube(&[0.5, 0.51], 0.1, 8, 2, true)),
+                ("limb/thick".to_string(), tube(&[0.0, 0.5, 1.0], 0.1, 8, 1, false)),
+            ],
+            worn: vec![(
+                1,
+                "lower/sleeve".to_string(),
+                tube(&[0.55, 0.95], 0.12, 8, 0, false),
+                true,
+            )],
+            groups: vec![("limb".to_string(), vec!["upper".to_string(), "lower".to_string()])],
+            parents: vec![None, Some(0), Some(1), Some(0), Some(2)],
+        }
+    }
+
+    #[test]
+    fn groups_cuts_and_worn_parts_build_and_read_back() {
+        let lib = PartLibrary::build("a.crowd", limb(), WeldSettings::default()).unwrap();
+        let names: Vec<&str> = lib.places.iter().map(|p| p.name.as_str()).collect();
+        assert_eq!(names, ["foot", "lower", "upper", "limb"]);
+        // The group welds to the outer edge of its smaller places together.
+        assert_eq!(lib.places[3].children, [2, 1]);
+        assert_eq!(lib.places[3].variants[0].name, "thick");
+        // Past lists follow the skeleton.
+        assert_eq!(lib.places[2].past, [0, 1]);
+        assert_eq!(lib.places[1].past, [0]);
+        assert!(lib.places[0].past.is_empty());
+        // The sleeve takes the surface's weights and reports its clearance.
+        let sleeve = &lib.places[1].worn[1][0];
+        assert!(sleeve.mesh.joints.iter().all(|j| j[0] == 2));
+        assert!((sleeve.gap - 0.02).abs() < 1e-4, "{}", sleeve.gap);
+        assert_eq!(lib.places[1].covers, ["over/sleeve"]);
+        assert_eq!(PartLibrary::from_bytes(&lib.to_bytes()).unwrap(), lib);
+
+        // A cut at the lower place: its cap, NOTHING past it.
+        let n = lib.places.len();
+        let mut cut = vec![0u8; 3 * n];
+        cut[1] = 1;
+        cut[0] = NOTHING;
+        assert!(lib.check_body(&cut).is_ok());
+        assert_eq!(lib.choice(&cut, 0), None);
+        assert_eq!(lib.choice(&cut, 1), Some(1));
+        // The same cut without the cap leaves a hole.
+        cut[1] = 0;
+        let e = lib.check_body(&cut).unwrap_err();
+        assert!(
+            e.contains("`lower`") && e.contains("`foot`") && e.contains("variant 1"),
+            "{e}"
+        );
+        // A group drawn whole hides its smaller places.
+        let mut whole = vec![0u8; 3 * n];
+        whole[3] = 1;
+        assert_eq!(lib.choice(&whole, 3), Some(1));
+        assert_eq!(lib.choice(&whole, 1), None);
+        assert_eq!(lib.choice(&whole, 0), Some(0));
+        // A byte past the variants is named.
+        whole[n + 1] = 2;
+        assert!(lib.check_body(&whole).unwrap_err().contains("under"));
+
+        // A worn part on the surface is refused by name.
+        let mut tight = limb();
+        tight.worn[0].2 = tube(&[0.55, 0.95], 0.1, 8, 0, false);
+        let e = PartLibrary::build("a.crowd", tight, WeldSettings::default()).unwrap_err();
+        assert!(e.contains("lower/sleeve"), "{e}");
     }
 }

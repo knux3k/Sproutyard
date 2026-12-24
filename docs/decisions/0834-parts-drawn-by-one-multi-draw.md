@@ -1,7 +1,8 @@
 # 0834: Bodies of many parts drawn in one multi-draw
 
-Status: accepted (ANI-14, second part). The plan's GPU-written part instances and reduced mid
-parts (0835) are not built yet; this record says what is and why.
+Status: accepted (ANI-14, second part). Reduced mid parts came with 0835 and groups, cuts and
+worn layers with 0847; the plan's GPU-written part instances are not built yet (see the cost
+table in 0835: the CPU-written instances cost about 42 ns each).
 
 ## Problem
 
