@@ -1740,6 +1740,9 @@ type FluidLedger = {
   }>;
 };
 
+/** On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow. */
+type FluidNoWind = Record<string, never>;
+
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
   field: number;
@@ -1800,6 +1803,12 @@ type FluidVolume = {
     y: number;
     z: number;
   };
+};
+
+/** On a field's entity: water at rest stays asleep in a steady wind. The wind on the water is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's). Without it, every wet chunk steps every coarse step while any wind blows. */
+type FluidWindRest = {
+  calm_mps: number;
+  step_mps: number;
 };
 
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
@@ -5647,11 +5656,13 @@ interface Components {
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;
   FluidIgnore: FluidIgnore;
+  FluidNoWind: FluidNoWind;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
+  FluidWindRest: FluidWindRest;
   Follow: Follow;
   FromScene: FromScene;
   GhostTrack: GhostTrack;
