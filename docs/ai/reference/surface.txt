@@ -418,6 +418,7 @@ component ExternalImpulse: fields
 component FluidAir.chunks: array of string
 component FluidAir.gases: array of string
 component FluidAir: fields
+component FluidBands: fields
 component FluidBlock.size: object {x, y, z}
 component FluidBlock: fields
 component FluidField.cell_mm: integer

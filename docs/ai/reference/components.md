@@ -608,6 +608,15 @@ Rust type: `engine_fluid::air::FluidAir`.
 | `chunks` | array of string | yes | Saved state: one string per chunk of 32 x 32 cells that holds any gas, `"<chunk>:<base64>"` (per cell of the chunk the amount of each gas, LEB128). |
 | `gases` | array of string | yes | Gas types it carries, by name, up to four (empty: every gas of the types file). |
 
+### `FluidBands`
+
+On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one band steps each tick, so a large moving field costs about the same every tick instead of all of it one tick in `every` (decision 0863). Each band still steps once every `every` ticks with the same step length. Water is counted exactly: across the edge between two bands only the band that steps sends, and the other side takes it. The water moves band by band, so results differ from a field without it.
+
+Rust type: `engine_fluid::FluidBands`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `FluidBlock`
 
 A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change.
