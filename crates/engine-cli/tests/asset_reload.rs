@@ -181,3 +181,62 @@ fn named_paths_reload_even_when_unchanged_and_missing_ones_are_refused() {
     assert_eq!(r["failed"][0]["file"], "assets/none.png", "{r}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A STEP model (decision 0793) reloads like a glTF one: the edited file is converted again,
+/// drawn and given to its collider, and the state hash stays. The unchanged file's second
+/// load is read from the model cache.
+#[test]
+fn an_edited_step_model_redraws_after_a_reload() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine-step/tests/fixtures");
+    let d = project("step");
+    let scene = std::fs::read_to_string(d.join(SCENE)).unwrap();
+    std::fs::write(d.join(SCENE), scene.replace("assets/gem.glb", "assets/shed.step")).unwrap();
+    std::fs::copy(fixtures.join("shed.step"), d.join("assets/shed.step")).unwrap();
+    // 25 times its size, so the 0.17 m shed stands out past the panel in front of it.
+    std::fs::write(d.join("assets/shed.step.import.json"), r#"{ "scale": 25.0 }"#).unwrap();
+    let mut a = Agent::new(&d, false);
+    let s = call(
+        &mut a,
+        "session_start",
+        json!({ "scene": SCENE, "seed": 1, "ticks": 10 }),
+    );
+    let id = s["session"].as_str().unwrap().to_string();
+    let hash = s["state_hash"].as_str().unwrap().to_string();
+    let first = shot(&mut a, &id, 1);
+    // Straight down onto the roof.
+    let hit = |a: &mut Agent| {
+        let r = call(
+            a,
+            "observe_raycast",
+            json!({ "session": id, "origin": [0.0, 10.0, 0.0], "direction": [0.0, -1.0, 0.0] }),
+        );
+        r["hit"]["distance"].as_f64()
+    };
+    let shed = hit(&mut a).expect("the ray meets the shed");
+
+    std::fs::copy(fixtures.join("small.step"), d.join("assets/shed.step")).unwrap();
+    std::fs::File::options()
+        .write(true)
+        .open(d.join("assets/shed.step"))
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(3600))
+        .unwrap();
+    let r = call(&mut a, "assets_reload", json!({ "session": id }));
+    assert_eq!(names(&r, "reloaded"), ["assets/shed.step"], "{r}");
+    assert_eq!(r["failed_count"], 0, "{r}");
+    assert_eq!(
+        r["state_hash"],
+        hash.as_str(),
+        "reloading is not a change of state"
+    );
+    let edited = shot(&mut a, &id, 2);
+    if first.is_some() {
+        assert_ne!(edited, first, "the next screenshot shows the edited model");
+    }
+    let after = hit(&mut a);
+    assert!(
+        after.is_none_or(|d| (d - shed).abs() > 1e-3),
+        "the collider follows the edited model: {shed} then {after:?}"
+    );
+    let _ = std::fs::remove_dir_all(&d);
+}
