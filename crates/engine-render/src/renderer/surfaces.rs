@@ -4,8 +4,9 @@
 //! The `Renderer` owns one `Surfaces`: the textures loaded by path and one bind group per
 //! (model, material, override, look). `sync` fills both before a frame is prepared (it needs
 //! `&mut`); the opaque pass then borrows bind groups from it for the frame, as it does from the
-//! model cache. Both maps are bounded: past their limit they are emptied and refilled by the
-//! next frames, so a game that keeps changing textures cannot grow them without end.
+//! model cache. Both maps are bounded: past their limit, what the frame does not use goes, so a
+//! game that keeps changing textures cannot grow them without end, and a frame that needs more
+//! than the limit keeps all of it (decision 0774).
 
 use super::Renderer;
 use super::models::{
@@ -16,10 +17,13 @@ use crate::extract::{FrameData, SurfaceLook};
 use engine_core::Diagnostic;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-/// Most textures kept loaded for entity surfaces.
+/// Textures kept loaded for entity surfaces before unused ones go.
 const MAX_TEXTURES: usize = 256;
-/// Most bind groups kept.
+/// Bind groups kept before unused ones go.
 const MAX_GROUPS: usize = 1024;
+/// Frames an entry outlives its last use past the limits: the views of one frame (eyes, camera
+/// images) are synced one after another and must not evict each other's.
+const RECENT: u64 = 16;
 
 /// How one texture slot is stored and averaged into mipmaps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -96,8 +100,14 @@ impl Key {
 #[derive(Default)]
 pub(super) struct Surfaces {
     /// Loaded textures by slot and path, or why they failed.
-    textures: BTreeMap<(Slot, String), Result<wgpu::TextureView, String>>,
-    groups: HashMap<Key, wgpu::BindGroup>,
+    /// The number beside each entry is the `now` it was last drawn at.
+    textures: BTreeMap<(Slot, String), (Result<wgpu::TextureView, String>, u64)>,
+    groups: HashMap<Key, (wgpu::BindGroup, u64)>,
+    /// Counts the frames synced.
+    now: u64,
+    /// Entries left by the last [`Surfaces::evict`]. The next one waits until there are twice
+    /// as many, so a frame that needs more than the limit does not look through them each time.
+    kept: (usize, usize),
     /// `Renderer::live_serial` when camera images were last bound (decision 0413).
     live_serial: u64,
 }
@@ -120,13 +130,31 @@ impl Surfaces {
         if self.groups.is_empty() {
             return None;
         }
-        self.groups.get(&Key::new(model, material, overridden, look))
+        self.groups
+            .get(&Key::new(model, material, overridden, look))
+            .map(|(group, _)| group)
+    }
+
+    /// Past the limits, lets go of what no recent frame drew.
+    fn evict(&mut self) {
+        let oldest = self.now.saturating_sub(RECENT);
+        if self.groups.len() > MAX_GROUPS.max(self.kept.1 * 2) {
+            self.groups.retain(|_, (_, used)| *used >= oldest);
+            self.kept.1 = self.groups.len();
+        }
+        if self.textures.len() > MAX_TEXTURES.max(self.kept.0 * 2) {
+            // Groups first: a group holds its textures, so they would stay in memory.
+            self.groups.retain(|_, (_, used)| *used >= oldest);
+            self.textures.retain(|_, (_, used)| *used >= oldest);
+            self.kept.0 = self.textures.len();
+        }
     }
 
     /// Forgets every texture and bind group (they are made again when drawn).
     pub fn clear(&mut self) {
         self.textures.clear();
         self.groups.clear();
+        self.kept = (0, 0);
     }
 }
 
@@ -146,12 +174,7 @@ impl Renderer {
         if frame.surfaces.is_empty() {
             return errors;
         }
-        if self.surfaces.textures.len() > MAX_TEXTURES {
-            self.surfaces.clear();
-        }
-        if self.surfaces.groups.len() > MAX_GROUPS {
-            self.surfaces.groups.clear();
-        }
+        self.surfaces.now += 1;
         if self.surfaces.live_serial != self.live_serial {
             // A camera image shows another picture: what bound the old one is made again.
             self.surfaces.live_serial = self.live_serial;
@@ -180,7 +203,7 @@ impl Renderer {
                     && reported.insert((draw.entity, slot))
                 {
                     errors.push(
-                        Diagnostic::error(super::codes::ASSET, msg.clone())
+                        Diagnostic::error(super::codes::ASSET, msg)
                             .entity(draw.entity)
                             .component("MaterialTextures")
                             .fix("check the PNG path (relative to the scene file) or use a builtin: image; the slot draws as if empty until then"),
@@ -208,46 +231,51 @@ impl Renderer {
                 .collect();
             for m in materials {
                 let key = Key::new(model, m, overridden, look);
-                if self.surfaces.groups.contains_key(&key) {
+                let now = self.surfaces.now;
+                if let Some((_, used)) = self.surfaces.groups.get_mut(&key) {
+                    *used = now;
                     continue;
                 }
                 let group = self.surface_group(model, m, overridden, look);
-                self.surfaces.groups.insert(key, group);
+                self.surfaces.groups.insert(key, (group, now));
             }
         }
+        self.surfaces.evict();
         errors
     }
 
-    /// Loads (once) the texture at `path` for `slot`.
-    fn surface_texture(&mut self, slot: Slot, path: &str) -> &Result<wgpu::TextureView, String> {
+    /// Loads (once) the texture at `path` for `slot`, or says why it cannot.
+    fn surface_texture(&mut self, slot: Slot, path: &str) -> Result<(), String> {
         let key = (slot, path.to_string());
-        if !self.surfaces.textures.contains_key(&key) {
-            let camera = is_camera_image(path).then(|| match self.live_views.get(path) {
-                Some(view) => view.clone(),
-                // Black until its camera has drawn (the next serial change binds it again).
-                None => super::images::create_texture_view(
-                    &self.shared.device,
-                    &self.shared.queue,
-                    &assets::Image::solid([0, 0, 0, 255], true),
-                ),
-            });
-            let loaded = match (camera, self.game_image_view(path)) {
-                (Some(view), _) => Ok(view),
-                (None, Some(found)) => found.map(|(view, ..)| view),
-                (None, None) => super::images::load_for_texture(path, &self.base_dir).map(|mut img| {
-                    img.srgb = slot.srgb();
-                    let mips = assets::mips::chain(&img, slot.mips());
-                    super::images::create_texture_view_mips(
-                        &self.shared.device,
-                        &self.shared.queue,
-                        &img,
-                        &mips,
-                    )
-                }),
-            };
-            self.surfaces.textures.insert(key.clone(), loaded);
+        let now = self.surfaces.now;
+        // The message is copied out: the caller reports it while the cache keeps it.
+        let told =
+            |loaded: &Result<wgpu::TextureView, String>| loaded.as_ref().map(|_| ()).map_err(String::clone);
+        if let Some((loaded, used)) = self.surfaces.textures.get_mut(&key) {
+            *used = now;
+            return told(loaded);
         }
-        &self.surfaces.textures[&key]
+        let camera = is_camera_image(path).then(|| match self.live_views.get(path) {
+            Some(view) => view.clone(),
+            // Black until its camera has drawn (the next serial change binds it again).
+            None => super::images::create_texture_view(
+                &self.shared.device,
+                &self.shared.queue,
+                &assets::Image::solid([0, 0, 0, 255], true),
+            ),
+        });
+        let loaded = match (camera, self.game_image_view(path)) {
+            (Some(view), _) => Ok(view),
+            (None, Some(found)) => found.map(|(view, ..)| view),
+            (None, None) => super::images::load_for_texture(path, &self.base_dir).map(|mut img| {
+                img.srgb = slot.srgb();
+                let mips = assets::mips::chain(&img, slot.mips());
+                super::images::create_texture_view_mips(&self.shared.device, &self.shared.queue, &img, &mips)
+            }),
+        };
+        let result = told(&loaded);
+        self.surfaces.textures.insert(key, (loaded, now));
+        result
     }
 
     /// The bind group of material `m` of `model` under `look`: given textures replace the
@@ -275,6 +303,7 @@ impl Renderer {
             self.surfaces
                 .textures
                 .get(&(slot, path.to_string()))?
+                .0
                 .as_ref()
                 .ok()
         };

@@ -79,15 +79,18 @@ Agreed with the thread that owns them on 2026-12-06; the fluid design is decisio
 
 - Fluids read ground through the ground seam and never write it. Heights are whole
   millimetres. The read is a rectangle at the reader's cell size (the fluid grid reads
-  0.5 m and 8 m), so a terrain tile's side is a whole multiple of 8 m. Erosion or
-  silting is a game rule: the game reads fluid flow and asks terrain for an edit.
+  0.5 m and 8 m), so a terrain tile's side is a whole multiple of 8 m. Erosion and
+  silting are PHY-19 and PHY-20 (decision 0800): fluid writes ground only through a bulk
+  seam, only in a scene that opts in, at rates the game gives.
 - When a terrain tile unloads, fluid on it freezes with its volume kept, and thaws when
   the tile is live again. Fine fluid tiles follow `FluidFocus` entities; a game usually
   puts one on the entity that carries a `StreamAnchor`.
 - Soaking: terrain stores the game's per-layer numbers; the game turns them into fluid
-  sinks. Neither module interprets them.
+  sinks. Neither module interprets them. With ground water (WLD-25) the engine soaks and
+  seeps by itself at the rates those numbers name.
 - Rain: `weather_read` gives an integer rate per coarse cell through the same kind of
-  rectangle read. The game turns it into fluid sources. Weather adds no water itself.
+  rectangle read. The game turns it into fluid sources. Weather adds no water itself,
+  except in the counted mode of WLD-23, where rain is the air's own water given to the fluid.
 - Wind: `Wind` lives in core (PHY-7). Weather writes the global `Wind`; airborne
   quantities (PHY-12) read per-cell wind from the weather field when there is one, else
   the global `Wind`. `WindZone` stays in physics and pushes bodies only.
