@@ -2548,9 +2548,7 @@ impl FieldRt {
         out: &mut Vec<[u64; 2]>,
         jobs: &engine_jobs::Jobs,
     ) -> std::result::Result<(), String> {
-        let t0 = std::time::Instant::now();
         let found = calm::Bodies::refresh(self.calm.take(), &mut self.grid, k, jobs);
-        eprintln!("refresh {:?}", t0.elapsed());
         let n = take.len();
         let bodies = found.count();
         // Per body: rain pooled, evaporation pooled; per cell what goes to the rest.
