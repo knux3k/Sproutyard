@@ -345,6 +345,30 @@ fn changed_cells_get_rebuilt_stand_ins() {
     );
 }
 
+/// Visiting cells and leaving them again changes nothing, so no stand-in is made again. The
+/// cells here are as large as the ground's tiles, where a read at the stand-in's point
+/// spacing is answered from coarse heights that are not the ones the bake read.
+#[test]
+fn cells_left_untouched_are_not_rebuilt() {
+    let (dir, _) = baked("near", 0.0);
+    let agent = Agent::new(dir.path(), true);
+    let mut sim = agent.load_sim("world.scene.json", 1).unwrap();
+    for _ in 0..60 {
+        sim.step();
+    }
+    let live = sim.world.resource::<WorldCellState>().live.len();
+    assert!(live > 0);
+    let mut q = sim.world.query::<(&StreamAnchor, &mut Position)>();
+    for (_, mut p) in q.iter_mut(&mut sim.world) {
+        p.x += 40_000.0;
+    }
+    for _ in 0..30 {
+        sim.step();
+    }
+    let stats = sim.world.resource::<FarRuntime>().stats();
+    assert_eq!((stats.rebuilt, stats.stale, stats.failed), (0, 0, 0), "{stats:?}");
+}
+
 fn gpu_or_skip() -> bool {
     if let Err(e) = engine_render::Gpu::headless() {
         assert!(

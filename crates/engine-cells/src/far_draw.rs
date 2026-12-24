@@ -319,7 +319,7 @@ pub(crate) fn init(world: &mut World, cells: Option<&WorldCells>) {
 /// Marks cells stale between ticks: those the stream hook kept or added entities to now, and
 /// those that left now, whose ground is read while it is still loaded (a ground module lets go
 /// of a cell's ground in the tick after it left). A cell that left with ground the same as its
-/// baked stand-in's is dropped again by the rebuild, so unchanged cells cost one read.
+/// baked stand-in's is dropped again by the rebuild, so unchanged cells cost only the reads.
 /// Called by the stream hook.
 pub(crate) fn note(world: &mut World, touched: &[(i32, i32)], left: &[(i32, i32)]) {
     if !world.contains_resource::<FarRuntime>() {
@@ -332,27 +332,11 @@ pub(crate) fn note(world: &mut World, touched: &[(i32, i32)], left: &[(i32, i32)
         && let Some(access) = world.get_resource::<GroundAccess>().copied()
     {
         let cm = (f64::from(view.cell_m) * 1000.0).round() as i64;
-        let n = far::GROUND + 1;
-        let step = cm / far::GROUND as i64;
-        let mut out = vec![0i64; n * n];
         for c in left {
-            let read = GroundRead {
-                // Samples sit at the centres of cells: shift by half a step so they land on
-                // the stand-in's ground points.
-                x_mm: i64::from(c.0) * cm - step / 2,
-                z_mm: i64::from(c.1) * cm - step / 2,
-                cell_mm: step.max(1),
-                columns: n,
-                rows: n,
-            };
-            if (access.heights)(world, &read, &mut out) == 0 {
-                continue;
+            let low = [i64::from(c.0) * cm, i64::from(c.1) * cm];
+            if let Some(h) = leaving_ground(world, &access, low, cm) {
+                ground.push((*c, h));
             }
-            let h = out
-                .iter()
-                .map(|v| (*v != NO_GROUND).then(|| (*v as f64 / 1000.0) as f32))
-                .collect();
-            ground.push((*c, h));
         }
     }
     let Some(mut rt) = world.get_resource_mut::<FarRuntime>() else {
@@ -367,6 +351,38 @@ pub(crate) fn note(world: &mut World, touched: &[(i32, i32)], left: &[(i32, i32)
             rt.check.insert(c);
         }
     }
+}
+
+/// The heights of a leaving cell at its stand-in's ground points, as the loaded ground holds
+/// them now; `None` when the cell has no ground. `low` is the cell's low corner and `side` its
+/// side, in mm.
+///
+/// One read per point, each 1 mm wide. The ground seam answers reads as coarse as a tile's
+/// coarse step from coarse heights, which differ from the vertices the bake read, so a read at
+/// the points' spacing would make every cell look changed. The far edges are read 1 mm inside
+/// the cell, because the tile past them may be gone already.
+fn leaving_ground(world: &World, access: &GroundAccess, low: [i64; 2], side: i64) -> Option<Heights> {
+    let step = side / far::GROUND as i64;
+    let at = |low: i64, k: usize| low + (k as i64 * step).min(side - 1);
+    let n = far::GROUND + 1;
+    let mut out = [0i64; 1];
+    let mut on = 0;
+    let mut heights = Vec::with_capacity(n * n);
+    for j in 0..n {
+        for i in 0..n {
+            // A 1 mm cell is sampled at its corner (half of it rounds to 0).
+            let read = GroundRead {
+                x_mm: at(low[0], i),
+                z_mm: at(low[1], j),
+                cell_mm: 1,
+                columns: 1,
+                rows: 1,
+            };
+            on += (access.heights)(world, &read, &mut out);
+            heights.push((out[0] != NO_GROUND).then(|| (out[0] as f64 / 1000.0) as f32));
+        }
+    }
+    (on > 0).then_some(heights)
 }
 
 /// Distance on the ground plane from (x, z) to a square, and the eye's height, combined.
@@ -961,7 +977,8 @@ fn rebuild(r: &Rebuild, shapes: &mut Shapes) -> Result<Built, String> {
                 (Some((_, c)), Some(h)) => Some((*h, c)),
                 // Ground the bake had no colour for: a plain grey.
                 (None, Some(h)) => Some((*h, [0.5, 0.5, 0.5, 1.0])),
-                (_, None) => None,
+                // A point under a tile that is not loaded keeps its baked height.
+                (baked, None) => baked,
             };
         }
     }
