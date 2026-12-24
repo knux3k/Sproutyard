@@ -166,7 +166,7 @@ edge does not meet the surface.
 
 ## ANI-15 Stepping for any stance
 
-- Status (ANI-15): done 2026-12-24, PR 532, level slice
+- Status (ANI-15): done 2026-12-24, PR 534, level slice
 - Proof (ANI-15): `cargo test -p engine-anim --lib gait` (made 4-legged body, legs 0.35 and 1.2 m on a 0.8 m spine, stances 0 to 1: stand, walk, trot, turn, stop; planted feet move 0 mm, limbs over 0.10 m from the body axis, feet on the ground, pitch rising with stance); `--test gait` (knight on physics ground: same, snapshot resumes the stride); stability `knight-gait`; 100 knights 0.99 ms a tick (`--release --test gait timing`), budget `animation_gait_budgets` 2 ms; 0836, 0837; cloud Linux.
 - Unchecked (ANI-15): a real four-legged or long-legged model (none in the repository; ANI-14's part library brings one); slopes and steps under a walking body; hardware timing.
 - Tier: Opus. Size: M. Wave: 2.
