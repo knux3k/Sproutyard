@@ -79,7 +79,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512.
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512, #519.
 
 ## [0.8.0] - 2026-12-13
 
