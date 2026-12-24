@@ -414,6 +414,7 @@ component FluidFocus.field: integer
 component FluidFocus.radius: number
 component FluidFocus: fields
 component FluidIgnore: fields
+component FluidNoWind: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
 component FluidSink.radius: number
@@ -439,6 +440,9 @@ component FluidVolume.drag: number
 component FluidVolume.flow: object {x, y, z}
 component FluidVolume.size: object {x, y, z}
 component FluidVolume: fields
+component FluidWindRest.calm_mps: number
+component FluidWindRest.step_mps: number
+component FluidWindRest: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields

@@ -66,3 +66,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-24 | engine-sdk ground seam for game systems (0851): height under a point on flat and round ground, edits, stores. |  |
 | 2026-12-22 | Critical read, memory fixes (0774): animated shader materials, many surface textures and input recordings no longer grow or reload for as long as a game runs. |  |
 | 2026-12-24 | Fluid load hash (0862): with fine tiles open, the hash right after a load, a late join or a rollback is the saved one; running results unchanged. |  |
+| 2026-12-24 | Calm water in wind (0864): `FluidWindRest` lets water at rest sleep in a steady wind and wakes only where the held wind changed; `FluidNoWind` turns the wind off a field's water. Off by default. |  |
