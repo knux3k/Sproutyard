@@ -141,6 +141,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. |
 | `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
@@ -3856,6 +3857,31 @@ Input:
 | `to_entity` | integer \| null |  |  |
 | `to_point` | array \| null |  | One of these three: a world point, a row of the crowd to follow, an entity to follow. |
 | `to_row` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
+## `crowd_look`
+
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `fade` | number \| null |  |  |
+| `hide` | integer \| null |  |  |
+| `patch` | integer \| null |  |  |
+| `place` | integer \| null |  |  |
+| `rows` | array of integer | yes |  |
+| `second` | array \| null |  |  |
+| `session` | string | yes |  |
 
 Output:
 
