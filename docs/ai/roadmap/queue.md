@@ -193,6 +193,17 @@ from its weather. In this order; one thread at a time in the fluid crate:
 | PHY-19, then PHY-20 | Opus | ground carried by water, then bends that move | the fluid step's cost; one thread in the fluid crate |
 | WLD-25 ground water | Opus | springs through a dry season | WLD-16's pinned pair order |
 
+## Crowds of individuals (decision 0820)
+
+Three packages on [crowd-lives.md](crowd-lives.md), from a game whose people each live their
+own life. In this order; one thread at a time in `crates/engine-nav/src/crowd.rs`:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| NAV-8 rows with places of their own | Opus | the game's first need | today's crowds keep their state text and cost |
+| NAV-9 who stands near whom | Sonnet | small; scripts cannot answer it today | answers equal a brute-force scan |
+| ANI-12 copies that look like individuals | Opus | people that differ at a glance | the renderer lane; no extra draw per copy |
+
 ## Bodies from shared parts (decision 0830)
 
 Eight packages on [bodies.md](bodies.md), from a game whose people and animals are built from one
@@ -207,6 +218,7 @@ lane; NAV-10 waits for NAV-8 and NAV-9 in their lane:
 | ANI-16 crowd movement, ANI-17 full bodies | Opus | after ANI-13, ANI-14, ANI-15 | the swap shows no change |
 | FRM-9 no hitch at first sight | Sonnet | after ANI-14 | zero late pipelines |
 | ANI-18 far bodies, NAV-10 rows in the air | Opus | after their needs | card memory; hashes in flight |
+| WLD-26 plants whose copies differ | Opus | any time; scatter only | the hash unchanged by looks |
 
 ## Lanes
 

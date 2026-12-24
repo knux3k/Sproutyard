@@ -144,7 +144,12 @@ impl Game {
         self.0.resize(width, height);
     }
 
-    /// The input recording so far, as `*.inputs.json` text.
+    /// Records the inputs from now on (off until then), for `recording`.
+    pub fn record(&mut self) {
+        self.0.record();
+    }
+
+    /// The input recording since `record`, as `*.inputs.json` text.
     pub fn recording(&self) -> String {
         self.0.recording()
     }
