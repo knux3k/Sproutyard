@@ -607,6 +607,16 @@ fn start(
     rt.set_interrupt_handler(Some(Box::new(move || {
         f.fetch_add(Cost::CHECK, Ordering::Relaxed) >= Cost::ALL
     })));
+    // A rejection nobody handles reaches the prelude, which reports it with the call whose
+    // jobs ran ([`drain_jobs`]); without this, rquickjs drops it.
+    rt.set_host_promise_rejection_tracker(Some(Box::new(|ctx, _promise, reason, handled| {
+        let Ok(note) = ctx.globals().get::<_, Function>("__rejected") else {
+            return;
+        };
+        if note.call::<_, ()>((reason, handled)).is_err() {
+            ctx.catch();
+        }
+    })));
     let ctx = Context::full(&rt).map_err(engine_error)?;
     ctx.with(|ctx| install(&ctx, bridge)).map_err(engine_error)?;
     ctx.with(|ctx| -> engine_core::Result<()> {
@@ -880,7 +890,19 @@ fn drain_jobs(ctx: &Ctx<'_>, fuel: &AtomicU64, stuck: &Cell<bool>) -> Option<Str
             return Some(over_budget("work after an `await` did not end"));
         }
     }
-    None
+    take_rejected(ctx)
+}
+
+/// The first promise rejection with no handler since the last call, as error text.
+fn take_rejected(ctx: &Ctx<'_>) -> Option<String> {
+    let take: Function = ctx.globals().get("__takeRejected").ok()?;
+    match take.call::<_, Option<String>>(()) {
+        Ok(text) => text,
+        Err(_) => {
+            ctx.catch();
+            None
+        }
+    }
 }
 
 /// The bridge lock. A panic while it was held (caught by [`guarded`]) leaves it poisoned;

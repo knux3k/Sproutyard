@@ -465,3 +465,38 @@ export function update(self: Entity): void {
     let errs = events(&s, "script_error");
     assert!(!errs.is_empty());
 }
+
+/// An async hook is refused with an error (its work after an `await` would run outside the
+/// turn, unsaved), and a promise rejected with nobody to handle it is reported, not lost.
+#[test]
+fn async_hooks_and_unhandled_rejections_are_reported() {
+    let a = r#"
+export async function update(self: Entity): Promise<void> {
+  await 0;
+  throw new Error("after the await");
+}
+"#;
+    let b = r#"
+export function update(self: Entity): void {
+  if (engine.tick === 1) Promise.reject(new Error("nobody waits"));
+  if (engine.tick === 2) Promise.reject(new Error("handled")).catch(() => {});
+}
+"#;
+    let d = engine_host::temp_dir("life-async").unwrap();
+    std::fs::write(d.path().join("a.ts"), a).unwrap();
+    std::fs::write(d.path().join("b.ts"), b).unwrap();
+    let mut s = load(d.path(), "a.ts", 1).unwrap();
+    s.run(2);
+    let errs = events(&s, "script_error");
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert!(errs[0].2.to_string().contains("script.async_hook"), "{errs:?}");
+    let mut s = load(d.path(), "b.ts", 1).unwrap();
+    s.run(4);
+    let errs = events(&s, "script_error");
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    let text = errs[0].2.to_string();
+    assert!(
+        text.contains("script.unhandled_rejection") && text.contains("nobody waits"),
+        "{errs:?}"
+    );
+}
