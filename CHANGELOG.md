@@ -15,6 +15,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Content: a STEP file is read once into a cached model that packages carry, so packaged games
   need no STEP reader (AST-18).
 
+Internal: #562.
+
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
