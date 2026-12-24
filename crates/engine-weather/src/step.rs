@@ -135,6 +135,8 @@ pub struct Pass<'a> {
     pub bg: &'a [i32],
     /// Warmth per cell above the recipe's, hundredths of a degree C (empty: none).
     pub warm: &'a [i32],
+    /// Warmth the game holds (WLD-22); off: nothing added.
+    pub held: &'a crate::warmth::Held,
     pub airs: Airs,
     pub recipe: &'a Recipe,
     pub nx: usize,
@@ -207,7 +209,9 @@ impl Pass<'_> {
             let (p, w) = self.airs.at(cx, cz);
             let bg = f64::from(self.bg[z * self.nx + x]);
             // A world recipe's climate moves the warmth of this cell (none: as before).
-            let lift = self.warm.get(z * self.nx + x).map(|w| f64::from(*w));
+            // And what the game holds (WLD-22) on top of it.
+            let i = z * self.nx + x;
+            let lift = self.held.lift(self.warm.get(i).copied(), i);
             let base = lift.map_or(base, |l| base + l);
             // Carried by the wind: the value that was upwind one pass ago.
             let carried = self.blend(
@@ -247,7 +251,7 @@ impl Rates {
 /// One cell after its values were carried in (`[humidity, cloud, warmth]`): wetting toward
 /// its background `bg`, cloud forming where the air is low (`p`, hPa from normal), rain and
 /// clearing, warmth toward the day's under the cloud's shade, moved by a world recipe's
-/// `lift` (hundredths of a degree; none on a world's own weather yet). `w` is the wind it
+/// `lift` (hundredths of a degree, with what a game holds, WLD-22). `w` is the wind it
 /// stores (m/s along the grid's two axes). The same on flat and round grids.
 pub fn local(
     r: &Recipe,

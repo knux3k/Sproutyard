@@ -81,6 +81,7 @@ export function update(self: Entity): void {
   const air = engine.weatherSample(1, 2);
   const rain: number[] = engine.weatherRead("rain", 0, 0, 1000, 2, 2, []);
   if (air !== null && air.snow) engine.weatherSet({ line: [0, 0, 9, 9], width: 4 }, { cloud: air.cloud, rain: rain[0] });
+  engine.weatherWarmth("shift", 3); engine.weatherWarmth({ rect: [0, 0, 9, 9] }, -1.5); engine.weatherWarmth(null, 2, 7, 1);
   const spawned: Entity = engine.spawn({ Transform: self.get("Transform") as Transform }, "copy", { n: 1 });
   const cloned: Entity = engine.clone(self, {}, "twin", { n: 2 });
   const prefab: Entity = engine.spawnPrefab("prefabs/crate.prefab.json", { at: self.get("Transform") as Transform, state: { n: 3 } }, "crate");

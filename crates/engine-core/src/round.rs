@@ -147,6 +147,15 @@ impl Sphere {
         (f, s.clamp(0.0, self.side), t.clamp(0.0, self.side))
     }
 
+    /// The ground strip point (whole mm) under `p` (from the centre), for a strip whose
+    /// faces are `face_mm` wide: face `f` covers X from `f * face_mm`, Z from 0. The point is
+    /// kept inside its face, so it is never read as the next face's edge.
+    pub fn strip_mm(&self, p: [f64; 3], face_mm: i64) -> (i64, i64) {
+        let (f, s, t) = self.locate(p);
+        let inside = |m: f64| ((m * 1000.0).round() as i64).clamp(0, face_mm - 1);
+        (f as i64 * face_mm + inside(s), inside(t))
+    }
+
     /// Height of `p` above the sphere, in metres.
     pub fn height_of(&self, p: [f64; 3]) -> f64 {
         libm::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) - self.radius

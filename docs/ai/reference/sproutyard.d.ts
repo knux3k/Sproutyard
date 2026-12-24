@@ -552,6 +552,12 @@ declare const engine: {
    *  pass under way.
    *  Returns the cells covered. Wind and rain are worked out again each pass. */
   weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
+  /** Holds warmth over the weather (kept and added each pass, so the cells relax toward
+   *  it): `"shift"` adds `celsius` everywhere; an area (as `weatherSet`, or null for every
+   *  cell) sets the field there. `world`: a round world's entity, whose field takes a circle
+   *  `{x, z, radius}` on `face` (metres on it) or null. -50 to 50 C. Applies at the end of
+   *  the pass under way. Returns the cells covered. */
+  weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
@@ -702,6 +708,76 @@ type AnimEvents = {
     weight: number;
   }>;
   tick: number;
+};
+
+/** Feet that step by themselves (decision 0836): see the module text. Do not also list the same legs as `Foot` chains in `AnimIk`; other chains (a look, a reach) run after it. */
+type AnimGait = {
+  /** Forward in the model's own axes. */
+  forward: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Bone moved for the body's height and turned for leaning (usually the hips). */
+  hips: string;
+  /** Up to [`MAX_LEGS`] legs. */
+  legs: Array<{
+    /** Upper, lower and end bone (hip, knee, foot; shoulder, elbow, hand), each a descendant of the one before. */
+    bones: Array<string>;
+    /** Pair number, 0 for the front pair. The highest number is the back pair, which always carries the body. */
+    pair: number;
+    /** Which side of its pair: a negative number for one, zero or positive for the other. */
+    side: number;
+  }>;
+  /** Metres above and below the body's ground the ray looks for ground. */
+  probe: number;
+  /** Bone turned to raise or lower the front of the body with `stance` (the first spine bone above the hips); empty: the body keeps the clip's pitch. */
+  spine: string;
+  /** 0: every pair of legs carries the body; 1: only the back pair does. */
+  stance: number;
+  /** 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. */
+  weight: number;
+};
+
+/** Where an [`AnimGait`] is (decision 0837): written by the engine every tick. */
+type AnimGaitState = {
+  /** Change of speed, m/s^2, smoothed. */
+  accel: number;
+  /** One per leg, in the order of `AnimGait::legs`. */
+  feet: Array<{
+    /** World point where the foot is planted, or where its swing began. */
+    at: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Seconds it has been planted. */
+    down: number;
+    /** On the ground (planted at `at`), or in the air (swinging from `at`). */
+    planted: boolean;
+    /** Share of its swing done, 0 to 1, while in the air. */
+    swing: number;
+  }>;
+  /** Which gait an [`AnimGaitState`] is in. */
+  gait: "Stand" | "Walk" | "Trot" | "Run";
+  /** A 3D vector (`x`, `y`, `z`). */
+  heading: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Where the entity was, and which way it faced, last tick. */
+  last: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Share of the stride cycle, 0 to 1. */
+  phase: number;
+  /** Speed over the ground, m/s, smoothed. */
+  speed: number;
+  /** Turn rate about up, rad/s, smoothed (positive: counter-clockwise seen from above). */
+  turn: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -5235,6 +5311,20 @@ type WeatherState = {
   }>;
 };
 
+/** Warmth the game holds over the flat weather (`Weather`). Scene data, saved and hashed. */
+type WeatherWarmth = {
+  /** Changes waiting for the end of the pass under way, in order. */
+  pending: Array<{
+    area: Array<number>;
+    shape: number;
+    value: number;
+  }>;
+  /** The field, hundredths of a degree C per cell, one string per 16 rows; empty: none. */
+  rows: Array<string>;
+  /** Added to every cell, hundredths of a degree C (at most 5000 either way). */
+  shift_c: number;
+};
+
 /** Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units. */
 type WeatherWatch = {
   above: number;
@@ -5386,6 +5476,17 @@ type WorldWeatherState = {
   spawned: number;
 };
 
+/** Warmth the game holds over a round world's own weather (`WorldWeather` on the same entity). The field runs over the six faces side by side, as the world's grid does. */
+type WorldWeatherWarmth = {
+  pending: Array<{
+    area: Array<number>;
+    shape: number;
+    value: number;
+  }>;
+  rows: Array<string>;
+  shift_c: number;
+};
+
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
 type XrCharacter = {
   /** The body entity. */
@@ -5519,6 +5620,8 @@ type XrTracked = {
 interface Components {
   AngularVelocity: AngularVelocity;
   AnimEvents: AnimEvents;
+  AnimGait: AnimGait;
+  AnimGaitState: AnimGaitState;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
@@ -5747,6 +5850,7 @@ interface Components {
   WorldTiling: WorldTiling;
   WorldWeather: WorldWeather;
   WorldWeatherState: WorldWeatherState;
+  WorldWeatherWarmth: WorldWeatherWarmth;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;
@@ -5844,6 +5948,7 @@ interface Resources {
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;
+  WeatherWarmth: WeatherWarmth;
   Wind: Wind;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;

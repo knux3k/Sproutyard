@@ -230,6 +230,53 @@ fn walk_back(s: &Scratch, end: u32) -> Vec<u32> {
     out
 }
 
+/// A route per start to one goal: one shared search, then one more for each closed-off part of
+/// the area that holds starts the goal cannot be reached from. Such a search looks at every
+/// cell it can reach before it gives up, so a crowd in front of a closed door must not run one
+/// each (decision 0777): the first start's search finds the cell nearest the goal, and the
+/// others of that part are led there by one shared search.
+pub fn together(g: &Grid, goal: u32, starts: &[u32], budget: u32, clear: u32) -> Vec<Route> {
+    let mut routes: Vec<Option<Route>> = if starts.len() > 1 {
+        shared_for(g, goal, starts, budget, clear)
+    } else {
+        vec![None; starts.len()]
+    };
+    // A link may lead one way only: what one start reaches then says nothing of the others.
+    let parts = g.links.is_empty();
+    for i in 0..starts.len() {
+        if routes[i].is_some() {
+            continue;
+        }
+        let (own, all) = astar_counted(g, starts[i], goal, budget, clear);
+        let end = own.cells.last().copied().unwrap_or(starts[i]);
+        // `all`: every cell of this part was looked at, so `end` is the nearest for each.
+        let share = parts && all && !own.complete;
+        routes[i] = Some(own);
+        if !share {
+            continue;
+        }
+        let rest: Vec<usize> = (i + 1..starts.len()).filter(|&j| routes[j].is_none()).collect();
+        if rest.is_empty() {
+            continue;
+        }
+        let from: Vec<u32> = rest.iter().map(|&j| starts[j]).collect();
+        for (j, r) in rest.into_iter().zip(shared_for(g, end, &from, budget, clear)) {
+            routes[j] = r.map(|r| Route {
+                complete: false,
+                cells: r.cells,
+            });
+        }
+    }
+    routes.into_iter().flatten().collect()
+}
+
+/// [`astar_for`] without cells to avoid, and whether it looked at every cell it could reach.
+fn astar_counted(g: &Grid, start: u32, goal: u32, budget: u32, clear: u32) -> (Route, bool) {
+    let route = astar_for(g, start, goal, budget, &[], 0, clear);
+    let all = SCRATCH.with(|s| s.borrow().heap.is_empty());
+    (route, all)
+}
+
 /// One Dijkstra from `goal` outward until every start is reached (or `budget` cells are
 /// expanded), then a route per start by following parents toward the goal. Starts the
 /// search did not reach get `None` (the caller falls back to [`astar`]). The grid's edges
@@ -246,6 +293,10 @@ pub fn shared_for(g: &Grid, goal: u32, starts: &[u32], budget: u32, clear: u32) 
         s.set(goal, 0, NONE);
         s.heap.push(Reverse((0, goal)));
         let mut left: std::collections::BTreeSet<u32> = starts.iter().copied().collect();
+        // Asked for every neighbour of every cell: sorted, not walked through.
+        let mut ends = starts.to_vec();
+        ends.sort_unstable();
+        let is_start = |c: u32| ends.binary_search(&c).is_ok();
         left.remove(&goal);
         let mut expanded = 0;
         while let Some(Reverse((_, c))) = s.heap.pop() {
@@ -268,7 +319,7 @@ pub fn shared_for(g: &Grid, goal: u32, starts: &[u32], budget: u32, clear: u32) 
                 let Some(back) = g.nbr[o as usize].iter().position(|x| *x == c) else {
                     continue;
                 };
-                let start_here = starts.contains(&o);
+                let start_here = is_start(o);
                 if (!g.open_for(o, clear) && !start_here) || !g.can_step_for(o, back, clear) {
                     continue;
                 }
@@ -280,7 +331,7 @@ pub fn shared_for(g: &Grid, goal: u32, starts: &[u32], budget: u32, clear: u32) 
             }
             // A link o -> c is walked backwards from the goal.
             for &(o, _, cost) in g.links_to(c) {
-                if !g.open_for(o, clear) && !starts.contains(&o) {
+                if !g.open_for(o, clear) && !is_start(o) {
                     continue;
                 }
                 let nc = base + cost;
@@ -446,6 +497,36 @@ mod tests {
         for w in sm.windows(2) {
             assert!(g.line_open(w[0], w[1]));
         }
+    }
+
+    #[test]
+    fn a_crowd_before_a_closed_room_is_led_to_its_nearest_cell_together() {
+        // A room with no door in the middle; a wall splits the outside in two halves.
+        let mut g = Grid::flat(200, 200, 0.5, 0.5);
+        let at = |x: u32, z: u32| z * 200 + x;
+        for k in 80..=120 {
+            for c in [at(k, 80), at(k, 120), at(80, k), at(120, k)] {
+                g.blocks[c as usize] = 1;
+            }
+        }
+        for z in (0..80).chain(121..200) {
+            g.blocks[at(100, z) as usize] = 1;
+        }
+        let goal = at(100, 100);
+        let starts: Vec<u32> = (0..250)
+            .map(|k| at(if k % 2 == 0 { 10 + k / 10 } else { 190 - k / 10 }, 20 + k % 60))
+            .collect();
+        let routes = together(&g, goal, &starts, 1_000_000, 0);
+        assert_eq!(routes.len(), starts.len());
+        for (st, r) in starts.iter().zip(&routes).step_by(17) {
+            let own = astar(&g, *st, goal, 1_000_000);
+            assert!(!r.complete && !own.complete);
+            assert_eq!(r.cells.first(), Some(st));
+            assert_eq!(r.cells.last(), own.cells.last());
+            assert!(r.cells.windows(2).all(|w| g.nbr[w[0] as usize].contains(&w[1])));
+        }
+        // Each route is the whole way, not one shared from its middle.
+        assert!(routes.iter().all(|r| r.cells.len() > 20));
     }
 
     #[test]

@@ -181,3 +181,26 @@ fn named_paths_reload_even_when_unchanged_and_missing_ones_are_refused() {
     assert_eq!(r["failed"][0]["file"], "assets/none.png", "{r}");
     let _ = std::fs::remove_dir_all(&d);
 }
+
+/// A STEP model (decision 0790) draws: its parts carry the texture coordinates the renderer
+/// reads, and the shot differs from the same scene with the glTF gem in its place.
+#[test]
+fn a_step_model_draws() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../engine-step/tests/fixtures");
+    let d = project("step-draw");
+    let mut a = Agent::new(&d, false);
+    let s = call(&mut a, "session_start", json!({ "scene": SCENE, "seed": 1 }));
+    let gem = shot(&mut a, s["session"].as_str().unwrap(), 1);
+
+    let scene = std::fs::read_to_string(d.join(SCENE)).unwrap();
+    std::fs::write(d.join(SCENE), scene.replace("assets/gem.glb", "assets/shed.step")).unwrap();
+    std::fs::copy(fixtures.join("shed.step"), d.join("assets/shed.step")).unwrap();
+    // 25 times its size, so the 0.17 m shed stands out past the panel in front of it.
+    std::fs::write(d.join("assets/shed.step.import.json"), r#"{ "scale": 25.0 }"#).unwrap();
+    let s = call(&mut a, "session_start", json!({ "scene": SCENE, "seed": 1 }));
+    let shed = shot(&mut a, s["session"].as_str().unwrap(), 2);
+    if gem.is_some() {
+        assert_ne!(shed, gem, "the shed is drawn");
+    }
+    let _ = std::fs::remove_dir_all(&d);
+}

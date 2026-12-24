@@ -421,3 +421,28 @@ fn tile_files_are_read_and_bad_fields_are_refused() {
     many["TerrainTiles"]["tiles_x"] = json!(9);
     assert!(Sim::with_modules(&scene(many, &[], None), None, 1, modules(), std::env::temp_dir()).is_err());
 }
+
+/// Heights just before a tile border: a point less than half a millimetre from it belongs, in
+/// whole millimetres, to the next tile, and must read that tile's near edge, not its far side.
+#[test]
+fn heights_hold_right_up_to_a_tile_border() {
+    let mut s = sim(&scene(tiled(3, false, [0.0, 0.0, 0.0]), &[], None));
+    s.step();
+    let height = |x: f64, z: f64| {
+        let ground = s.world.resource::<GroundAccess>();
+        (ground.height_at)(&s.world, x, z).unwrap().0
+    };
+    for border in [64.0, 128.0] {
+        for other in [10.3, 50.0, 100.7] {
+            for off in [0.0001, 0.0004, 0.0006] {
+                for (at, near) in [
+                    (height(border, other), height(border - off, other)),
+                    (height(other, border), height(other, border - off)),
+                    (height(border, other), height(border + off, other)),
+                ] {
+                    assert!((at - near).abs() < 0.01, "{border} {other} {off}: {at} {near}");
+                }
+            }
+        }
+    }
+}

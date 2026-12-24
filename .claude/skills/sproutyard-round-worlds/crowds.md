@@ -29,7 +29,7 @@ Rows with the same goal share one flow field, built over the whole area a slice 
 ticks). Rows wait (status `waiting`) until their goal's field exists. When cells change (an
 obstacle moves, a rebake) every field on the area is built again; rows follow the old one
 meanwhile, so a new wall reroutes within `cells / field_cells_per_tick + 1` ticks. A crowd
-keeps at most 16 fields: more than 16 goals in use at once rebuild often.
+keeps at most 16 fields; with more goals than that they take turns, so rows wait longer.
 
 A row can head for a place of its own (0821): a point, a row or an entity it follows
 (`crowd_send`, `engine.crowdSend(crowd, row, {x, y, z} | {row} | {entity})`). Its goal
