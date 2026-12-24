@@ -1,5 +1,6 @@
 # Listing bytes of the `crowd_*` tools per preset (decision 0725). A `#` line per raise says why.
 # 2026-12-24 NAV-8: `crowd_send` (rows to points, rows or entities of their own, decision 0821).
 # 2026-12-24 NAV-9: `crowd_near` (who stands near whom, decision 0823).
-all 10000
-all_lean 8000
+# 2026-12-24 ANI-12: `crowd_look` (rows' own looks, decision 0824), field notes left out.
+all 11000
+all_lean 9000

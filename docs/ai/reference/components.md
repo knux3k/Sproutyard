@@ -454,6 +454,20 @@ Rust type: `engine_core::spatial::CrowdFarMesh`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `CrowdLooks`
+
+Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored.
+
+Rust type: `engine_core::spatial::CrowdLooks`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hide_parts` | array of string | yes | Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. |
+| `patch_count` | integer | yes |  |
+| `patches` | string | yes | An image, relative to the scene file, of `patch_count` square patches side by side; empty for none. |
+| `places` | array of object {height, u, v, width} | yes | Up to 16 places a patch may go, as rectangles of the model's texture coordinates. |
+| `second_parts` | array of string | yes | Parts whose base colour a copy's second colour multiplies. Far image cards keep it. |
+
 ### `CrowdMember`
 
 On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row.

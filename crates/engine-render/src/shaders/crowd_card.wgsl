@@ -12,6 +12,9 @@
 // The high sheet (decision 0763): the views from above, cells as large as the level ones.
 @group(3) @binding(4) var card_high_color: texture_2d<f32>;
 @group(3) @binding(5) var card_high_data: texture_2d<f32>;
+// Which part each texel shows, plus one (decision 0825): one byte a texel, the level sheet's
+// rows then the high sheet's (`CardU::parts` says where).
+@group(3) @binding(6) var<storage, read> card_parts: array<u32>;
 
 struct CardU {
     // Half width, bottom and top of the card in model units; directions round the copy.
@@ -26,6 +29,9 @@ struct CardU {
     // Per elevation, how its view fits the cell (`CardAtlas::tilt`): the copy was drawn
     // `scale` times as large, `lift` higher and `shift` nearer the camera; w unused.
     fits: array<vec4<f32>, 4>,
+    // The part buffer: bytes per level-sheet row, the high sheet's first byte, bytes per
+    // high-sheet row; w unused.
+    parts: vec4<u32>,
 };
 @group(3) @binding(3) var<uniform> card: CardU;
 
@@ -40,6 +46,9 @@ struct CardIn {
     @location(7) tint: vec4<f32>,
     // The way the copy stands, a unit vector.
     @location(14) up: vec4<f32>,
+    // The look block (decision 0824): x the second colour, y the fade in bits 0-7, z the parts
+    // the second colour takes.
+    @location(15) look: vec4<u32>,
 };
 
 struct CardOut {
@@ -56,6 +65,8 @@ struct CardOut {
     @location(5) @interpolate(flat) up: vec3<f32>,
     // The shown cell's elevation, and its tilt numbers: scale, lift, shift (`CardU::fits`).
     @location(6) @interpolate(flat) tilt: vec4<f32>,
+    // The second colour, the fade and the parts it takes (`CardIn::look`).
+    @location(7) @interpolate(flat) look: vec3<u32>,
 };
 
 // As `crowd_frame` in crowd.wgsl (not appended here): the shortest turn from +Y onto `up`.
@@ -135,6 +146,7 @@ fn vs_crowd_card(@builtin(vertex_index) corner: u32, c: CardIn) -> CardOut {
     out.tint = c.tint.rgb;
     out.up = c.up.xyz;
     out.tilt = vec4<f32>(card.tilts[row], tilt);
+    out.look = c.look.xyz;
     return out;
 }
 
@@ -180,7 +192,17 @@ fn fs_crowd_card(in: CardOut) -> @location(0) vec4<f32> {
     // Empty texels are all zero, so filtered values are weighted by coverage: divide it out.
     let coverage = color.a;
     let inv = 1.0 / max(coverage, 1e-3);
-    let albedo = color.rgb * inv;
+    var albedo = color.rgb * inv;
+    // The second colour on the parts it takes: the part of the nearer frame's texel.
+    if (in.look.z != 0u) {
+        let px = vec2<u32>(select(a, b, k >= 0.5) * size);
+        let byte = select(0u, card.parts.y, high) + px.y * select(card.parts.x, card.parts.z, high) + px.x;
+        let part = (card_parts[byte / 4u] >> ((byte % 4u) * 8u)) & 255u;
+        if (part > 0u && part <= 32u && (in.look.z & (1u << (part - 1u))) != 0u) {
+            let s = unpack4x8unorm(in.look.x);
+            albedo = albedo * mix(vec3<f32>(1.0), s.rgb, s.a);
+        }
+    }
     let d = data * inv;
     let nxy = d.xy * 2.0 - 1.0;
     let n_cell = vec3<f32>(nxy, sqrt(max(1.0 - dot(nxy, nxy), 0.0)));
@@ -201,7 +223,11 @@ fn fs_crowd_card(in: CardOut) -> @location(0) vec4<f32> {
     v.color = vec4<f32>(1.0);
     v.value = vec4<f32>(0.0);
     let lit = lit_pixel(v, true, false);
-    if (coverage < 0.5 || (in.motion.w < 1.0 && crowd_dither(in.clip.xy) < 1.0 - in.motion.w)) {
+    // A fading copy (decision 0824) keeps the pixels under its fade, its card the share of
+    // those its mid mesh leaves; with no fade (f = 1) exactly the cross-fade test.
+    let f = f32(in.look.y & 255u) / 255.0;
+    let dither = crowd_dither(in.clip.xy);
+    if (coverage < 0.5 || dither >= f || (in.motion.w < 1.0 && dither < (1.0 - in.motion.w) * f)) {
         discard;
     }
     return lit;

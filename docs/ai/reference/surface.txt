@@ -368,6 +368,12 @@ component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
 component CrowdFarMesh: fields
+component CrowdLooks.hide_parts: array of string
+component CrowdLooks.patch_count: integer
+component CrowdLooks.patches: string
+component CrowdLooks.places: array of object {height, u, v, width}
+component CrowdLooks.second_parts: array of string
+component CrowdLooks: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
@@ -2165,6 +2171,16 @@ op crowd_info out.crowd: any
 op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
+op crowd_look in.crowd: integer
+op crowd_look in.fade?: number | null
+op crowd_look in.hide?: integer | null
+op crowd_look in.patch?: integer | null
+op crowd_look in.place?: integer | null
+op crowd_look in.rows: array of integer
+op crowd_look in.second?: array | null
+op crowd_look in.session: string
+op crowd_look out.rows: integer
+op crowd_look: mutating
 op crowd_near in.crowd: integer
 op crowd_near in.max?: integer
 op crowd_near in.radius: number
@@ -5165,6 +5181,7 @@ script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number,
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
+script engine.crowdLook: crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number
 script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
