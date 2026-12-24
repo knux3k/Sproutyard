@@ -296,17 +296,17 @@ session rebuilds the same chunks on the same tick on every peer.
 
 ## WLD-28 Ground that changes far from every player
 
-- Status (WLD-28): open; waits for a game's ask (decision 0881).
+- Status (WLD-28): open; waits for a game's ask (decision 0891).
 - Tier: Opus. Size: L (split the far store from the readers if it grows). Wave: 3.
 - Needs: WLD-9 and WLD-19 (tiles, coarse reads; on main). Shares its write path with WLD-27
   and PHY-19: whichever is built first builds the write path, the others use it.
-- Decision numbers: 0882.
+- Decision numbers: 0892.
 - Touches: `crates/engine-core/src/ground.rs` (the write seam), `crates/engine-terrain/src/tiles.rs`
   and `lib.rs`, `crates/engine-cells/src/far_draw.rs` (stale stand-ins), a new test file in
   `crates/engine-cli/tests/`.
 
 **Today.** A stroke over a tile that is not loaded is refused (`terrain.tile_unloaded`), the
-same on every machine (decision 0880). Tiles load round every `StreamAnchor`; one costs about
+same on every machine (decision 0890). Tiles load round every `StreamAnchor`; one costs about
 460 KB a tile (radius 100 m: 16 tiles, 8 MB, 47 ms of loading over 9 ticks), and it keeps
 everything in its cells live at full rate. Coarse reads over unloaded tiles (WLD-19: 16 by 16
 samples a tile, kept up to 4,096 tiles) are a pure function of the component, so they already
@@ -378,7 +378,7 @@ over ticks, the same on every machine, and right when a player arrives.
    - Past 65,536 entries in a tick, the entries of one tile merge into one per coarse cell
      (still exact), and the list says so.
 
-**Rejected.** Loading a tile for each far write (option b of 0880): about 460 KB and 3 ms per
+**Rejected.** Loading a tile for each far write (option b of 0890): about 460 KB and 3 ms per
 tile each time, too dear for change that never stops. Exact fine detail far away: no use
 asks for it, and a player arriving sees the coarse change spread smoothly.
 

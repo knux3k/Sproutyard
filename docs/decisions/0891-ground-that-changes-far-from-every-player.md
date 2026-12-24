@@ -1,7 +1,7 @@
-# 0881: Ground that changes far from every player, planned as WLD-28
+# 0891: Ground that changes far from every player, planned as WLD-28
 
 Date: 2026-12-24. Status: accepted. On decisions 0375/0376 (tiled ground), 0652 (coarse reads
-over unloaded tiles), 0377 (world cells), 0880 (shared play and anchors), 0877 (WLD-27) and
+over unloaded tiles), 0377 (world cells), 0890 (shared play and anchors), 0877 (WLD-27) and
 0808 (PHY-19). Focuses 1 (modularity: one write path for three uses), 3 (performance).
 
 ## Problem
@@ -10,7 +10,7 @@ A large shared world wants ground that changes where no player is: water wearing
 slowly everywhere, slides, digging in places nobody watches. Coarse change spread over many
 ticks is enough, the same on every machine, as long as the ground is right when a player
 arrives. Today a stroke over a tile that is not loaded is refused. Every machine makes the
-same refusal (0880), so nothing drifts, but nothing changes either.
+same refusal (0890), so nothing drifts, but nothing changes either.
 
 ## What the code does (main 0869675d)
 
@@ -31,7 +31,7 @@ same refusal (0880), so nothing drifts, but nothing changes either.
 
 ## Decision
 
-- One package, WLD-28 in `docs/ai/roadmap/world-2.md`, number 0882. It waits for a game's ask.
+- One package, WLD-28 in `docs/ai/roadmap/world-2.md`, number 0892. It waits for a game's ask.
 - One write path for all three uses: PHY-19's bulk seam (`GroundBulk`) on the coarse lattice
   of the tiled ground. It writes to the fine grid of a loaded tile, spread exactly. It writes
   to a far store per coarse sample on an unloaded tile. The store is scene
