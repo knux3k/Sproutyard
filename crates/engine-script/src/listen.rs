@@ -78,9 +78,10 @@ pub(crate) fn set(world: &mut World, e: Entity, kind: &str, on: bool) -> Result<
 }
 
 /// Events a snapshot carries for the first tick after it is restored (decision 0367): the
-/// previous tick's events of kinds some entity listens to. A world restored into a fresh
-/// simulation has an empty log, so without them the listeners would miss that tick. Kept by
-/// [`save`] and [`load`] (the script module's snapshot bytes), dropped after that tick.
+/// previous tick's events of kinds some entity listens to, and its contact and hand events
+/// (decision 0886). A world restored into a fresh simulation has an empty log, so without
+/// them the scripts would miss that tick. Kept by [`save`] and [`load`] (the script
+/// module's snapshot bytes), dropped after that tick.
 #[derive(bevy_ecs::resource::Resource, Debug, Clone, Default)]
 pub(crate) struct HeardCarry {
     pub tick: u64,
@@ -89,7 +90,7 @@ pub(crate) struct HeardCarry {
 
 /// The listened events of tick `previous`, from the carry when it holds that tick, else
 /// from the log.
-fn events_of(world: &World, previous: u64) -> Box<dyn Iterator<Item = &EngineEvent> + '_> {
+pub(crate) fn events_of(world: &World, previous: u64) -> Box<dyn Iterator<Item = &EngineEvent> + '_> {
     match world.get_resource::<HeardCarry>().filter(|c| c.tick == previous) {
         Some(c) => Box::new(c.events.iter()),
         None => match world.get_resource::<EventLog>() {
@@ -131,22 +132,26 @@ pub(crate) fn any(world: &World, previous: Option<u64>) -> bool {
     previous.is_some_and(|p| events_of(world, p).next().is_some())
 }
 
-/// The snapshot bytes: the last tick's events that some entity listens to, as JSON. `None`
-/// when no entity listens or there are none.
+/// True for the events every script hears next tick without listening: contacts (the
+/// collision and trigger hooks) and hand feedback (`onMessage`, decision 0517).
+pub(crate) fn always_heard(kind: &str) -> bool {
+    kind == "collision_started" || kind == "collision_stopped" || kind.starts_with("hand_")
+}
+
+/// The snapshot bytes: the last tick's events that some entity listens to, and its contact
+/// and hand events (decision 0886), as JSON. `None` when there are none.
 pub(crate) fn save(world: &World, previous: Option<u64>) -> Option<Vec<u8>> {
     let previous = previous?;
     let mut kinds: Vec<&str> = Vec::new();
-    let mut q = world.try_query::<&EventListen>()?;
-    for l in q.iter(world) {
-        kinds.extend(l.kinds.iter().map(String::as_str));
-    }
-    if kinds.is_empty() {
-        return None;
+    if let Some(mut q) = world.try_query::<&EventListen>() {
+        for l in q.iter(world) {
+            kinds.extend(l.kinds.iter().map(String::as_str));
+        }
     }
     kinds.sort_unstable();
     kinds.dedup();
     let events: Vec<&EngineEvent> = events_of(world, previous)
-        .filter(|e| kinds.binary_search(&e.kind.as_str()).is_ok())
+        .filter(|e| always_heard(&e.kind) || kinds.binary_search(&e.kind.as_str()).is_ok())
         .collect();
     if events.is_empty() {
         return None;

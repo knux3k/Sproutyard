@@ -13,3 +13,7 @@ export function onMessage(self: Entity, m: Message): void {
 export function update(self: Entity): void {
   weapon.update(self);
 }
+
+export function onDestroy(self: Entity): void {
+  weapon.dispose(self);
+}

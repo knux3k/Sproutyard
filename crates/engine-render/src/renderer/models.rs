@@ -197,12 +197,17 @@ pub(crate) struct GpuModel {
     pub serial: u64,
 }
 
+static NEXT_SERIAL: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
 /// The next [`GpuModel::serial`].
 pub(crate) fn next_serial() -> u64 {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static NEXT: AtomicU64 = AtomicU64::new(0);
     // Relaxed: the counter orders nothing else, it only has to hand out distinct numbers.
-    NEXT.fetch_add(1, Ordering::Relaxed)
+    NEXT_SERIAL.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
+/// How many serials were handed out: it changes whenever a model is uploaded.
+pub(crate) fn serials_handed() -> u64 {
+    NEXT_SERIAL.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Pipeline variant and cut-out of `part` drawn with its material or an override

@@ -93,6 +93,14 @@ pub(crate) fn source_entity(world: &mut World, source: &HandSource) -> Option<En
     }
 }
 
+/// The reach of `hand` in the world (decisions 0447 and 0886): its own times the `ViewScale`
+/// of the camera or tracked entity it follows. Grabbing, dropping what trails too far, strain
+/// and gestures all use it, so a scaled viewer keeps what it holds.
+pub(crate) fn world_reach(world: &mut World, hand: &Hand) -> (f32, f32) {
+    let view = source_entity(world, &hand.source).map_or(1.0, |e| engine_core::frame::view_scale(world, e));
+    (hand.reach() * view, view)
+}
+
 pub(crate) fn entity_of(world: &mut World, id: u64) -> Option<Entity> {
     if id == 0 {
         return None;
@@ -165,6 +173,7 @@ pub(crate) fn hands_tick(world: &mut World) {
     if let Some(mut f) = world.get_resource_mut::<HandFeedback>() {
         f.events.clear();
     }
+    let_go_of_gone_hands(world);
     if hands.is_empty() {
         return;
     }
@@ -183,6 +192,40 @@ pub(crate) fn hands_tick(world: &mut World) {
         step_hand(world, id, he, &grabbables, caster, &contacts, dt, tick);
     }
     carry_all(world, &hands, dt, tick, live.0);
+}
+
+/// Objects held by a hand entity that no longer exists (deleted, a player who left; decision
+/// 0886) are let go where they are; a second hand that still exists takes over. Without this
+/// their `Held` stayed and nothing could pick them up again. A hand that is only switched off
+/// keeps what it holds.
+fn let_go_of_gone_hands(world: &mut World) {
+    let gone = |world: &World, hand: u64| engine_core::fields::find(world, &hand.to_string()).is_none();
+    for (_, obj) in ids_of::<Held>(world) {
+        let Some(held) = world.get::<Held>(obj).copied() else {
+            continue;
+        };
+        if let Some(s) = world.get::<HeldSecond>(obj).copied()
+            && gone(world, s.hand.0)
+        {
+            world.entity_mut(obj).remove::<HeldSecond>();
+        }
+        if !gone(world, held.hand.0) {
+            continue;
+        }
+        match world.get::<HeldSecond>(obj).copied() {
+            Some(s) => {
+                world.entity_mut(obj).remove::<HeldSecond>();
+                world.entity_mut(obj).insert(Held {
+                    hand: s.hand,
+                    offset_translation: s.offset_translation,
+                    offset_rotation: s.offset_rotation,
+                });
+            }
+            None => {
+                world.entity_mut(obj).remove::<Held>();
+            }
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -557,7 +600,7 @@ fn release(
 /// to the middle of where two hands want it. Reports strain, and drops what trails beyond reach.
 /// `place`: a paused tick, where held objects are put where the hands want them, since no
 /// physics step would move them by velocity (decision 0357).
-fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64, place: bool) {
+pub(crate) fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64, place: bool) {
     let by_id: BTreeMap<u64, Entity> = hands.iter().copied().collect();
     for (_, obj) in ids_of::<Held>(world) {
         let Some(&held) = world.get::<Held>(obj) else {
@@ -599,7 +642,8 @@ fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64, pla
         }
         let cur = world.get::<Transform>(obj).map_or(pos, |t| t.translation);
         let off = length(sub(pos, cur));
-        if off > hand.reach() {
+        let (reach, view) = world_reach(world, &hand);
+        if off > reach {
             let mut st = st;
             release(world, held.hand.0, obj, &st, hand.strength(), tick, true);
             st.holding = 0;
@@ -614,7 +658,7 @@ fn carry_all(world: &mut World, hands: &[(u64, Entity)], dt: f32, tick: u64, pla
         } else {
             carry::move_to(world, obj, pos, rot, dt, Some(hand.strength()))
         };
-        let straining = off > STRAIN_DISTANCE || wanted > hand.strength();
+        let straining = off > STRAIN_DISTANCE * view || wanted > hand.strength();
         if straining && !st.straining {
             let object = world.get::<SceneId>(obj).map_or(0, |s| s.0);
             feedback(

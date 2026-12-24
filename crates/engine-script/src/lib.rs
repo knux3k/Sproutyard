@@ -4018,7 +4018,8 @@ fn contacts(
         return out;
     };
     let mut events = Vec::new();
-    for ev in world.resource::<EventLog>().of_tick(previous) {
+    // Through the snapshot's carry after a restore (decision 0886).
+    for ev in listen::events_of(world, previous) {
         let enter = match ev.kind.as_str() {
             "collision_started" => true,
             "collision_stopped" => false,

@@ -905,11 +905,12 @@ fn render_eyes(
     // Camera shots (decision 0286) are drawn after the eyes, in the same frame.
     shots.collect(&gpu.device, &mut sim.world);
     let screen = eyes.first().map_or((1920, 1080), |e| (e.width, e.height));
+    // The eyes come first; shots take the views left (decision 0886).
     shots.plan(
         &gpu.device,
         &mut sim.world,
-        [clear.r, clear.g, clear.b, clear.a],
-        screen,
+        ([clear.r, clear.g, clear.b, clear.a], screen),
+        engine_render::MAX_VIEWS.saturating_sub(eye_views.len()),
     );
     let shot_views = shots.views();
     let mut pairs: Vec<(View, &Target)> = eye_views.iter().copied().zip(targets.iter()).collect();
