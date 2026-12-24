@@ -5218,6 +5218,8 @@ type WeatherWatch = {
 type WeatherWater = {
   /** Scene id of the fluid field it trades with; 0: the field with the lowest id. */
   field: number;
+  /** Depth a cell holds back, micrometres over its area: rain that fell and evaporation it is owed wait in the cell until either reaches this, then go in one trade. 0: every pass. Water at rest under a cell sleeps between its trades; see the module text. */
+  hold_um: number;
   /** Fluid type that evaporates and rains; "": water. */
   kind: string;
 };
@@ -5228,9 +5230,13 @@ type WeatherWaterState = {
   cloud: Array<string>;
   /** Taken from the field since the start, cm3. */
   evaporated_cm3: number;
+  /** Rain that fell and waits for its trade (`hold_um`), cm3, as `vapour`; empty: none. */
+  held_rain: Array<string>;
   /** The same two for the last pass. */
   last_evaporated_cm3: number;
   last_rained_cm3: number;
+  /** Evaporation the air is owed and waits for its trade, cm3, as `vapour`; empty: none. Still in the fluid field until it is taken. */
+  owed_vapour: Array<string>;
   /** Given to the field since the start, cm3. */
   rained_cm3: number;
   /** Vapour the air started with, cm3. */
@@ -5395,6 +5401,39 @@ type WorldWeatherWarmth = {
   }>;
   rows: Array<string>;
   shift_c: number;
+};
+
+/** Counting is on for a round world's weather (`WorldWeather`, on the entity with `RoundWorld`) and trades with one fluid field over the same faces. */
+type WorldWeatherWater = {
+  /** Scene id of the fluid field it trades with; 0: the field on this world's own entity. */
+  field: number;
+  /** As [`WeatherWater::hold_um`]. */
+  hold_um: number;
+  /** Fluid type that evaporates and rains; "": water. */
+  kind: string;
+};
+
+/** A round world's counted stores and books, as [`WeatherWaterState`] (one string per 16 strip rows of `6 * cells` cells). Scene data on the world's entity, saved and hashed. */
+type WorldWeatherWaterState = {
+  /** Cloud water per cell, cm3, as `vapour`. */
+  cloud: Array<string>;
+  /** Taken from the field since the start, cm3. */
+  evaporated_cm3: number;
+  /** Rain that fell and waits for its trade (`hold_um`), cm3, as `vapour`; empty: none. */
+  held_rain: Array<string>;
+  /** The same two for the last pass. */
+  last_evaporated_cm3: number;
+  last_rained_cm3: number;
+  /** Evaporation the air is owed and waits for its trade, cm3, as `vapour`; empty: none. Still in the fluid field until it is taken. */
+  owed_vapour: Array<string>;
+  /** Given to the field since the start, cm3. */
+  rained_cm3: number;
+  /** Vapour the air started with, cm3. */
+  started_cm3: number;
+  /** Sub-steps the last pass's carry took. */
+  sub_steps: number;
+  /** Vapour per cell, cm3, one string per 16 rows ([`codec::encode_u64`]); empty: start from the cells' humidity. */
+  vapour: Array<string>;
 };
 
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
@@ -5758,6 +5797,8 @@ interface Components {
   WorldWeather: WorldWeather;
   WorldWeatherState: WorldWeatherState;
   WorldWeatherWarmth: WorldWeatherWarmth;
+  WorldWeatherWater: WorldWeatherWater;
+  WorldWeatherWaterState: WorldWeatherWaterState;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;

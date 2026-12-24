@@ -93,9 +93,9 @@ pub struct ReadOutput {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub warmth_shift: Option<f64>,
     /// Counted water (WLD-23), m3: vapour, cloud, started, evaporated, rained, rained last
-    /// pass; absent without `WeatherWater`.
+    /// pass, rain held for its trade; absent without `WeatherWater`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub water: Option<[f64; 6]>,
+    pub water: Option<[f64; 7]>,
 }
 
 fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors> {
@@ -174,7 +174,7 @@ fn weather_read(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Error
 }
 
 /// The counted water of the flat weather in m3 (cm3 / 1e6), as `ReadOutput::water`.
-fn water_of(world: &bevy_ecs::world::World) -> Option<[f64; 6]> {
+fn water_of(world: &bevy_ecs::world::World) -> Option<[f64; 7]> {
     let t = engine_weather::water::totals(world)?;
     let last = world
         .get_resource::<engine_weather::WeatherGrid>()?
@@ -183,7 +183,15 @@ fn water_of(world: &bevy_ecs::world::World) -> Option<[f64; 6]> {
         .books
         .last_rained;
     let m3 = |v: u64| v as f64 / 1e6;
-    Some([m3(t[0]), m3(t[1]), m3(t[2]), m3(t[3]), m3(t[4]), m3(last)])
+    Some([
+        m3(t[0]),
+        m3(t[1]),
+        m3(t[2]),
+        m3(t[3]),
+        m3(t[4]),
+        m3(last),
+        m3(t[5]),
+    ])
 }
 
 /// `weather_read` of a round world's own weather (PHY-15, decision 0608): points per face.
@@ -225,9 +233,27 @@ fn read_globe(agent: &mut Agent, input: ReadInput) -> Result<ReadOutput, Errors>
             points,
             values: Vec::new(),
             warmth_shift: held_shift(world, input.world),
-            water: None,
+            water: globe_water(world, input.world),
         })
     })
+}
+
+/// The counted water of a round world (the lowest without `world`) in m3, as
+/// `ReadOutput::water`.
+fn globe_water(world: &bevy_ecs::world::World, on: Option<u64>) -> Option<[f64; 7]> {
+    let globes = world.get_resource::<engine_weather::globe::Globes>()?;
+    let id = on.or_else(|| globes.list.keys().next().copied())?;
+    let (t, last) = engine_weather::water::totals_round(globes.list.get(&id)?)?;
+    let m3 = |v: u64| v as f64 / 1e6;
+    Some([
+        m3(t[0]),
+        m3(t[1]),
+        m3(t[2]),
+        m3(t[3]),
+        m3(t[4]),
+        m3(last),
+        m3(t[5]),
+    ])
 }
 
 /// The held warmth shift of a round world (the lowest without `world`), C.

@@ -5122,7 +5122,7 @@ Output:
 | `totals` | array of number | yes | Mean cloud 0-1; rain m3/s; raining cells; mean C. |
 | `values` | array of integer | yes |  |
 | `warmth_shift` | number \| null |  | Held warmth shift, C (WLD-22); absent when none is held. |
-| `water` | array \| null |  | Counted water (WLD-23), m3: vapour, cloud, started, evaporated, rained, rained last pass; absent without `WeatherWater`. |
+| `water` | array \| null |  | Counted water (WLD-23), m3: vapour, cloud, started, evaporated, rained, rained last pass, rain held for its trade; absent without `WeatherWater`. |
 
 ## `weather_set`
 

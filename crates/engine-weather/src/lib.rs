@@ -227,6 +227,8 @@ impl Module for WeatherModule {
         r.register_component::<warmth::WorldWeatherWarmth>();
         r.register_resource::<water::WeatherWater>();
         r.register_resource::<water::WeatherWaterState>();
+        r.register_component::<water::WorldWeatherWater>();
+        r.register_component::<water::WorldWeatherWaterState>();
         r.set_check("Weather", check_weather);
         r.set_check("WorldWeather", globe::check);
     }
@@ -243,6 +245,8 @@ impl Module for WeatherModule {
             "WorldWeather",
             "WorldWeatherState",
             "WorldWeatherWarmth",
+            "WorldWeatherWater",
+            "WorldWeatherWaterState",
         ]
     }
 

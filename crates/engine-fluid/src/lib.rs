@@ -308,6 +308,20 @@ struct FieldRt {
     air_left: Vec<u64>,
     /// The sphere, when the field is on a round world's faces (PHY-15, decision 0607).
     round: Option<RoundField>,
+    /// Places by cell of the last bulk grid traded with (WLD-23), while it still holds.
+    bulk: Option<BulkPlaces>,
+}
+
+/// The places of a [`engine_core::module::BulkGrid`]'s cells (cell `i`'s are
+/// `places[start[i]..start[i + 1]]`), kept from one trade to the next read and trade: a
+/// weather grid asks every pass, and finding each place's cell was most of a call's cost.
+/// Good while the grid and the open fine tiles (which own coarse cells) stay the same.
+/// Runtime, never saved: a load builds it again with the same result.
+struct BulkPlaces {
+    grid: engine_core::module::BulkGrid,
+    tiles: Vec<(u32, u32)>,
+    places: Vec<At>,
+    start: Vec<usize>,
 }
 
 /// A field on a round world (package PHY-15, decision 0607): the `FluidField` sits on the
@@ -502,6 +516,13 @@ impl FieldRt {
     /// Adds `vol` cm3 of `kind` spread evenly by area over `cells` (the remainder to the
     /// first cells); returns what fitted.
     fn spread(&mut self, cells: &[At], kind: u8, vol: u64) -> u64 {
+        let put = self.spread_unsynced(cells, kind, vol);
+        self.sync_fine();
+        put
+    }
+
+    /// [`Self::spread`] without setting the tiles' shadows (the caller syncs once after many).
+    fn spread_unsynced(&mut self, cells: &[At], kind: u8, vol: u64) -> u64 {
         if cells.is_empty() {
             return 0;
         }
@@ -524,13 +545,19 @@ impl FieldRt {
             put += self.grid_at_mut(c).add(c.cell, kind, v, &consts);
             self.consts = consts;
         }
-        self.sync_fine();
         put
     }
 
     /// Takes up to `vol` cm3 (`None`: everything) of `kind` (`None`: every type) from
     /// `cells`, in proportion to what each cell holds; returns what was taken per type id.
     fn drain(&mut self, cells: &[At], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
+        let taken = self.drain_unsynced(cells, kind, vol);
+        self.sync_fine();
+        taken
+    }
+
+    /// [`Self::drain`] without setting the tiles' shadows (the caller syncs once after many).
+    fn drain_unsynced(&mut self, cells: &[At], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
         let mut have: Vec<(At, u8, u64)> = Vec::new();
         for &c in cells {
             let g = self.grid_at(c);
@@ -588,7 +615,6 @@ impl FieldRt {
             }
         }
         self.consts = consts;
-        self.sync_fine();
         taken.sort_unstable();
         taken
     }
@@ -960,6 +986,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     air_height: Vec::new(),
                     air_left: Vec::new(),
                     round: None,
+                    bulk: None,
                     detail: match field.ground {
                         FluidGround::Ground { detail } => Some(detail),
                         _ => None,
@@ -2257,13 +2284,31 @@ impl FieldRt {
         g: &engine_core::module::BulkGrid,
         mut f: impl FnMut(usize, At),
     ) -> std::result::Result<(), String> {
-        if self.round.is_some() {
-            return Err("bulk trades with a round world's field are not built yet".into());
+        match (&self.round, g.faces) {
+            (Some(_), 0) => {
+                return Err("a round world's field trades by a face grid (`faces` above 0)".into());
+            }
+            (None, f) if f > 0 => return Err("a face grid trades only with a round world's field".into()),
+            _ => {}
         }
         let (nx, nz) = (g.n[0] as usize, g.n[1] as usize);
+        let wn = g.faces as usize;
+        if wn > 0 && (nx != 6 * wn || nz != wn) {
+            return Err(format!("a face grid of {wn} cells a side is {} by {wn}", 6 * wn));
+        }
         let c = f64::from(g.cell_m.max(1));
         let (ox, oz) = (g.origin[0] as f64, g.origin[1] as f64);
+        // On a round world a place belongs by its share of its face: strip metres of this
+        // field's own face length (which may differ from the weather's by up to 2 %).
+        let side = self.round.map_or(1.0, |r| r.sphere.side);
         let index = |x: f32, z: f32| -> Option<usize> {
+            if wn > 0 {
+                let x = f64::from(x);
+                let face = ((x / side).floor().max(0.0) as usize).min(5);
+                let share = |m: f64| ((m / side * wn as f64).floor().max(0.0) as usize).min(wn - 1);
+                let (i, j) = (share(x - face as f64 * side), share(f64::from(z)));
+                return Some(j * nx + face * wn + i);
+            }
             let fx = (f64::from(x) - ox) / c;
             let fz = (f64::from(z) - oz) / c;
             (fx >= 0.0 && fz >= 0.0 && fx < nx as f64 && fz < nz as f64)
@@ -2303,10 +2348,7 @@ impl FieldRt {
     /// The places of [`Self::each_in_grid`] grouped by cell of `g` in one flat list (a counting
     /// sort): cell `i`'s places are `places[start[i]..start[i + 1]]`, in visiting order, so
     /// every split is pinned.
-    fn places_by_cell(
-        &self,
-        g: &engine_core::module::BulkGrid,
-    ) -> std::result::Result<(Vec<At>, Vec<usize>), String> {
+    fn places_by_cell(&self, g: &engine_core::module::BulkGrid) -> std::result::Result<BulkPlaces, String> {
         let n = g.n[0] as usize * g.n[1] as usize;
         let mut owner: Vec<(usize, At)> = Vec::new();
         self.each_in_grid(g, |i, at| owner.push((i, at)))?;
@@ -2323,7 +2365,33 @@ impl FieldRt {
             places[fill[i]] = at;
             fill[i] += 1;
         }
-        Ok((places, start))
+        Ok(BulkPlaces {
+            grid: *g,
+            tiles: self.tile_keys(),
+            places,
+            start,
+        })
+    }
+
+    /// The open fine tiles, in key order.
+    fn tile_keys(&self) -> Vec<(u32, u32)> {
+        self.fine
+            .as_ref()
+            .map_or_else(Vec::new, |f| f.tiles.keys().copied().collect())
+    }
+
+    /// Whether kept places `b` (taken out of the field for a trade) still hold for `g`.
+    fn bulk_for_kept(&self, b: &BulkPlaces, g: &engine_core::module::BulkGrid) -> bool {
+        let same_tiles = match self.fine.as_ref() {
+            Some(f) => b.tiles.len() == f.tiles.len() && b.tiles.iter().eq(f.tiles.keys()),
+            None => b.tiles.is_empty(),
+        };
+        b.grid == *g && same_tiles
+    }
+
+    /// The kept places of `g`, when they still hold.
+    fn bulk_for(&self, g: &engine_core::module::BulkGrid) -> Option<&BulkPlaces> {
+        self.bulk.as_ref().filter(|b| self.bulk_for_kept(b, g))
     }
 
     /// Area of a place in square centimetres.
@@ -2357,15 +2425,46 @@ pub fn bulk_read(
     .ok_or("no working fluid field")?;
     let name = if kind.is_empty() { "water" } else { kind };
     let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
-    out.resize(g.n[0] as usize * g.n[1] as usize, [0; 3]);
-    rt.each_in_grid(g, |i, at| {
+    let n = g.n[0] as usize * g.n[1] as usize;
+    let one = |at: At| {
         let a = rt.area_cm2(at);
         let v = rt.grid_at(at).amount(at.cell, k, &rt.consts);
-        let row = &mut out[i];
-        row[0] += if v > 0 { a } else { 0 };
-        row[1] += a;
-        row[2] += v;
-    })
+        [if v > 0 { a } else { 0 }, a, v]
+    };
+    let Some(b) = rt.bulk_for(g) else {
+        // Not traded with yet (or the tiles changed): find each place's cell as it comes.
+        out.resize(n, [0; 3]);
+        return rt.each_in_grid(g, |i, at| {
+            let [w, a, v] = one(at);
+            let row = &mut out[i];
+            row[0] += w;
+            row[1] += a;
+            row[2] += v;
+        });
+    };
+    // Cells in parallel, each reading only its own places: the sums cannot change a bit.
+    let jobs = world
+        .get_resource::<engine_jobs::Jobs>()
+        .cloned()
+        .unwrap_or_default();
+    let piece = n.div_ceil(4 * jobs.threads().max(1)).max(1);
+    let parts = jobs.map_chunks_heavy(n, piece, |cells| {
+        cells
+            .map(|i| {
+                b.places[b.start[i]..b.start[i + 1]]
+                    .iter()
+                    .fold([0u64; 3], |s, &at| {
+                        let [w, a, v] = one(at);
+                        [s[0] + w, s[1] + a, s[2] + v]
+                    })
+            })
+            .collect::<Vec<[u64; 3]>>()
+    });
+    out.reserve(n);
+    for p in parts {
+        out.extend(p);
+    }
+    Ok(())
 }
 
 /// `FluidBulk::trade` (WLD-23, decision 0802): per cell of `g`, takes then gives in one edit;
@@ -2387,17 +2486,23 @@ pub fn bulk_trade(
     let name = if kind.is_empty() { "water" } else { kind };
     edit(world, field, |id, rt, ledger| {
         let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
-        let (all, start) = rt.places_by_cell(g)?;
+        let b = match rt.bulk.take() {
+            Some(b) if rt.bulk_for_kept(&b, g) => b,
+            _ => rt.places_by_cell(g)?,
+        };
         let (mut taken_all, mut given_all) = (0u64, 0u64);
         for i in 0..n {
-            let places = &all[start[i]..start[i + 1]];
+            let places = &b.places[b.start[i]..b.start[i + 1]];
             let taken: u64 = if take[i] > 0 {
-                rt.drain(places, Some(k), Some(take[i])).iter().map(|t| t.1).sum()
+                rt.drain_unsynced(places, Some(k), Some(take[i]))
+                    .iter()
+                    .map(|t| t.1)
+                    .sum()
             } else {
                 0
             };
             let given = if give[i] > 0 {
-                rt.spread(places, k, give[i])
+                rt.spread_unsynced(places, k, give[i])
             } else {
                 0
             };
@@ -2405,6 +2510,9 @@ pub fn bulk_trade(
             given_all += given;
             out.push([taken, given]);
         }
+        // Tiles' shadows hold their sums again once, after every cell (not after each).
+        rt.sync_fine();
+        rt.bulk = Some(b);
         let e = ledger.entry(id, name);
         e.removed += taken_all;
         e.added += given_all;

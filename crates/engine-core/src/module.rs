@@ -337,15 +337,21 @@ pub struct FluidAccess {
     pub remove_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
 }
 
-/// A regular grid of whole-metre cells over the XZ plane that a [`FluidBulk`] call works by
-/// (a weather grid): cell (0, 0) has its corner at `origin`, `n[0]` columns along +X, `n[1]`
-/// rows along +Z. Each fluid place belongs to the cell its centre is in; places outside the
-/// grid are left alone.
+/// The grid a [`FluidBulk`] call works by (a weather grid). Each fluid place belongs to the
+/// cell its centre is in; places outside the grid are left alone.
+///
+/// With `faces` 0, whole-metre cells over the XZ plane: cell (0, 0) has its corner at
+/// `origin`, `n[0]` columns along +X, `n[1]` rows along +Z, and only a flat field matches.
+/// With `faces` above 0, a round world's face strip of six faces of `faces` cells a side
+/// (`n` is `[6 * faces, faces]`, `origin` and `cell_m` unused): a place belongs by its share
+/// of its face, so the two grids need not share a cell size or a face length, and only a
+/// round field matches.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct BulkGrid {
     pub origin: [i64; 2],
     pub cell_m: u32,
     pub n: [u32; 2],
+    pub faces: u32,
 }
 
 /// [`FluidBulk::read`]: world, field (`None`: the lowest scene id), type ("" water), grid, out

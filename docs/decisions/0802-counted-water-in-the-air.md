@@ -50,14 +50,70 @@ crate.
 - `weather_read` reports `water` in m3 (vapour, cloud, started, evaporated, rained, rained
   last pass). Error code `weather.water` for a store that cannot be read back.
 
+## Round worlds (second part)
+
+- `WorldWeatherWater` {`field`, `kind`, `hold_um`} beside `WorldWeather` on the entity with
+  `RoundWorld`; its stores in `WorldWeatherWaterState` on the same entity (the same fields
+  as `WeatherWaterState`, text per 16 strip rows). `field` 0 is the field on the world's own
+  entity, where a round field must sit.
+- Carry: the faces between strip cells are listed once at load from the core edge table
+  (each cell's four steps, kept from the lower-numbered cell), so a face across a cube edge
+  or at a corner is one face like any other. A face's share is the mean of the two cells'
+  winds out through it, each read along its own face axes (`a` out through its step minus
+  `b` out through its step back), so no frame is turned. The quarter rule, sub-steps and
+  exactness are the flat grid's. Cells count as `cell_m` squared (nominal area): a cube cell
+  near a corner is smaller on the sphere, which moves where water condenses slightly, never
+  the totals.
+- Trade: `BulkGrid` gained `faces` (0: flat as before). With `faces` above 0 the grid is a
+  face strip and a fluid place belongs by its share of its own face, so a fluid face of
+  `cells.z * cell_mm` (within 2 % of the quarter circle) and the weather's exact quarter
+  circle meet without a seam. A face grid trades only with a round field and a flat grid
+  only with a flat one.
+- `hold_um` (flat and round): rain leaves the cloud as it falls and waits in the cell
+  (`held_rain`); evaporation the air would take waits as `owed_vapour` (still in the field).
+  A cell trades once either reaches `hold_um` over its area; 0 trades every cell every pass.
+  The air's water is vapour, cloud and held rain (`totals` adds it last; `weather_read`'s
+  `water` adds it seventh), so the joint total stays equal, not close. Both stores are left
+  out of the saved text while they are empty.
+- The fluid keeps each bulk grid's places by cell between calls (rebuilt when the grid or
+  the open fine tiles change; runtime only), reads cells in parallel, and syncs tile shadows
+  once per trade instead of once per cell.
+
 ## Not in this part
 
-Round worlds' own weather (`WorldWeatherWater`), the counted sea (`sea_cm3`, `to_sea`
-sinks), evaporation from wet ground and plants through a ground store, and the joint-totals
-registry and `water_cycle_info` (numbers 0803 and 0804) are the package's next part.
+The counted sea (`sea_cm3`, `to_sea` sinks), evaporation from wet ground and plants through
+a ground store, and the joint-totals registry and `water_cycle_info` (numbers 0803 and 0804)
+are the package's next part.
 
 ## Cost
 
 A pass visits each weather cell for phase changes and each fluid place twice (read and
 trade); the carry is sub-steps times cells. Measured on the example (16 x 16 weather cells
 over 64 x 64 fluid cells): see the package's proof line.
+
+Round world of 1,300 m radius, every face sea 2 m deep: weather 32 cells a face (6,144
+cells, a pass every 16 ticks), fluid 255 cells of 8 m a face (390,150 cells, every 4
+ticks), release build on 4 cores, without the plan's bands:
+
+| | mean tick | worst tick |
+|---|---|---|
+| no counting (the sea asleep) | 0.14 ms | 0.31 ms |
+| counted, `hold_um` 0 | 12.1 ms | 51 ms |
+| counted, `hold_um` 2000 | 10.3 ms | 59 ms |
+
+- The bulk read of 390,150 places went from 10.6 ms to 1.3 ms with places kept by cell.
+  The trade of every place is 35 ms on one thread; with `hold_um` 2,000 only the cells due
+  trade and the pass's last tick fell from 20 to 26 ms to 9 to 13 ms.
+- The rest is the sea itself: rain of 0.1 to 0.4 mm and evaporation of 0.2 mm a pass in
+  that recipe (time scale 20,000) are real slopes, so every chunk of an all-sea world is
+  awake on every fluid step (about 40 ms a step there without bands). Holding water back
+  does not let it sleep: the cells due each pass are spread over every 32-cell chunk. Cost
+  scales with wet places a pass touches and with the sea's awake chunks, as the fluid's
+  own cost does; a world of land and lakes pays for its lakes. Bands (decision 0863) spread
+  the step over the fluid's ticks.
+- Tests: `crates/engine-weather/tests/water.rs` (round: equal joint total every pass and
+  rain on all six faces; a warmer world rains about 20 % more and has a 20 % wetter wettest
+  pass on two seeds; one hash on 1 and 4 threads and after a load mid-pass; held water
+  through a load; a broken store refused), unit tests in `water.rs` (four faces a cell for
+  1, 2, 5 and 8 cells a face; the carry keeps the sum; a wind carries water over a face
+  edge).
