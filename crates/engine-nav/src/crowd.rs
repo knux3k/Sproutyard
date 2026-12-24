@@ -35,6 +35,8 @@
 
 #[path = "crowd_graph.rs"]
 mod graph;
+#[path = "crowd_near.rs"]
+mod near;
 #[path = "crowd_route.rs"]
 mod route;
 
@@ -266,6 +268,10 @@ struct Field {
     /// emptied with each new field and whenever the area's cells change.
     #[serde(skip)]
     ahead: Vec<u32>,
+    /// The area changed while the build under way ran: another starts when it is done
+    /// (decision 0777). Saved apart ([`CrowdModule`]'s `save`), so older saves still load.
+    #[serde(skip)]
+    again: bool,
 }
 
 /// A Dijkstra from the goal in progress: costs so far and the open cells, as (cost, cell).
@@ -288,6 +294,11 @@ struct CrowdRt {
     dropped_events: u64,
     /// Rows with targets of their own (package NAV-8).
     own: route::Own,
+    /// Counts every change of the rows (a tick, a far slice, a call that edits them), so the
+    /// nearby lookup knows when it is out of date (package NAV-9). Runtime.
+    edits: u64,
+    /// Who stands near whom, built when asked (package NAV-9). Runtime.
+    near: near::NearIndex,
 }
 
 /// A far group: rows of one crowd, with one goal, in one cell.
@@ -389,6 +400,7 @@ impl Module for CrowdModule {
             goal_row: access_goal_row,
             set_data: access_set_data,
             send: access_send,
+            near: access_near,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -461,7 +473,7 @@ impl Module for CrowdModule {
             far: cw.far.clone(),
         };
         let mut bytes = postcard::to_allocvec(&saved).ok()?;
-        // Own routes follow, only when a crowd has targets: other crowds save what they did.
+        // Own routes follow, only when there is something of theirs: other crowds save what they did.
         let own = route::SavedOwn {
             graphs: cw.graphs.iter().map(|(id, g)| (*id, g.ready_at)).collect(),
             crowds: cw
@@ -480,8 +492,16 @@ impl Module for CrowdModule {
                     )
                 })
                 .collect(),
+            again: cw
+                .crowds
+                .iter()
+                .flat_map(|(id, c)| {
+                    let again = c.fields.iter().filter(|(_, f)| f.again);
+                    again.map(|(g, _)| (*id, *g))
+                })
+                .collect(),
         };
-        if !own.crowds.is_empty() || !own.graphs.is_empty() {
+        if !own.crowds.is_empty() || !own.graphs.is_empty() || !own.again.is_empty() {
             bytes.extend(postcard::to_allocvec(&own).ok()?);
         }
         Some(bytes)
@@ -509,6 +529,11 @@ impl Module for CrowdModule {
                 c.arrived = s.arrived;
                 c.blocked = s.blocked;
                 c.dropped_events = s.dropped_events;
+            }
+        }
+        for (id, g) in own.again {
+            if let Some(f) = cw.crowds.get_mut(&id).and_then(|c| c.fields.get_mut(&g)) {
+                f.again = true;
             }
         }
         cw.graphs.clear();
@@ -687,6 +712,9 @@ fn crowd_tick(world: &mut World) {
         }
     }
 
+    for rt in cw.crowds.values_mut() {
+        rt.edits += 1;
+    }
     spawn_rows(world, &nav, &mut cw, tick);
     drop_lost_members(world, &mut cw);
 
@@ -698,7 +726,8 @@ fn crowd_tick(world: &mut World) {
         let Some(s) = nav.surfaces.get(&rt.surface).filter(|s| !s.pending) else {
             continue;
         };
-        update_fields(s, rt, c, tick, changed.contains(&rt.surface));
+        let changed = changed.contains(&rt.surface);
+        update_fields(s, rt, c, tick, changed, settings.field_cells_per_tick);
     }
     build_fields(&nav, &mut cw, &jobs, settings.field_cells_per_tick);
     let route_settings = world
@@ -820,9 +849,30 @@ impl Events<'_> {
     }
 }
 
+/// The least ticks a set of goals keeps the fields when more than [`MAX_FIELDS`] are wanted.
+const TURN: u64 = 300;
+
+/// Which goals may have a field now. Up to [`MAX_FIELDS`] wanted goals: all of them. Beyond
+/// that they take turns by goal number, each turn long enough to build the fields and walk by
+/// them for a while. A function of the tick alone, so there is nothing to save.
+fn in_turn(wanted: BTreeSet<u16>, goals: usize, tick: u64, build_ticks: u64) -> BTreeSet<u16> {
+    if wanted.len() <= MAX_FIELDS {
+        return wanted;
+    }
+    let goals = goals.clamp(1, MAX_GOALS) as u64;
+    let turn = tick / TURN.max(4 * build_ticks);
+    let first = (turn * MAX_FIELDS as u64 % goals) as u16;
+    wanted
+        .range(first..)
+        .chain(wanted.range(..first))
+        .take(MAX_FIELDS)
+        .copied()
+        .collect()
+}
+
 /// Fields the crowd's walking rows need: made when missing, rebuilt when the area changed,
-/// the least recently asked for dropped past [`MAX_FIELDS`].
-fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: bool) {
+/// the least recently asked for dropped past [`MAX_FIELDS`]. `budget`: cells of a build a tick.
+fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: bool, budget: u32) {
     // One flag per goal (at most 64): a scan of the rows with no allocation per row.
     let mut flags = [false; MAX_GOALS];
     for r in rt.rows.iter().filter(|r| r.status.walking()) {
@@ -834,19 +884,21 @@ fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: b
         .filter(|&g| flags[g])
         .map(|g| g as u16)
         .collect();
+    let build_ticks = s.grid.cells() as u64 / u64::from(budget.max(1)) + 1;
+    let wanted = in_turn(wanted, c.goals.len(), tick, build_ticks);
     for &g in &wanted {
         if let Some(f) = rt.fields.get_mut(&g) {
             f.used = tick;
             continue;
         }
         if rt.fields.len() >= MAX_FIELDS {
-            // Least recently used first, then by goal: a fixed order.
+            // Least recently used first, then by goal: a fixed order. Never one in `wanted`,
+            // which holds no more than fit: dropping it would start its build over each tick.
             let oldest = rt
                 .fields
                 .iter()
                 .filter(|(k, _)| !wanted.contains(k))
                 .min_by_key(|(k, f)| (f.used, **k))
-                .or_else(|| rt.fields.iter().min_by_key(|(k, f)| (f.used, **k)))
                 .map(|(k, _)| *k);
             if let Some(k) = oldest {
                 rt.fields.remove(&k);
@@ -866,11 +918,21 @@ fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: b
             },
         );
     }
-    if changed {
-        for (g, f) in rt.fields.iter_mut() {
+    for (g, f) in rt.fields.iter_mut() {
+        if changed {
             // The cache read the old cells: it holds only answers for the grid as it is now,
             // so a restored world, which starts with none, finds the same ones.
             f.ahead.clear();
+            // One made just now has seen no cell yet, so nothing of it is out of date.
+            f.again = f
+                .build
+                .as_ref()
+                .is_none_or(|b| b.heap.first() != Some(&(0, f.goal_cell)));
+        }
+        // A build under way is finished first: thrown away at each change, none would ever be
+        // done on an area that something moves over all the time (decision 0777).
+        if f.again && f.build.is_none() {
+            f.again = false;
             let goal = c.goals.get(*g as usize).copied().unwrap_or_default();
             if let Some(cell) = goal_cell(s, [goal.x, goal.y, goal.z]) {
                 f.goal_cell = cell;
@@ -1464,6 +1526,9 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
         world.insert_resource(cw);
         return;
     };
+    for rt in cw.crowds.values_mut() {
+        rt.edits += 1;
+    }
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let specs: BTreeMap<u64, Crowd> = world
@@ -1870,7 +1935,10 @@ fn with_crowd<R>(
         return Err("the scene has no NavArea or NavSurface".into());
     };
     let out = match (cw.crowds.get_mut(&crowd), nav.surfaces.get(&c.area.0)) {
-        (Some(rt), Some(s)) if !s.pending => f(world, &c, rt, s),
+        (Some(rt), Some(s)) if !s.pending => {
+            rt.edits += 1;
+            f(world, &c, rt, s)
+        }
         (Some(_), Some(_)) => Err("the crowd's area is baked after the first tick".into()),
         (None, _) => Err(format!("entity {crowd} has no Crowd")),
         (_, None) => Err(format!(
@@ -2111,6 +2179,59 @@ pub fn send_row(
 pub fn row_target(world: &World, crowd: u64, row: u32) -> Option<CrowdTarget> {
     let cw = world.get_resource::<CrowdWorld>()?;
     cw.crowds.get(&crowd)?.own.targets.get(&row).copied()
+}
+
+/// Who stands near whom (package NAV-9, decision 0823): for each row in `rows`, up to `max`
+/// rows of the same crowd within `radius` metres of it (straight through space), nearest
+/// first, the lower row first at equal distance. A free or taken-out row, asked or found,
+/// is left out (an asked one gets an empty list). The crowd's lookup is built when asked, at
+/// most once between two changes of its rows.
+pub fn near_rows(
+    world: &mut World,
+    crowd: u64,
+    rows: &[u32],
+    radius: f32,
+    max: u32,
+) -> std::result::Result<Vec<Vec<u32>>, String> {
+    if rows.len() > near::MAX_ASKED {
+        return Err(format!("at most {} rows a call", near::MAX_ASKED));
+    }
+    if !radius.is_finite() || radius < 0.0 {
+        return Err("radius must be a finite number of metres, 0 or more".into());
+    }
+    let max = max.min(near::MAX_NEAR);
+    let area = world
+        .try_query::<(&SceneId, &Crowd)>()
+        .and_then(|mut q| q.iter(world).find(|(id, _)| id.0 == crowd).map(|(_, c)| c.area.0))
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    world.resource_scope(|world, mut cw: Mut<CrowdWorld>| {
+        let nav = world
+            .get_resource::<NavWorld>()
+            .ok_or("the scene has no NavArea or NavSurface")?;
+        let s = nav
+            .surfaces
+            .get(&area)
+            .filter(|s| !s.pending)
+            .ok_or(format!("the crowd's area {area} is not baked yet"))?;
+        let rt = cw
+            .crowds
+            .get_mut(&crowd)
+            .ok_or(format!("entity {crowd} has no Crowd"))?;
+        let stamp = rt.edits;
+        rt.near.refresh(&rt.rows, s, stamp);
+        // Each question reads the lookup only, so chunks of them run on the pool; answers come
+        // back in chunk order, the same on any thread count.
+        let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
+        let index = &rt.near;
+        let parts = jobs.map_chunks_heavy(rows.len(), near::CHUNK, |r| {
+            let mut scratch = Vec::new();
+            rows[r]
+                .iter()
+                .map(|&i| index.near(i, radius, max, &mut scratch))
+                .collect::<Vec<_>>()
+        });
+        Ok(parts.into_iter().flatten().collect())
+    })
 }
 
 /// A target that can be followed: a finite point, or an entity that exists.
@@ -2418,6 +2539,16 @@ fn access_send(
     target: CrowdTarget,
 ) -> std::result::Result<(), String> {
     send_row(world, crowd, row, target)
+}
+
+fn access_near(
+    world: &mut World,
+    crowd: u64,
+    rows: &[u32],
+    radius: f32,
+    max: u32,
+) -> std::result::Result<Vec<Vec<u32>>, String> {
+    near_rows(world, crowd, rows, radius, max)
 }
 
 fn access_count(world: &World, crowd: u64, filter: CrowdFilter) -> std::result::Result<u64, String> {

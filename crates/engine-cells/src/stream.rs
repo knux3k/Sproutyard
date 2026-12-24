@@ -532,14 +532,13 @@ impl Step<'_> {
         let map = copy::id_map(&entities, first);
         let mut out = Vec::with_capacity(entities.len());
         for (e, id) in entities.iter().zip(first..) {
-            let mut comps = Vec::with_capacity(e.components.len());
-            let mut inactive = false;
-            for (name, value) in &e.components {
-                let (_, boxed) = copy::typed_copy(self.registry, name, value, &map, e.id)
-                    .map_err(|e| first_problem(&e))?;
-                inactive |= name == "Inactive";
-                comps.push((name.clone(), boxed));
-            }
+            let comps: Vec<(String, Box<dyn Reflect>)> =
+                copy::typed_components(self.registry, self.registry.game(), e, &map)
+                    .map_err(|e| first_problem(&e))?
+                    .into_iter()
+                    .map(|(entry, v)| (entry.name.to_string(), v))
+                    .collect();
+            let inactive = e.components.contains_key("Inactive");
             out.push(ReadyEntity {
                 id,
                 name: e.name.clone(),
@@ -819,19 +818,56 @@ fn entity_map(world: &mut World) -> BTreeMap<u64, Entity> {
     q.iter(world).map(|(e, id)| (id.0, e)).collect()
 }
 
-/// The members of cell `c` and everything under them, ascending.
+/// The members of cell `c` and everything under them, ascending. What hangs on something that
+/// is no member of `c` (a crate in the player's hands) is not among them: it goes where that
+/// goes (decision 0777). Its `InCell` stays, so once let go it joins the cell it lies in.
 pub(crate) fn members(world: &mut World, c: (i32, i32)) -> Vec<u64> {
-    let mut q = world.query::<(&SceneId, &InCell)>();
+    let mut q = world.query::<(&SceneId, &InCell, Option<&ChildOf>)>();
+    let mut hangs = false;
     let mut ids: Vec<u64> = q
         .iter(world)
-        .filter(|(_, ic)| (ic.x, ic.z) == c)
-        .map(|(id, _)| id.0)
+        .filter(|(_, ic, _)| (ic.x, ic.z) == c)
+        .map(|(id, _, parent)| {
+            hangs |= parent.is_some();
+            id.0
+        })
         .collect();
+    if hangs {
+        let carried = carried_out_of(world, c);
+        ids.retain(|id| !carried.contains(id));
+    }
     let under = engine_core::hierarchy::descendants(world, &ids);
     ids.extend(under);
     ids.sort_unstable();
     ids.dedup();
     ids
+}
+
+/// Entities marked as in cell `c` that hang, at the top, on something that is not.
+fn carried_out_of(world: &mut World, c: (i32, i32)) -> BTreeSet<u64> {
+    let mut q = world.query::<(&SceneId, Option<&ChildOf>, Option<&InCell>)>();
+    let up: BTreeMap<u64, (Option<u64>, bool)> = q
+        .iter(world)
+        .map(|(id, p, ic)| {
+            let here = ic.is_some_and(|ic| (ic.x, ic.z) == c);
+            (id.0, (p.map(|p| p.parent.0), here))
+        })
+        .collect();
+    up.iter()
+        .filter(|(_, (parent, here))| *here && parent.is_some())
+        .filter(|(id, _)| {
+            let mut top = **id;
+            // A parent that is gone ends the walk, and so does a ring of parents.
+            for _ in 0..up.len() {
+                match up.get(&top).and_then(|(p, _)| *p).filter(|p| up.contains_key(p)) {
+                    Some(p) => top = p,
+                    None => break,
+                }
+            }
+            !up.get(&top).is_some_and(|(_, here)| *here)
+        })
+        .map(|(id, _)| *id)
+        .collect()
 }
 
 /// The entities `ids` as compact JSON objects `{"components", "id", "name"}`, in the order
