@@ -3,7 +3,8 @@
   "seed": 1,
   "ticks": 10005,
   "assertions": [
-    { "event": { "kind": "spawner.done", "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "spawner.done", "entity": 10, "at_least": 1, "at_most": 1 } },
+    { "event": { "kind": "spawner.done", "entity": 11, "at_least": 1, "at_most": 1 } },
     { "event": { "kind": "script_error", "at_most": 0 } },
     { "field": { "entity": 10, "path": "ScriptState.data.spawner.total", "op": "eq", "value": 10000 } },
     { "field": { "entity": 10, "path": "ScriptState.data.spawner.high_id", "op": "lt", "value": 30 } },

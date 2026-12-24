@@ -169,8 +169,8 @@ fn a_second_bake_does_not_empty_the_cells() {
     assert!(agent.call("world_cells_bake", other).is_err());
 }
 
-/// Decision 0885: a scenario that cannot fail is refused, and a count the capped event log
-/// cannot know is not a pass.
+/// Decision 0885: a scenario that cannot fail is refused. Events are counted as they happen
+/// (decision 0886), so the capped event log dropping early ones does not hide them.
 #[test]
 fn scenarios_that_cannot_fail_are_not_passed() {
     let (dir, mut agent) = project("safe-scenario", false);
@@ -197,11 +197,15 @@ fn scenarios_that_cannot_fail_are_not_passed() {
     let typo =
         json!({ "scene": s, "ticks": 1, "assertions": [{ "count": { "with": ["Trnsform"], "equals": 0 } }] });
     assert_eq!(first_error(&mut agent, typo), "agent.not_found");
-    // 200 events a tick for 100 ticks: the log has dropped the early ones.
+    // 200 events a tick for 100 ticks: the log has dropped the early ones, `rare` among them.
     let never =
         json!({ "scene": s, "ticks": 100, "assertions": [{ "event": { "kind": "rare", "at_most": 0 } }] });
     let v = agent.call("test_run", json!({ "scenario": never })).unwrap();
     assert_eq!(v["failed"], 1, "{v}");
     let message = v["results"][0]["assertions"][0]["message"].as_str().unwrap();
-    assert!(message.contains("dropped"), "{message}");
+    assert!(message.starts_with("1 matching `rare` events"), "{message}");
+    let once = json!({ "scene": s, "ticks": 100,
+        "assertions": [{ "event": { "kind": "rare", "at_least": 1, "at_most": 1 } }] });
+    let v = agent.call("test_run", json!({ "scenario": once })).unwrap();
+    assert_eq!(v["failed"], 0, "{v}");
 }

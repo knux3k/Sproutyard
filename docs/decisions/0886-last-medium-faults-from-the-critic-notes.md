@@ -66,5 +66,13 @@ failed on the code before the fix:
   notices, `observe_explain`).
 - The glTF two-channel 8-bit case is still read as red and green (grey and alpha would change
   how such models draw); a proposal.
-- `kit-spawners.test.json` fails since 0885: its `at_most` event assertion meets a log that
-  dropped events. Not caused here; left for its own fix.
+
+## Scenario events counted as they happen
+
+0885 made an `at_most` event check fail once the capped event log had dropped events, since
+the count was unknown. That failed `kit-spawners.test.json`, a 10,005-tick run. Scenarios now
+count matching events after every tick (`Tally` in `scenario.rs`), so the count is exact
+whatever the log keeps; it is unknown only if one tick makes more events than the log holds.
+The exact count showed the kit test was wrong: both of its spawners finish, so there are two
+`spawner.done` events, and the old check passed only because the log had dropped the first.
+The test now expects one per spawner. Test: `scenarios_that_cannot_fail_are_not_passed`.
