@@ -151,6 +151,12 @@ pub(crate) struct Fine {
     round: Option<FineRound>,
 }
 
+/// Fine cells of the tiles stepping in a tick below which they step on the calling thread:
+/// 16 tiles of 16 x 16 cells. Measured on 4 cores (decision 0860): 3 to 12 tiles of 256 cells
+/// took 2 to 40 % longer on the pool than on one thread; from about 20 tiles, or 5 tiles of
+/// 1,024 cells, the pool wins.
+pub const PARALLEL_MIN_CELLS: usize = 4096;
+
 /// How fine tiles meet across a round world's face edges (PHY-18, decision 0599). Plain
 /// tables held by value (a few kilobytes), made once when the field loads.
 pub(crate) struct FineRound {
@@ -616,7 +622,7 @@ impl Fine {
                 }
             }
         }
-        self.own(key, coarse, true);
+        self.own(key, coarse, true, true);
         self.tiles.insert(key, tile);
     }
 
@@ -642,7 +648,7 @@ impl Fine {
             }
         }
         self.sync_shadows(key, coarse, cc);
-        self.own(key, coarse, false);
+        self.own(key, coarse, false, true);
         self.tiles.remove(&key);
         true
     }
@@ -652,8 +658,12 @@ impl Fine {
     }
 
     /// Marks the coarse cells of tile `key` owned or not, stops the coarse flows between
-    /// owned cells, and gives closed cells their own ground back.
-    fn own(&self, key: (u32, u32), coarse: &mut Grid, on: bool) {
+    /// owned cells when `stop` (a tile that opens), and gives closed cells their own ground
+    /// back. A loaded tile passes `stop` false: its coarse cells were saved as they were, and
+    /// the momentum the coarse step's second half leaves on faces between owned cells (the
+    /// next first half sets it to zero) must load as saved, or the hash right after a load
+    /// differs from the saved one (decision 0862).
+    fn own(&self, key: (u32, u32), coarse: &mut Grid, on: bool, stop: bool) {
         if coarse.owned.is_empty() {
             coarse.owned = vec![false; coarse.cells()];
         }
@@ -666,6 +676,9 @@ impl Fine {
                 }
                 coarse.wake_cell(c);
             }
+        }
+        if !stop {
+            return;
         }
         // Faces between two owned cells carry nothing; an old flow there would still move.
         for b in 0..self.k {
@@ -851,7 +864,16 @@ impl Fine {
             self.fill_halo(key, HaloPart::All);
         }
         // The halves of the step run on the pool, a tile per job: each sees only its own
-        // grid (the halos hold the copies it needs).
+        // grid (the halos hold the copies it needs). A few small tiles go faster on this
+        // thread than handed out (waking the pool costs more than the work), so the pool is
+        // used only from `PARALLEL_MIN_CELLS` cells; each tile steps alone either way, so the
+        // result is the same bits.
+        let inline = Jobs::inline();
+        let jobs = if run.len() * self.t * self.t >= PARALLEL_MIN_CELLS {
+            jobs
+        } else {
+            &inline
+        };
         let consts = &self.consts;
         let mut list: Vec<&mut Tile> = self
             .tiles
@@ -1246,7 +1268,7 @@ impl Fine {
                     pending: None,
                 },
             );
-            self.own(key, coarse, true);
+            self.own(key, coarse, true, false);
         }
         let keys: Vec<(u32, u32)> = self.tiles.keys().copied().collect();
         for key in keys {

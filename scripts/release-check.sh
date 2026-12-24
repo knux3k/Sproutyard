@@ -72,6 +72,9 @@ if want changelog; then
             line=$(printf '%s' "$line" | tr '\037' ' ')
             hash=${line%%|*}
             subject=${line#*|}
+            # The release commit itself: its pull request's number is not known when the section
+            # is written.
+            case $subject in "Release $version" | "Release $version (#"*")") continue ;; esac
             count=$((count + 1))
             pr=$(printf '%s' "$subject" | sed -n 's/.*(#\([0-9][0-9]*\))$/\1/p')
             pkg=$(printf '%s' "$subject" | sed -n 's/^\([A-Z][A-Z0-9]*-[0-9][0-9]*\)[:, ].*/\1/p')
