@@ -567,6 +567,11 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
+   *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
+   *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
+   *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
+  crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
   /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
    *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
    *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left

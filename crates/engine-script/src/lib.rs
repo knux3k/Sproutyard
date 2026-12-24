@@ -2489,6 +2489,35 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_look",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, v: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    // The prelude passes red, green, blue, strength, fade, patch, place, hide.
+                    let at = |i: usize, d: f64| v.get(i).copied().unwrap_or(d);
+                    let look = engine_core::module::CrowdRowLook {
+                        second: [
+                            at(0, 1.0) as f32,
+                            at(1, 1.0) as f32,
+                            at(2, 1.0) as f32,
+                            at(3, 0.0) as f32,
+                        ],
+                        fade: at(4, 1.0) as f32,
+                        patch: at(5, 0.0) as u32,
+                        patch_place: at(6, 0.0) as u32,
+                        hide: at(7, 0.0) as u32,
+                    };
+                    (access.look)(world, crowd as u64, row as u32, look)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_near",
         Function::new(
             ctx.clone(),

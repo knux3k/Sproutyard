@@ -480,6 +480,11 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
+   *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
+   *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
+   *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
+  crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
   /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
    *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
    *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
@@ -1370,6 +1375,24 @@ type CrowdDraw = {
 
 /** Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`. */
 type CrowdFarMesh = Record<string, never>;
+
+/** Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored. */
+type CrowdLooks = {
+  /** Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. */
+  hide_parts: Array<string>;
+  patch_count: number;
+  /** An image, relative to the scene file, of `patch_count` square patches side by side; empty for none. */
+  patches: string;
+  /** Up to 16 places a patch may go, as rectangles of the model's texture coordinates. */
+  places: Array<{
+    height: number;
+    u: number;
+    v: number;
+    width: number;
+  }>;
+  /** Parts whose base colour a copy's second colour multiplies. Far image cards keep it. */
+  second_parts: Array<string>;
+};
 
 /** On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row. */
 type CrowdMember = {
@@ -5528,6 +5551,7 @@ interface Components {
   Crowd: Crowd;
   CrowdDraw: CrowdDraw;
   CrowdFarMesh: CrowdFarMesh;
+  CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;

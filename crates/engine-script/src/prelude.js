@@ -451,6 +451,12 @@
       const v = vec(to);
       return h.crowd_send(idOf(crowd), row, 0, Number(v[0]), Number(v[1]), Number(v[2]));
     },
+    // A row's look (ANI-12): { second: {r, g, b, a}, fade, patch, place, hide }; {} clears it.
+    crowdLook: (crowd, row, look) => {
+      const l = look ?? {};
+      const c = l.second ?? {};
+      return h.crowd_look(idOf(crowd), row, [c.r ?? 1, c.g ?? 1, c.b ?? 1, c.a ?? 0, l.fade ?? 1, l.patch ?? 0, l.place ?? 0, l.hide ?? 0].map(Number));
+    },
     // Who stands near whom (NAV-9): one list of rows per row asked.
     crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),

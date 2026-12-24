@@ -1352,7 +1352,8 @@ fn animation_ragdoll_budgets() {
 }
 
 /// Package ANI-8 (decision 0466): 10,000 knights drawn from the crowd bake, both eyes of a
-/// headset. The CPU writes one 52-byte instance per copy and records one draw per part and
+/// headset. The CPU writes one 76-byte instance per copy (52 when measured; 60 with ANI-11's up,
+/// 76 with ANI-12's look block) and records one draw per part and
 /// level; the vertex stage reads the poses. Budget: the render CPU a frame spends over the
 /// same frame without the crowd (extract with the game's hook, prepare, instances, recording
 /// and submit), median of 20 frames. Measured on 4 cloud cores with lavapipe: 0.78 ms.
@@ -1379,6 +1380,32 @@ fn ten_thousand_knights(
         });
     }
     out.push(engine_core::spatial::CrowdCopies { entity: 2, copies });
+}
+
+/// The same 10,000 copies, each with a look of its own (package ANI-12, decision 0824): a
+/// second colour, every seventh half faded, a patch on two in three, a part hidden on one in
+/// four.
+fn ten_thousand_dressed_knights(
+    world: &bevy_ecs::world::World,
+    ctx: &engine_core::spatial::BulkDrawContext,
+    out: &mut Vec<engine_core::spatial::CrowdCopies>,
+) {
+    let first = out.len();
+    ten_thousand_knights(world, ctx, out);
+    for c in out.iter_mut().skip(first) {
+        for (i, copy) in c.copies.iter_mut().enumerate() {
+            let k = (i % 6) as f32 / 6.0;
+            copy.second = engine_core::spatial::Color {
+                r: k,
+                g: 1.0 - k,
+                b: 0.5,
+                a: 1.0,
+            };
+            copy.faded = if i.is_multiple_of(7) { 0.5 } else { 0.0 };
+            copy.patch = (i % 3) as u32;
+            copy.hide = u32::from(i.is_multiple_of(4));
+        }
+    }
 }
 
 #[test]
@@ -1442,6 +1469,24 @@ fn crowd_draw_budgets() {
     check(
         "10,000 crowd copies, render CPU over an empty frame, both eyes",
         (full - empty).max(0.0),
+        CROWD_10K_RENDER_MS,
+    );
+    // Each with a look of its own (ANI-12): the same budget, as the look rides in the instance.
+    let mut looks = scene.clone();
+    looks["entities"][1]["components"]["CrowdLooks"] = json!({
+        "second_parts": ["Knight_Body", "Knight_Cape"], "hide_parts": ["Knight_Helmet"],
+        "patches": "", "patch_count": 0, "places": [] });
+    std::fs::write(&path, looks.to_string()).unwrap();
+    let mut sim = engine_agent::engine::load_file(&path, "crowd", 1).unwrap();
+    let mut off = engine_render::Offscreen::new(&gpu, 64, 64, 1, d.clone());
+    let (empty, _) = frame_ms(&mut sim, &mut off);
+    engine_core::spatial::CrowdDrawHooks::add(&mut sim.world, ten_thousand_dressed_knights);
+    let (dressed, instances) = frame_ms(&mut sim, &mut off);
+    assert_eq!(instances - none, 10_000 * 15, "every copy drawn, all 15 parts");
+    println!("with looks: without the crowd {empty:.3} ms, with 10,000 dressed knights {dressed:.3} ms");
+    check(
+        "10,000 crowd copies with their own looks, render CPU over an empty frame, both eyes",
+        (dressed - empty).max(0.0),
         CROWD_10K_RENDER_MS,
     );
     let _ = std::fs::remove_dir_all(&d);

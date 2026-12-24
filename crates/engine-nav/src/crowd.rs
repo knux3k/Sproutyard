@@ -46,7 +46,9 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SceneRef, SimClock};
 use engine_core::cells::CellAccess;
-use engine_core::module::{BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowView, CrowdTarget, Stage};
+use engine_core::module::{
+    BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowView, CrowdTarget, Stage,
+};
 use engine_core::scene::SceneId;
 use engine_core::slow::{SlowRegistry, SlowSystem};
 use engine_core::spatial::{BulkDrawContext, CrowdCopies, CrowdCopy, CrowdDrawHooks, Quat, Transform, Vec3};
@@ -295,6 +297,44 @@ struct CrowdRt {
     edits: u64,
     /// Who stands near whom, built when asked (package NAV-9). Runtime.
     near: near::NearIndex,
+    /// Rows with a look of their own (package ANI-12), by row. Presentation: saved in the
+    /// module's bytes, never in `Crowd::state` or the hash.
+    looks: BTreeMap<u32, RowLook>,
+}
+
+/// A row's look as the crowd keeps it: each value in 8 bits, as the renderer's instance holds
+/// it (decision 0824), 12 bytes a row that has one.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct RowLook {
+    /// Red, green, blue, strength.
+    pub second: [u8; 4],
+    pub fade: u8,
+    pub patch: u8,
+    pub place: u8,
+    pub hide: u32,
+}
+
+impl RowLook {
+    fn of(l: &CrowdRowLook) -> Self {
+        let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        Self {
+            second: l.second.map(unorm),
+            fade: unorm(l.fade),
+            patch: l.patch.min(255) as u8,
+            place: l.patch_place.min(255) as u8,
+            hide: l.hide,
+        }
+    }
+
+    fn is_plain(&self) -> bool {
+        self.second[3] == 0 && self.fade == 255 && self.patch == 0 && self.hide == 0
+    }
+}
+
+/// Row looks in a module save (after the own-target bytes), only when a crowd has one.
+#[derive(Serialize, Deserialize, Default)]
+struct SavedLooks {
+    crowds: BTreeMap<u64, BTreeMap<u32, RowLook>>,
 }
 
 /// A far group: rows of one crowd, with one goal, in one cell.
@@ -397,6 +437,7 @@ impl Module for CrowdModule {
             set_data: access_set_data,
             send: access_send,
             near: access_near,
+            look: access_look,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -489,8 +530,21 @@ impl Module for CrowdModule {
                 })
                 .collect(),
         };
-        if !own.crowds.is_empty() || !own.graphs.is_empty() {
+        // Row looks follow the own-target bytes (written, empty, when only looks exist).
+        let looks = SavedLooks {
+            crowds: cw
+                .crowds
+                .iter()
+                .filter(|(_, c)| !c.looks.is_empty())
+                // A copy: a snapshot keeps its own looks while the world runs on.
+                .map(|(id, c)| (*id, c.looks.clone()))
+                .collect(),
+        };
+        if !own.crowds.is_empty() || !own.graphs.is_empty() || !looks.crowds.is_empty() {
             bytes.extend(postcard::to_allocvec(&own).ok()?);
+        }
+        if !looks.crowds.is_empty() {
+            bytes.extend(postcard::to_allocvec(&looks).ok()?);
         }
         Some(bytes)
     }
@@ -503,8 +557,13 @@ impl Module for CrowdModule {
             ))
         };
         let (saved, rest): (Saved, &[u8]) = postcard::take_from_bytes(bytes).map_err(bad)?;
-        let own: route::SavedOwn = if rest.is_empty() {
-            route::SavedOwn::default()
+        let (own, rest): (route::SavedOwn, &[u8]) = if rest.is_empty() {
+            (route::SavedOwn::default(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let looks: SavedLooks = if rest.is_empty() {
+            SavedLooks::default()
         } else {
             postcard::from_bytes(rest).map_err(bad)?
         };
@@ -526,6 +585,14 @@ impl Module for CrowdModule {
                 c.own.routes = saved.routes;
                 c.own.queue = saved.queue;
                 c.own.at = saved.at;
+            }
+        }
+        for c in cw.crowds.values_mut() {
+            c.looks.clear();
+        }
+        for (id, l) in looks.crowds {
+            if let Some(c) = cw.crowds.get_mut(&id) {
+                c.looks = l;
             }
         }
         cw.far = saved.far;
@@ -1428,6 +1495,7 @@ fn drop_lost_members(world: &mut World, cw: &mut CrowdWorld) {
             if r.status == RowStatus::Out && !members.contains(&(*id, i as u32)) {
                 *r = Row::default();
                 rt.own.clear(i as u32);
+                rt.looks.remove(&(i as u32));
             }
         }
     }
@@ -1984,6 +2052,7 @@ pub fn remove_rows(
             if hit && r.status != RowStatus::Out {
                 *r = Row::default();
                 rt.own.clear(i as u32);
+                rt.looks.remove(&(i as u32));
                 n += 1;
             }
         }
@@ -2130,6 +2199,49 @@ pub fn row_target(world: &World, crowd: u64, row: u32) -> Option<CrowdTarget> {
     cw.crowds.get(&crowd)?.own.targets.get(&row).copied()
 }
 
+/// Gives row `row` the look `look` (package ANI-12, decision 0824); the default look takes
+/// its own away. Drawing reads it each frame; the simulation never does.
+pub fn set_row_look(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    look: CrowdRowLook,
+) -> std::result::Result<(), String> {
+    if look.second.iter().chain([&look.fade]).any(|v| !v.is_finite()) {
+        return Err("look values must be finite numbers".into());
+    }
+    if look.patch > 255 || look.patch_place > 255 {
+        return Err("patch and patch_place are at most 255".into());
+    }
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let rt = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if rt
+        .rows
+        .get(row as usize)
+        .is_none_or(|r| r.status == RowStatus::Free)
+    {
+        return Err(format!("crowd {crowd} has no row {row}"));
+    }
+    let l = RowLook::of(&look);
+    if l.is_plain() {
+        rt.looks.remove(&row);
+    } else {
+        rt.looks.insert(row, l);
+    }
+    Ok(())
+}
+
+/// Row `row`'s look, if it has one of its own.
+pub fn row_look(world: &World, crowd: u64, row: u32) -> Option<RowLook> {
+    let cw = world.get_resource::<CrowdWorld>()?;
+    cw.crowds.get(&crowd)?.looks.get(&row).copied()
+}
+
 /// Who stands near whom (package NAV-9, decision 0823): for each row in `rows`, up to `max`
 /// rows of the same crowd within `radius` metres of it (straight through space), nearest
 /// first, the lower row first at equal distance. A free or taken-out row, asked or found,
@@ -2153,6 +2265,10 @@ pub fn near_rows(
         .try_query::<(&SceneId, &Crowd)>()
         .and_then(|mut q| q.iter(world).find(|(id, _)| id.0 == crowd).map(|(_, c)| c.area.0))
         .ok_or(format!("entity {crowd} has no Crowd"))?;
+    // `resource_scope` panics on a missing resource: refuse first.
+    if !world.contains_resource::<CrowdWorld>() {
+        return Err("the scene has no crowd".into());
+    }
     world.resource_scope(|world, mut cw: Mut<CrowdWorld>| {
         let nav = world
             .get_resource::<NavWorld>()
@@ -2490,6 +2606,15 @@ fn access_send(
     send_row(world, crowd, row, target)
 }
 
+fn access_look(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    look: CrowdRowLook,
+) -> std::result::Result<(), String> {
+    set_row_look(world, crowd, row, look)
+}
+
 fn access_near(
     world: &mut World,
     crowd: u64,
@@ -2565,6 +2690,8 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 )
             };
             let walking = speed > 0.1;
+            let look = rt.looks.get(&(i as u32));
+            let unit = |v: u8| f32::from(v) / 255.0;
             by_draw.entry(draw).or_default().push(CrowdCopy {
                 position: Vec3::new(p[0], p[1], p[2]),
                 up,
@@ -2577,6 +2704,14 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 } else {
                     1.0
                 },
+                second: look.map_or(engine_core::spatial::NO_SECOND_COLOR, |l| {
+                    let [r, g, b, a] = l.second.map(unit);
+                    engine_core::spatial::Color { r, g, b, a }
+                }),
+                faded: look.map_or(0.0, |l| 1.0 - unit(l.fade)),
+                patch: look.map_or(0, |l| u32::from(l.patch)),
+                patch_place: look.map_or(0, |l| u32::from(l.place)),
+                hide: look.map_or(0, |l| l.hide),
                 ..CrowdCopy::default()
             });
         }

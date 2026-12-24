@@ -122,7 +122,9 @@ cost above holds; a script asks for 500 rows in one call.
 
 ## ANI-12 Crowd copies that look like individuals
 
-- Status (ANI-12): open
+- Status (ANI-12): open; built 2026-12-24, its pull request follows NAV-9's
+- Proof (ANI-12): `cargo test -p engine-cli --test animation -- look` (GPU, lavapipe): 1,000 knights each with its own second colour, fade, patch and hidden parts in the same 16 draws and 3,251 instances as without, against reference `knight-crowd-looks.png`; `CrowdLooks` with plain copies gives the plain image; one copy's look near, mid and far against `knight-crowd-looks-{near,mid,far}.png`, the card with the look within 0.4 % of pixels of the plain card's agreement with the far mesh; every earlier crowd reference image unchanged. `cargo test -p engine-nav --test crowd_looks` (a row's look reaches its copy, out of the hash, kept by a snapshot, bad looks refused). Cost: instance 60 to 76 bytes; card part buffer about 2 MB for the knight bake (decisions 0824, 0825); `engine_budgets crowd_draw_budgets` 10,000 copies both eyes: 1.29 ms before the change, 1.36 to 1.58 ms after without looks, 1.33 ms with every copy dressed (the shared container is over the 1 ms budget either way; GitHub's release run judges). Linux cloud container.
+- Unchecked (ANI-12): GPU time on real hardware and the headset; Windows; a game shader reading the look block.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-8, ANI-10.
 - Decision numbers: 0824, 0825.
