@@ -8,13 +8,20 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 /// Paths left out of every package (globs relative to the game folder): tests, build and
-/// generation recipes, provider settings, and the generation bookkeeping next to generated
-/// assets. A game adds its own with `package.exclude`.
+/// generation recipes, provider settings, the generation bookkeeping next to generated
+/// assets (prompts and costs; CREDITS.txt carries the credit), and the project's own notes
+/// (the brief with the person's prompt, agent notes, `docs/`). A game adds its own with
+/// `package.exclude`.
 pub const DEFAULT_EXCLUDES: &[&str] = &[
     "tests/**",
     "build.ops.json",
     "providers.json",
     "README.md",
+    "brief.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/**",
+    "**/*.provenance.json",
     "**/*.recipe.json",
     "**/*.approval.json",
     "**/*.verdict.json",
@@ -349,5 +356,28 @@ mod tests {
         assert_eq!(gone, ["assets/unused.glb"]);
         assert!(files.contains(&"assets/tree.glb".to_string()));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The project's own notes stay home: the brief (the person's prompt), agent notes and
+    /// the generation records with prompts and costs. CREDITS.txt carries the credit.
+    #[test]
+    fn private_notes_are_left_out() {
+        let tmp = engine_host::temp_dir("package-notes").expect("temp dir");
+        let d = tmp.path();
+        for f in [
+            "scenes/main.scene.json",
+            "brief.json",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "docs/ai/STATE.md",
+            "assets/hero.png",
+            "assets/hero.provenance.json",
+        ] {
+            let p = d.join(f);
+            std::fs::create_dir_all(p.parent().expect("parent")).expect("mkdir");
+            std::fs::write(p, "{}").expect("write");
+        }
+        let files = runtime_files(d, &[], false).expect("files");
+        assert_eq!(files, ["assets/hero.png", "scenes/main.scene.json"]);
     }
 }

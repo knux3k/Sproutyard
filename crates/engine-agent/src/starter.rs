@@ -900,16 +900,28 @@ fn build(
         }
     }
     game.write_file("build.ops.json", pretty(&ops)?.as_bytes())?;
-    // The recipe rebuilds the title scene too (the menus kit's), so both are replaced.
+    // The recipe rebuilds the title scene too (the menus kit's), so both are replaced. Their
+    // bytes are held until the rebuild succeeds: a failed step puts the old scenes back.
+    let mut old = Vec::new();
     for rel in [template::SCENE, menus::TITLE_SCENE] {
         let scene = game.root().join(rel);
         if scene.exists() {
+            let bytes = std::fs::read(&scene)
+                .map_err(|e| bad(format!("cannot read the scene: {e}"), "check the file"))?;
             std::fs::remove_file(&scene)
                 .map_err(|e| bad(format!("cannot replace the scene: {e}"), "check the file"))?;
+            old.push((rel, bytes));
         }
     }
-    game.call("batch_run", json!({"file": "build.ops.json"}))?;
-    Ok(())
+    let Err(e) = game.call("batch_run", json!({"file": "build.ops.json"})) else {
+        return Ok(());
+    };
+    for (rel, bytes) in old {
+        game.write_file(rel, &bytes)?;
+        let path = game.root().join(rel);
+        game.scenes.forget(&path);
+    }
+    Err(e)
 }
 
 /// Seconds the autopilot needed, to one decimal (the same number in the output and STATE.md).

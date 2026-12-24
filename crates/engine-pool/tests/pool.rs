@@ -231,6 +231,50 @@ fn made_assets_need_a_method_and_cc0_license_files() {
     assert!(engine_pool::write_file(&base.join("x.license.json"), b"{}").is_err());
 }
 
+/// The gates do not fail open: a provenance record that does not parse counts as provider
+/// output, and licence texts under other names (`OFL.txt`, `EULA.txt`, a readme naming CC BY)
+/// are read and refused.
+#[test]
+fn odd_licence_names_and_broken_provenance_are_refused() {
+    let base = temp("fail-closed");
+    let pool = new_pool(&base);
+    let broken = made(
+        "Broken",
+        vec![
+            ("x.png", png([3, 3, 3, 255])),
+            ("x.provenance.json", b"{".to_vec()),
+        ],
+    );
+    assert_eq!(code(add(&pool, broken, None, false)), codes::GENERATED);
+    for (name, text) in [
+        ("OFL.txt", "SIL OPEN FONT LICENSE Version 1.1"),
+        (
+            "EULA.txt",
+            "End user license agreement. You may use this in one game.",
+        ),
+        ("CC-BY-4.0.txt", "Creative Commons Attribution 4.0 International"),
+        ("readme.md", "Made by me. Licensed under CC BY 4.0."),
+    ] {
+        let c = made(
+            "Odd",
+            vec![
+                ("texture.png", png([4, 4, 4, 255])),
+                (name, text.as_bytes().to_vec()),
+            ],
+        );
+        assert_eq!(code(add(&pool, c, None, false)), codes::NOT_CC0, "{name}");
+    }
+    // A readme that names no licence is not a licence file.
+    let readme = made(
+        "Readme",
+        vec![
+            ("texture.png", png([5, 5, 5, 255])),
+            ("readme.txt", b"A brick wall.".to_vec()),
+        ],
+    );
+    add(&pool, readme, None, false).unwrap();
+}
+
 #[test]
 fn generated_assets_need_a_persons_dedication() {
     let base = temp("generated");

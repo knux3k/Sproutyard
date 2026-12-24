@@ -406,6 +406,23 @@ fn a_store_in_memory_keeps_backups_and_reports_its_changes() {
     );
 }
 
+/// Names the page's storage did not keep (a failed transaction) are reported again, so the
+/// next frame stores them; a later change to the same name is not lost either.
+#[test]
+fn names_the_page_could_not_store_are_reported_again() {
+    let d = temp_dir("not-stored");
+    let files = engine_save::MemoryFolder::new();
+    let store = SaveStore::in_memory(files.clone());
+    let mut a = sim(&scene(Some(format("g", 1, 0, 3, ""))), &d);
+    a.run(10);
+    save(&mut a, &store, "slot-1");
+    let changed = files.take_changed();
+    assert!(changed.contains(&"slot-1.msave".to_string()), "{changed:?}");
+    assert!(files.take_changed().is_empty());
+    files.not_stored(changed.clone()); // compared below
+    assert_eq!(files.take_changed(), changed);
+}
+
 /// A writer on the calling thread (a page's, decision 0755) writes inside `submit`.
 #[test]
 fn a_writer_on_the_calling_thread_writes_at_once() {
