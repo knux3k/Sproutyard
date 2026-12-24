@@ -157,12 +157,12 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | CORE | [core.md](roadmap/core.md) | 0340-0359 | time control, inactive entities, prefabs, scene composition, live edits, curves, slow systems |
 | SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
 | REN | [rendering.md](roadmap/rendering.md), [rendering-2.md](roadmap/rendering-2.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light, game shader gaps, weather from above; shader snippet library, stylised surfaces |
-| FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
+| FRM | [frame.md](roadmap/frame.md), [bodies.md](roadmap/bodies.md) | 0410-0424; bodies 0841 | smooth motion, hitches, cameras and views, frame cost, render debugging |
 | WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md) | 0425-0439 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes |
 | TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
-| ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
+| ANI | [animation.md](roadmap/animation.md), [bodies.md](roadmap/bodies.md) | 0450-0469; bodies from parts 0831-0849 | a real character, graphs, events, IK, retargeting, ragdolls, timelines; bodies from shared parts, shape per copy, stepping |
 | PHY | [physics-nav.md](roadmap/physics-nav.md) | 0470-0484 | characters, platforms, vehicles, shapes, fluids, grid modules on round worlds, structures in stages and pieces |
-| NAV | [navigation.md](roadmap/navigation.md) | 0485-0494 | navigation on flat worlds and in 2D, crowds |
+| NAV | [navigation.md](roadmap/navigation.md), [bodies.md](roadmap/bodies.md) | 0485-0494; rows in the air 0843-0844 | navigation on flat worlds and in 2D, crowds; rows that leave the ground |
 | AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |
 | INP | [input.md](roadmap/input.md) | 0510-0519 | rebinding, pointer, text entry, pads, hands, gestures |
 | UI | [input-ui.md](roadmap/input-ui.md) | 0520-0539 | fonts, layout, widgets, focus, menus |
