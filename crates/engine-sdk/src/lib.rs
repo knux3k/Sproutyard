@@ -351,6 +351,9 @@ supported! {
     "struct" engine_core::sky::Sky => Sky;
     "enum" engine_core::sky::SkyKind => SkyKind;
     "struct" engine_core::time::TimeControl => TimeControl;
+    "struct" engine_core::time::TimeLimits => TimeLimits;
+    "struct" engine_core::time::WhilePaused => WhilePaused;
+    "struct" engine_core::time::TimeSpeed => TimeSpeed;
     "struct" engine_core::spatial::SkyLight => SkyLight;
     "struct" engine_core::clouds::Clouds => Clouds;
     "struct" engine_core::clouds::Precipitation => Precipitation;

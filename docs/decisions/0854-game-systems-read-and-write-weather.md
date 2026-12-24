@@ -7,6 +7,9 @@ Date: 2026-12-24. Status: accepted. On decisions 0850, 0423 and 0608.
 - `engine-sdk` exports the sky and cloud resources, `TimeControl`, `SkyLight`, both weather
   seams with their value types (`weather_values` is `values_from_units`), and with `weather`
   the flat and per-world components and state.
+- It also exports the other time names beside `TimeControl`: `TimeLimits`, `WhilePaused` and
+  `TimeSpeed`. `TimeSpeed` differs between machines and is never saved or hashed, so a system
+  that changes the world must not read it.
 - `WeatherAccess` gains `sample_at` and `paint_area` (the pointer calls).
 - `WorldWeatherAccess` gains `paint`: without it a system on a round world could read weather
   and not write it. `sample_at_point` and `paint_at_point` take a point in space.

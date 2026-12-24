@@ -5017,7 +5017,9 @@ rust engine_sdk::Terrain: struct
 rust engine_sdk::TerrainTiles: struct
 rust engine_sdk::TileCell: struct
 rust engine_sdk::TimeControl: struct
+rust engine_sdk::TimeLimits: struct
 rust engine_sdk::TimeOfDay: struct
+rust engine_sdk::TimeSpeed: struct
 rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
 rust engine_sdk::Vec3: struct
@@ -5034,6 +5036,7 @@ rust engine_sdk::WeatherSize: struct
 rust engine_sdk::WeatherState: struct
 rust engine_sdk::WeatherValues: type
 rust engine_sdk::WeatherWatch: struct
+rust engine_sdk::WhilePaused: struct
 rust engine_sdk::WorldWeather: struct
 rust engine_sdk::WorldWeatherAccess: struct
 rust engine_sdk::WorldWeatherState: struct
