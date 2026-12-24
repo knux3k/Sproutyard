@@ -28,6 +28,9 @@ const FRAME_BINDING: u32 = 9;
 const SCENE_DEPTH_BINDING: u32 = 10;
 /// Layout key bit of `// @scene_depth` (above the eight slot bits, decision 0596).
 const SCENE_DEPTH_KEY: u16 = 1 << 8;
+/// With [`SCENE_DEPTH_KEY`]: the depth is a two-layer array, one per eye (the one-pass stereo
+/// form, decision 0872).
+const SCENE_DEPTH_EYES_KEY: u16 = 1 << 9;
 const HOOKS_BEGIN: &str = "// @hooks-begin";
 const HOOKS_END: &str = "// @hooks-end";
 
@@ -73,6 +76,38 @@ fn scene_gap(p: vec3<f32>) -> f32 {
     return distance(q.xyz / q.w, view.eye.xyz) - distance(p, view.eye.xyz);
 }
 ";
+
+/// [`SCENE_DEPTH_PRELUDE`] for the one-pass stereo form: the copy holds both eyes, and the
+/// eye drawn is the layer (`game_eye`, set at every entry point with the eye's view).
+const SCENE_DEPTH_EYES_PRELUDE: &str = "@group(3) @binding(10) var game_scene_depth: texture_depth_2d_array;
+var<private> game_eye: u32;
+const SCENE_GAP_NONE: f32 = 1.0e9;
+fn scene_gap(p: vec3<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(game_scene_depth));
+    let c = view.view_proj * vec4<f32>(p, 1.0);
+    let ndc = c.xy / c.w;
+    let xy = vec2<f32>((ndc.x * 0.5 + 0.5) * size.x, (0.5 - ndc.y * 0.5) * size.y);
+    let px = clamp(vec2<i32>(xy), vec2<i32>(0), vec2<i32>(size) - 1);
+    let d = textureLoad(game_scene_depth, px, game_eye, 0);
+    if (d >= 1.0) {
+        return SCENE_GAP_NONE;
+    }
+    let q = view.inv_view_proj * vec4<f32>(ndc, d, 1.0);
+    return distance(q.xyz / q.w, view.eye.xyz) - distance(p, view.eye.xyz);
+}
+";
+
+/// The one-pass stereo form of a composed game shader (decision 0710); with the scene's
+/// depth, the eyes' copy and the eye index too.
+fn stereo_source(wgsl: &str, o: &ShaderOptions) -> String {
+    if !o.scene_depth {
+        return super::multiview::source(wgsl);
+    }
+    super::multiview::source(&wgsl.replacen(SCENE_DEPTH_PRELUDE, SCENE_DEPTH_EYES_PRELUDE, 1)).replace(
+        "view = views[mv_view_index];",
+        "view = views[mv_view_index];\n    game_eye = mv_view_index;",
+    )
+}
 
 /// The key of a shader's group 3 layout: its slot kinds, and whether it reads the scene's
 /// depth.
@@ -461,7 +496,11 @@ fn game_entries(key: u16) -> Vec<wgpu::BindGroupLayoutEntry> {
             visibility: wgpu::ShaderStages::FRAGMENT,
             ty: wgpu::BindingType::Texture {
                 sample_type: wgpu::TextureSampleType::Depth,
-                view_dimension: wgpu::TextureViewDimension::D2,
+                view_dimension: if key & SCENE_DEPTH_EYES_KEY != 0 {
+                    wgpu::TextureViewDimension::D2Array
+                } else {
+                    wgpu::TextureViewDimension::D2
+                },
                 multisampled: false,
             },
             count: None,
@@ -679,13 +718,14 @@ impl GameShading {
     }
 
     /// Group 3 of the material whose group is `group` (from [`GameShading::draw`] this
-    /// frame), with `depth` (a view's depth copy) as `game_scene_depth`. `None` when the
+    /// frame), with `depth` (a view's depth copy, or with `eyes` both eyes' two-layer copy
+    /// for the stereo form) as `game_scene_depth`. `None` when the
     /// shader does not read the scene's depth or the material is not this frame's.
     pub fn scene_depth_group(
         &self,
         device: &wgpu::Device,
         group: &wgpu::BindGroup,
-        depth: &wgpu::TextureView,
+        (depth, eyes): (&wgpu::TextureView, bool),
     ) -> Option<wgpu::BindGroup> {
         // A frame has few materials; the group is matched by address, as draws match their
         // pipelines.
@@ -698,7 +738,8 @@ impl GameShading {
         if !gpu.options.scene_depth {
             return None;
         }
-        let layout = &self.layouts.get(&layout_key(&gpu.options))?.game;
+        let eyes = if eyes { SCENE_DEPTH_EYES_KEY } else { 0 };
+        let layout = &self.layouts.get(&(layout_key(&gpu.options) | eyes))?.game;
         let (uniform, views) = self.materials.get(key)?;
         let mut entries = vec![wgpu::BindGroupEntry {
             binding: 0,
@@ -1064,10 +1105,18 @@ impl Renderer {
         };
         // Only devices that can draw both eyes in one pass keep what the stereo form needs
         // (decision 0710); the stereo pipelines are made the first time a stereo frame asks.
+        // A shader that reads the scene's depth reads both eyes' copy in its stereo form.
+        let stereo_layout = match (self.shared.multiview && options.scene_depth, self.game.as_mut()) {
+            (true, Some(game)) => game
+                .layouts(shared, layout_key(&options) | SCENE_DEPTH_EYES_KEY)
+                .lit
+                .clone(),
+            _ => lit_layout.clone(),
+        };
         let stereo = self.shared.multiview.then(|| StereoRecipe {
             device: device.clone(),
             pipes: pipes.clone(),
-            rigid: (lit_layout.clone(), super::multiview::source(&wgsl)),
+            rigid: (stereo_layout, stereo_source(&wgsl, &options)),
             skinned: skinned.is_some().then(|| {
                 (
                     skinned_lit_layout.clone(),

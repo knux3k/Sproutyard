@@ -170,33 +170,46 @@ fn only_frames_that_read_the_scene_draw_its_depth() {
     );
 }
 
-/// In a headset each eye reads its own depth copy: a frame with such a shader draws a pass
-/// per eye (even where both eyes could share one), and the eye's sheet fades.
+/// In a headset each eye reads its own depth: drawn a pass per eye, each reads its view's
+/// copy; drawn in one pass, both read one two-layer copy by eye. The eye's sheet fades.
 #[test]
 fn each_eye_reads_its_own_depth() {
     let Some(gpu) = gpu() else { return };
-    let eyes = |source: &str, single: bool| {
-        let sim = scene(source, 1.0, true, "{}");
-        let mut off = Offscreen::new(&gpu, W, H, 4, repo().join("examples"));
-        let one_pass = off.set_single_pass_stereo(&gpu, single);
-        let frame = extract(&sim.world);
-        off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
-        off.finish_loading();
-        let stats = off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
-        (off.read_pixels(&gpu).unwrap(), stats, one_pass)
-    };
-    let (plain, _, _) = eyes(PLAIN, false);
-    let (faded, stats, _) = eyes(FADE, false);
-    assert_eq!(stats.views, 2);
-    assert!(
-        mid(&faded) * 10 < mid(&plain) * 8 && mid(&faded) > 0,
-        "the eye's sheet fades ({} vs {})",
-        mid(&faded),
-        mid(&plain)
-    );
-    let (single, stats, one_pass) = eyes(FADE, true);
-    if one_pass {
-        assert_eq!(stats.views, 2, "reading the depth copy takes a pass per eye");
+    for samples in [4, 1] {
+        let eyes = |source: &str, single: bool| {
+            let sim = scene(source, 1.0, true, "{}");
+            let mut off = Offscreen::new(&gpu, W, H, samples, repo().join("examples"));
+            let one_pass = off.set_single_pass_stereo(&gpu, single);
+            let frame = extract(&sim.world);
+            off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+            off.finish_loading();
+            let stats = off.render_eyes(&gpu, &frame, None, 2, 0.064).unwrap();
+            (off.read_pixels(&gpu).unwrap(), stats, one_pass)
+        };
+        let (plain, _, _) = eyes(PLAIN, false);
+        let (faded, stats, _) = eyes(FADE, false);
+        assert_eq!(stats.views, 2);
+        assert!(
+            mid(&faded) * 10 < mid(&plain) * 8 && mid(&faded) > 0,
+            "the eye's sheet fades ({} vs {})",
+            mid(&faded),
+            mid(&plain)
+        );
+        // Where the device draws both eyes in one pass, it still does, through both eyes' copy
+        // (decision 0872), and the eye is the same picture.
+        let (single, stats, one_pass) = eyes(FADE, true);
+        if one_pass {
+            assert_eq!(stats.views, 1, "one pass for both eyes");
+        }
+        let most = single
+            .iter()
+            .zip(&faded)
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0);
+        assert!(most <= 2, "{samples}x: the same eye either way (off by {most})");
+        // And multisampled or not, the one pass fades as the passes per eye do.
+        let (plain_single, _, _) = eyes(PLAIN, true);
+        assert!(mid(&single) * 10 < mid(&plain_single) * 8, "{samples}x");
     }
-    assert!(single == faded, "the same eye either way");
 }

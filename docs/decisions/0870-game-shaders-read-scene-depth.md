@@ -36,8 +36,8 @@ a fragment stage already reads the 16 sampled textures WebGPU and phones allow.
 Nothing for a frame without such a shader: no option, no split, no group, no texture (the far
 texel is made with the first material that needs it). A frame with one pays what soft
 particles pay: the opaque models' depth drawn again into the copy, one more pass, and a group
-per such material and view image. In a headset the split takes a pass per eye: a frame that
-could draw both eyes in one pass (decision 0285) draws two while such a shader is in view.
+per such material and view image. In a headset that draws both eyes in one pass (decision 0285), decision 0872 keeps it one
+pass with a two-layer copy; on its own, this split took a pass per eye.
 
 ## Checks
 
