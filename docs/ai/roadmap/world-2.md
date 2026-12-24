@@ -259,3 +259,36 @@ skill page with one worked recipe.
 
 **Not in this package.** Towns, roads and anything a game would call content. A history of
 the world.
+
+## WLD-27 Big world changes without a hitch
+
+- Status (WLD-27): open; waits for a game's ask, after CORE-12 (decision 0810's long-skip note).
+- Tier: Opus. Size: L (split the ground half from the rest if it grows). Wave: 3.
+- Needs: nothing; CORE-12 first by order.
+- Decision numbers: 0877.
+- Touches: `crates/engine-core/src/ground.rs` and `module.rs` (seams), `crates/engine-terrain`,
+  `crates/engine-nav` (crowd rows), `crates/engine-scatter`, a new test file in
+  `crates/engine-cli/tests/`.
+
+**Today.** Ground changes come only as strokes (`GroundAccess.edit`: raise, lower, smooth,
+flatten, paint in a circle), and every chunk a change touches has its mesh and collider
+rebuilt in that same tick, with no cap: a change over the whole map is one long tick on every
+peer. Crowd rows move only by goals or by taking a row out as an entity and putting it back;
+scatter plants one row per call. Water already redraws at most 32 chunks a tick.
+
+**Build.**
+1. The ground seam gets "set heights and layer weights in a rectangle" in whole
+   millimetres, the same code as strokes underneath.
+2. Terrain rebuilds changed chunks under a per-tick cap, in a fixed order (by chunk index,
+   never by camera), so every machine rebuilds the same chunks on the same tick; colliders
+   follow that order, meshes are drawing only. A read of a changed but not yet rebuilt chunk
+   reads the new heights (the grid is current; only its mesh and collider wait).
+3. Bulk forms in the crowd and scatter seams: place many rows from a list, move rows by list.
+4. Report the queue length (chunks waiting) in the terrain's info.
+
+**Cost.** A bulk change spreads over ticks; each tick pays at most the cap.
+
+**Done when.** A change over a whole 4 km terrain plus 100,000 scatter rows and 10,000 crowd
+rows keeps every tick under a stated budget and every drawn frame under its budget, ends on
+the same hash on 1 and 4 threads and through a save while chunks still wait, and a lockstep
+session rebuilds the same chunks on the same tick on every peer.

@@ -154,20 +154,20 @@ Work in progress is the list of open pull requests whose titles start with a pac
 
 | Prefix | Page | Decisions | Covers |
 | --- | --- | --- | --- |
-| CORE | [core.md](roadmap/core.md) | 0340-0359 | time control, inactive entities, prefabs, scene composition, live edits, curves, slow systems |
+| CORE | [core.md](roadmap/core.md) | 0340-0359; modules that rest 0876 | time control, inactive entities, prefabs, scene composition, live edits, curves, slow systems; modules that rest by name (CORE-12) |
 | SCR | [scripting.md](roadmap/scripting.md) | 0360-0374 | script API gaps, imports, cost and errors, checks, game-defined components |
 | REN | [rendering.md](roadmap/rendering.md), [rendering-2.md](roadmap/rendering-2.md) | 0380-0409 | lights, edges, materials, post effects, sky, decals, baked light, game shader gaps, weather from above; shader snippet library, stylised surfaces |
 | FRM | [frame.md](roadmap/frame.md) | 0410-0424 | smooth motion, hitches, cameras and views, frame cost, render debugging |
-| WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md), [water-cycle.md](roadmap/water-cycle.md) | 0425-0439; water cycle 0801-0809 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes; a closed water cycle (also PHY-19, PHY-20) |
+| WLD | [world.md](roadmap/world.md), [world-2.md](roadmap/world-2.md), [water-cycle.md](roadmap/water-cycle.md) | 0425-0439; water cycle 0801-0809; big changes 0877 | shapes, paths, terrain, scatter, water, blockouts, world cells, weather; round worlds, ground stores, scatter as state, world recipes; a closed water cycle (also PHY-19, PHY-20); big world changes without a hitch (WLD-27) |
 | TWO | [two-d.md](roadmap/two-d.md) | 0440-0449 | tile maps, sprites, 2D lights and helpers |
-| ANI | [animation.md](roadmap/animation.md) | 0450-0469 | a real character, graphs, events, IK, retargeting, ragdolls, timelines |
+| ANI | [animation.md](roadmap/animation.md), [crowd-lives.md](roadmap/crowd-lives.md) | 0450-0469; crowds of individuals 0821-0829 | a real character, graphs, events, IK, retargeting, ragdolls, timelines; copies that look like individuals |
 | PHY | [physics-nav.md](roadmap/physics-nav.md) | 0470-0484 | characters, platforms, vehicles, shapes, fluids, grid modules on round worlds, structures in stages and pieces |
-| NAV | [navigation.md](roadmap/navigation.md) | 0485-0494 | navigation on flat worlds and in 2D, crowds |
+| NAV | [navigation.md](roadmap/navigation.md), [crowd-lives.md](roadmap/crowd-lives.md) | 0485-0494; crowds of individuals 0821-0829 | navigation on flat worlds and in 2D, crowds; rows with places of their own, who stands near whom |
 | AUD | [audio.md](roadmap/audio.md) | 0495-0509 | mixdown, mixer, one-shots, reverb, made sounds, music flow |
 | INP | [input.md](roadmap/input.md) | 0510-0519 | rebinding, pointer, text entry, pads, hands, gestures |
 | UI | [input-ui.md](roadmap/input-ui.md) | 0520-0539 | fonts, layout, widgets, focus, menus |
 | AST | [assets.md](roadmap/assets.md), [cad.md](roadmap/cad.md) | 0540-0564; CAD 0791-0799 | hot reload, importers, formats, generation, porting tables, packs, pool, asset bench; STEP models from CAD |
-| NET | [network.md](roadmap/network.md), [network-2.md](roadmap/network-2.md) | 0565-0584 | real sockets, rollback, relay, servers, replays, desync reports; server-authoritative play (NET-11 to NET-16) |
+| NET | [network.md](roadmap/network.md), [network-2.md](roadmap/network-2.md), [network-3.md](roadmap/network-3.md) | 0565-0584; shared worlds 0811-0819 | real sockets, rollback, relay, servers, replays, desync reports; server-authoritative play (NET-11 to NET-16); eight players in large shared worlds (NET-17 to NET-24) |
 | PLT, XR | [platforms.md](roadmap/platforms.md) | 0585-0609 | macOS, web, Android, devices; headset cost, hands, standalone |
 | SHP | [shipping.md](roadmap/shipping.md) | 0610-0629 | settings, crash reports, icons, stores, CI for games, variants, mods |
 | TLS | [tools.md](roadmap/tools.md), [tools-2.md](roadmap/tools-2.md) | 0630-0654 | nightly soak, debug shapes, profiles, diagnostics, state diff, fuzzing |

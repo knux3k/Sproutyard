@@ -56,9 +56,15 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Critical read, package fixes (0776): packaged games find their world cells, translations, custom fluids and mods; `device-check` draws a packed game. |  |
 | 2026-12-22 | Platform files off the game thread (0779): achievements, cloud files and scores are flushed by a writer thread. |  |
 | 2026-12-23 | CAD import plan (0790): STEP models as assets planned as AST-17 to AST-23 on `roadmap/cad.md`; five STEP kernels tried on made test buildings and damaged files; the owner chose an own crate started from stepmesh. |  |
+| 2026-12-24 | Shared worlds plan (0810): eight players beside a server, streamed poses, saves on a server, big-world joins, sessions in a game, join codes for `serve`, shared speed and slow peers planned as NET-17 to NET-24 on `roadmap/network-3.md`; snapshot sizes and 8-player input lag measured. |  |
+| 2026-12-24 | Crowds of individuals plan (0820): rows with places of their own, who stands near whom and copies that look like individuals planned as NAV-8, NAV-9 and ANI-12 on `roadmap/crowd-lives.md`. |  |
 | 2026-12-24 | Water cycle plan (0800): counted water in the air, warmth a game holds, snow, ground water and ground carried by running water planned as WLD-22 to WLD-25, PHY-19 and PHY-20 on `roadmap/water-cycle.md`. |  |
 | 2026-12-22 | Dependency audit: wasmtime 48.0.11 to 48.0.12 (three advisories; the Winch one is not in our build). |  |
 | 2026-12-22 | Script engine update for the audit (0780): rquickjs 0.15; hashes, saves and netplay compared with the version before. |  |
 | 2026-12-22 | Critical read, fourth fixes (0772): agent calls refuse unknown fields, cell baking and crowd removal need an explicit yes to destroy, read-only holds everywhere, long answers paged. |  |
 | 2026-12-23 | Android (0781): the manifest declares every configuration change, as a restarted activity hung the app; found by the device check on main. |  |
+| 2026-12-24 | engine-sdk names for game systems (0850): Transform, SimClock, TimeOfDay, ids, save parts and migrations, ActionState and the pointer ray, hands by feature. |  |
+| 2026-12-24 | engine-sdk ground seam for game systems (0851): height under a point on flat and round ground, edits, stores. |  |
 | 2026-12-22 | Critical read, memory fixes (0774): animated shader materials, many surface textures and input recordings no longer grow or reload for as long as a game runs. |  |
+| 2026-12-22 | Critical read, online fixes (0775): bad or oversized inputs stop nobody, players can come back, large messages get through Steam, uploads made offline are repeated. |  |
+| 2026-12-24 | Fluid load hash (0862): with fine tiles open, the hash right after a load, a late join or a rollback is the saved one; running results unchanged. |  |

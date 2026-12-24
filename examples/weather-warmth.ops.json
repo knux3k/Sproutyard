@@ -1,0 +1,22 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {"op": "scene_create", "input": {"scene": "examples/weather-warmth.scene.json"}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-warmth.scene.json", "resource": "FixedStep",
+   "value": {"dt": 0.016666668}}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-warmth.scene.json", "resource": "TimeOfDay",
+   "value": {"hours": 6.0, "day_length_seconds": 144.0, "latitude": 45.0}}},
+  {"op": "resource_set", "input": {"scene": "examples/weather-warmth.scene.json", "resource": "Weather",
+   "value": {"cell_m": 1000, "size": {"x": 256, "z": 256}, "origin": {"x": -128000, "z": -128000},
+    "recipe": "weather-front.weather.json", "seed": 11, "period": 16}}},
+  {"op": "entity_create", "input": {"scene": "examples/weather-warmth.scene.json", "name": "town",
+   "components": {"Position": {"x": 40000.0, "y": 0.0, "z": 0.0},
+    "WeatherWatch": {"quantity": "temperature", "above": 1500}}}},
+  {"op": "weather_set", "input": {"scene": "examples/weather-warmth.scene.json", "warmth_shift": 3.0}},
+  {"op": "weather_set", "input": {"scene": "examples/weather-warmth.scene.json",
+   "rect": [0, -128000, 128000, 128000], "warmth": 2.0}},
+  {"op": "weather_set", "input": {"scene": "examples/weather-warmth.scene.json",
+   "at": [-60000, 60000], "radius": 30000, "warmth": -4.0}}
+ ]
+}

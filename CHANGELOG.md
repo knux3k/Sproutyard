@@ -9,6 +9,9 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
+- Changed: every player of an online game needs this version; an older one gets no answer.
+- Fixed: one bad client no longer stops an online game; a player who left can come back; large
+  Steam messages arrive whole; changes made without a network go up later (#547).
 - Content: a STEP file is read once into a cached model that packages carry, so packaged games
   need no STEP reader (AST-18).
 
