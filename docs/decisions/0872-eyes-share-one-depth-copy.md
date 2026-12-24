@@ -12,8 +12,8 @@ twice, on every frame of a game whose water is nearly always in view.
 
 ## Decision
 
-When only such game shaders split the frame (no surface reads the colour, no crossing
-blend, no soft particles) and the device draws both eyes in one pass, the frame stays one
+When only such game shaders and soft particles split the frame (no surface reads the
+colour, no crossing blend) and the device draws both eyes in one pass, the frame stays one
 pass for both eyes, split in three multiview passes: the opaque half (samples and depth kept),
 both eyes' depth copy into a two-layer single-sample `Depth32Float` array with multiview depth
 pipelines, then the see-through half, which resolves. Each such shader's stereo form binds
@@ -30,9 +30,16 @@ eye's picture is within 2 levels of the passes per eye, and the sheet fades. The
 stereo, particle and game shader tests pass. GPU time of the three passes against one is for
 the owner's PC.
 
+## Soft particles
+
+Soft particles read only the depth, so they read the same copy: their stereo soft pipelines
+bind it as `texture_depth_2d_array` (group 3) and read their eye's layer. A frame whose only
+readers of the copies are such game shaders and soft particles keeps one pass. Test
+`soft_particles_keep_one_pass_for_both_eyes` (engine-render `tests/particles.rs`): at 4 and 1
+samples the one pass matches the passes per eye within 2 levels and the cloud fades.
+
 ## Not done
 
-Soft particles and see-through glass still take a pass per eye. Soft particles read only the
-depth, so they could read the same two-layer copy: their soft pipelines need a stereo form and
-an array layout. Glass also reads the colour, which needs a two-layer colour copy and its
-draw-back as well.
+See-through glass and crossing panes still take a pass per eye: they also read the colour,
+which needs a two-layer colour copy and its draw-back. Planned as REN-21
+(`roadmap/rendering-2.md`, decision number 0873).

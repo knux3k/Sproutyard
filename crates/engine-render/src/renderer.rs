@@ -1037,7 +1037,7 @@ impl Renderer {
                 &mut self.see_through,
                 &self.shared,
                 &self.skinning.layout,
-                self.particles.depth_layout(),
+                (self.particles.depth_layout(), self.particles.eyes_depth_layout()),
                 self.game.as_ref(),
             ),
             (self.color_format, self.sample_count),
