@@ -228,14 +228,21 @@ impl Mixer {
         bus.track.add_sub_track(b).map_err(|e| e.to_string())
     }
 
-    /// Makes tracks for buses not seen before (in list order, so parents come first).
+    /// Makes tracks for buses not seen before (in list order, so parents come first). Once
+    /// there are buses, a world without `AudioMix` (a scene change to a scene that has none)
+    /// is the empty mix: every bus open at full volume, not the last scene's settings.
     pub(crate) fn sync<B: Backend>(
         &mut self,
         manager: &mut AudioManager<B>,
         mix: Option<&AudioMix>,
         problems: &mut Vec<String>,
     ) {
-        let Some(mix) = mix else { return };
+        let none = AudioMix::default();
+        let mix = match mix {
+            Some(m) => m,
+            None if self.active() => &none,
+            None => return,
+        };
         if self.applied.as_ref() == Some(mix) {
             return;
         }
