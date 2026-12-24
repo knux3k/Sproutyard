@@ -11,6 +11,7 @@ use crate::reliable::Endpoint;
 use crate::rollback::{RollbackConfig, RollbackEvent, RollbackSession};
 use crate::rollback_sim::RollbackSim;
 use crate::sim::{apply_frame, encode_snapshot, restore_snapshot};
+use crate::stream::{StreamValue, TEST_AGE_WRAP_MS, test_stream_values, test_streams};
 use crate::transport::{Micros, Transport};
 use engine_core::Sim;
 use serde::{Deserialize, Serialize};
@@ -79,6 +80,10 @@ pub struct SimulateOptions {
     pub input_delay: u8,
     /// Rollback: ticks a player may run past the last confirmed one (1 to 60).
     pub max_rollback: u16,
+    /// Every player also streams two poses (`hand_l`, `hand_r`) and two amounts (`grip_l`,
+    /// `grip_r`) that change on every tick (decision 0812). The first pose's x carries the
+    /// time it was sampled, so the report can say how old a stamped value was.
+    pub streams: bool,
 }
 
 impl Default for SimulateOptions {
@@ -109,6 +114,7 @@ impl Default for SimulateOptions {
             mode: NetMode::Lockstep,
             input_delay: 0,
             max_rollback: RollbackConfig::default().max_rollback,
+            streams: false,
         }
     }
 }
@@ -189,6 +195,13 @@ pub struct SimulateReport {
     /// With `mode: rollback`: rollback counts and costs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rollback: Option<RollbackReport>,
+    /// The largest datagram sent by any peer, transport header included.
+    pub largest_datagram: usize,
+    /// With `streams`: the oldest a stream value was when the host stamped it into a frame,
+    /// in milliseconds from its sample (the trip from client to host plus the wait for a
+    /// tick).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_age_ms: Option<u64>,
 }
 
 struct Peer {
@@ -242,6 +255,16 @@ fn random_values(rng: &mut Mix, actions: &[String], p: f64, values: &mut BTreeMa
             values.insert(a.clone(), v);
         }
     }
+}
+
+/// How old a stamped `hand_l` value was, in milliseconds, from the time its x carries.
+fn stamped_age(s: &(u8, u8, StreamValue), now: Micros) -> Option<u64> {
+    let (_, 0, StreamValue::Pose { pos, .. }) = s else {
+        return None;
+    };
+    let sampled = u64::try_from(pos[0]).ok()?;
+    let ms = (now / 1000) % TEST_AGE_WRAP_MS;
+    Some((ms + TEST_AGE_WRAP_MS - sampled) % TEST_AGE_WRAP_MS)
 }
 
 /// Where host bundles go: the index of each tick's bundle (`usize::MAX` when it failed).
@@ -299,6 +322,9 @@ pub fn simulate_each(
         if !opts.host_plays {
             return Err("rollback has no host: host_plays is for lockstep".into());
         }
+        if opts.streams {
+            return Err("streams are for lockstep: rollback sends every input".into());
+        }
         return simulate_rollback(opts, make_sim).map(|r| (r, Vec::new()));
     }
     if opts.host_drop_at.is_some() && opts.players < 2 {
@@ -326,6 +352,7 @@ pub fn simulate_each(
         },
         build: String::new(),
         content: String::new(),
+        streams: if opts.streams { test_streams() } else { Vec::new() },
     };
     let net = LoopbackNet::new(opts.seed ^ 0x6e65_7473_696d, opts.link);
     let mut host_t = Endpoint::new(net.endpoint());
@@ -390,6 +417,7 @@ pub fn simulate_each(
     let mut migrations: Vec<(u8, u64)> = Vec::new();
     let mut former_hosts: Vec<PeerReport> = Vec::new();
     let mut iterations = 0u64;
+    let mut stream_age: Option<u64> = None;
     let limit = opts.ticks + 20_000;
     loop {
         iterations += 1;
@@ -469,8 +497,15 @@ pub fn simulate_each(
                 rejoin_index = Some(peers.len() - 1);
             }
             random_values(&mut host_rng, &actions, opts.input_change, &mut host_values);
+            if opts.streams {
+                test_stream_values(&mut host_rng.0, now, &mut host_values);
+            }
             host.set_local(&host_values);
             let frame = host.next_frame();
+            if opts.streams {
+                let age = frame.streams.iter().filter_map(|s| stamped_age(s, now)).max();
+                stream_age = stream_age.max(age);
+            }
             apply_frame(&mut host_sim, &cfg, &frame).map_err(|e| e.to_string())?;
             host_sim.step();
             if let Some(r) = host_rec.as_mut() {
@@ -546,6 +581,9 @@ pub fn simulate_each(
             if let Some(sim) = p.sim.as_mut() {
                 if !p.client.is_watching() {
                     random_values(&mut p.rng, &actions, opts.input_change, &mut p.values);
+                    if opts.streams {
+                        test_stream_values(&mut p.rng.0, now, &mut p.values);
+                    }
                     p.client.set_local(&p.values);
                 }
                 let due = p.client.frames_due();
@@ -697,6 +735,8 @@ pub fn simulate_each(
         migrations,
         rejoined_slot,
         rollback: None,
+        largest_datagram: net.largest_datagram(),
+        stream_age_ms: stream_age,
     };
     Ok((report, bundles))
 }
@@ -893,6 +933,8 @@ fn simulate_rollback(
         migrations: Vec::new(),
         rejoined_slot: None,
         rollback: Some(rb),
+        largest_datagram: net.largest_datagram(),
+        stream_age_ms: None,
     })
 }
 

@@ -13,6 +13,7 @@
 use crate::netplay::{self, HostRun, ServeRun, SessionFlags};
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors};
+use engine_net::stream::StreamSpec;
 use serde::Deserialize;
 use serde_json::Value;
 use std::io::Write;
@@ -74,6 +75,10 @@ pub struct Config {
     /// A relay to register with. No relay exists yet (NET-4), so any value is refused.
     #[serde(default)]
     pub relay: Option<String>,
+    /// Streamed values the players send (decision 0812): the same list, in the same order,
+    /// as the game's session settings.
+    #[serde(default)]
+    pub streams: Vec<StreamSpec>,
 }
 
 /// [`Config::simulate_link`]: milliseconds and fractions from 0 to 1.
@@ -126,12 +131,13 @@ pub fn read_config(path: &Path) -> Result<Config, Errors> {
     if !c.status_every_s.is_finite() || c.status_every_s < 0.0 {
         return Err(err("`status_every_s` is 0 or more"));
     }
+    StreamSpec::check_all(&c.streams).map_err(|e| err(format!("`streams`: {e}")))?;
     Ok(c)
 }
 
 /// Runs the server until it is stopped; the returned report is printed by the caller.
 pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
-    let c = read_config(config)?;
+    let mut c = read_config(config)?;
     // The handler covers SIGINT, SIGTERM and SIGHUP (and Ctrl-C on Windows).
     ctrlc::set_handler(|| STOP.store(true, std::sync::atomic::Ordering::Relaxed))
         .map_err(|e| err(format!("cannot install the signal handler: {e}")))?;
@@ -152,6 +158,7 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
         // A dedicated server plays the game as shipped; a server for a modded game is
         // later work (it would read its mod set from server.json).
         settings: None,
+        streams: false,
     };
     let mut print = |v: Value| {
         let mut out = std::io::stdout().lock();
@@ -178,6 +185,7 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
                 max_ticks: c.max_ticks,
                 status_every_us: every,
                 log: &mut print,
+                streams: std::mem::take(&mut c.streams),
             }),
             plays: false,
         },

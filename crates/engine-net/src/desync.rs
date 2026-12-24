@@ -34,7 +34,8 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 /// First bytes of a bundle file.
 pub const BUNDLE_MAGIC: &[u8; 8] = b"SYDESYNC";
 /// Bundle format version; a reader refuses another one with a message that names both.
-pub const BUNDLE_VERSION: u16 = 1;
+/// 2: frames carry stream values (decision 0812).
+pub const BUNDLE_VERSION: u16 = 2;
 /// Largest bundle written or read (64 MiB). Part of the format: a reader refuses more.
 pub const MAX_BUNDLE: usize = 64 << 20;
 /// Checkpoints a recorder keeps by default: at the default hash interval of 60 ticks, four
@@ -578,6 +579,7 @@ mod tests {
                     tick: 60,
                     roster: Vec::new(),
                     inputs: vec![(1, 0, 1.0)],
+                    streams: Vec::new(),
                 },
                 Frame {
                     tick: 61,
@@ -632,9 +634,9 @@ mod tests {
             let _ = DesyncBundle::decode(&bytes);
         }
         assert!(
-            DesyncBundle::decode(b"SYDESYNC\x02\x00")
+            DesyncBundle::decode(b"SYDESYNC\x03\x00")
                 .unwrap_err()
-                .contains("format 2")
+                .contains("format 3")
         );
         assert!(DesyncBundle::decode(b"nope").is_err());
     }

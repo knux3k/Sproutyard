@@ -195,8 +195,9 @@ fn bad_client(addr: &str, ticks: u64, tick_us: u64, extra: &[&str]) -> Child {
 /// of game time (36,000 ticks, played at 2 ms a tick) over UDP with 150 ms, 20 ms jitter, 5%
 /// loss and 1% duplicates on every socket, the server's too. Six players start; two more join
 /// by snapshot a third of the way in, filling all eight slots, and a ninth is told the session
-/// is full; one player leaves with a goodbye and one vanishes half way. Every player still
-/// playing ends with the server's hash.
+/// is full; one player leaves with a goodbye and one vanishes half way. Every player streams
+/// two hand poses and two grips that change on every tick (NET-18, decision 0812). Every
+/// player still playing ends with the server's hash.
 #[test]
 fn eight_players_beside_a_server_over_a_bad_network() {
     let ticks = 36_000u64;
@@ -208,23 +209,38 @@ fn eight_players_beside_a_server_over_a_bad_network() {
         json!({
             "scene": SCENE, "bind": addr, "players": 6, "max_ticks": ticks, "tick_us": tick_us,
             "status_every_s": 0,
-            "simulate_link": {"latency_ms": 150, "jitter_ms": 20, "loss": 0.05, "duplicate": 0.01}
+            "simulate_link": {"latency_ms": 150, "jitter_ms": 20, "loss": 0.05, "duplicate": 0.01},
+            // NET-18 (decision 0812): every player streams two hand poses and two grips.
+            "streams": [
+                {"name": "hand_l", "kind": "pose", "range_m": 2.0},
+                {"name": "hand_r", "kind": "pose", "range_m": 2.0},
+                {"name": "grip_l", "kind": "amount"},
+                {"name": "grip_r", "kind": "amount"}
+            ]
         }),
     );
     let server = start(&["serve", &config]);
     let half = (ticks / 2).to_string();
     let mut players: Vec<(String, Child)> = (0..4)
-        .map(|i| (format!("player {i}"), bad_client(&addr, ticks, tick_us, &[])))
+        .map(|i| {
+            (
+                format!("player {i}"),
+                bad_client(&addr, ticks, tick_us, &["--streams"]),
+            )
+        })
         .collect();
-    let leaver = bad_client(&addr, ticks / 2, tick_us, &[]);
-    let vanisher = bad_client(&addr, ticks, tick_us, &["--vanish-at", &half]);
+    let leaver = bad_client(&addr, ticks / 2, tick_us, &["--streams"]);
+    let vanisher = bad_client(&addr, ticks, tick_us, &["--streams", "--vanish-at", &half]);
     // The server gathers six, then plays in real time; two more come a third of the way in.
     std::thread::sleep(Duration::from_micros(ticks * tick_us / 3));
     for i in 0..2 {
-        players.push((format!("late player {i}"), bad_client(&addr, ticks, tick_us, &[])));
+        players.push((
+            format!("late player {i}"),
+            bad_client(&addr, ticks, tick_us, &["--streams"]),
+        ));
     }
     std::thread::sleep(Duration::from_secs(3));
-    let ninth = bad_client(&addr, ticks, tick_us, &["--wait-s", "20"]);
+    let ninth = bad_client(&addr, ticks, tick_us, &["--streams", "--wait-s", "20"]);
     let (_, ninth) = finish(ninth, "ninth player", 120);
     eprintln!("ninth: {ninth}");
     assert_eq!(ninth["ok"], false, "{ninth}");
@@ -278,4 +294,12 @@ fn eight_players_beside_a_server_over_a_bad_network() {
     }
     assert_eq!(leaver["final_tick"], ticks / 2, "{leaver}");
     assert_eq!(vanisher["end"], "vanished", "{vanisher}");
+    // What each player sent and got, in kilobits a second of the run (2 ms ticks: about
+    // eight times the traffic of 60 ticks a second).
+    for (name, r) in &reports {
+        let secs = r["seconds"].as_f64().unwrap_or(1.0).max(1e-3);
+        let up = r["traffic"]["bytes_sent"].as_f64().unwrap() * 8.0 / secs / 1000.0;
+        let down = r["traffic"]["bytes_received"].as_f64().unwrap() * 8.0 / secs / 1000.0;
+        eprintln!("{name}: up {up:.0} kbit/s, down {down:.0} kbit/s");
+    }
 }
