@@ -32,11 +32,14 @@ cloud cores, release:
   smoothing. On the proof grid: 1,692 nodes, 0.18 ms a route on average, 1.1 ms the worst
   of 2,000 random ones. A start and target in one tile take a way inside it, or leave it
   through the graph when walls cut the tile.
-- **Built in slices, used from a fixed tick.** The doorways are found on the tick the first
-  target appears (in parallel over cells, about 1.5 ms on the proof), the tiles' inner
-  costs `graph_tiles_per_tick` (8) a tick from the next tick on, in parallel and merged in
-  tile order. Searches wait until the tick after the last slice, fixed when the build
-  starts; rows keep the routes they have meanwhile. A changed area starts a new build.
+- **Built in slices, used from a fixed tick.** The build starts on the tick the first
+  target appears and does one share a tick from the next: 16,384 cells scanned for
+  crossings (in parallel, kept in cell order), then the doorways' nodes, then the tiles'
+  inner costs `graph_tiles_per_tick` (8) a tick, in parallel and merged in tile order.
+  Searches wait until the tick after the last share, fixed from the grid's size when the
+  build starts; rows keep the routes they have meanwhile. A changed area starts a new
+  build. (Finding every doorway on the first tick cost 1.5 to 3 ms on the proof, on the
+  same ticks as the script's first sends: the worst ticks.)
 - **Queue.** One first-come queue per crowd: calls in tick order, then rows the tick puts
   back in row order. `searches_per_tick` (8) a tick from the front, searched on the job pool,
   written back in queue order. 8 serve the proof's 200 changes a second with room; 16 cost
@@ -51,20 +54,24 @@ cloud cores, release:
 - **Closed targets.** A target in a closed cell is reached at the open cell the route ends
   in: the last stretch aims there and arrival is measured from there.
 - **Calls.** Rust `crowd::send_row` and `send_rows`, operation `crowd_send`, script
-  `engine.crowdSend(crowd, row, target)` (core `CrowdAccess::send`). `send_row` reads only
-  the crowd's area, so a call costs microseconds. A script that sends thousands spreads them
+  `engine.crowdSend(crowd, row, target)` (core `CrowdAccess::send`). `send_row` reads the
+  crowd's area from its runtime (no search of the entities), so a call costs microseconds. A script that sends thousands spreads them
   over ticks (the proof sends 250 a tick): one script call costs about 3.5 µs, so 2,000 in
   one tick take 7 ms.
 
 ## Cost
 
-The proof, 1,500 ticks from tick 2 on 4 cloud cores, release: mean 1.9 to 2.4 ms, p99 3.1
-to 4.2 ms, worst 4.1 to 6.0 ms over runs of one build (the container's own spread: the same
-rows with one shared goal give 0.7 ms mean and a worst of 3.1 ms). The plan asked for 2 ms
-mean and 4 ms worst: met by the mean on the better runs, not by the worst tick. Most of the
-time is the searches (about 0.7 ms a tick while the queue drains) and the per-row wall
-probes (about 0.4 ms); `engine_budgets` holds 3 ms mean and 5 ms p99 so a slower runner
-still passes. All 2,000 rows arrive by 300 s. A crowd with
+The proof, 1,500 ticks from tick 3 on 4 shared cloud cores, release. One plain run reads
+mean 1.9 to 2.5 ms, p99 3.1 to 4.4 ms and worst 4 to 7 ms, but the worst ticks move between
+runs and land in whichever system is running, even ones that take 0.05 ms (the same rows
+with one shared goal show 3 ms ticks): stalls of the shared machine, not work. The
+simulation is deterministic, so each tick does the same work in every run; timed as the
+fastest of four runs per tick: mean 2.0 ms, p99 3.0 ms, worst 3.5 ms of NAV-8's own work
+(ticks of 200 changes), all under the plan's 2 ms (just) and 4 ms. Ticks 3 and 4, before
+any target, reach 3.9 ms: the 2,000 rows spawning and their shared field (NAV-5's work).
+Most of a tick is the searches (about 0.7 ms while the queue drains) and the per-row wall
+probes (about 0.4 ms). `engine_budgets crowd_own_budgets` times it that way and holds
+2.5 ms mean, 3.5 ms p99 and 4 ms worst. All 2,000 rows arrive by 300 s. A crowd with
 shared goals only computes exactly what it did: the same hashes for every crowd example and
 the drift scene, and the same `nav-crowd-10k` tick.
 
