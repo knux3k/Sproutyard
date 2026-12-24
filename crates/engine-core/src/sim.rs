@@ -454,6 +454,25 @@ impl Sim {
         &self.modules
     }
 
+    /// Marks the world as one of several machines that must stay identical (lockstep
+    /// shared play, decision 0890) and runs every module's [`crate::Module::check_shared`],
+    /// collecting all their problems. Call it before the first shared tick and again after
+    /// a restore; the lockstep frames of `engine-net` call it on their first frame.
+    pub fn begin_shared(&mut self) -> Result<()> {
+        self.world.insert_resource(crate::module::SharedPlay);
+        let mut problems = Vec::new();
+        for m in self.modules.iter() {
+            if let Err(e) = m.check_shared(&mut self.world) {
+                problems.extend(e.0);
+            }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(Errors(problems))
+        }
+    }
+
     /// Runs one fixed tick: every system of every module in stage order.
     pub fn step(&mut self) {
         // A change a host left waiting is finished first (reading its file here), so a caller

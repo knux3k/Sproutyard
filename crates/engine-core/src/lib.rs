@@ -162,7 +162,7 @@ pub mod weather;
 pub mod wind;
 
 pub use error::{Diagnostic, Errors, Result, Severity};
-pub use module::{EngineEvent, EventLog, Module, Modules, SceneDir, SimSnapshot, Stage};
+pub use module::{EngineEvent, EventLog, Module, Modules, SceneDir, SharedPlay, SimSnapshot, Stage};
 pub use registry::{Kind, Registry};
 pub use scene::Scene;
 pub use sim::{Checkpoint, Sim, StateCapture};

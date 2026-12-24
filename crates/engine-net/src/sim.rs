@@ -44,6 +44,11 @@ pub fn player_action(slot: u8, action: &str) -> String {
 /// must be the sim's tick.
 pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine_core::Result<()> {
     debug_assert_eq!(frame.tick, sim.tick(), "frame for another tick");
+    // The first frame on this world (also after a restore, which builds a new one) makes
+    // the shared-play checks, so a machine-local setup is refused before it drifts.
+    if !sim.world.contains_resource::<engine_core::SharedPlay>() {
+        sim.begin_shared()?;
+    }
     let tick = sim.tick();
     let mut events = Vec::new();
     let mut players = sim
