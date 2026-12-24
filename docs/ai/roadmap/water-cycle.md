@@ -55,7 +55,7 @@ in `crates/engine-fluid`); PHY-20 after PHY-19. WLD-25 after WLD-23.
 
 ## WLD-22 Warmth a game holds
 
-- Status (WLD-22): done 2026-12-24, PR 526, level slice
+- Status (WLD-22): done 2026-12-24, PR 532, level slice
 - Proof (WLD-22): `cargo test -p engine-weather --test warmth` (+3 C reaches 3.00 within 0.05 in 8 passes at 0.4 a pass, 1 and 4 threads alike; mid-pass change saved and loaded; flat field; one round face), `-p engine-cli --test weather` (script, operations); stability `weather-warmth` (hash e42cafc1 at 600 ticks); drift unchanged; cloud container.
 - Unchecked (WLD-22): long soak (CI nightly); the world recipe's climate on round grids (not in this package).
 - Tier: Sonnet. Size: S. Wave: 2.
