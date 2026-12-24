@@ -430,6 +430,8 @@ component FluidSurface.min_depth_mm: integer
 component FluidSurface.roughness: number
 component FluidSurface.waves: number
 component FluidSurface: fields
+component FluidSurfaceHold.mm: number
+component FluidSurfaceHold: fields
 component FluidSwim.depth: number
 component FluidSwim.swim_depth: number
 component FluidSwim.swimming: boolean

@@ -65,6 +65,64 @@ impl Default for FluidSurface {
     }
 }
 
+/// Holds a field's drawn surface while its water barely moves (decision 0868): a changed
+/// chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the
+/// height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves
+/// a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see
+/// it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so
+/// most of its rebuilds stop; it is compared with what was drawn, never with the last step,
+/// so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up
+/// to `mm` apart at their shared edge; the chunk skirts hide the step.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidSurfaceHold {
+    /// The most a drawn corner may stand from the water's height, in millimetres.
+    pub mm: f32,
+}
+
+impl Default for FluidSurfaceHold {
+    fn default() -> Self {
+        FluidSurfaceHold { mm: 2.0 }
+    }
+}
+
+/// A corner's colour and flow and the patch's drawn cells, rounded to the steps a
+/// [`FluidSurfaceHold`] compares: one value a corner, then one a cell.
+pub(crate) fn look_key(cs: &Corners) -> Vec<u64> {
+    let tint = |v: f32| (v.clamp(0.0, 1.0) * 63.0).round() as u64;
+    let speed = |v: f32| ((v * 10.0).round().clamp(-32_000.0, 32_000.0) as i64 + 32_768) as u64;
+    let corners = cs.color.iter().zip(&cs.flow).map(|(c, f)| {
+        tint(c[0])
+            | tint(c[1]) << 6
+            | tint(c[2]) << 12
+            | tint(c[3]) << 18
+            | speed(f[0]) << 24
+            | speed(f[1]) << 40
+    });
+    corners.chain(cs.drawn.iter().map(|&d| u64::from(d))).collect()
+}
+
+/// True when a patch drawn with `old` heights and `old_key` may stay as it is (see
+/// [`FluidSurfaceHold`]). Non-finite heights mark parts that held no water.
+pub(crate) fn held(old: &[f32], old_key: &[u64], heights: &[f32], key: &[u64], m: f32) -> bool {
+    old.len() == heights.len()
+        && old_key == key
+        && old.iter().zip(heights).all(|(a, b)| {
+            if a.is_finite() && b.is_finite() {
+                (a - b).abs() <= m
+            } else {
+                a.to_bits() == b.to_bits()
+            }
+        })
+}
+
+/// A coarse chunk's build: dry (drop its meshes), held (keep them) or built, with its look
+/// key when the field holds its surface.
+pub(crate) enum ChunkBuild {
+    Dry,
+    Held,
+    Built(BuiltChunk, Vec<u64>),
+}
+
 /// What a mesh build reads besides the grid: per type colour and order, and the step.
 pub(crate) struct Look<'a> {
     pub types: &'a Types,
@@ -566,6 +624,8 @@ pub(crate) struct Piece {
     pub queued: bool,
     /// Full-detail corner heights of the last mesh.
     pub heights: Vec<f32>,
+    /// With a [`FluidSurfaceHold`], the last mesh's [`look_key`]; empty without one.
+    pub key: Vec<u64>,
     /// On a round world, where the mesh is placed: metres from the field's origin (the
     /// planet's centre) of its corner at height 0.
     pub at: [f32; 3],
@@ -679,15 +739,18 @@ pub(crate) fn round_chunk(
     c: usize,
     sphere: engine_core::round::Sphere,
     look: &Look,
-    old: &[f32],
-    cached: &[Bend],
+    last: &Piece,
     cell_m: f32,
-) -> Option<BuiltChunk> {
+    hold: Option<f32>,
+) -> ChunkBuild {
+    let (old, cached) = (last.heights.as_slice(), last.bends.as_slice());
     let parts = round_patches(g, c, sphere);
-    let anchor = parts.first()?.1.anchor();
+    let Some(anchor) = parts.first().map(|p| p.1.anchor()) else {
+        return ChunkBuild::Dry;
+    };
     let built: Vec<Option<Corners>> = parts.iter().map(|(p, _)| corners(p, look)).collect();
     if built.iter().all(Option::is_none) {
-        return None;
+        return ChunkBuild::Dry;
     }
     let mut heights = Vec::new();
     let mut spans = Vec::with_capacity(parts.len());
@@ -698,6 +761,19 @@ pub(crate) fn round_chunk(
             None => heights.resize(start + (p.w + 1) * (p.d + 1), f32::INFINITY),
         }
         spans.push(start..heights.len());
+    }
+    // A dry patch adds one marker to the key, so a patch turning wet or dry is a change.
+    let key: Vec<u64> = match hold {
+        Some(_) => built
+            .iter()
+            .flat_map(|cs| cs.as_ref().map_or_else(|| vec![u64::MAX], look_key))
+            .collect(),
+        None => Vec::new(),
+    };
+    if let Some(m) = hold
+        && held(old, &last.key, &heights, &key, m)
+    {
+        return ChunkBuild::Held;
     }
     // A chunk's shape on the sphere never changes: made on its first build and kept.
     let made: Vec<Bend> = if cached.len() == parts.len() {
@@ -740,7 +816,7 @@ pub(crate) fn round_chunk(
             all
         })
         .collect();
-    Some((heights, eased, meshes, anchor.map(|v| v as f32), made))
+    ChunkBuild::Built((heights, eased, meshes, anchor.map(|v| v as f32), made), key)
 }
 
 /// Chunk side in metres beyond which a chunk drops one level: level `l` is drawn from

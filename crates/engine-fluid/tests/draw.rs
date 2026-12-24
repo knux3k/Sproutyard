@@ -45,11 +45,17 @@ fn example(surface: bool) -> Sim {
 
 /// A flat 64 x 64 field of 0.5 m cells with a surface, and `fill` metres of water.
 fn pool(fill: f32) -> Sim {
+    pool_with(fill, "")
+}
+
+/// [`pool`] with more components on the field (`extra` starts with a comma).
+fn pool_with(fill: f32, extra: &str) -> Sim {
     let text = r#"{"format":"marionette.scene","version":1,"resources":{},"entities":[
         {"id":1,"components":{"FluidField":{"types":"","cells":{"x":64,"z":64},"cell_mm":500,"layers":1,
         "ground":{"Flat":{"height":0.0}},"edges":"Closed","every":1,"chunks":[]},
-        "FluidSurface":{"roughness":0.1,"waves":0.3,"fade_m":1.0,"min_depth_mm":2,"chunks_per_tick":32}}}]}"#;
-    let mut s = Sim::with_modules(text, Some("test.scene.json"), 1, modules(), examples()).unwrap();
+        "FluidSurface":{"roughness":0.1,"waves":0.3,"fade_m":1.0,"min_depth_mm":2,"chunks_per_tick":32}EXTRA}}]}"#
+        .replace("EXTRA", extra);
+    let mut s = Sim::with_modules(&text, Some("test.scene.json"), 1, modules(), examples()).unwrap();
     if fill > 0.0 {
         let m3 = f64::from(fill) * 32.0 * 32.0;
         add(&mut s.world, None, "water", Region::All, (m3 * 1e6) as u64).unwrap();
@@ -232,4 +238,126 @@ fn the_example_uploads_under_a_megabyte_a_tick() {
     let (peak, mean) = (most * 48, sum * 48 / n);
     println!("surface upload: peak {peak} bytes, mean {mean} bytes a tick over {ticks} ticks");
     assert!(peak < 1 << 20, "peak upload {peak} bytes");
+}
+
+/// Cubic centimetres that raise the pool's 32 x 32 m by `mm` millimetres.
+fn pool_mm(mm: f64) -> u64 {
+    (mm * 32.0 * 32.0 * 1000.0) as u64
+}
+
+#[test]
+fn a_held_surface_waits_until_its_water_moves_past_the_hold_then_draws_it_where_it_is() {
+    let hold = r#","FluidSurfaceHold":{"mm":2.0}"#;
+    let mut s = pool_with(1.0, hold);
+    s.step();
+    s.step();
+    let name = "fluid/1/c0/0";
+    let top = |s: &Sim| s.world.resource::<GameMeshes>().get(name).unwrap().positions[0][1];
+    let drawn = top(&s);
+    // Half a millimetre a tick: held until the water stands more than 2 mm from where it
+    // was drawn. Compared with the drawn height, not the last step, so drift adds up.
+    let mut built_at = Vec::new();
+    for tick in 1..=6 {
+        add(&mut s.world, None, "water", Region::All, pool_mm(0.5)).unwrap();
+        s.step();
+        if surface_stats(&s.world).0 > 0 {
+            built_at.push(tick);
+        }
+    }
+    assert_eq!(built_at.first(), Some(&5), "rebuilt on ticks {built_at:?}");
+    assert!(
+        (top(&s) - drawn - 0.0025).abs() < 0.0003,
+        "{} then {}",
+        drawn,
+        top(&s)
+    );
+    // Without the hold every change is rebuilt.
+    let mut s = pool(1.0);
+    s.step();
+    s.step();
+    for _ in 0..3 {
+        add(&mut s.world, None, "water", Region::All, pool_mm(0.5)).unwrap();
+        s.step();
+        assert!(surface_stats(&s.world).0 > 0);
+    }
+}
+
+#[test]
+fn a_held_surface_rebuilds_when_a_cell_turns_wet_and_its_seams_stay_within_the_hold() {
+    let hold = r#","FluidSurfaceHold":{"mm":2.0}"#;
+    let mut s = pool_with(0.0, hold);
+    // A small puddle in one chunk: its first water is drawn at once.
+    add(
+        &mut s.world,
+        None,
+        "water",
+        Region::Circle {
+            x: 4.0,
+            z: 4.0,
+            r: 2.0,
+        },
+        200_000,
+    )
+    .unwrap();
+    s.step();
+    assert!(surface_stats(&s.world).0 > 0);
+    let shape = |s: &Sim| {
+        s.world
+            .resource::<GameMeshes>()
+            .get("fluid/1/c0/0")
+            .map(|m| m.indices.len())
+    };
+    // As it spreads the drawn cells change, so it is rebuilt even while heights move little.
+    let first = shape(&s);
+    for _ in 0..40 {
+        s.step();
+    }
+    assert_ne!(shape(&s), first, "the spreading puddle was never redrawn");
+    // Water flowing across all four chunks: where two chunks meet, their shared corners
+    // are never more than the hold apart, built or held.
+    let mut s = pool_with(0.3, hold);
+    for tick in 0..200 {
+        if tick % 10 == 0 {
+            add(
+                &mut s.world,
+                None,
+                "water",
+                Region::Circle {
+                    x: 14.0,
+                    z: 6.0,
+                    r: 1.5,
+                },
+                pool_mm(3.0),
+            )
+            .unwrap();
+        }
+        s.step();
+        let meshes = s.world.resource::<GameMeshes>();
+        let mut at: std::collections::BTreeMap<(i64, i64), Vec<f32>> = Default::default();
+        for c in 0..4 {
+            let Some(m) = meshes.get(&format!("fluid/1/c{c}/0")) else {
+                continue;
+            };
+            let mut mine: std::collections::BTreeMap<(i64, i64), f32> = Default::default();
+            // Positions are the chunk's own: chunks are 16 m, two a side.
+            let (ox, oz) = ((c % 2) as f32 * 16.0, (c / 2) as f32 * 16.0);
+            for p in &m.positions {
+                let k = (
+                    ((p[0] + ox) * 100.0).round() as i64,
+                    ((p[2] + oz) * 100.0).round() as i64,
+                );
+                let y = mine.entry(k).or_insert(p[1]);
+                *y = y.max(p[1]);
+            }
+            for (k, y) in mine {
+                at.entry(k).or_default().push(y);
+            }
+        }
+        for (k, ys) in at.iter().filter(|(_, ys)| ys.len() > 1) {
+            let (lo, hi) = ys
+                .iter()
+                .fold((f32::MAX, f32::MIN), |(a, b), &y| (a.min(y), b.max(y)));
+            assert!(hi - lo <= 0.0021, "tick {tick}: corner {k:?} drawn at {ys:?}");
+        }
+    }
 }

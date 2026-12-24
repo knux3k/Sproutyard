@@ -824,6 +824,7 @@ impl Module for FluidModule {
         r.register_component::<fine::FluidFine>();
         r.register_component::<fine::FluidFocus>();
         r.register_component::<draw::FluidSurface>();
+        r.register_component::<draw::FluidSurfaceHold>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<FluidBlock>();
@@ -2283,15 +2284,23 @@ fn access_remove_cm3(
 /// Rebuilds the surface meshes of fields with `FluidSurface` whose cells changed (WLD-10,
 /// decision 0439). Presentation only: it reads the fields and writes `GameMeshes`, never
 /// the simulation. Meshes to store or drop are gathered first, then written in one go.
-fn surface_tick(world: &mut World, looks_q: &mut QueryState<(&SceneId, &draw::FluidSurface)>) {
+type LookQuery = (
+    &'static SceneId,
+    &'static draw::FluidSurface,
+    Option<&'static draw::FluidSurfaceHold>,
+);
+
+fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
     let Some(mut fw) = world.remove_resource::<FluidWorld>() else {
         return;
     };
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     let mut out: Vec<(String, Option<GameMesh>)> = Vec::new();
     for (&id, rt) in fw.fields.iter_mut() {
-        let look = looks_q.iter(world).find(|(s, _)| s.0 == id).map(|(_, l)| l);
-        surface_field(id, rt, look, &jobs, &mut out);
+        let found = looks_q.iter(world).find(|(s, _, _)| s.0 == id);
+        let look = found.map(|(_, l, _)| l);
+        let hold = found.and_then(|(_, _, h)| h).map(|h| h.mm.max(0.0) / 1000.0);
+        surface_field(id, rt, look, hold, &jobs, &mut out);
     }
     world.insert_resource(fw);
     if out.is_empty() {
@@ -2313,6 +2322,7 @@ fn surface_field(
     id: u64,
     rt: &mut FieldRt,
     look: Option<&draw::FluidSurface>,
+    hold: Option<f32>,
     jobs: &Jobs,
     out: &mut Vec<(String, Option<GameMesh>)>,
 ) {
@@ -2385,31 +2395,49 @@ fn surface_field(
     }
     let grid = &rt.grid;
     let pieces = &fd.chunks;
-    let built: Vec<Option<draw::BuiltChunk>> = jobs.map_chunks_heavy(take.len(), 1, |r| {
+    let built: Vec<draw::ChunkBuild> = jobs.map_chunks_heavy(take.len(), 1, |r| {
         let c = take[r.start];
         let old = &pieces[c].heights;
         if let Some(sphere) = round {
-            return draw::round_chunk(grid, c, sphere, &look_c, old, &pieces[c].bends, cell_m);
+            return draw::round_chunk(grid, c, sphere, &look_c, &pieces[c], cell_m, hold);
         }
-        let cs = draw::corners(&draw::chunk_patch(grid, c), &look_c)?;
+        let Some(cs) = draw::corners(&draw::chunk_patch(grid, c), &look_c) else {
+            return draw::ChunkBuild::Dry;
+        };
+        let key = if hold.is_some() {
+            draw::look_key(&cs)
+        } else {
+            Vec::new()
+        };
+        if let Some(m) = hold
+            && draw::held(old, &pieces[c].key, &cs.height, &key, m)
+        {
+            return draw::ChunkBuild::Held;
+        }
         let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
         let eased = prev.is_some_and(|h| h != cs.height.as_slice());
         let meshes = (0..draw::LEVELS)
             .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4], None))
             .collect();
-        Some((cs.height, eased, meshes, [0.0; 3], Vec::new()))
+        draw::ChunkBuild::Built((cs.height, eased, meshes, [0.0; 3], Vec::new()), key)
     });
     for (c, b) in take.into_iter().zip(built) {
         let p = &mut fd.chunks[c];
         p.queued = false;
-        let Some((heights, eased, meshes, at, bends)) = b else {
-            if p.live {
-                out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+        let ((heights, eased, meshes, at, bends), key) = match b {
+            draw::ChunkBuild::Built(b, key) => (b, key),
+            // The mesh drawn last stays, settled: its heights and key stay what it shows.
+            draw::ChunkBuild::Held => continue,
+            draw::ChunkBuild::Dry => {
+                if p.live {
+                    out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+                }
+                p.live = false;
+                p.heights.clear();
+                p.key.clear();
+                p.bends = Vec::new();
+                continue;
             }
-            p.live = false;
-            p.heights.clear();
-            p.bends = Vec::new();
-            continue;
         };
         for (level, m) in meshes.into_iter().enumerate() {
             fd.vertices += m.as_ref().map_or(0, |m| m.positions.len());
@@ -2419,6 +2447,7 @@ fn surface_field(
         p.live = true;
         p.eased_at = eased.then_some(fd.frame);
         p.heights = heights;
+        p.key = key;
         p.at = at;
         // A round chunk's frames (48 bytes a vertex) are kept only while its levels move: a
         // still chunk drops them, so a world-wide sea holds frames for its moving water alone
@@ -2467,9 +2496,8 @@ fn surface_field(
             d: t,
             lim: [1, t + 1, 1, t + 1],
         };
+        let mut kept = false;
         let built = draw::corners(&patch, &look_f).and_then(|cs| {
-            let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
-            p.eased_at = prev.is_some_and(|h| h != cs.height.as_slice()).then_some(frame);
             // Skirts only toward coarse cells: two tiles meet at one height.
             let neighbour = |dx: i64, dz: i64| {
                 let n = (i64::from(k.0) + dx, i64::from(k.1) + dz);
@@ -2477,6 +2505,23 @@ fn surface_field(
             };
             let mut skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
                 .map(|(dx, dz)| if neighbour(dx, dz) { 0.0 } else { cell_m * 0.5 });
+            // A held tile also rebuilds when a neighbour tile opens or closes (its skirts).
+            let key = match hold {
+                Some(_) => {
+                    let mut key = draw::look_key(&cs);
+                    key.extend(skirt.map(|v| u64::from(v.to_bits())));
+                    key
+                }
+                None => Vec::new(),
+            };
+            if let Some(m) = hold
+                && draw::held(&p.heights, &p.key, &cs.height, &key, m)
+            {
+                kept = true;
+                return None;
+            }
+            let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
+            p.eased_at = prev.is_some_and(|h| h != cs.height.as_slice()).then_some(frame);
             let on = round.map(|sphere| {
                 let (x0, z0) = (k.0 as usize * t, k.1 as usize * t);
                 let face = x0 / n_fine.max(1);
@@ -2510,8 +2555,12 @@ fn surface_field(
             }
             let m = draw::mesh(&cs, 0, fine_m, prev, skirt, p.bends.first())?;
             p.heights = cs.height;
+            p.key = key;
             Some(m)
         });
+        if kept {
+            continue;
+        }
         fd.built += 1;
         match built {
             Some(m) => {
@@ -2526,6 +2575,7 @@ fn surface_field(
                 p.live = false;
                 p.eased_at = None;
                 p.heights.clear();
+                p.key.clear();
             }
         }
     }
