@@ -50,9 +50,9 @@ use engine_core::cells::{CellAccess, CellState};
 use engine_core::hierarchy::ChildOf;
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
 use engine_core::module::{
-    CrowdAccess, CrowdFilter, DestroyHooks, EventLog, FluidAccess, Module, NavAccess, OverlapQuery,
-    PathAccess, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter, ScatterAccess,
-    ScatterFilter, ScatterPlant, ScatterRowView, SceneDir, ShapeCastQuery, Stage, TileAccess,
+    CrowdAccess, CrowdFilter, CrowdTarget, DestroyHooks, EventLog, FluidAccess, Module, NavAccess,
+    OverlapQuery, PathAccess, Pose, QueryFilter, QueryShape, RayAllQuery, RayCaster, RayFilter,
+    ScatterAccess, ScatterFilter, ScatterPlant, ScatterRowView, SceneDir, ShapeCastQuery, Stage, TileAccess,
 };
 use engine_core::noise;
 use engine_core::pointer;
@@ -2454,6 +2454,33 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                 try_world(&ctx, &b, |world, _| {
                     let a = crowd_access(&ctx, world)?;
                     (a.goal_row)(world, crowd as u64, row as u32, goal as u32)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_send",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  crowd: f64,
+                  row: f64,
+                  kind: f64,
+                  a: f64,
+                  b2: f64,
+                  c: f64|
+                  -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    let target = match kind as u32 {
+                        1 => CrowdTarget::Row(a as u32),
+                        2 => CrowdTarget::Entity(a as u64),
+                        _ => CrowdTarget::Point([a as f32, b2 as f32, c as f32]),
+                    };
+                    (access.send)(world, crowd as u64, row as u32, target)
                         .map(|()| 1.0)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
                 })

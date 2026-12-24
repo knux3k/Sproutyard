@@ -561,6 +561,12 @@ declare const engine: {
   /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
    *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
   crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sends one row to a place of its own beside the shared goals (NAV-8): a point, another
+   *  row of the crowd (`{ row }`) or an entity (`{ entity }`), the last two followed where they
+   *  go. The row waits in the crowd's route queue, then walks; its goal reads 65535. A shared
+   *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
+   *  entity or row, or a row that would follow itself. */
+  crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */

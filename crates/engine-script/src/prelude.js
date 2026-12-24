@@ -444,6 +444,13 @@
     crowdRemove: (crowd, row) => h.crowd_remove(idOf(crowd), row),
     crowdGoal: (crowd, goal, filter) => h.crowd_goal(idOf(crowd), goal, crowdFilter(filter)),
     crowdGoalRow: (crowd, row, goal) => h.crowd_goal_row(idOf(crowd), row, goal),
+    // A target of its own (NAV-8): [x, y, z], { row }, or { entity }.
+    crowdSend: (crowd, row, to) => {
+      if (to && to.row !== undefined) return h.crowd_send(idOf(crowd), row, 1, Number(to.row), 0, 0);
+      if (to && to.entity !== undefined) return h.crowd_send(idOf(crowd), row, 2, idOf(to.entity), 0, 0);
+      const v = vec(to);
+      return h.crowd_send(idOf(crowd), row, 0, Number(v[0]), Number(v[1]), Number(v[2]));
+    },
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
     crowdCount: (crowd, filter) => h.crowd_count(idOf(crowd), crowdFilter(filter)),
     crowdRow: (crowd, row) => {

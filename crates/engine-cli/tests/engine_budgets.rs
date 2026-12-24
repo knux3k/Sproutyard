@@ -702,6 +702,56 @@ fn crowd_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Package NAV-8 (decisions 0821 and 0822): 2,000 rows sent to 2,000 points of their own
+/// round four walls on a 200 m area (`examples/nav-crowd-own.scene.json`), 250 a tick from
+/// tick 10, then for 20 s a tenth of them a second sent elsewhere, one in ten of those to follow
+/// another row and one in twenty a moving entity. Every tick from tick 2 to 25 s, the tile
+/// graph's build and the queue of searches among them. Measured on 4 cloud cores: mean 1.9 to
+/// 2.4 ms, p99 3.1 to 4.2 ms (the same rows with one shared goal: 0.7 and 1.2 ms). The plan's
+/// 2 and 4 ms are met on the better runs only (decision 0821).
+const CROWD_OWN_MS: f64 = 3.0;
+const CROWD_OWN_P99_MS: f64 = 5.0;
+/// Every row has arrived by then (measured: 1,990 by 240 s, all by 300 s; routes through the
+/// four walls run to 400 m).
+const CROWD_OWN_ARRIVED_TICKS: u64 = 60 * 360;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn crowd_own_budgets() {
+    let d = dir().join("crowd-own");
+    std::fs::create_dir_all(&d).unwrap();
+    let mut agent = Agent::new(&d, false);
+    let scene = PathBuf::from(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../examples/nav-crowd-own.scene.json"
+    ));
+    let scene = scene.to_string_lossy();
+    let r = call(
+        &mut agent,
+        "perf_sim",
+        json!({ "scene": scene, "ticks": 1500, "warmup": 2 }),
+    );
+    check(
+        "2,000 rows with places of their own, mean tick",
+        r["avg_ms"].as_f64().unwrap(),
+        CROWD_OWN_MS,
+    );
+    check(
+        "2,000 rows with places of their own, 99th percentile tick",
+        r["p99_ms"].as_f64().unwrap(),
+        CROWD_OWN_P99_MS,
+    );
+    let r = call(
+        &mut agent,
+        "crowd_info",
+        json!({ "scene": scene, "ticks": CROWD_OWN_ARRIVED_TICKS, "crowd": 1000 }),
+    );
+    let arrived = r["crowd"]["status"]["arrived"].as_u64().unwrap_or(0);
+    println!("crowd own: {arrived} of 2,000 arrived in 360 s");
+    assert_eq!(arrived, 2_000, "{}", r["crowd"]["status"]);
+    let _ = std::fs::remove_dir_all(&d);
+}
+
 /// Package PHY-15 (decision 0608): the same 10,000 rows in four streams on a round world of
 /// radius 1 km, crossing where three faces meet (a cube corner), each stream walking 940 m
 /// over the faces as the flat streams cross the centre, measured from an anchor at that
