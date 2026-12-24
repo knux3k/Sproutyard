@@ -161,6 +161,37 @@ pub struct WorldWeatherAccess {
     pub grid: WorldWeatherGridFn,
 }
 
+/// Warmth a game holds (package WLD-22, decision 0801), most either way: 50 degrees C, in
+/// hundredths.
+pub const MAX_HELD_C: i32 = 5000;
+
+/// Where a held warmth change applies.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum WarmthPlace {
+    /// The shift added to every cell.
+    Shift,
+    /// The field: the cells of an area of the flat weather, or with a round world, a circle
+    /// (`x`, `z` metres on `face`) or every cell.
+    Field { area: WeatherArea, face: usize },
+}
+
+/// [`WarmthAccess::set`]: world, the round world's scene id (`None`: the flat weather), where,
+/// value in hundredths of a degree C ([`MAX_HELD_C`] either way). Applies at the end of the
+/// pass under way (at once before its first row). Returns the cells it covers.
+pub type WarmthSetFn = fn(&mut World, Option<u64>, WarmthPlace, i32) -> Result<u64, String>;
+/// [`WarmthAccess::get`]: world, the round world's scene id or `None`, a point (metres, on
+/// `face` for a round world). The held shift and the field's value there, in use now.
+pub type WarmthGetFn = fn(&World, Option<u64>, usize, f64, f64) -> Option<[i32; 2]>;
+
+/// Warmth a game holds over the weather: a shift for the whole world and a field per cell,
+/// both added to the warmth every cell relaxes toward, so a game warms or cools a world
+/// without repainting it. Offered by the weather module; not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct WarmthAccess {
+    pub set: WarmthSetFn,
+    pub get: WarmthGetFn,
+}
+
 /// Nanometres a second in one millimetre an hour.
 pub const NM_S_PER_MM_H: f64 = 1_000_000.0 / 3600.0;
 
