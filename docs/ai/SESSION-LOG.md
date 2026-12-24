@@ -64,6 +64,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Script engine update for the audit (0780): rquickjs 0.15; hashes, saves and netplay compared with the version before. |  |
 | 2026-12-22 | Critical read, fourth fixes (0772): agent calls refuse unknown fields, cell baking and crowd removal need an explicit yes to destroy, read-only holds everywhere, long answers paged. |  |
 | 2026-12-23 | Android (0781): the manifest declares every configuration change, as a restarted activity hung the app; found by the device check on main. |  |
+| 2026-12-24 | Fluid body pass skips without water (0861): a dry world with the fluid module costs 0.6 % over physics alone, was 44 %, same bytes. |  |
 | 2026-12-24 | Few fine fluid tiles on one thread (0860): below 4,096 fine cells a tick the tiles skip the pool, 3 small tiles 0.75 to 0.51 ms a tick on four threads; large scenes unchanged. |  |
 | 2026-12-24 | engine-sdk names for game systems (0850): Transform, SimClock, TimeOfDay, ids, save parts and migrations, ActionState and the pointer ray, hands by feature. |  |
 | 2026-12-24 | engine-sdk ground seam for game systems (0851): height under a point on flat and round ground, edits, stores. |  |
