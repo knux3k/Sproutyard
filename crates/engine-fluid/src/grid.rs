@@ -141,6 +141,11 @@ pub struct Grid {
     pub still_um: i64,
     /// A round world's faces (PHY-15, decision 0607): `None` on a flat field.
     pub round: Option<Box<RoundJoin>>,
+    /// The band of a step in bands (decision 0863): cells `[first, end)`, whole chunk rows.
+    /// Only its cells send this step; every cell takes what a band cell sends it, so each
+    /// face's flow moves once, from one side. `None`: every cell steps. Set before each step
+    /// by the caller; not state.
+    pub band: Option<[usize; 2]>,
 }
 
 /// How a field on a round world joins its faces (package PHY-15, decision 0607). The grid is
@@ -245,10 +250,24 @@ fn scatter<T: Copy>(dst: &mut [T], src: &[T], p: &Piece, nx: usize, nz: usize, l
 pub struct Pending {
     awake: Vec<bool>,
     set_b: Vec<bool>,
+    /// In bands: the chunks pass B goes through (the band's own, set A).
+    set_band: Option<Vec<bool>>,
     report: StepReport,
     /// Some flow goes to a cell with no slot of its type yet.
     pub new_kind: bool,
 }
+
+/// A cell outside a band after taking what the band sent it (decision 0863): its index, then
+/// its slots, flows, carries, dissolved volumes and owed parts, and whether it stays awake.
+type Taker = (
+    usize,
+    Vec<Slot>,
+    Vec<[u64; 4]>,
+    Vec<[u32; 4]>,
+    Vec<[u64; MAX_SOLUTES]>,
+    Vec<[u32; MAX_SOLUTES]>,
+    bool,
+);
 
 /// What a step did, for the ledger and for budgets.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -316,7 +335,24 @@ impl Grid {
             k_q40: (libm::round(k) as i64).max(1),
             still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
             round: None,
+            band: None,
         }
+    }
+
+    /// Whether `cell` sends this step (see [`Grid::band`]). A band is whole rows of the
+    /// strip, so one comparison of the index, no division.
+    #[inline]
+    pub fn sends(&self, cell: usize) -> bool {
+        self.band.is_none_or(|[a, b]| (a..b).contains(&cell))
+    }
+
+    /// Cells `[first, end)` of band `k` of `n`: the chunk rows cut into `n` runs as even as
+    /// whole rows allow (a run is empty when there are fewer chunk rows than bands).
+    pub fn band_cells(&self, n: usize, k: usize) -> [usize; 2] {
+        let ncz = self.nz.div_ceil(CHUNK);
+        let n = n.max(1);
+        let row = |b: usize| ((b * ncz / n) * CHUNK).min(self.nz) * self.nx;
+        [row(k), row(k + 1)]
     }
 
     pub fn cells(&self) -> usize {
@@ -677,7 +713,16 @@ impl Grid {
         } else {
             self.awake.clone()
         };
-        let set_a = self.spread(&awake, ncx, ncz);
+        let mut set_a = self.spread(&awake, ncx, ncz);
+        if let Some([a, b]) = self.band {
+            // Only the band's chunk rows work out new outflows.
+            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+            for (k, on) in set_a.iter_mut().enumerate() {
+                if !(r0..r1).contains(&(k / ncx)) {
+                    *on = false;
+                }
+            }
+        }
         let set_b = self.spread(&set_a, ncx, ncz);
         let mut report = StepReport {
             chunks: set_a.iter().filter(|a| **a).count(),
@@ -725,6 +770,7 @@ impl Grid {
         }
         Some(Pending {
             awake,
+            set_band: self.band.map(|_| set_a),
             set_b,
             report,
             new_kind,
@@ -735,8 +781,17 @@ impl Grid {
     /// adds what it receives.
     pub fn step_b(&mut self, pending: Pending, consts: &[Consts], jobs: &Jobs) -> StepReport {
         let Pending {
-            awake, set_b, report, ..
+            awake,
+            set_b,
+            set_band,
+            report,
+            ..
         } = pending;
+        // In bands pass B goes through the band's chunks only, and the cells just outside it
+        // that a band cell sends to take what they get on their own below: going through
+        // the neighbouring chunks whole cost nearly a whole step.
+        let set_b = set_band.unwrap_or(set_b);
+        let takers = self.takers(&set_b, consts);
         let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
         let me = &*self;
@@ -779,7 +834,18 @@ impl Grid {
             });
             Some((slots, outs, cars, dis, drem, busy))
         });
-        let mut next_awake = vec![false; awake.len()];
+        // In bands, a chunk outside this band keeps waking until its own band steps it.
+        let mut next_awake = match self.band {
+            Some([a, b]) => {
+                let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+                awake
+                    .iter()
+                    .enumerate()
+                    .map(|(k, on)| *on && !(r0..r1).contains(&(k / ncx)))
+                    .collect()
+            }
+            None => vec![false; awake.len()],
+        };
         let (nx, nz, layers) = (self.nx, self.nz, self.layers);
         for (p, part) in pieces.iter().zip(parts_b) {
             if let Some((slots, outs, cars, dis, drem, busy)) = part {
@@ -800,8 +866,88 @@ impl Grid {
                 }
             }
         }
+        for (cell, slots, outs, cars, dis, drem, busy) in takers {
+            let l = self.layers;
+            let r = cell * l..(cell + 1) * l;
+            self.slots[r.clone()].copy_from_slice(&slots);
+            self.out[r.clone()].copy_from_slice(&outs);
+            self.carry[r.clone()].copy_from_slice(&cars);
+            if mixing {
+                self.dis[r.clone()].copy_from_slice(&dis);
+                self.drem[r].copy_from_slice(&drem);
+            }
+            if busy {
+                let k = self.chunk_of(cell);
+                next_awake[k] = true;
+                self.dirty[k] = true;
+                self.redraw[k] = true;
+            }
+        }
         self.awake = next_awake;
         report
+    }
+
+    /// In bands: every cell outside the band that a band cell of a chunk in `set` may send
+    /// to, with its arrays after it has taken what comes (pass B for that cell alone, from
+    /// the same old state as the band's). On a flat field these are the rows just above and
+    /// below the band; on a round world also the cells across face edges.
+    fn takers(&self, set: &[bool], consts: &[Consts]) -> Vec<Taker> {
+        let Some([a, b]) = self.band else {
+            return Vec::new();
+        };
+        if a >= b {
+            return Vec::new();
+        }
+        let (z0, z1) = (a / self.nx, b / self.nx);
+        let mut cells: Vec<usize> = Vec::new();
+        for z in z0..z1 {
+            for x in 0..self.nx {
+                let cell = z * self.nx + x;
+                // Only cells at the band's edge rows or, on a round world, at a face edge
+                // have a neighbour outside the band.
+                let edge = z == z0
+                    || z + 1 == z1
+                    || self
+                        .round
+                        .as_ref()
+                        .is_some_and(|r| r.edge_col[x] || z == 0 || z + 1 == self.nz);
+                if !edge || !set[self.chunk_of(cell)] {
+                    continue;
+                }
+                for (n, _) in self.neighbours(cell, x, z).into_iter().flatten() {
+                    if !self.sends(n) {
+                        cells.push(n);
+                    }
+                }
+            }
+        }
+        cells.sort_unstable();
+        cells.dedup();
+        let mixing = consts.iter().any(|c| c.carries());
+        let l = self.layers;
+        cells
+            .into_iter()
+            .map(|cell| {
+                let r = cell * l..(cell + 1) * l;
+                let mut slots = self.slots[r.clone()].to_vec();
+                let mut outs = self.out[r.clone()].to_vec();
+                let mut cars = self.carry[r.clone()].to_vec();
+                let (mut dis, mut drem) = if mixing {
+                    (self.dis[r.clone()].to_vec(), self.drem[r].to_vec())
+                } else {
+                    (Vec::new(), Vec::new())
+                };
+                let mut c = CellMut {
+                    cs: &mut slots,
+                    os: &mut outs,
+                    rs: &mut cars,
+                    ds: &mut dis,
+                    qs: &mut drem,
+                };
+                let busy = self.settle(cell, (cell % self.nx, cell / self.nx), consts, &mut c);
+                (cell, slots, outs, cars, dis, drem, busy)
+            })
+            .collect()
     }
 
     /// Head of type `kind` in `cell`, micrometres: the top of its layer (or where it would
@@ -902,14 +1048,22 @@ impl Grid {
     fn pieces(&self) -> Vec<Piece> {
         let ncx = self.chunks_x().max(1);
         let ncz = self.nz.div_ceil(CHUNK);
-        let per = if ncz >= MIN_BANDS {
+        // In bands (decision 0863) only the band's rows work, so only they are shared out
+        // (the pool hands each worker a run of pieces: with every row listed, the band's few
+        // pieces all went to one worker).
+        let (r0, r1) = match self.band {
+            Some([a, b]) => (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK)),
+            None => (0, ncz),
+        };
+        let rows = r1 - r0;
+        let per = if rows >= MIN_BANDS {
             1
         } else {
-            SPLIT_PIECES.div_ceil(ncz.max(1)).min(ncx)
+            SPLIT_PIECES.div_ceil(rows.max(1)).min(ncx)
         };
         let w = ncx.div_ceil(per);
-        let mut out = Vec::with_capacity(ncz * per);
-        for bz in 0..ncz {
+        let mut out = Vec::with_capacity(rows * per);
+        for bz in r0..r1 {
             let mut cx = 0;
             while cx < ncx {
                 out.push(Piece {
@@ -1203,6 +1357,7 @@ impl Grid {
                 for (si, s) in self.cell_slots(n).iter().enumerate() {
                     let k = n * self.layers + si;
                     if s.kind != EMPTY
+                        && self.sends(n)
                         && moved(self.out[k][bk], self.carry[k][bk]) > 0
                         && !self.cell_slots(cell).iter().any(|x| x.kind == s.kind)
                         && !incoming.contains(&s.kind)
@@ -1222,7 +1377,7 @@ impl Grid {
                 };
                 for si in 0..self.layers {
                     let k = self.slots[n * self.layers + si].kind;
-                    if refused.contains(&k) {
+                    if refused.contains(&k) && self.sends(n) {
                         self.out[n * self.layers + si][bk] = 0;
                     }
                 }
@@ -1235,7 +1390,10 @@ impl Grid {
         let mut left: Vec<(u8, u64)> = Vec::new();
         for cell in 0..self.cells() {
             let (x, z) = (cell % self.nx, cell / self.nx);
-            if (x != 0 && x + 1 != self.nx && z != 0 && z + 1 != self.nz) || !set_a[self.chunk_of(cell)] {
+            if (x != 0 && x + 1 != self.nx && z != 0 && z + 1 != self.nz)
+                || !set_a[self.chunk_of(cell)]
+                || !self.sends(cell)
+            {
                 continue;
             }
             for (si, s) in self.cell_slots(cell).iter().enumerate() {
@@ -1287,6 +1445,7 @@ impl Grid {
                     .iter()
                     .enumerate()
                     .any(|(si, s)| s.kind != EMPTY && self.out[n * self.layers + si][bk] != 0)
+                    && self.sends(n)
             })
         {
             return c.os.iter().any(|o| o.iter().any(|f| *f != 0));
@@ -1300,9 +1459,12 @@ impl Grid {
         dis_before[..c.ds.len()].copy_from_slice(c.ds);
         let mut rem_before = [[0u32; MAX_SOLUTES]; MAX_LAYERS];
         rem_before[..c.qs.len()].copy_from_slice(c.qs);
+        // Outside the band a cell only takes what band cells send it: its own outflows were
+        // sent when its band last stepped and go again only when it next does.
+        let sends = self.sends(cell);
         for i in 0..c.cs.len() {
             let s = c.cs[i];
-            if s.kind == EMPTY {
+            if s.kind == EMPTY || !sends {
                 continue;
             }
             let (o, r) = (c.os[i], &mut c.rs[i]);
@@ -1335,6 +1497,10 @@ impl Grid {
             let Some((n, bk)) = nbs[d] else {
                 continue;
             };
+            // In bands (decision 0863) a neighbour outside the band sends nothing now; its
+            // pipe still meets this cell's below, as in a whole step, so momentum across a
+            // band edge cancels as it does elsewhere.
+            let from = self.sends(n);
             for (si, s) in self.cell_slots(n).iter().enumerate() {
                 if s.kind == EMPTY {
                     continue;
@@ -1352,6 +1518,9 @@ impl Grid {
                 if let Some(j) = before[..c.cs.len()].iter().position(|x| x.kind == s.kind) {
                     let own = self.out[cell * self.layers + j][d];
                     c.os[j][d] -= own.min(back).min(c.os[j][d]);
+                }
+                if !from {
+                    continue;
                 }
                 let got = moved(back, r[bk]);
                 if got == 0 {

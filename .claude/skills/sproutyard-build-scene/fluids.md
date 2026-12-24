@@ -40,13 +40,13 @@ the `sproutyard` tool; a game adds it to its engine features).
   bodies use the finest cells there; `fluid_read` lists `tiles`. 16 busy tiles: ~2 ms.
 - Drawing: `FluidSurface` on the field's entity (`roughness`, `waves` 0 to 1, `fade_m`
   depth through which a type shows its colour's alpha, `min_depth_mm`, `chunks_per_tick`)
-  draws see-through surfaces coloured by the top type, rippled along the flow.
+  draws see-through surfaces coloured by the top type.
 - Gases: types with `"phase": "gas"` (`diffusion` m2/s; `settle` m/s downhill: a heavy
   gas) and `FluidAir` `{"gases": [], "chunks": []}` on the field: column totals the wind
   (the weather's, else `Wind`) carries. Same sources, sinks, edits and ledger; `points`
   list them after the layers in m3 per m2. That wind also pushes the top liquid layer:
-  lakes tilt, slicks drift, windy lakes never sleep.
-- Cost: still water sleeps; a moving 256 x 256 field takes about 3 ms a tick on four
-  cores, its surface 0.5 ms more, two gases every 4 ticks 0.5 ms.
+  lakes tilt, windy lakes never sleep.
+- Cost: still water sleeps; moving 256 x 256 cells ~3 ms a tick (4 cores), surface +0.5.
+  `FluidBands` `{}` (`every` > 1) steps one band of rows a tick: a third of the peak.
 - Errors: `fluid.field`, `fluid.types`, `fluid.ground`, `fluid.state`. At run time a
   broken field does not step and an event of kind fluid_error says why.

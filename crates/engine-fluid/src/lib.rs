@@ -88,6 +88,15 @@ pub struct FluidField {
     pub chunks: Vec<String>,
 }
 
+/// On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one
+/// band steps each tick, so a large moving field costs about the same every tick instead of
+/// all of it one tick in `every` (decision 0863). Each band still steps once every `every`
+/// ticks with the same step length. Water is counted exactly: across the edge between two
+/// bands only the band that steps sends, and the other side takes it. The water moves band by
+/// band, so results differ from a field without it.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct FluidBands;
+
 #[derive(Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FluidCells {
     pub x: u32,
@@ -276,6 +285,8 @@ struct FieldRt {
     consts: Vec<Consts>,
     origin: [f32; 3],
     every: u32,
+    /// `FluidBands`: one band of the coarse grid steps each tick.
+    bands: bool,
     /// Step length in seconds.
     dt: f32,
     /// Chunk strings as last written to the component.
@@ -819,6 +830,7 @@ impl Module for FluidModule {
 
     fn register(&self, r: &mut Registry) {
         r.register_component::<FluidField>();
+        r.register_component::<FluidBands>();
         r.register_component::<FluidSource>();
         r.register_component::<FluidSink>();
         r.register_component::<fine::FluidFine>();
@@ -845,7 +857,7 @@ impl Module for FluidModule {
 
     /// The working arrays are built from the field at load.
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["FluidField", "FluidFine"]
+        &["FluidField", "FluidFine", "FluidBands"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -941,6 +953,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     consts,
                     origin,
                     every: field.every.max(1),
+                    bands: world.get::<FluidBands>(entity).is_some(),
                     dt: tick_dt * field.every.max(1) as f32,
                     encoded,
                     stepped: 0,
@@ -1621,10 +1634,13 @@ fn fluid_tick(
             rt.fine_stepped = f.step(&jobs);
             f.sync_all(&mut rt.grid, &rt.consts);
         }
-        if !tick.is_multiple_of(u64::from(rt.every)) {
+        // In bands (decision 0863) band `phase` steps this tick; else all of it once in
+        // `every` ticks. Sources and sinks keep their tick either way.
+        let phase = (tick % u64::from(rt.every)) as usize;
+        if phase != 0 && !rt.bands {
             continue;
         }
-        for s in sources.iter().filter(|s| s.field == id) {
+        for s in sources.iter().filter(|s| s.field == id && phase == 0) {
             let at = rt.plane(s.at3);
             let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
             if let Some(g) = rt.gas(&s.kind) {
@@ -1649,7 +1665,7 @@ fn fluid_tick(
             let put = rt.spread(&cells, kind, vol);
             ledger.entry(id, &s.kind).added += put;
         }
-        for s in sinks.iter().filter(|s| s.field == id) {
+        for s in sinks.iter().filter(|s| s.field == id && phase == 0) {
             let at = rt.plane(s.at3);
             if rt.air.is_some() {
                 let vol =
@@ -1694,6 +1710,7 @@ fn fluid_tick(
         }
         let windy = rt.read_wind(world);
         rt.set_water_wind(windy);
+        rt.grid.band = rt.bands.then(|| rt.grid.band_cells(rt.every as usize, phase));
         let report = match rt.fine.as_mut() {
             Some(f) => {
                 // The seams of the coarse step go into the tiles' edge cells; what is dissolved
@@ -1712,12 +1729,15 @@ fn fluid_tick(
             }
             None => rt.grid.step(&rt.consts, &jobs),
         };
+        rt.grid.band = None;
         rt.stepped = report.chunks;
         for (k, got) in report.left {
             let name = rt.types.name(k).to_string();
             ledger.entry(id, &name).removed += got;
         }
-        rt.step_air(id, &mut ledger, &jobs);
+        if phase == 0 {
+            rt.step_air(id, &mut ledger, &jobs);
+        }
         // No chunk stepped: nothing changed, so no meeting began (still fields stay free).
         if !rt.meets.is_empty() && report.chunks > 0 {
             let now = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
