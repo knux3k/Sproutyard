@@ -45,3 +45,12 @@ Tests in `crates/engine-fluid/tests/draw.rs`:
   spreading puddle is redrawn as its cells turn wet; with water poured beside a chunk edge
   for 200 ticks, every corner two chunks share is drawn within 2.1 mm on both (with a hold
   of 20 mm the same test fails).
+
+## Faster corner reading
+
+A held chunk still works out its corners to compare. Each cell's look now reads its slots once
+(the surface height reused the depth sum, which `Grid::surface_um` read again), skips the
+dissolved tints when nothing is dissolved, and the hold's comparison checks the drawn cells
+before the corners and rounds with plain casts. The values are the same bits as before.
+Measured with instruction counts on a gusty 1 km sea at 8 m cells: corner reading 292 to 221
+million instructions over 200 ticks (24 % fewer).

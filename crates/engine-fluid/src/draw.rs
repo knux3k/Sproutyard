@@ -22,7 +22,7 @@
 //! Ownership: [`FieldDraw`] lives in the field's working state and owns the last corner
 //! heights per mesh; meshes go into `GameMeshes` as owned values; the draw hook only borrows.
 
-use crate::grid::{CHUNK, EMPTY, Grid, OUT_SHIFT};
+use crate::grid::{self, CHUNK, EMPTY, Grid, OUT_SHIFT};
 use crate::types::{Consts, Types};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -97,8 +97,9 @@ pub(crate) fn look_key(cs: &Corners) -> Vec<u64> {
 /// The corner values of [`look_key`]. Plain casts after adding a half round to nearest
 /// (`f32::round` is a library call, and this runs for every held chunk's every corner).
 fn corner_keys(cs: &Corners) -> impl Iterator<Item = u64> + '_ {
-    let tint = |v: f32| (v.clamp(0.0, 1.0) * 63.0 + 0.5) as u64;
-    let speed = |v: f32| (v * 10.0 + 32_768.5).clamp(0.0, 65_535.0) as u64;
+    // `as` turns a negative or NaN float into 0, so only the top needs a bound.
+    let tint = |v: f32| (v.min(1.0) * 63.0 + 0.5) as u64;
+    let speed = |v: f32| ((v * 10.0 + 32_768.5) as u64).min(65_535);
     cs.color.iter().zip(&cs.flow).map(move |(c, f)| {
         tint(c[0])
             | tint(c[1]) << 6
@@ -114,8 +115,8 @@ fn corner_keys(cs: &Corners) -> impl Iterator<Item = u64> + '_ {
 pub(crate) fn same_look(cs: &Corners, key: &[u64]) -> bool {
     let n = cs.color.len();
     key.len() == n + cs.drawn.len()
-        && corner_keys(cs).zip(&key[..n]).all(|(a, &b)| a == b)
         && cs.drawn.iter().zip(&key[n..]).all(|(&d, &b)| u64::from(d) == b)
+        && corner_keys(cs).zip(&key[..n]).all(|(a, &b)| a == b)
 }
 
 /// True when every height stands within `m` of the one drawn. Non-finite heights mark parts
@@ -173,11 +174,11 @@ struct CellLook {
 fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
     let owned = !g.owned.is_empty() && g.owned[cell];
     let slots = g.cell_slots(cell);
-    let depth: i64 = slots
-        .iter()
-        .filter(|s| s.kind != EMPTY)
-        .map(|s| g.depth_um(s.vol))
-        .sum();
+    let (mut depth, mut total) = (0i64, 0u64);
+    for s in slots.iter().filter(|s| s.kind != EMPTY) {
+        depth += g.depth_um(s.vol);
+        total += s.vol;
+    }
     if depth < look.min_um.max(1) {
         return CellLook {
             owned,
@@ -200,7 +201,8 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
         .map_or([1.0; 4], |t| t.color);
     // What is dissolved in the top layer tints it: a share of 1/8 is its full colour.
     let dis = g.dis[cell * g.layers + si];
-    for (place, &k) in look.consts[top.kind as usize].solutes.iter().enumerate() {
+    let solutes = look.consts[top.kind as usize].solutes;
+    for (place, &k) in solutes.iter().enumerate().filter(|_| dis.iter().any(|&v| v != 0)) {
         if k == EMPTY || dis[place] == 0 {
             continue;
         }
@@ -225,7 +227,12 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
     CellLook {
         wet: true,
         owned,
-        surface: g.surface_um(cell) as f32 / 1e6,
+        // `Grid::surface_um` without reading the slots again.
+        surface: match g.table(cell) {
+            Some(t) => grid::level_in(t, g.depth_um(total)) + g.disp[cell],
+            None => g.ground[cell] + g.disp[cell] + depth,
+        } as f32
+            / 1e6,
         color,
         flow: [q(o[0], o[1]), q(o[2], o[3])],
     }
