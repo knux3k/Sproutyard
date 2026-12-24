@@ -66,3 +66,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-24 | engine-sdk water for game systems (0853): the fluid seam with flow and ledger, fluid components. |  |
 | 2026-12-24 | engine-sdk sky and weather for game systems (0854), painting round worlds' weather too. |  |
 | 2026-12-24 | engine-sdk scatter for game systems (0855). |  |
+| 2026-12-24 | engine-sdk sound for game systems (0856). |  |

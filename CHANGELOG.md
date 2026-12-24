@@ -16,6 +16,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - A game's systems move exact volumes of water and read flow and the ledger (0853).
 - A game's systems read and write weather, on round worlds too (0854).
 - A game's systems plant, find, restage and take scattered copies (0855).
+- A game's systems play and stop sounds (0856).
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
   a `web` package target), touch as recorded input with tap, drag and pinch (PLT-3), a device
   check and seams for closed platforms (PLT-4, PLT-5). Android phones, tablets and standalone

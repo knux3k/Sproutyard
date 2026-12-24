@@ -82,3 +82,4 @@ Numbers (decision 0330):
 | 0853 | engine-sdk exports the fluid seam, which gains `flow` and `ledger`; an area of radius 0 is one cell, so exact volumes need no new form | accepted |
 | 0854 | engine-sdk exports the sky and weather seams; `WorldWeatherAccess` gains `paint`, so a system writes a round world's weather | accepted |
 | 0855 | engine-sdk exports the scatter seam as it is, and by `scatter` the scatter components | accepted |
+| 0856 | engine-sdk exports, by `audio`, the sound request, play and stop calls and the sound components | accepted |

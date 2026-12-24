@@ -383,6 +383,17 @@ supported! {
     "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterStage => ScatterStage;
     "struct" #[cfg(feature = "scatter")] engine_scatter::StageRule => StageRule;
     "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterPiece => ScatterPiece;
+    // Sound (decision 0856). Playing one is an effect, not state: it changes no hash.
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundRequest => SoundRequest;
+    "fn" #[cfg(feature = "audio")] engine_audio::play_sound => play_sound;
+    "fn" #[cfg(feature = "audio")] engine_audio::stop_sound => stop_sound;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundCues => SoundCues;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundCue => SoundCue;
+    "enum" #[cfg(feature = "audio")] engine_audio::SoundWhen => SoundWhen;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundVariants => SoundVariants;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundSpatial => SoundSpatial;
+    "enum" #[cfg(feature = "audio")] engine_audio::Rolloff => Rolloff;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundBus => SoundBus;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,
