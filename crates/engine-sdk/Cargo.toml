@@ -15,6 +15,7 @@ engine-cli = { path = "../engine-cli", default-features = false }
 engine-input = { path = "../engine-input" }
 engine-xr = { path = "../engine-xr" }
 # Only with the feature that runs their module.
+engine-fluid = { path = "../engine-fluid", optional = true }
 engine-physics = { path = "../engine-physics", optional = true }
 engine-terrain = { path = "../engine-terrain", optional = true }
 engine-cells = { path = "../engine-cells", optional = true }
@@ -60,7 +61,7 @@ tilemap = ["engine-cli/tilemap"]
 timeline = ["engine-cli/timeline"]
 terrain = ["engine-cli/terrain", "dep:engine-terrain"]
 scatter = ["engine-cli/scatter"]
-fluid = ["engine-cli/fluid"]
+fluid = ["engine-cli/fluid", "dep:engine-fluid"]
 cells = ["engine-cli/cells", "dep:engine-cells"]
 weather = ["engine-cli/weather"]
 net = ["engine-cli/net"]
