@@ -107,10 +107,10 @@ they wait for ANI-12 to be merged and then run one at a time.
    hashed), a body per index with one byte per channel, a stance (`u16`, 0 all legs carry to
    1 only the back pair, a field of the record and not a channel, read by the compute pass,
    ANI-16 and, through ANI-17, `AnimGait`), a variant byte per place and the place mask. Up
-   to 65,535 bodies; the table is sized at load and grows in steps outside the frame. Writes
-   are queued and land at the start of the next tick, so a full character's gait (hashed,
-   decision 0837) sees a change at the same tick on every machine; any number may be written
-   per tick, and only changed records are sent to the GPU. Rust `set_body`, operation
+   to 65,535 bodies; the table is sized at load and grows in steps outside the frame. A write
+   shows the next frame; a full character's gait (hashed, decision 0837) reads the record as
+   it stood at the start of the tick, so every machine steps on the same values. Any number
+   may be written per tick, and only changed records are sent to the GPU. Rust `set_body`, operation
    `body_set`, script `engine.bodySet(index, values)`. `CrowdCopy` gets `body: u32` (hook-set,
    0 none); the crowd module's draw hook passes a row's body as ANI-12 passes its look
    (`set_row_body`, operation `crowd_body`, script `engine.crowdBody`).
@@ -288,7 +288,7 @@ shape, and the game lets a player hold a body, pick a part, ease it out and resh
 **Done when.** A copy and its full character match in a reference image at the swap at the
 extreme shapes (largest vertex difference stated); reach, look and foot IK tests pass on a
 stretched body; the stepping tests of ANI-15 pass at the extreme leg ratios the channels allow
-(slide and clearance stated); a clip at stance bands and an upper-body clip over walking shown; a ray returns the part by place; a changed shape shows after the next tick; the
+(slide and clearance stated); a clip at stance bands and an upper-body clip over walking shown; a ray returns the part by place; a changed shape shows the next frame; the
 cost of 100 full bodies is stated.
 
 ## FRM-9 No hitch when bodies first come into view
