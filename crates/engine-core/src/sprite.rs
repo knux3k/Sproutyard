@@ -350,10 +350,13 @@ type FrameQuery<'w, 's> = Query<
         &'static SpriteFrame,
         Option<&'static SpriteRegion>,
     ),
-    (Changed<SpriteFrame>, Without<Off>),
+    Changed<SpriteFrame>,
 >;
 
 /// Turns each changed [`SpriteFrame`] into a [`SpriteRegion`] (entities in scene-id order).
+/// Off entities are included (decision 0881): their frame would no longer count as changed
+/// once they come on, and a rewind, which marks every frame changed, would write a region a
+/// plain run never wrote. The region is derived data and an off entity is not drawn.
 pub fn resolve_frames(
     mut commands: Commands,
     q: FrameQuery,

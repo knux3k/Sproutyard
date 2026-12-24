@@ -491,3 +491,22 @@ fn a_value_that_would_not_load_again_keeps_the_last_save() {
     assert_eq!(q.iter(&s.world).next().unwrap().y, 2.0);
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A slot whose file is gone or unreadable but whose backup is good is listed with the
+/// backup's header, since loading it loads the backup (decision 0881).
+#[test]
+fn a_slot_with_a_good_backup_is_listed_as_loadable() {
+    let d = temp_dir("listed-backup");
+    let store = SaveStore::open(d.join("saves")).unwrap();
+    let mut s = sim(&scene(None), &d);
+    s.run(10);
+    save(&mut s, &store, "main");
+    s.run(10);
+    save(&mut s, &store, "main");
+    // A crash between "old save -> backup" and "temp -> save" leaves only the backup.
+    std::fs::remove_file(store.path("main")).unwrap();
+    let info = store.info("main");
+    assert_eq!(info.header.as_ref().map(|h| h.tick), Some(10), "{info:?}");
+    assert!(info.problem.is_some());
+    assert_eq!(store.read("main").unwrap().0.header.tick, 10);
+}

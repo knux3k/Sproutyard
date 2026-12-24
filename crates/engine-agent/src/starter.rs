@@ -702,7 +702,9 @@ fn install_kits(game: &Agent, brief: &Brief, files: &mut Vec<String>) -> Result<
 fn compact(report: &Value) -> String {
     let mut text = report.to_string();
     if text.len() > 600 {
-        text.truncate(600);
+        // At a character boundary: a report holding non-ASCII text (a prompt, a file name)
+        // panicked here after the paid generation had run (decision 0881).
+        text.truncate(text.floor_char_boundary(600));
         text.push_str("...");
     }
     text
@@ -955,4 +957,19 @@ fn run_hash(game: &Agent, ticks: u64, input: Option<&str>) -> Result<String, Err
     crate::engine::feed(game, &mut sim, input, &[])?;
     sim.run(ticks);
     Ok(sim.state_hash())
+}
+
+#[cfg(test)]
+mod compact_tests {
+    use super::compact;
+    use serde_json::json;
+
+    #[test]
+    fn a_long_report_with_wide_characters_is_cut_at_a_character() {
+        // Byte 600 falls inside the first three-byte character.
+        let report = json!({ "note": format!("{}é漢字", "a".repeat(587)) });
+        let text = compact(&report);
+        assert!(text.ends_with("..."));
+        assert!(text.len() <= 603);
+    }
 }

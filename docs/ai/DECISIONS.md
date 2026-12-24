@@ -84,6 +84,7 @@ Numbers (decision 0330):
 | 0860 | Fine fluid tiles step on the calling thread below 4,096 fine cells a tick, on the pool from there; the same bytes either way | accepted |
 | 0862 | Loaded fine fluid tiles keep the coarse flows saved under them, so the hash right after a load is the saved one | accepted |
 | 0880 | Modules that have nothing to do skip building queries (`engine_core::present::any`); `Off` keeps its queries; animation and physics borrow `Rigs` and `ActionState` instead of copying them; joints are found by binary search. Same results | accepted |
+| 0881 | Nine small faults from the critic notes fixed, each with a failing test first: tick length check, sprite frames of off entities, char-safe report cut, render scale under the texture limit, checked save lengths, slots shown from their backup, resampler steps across packets, spawner and camera-cut kit fixes | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
 | 0850 | engine-sdk exports what a game's own systems touch: `Transform`, `SimClock`, `TimeOfDay`, ids, save parts and migration steps, `ActionState` and the pointer ray, and (by feature) hands, hand poses and save modules; never `DeviceState` | accepted |
 | 0851 | A game's systems read and dig the ground through the core seam, exported by engine-sdk; `GroundAccess::height_at_point` takes a point in space on flat and round ground | accepted |

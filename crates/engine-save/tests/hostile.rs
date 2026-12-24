@@ -76,3 +76,25 @@ fn migration_files_never_panic() {
         }
     });
 }
+
+/// Lengths in the header that add up to the body's length only by wrapping around (decision
+/// 0881): the length check passed and slicing the body then panicked. With a matching
+/// checksum, so only the length check stands in the way.
+#[test]
+fn lengths_that_wrap_around_are_refused() {
+    let mut file = seed_file();
+    let total = file.header.scene_bytes + file.header.modules.iter().map(|m| m.bytes).sum::<u64>();
+    file.header.scene_bytes = u64::MAX;
+    file.header.modules[0].bytes = total + 1; // u64::MAX + total + 1 wraps to total
+    file.header.sha256 = Sha256::digest(&file.body)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    let bytes = file.to_bytes().unwrap();
+    let read =
+        std::panic::catch_unwind(|| SaveFile::from_bytes(&bytes).and_then(|f| f.into_snapshot(&["m"])));
+    assert!(
+        matches!(read, Ok(Err(_))),
+        "a crafted save must be refused, not crash the loader"
+    );
+}
