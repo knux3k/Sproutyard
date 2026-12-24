@@ -84,8 +84,10 @@ Numbers (decision 0330):
 | 0867 | A fluid surface eases without a second build: the draw hook eases only meshes built on the latest tick | accepted |
 | 0868 | A fluid surface can hold while its water barely moves: `FluidSurfaceHold` rebuilds only past `mm` from what was drawn | accepted |
 | 0866 | A fluid surface mesh is built round its wet cells only (same triangles) | accepted |
+| 0870 | Blended game shaders read the opaque scene's depth with `// @scene_depth` and `scene_gap(p)`, in `tex3`'s place; a frame that draws one splits its world pass as soft particles do, one without costs nothing | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
 | 0850 | engine-sdk exports what a game's own systems touch: `Transform`, `SimClock`, `TimeOfDay`, ids, save parts and migration steps, `ActionState` and the pointer ray, and (by feature) hands, hand poses and save modules; never `DeviceState` | accepted |
 | 0851 | A game's systems read and dig the ground through the core seam, exported by engine-sdk; `GroundAccess::height_at_point` takes a point in space on flat and round ground | accepted |
+| 0852 | engine-sdk exports the view and ray types, the body seam, and by `physics` the body components, game bodies and queries; physics makes `BodyForces` at start | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
