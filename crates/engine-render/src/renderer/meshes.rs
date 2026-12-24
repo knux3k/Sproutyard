@@ -21,6 +21,9 @@ pub(crate) struct DrawCall<'a> {
     /// The model shares its entity with a shadow-casting point or spot light: it does not
     /// cast into local light shadow maps (a lantern would otherwise block its own light).
     pub lamp: bool,
+    /// False for a group that casts into no shadow map (`BulkDraw.no_shadows`): the views draw
+    /// it, no shadow pass does.
+    pub casts: bool,
     pub part: &'a GpuPart,
     pub material: &'a wgpu::BindGroup,
     /// Index buffer and count of the level drawn (full detail or a reduced level).
@@ -340,6 +343,7 @@ impl MeshCalls<'_> {
             for call in calls
                 .iter()
                 .filter(|c| !(skip_lamps && c.lamp) && c.layers & layers != 0)
+                .filter(|c| c.casts || casters == Casters::InView)
             {
                 let range = match casters {
                     Casters::InView => call.instances.start..call.instances.start + call.seen,
