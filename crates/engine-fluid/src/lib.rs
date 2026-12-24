@@ -857,6 +857,8 @@ impl Module for FluidModule {
             remove: access_remove,
             add_cm3: access_add_cm3,
             remove_cm3: access_remove_cm3,
+            flow: access_flow,
+            ledger: access_ledger,
         });
         BeforeExtract::add(world, "fluid", flush);
         BulkDrawHooks::add(world, draw_hook);
@@ -2250,6 +2252,22 @@ fn kind_opt(kind: &str) -> Option<&str> {
 
 fn access_sample(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
     sample(world, None, x, z).map(|s| [s.depth, s.surface])
+}
+
+fn access_flow(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
+    sample(world, None, x, z).map(|s| s.flow)
+}
+
+fn access_ledger(world: &World, kind: &str) -> Option<[u64; 2]> {
+    let (id, _) = pick(world.get_resource::<FluidWorld>()?, None)?;
+    let ledger = world.get_resource::<FluidLedger>()?;
+    let lines = &ledger.fields.iter().find(|f| f.field == id)?.types;
+    Some(
+        lines
+            .iter()
+            .filter(|t| kind.is_empty() || t.kind == kind)
+            .fold([0, 0], |sum, t| [sum[0] + t.added, sum[1] + t.removed]),
+    )
 }
 
 fn access_volume(world: &World, kind: &str, a: [f32; 3]) -> f64 {
