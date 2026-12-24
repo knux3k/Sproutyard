@@ -53,3 +53,11 @@ cm3 each tick and its front and the water past the dam stay within 10 % of the w
 and falls asleep; a smooth wave 5 cm high bends at most 3.6 mm at a band edge, less than the
 whole step's own ripples (16 mm); fine tiles round a walking focus and a round world's sea
 keep every cm3; the same bytes on 1 and 4 threads and after a save mid-cycle.
+
+## Wind in bands
+
+In wind, each tick read the wind over the whole field and woke every wet chunk, so a gusty sea in bands cost twice its whole-step average. In a 1 km field with half of it sea, 0.8 m deep, in a 12 m/s wind at gustiness 0.5, the average was 2.4 ms at 8 m cells and 4.0 ms at 4 m.
+
+Now only the stepping band's rows read the wind, each at this tick, and only its chunks wake. Wind blocks still start every block from row 0, so a band reads the values a whole read gives. The bytes are the same as before (checked at 1.5, 2 and 3 m cells). A field with gases still reads the whole field on phase 0, when its gases step. With the wind read once per cycle, the same sea measured 1.3 / 2.8 ms (average / p99) at 8 m and 2.5 / 6.2 ms at 4 m.
+
+Test: `a_gusty_sea_in_bands_reads_the_wind_band_by_band_with_the_same_bytes`. It compares against stepping every chunk, on 1 and 4 threads and after a restore mid-cycle.

@@ -543,8 +543,14 @@ impl Grid {
     /// Steps next time every sleeping chunk that holds fluid, without marking it changed (the
     /// wind on its water): a chunk stops looking at its first wet cell.
     pub fn stir_wet(&mut self) {
+        self.stir_wet_rows(0, self.nz);
+    }
+
+    /// [`Self::stir_wet`] over the chunks of cell rows `z0..z1` (whole chunk rows).
+    pub fn stir_wet_rows(&mut self, z0: usize, z1: usize) {
         let ncx = self.chunks_x();
-        for ch in 0..self.awake.len() {
+        let chunks = (z0 / CHUNK) * ncx..z1.div_ceil(CHUNK).min(self.nz.div_ceil(CHUNK)) * ncx;
+        for ch in chunks {
             if self.awake[ch] {
                 continue;
             }

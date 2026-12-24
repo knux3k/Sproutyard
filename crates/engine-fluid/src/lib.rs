@@ -660,10 +660,16 @@ impl FieldRt {
     /// block of cells about `WIND_BLOCK_M` wide (at its first cell): gusts and weather cells
     /// are far wider than a cell, and reading the wind at every cell cost more than a gas
     /// step. Returns false, with every cell still, when the world has no wind at all.
-    fn read_wind(&mut self, world: &World) -> bool {
+    fn read_wind(&mut self, world: &World, rows: [usize; 2]) -> bool {
         let cells = self.grid.cells();
-        self.air_wind.clear();
-        self.air_wind.resize(cells, [0.0; 2]);
+        // Only rows `rows` are read and written; the rest keep what they held.
+        if self.air_wind.len() != cells {
+            self.air_wind.clear();
+            self.air_wind.resize(cells, [0.0; 2]);
+        }
+        let (nx, nz) = (self.grid.nx, self.grid.nz);
+        let [z0, z1] = [rows[0].min(nz), rows[1].min(nz)];
+        self.air_wind[z0 * nx..z1 * nx].fill([0.0; 2]);
         // Wind on a round world's water is not built (decision 0607): its weather and the
         // global wind are not in the faces' frames.
         if self.round.is_some() {
@@ -672,15 +678,16 @@ impl FieldRt {
         let Some(src) = WindSrc::of(world) else {
             return false;
         };
-        let (nx, nz) = (self.grid.nx, self.grid.nz);
         let b = self.wind_block();
         let mut any = false;
-        for cz in (0..nz).step_by(b) {
+        // Blocks start every `b` rows from row 0 whatever rows are asked for, so a band reads
+        // the same values a whole read would.
+        for cz in (z0 - z0 % b..z1).step_by(b) {
             for cx in (0..nx).step_by(b) {
                 let w = self.wind_reading(world, &src, cx, cz);
                 any |= w != [0.0; 2];
                 // The block's every cell takes its first cell's reading.
-                for z in cz..(cz + b).min(nz) {
+                for z in cz.max(z0)..(cz + b).min(z1) {
                     self.air_wind[z * nx + cx..z * nx + (cx + b).min(nx)].fill(w);
                 }
             }
@@ -741,23 +748,25 @@ impl FieldRt {
     /// Sets the wind's push on the water of every wet cell from `air_wind` (PHY-14,
     /// decision 0372) and wakes the chunks it blows over; clears it in still air, so a
     /// field without wind steps exactly as before.
-    fn set_water_wind(&mut self, windy: bool) {
+    fn set_water_wind(&mut self, windy: bool, rows: [usize; 2]) {
         let g = &mut self.grid;
         if !windy {
             g.wind.clear();
             return;
         }
         g.wind.resize(g.cells(), [0; 2]);
+        let [z0, z1] = [rows[0].min(g.nz), rows[1].min(g.nz)];
+        let span = z0 * g.nx..z1 * g.nx;
         // The wind comes in blocks of equal readings: one push per reading. Dry cells take it
         // too (only a cell's fluid reads it).
         let mut last = ([f32::NAN; 2], [0i64; 2]);
-        for (p, w) in g.wind.iter_mut().zip(&self.air_wind) {
+        for (p, w) in g.wind[span.clone()].iter_mut().zip(&self.air_wind[span]) {
             if *w != last.0 {
                 last = (*w, grid::water_push(*w, g.cell_mm));
             }
             *p = last.1;
         }
-        g.stir_wet();
+        g.stir_wet_rows(z0, z1);
     }
 
     /// One gas step: the wind and the height under every cell that holds gas, then
@@ -1708,9 +1717,19 @@ fn fluid_tick(
                 ledger.entry(id, &name).removed += got;
             }
         }
-        let windy = rt.read_wind(world);
-        rt.set_water_wind(windy);
         rt.grid.band = rt.bands.then(|| rt.grid.band_cells(rt.every as usize, phase));
+        // In bands only the stepping band's rows read the wind (each at this tick, as a whole
+        // read would give them), and only its chunks wake: reading and waking the whole field
+        // every tick cost as much as the step. Gases step on phase 0 over the whole field, so
+        // a field with gases reads it all then.
+        let nx = rt.grid.nx.max(1);
+        let rows = match rt.grid.band {
+            Some(_) if phase == 0 && rt.air.is_some() => [0, rt.grid.nz],
+            Some([a, b]) => [a / nx, b / nx],
+            None => [0, rt.grid.nz],
+        };
+        let windy = rt.read_wind(world, rows);
+        rt.set_water_wind(windy, rows);
         let report = match rt.fine.as_mut() {
             Some(f) => {
                 // The seams of the coarse step go into the tiles' edge cells; what is dissolved

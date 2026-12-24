@@ -256,3 +256,39 @@ fn a_round_sea_in_bands_keeps_every_cm3() {
     }
     assert!(summary(&s.world, None).unwrap().stepped > 0, "still moving");
 }
+
+/// A sea of 64 x 160 cells of 2 m (five chunk rows: bands of one or two) in a gusty wind,
+/// stepped every 4 ticks in bands.
+fn windy_sea(threads: usize) -> Sim {
+    let text = r#"{"format":"marionette.scene","version":1,"resources":{"Wind":{"direction":{"x":0.6,"y":0.0,"z":0.8},"strength":12.0,"gustiness":0.5}},"entities":[{"id":1,"components":{"FluidField":{"types":"water.fluids.json","cells":{"x":64,"z":160},"cell_mm":2000,"layers":1,"ground":{"Flat":{"height":0.0}},"edges":"Closed","every":4,"chunks":[]},"FluidBands":{}}}]}"#;
+    let mut s = Sim::with_modules(text, Some("test.scene.json"), 1, modules(), dir()).unwrap();
+    s.world.insert_resource(Jobs::with_threads(threads));
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 1.0).unwrap();
+    s
+}
+
+#[test]
+fn a_gusty_sea_in_bands_reads_the_wind_band_by_band_with_the_same_bytes() {
+    // Each tick only the stepping band reads the wind and wakes. Stepping every chunk every
+    // tick (as the wind used to wake them) gives the same bytes, on any thread count.
+    let (mut a, mut b) = (windy_sea(1), windy_sea(4));
+    engine_fluid::set_always_awake(&mut b.world, true);
+    for t in 0..403 {
+        a.step();
+        b.step();
+        if t % 50 == 0 {
+            assert_eq!(a.state_hash(), b.state_hash(), "tick {t}");
+        }
+    }
+    assert_eq!(a.state_hash(), b.state_hash());
+    // Saved in the middle of a cycle (tick 403: band 3 next) and restored: the same bytes on.
+    let saved = a.save_state();
+    let mut c = windy_sea(2);
+    c.restore(&saved).unwrap();
+    for _ in 0..200 {
+        a.step();
+        c.step();
+    }
+    assert_eq!(a.state_hash(), c.state_hash());
+    stored(&a);
+}
