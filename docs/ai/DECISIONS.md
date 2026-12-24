@@ -84,3 +84,4 @@ Numbers (decision 0330):
 | 0850 | engine-sdk exports what a game's own systems touch: `Transform`, `SimClock`, `TimeOfDay`, ids, save parts and migration steps, `ActionState` and the pointer ray, and (by feature) hands, hand poses and save modules; never `DeviceState` | accepted |
 | 0851 | A game's systems read and dig the ground through the core seam, exported by engine-sdk; `GroundAccess::height_at_point` takes a point in space on flat and round ground | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
+| 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
