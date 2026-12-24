@@ -78,6 +78,7 @@ Numbers (decision 0330):
 | 0831 | Shape channels in a crowd bake (ANI-13): up to 32 named channels of five kinds (length, girth, size, swell, turn) as bytes, a body section after the pose image, no morph weights | accepted |
 | 0832 | The body table and the shaping pass (ANI-13): `BodyTable` of 65,535 bodies, never hashed or saved; a compute pass writes a palette per shaped copy, which look lane 3 points to on mesh instances | accepted |
 | 0833 | A part library welded to a body surface (ANI-14): `place/variant` glTF files, `anim_bake_parts`, open edges take the surface's vertices exactly, weights blend over a band | accepted |
+| 0834 | Bodies of many parts drawn in one multi-draw (ANI-14): `CrowdParts`, a variant byte per place in the body table, one joined library buffer, a counting sort by mesh and one indirect multi-draw per level | accepted |
 | 0800 | A closed water cycle planned as WLD-22 to WLD-25, PHY-19 and PHY-20 (`roadmap/water-cycle.md`, numbers 0801 to 0809): warmth a game holds, counted water in the air with rain into fluid, high ground and snow, ground water, ground carried by running water; all in the engine, rates from the game | accepted |
 | 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
 | 0781 | An Android manifest declares every configuration change its SDK knows: one it leaves out makes Android restart the activity, which hangs the app | accepted |

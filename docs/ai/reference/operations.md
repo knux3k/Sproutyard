@@ -124,7 +124,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
 | `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}. |
 | `anim_bake_parts` | yes | Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` (glTF, one skinned mesh node per place, named by place), `parts` (folder of `place/variant.glb`, variant `none` a cap), `out` (default: the folder with `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps. |
-| `body_set` | yes | Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), and `stance` 0-1. Presentation only: never in the state hash. |
+| `body_set` | yes | Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed. |
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
@@ -3409,7 +3409,7 @@ Output:
 
 ## `body_set`
 
-Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), and `stance` 0-1. Presentation only: never in the state hash.
+Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed.
 
 Mutating: yes.
 
@@ -3420,6 +3420,7 @@ Input:
 | `bake` | string \| null |  | The body bake whose channels `values` names (relative to the project root). |
 | `bytes` | array of integer |  | Raw bytes in channel order; -1 leaves a channel at the bake's own value. |
 | `index` | integer | yes |  |
+| `parts` | array \| null |  | Variant byte per place of a part library (decision 0834): 0 the surface, `k` the place's `k`-th variant as `anim_bake_parts` lists them. |
 | `session` | string | yes |  |
 | `stance` | number \| null |  | 0 (all legs carry) to 1 (only the back pair). |
 | `values` | object |  | Channel name to value (in the channel's range). |

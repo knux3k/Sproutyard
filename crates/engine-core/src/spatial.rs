@@ -845,6 +845,10 @@ pub struct Body {
 #[derive(Resource, Debug, Clone, Default)]
 pub struct BodyTable {
     bodies: std::sync::Arc<Vec<Body>>,
+    /// Per body its variant byte per place of a part library (decision 0834): 0 the place's
+    /// own piece of the body surface, `k` its `k`-th variant in name order. Empty: every place
+    /// draws the surface.
+    parts: std::sync::Arc<Vec<Vec<u8>>>,
     version: u64,
 }
 
@@ -877,7 +881,7 @@ impl BodyTable {
     }
 
     pub fn is_empty(&self) -> bool {
-        self.bodies.len() <= 1
+        self.bodies.len() <= 1 && self.parts.len() <= 1
     }
 
     /// Changes on every write: the renderer sends the table again when it differs.
@@ -889,6 +893,51 @@ impl BodyTable {
     pub fn shared(&self) -> std::sync::Arc<Vec<Body>> {
         std::sync::Arc::clone(&self.bodies)
     }
+
+    /// Most places a body names a variant for (a part library's limit).
+    pub const MAX_PLACES: usize = 512;
+
+    /// Sets body `index`'s variant per place (1 to [`Self::MAX`]; at most
+    /// [`Self::MAX_PLACES`] bytes). The body's shape is set apart with [`Self::set`].
+    pub fn set_parts(&mut self, index: u32, variants: &[u8]) -> std::result::Result<(), String> {
+        if index == 0 || index > Self::MAX {
+            return Err(format!("body index {index} is outside 1 to {}", Self::MAX));
+        }
+        if variants.len() > Self::MAX_PLACES {
+            return Err(format!(
+                "{} places; a body names at most {}",
+                variants.len(),
+                Self::MAX_PLACES
+            ));
+        }
+        let list = std::sync::Arc::make_mut(&mut self.parts);
+        if list.len() <= index as usize {
+            list.resize(index as usize + 1, Vec::new());
+        }
+        list[index as usize].clear();
+        list[index as usize].extend_from_slice(variants);
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Body `index`'s variant bytes (empty when none were set).
+    pub fn parts(&self, index: u32) -> &[u8] {
+        self.parts.get(index as usize).map_or(&[], Vec::as_slice)
+    }
+
+    /// The variant lists, shared (no copy).
+    pub fn shared_parts(&self) -> std::sync::Arc<Vec<Vec<u8>>> {
+        std::sync::Arc::clone(&self.parts)
+    }
+}
+
+/// Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies
+/// draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake,
+/// relative to the scene), each place the variant its body names, all in a few draws. Far
+/// copies keep the bake's model.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct CrowdParts {
+    pub library: String,
 }
 
 /// The second colour a copy has when it has none: white at strength 0.

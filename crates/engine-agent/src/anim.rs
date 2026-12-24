@@ -86,7 +86,7 @@ pub(crate) fn ops() -> Vec<Op> {
             "body_set",
             "Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies \
              that name it: `values` by channel name of the body bake `bake`, or raw `bytes` \
-             (-1 unset), and `stance` 0-1. Presentation only: never in the state hash.",
+             (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed.",
             true,
             body_set,
         ),
@@ -1175,6 +1175,9 @@ pub struct BodySetInput {
     pub bytes: Vec<i32>,
     /// 0 (all legs carry) to 1 (only the back pair).
     pub stance: Option<f32>,
+    /// Variant byte per place of a part library (decision 0834): 0 the surface, `k` the
+    /// place's `k`-th variant as `anim_bake_parts` lists them.
+    pub parts: Option<Vec<u8>>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -1240,6 +1243,13 @@ fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Err
         .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
         .set(input.index, body)
         .map_err(bad)?;
+    if let Some(parts) = &input.parts {
+        s.sim
+            .world
+            .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+            .set_parts(input.index, parts)
+            .map_err(bad)?;
+    }
     s.log("edit", format!("body {}", input.index));
     let bytes = (0..body.channels.len())
         .map(|i| {

@@ -45,6 +45,8 @@ pub struct CrowdFrame {
     pub cards: bool,
     /// What its copies' look values mean (`CrowdLooks`, decision 0824), if it has one.
     pub looks: Option<CrowdLooks>,
+    /// The part library its near and mid copies draw with (`CrowdParts`, decision 0834).
+    pub parts: Option<String>,
     pub copies: Vec<CrowdCopy>,
 }
 
@@ -67,6 +69,10 @@ pub(crate) fn extract(
     let offs = world.components().component_id::<Off>().is_some();
     let far_meshes = world.components().component_id::<CrowdFarMesh>().is_some();
     let with_looks = world.components().component_id::<CrowdLooks>().is_some();
+    let with_parts = world
+        .components()
+        .component_id::<engine_core::spatial::CrowdParts>()
+        .is_some();
     for (e, id, draw) in q.iter(world) {
         if (hides && world.get::<Hidden>(e).is_some()) || (offs && world.get::<Off>(e).is_some()) {
             continue;
@@ -82,6 +88,13 @@ pub(crate) fn extract(
             // A few names and rectangles: copied so the frame owns what it draws.
             looks: if with_looks {
                 world.get::<CrowdLooks>(e).cloned()
+            } else {
+                None
+            },
+            parts: if with_parts {
+                world
+                    .get::<engine_core::spatial::CrowdParts>(e)
+                    .map(|p| p.library.clone())
             } else {
                 None
             },
@@ -402,6 +415,15 @@ pub(crate) struct Crowds {
     looks: BTreeMap<u64, GpuLooks>,
     /// Shaped copies (decision 0831): the palette, the records and this frame's jobs.
     pub(super) bodies: super::bodies::Bodies,
+    /// Part libraries (decision 0834), by file.
+    libraries: BTreeMap<String, Result<super::body_parts::GpuLibrary, String>>,
+    /// Per crowd of the frame, the library it draws its near and mid copies with.
+    frame_libraries: Vec<Option<String>>,
+    parts_calls: Vec<super::body_parts::PartsCall>,
+    part_args: super::body_parts::PartArgs,
+    pairs: Vec<(u32, u32)>,
+    counts: Vec<u32>,
+    order: Vec<u32>,
     // Scratch kept between frames so a steady crowd allocates nothing.
     built: Vec<CrowdInstance>,
     levels: Levels,
@@ -621,6 +643,31 @@ impl Renderer {
                 );
                 self.crowds.bakes.insert(c.bake.clone(), loaded);
             }
+            if let Some(file) = &c.parts {
+                if !self.crowds.libraries.contains_key(file) {
+                    let loaded =
+                        super::body_parts::GpuLibrary::load(&self.shared.device, file, &self.base_dir);
+                    self.crowds.libraries.insert(file.clone(), loaded);
+                }
+                // Its group reads the bake's pose image and the body palette: made once both are.
+                if let (Some(Ok(lib)), Some(Ok(bake))) = (
+                    self.crowds.libraries.get_mut(file),
+                    self.crowds.bakes.get(&c.bake),
+                ) && lib.group.is_none()
+                    && lib.bake == c.bake
+                    && bake.body.is_some()
+                {
+                    let palette = self.crowds.bodies.palette(&self.shared.device);
+                    lib.group = Some(pose_group(
+                        &self.shared.device,
+                        &pass.layout,
+                        (&bake.poses, &lib.part_uniform),
+                        &pass.blank_patches,
+                        &pass.plain_looks,
+                        palette,
+                    ));
+                }
+            }
         }
         let models: Vec<String> = frame
             .crowds
@@ -639,6 +686,26 @@ impl Renderer {
         }
         self.ensure_cards(frame);
         errors.extend(self.ensure_looks(frame));
+        for c in &frame.crowds {
+            let Some(file) = &c.parts else { continue };
+            let msg = match (self.crowds.libraries.get(file), self.crowds.bakes.get(&c.bake)) {
+                (Some(Err(m)), _) => m.clone(),
+                (Some(Ok(lib)), _) if lib.bake != c.bake => format!(
+                    "`{file}` was made for `{}`, and the crowd draws `{}`",
+                    lib.bake, c.bake
+                ),
+                (Some(Ok(_)), Some(Ok(b))) if b.body.is_none() => {
+                    format!("`{}` has no body section, so `{file}` cannot draw on it", c.bake)
+                }
+                _ => continue,
+            };
+            errors.push(
+                Diagnostic::error(codes::ASSET, msg)
+                    .entity(c.entity)
+                    .component("CrowdParts")
+                    .fix("make the library with anim_bake_parts for the crowd's bake, baked with `channels`"),
+            );
+        }
         for c in &frame.crowds {
             let msg = match self.crowds.bakes.get(&c.bake) {
                 Some(Ok(GpuBake { miss: Some(miss), .. })) if c.cards => {
@@ -998,6 +1065,9 @@ pub(super) fn prepare(
     crowds.built.clear();
     crowds.frame_bakes.clear();
     crowds.frame_looks.clear();
+    crowds.frame_libraries.clear();
+    crowds.parts_calls.clear();
+    crowds.part_args.list.clear();
     crowds.bodies.begin();
     if frame.crowds.is_empty() {
         return;
@@ -1014,6 +1084,11 @@ pub(super) fn prepare(
             .get(&c.entity)
             .filter(|l| c.looks.is_some() && l.bake == c.bake);
         crowds.frame_looks.push(looks.map(|_| c.entity));
+        let library = c.parts.as_ref().and_then(|f| match crowds.libraries.get(f) {
+            Some(Ok(l)) if l.bake == c.bake && l.group.is_some() => Some(f.clone()),
+            _ => None,
+        });
+        crowds.frame_libraries.push(library.clone());
         let meaning = looks.map(|l| &l.meaning);
         let Some(Ok(bake)) = crowds.bakes.get(&c.bake) else {
             continue;
@@ -1077,6 +1152,73 @@ pub(super) fn prepare(
         if crowds.built.len() as u32 == first {
             continue;
         }
+        // Near and mid copies of a crowd with a part library draw as parts (decision 0834):
+        // per place the mesh its body names, grouped by mesh in copy order.
+        let lib = library
+            .as_ref()
+            .and_then(|f| crowds.libraries.get(f))
+            .and_then(|l| l.as_ref().ok());
+        if let Some(lib) = lib {
+            let variants = frame.body_parts.as_ref();
+            for (level, range) in ranges.iter().take(2).enumerate() {
+                crowds.pairs.clear();
+                for k in range.clone() {
+                    let i = crowds.levels[level][(k - range.start) as usize].0;
+                    let copy = &c.copies[i as usize];
+                    let chosen = variants
+                        .and_then(|v| v.get(copy.body as usize))
+                        .map_or(&[][..], Vec::as_slice);
+                    for p in 0..lib.places.len() {
+                        if let Some(m) = lib.mesh(p, chosen.get(p).copied().unwrap_or(0)) {
+                            crowds.pairs.push((k, m));
+                        }
+                    }
+                }
+                if crowds.pairs.is_empty() {
+                    continue;
+                }
+                let runs = super::body_parts::group_by_mesh(
+                    &crowds.pairs,
+                    lib.meshes.len(),
+                    &mut crowds.counts,
+                    &mut crowds.order,
+                );
+                let base = crowds.built.len() as u32;
+                for &k in &crowds.order {
+                    let inst = crowds.built[k as usize];
+                    crowds.built.push(inst);
+                }
+                let from = crowds.part_args.list.len() as u32;
+                for (m, at, n) in runs {
+                    let [first_index, index_count, base_vertex] = lib.meshes[m as usize];
+                    crowds.part_args.list.push(wgpu::util::DrawIndexedIndirectArgs {
+                        index_count,
+                        instance_count: n,
+                        first_index,
+                        base_vertex: base_vertex as i32,
+                        first_instance: base + at,
+                    });
+                    stats.instances += n;
+                    stats.triangles += u64::from(index_count / 3) * u64::from(n);
+                }
+                crowds.parts_calls.push(super::body_parts::PartsCall {
+                    crowd: ci,
+                    args: from..crowds.part_args.list.len() as u32,
+                    shadow: c.shadows,
+                });
+            }
+            if let Some(mp) = model.parts.first() {
+                let (base_color, params) = super::instance_material(model, mp, None, None);
+                let u = PartUniform {
+                    base_color,
+                    params,
+                    slot: [0, 254, 0, 0],
+                };
+                shared
+                    .queue
+                    .write_buffer(&lib.part_uniform, 0, bytemuck::bytes_of(&u));
+            }
+        }
         if !ranges[3].is_empty() {
             stats.instances += ranges[3].len() as u32;
             stats.triangles += 2 * ranges[3].len() as u64;
@@ -1088,7 +1230,7 @@ pub(super) fn prepare(
             }
             for (level, range) in ranges.iter().take(3).enumerate() {
                 let n = range.end - range.start;
-                if n == 0 {
+                if n == 0 || (lib.is_some() && level < 2) {
                     continue;
                 }
                 let count = match (level, &cp.levels) {
@@ -1108,6 +1250,7 @@ pub(super) fn prepare(
         }
         write_part_uniforms(&shared.queue, bake, model);
     }
+    super::body_parts::write_args(&shared.device, &shared.queue, &mut crowds.part_args);
     if !crowds.built.is_empty() {
         super::write_growable(
             &shared.device,
@@ -1507,7 +1650,7 @@ pub(super) fn draw(
     let (Some(gpu), Some(ib)) = (crowds.pass.as_ref(), crowds.instances.as_ref()) else {
         return;
     };
-    if (crowds.calls.is_empty() && crowds.card_calls.is_empty())
+    if (crowds.calls.is_empty() && crowds.card_calls.is_empty() && crowds.parts_calls.is_empty())
         || at.layers & RenderLayers::MODEL_DEFAULT == 0
     {
         return;
@@ -1530,6 +1673,19 @@ pub(super) fn draw(
         pass.draw_indexed(0..b.indices.1, 0, call.instances.clone());
         stats.draw_calls += 1;
     }
+    for call in &crowds.parts_calls {
+        let Some((lib, group, args)) = bind_parts(crowds, call) else {
+            continue;
+        };
+        let Some(material) = part_material(crowds, &r.models, call.crowd) else {
+            continue;
+        };
+        let variant = if material.1 { variants::DOUBLE_SIDED } else { 0 };
+        pass.set_pipeline(gpu.lit.get(variant, at.target));
+        pass.set_bind_group(2, material.0, &[]);
+        pass.set_bind_group(3, group, &[0]);
+        draw_parts(r, pass, lib, args, call, stats);
+    }
     if let Some(cards) = crowds.cards.as_ref() {
         super::crowd_atlas::draw_cards(r, cards, pass, at.target, ib, stats);
     }
@@ -1548,6 +1704,71 @@ pub(super) fn card_runs(
     })
 }
 
+/// A parts call's library, its group and the argument buffer.
+fn bind_parts<'a>(
+    crowds: &'a Crowds,
+    call: &super::body_parts::PartsCall,
+) -> Option<(
+    &'a super::body_parts::GpuLibrary,
+    &'a wgpu::BindGroup,
+    &'a wgpu::Buffer,
+)> {
+    let file = crowds.frame_libraries.get(call.crowd)?.as_ref()?;
+    let lib = crowds.libraries.get(file)?.as_ref().ok()?;
+    Some((lib, lib.group.as_ref()?, crowds.part_args.buffer.as_ref()?))
+}
+
+/// The material a crowd's parts draw with: its bake model's first (one per library).
+fn part_material<'a>(
+    crowds: &'a Crowds,
+    models: &'a ModelCache,
+    crowd: usize,
+) -> Option<(&'a wgpu::BindGroup, bool)> {
+    let file = crowds.frame_bakes.get(crowd)?;
+    let Some(Ok(bake)) = crowds.bakes.get(file) else {
+        return None;
+    };
+    let Some(Ok(model)) = models.get(&bake.model) else {
+        return None;
+    };
+    let (group, md) = model.materials.first()?;
+    Some((group, md.double_sided))
+}
+
+/// Draws one parts call: one indirect multi-draw where the device draws indirect instances
+/// from a first instance past zero, else one draw per mesh (the same image).
+fn draw_parts(
+    r: &Renderer,
+    pass: &mut wgpu::RenderPass,
+    lib: &super::body_parts::GpuLibrary,
+    args: &wgpu::Buffer,
+    call: &super::body_parts::PartsCall,
+    stats: &mut RenderStats,
+) {
+    pass.set_vertex_buffer(0, lib.vertices.slice(..));
+    pass.set_vertex_buffer(2, lib.skin.slice(..));
+    pass.set_index_buffer(lib.indices.slice(..), wgpu::IndexFormat::Uint32);
+    let n = call.args.end - call.args.start;
+    if r.shared
+        .device
+        .features()
+        .contains(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+    {
+        let offset = u64::from(call.args.start) * size_of::<wgpu::util::DrawIndexedIndirectArgs>() as u64;
+        pass.multi_draw_indexed_indirect(args, offset, n);
+        stats.draw_calls += 1;
+    } else {
+        for a in &r.crowds.part_args.list[call.args.start as usize..call.args.end as usize] {
+            pass.draw_indexed(
+                a.first_index..a.first_index + a.index_count,
+                a.base_vertex,
+                a.first_instance..a.first_instance + a.instance_count,
+            );
+            stats.draw_calls += 1;
+        }
+    }
+}
+
 /// Near and mid copies of crowds with `shadows` into a shadow map.
 pub(super) fn draw_shadow(
     r: &Renderer,
@@ -1560,7 +1781,7 @@ pub(super) fn draw_shadow(
     let (Some(gpu), Some(ib)) = (crowds.pass.as_ref(), crowds.instances.as_ref()) else {
         return;
     };
-    if !crowds.calls.iter().any(|c| c.shadow) {
+    if !crowds.calls.iter().any(|c| c.shadow) && !crowds.parts_calls.iter().any(|c| c.shadow) {
         return;
     }
     pass.set_pipeline(&gpu.shadow);
@@ -1577,6 +1798,13 @@ pub(super) fn draw_shadow(
         pass.draw_indexed(0..b.indices.1, 0, call.instances.clone());
         stats.draw_calls += 1;
         stats.shadow_instances += call.instances.len() as u32;
+    }
+    for call in crowds.parts_calls.iter().filter(|c| c.shadow) {
+        let Some((lib, group, args)) = bind_parts(crowds, call) else {
+            continue;
+        };
+        pass.set_bind_group(3, group, &[0]);
+        draw_parts(r, pass, lib, args, call, stats);
     }
 }
 

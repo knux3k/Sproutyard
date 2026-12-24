@@ -360,6 +360,8 @@ component CrowdLooks: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
+component CrowdParts.library: string
+component CrowdParts: fields
 component CrowdSpawn.at: object {x, y, z}
 component CrowdSpawn.count: integer
 component CrowdSpawn.crowd: integer
@@ -2091,6 +2093,7 @@ op blockout_add: mutating
 op body_set in.bake?: string | null
 op body_set in.bytes?: array of integer
 op body_set in.index: integer
+op body_set in.parts?: array | null
 op body_set in.session: string
 op body_set in.stance?: number | null
 op body_set in.values?: object
@@ -5055,6 +5058,7 @@ script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.blast: blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void
+script engine.bodyParts: bodyParts(index: number, parts: number[]): number
 script engine.bodySet: bodySet(index: number, channels: (number | null)[], stance?: number): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number

@@ -457,6 +457,8 @@
       const c = l.second ?? {};
       return h.crowd_look(idOf(crowd), row, [c.r ?? 1, c.g ?? 1, c.b ?? 1, c.a ?? 0, l.fade ?? 1, l.patch ?? 0, l.place ?? 0, l.hide ?? 0].map(Number));
     },
+    // A body's part per place (ANI-14): 0 the surface, k the place's k-th variant.
+    bodyParts: (index, parts) => h.body_parts(Number(index), (parts ?? []).map(Number)),
     // A row's body (ANI-13): its index in the body table, 0 none.
     crowdBody: (crowd, row, body) => h.crowd_body(idOf(crowd), row, Number(body ?? 0)),
     // A body (ANI-13): a byte per shape channel (null or undefined leaves it at the bake's own

@@ -572,6 +572,10 @@ declare const engine: {
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
    *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
   crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
+  /** Sets body `index`'s part per place (ANI-14): one byte per place of the part library its
+   *  crowd draws with (`CrowdParts`), 0 the place's own piece of the body surface, `k` its
+   *  `k`-th variant as `anim_bake_parts` lists them. Presentation only. Returns 1. */
+  bodyParts(index: number, parts: number[]): number;
   /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */

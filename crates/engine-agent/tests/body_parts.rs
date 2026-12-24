@@ -322,3 +322,166 @@ fn parts_weld_to_their_places_and_a_part_off_its_edge_is_named() {
     );
     assert!(!dir.join("x.parts").exists());
 }
+
+fn gpu() -> Option<engine_render::Gpu> {
+    match engine_render::Gpu::headless() {
+        Ok(g) => Some(g),
+        Err(e) if std::env::var("SPROUTYARD_REQUIRE_GPU").as_deref() != Ok("1") => {
+            eprintln!("skipping GPU test: {e}");
+            None
+        }
+        Err(e) => panic!("GPU required but unavailable: {e}"),
+    }
+}
+
+/// 30 creatures in rows in front of the camera, drawn from the bake, with the part library
+/// when `parts`.
+fn parts_scene(dir: &Path, parts: bool) -> PathBuf {
+    let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
+    let place = |t: Value| json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 }, "scale": { "x": 1, "y": 1, "z": 1 } });
+    let copies: Vec<Value> = (0..30)
+        .map(|i| {
+            json!({ "position": at(-2.5 + 1.0 * (i % 6) as f64, 0.0, -2.0 - 1.2 * (i / 6) as f64),
+            "yaw_degrees": 0.0, "scale": 1.0, "clip": 0, "phase": (i * 7 % 10) as f64 / 10.0, "speed": 1.0,
+            "tint": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 }, "blend_clip": 0, "blend": 0.0 })
+        })
+        .collect();
+    let mut crowd = json!({ "CrowdDraw": { "bake": "assets/creature.crowd", "near": 30.0, "mid": 60.0, "far": 0.0,
+        "shadows": false, "copies": copies } });
+    if parts {
+        crowd["CrowdParts"] = json!({ "library": "assets/parts.parts" });
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1.0 }, "intensity": 0.4 } },
+        "entities": [
+            { "id": 1, "name": "camera", "components": {
+                "Camera": { "clear_color": { "r": 0.55, "g": 0.68, "b": 0.85, "a": 1.0 },
+                    "projection": { "Perspective": { "far": 100.0, "fov_y_degrees": 55.0, "near": 0.1 } } },
+                "LookAt": { "target": at(0.0, 1.2, -4.0), "up": at(0.0, 1.0, 0.0) },
+                "Transform": place(at(0.0, 2.5, 3.0)) } },
+            { "id": 2, "name": "sun", "components": { "DirectionalLight": {
+                "color": { "r": 1.0, "g": 0.96, "b": 0.9, "a": 1.0 }, "direction": at(-0.5, -1.0, -0.6), "illuminance": 1.1 } } },
+            { "id": 3, "name": "crowd", "components": crowd }
+        ] });
+    let path = dir.join(format!("parts-{parts}.scene.json"));
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    path
+}
+
+fn render_parts(
+    gpu: &engine_render::Gpu,
+    scene: &Path,
+    shape: impl Fn(&mut bevy_ecs::world::World),
+) -> (Vec<u8>, engine_render::RenderStats) {
+    let mut sim = engine_agent::engine::load_file(scene, "parts", 1).unwrap();
+    sim.run(5);
+    shape(&mut sim.world);
+    let mut off = engine_render::Offscreen::new(gpu, 240, 160, 4, scene.parent().unwrap().to_path_buf());
+    let stats = off
+        .render(gpu, &engine_render::extract(&sim.world), None)
+        .unwrap();
+    (off.read_pixels(gpu).unwrap(), stats)
+}
+
+#[test]
+fn bodies_of_different_parts_draw_in_one_multi_draw() {
+    let Some(gpu) = gpu() else { return };
+    let dir = project("draw");
+    let a = dir.join("assets/parts");
+    write_gltf(
+        &a.join("top"),
+        "long",
+        &[(
+            "p",
+            Tube {
+                ys: vec![(1.0, 1), (1.05, 2), (2.8, 2)],
+                r: 0.2,
+                closed: true,
+            },
+        )],
+        false,
+    );
+    write_gltf(
+        &a.join("top"),
+        "none",
+        &[(
+            "p",
+            Tube {
+                ys: vec![(1.0, 1), (1.02, 1)],
+                r: 0.2,
+                closed: true,
+            },
+        )],
+        false,
+    );
+    let mut agent = Agent::new(dir.clone(), false);
+    call(
+        &mut agent,
+        "anim_bake_crowd",
+        json!({ "asset": "assets/creature.gltf",
+        "channels": [{ "name": "girth", "kind": "girth", "bones": ["root"], "min": 0.5, "max": 2.0 }] }),
+    );
+    call(
+        &mut agent,
+        "anim_bake_parts",
+        json!({ "bake": "assets/creature.crowd", "surface": "assets/surface.gltf", "parts": "assets/parts" }),
+    );
+    let (model, model_stats) = render_parts(&gpu, &parts_scene(&dir, false), |_| {});
+    // Every body unset: each place draws its own piece of the surface, the same shape as the
+    // model, in one draw.
+    let (surface, surface_stats) = render_parts(&gpu, &parts_scene(&dir, true), |_| {});
+    let d = engine_render::compare::diff(&model, &surface, engine_render::compare::REFERENCE_THRESHOLD);
+    println!("surface pieces against the model: {d:?}");
+    if let Ok(out) = std::env::var("PARTS_DUMP") {
+        std::fs::write(
+            format!("{out}/model.png"),
+            engine_render::assets::encode_png(240, 160, &model),
+        )
+        .unwrap();
+        std::fs::write(
+            format!("{out}/surface.png"),
+            engine_render::assets::encode_png(240, 160, &surface),
+        )
+        .unwrap();
+    }
+    assert!(d.over_threshold < 0.002, "{d:?}");
+    assert_eq!(
+        surface_stats.draw_calls, model_stats.draw_calls,
+        "{surface_stats:?} {model_stats:?}"
+    );
+    // Thirty bodies: a long top, a cap or the surface's own, and each a girth of its own.
+    let (varied, varied_stats) = render_parts(&gpu, &parts_scene(&dir, true), |w| {
+        let mut table = engine_core::spatial::BodyTable::default();
+        let mut q = w.query::<&mut engine_core::spatial::CrowdDraw>();
+        for mut draw in q.iter_mut(w) {
+            for (i, c) in draw.copies.iter_mut().enumerate() {
+                let body = i as u32 + 1;
+                c.body = body;
+                let mut b = engine_core::spatial::Body {
+                    set: 1,
+                    ..Default::default()
+                };
+                b.channels[0] = (i * 37 % 256) as u8;
+                table.set(body, b).unwrap();
+                table.set_parts(body, &[0, (i % 3) as u8]).unwrap();
+            }
+        }
+        w.insert_resource(table);
+    });
+    let d = engine_render::compare::diff(&surface, &varied, engine_render::compare::REFERENCE_THRESHOLD);
+    println!("varied bodies against the surface: {d:?}");
+    if let Ok(out) = std::env::var("PARTS_DUMP") {
+        std::fs::write(
+            format!("{out}/varied.png"),
+            engine_render::assets::encode_png(240, 160, &varied),
+        )
+        .unwrap();
+    }
+    assert!(d.over_threshold > 0.02, "{d:?}");
+    assert_eq!(
+        varied_stats.draw_calls, surface_stats.draw_calls,
+        "{varied_stats:?}"
+    );
+    // Two places a copy: 60 part instances.
+    assert_eq!(varied_stats.instances, 60, "{varied_stats:?}");
+}
