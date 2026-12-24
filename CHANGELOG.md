@@ -7,6 +7,25 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Fixed: memory and save files no longer grow for as long as a game runs. A player's window
+  records its input only with `--record`, a web page only after `Game.record()` (#522).
+- Content: a STEP file is read once into a cached model that packages carry, so packaged games
+  need no STEP reader (AST-18).
+
+## [0.9.0] - 2026-12-24
+
+Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
+engine builds for the web and Android, and a whole-engine review fixed saves, crashes and
+advisories before this tag. `engine-sdk`, the supported Rust surface, is in a tag for the first
+time. Feature levels are in `docs/ai/STATUS.md`.
+
+### Known issues
+
+- With `SPROUTYARD_RUN_ROOT` set to a folder that holds other files, the start-up sweep can
+  delete folders there that the engine did not make. Point it only at an empty folder. Fixed in
+  0.9.1.
+- Play online games only with people you trust until 0.9.1, which fixes a fault in online play.
+
 ### Added
 
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,
@@ -23,7 +42,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   gradient surfaces (REN-17, REN-19); noise and distance-field snippets (REN-18); baked light
   for still scenes, with a probe grid and blended reflection probes (REN-11).
 - Content: STEP files from CAD load as models, by stage or part, in metres with surface normals
-  (AST-17, planned with AST-18 to AST-23 in #519), read once into a cached model that packages carry, so packaged games need no STEP reader (AST-18); packed, prepared game data in `game.pack` (AST-12); more file formats, JPEG, WebP,
+  (AST-17, planned with AST-18 to AST-23 in #519); packed, prepared game data in `game.pack` (AST-12); more file formats, JPEG, WebP,
   KTX2 and quantised glTF (AST-6); importers checked against real files (AST-2); Unity scenes,
   hierarchies, clips, controllers and sounds (AST-3); retargeting and a shared clip library
   (ANI-5); free recoloring of PNG, glTF and glb with `recolor_asset` (#450).
@@ -57,6 +76,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   `rows`, a filter or `all: true`; `project_validate` is paged (#520).
 - Fixed: an Android game no longer hangs when the system language, text size or the like changes
   while it runs (#520).
+- Fixed: drawing a STEP model no longer panics the renderer (AST-17, #527).
 - Content and pipelines: Tripo can rig a generated model, so `model.rig` works with a real
   provider (AST-9, #484); a fuller CC0 pool with a `pool_coverage` count and live sources
   (AST-13, #487); a mod can ship as one `.pack` file beside the folder form (SHP-7, #482);
@@ -72,13 +92,14 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Sound: files marked `"streaming": true` are decoded while they play on the device player
   (AST-7, #490).
 - Speed: script turns, navigation steps, tile map loading, bulk draw copies and rollback
-  restores are cheaper (#508); a native build compiles the script prelude once per process
+  restores are cheaper (#508); physics, terrain and scatter keep their per-tick queries between
+  ticks, so a tick of any scene with physics is cheaper (#517); a native build compiles the script prelude once per process
   and loads it as bytecode (one reviewed `unsafe` call, decision 0767).
 - Releases: `scripts/release-check.sh` checks that the changelog covers every merged pull
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512.
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512, #519.
 
 ## [0.8.0] - 2026-12-13
 
