@@ -275,3 +275,33 @@ fn hashes_match_on_any_thread_count_and_after_save_and_load() {
     assert_eq!(a.snapshot().to_text(), c.snapshot().to_text());
     assert!(conserved(&a));
 }
+
+/// A save made with fine tiles open loads with the hash it was saved with, before any tick
+/// (decision 0862). Netplay sends a late joiner `Sim::save_state` bytes and compares hashes
+/// from the tick it joins; a rollback returns to a checkpoint and compares too.
+#[test]
+fn a_restored_save_with_open_tiles_has_the_hash_it_was_saved_with() {
+    let mut a = flooded(1);
+    for t in 0..120 {
+        move_focus(&mut a, 10, 14.0 + t as f32 * 0.05, 16.0);
+        a.step();
+    }
+    assert!(
+        !summary(&a.world, None).unwrap().tiles.is_empty(),
+        "tiles are open"
+    );
+    let saved = a.state_hash();
+    let snap = a.save_state();
+    let back = a.checkpoint();
+    let mut c = flooded(1);
+    c.restore(&snap).unwrap();
+    assert_eq!(c.state_hash(), saved, "right after the load");
+    a.step();
+    c.step();
+    assert_eq!(c.state_hash(), a.state_hash(), "one tick on");
+    for _ in 0..5 {
+        a.step();
+    }
+    a.rewind(&back).unwrap();
+    assert_eq!(a.state_hash(), saved, "right after a rollback");
+}

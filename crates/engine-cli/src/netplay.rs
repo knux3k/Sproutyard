@@ -387,6 +387,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 }
             }
             apply_frame(&mut sim, &cfg, &frame).map_err(|e| err(e.to_string()))?;
+            // A match runs for hours, and a player who joins gets the world as a save.
+            engine_input::keep_recording(&mut sim.world, false);
             sim.step();
             if let Some(r) = recorder.as_mut() {
                 r.frame(frame);
@@ -621,6 +623,7 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
                 rng.input(&cfg.actions, flags.input_change, &mut values);
                 client.set_local(&values);
                 apply_frame(&mut sim, &cfg, &f).map_err(|e| err(e.to_string()))?;
+                engine_input::keep_recording(&mut sim.world, false);
                 sim.step();
                 if let Some(r) = recorder.as_mut() {
                     r.frame(f);

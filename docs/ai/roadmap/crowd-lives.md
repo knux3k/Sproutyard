@@ -149,6 +149,12 @@ cost above holds; a script asks for 500 rows in one call.
    pixels belong to second-colour parts (decision 0825 picks how, and states the memory).
    Patches and hidden parts stay on meshes only.
 5. No extra draw per copy: the values ride in the instance the copy already has.
+6. A layout that can grow (decision 0824 writes it down): the look values sit in their own
+   block of the instance after today's fields, in 4-byte lanes with fixed meanings, so later
+   per-copy values (shape values, part choices) are added as new lanes without moving the
+   old ones. One `u32` lane is reserved for a body index (`body` on `CrowdCopy`, 0 = none),
+   which the creature-bodies plan fills; ANI-12 writes 0 there. The hide mask keeps meaning
+   the model's named parts that `CrowdLooks` lists.
 
 **Cost.** The bytes the instance grows by (CPU upload and GPU) and any atlas growth, stated
 per copy and per bake; render CPU for 10,000 copies within ANI-8's budget.

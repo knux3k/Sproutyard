@@ -40,7 +40,8 @@ calls `Game.start(canvas, scene, seed)` and `frame(now)` each animation frame; k
 button through `left(down)` (screen panels and `UiButton` clicks, as the desktop window does),
 fingers through `touch(id, phase, x, y)` as recorded `touch.*` actions with tap, drag and
 pinch (decision 0591; a phone browser with WebGPU plays a web package), sound starts on the
-first key, click or touch. `resume()` after the page was hidden skips the catch-up.
+first key, click or touch. `resume()` after the page was hidden skips the catch-up. Inputs are
+recorded for `recording()` only after `record()` (`play.html?...&record`, decision 0774).
 
 Jobs (decision 0759) run in the browser's own WebAssembly: `engine-jobs-ts` compiles the job
 file as natively and hands the module to `WebAssembly.Module` (`runtime/web.rs`), with the
