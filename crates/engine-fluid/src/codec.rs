@@ -8,6 +8,11 @@
 //! after the carries, its dissolved volumes and the parts of a cubic centimetre each still
 //! owes, by place; a state without any reads and writes as before.
 //!
+//! What floating bodies push aside ([`Grid::disp`]) follows the cells, only where there is any:
+//! per displaced cell its place in the chunk, counted on from the one before, and the
+//! micrometres. The next tick's buoyancy reads it before it is worked out again (decision
+//! 0777), so a run restored without it would part from the run it was saved from.
+//!
 //! Ownership: encoding borrows the grid and returns an owned `String`; decoding writes into
 //! the grid it is given.
 
@@ -16,6 +21,9 @@ use crate::types::{Consts, MAX_SOLUTES};
 
 /// Added to a slot's type id when dissolved volumes follow (type ids are below 64).
 const DISSOLVED: u64 = 256;
+
+/// The most micrometres of head a saved cell may be raised by: a kilometre, past any body.
+const MAX_DISP: u64 = 1_000_000_000;
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -62,6 +70,15 @@ pub fn encode(g: &Grid, c: usize) -> Option<String> {
             }
         }
     }
+    let mut next = 0u64;
+    for (i, cell) in chunk_cells(g, c).enumerate() {
+        if g.disp[cell] > 0 {
+            put(&mut bytes, i as u64 - next);
+            put(&mut bytes, g.disp[cell].unsigned_abs());
+            next = i as u64 + 1;
+            any = true;
+        }
+    }
     any.then(|| format!("{c}:{}", base64(&bytes)))
 }
 
@@ -83,7 +100,7 @@ pub fn decode(g: &mut Grid, text: &str, consts: &[Consts]) -> Result<usize, Stri
     let bytes = unbase64(body).ok_or_else(|| format!("chunk {c} is not base64"))?;
     let mut at = 0usize;
     let cells: Vec<usize> = chunk_cells(g, c).collect();
-    for cell in cells {
+    for &cell in &cells {
         let used = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))? as usize;
         if used > g.layers {
             return Err(format!(
@@ -140,8 +157,17 @@ pub fn decode(g: &mut Grid, text: &str, consts: &[Consts]) -> Result<usize, Stri
             g.carry[cell * g.layers + i] = r;
         }
     }
-    if at != bytes.len() {
-        return Err(format!("chunk {c} has bytes left over"));
+    let mut next = 0u64;
+    while at < bytes.len() {
+        let skip = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+        let um = get(&bytes, &mut at).ok_or_else(|| format!("chunk {c} ends early"))?;
+        let i = next.saturating_add(skip);
+        let cell = usize::try_from(i).ok().and_then(|i| cells.get(i));
+        let (Some(&cell), 1..=MAX_DISP) = (cell, um) else {
+            return Err(format!("chunk {c} has bytes left over"));
+        };
+        g.load_disp(cell, um as i64);
+        next = i + 1;
     }
     Ok(c)
 }
