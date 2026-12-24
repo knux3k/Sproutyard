@@ -80,3 +80,4 @@ Numbers (decision 0330):
 | 0851 | A game's systems read and dig the ground through the core seam, exported by engine-sdk; `GroundAccess::height_at_point` takes a point in space on flat and round ground | accepted |
 | 0852 | engine-sdk exports the view and ray types, the body seam, and by `physics` the body components, game bodies and queries; physics makes `BodyForces` at start | accepted |
 | 0853 | engine-sdk exports the fluid seam, which gains `flow` and `ledger`; an area of radius 0 is one cell, so exact volumes need no new form | accepted |
+| 0854 | engine-sdk exports the sky and weather seams; `WorldWeatherAccess` gains `paint`, so a system writes a round world's weather | accepted |

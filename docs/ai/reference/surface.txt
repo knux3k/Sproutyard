@@ -4853,6 +4853,7 @@ rust engine_sdk::BodyProbe: struct
 rust engine_sdk::BodyState: struct
 rust engine_sdk::Camera: struct
 rust engine_sdk::CellPoint: struct
+rust engine_sdk::Clouds: struct
 rust engine_sdk::Collider: struct
 rust engine_sdk::ColliderShape: enum
 rust engine_sdk::CollisionLayers: struct
@@ -4920,6 +4921,8 @@ rust engine_sdk::Part: struct
 rust engine_sdk::PartFns: struct
 rust engine_sdk::PartMigrate: struct
 rust engine_sdk::Position: struct
+rust engine_sdk::Precipitation: struct
+rust engine_sdk::PrecipitationKind: enum
 rust engine_sdk::Quat: struct
 rust engine_sdk::QueryHit: struct
 rust engine_sdk::QueryOptions: struct
@@ -4939,6 +4942,9 @@ rust engine_sdk::Sim: struct
 rust engine_sdk::SimClock: struct
 rust engine_sdk::SimRng: struct
 rust engine_sdk::SimSnapshot: struct
+rust engine_sdk::Sky: struct
+rust engine_sdk::SkyKind: enum
+rust engine_sdk::SkyLight: struct
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
@@ -4949,12 +4955,27 @@ rust engine_sdk::Target: enum
 rust engine_sdk::Terrain: struct
 rust engine_sdk::TerrainTiles: struct
 rust engine_sdk::TileCell: struct
+rust engine_sdk::TimeControl: struct
 rust engine_sdk::TimeOfDay: struct
 rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
 rust engine_sdk::Vec3: struct
 rust engine_sdk::Velocity: struct
 rust engine_sdk::ViewScale: struct
+rust engine_sdk::Weather: struct
+rust engine_sdk::WeatherAccess: struct
+rust engine_sdk::WeatherArea: enum
+rust engine_sdk::WeatherOrigin: struct
+rust engine_sdk::WeatherQuantity: enum
+rust engine_sdk::WeatherRect: struct
+rust engine_sdk::WeatherSample: struct
+rust engine_sdk::WeatherSize: struct
+rust engine_sdk::WeatherState: struct
+rust engine_sdk::WeatherValues: type
+rust engine_sdk::WeatherWatch: struct
+rust engine_sdk::WorldWeather: struct
+rust engine_sdk::WorldWeatherAccess: struct
+rust engine_sdk::WorldWeatherState: struct
 rust engine_sdk::XrHand: struct
 rust engine_sdk::XrRig: struct
 rust engine_sdk::XrTracked: struct
@@ -4983,6 +5004,7 @@ rust engine_sdk::shape_cast: fn
 rust engine_sdk::spawn_scene_entity: fn
 rust engine_sdk::take_ids: fn
 rust engine_sdk::view_scale: fn
+rust engine_sdk::weather_values: fn
 script AnimEvent.clip: clip: string
 script AnimEvent.entity: entity: number
 script AnimEvent.name: name: string

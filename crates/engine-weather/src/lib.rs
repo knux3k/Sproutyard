@@ -235,6 +235,7 @@ impl Module for WeatherModule {
             sample: globe::access_sample,
             cells: globe::access_cells,
             grid: globe::access_grid,
+            paint: globe::access_paint,
         });
         BeforeExtract::add(world, "weather", flush);
         // Each round world's own weather (PHY-15), beside or without the scene's.

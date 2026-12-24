@@ -2382,6 +2382,7 @@ dependencies = [
  "engine-physics",
  "engine-save",
  "engine-terrain",
+ "engine-weather",
  "engine-xr",
  "schemars",
  "serde",
