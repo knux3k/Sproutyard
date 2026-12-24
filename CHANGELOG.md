@@ -7,6 +7,9 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Fixed: memory and save files no longer grow for as long as a game runs. A player's window
+  records its input only with `--record`, a web page only after `Game.record()` (#522).
+
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
