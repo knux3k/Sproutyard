@@ -66,6 +66,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-24 | Few fine fluid tiles on one thread (0860): below 4,096 fine cells a tick the tiles skip the pool, 3 small tiles 0.75 to 0.51 ms a tick on four threads; large scenes unchanged. |  |
 | 2026-12-24 | engine-sdk names for game systems (0850): Transform, SimClock, TimeOfDay, ids, save parts and migrations, ActionState and the pointer ray, hands by feature. |  |
 | 2026-12-24 | engine-sdk ground seam for game systems (0851): height under a point on flat and round ground, edits, stores. |  |
+| 2026-12-24 | engine-sdk bodies and view for game systems (0852): rays, body seam, game bodies and queries. |  |
 | 2026-12-22 | Critical read, memory fixes (0774): animated shader materials, many surface textures and input recordings no longer grow or reload for as long as a game runs. |  |
 | 2026-12-22 | Critical read, online fixes (0775): bad or oversized inputs stop nobody, players can come back, large messages get through Steam, uploads made offline are repeated. |  |
 | 2026-12-24 | Fluid load hash (0862): with fine tiles open, the hash right after a load, a late join or a rollback is the saved one; running results unchanged. |  |
