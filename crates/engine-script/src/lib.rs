@@ -60,7 +60,9 @@ use engine_core::rng::SimRng;
 use engine_core::scene::{SceneId, SceneName};
 use engine_core::tags::Tags;
 use engine_core::tween;
-use engine_core::weather::{WeatherAccess, WeatherArea, WeatherQuantity, WeatherRect};
+use engine_core::weather::{
+    WarmthAccess, WarmthPlace, WeatherAccess, WeatherArea, WeatherQuantity, WeatherRect,
+};
 use engine_core::{Diagnostic, Errors, Kind, Registry, Severity};
 use rquickjs::function::Opt;
 /// A script string argument read in place (no Rust copy): `.as_str()` borrows it.
@@ -2355,6 +2357,73 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                     let values = engine_core::weather::values_from_units(given)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
                     (access.paint)(world, area, &values)
+                        .map(|n| n as f64)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    // `engine.weatherWarmth` (WLD-22, decision 0801): warmth a game holds, through
+    // `WarmthAccess`. Shape 4 is the shift, 0 to 3 an area as `weather_set`; world -1 is the
+    // flat weather.
+    let b = Arc::clone(bridge);
+    h.set(
+        "weather_warmth",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  shape: f64,
+                  a: Vec<f64>,
+                  c: f64,
+                  on: f64,
+                  face: f64|
+                  -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let Some(access) = world.get_resource::<WarmthAccess>().copied() else {
+                        return Err(throw(
+                            &ctx,
+                            "script.no_module: held warmth needs the weather module".into(),
+                        ));
+                    };
+                    let limit = f64::from(engine_core::weather::MAX_HELD_C) / 100.0;
+                    if !(c.is_finite() && c.abs() <= limit) {
+                        return Err(throw(
+                            &ctx,
+                            format!("script.bad_value: weatherWarmth takes -{limit} to {limit} C"),
+                        ));
+                    }
+                    let at = |i: usize| a.get(i).copied().unwrap_or(f64::NAN);
+                    let area = match shape as u32 {
+                        0 => WeatherArea::Circle {
+                            x: at(0),
+                            z: at(1),
+                            radius: at(2),
+                        },
+                        1 => WeatherArea::Rect {
+                            x0: at(0),
+                            z0: at(1),
+                            x1: at(2),
+                            z1: at(3),
+                        },
+                        2 => WeatherArea::Line {
+                            x0: at(0),
+                            z0: at(1),
+                            x1: at(2),
+                            z1: at(3),
+                            width: at(4),
+                        },
+                        _ => WeatherArea::All,
+                    };
+                    let place = if shape as u32 == 4 {
+                        WarmthPlace::Shift
+                    } else {
+                        WarmthPlace::Field {
+                            area,
+                            face: face.max(0.0) as usize,
+                        }
+                    };
+                    let on = (on >= 0.0).then_some(on as u64);
+                    (access.set)(world, on, place, (c * 100.0).round() as i32)
                         .map(|n| n as f64)
                         .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
                 })
