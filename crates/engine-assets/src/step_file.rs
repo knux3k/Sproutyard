@@ -100,9 +100,13 @@ pub fn load(path: &Path) -> Result<ModelData, String> {
                 model.materials.len() - 1
             });
         let node = node_for(&mut model.rig, &mut nodes, &p.path, transform);
+        // Every mesh has one texture coordinate per vertex (the renderer reads them); a STEP
+        // part has none of its own until grain coordinates are made for it.
+        let uvs = vec![[0.0; 2]; p.positions.len()];
         model.parts.push(Part {
             mesh: MeshData {
                 positions: p.positions.iter().map(|v| v.map(|c| c * MM)).collect(),
+                uvs,
                 normals: p.normals,
                 indices: p.indices,
                 ..MeshData::default()
@@ -224,6 +228,11 @@ mod tests {
         // The vase stands 20 mm in front of the middle (CAD -Y): engine +Z.
         let vase = m.parts[11].transform.w_axis;
         assert!((vase.z - 0.02).abs() < 1e-6 && vase.y.abs() < 1e-6, "{vase}");
+        // One normal and one texture coordinate per position: the renderer reads both.
+        for p in &m.parts {
+            assert_eq!(p.mesh.normals.len(), p.mesh.positions.len());
+            assert_eq!(p.mesh.uvs.len(), p.mesh.positions.len());
+        }
     }
 
     #[test]
