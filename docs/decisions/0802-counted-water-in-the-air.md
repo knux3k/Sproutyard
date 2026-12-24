@@ -111,12 +111,17 @@ counted cycle on a wet world was the sea's own motion, not the bookkeeping.
   where the body now stands above dry ground beside it, or below wet water beside it, both
   cells wake, so a lake that rises over a wall floods it and two lakes join. Deposits leave
   awake flags as they were.
-- Bodies are found by union-find over the cells in index order (each body's cells listed in
-  index order, numbered by its lowest cell) and kept between trades. The grid marks a chunk
-  touched when a step covers it or a cell in it is woken, walled, copied or given ground; a
-  trade judges again only the cells of touched chunks and finds the bodies anew only if one
-  changed (an edit or open fine tiles find them anew every time). A debug build checks the
-  kept bodies against a fresh search at every trade.
+- Bodies are kept per chunk of 32 x 32 cells and between trades. Each chunk holds its calm
+  pieces (cells joined inside it by union-find in index order); a chunk wholly calm (with
+  plain neighbours) is one piece and a chunk with no calm cell has none, without the search.
+  The grid marks a chunk touched when a step covers it or a cell in it is woken, walled,
+  copied or given ground; a trade searches again only the touched chunks (in parallel, each
+  cell's piece written back by bands of chunk rows), then joins pieces across chunk borders.
+  Each pair of neighbouring chunks keeps the pieces its border joins and its cross-border
+  shore cells, read again only when one of its chunks was searched; the join itself is a
+  union-find over pieces. Bodies are numbered by their lowest piece. Each weather cell keeps
+  the pieces its places lie in, worked out again only over searched chunks. The result is
+  what a whole search gives, and a debug build checks that at every trade.
 - The deposit is a plain change of each cell's one slot, in parallel over pieces of the
   body (disjoint slot runs, so threads cannot change a bit).
 
@@ -153,13 +158,20 @@ build on 4 cores of a shared cloud machine, without the plan's bands:
 | counted, `calm`, `hold_um` 0 | 0.96 ms | 10.1 ms |
 | counted, `calm`, `hold_um` 2000 | 0.79 to 0.86 ms | 7.8 to 10.0 ms |
 
-- With `calm` the sea sleeps through every pass. A pass's last tick holds the bulk read
-  (1.0 to 1.8 ms, 390,150 places in parallel) and the trade (1.1 to 3.4 ms: splitting the
-  cells, the even deposit, the shore check), about 4 to 5 ms of counted water in all; the
-  carry (64 sub-steps of 12,288 faces, 5 to 6 ms when it ran at the pass's end) is now about
-  0.3 ms on each tick of the pass. Finding the bodies of the whole sea once costs 20 to 40
-  ms; it happens at the first trade and again only where water that was moving comes to
-  rest or starts to move.
+- With `calm` the sea sleeps through every pass. Kept bodies brought these down (same run,
+  `calm`, `hold_um` 0): mean 1.1 to 0.83 ms, p99 6.4 to 3.0 ms, worst tick 7.8 to 3.5 ms.
+  At rest a trade's search costs about 0.1 ms (was 0.5) and matching weather cells to
+  bodies 0.1 (was 1.7). With water moving (a hand's worth poured every 4 ticks), the search
+  is at most 1.0 ms a trade (was 2.6) and the matching at most 0.25 (was 1.6); the fluid's
+  own step of the moving chunks costs far more there. A whole search, at the first trade
+  after a load, costs 6 to 7 ms once (390,150 cells in parallel, limited by memory speed).
+- What is left of a pass's last tick: the bulk read, the even deposit over every sea cell
+  (1.0 to 1.5 ms, limited by memory speed, so more threads do not help), the carry's last
+  sub-steps (0.3 to 0.4) and the phase changes (0.3). The carry (64 sub-steps of 12,288
+  faces, 5 to 6 ms when it ran at the pass's end) runs about 0.3 ms on each tick of the pass.
+- Next step if a game needs a worst tick under 3 ms: spread the even deposit over the next
+  pass's slices. A deposit in progress then has to be saved (old saves load with none
+  pending), so a load mid-deposit continues it the same way.
 - Read and trade stay on one tick: a read kept for a later tick would have to be saved, or
   a load between them would trade differently.
 - The bulk read of 390,150 places went from 10.6 ms to 1.3 ms with places kept by cell.
