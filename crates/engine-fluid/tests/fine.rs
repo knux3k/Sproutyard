@@ -277,7 +277,7 @@ fn hashes_match_on_any_thread_count_and_after_save_and_load() {
 }
 
 /// Fine tiles stepping fewer than `PARALLEL_MIN_CELLS` cells in a tick step on the calling
-/// thread, more on the pool (decision 0810): the same bytes on 1 and 4 threads on both sides.
+/// thread, more on the pool (decision 0860): the same bytes on 1 and 4 threads on both sides.
 #[test]
 fn few_tiles_step_on_one_thread_and_many_on_the_pool_with_the_same_bytes() {
     // 128 x 128 m of 2 m cells, tiles of 16 cells of 0.25 m; a pond spilling at each focus.

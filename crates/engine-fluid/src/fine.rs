@@ -152,7 +152,7 @@ pub(crate) struct Fine {
 }
 
 /// Fine cells of the tiles stepping in a tick below which they step on the calling thread:
-/// 16 tiles of 16 x 16 cells. Measured on 4 cores (decision 0810): 3 to 12 tiles of 256 cells
+/// 16 tiles of 16 x 16 cells. Measured on 4 cores (decision 0860): 3 to 12 tiles of 256 cells
 /// took 2 to 40 % longer on the pool than on one thread; from about 20 tiles, or 5 tiles of
 /// 1,024 cells, the pool wins.
 pub const PARALLEL_MIN_CELLS: usize = 4096;

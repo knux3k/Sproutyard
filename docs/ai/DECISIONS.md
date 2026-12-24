@@ -77,5 +77,5 @@ Numbers (decision 0330):
 | 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
 | 0781 | An Android manifest declares every configuration change its SDK knows: one it leaves out makes Android restart the activity, which hangs the app | accepted |
 | 0782 | Release 0.9.0: version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
-| 0810 | Fine fluid tiles step on the calling thread below 4,096 fine cells a tick, on the pool from there; the same bytes either way | accepted |
+| 0860 | Fine fluid tiles step on the calling thread below 4,096 fine cells a tick, on the pool from there; the same bytes either way | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
