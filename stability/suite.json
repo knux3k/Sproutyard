@@ -1212,6 +1212,15 @@
       "tick_budget_ms": 2.0
     },
     {
+      "name": "knight-gait",
+      "description": "Stepping for any stance: a CC0 knight moved round a circle stands, walks, trots, slows and stops while its AnimGait plants its feet on the ground (found by ray) and swings its arms; no clip moves its feet.",
+      "kind": "sim",
+      "scene": "examples/knight-gait.scene.json",
+      "fast_ticks": 720,
+      "long_ticks": 18000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "knight-ragdoll",
       "description": "Ragdolls and springy bones: a CC0 knight's ragdoll (12 bodies, cone and hinge joints) falls down a flight of stairs and comes to rest, and a running knight's arms swing on springs.",
       "kind": "sim",
@@ -1719,6 +1728,15 @@
       "description": "Weather field (package WLD-14): a 256 km map of 1 km cells moved 16 rows a tick; a painted rain front and six seeded pressure centres cross it while a farm and a pass watch rain and warmth; headless, saved and restored mid-pass by the suite.",
       "kind": "sim",
       "scene": "examples/weather-front.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 1.0
+    },
+    {
+      "name": "weather-warmth",
+      "description": "Warmth a game holds (package WLD-22): the weather-front map with a 3 C shift everywhere, 2 C more over the east half and 4 C less in a circle, kept in the scene and added each pass while centres cross it; headless, saved and restored mid-pass by the suite.",
+      "kind": "sim",
+      "scene": "examples/weather-warmth.scene.json",
       "fast_ticks": 600,
       "long_ticks": 216000,
       "tick_budget_ms": 1.0

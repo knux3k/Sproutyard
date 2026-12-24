@@ -652,6 +652,9 @@ impl Renderer {
         self.models.retain(|k, _| models.contains(k.as_str()));
         self.sprite_textures.retain(|k, _| images.contains(k.as_str()));
         self.surfaces.clear();
+        if let Some(g) = self.game.as_mut() {
+            g.clear_materials();
+        }
         before - self.cached_assets()
     }
 

@@ -652,6 +652,12 @@ declare const engine: {
    *  pass under way.
    *  Returns the cells covered. Wind and rain are worked out again each pass. */
   weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
+  /** Holds warmth over the weather (kept and added each pass, so the cells relax toward
+   *  it): `"shift"` adds `celsius` everywhere; an area (as `weatherSet`, or null for every
+   *  cell) sets the field there. `world`: a round world's entity, whose field takes a circle
+   *  `{x, z, radius}` on `face` (metres on it) or null. -50 to 50 C. Applies at the end of
+   *  the pass under way. Returns the cells covered. */
+  weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a

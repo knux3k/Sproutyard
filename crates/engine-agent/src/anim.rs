@@ -1146,21 +1146,6 @@ fn graph_state(agent: &mut Agent, input: GraphStateInput) -> Result<GraphStateOu
     })
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn a_bake_names_its_model_from_its_own_folder() {
-        assert_eq!(super::relative_to("assets", "assets/knight.glb"), "knight.glb");
-        assert_eq!(super::relative_to("", "assets/knight.glb"), "assets/knight.glb");
-        assert_eq!(
-            super::relative_to("bakes/crowd", "assets/knight.glb"),
-            "../../assets/knight.glb"
-        );
-        assert_eq!(super::parent_of("assets/knight.crowd"), "assets");
-        assert_eq!(super::parent_of("knight.crowd"), "");
-    }
-}
-
 #[derive(Deserialize, JsonSchema)]
 pub struct BodySetInput {
     pub session: String,
@@ -1436,4 +1421,19 @@ fn append(a: &mut engine_assets::MeshData, b: &engine_assets::MeshData) {
     a.joints.extend_from_slice(&b.joints);
     a.weights.extend_from_slice(&b.weights);
     a.indices.extend(b.indices.iter().map(|i| i + base));
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_bake_names_its_model_from_its_own_folder() {
+        assert_eq!(super::relative_to("assets", "assets/knight.glb"), "knight.glb");
+        assert_eq!(super::relative_to("", "assets/knight.glb"), "assets/knight.glb");
+        assert_eq!(
+            super::relative_to("bakes/crowd", "assets/knight.glb"),
+            "../../assets/knight.glb"
+        );
+        assert_eq!(super::parent_of("assets/knight.crowd"), "assets");
+        assert_eq!(super::parent_of("knight.crowd"), "");
+    }
 }

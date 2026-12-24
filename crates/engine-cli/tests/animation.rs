@@ -2189,8 +2189,8 @@ fn a_hundred_different_bodies_draw_in_the_draws_of_identical_copies() {
                 set: 0b11_1111,
                 ..Default::default()
             };
-            for c in 0..6 {
-                b.channels[c] = ((i * 53 + c * 97) % 256) as u8;
+            for (c, byte) in b.channels.iter_mut().take(6).enumerate() {
+                *byte = ((i * 53 + c * 97) % 256) as u8;
             }
             b
         })
@@ -2208,8 +2208,8 @@ fn a_hundred_different_bodies_draw_in_the_draws_of_identical_copies() {
                 set: 0b11_1111,
                 ..Default::default()
             };
-            for c in 0..6 {
-                b.channels[c] = ((i * 53 + c * 97) % 256) as u8;
+            for (c, byte) in b.channels.iter_mut().take(6).enumerate() {
+                *byte = ((i * 53 + c * 97) % 256) as u8;
             }
             b
         })

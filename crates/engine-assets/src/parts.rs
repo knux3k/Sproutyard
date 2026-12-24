@@ -69,7 +69,7 @@ pub fn open_edge_vertices(mesh: &MeshData) -> Vec<u32> {
         .map(|(i, &p)| *first.entry(key(p)).or_insert(i as u32))
         .collect();
     let mut edges: BTreeMap<(u32, u32), u32> = BTreeMap::new();
-    for t in mesh.indices.chunks_exact(3) {
+    for t in mesh.indices.as_chunks::<3>().0 {
         for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
             let (Some(&a), Some(&b)) = (point.get(a as usize), point.get(b as usize)) else {
                 continue;

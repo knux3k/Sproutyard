@@ -7,6 +7,21 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Fixed: memory and save files no longer grow for as long as a game runs. A player's window
+  records its input only with `--record`, a web page only after `Game.record()` (#522).
+- Changed: every player of an online game needs this version; an older one gets no answer.
+- Fixed: one bad client no longer stops an online game; a player who left can come back; large
+  Steam messages arrive whole; changes made without a network go up later (#547).
+- Fixed: crowds reach goals while obstacles move; `OnStart` sounds start in later scenes and on
+  spawned entities; a restored run stays the same with bodies floating in a fluid; cells and
+  prefabs take components from `components.json`; the start-up sweep deletes only folders the
+  engine made (#558).
+- Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
+  and `up_axis` move the parts of a model with it; importing again picks up added textures
+  (#566).
+
+Internal: #562.
+
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
