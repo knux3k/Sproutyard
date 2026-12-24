@@ -1770,6 +1770,10 @@ op anim_bake_crowd out.no_cards: string | null
 op anim_bake_crowd: mutating
 op anim_bake_parts in.bake: string
 op anim_bake_parts in.band?: number | null
+op anim_bake_parts in.clearance?: number | null
+op anim_bake_parts in.covers?: array of string
+op anim_bake_parts in.groups?: object
+op anim_bake_parts in.large?: number | null
 op anim_bake_parts in.out?: string | null
 op anim_bake_parts in.parts: string
 op anim_bake_parts in.surface: string
@@ -2121,6 +2125,7 @@ op blockout_add: mutating
 op body_set in.bake?: string | null
 op body_set in.bytes?: array of integer
 op body_set in.index: integer
+op body_set in.library?: string | null
 op body_set in.parts?: array | null
 op body_set in.session: string
 op body_set in.stance?: number | null

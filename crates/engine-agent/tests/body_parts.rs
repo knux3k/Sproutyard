@@ -535,7 +535,12 @@ fn a_cut_limb_and_a_worn_part_draw_as_whole_models_do() {
     // Whole models of the same skeleton, to compare against.
     write_gltf(&a, "stump", &[("body", stump())], true);
     write_gltf(&a, "coated", &[("body", body()), ("sleeve", sleeve())], true);
-    write_gltf(&a, "stump-coated", &[("body", stump()), ("sleeve", sleeve())], true);
+    write_gltf(
+        &a,
+        "stump-coated",
+        &[("body", stump()), ("sleeve", sleeve())],
+        true,
+    );
     let mut agent = Agent::new(dir.clone(), false);
     // The creature's bake has a body (a channel left at its neutral value), so parts draw on it.
     call(
@@ -582,10 +587,12 @@ fn a_cut_limb_and_a_worn_part_draw_as_whole_models_do() {
         }
         assert!(d.over_threshold < 0.002, "{model}: {d:?}");
         assert_eq!(got_stats.instances, instances, "{model}: {got_stats:?}");
-        assert!(got_stats.draw_calls <= want_stats.draw_calls, "{model}: {got_stats:?} {want_stats:?}");
+        assert!(
+            got_stats.draw_calls <= want_stats.draw_calls,
+            "{model}: {got_stats:?} {want_stats:?}"
+        );
     }
 }
-
 
 /// A tube piece for the cost table: rings at `ys` (joint by height), radius 0.2, 12 sides.
 fn piece(ys: &[f32]) -> engine_assets::MeshData {
@@ -693,7 +700,9 @@ fn part_cost_table() {
         "| 1,000 copies of the plain model | {plain:.3} ms | {} draws | {} instances |",
         plain_stats.draw_calls, plain_stats.instances
     );
-    println!("| parts per body | level | render CPU | draws | instances | triangles | library file | instance bytes |");
+    println!(
+        "| parts per body | level | render CPU | draws | instances | triangles | library file | instance bytes |"
+    );
     for places in [25usize, 50, 100, 200, 400] {
         // The surface: `places` pieces up the creature; each place has two variants of three
         // rings (one wider in the middle), welded to its piece.
@@ -712,7 +721,8 @@ fn part_cost_table() {
                 src.parts.push((format!("{name}/v{v}"), m));
             }
         }
-        let lib = engine_assets::parts::PartLibrary::build("creature.crowd", src, Default::default()).unwrap();
+        let lib =
+            engine_assets::parts::PartLibrary::build("creature.crowd", src, Default::default()).unwrap();
         let bytes = lib.to_bytes();
         std::fs::write(dir.join("assets/cost.parts"), &bytes).unwrap();
         for (level, near, mid) in [("near", 200.0, 250.0), ("mid", 1.0, 250.0), ("far", 1.0, 2.0)] {

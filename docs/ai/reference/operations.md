@@ -3394,6 +3394,10 @@ Input:
 | --- | --- | --- | --- |
 | `bake` | string | yes | The crowd bake whose skeleton every mesh is skinned to (relative to the project root). |
 | `band` | number \| null |  | Distance from the join over which a part's skin weights blend into its own. |
+| `clearance` | number \| null |  | Least distance a worn part sits outside the surface, in metres (default 0.0005). |
+| `covers` | array of string |  | Worn parts named `under/place/thing` or `over/place/thing` (files in the part folder's `@under` and `@over` folders) that hide the surface of their place under them. |
+| `groups` | object |  | Place groups: a group's name and its two or four smaller places. Parts for the whole group go in a folder named as the group. |
+| `large` | number \| null |  | A part at least this long (metres, default 0.1) draws at mid; a smaller one leaves its place's surface to stand for it there. |
 | `out` | string \| null |  |  |
 | `parts` | string | yes | The part folder: one folder per place, one glTF file per variant. |
 | `surface` | string | yes | The body surface: one skinned mesh node per place, named by the place. |
@@ -3420,7 +3424,8 @@ Input:
 | `bake` | string \| null |  | The body bake whose channels `values` names (relative to the project root). |
 | `bytes` | array of integer |  | Raw bytes in channel order; -1 leaves a channel at the bake's own value. |
 | `index` | integer | yes |  |
-| `parts` | array \| null |  | Variant byte per place of a part library (decision 0834): 0 the surface, `k` the place's `k`-th variant as `anim_bake_parts` lists them. |
+| `library` | string \| null |  | The part library (relative to the project root) to check `parts` against: a byte past a place's list, or a hole where a limb ends with no cap, is refused. |
+| `parts` | array \| null |  | Variant byte per place of a part library (decision 0834): 0 the surface, `k` the place's `k`-th variant as `anim_bake_parts` lists them, 255 nothing (decision 0847). Then one byte per place for the under layer and one for the over layer (0 none). |
 | `session` | string | yes |  |
 | `stance` | number \| null |  | 0 (all legs carry) to 1 (only the back pair). |
 | `values` | object |  | Channel name to value (in the channel's range). |
