@@ -69,3 +69,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Critical read, memory fixes (0774): animated shader materials, many surface textures and input recordings no longer grow or reload for as long as a game runs. |  |
 | 2026-12-22 | Critical read, online fixes (0775): bad or oversized inputs stop nobody, players can come back, large messages get through Steam, uploads made offline are repeated. |  |
 | 2026-12-24 | Fluid load hash (0862): with fine tiles open, the hash right after a load, a late join or a rollback is the saved one; running results unchanged. |  |
+| 2026-12-24 | Fluid surface wet box (0866): surface chunks work out corners and vertices only round their wet cells; same triangles, coarse surface about a third of its old cost round a pond. |  |
