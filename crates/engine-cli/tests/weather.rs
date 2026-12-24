@@ -105,3 +105,60 @@ fn scripts_paint_sample_and_read_the_weather() {
     assert!(bad.is_err());
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+const WARM: &str = r#"
+export function start(self: Entity): void {
+  self.state.all = engine.weatherWarmth("shift", 2);
+  self.state.east = engine.weatherWarmth({ rect: [16000, 0, 32000, 32000] }, 1.5);
+  self.state.bad = "";
+  try {
+    engine.weatherWarmth("shift", 80);
+  } catch (e) {
+    self.state.bad = String(e);
+  }
+}
+
+export function update(self: Entity): void {}
+"#;
+
+/// Held warmth (WLD-22, decision 0801) from a script and from `weather_set`, read back by
+/// `weather_read`, and kept in the scene file.
+#[test]
+fn scripts_and_operations_hold_warmth() {
+    let dir = std::env::temp_dir().join(format!("sproutyard-warmth-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("w.ts"), WARM).unwrap();
+    std::fs::write(dir.join("w.scene.json"), scene()).unwrap();
+    let mut sim = engine::load_file(&dir.join("w.scene.json"), "w.scene.json", 1).unwrap();
+    sim.step();
+    let s = script_state(&mut sim);
+    assert_eq!(s["all"], json!(32 * 32), "{s}");
+    assert_eq!(s["east"], json!(16 * 32), "{s}");
+    assert!(s["bad"].as_str().unwrap().contains("script.bad_value"), "{s}");
+
+    let mut agent = Agent::new(&dir, false);
+    let set = agent
+        .call(
+            "weather_set",
+            json!({ "scene": "w.scene.json", "warmth_shift": 3.0, "rect": [0, 0, 8000, 8000], "warmth": -1 }),
+        )
+        .unwrap();
+    assert_eq!(set["cells"], json!(32 * 32), "{set}");
+    let r = agent
+        .call("weather_read", json!({ "scene": "w.scene.json" }))
+        .unwrap();
+    assert_eq!(r["warmth_shift"], json!(3.0), "{r}");
+    let text = std::fs::read_to_string(dir.join("w.scene.json")).unwrap();
+    assert!(text.contains("WeatherWarmth"), "kept in the file");
+    let bad = agent.call(
+        "weather_set",
+        json!({ "scene": "w.scene.json", "warmth_shift": 60 }),
+    );
+    assert!(bad.is_err());
+    let round = agent.call(
+        "weather_set",
+        json!({ "scene": "w.scene.json", "world": 9, "cloud": 0.5 }),
+    );
+    assert!(round.is_err());
+    let _ = std::fs::remove_dir_all(&dir);
+}
