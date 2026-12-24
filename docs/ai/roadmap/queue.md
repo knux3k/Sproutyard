@@ -191,6 +191,35 @@ own life. In this order; one thread at a time in `crates/engine-nav/src/crowd.rs
 | NAV-9 who stands near whom | Sonnet | small; scripts cannot answer it today | answers equal a brute-force scan |
 | ANI-12 copies that look like individuals | Opus | people that differ at a glance | the renderer lane; no extra draw per copy |
 
+## A closed water cycle (decision 0800)
+
+Six packages on [water-cycle.md](water-cycle.md), from a game whose lakes and rivers come
+from its weather. In this order; one thread at a time in the fluid crate:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| WLD-22 warmth a game holds | Sonnet | the game's first need; WLD-23's warmer-world proof uses it | no new field on `Weather` |
+| WLD-23 water in the air as a counted store | Opus | the game's second need; every other package here reports into its totals | size L: split off the round half if it grows |
+| WLD-24 high ground, snow and melt | Opus | windward rain and a slow store | the ground seam reread only for changed rectangles |
+| PHY-19, then PHY-20 | Opus | ground carried by water, then bends that move | the fluid step's cost; one thread in the fluid crate |
+| WLD-25 ground water | Opus | springs through a dry season | WLD-16's pinned pair order |
+
+## Bodies from shared parts (decision 0830)
+
+Eight packages on [bodies.md](bodies.md), from a game whose people and animals are built from one
+library of parts. ANI-13, ANI-14 and ANI-18 wait for ANI-12 and then share the crowd renderer
+lane; NAV-10 waits for NAV-8 and NAV-9 in their lane:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| ANI-15 stepping for any stance | Opus | needs no renderer; may start now | poses the same on 1 and 4 threads |
+| ANI-13 shape per copy | Opus | every other body package shapes through it | `body` 0 copies cost and draw as today |
+| ANI-14 a body of many parts | Opus | the game's main need | welded edges meet exactly at any shape |
+| ANI-16 crowd movement, ANI-17 full bodies | Opus | after ANI-13, ANI-14, ANI-15 | the swap shows no change |
+| FRM-9 no hitch at first sight | Sonnet | after ANI-14 | zero late pipelines |
+| ANI-18 far bodies, NAV-10 rows in the air | Opus | after their needs | card memory; hashes in flight |
+| WLD-26 plants whose copies differ | Opus | any time; scatter only | the hash unchanged by looks |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
