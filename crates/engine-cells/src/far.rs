@@ -497,14 +497,25 @@ fn add_ground(m: &mut GameMesh, g: &Ground, side: f32) {
     for j in 0..n {
         for i in 0..n {
             let (y, c) = g[j * n + i].unwrap_or((0.0, [0.0; 4]));
-            let hx = |a: usize| h(a, j).unwrap_or(y);
-            let hz = |b: usize| h(i, b).unwrap_or(y);
-            let dx = (hx((i + 1).min(n - 1)) - hx(i.saturating_sub(1))) / step;
-            let dz = (hz((j + 1).min(n - 1)) - hz(j.saturating_sub(1))) / step;
+            // Rise per metre from the neighbours that have ground: both of them inside, one
+            // at an edge, and the distance is what lies between the two read.
+            let rise = |k: usize, read: &dyn Fn(usize) -> Option<f32>| {
+                let low = k.checked_sub(1).and_then(|a| Some((a, read(a)?)));
+                let high = (k + 1 < n).then(|| k + 1).and_then(|a| Some((a, read(a)?)));
+                let (a, low) = low.unwrap_or((k, y));
+                let (b, high) = high.unwrap_or((k, y));
+                if a == b {
+                    0.0
+                } else {
+                    (high - low) / ((b - a) as f32 * step)
+                }
+            };
+            let dx = rise(i, &|a| h(a, j));
+            let dz = rise(j, &|b| h(i, b));
             push(
                 m,
                 Vec3::new(i as f32 * step, y, j as f32 * step),
-                Vec3::new(-dx, 2.0, -dz),
+                Vec3::new(-dx, 1.0, -dz),
                 c,
             );
         }
@@ -540,8 +551,9 @@ fn add_ground(m: &mut GameMesh, g: &Ground, side: f32) {
         let tb = push(m, Vec3::new(pb[0], yb, pb[2]), out, cb);
         let la = push(m, Vec3::new(pa[0], ya - drop, pa[2]), out, ca);
         let lb = push(m, Vec3::new(pb[0], yb - drop, pb[2]), out, cb);
-        // Edge points run counter-clockwise seen from above: this face looks outward.
-        m.indices.extend_from_slice(&[ta, la, tb, tb, la, lb]);
+        // Edge points run clockwise seen from +Y (along +X on the low Z side first), so
+        // this order is counter-clockwise seen from outside.
+        m.indices.extend_from_slice(&[ta, tb, la, tb, lb, la]);
     }
 }
 
@@ -620,7 +632,8 @@ fn add_round_ground(
         let tb = push(m, pb.as_vec3(), out, cb);
         let la = push(m, (pa - ua * drop).as_vec3(), out, ca);
         let lb = push(m, (pb - ub * drop).as_vec3(), out, cb);
-        m.indices.extend_from_slice(&[ta, la, tb, tb, la, lb]);
+        // As on flat ground: counter-clockwise seen from outside the square.
+        m.indices.extend_from_slice(&[ta, tb, la, tb, lb, la]);
     }
 }
 
@@ -1137,6 +1150,40 @@ fn coarse_ground(cells: &BTreeMap<(i32, i32), &Ground>, span: i32) -> Ground {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Ground rising one metre per metre along +X and +Z, 16 m a side.
+    fn slope() -> Ground {
+        (0..=GROUND)
+            .flat_map(|j| (0..=GROUND).map(move |i| Some(((i + j) as f32, [0.5; 4]))))
+            .collect()
+    }
+
+    #[test]
+    fn a_slope_has_one_normal_up_to_its_edges() {
+        let mut m = GameMesh::default();
+        add_ground(&mut m, &slope(), 16.0);
+        let want = Vec3::new(-1.0, 1.0, -1.0).normalize();
+        for (k, n) in m.normals.iter().take((GROUND + 1) * (GROUND + 1)).enumerate() {
+            assert!(Vec3::from(*n).distance(want) < 1e-5, "point {k}: {n:?}");
+        }
+    }
+
+    #[test]
+    fn skirts_face_the_way_their_normals_point() {
+        let mut m = GameMesh::default();
+        add_ground(&mut m, &slope(), 16.0);
+        // Ground comes first: two triangles a square. The rest is the skirt.
+        let skirt = &m.indices[GROUND * GROUND * 6..];
+        assert!(!skirt.is_empty());
+        for t in skirt.as_chunks::<3>().0 {
+            let p = |k: usize| Vec3::from(m.positions[t[k] as usize]);
+            let front = (p(1) - p(0)).cross(p(2) - p(0));
+            let out = Vec3::from(m.normals[t[0] as usize]);
+            // Away from the middle of the square, as the normal says.
+            assert!(out.dot(p(0) - Vec3::new(8.0, p(0).y, 8.0)) > 0.0, "{out}");
+            assert!(front.dot(out) > 0.0, "a skirt triangle faces inward");
+        }
+    }
 
     #[test]
     fn a_box_round_trips_through_a_file() {
