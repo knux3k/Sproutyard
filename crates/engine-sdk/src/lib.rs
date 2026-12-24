@@ -235,6 +235,46 @@ supported! {
     "fn" engine_host::files::exists => file_exists;
     "fn" engine_host::files::which => file_origin;
     "struct" engine_host::files::Origin => FileOrigin;
+    // Places, time and ids a game's systems use (decision 0850).
+    "struct" engine_core::spatial::Transform => Transform;
+    "struct" engine_core::builtin::SimClock => SimClock;
+    "struct" engine_core::sky::TimeOfDay => TimeOfDay;
+    "struct" engine_core::copy::SpawnIds => SpawnIds;
+    "fn" engine_core::copy::take_ids => take_ids;
+    "fn" engine_core::copy::max_scene_id => max_scene_id;
+    // A game's own save parts and scene migrations (`Registry::add_parts`,
+    // `Registry::add_migration`).
+    "struct" engine_core::parts::Part => Part;
+    "struct" engine_core::parts::PartMigrate => PartMigrate;
+    "struct" engine_core::parts::PartFns => PartFns;
+    "type" engine_core::parts::SplitFn => SplitFn;
+    "type" engine_core::parts::JoinFn => JoinFn;
+    "struct" engine_core::migrate::Step => MigrationStep;
+    "enum" engine_core::migrate::Action => MigrationAction;
+    "enum" engine_core::migrate::FileKind => MigrationFile;
+    "struct" #[cfg(feature = "save")] engine_save::Migrations => Migrations;
+    "type" #[cfg(feature = "save")] engine_save::migrate::RustStep => RustStep;
+    "struct" #[cfg(feature = "save")] engine_save::SaveModule => SaveModule;
+    // Input a system reads: recorded actions (hashed, sent in lockstep), never the raw
+    // device values, which are neither.
+    "struct" engine_core::actions::ActionState => ActionState;
+    "module" engine_core::pointer => pointer;
+    "struct" engine_input::RumbleRequest => RumbleRequest;
+    // Hands. Gameplay reads `Hand` and `HandState`: in a shared world other players' hands
+    // arrive as streamed values, while the `Xr*` components are this machine's headset.
+    "struct" #[cfg(feature = "hands")] engine_hands::Hand => Hand;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandState => HandState;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandTarget => HandTarget;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandCommand => HandCommand;
+    "struct" #[cfg(feature = "hands")] engine_hands::Grabbable => Grabbable;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandGestures => HandGestures;
+    "struct" #[cfg(feature = "hands")] engine_hands::HandGestureState => HandGestureState;
+    "struct" #[cfg(feature = "anim")] engine_anim::HandPose => HandPose;
+    "struct" #[cfg(feature = "anim")] engine_anim::HandGrip => HandGrip;
+    "struct" #[cfg(feature = "anim")] engine_anim::HandPoseState => HandPoseState;
+    "struct" engine_xr::XrRig => XrRig;
+    "struct" engine_xr::XrHand => XrHand;
+    "struct" engine_xr::XrTracked => XrTracked;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,
