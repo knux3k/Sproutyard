@@ -368,9 +368,7 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     // Read once, so the loop below may lend the world out (the calm bodies' first search).
     let hours = world.get_resource::<TimeOfDay>().map(|t| f64::from(t.hours));
-    let day = |r: &Recipe| {
-        hours.map_or(0, |h| step::round(step::day_warmth(h, r.day_swing) * 100.0))
-    };
+    let day = |r: &Recipe| hours.map_or(0, |h| step::round(step::day_warmth(h, r.day_swing) * 100.0));
     let mut errors = Vec::new();
     let mut globes = Globes::default();
     let mut states: Vec<(Entity, WorldWeatherState)> = Vec::new();

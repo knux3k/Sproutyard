@@ -430,7 +430,9 @@ fn owe(world: &mut World, c: &mut Counted, cells: &[crate::Cell], from: usize, a
     };
     let to = from + cells.len();
     let r = at.recipe;
-    if (b.read)(world, c.field, &c.kind, &at.grid, from..to, &mut c.read).is_err() || c.read.len() != cells.len() {
+    if (b.read)(world, c.field, &c.kind, &at.grid, from..to, &mut c.read).is_err()
+        || c.read.len() != cells.len()
+    {
         return false;
     }
     capacities(cells, at.area, r.air_depth_m, &mut c.cap_part);

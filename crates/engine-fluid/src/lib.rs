@@ -326,6 +326,9 @@ struct BulkPlaces {
     tiles: Vec<(u32, u32)>,
     places: Vec<At>,
     start: Vec<usize>,
+    /// Per bulk cell, the calm pieces its places lie in; empty until a calm trade works it
+    /// out, then worked out again only for the cells over chunks searched again.
+    split: Vec<CellPieces>,
 }
 
 /// A field on a round world (package PHY-15, decision 0607): the `FluidField` sits on the
@@ -2026,9 +2029,7 @@ fn edit<T>(
         None => fw.fields.keys().next().copied(),
     };
     let out = match id.and_then(|i| fw.fields.get_mut(&i).map(|r| (i, r))) {
-        Some((i, rt)) => {
-            f(i, rt, &mut ledger)
-        }
+        Some((i, rt)) => f(i, rt, &mut ledger),
         None => Err(match field {
             Some(i) => format!("entity {i} has no working fluid field"),
             None => "the scene has no fluid field".to_string(),
@@ -2377,6 +2378,7 @@ impl FieldRt {
             tiles: self.tile_keys(),
             places,
             start,
+            split: Vec::new(),
         })
     }
 
@@ -2424,7 +2426,10 @@ pub fn bulk_read(
     }
     let name = if kind.is_empty() { "water" } else { kind };
     // A shared handle to the pool (an `Arc` inside), so the edit can borrow the world.
-    let jobs = world.get_resource::<engine_jobs::Jobs>().cloned().unwrap_or_default();
+    let jobs = world
+        .get_resource::<engine_jobs::Jobs>()
+        .cloned()
+        .unwrap_or_default();
     edit(world, field, |_, rt, _| {
         let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
         // The places by cell, kept between calls (found again when the grid or the open
@@ -2486,12 +2491,12 @@ pub fn bulk_trade(
         .unwrap_or_default();
     edit(world, field, |id, rt, ledger| {
         let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
-        let b = match rt.bulk.take() {
+        let mut b = match rt.bulk.take() {
             Some(b) if rt.bulk_for_kept(&b, g) => b,
             _ => rt.places_by_cell(g)?,
         };
         let r = if g.calm {
-            rt.trade_calm(&b, k, take, give, out, &jobs)
+            rt.trade_calm(&mut b, k, take, give, out, &jobs)
         } else {
             rt.trade_places(&b, k, take, give, out);
             Ok(())
@@ -2541,15 +2546,16 @@ impl FieldRt {
     /// not give back is taken off its cells' reported takes, in cell order.
     fn trade_calm(
         &mut self,
-        b: &BulkPlaces,
+        b: &mut BulkPlaces,
         k: u8,
         take: &[u64],
         give: &[u64],
         out: &mut Vec<[u64; 2]>,
         jobs: &engine_jobs::Jobs,
     ) -> std::result::Result<(), String> {
-        let found = calm::Bodies::refresh(self.calm.take(), &mut self.grid, k, jobs);
+        let (found, searched) = calm::Bodies::refresh(self.calm.take(), &mut self.grid, k, jobs);
         let n = take.len();
+        split_pieces(b, &found, &searched, self.grid.awake.len(), jobs);
         let bodies = found.count();
         // Per body: rain pooled, evaporation pooled; per cell what goes to the rest.
         let mut pool = vec![[0u64; 2]; bodies];
@@ -2561,23 +2567,17 @@ impl FieldRt {
             if take[i] == 0 && give[i] == 0 {
                 continue;
             }
-            let here = &b.places[b.start[i]..b.start[i + 1]];
             // A cell wholly on one body (a sea's) gives and takes it all, with no shares.
-            if let Some(first) = here.first().filter(|at| at.tile.is_none()) {
-                let body = found.body_at(first.cell);
-                if body != calm::NONE
-                    && here
-                        .iter()
-                        .all(|at| at.tile.is_none() && found.body_at(at.cell) == body)
-                {
-                    pool[body as usize][0] += take[i];
-                    pool[body as usize][1] += give[i];
-                    if take[i] > 0 {
-                        shares.push((i, body, take[i]));
-                    }
-                    continue;
+            let body = b.split[i].body(&found);
+            if body != calm::NONE {
+                pool[body as usize][0] += take[i];
+                pool[body as usize][1] += give[i];
+                if take[i] > 0 {
+                    shares.push((i, body, take[i]));
                 }
+                continue;
             }
+            let here = &b.places[b.start[i]..b.start[i + 1]];
             parts.clear();
             let (mut area, mut water) = (0u64, 0u64);
             for &at in here {
@@ -2671,6 +2671,122 @@ impl FieldRt {
         }
         self.calm = Some(found);
         Ok(())
+    }
+}
+
+/// The calm pieces under one bulk cell, kept between trades: a piece keeps its number
+/// until its chunk is searched again, so only cells over such chunks are worked out again.
+/// At most [`CellPieces::MAX`] chunks and pieces; a cell over more is worked out each trade.
+#[derive(Clone, Copy, Debug)]
+struct CellPieces {
+    chunks: [u32; CellPieces::MAX],
+    pieces: [(u32, u16); CellPieces::MAX],
+    /// Chunks listed (`MAX + 1`: too many, work out each trade).
+    nc: u8,
+    np: u8,
+    /// A place in no calm piece or in a fine tile, or too many pieces: not wholly calm.
+    open: bool,
+}
+
+impl CellPieces {
+    const MAX: usize = 4;
+
+    fn of(here: &[At], found: &calm::Bodies) -> Self {
+        let mut c = CellPieces {
+            chunks: [0; Self::MAX],
+            pieces: [(0, 0); Self::MAX],
+            nc: 0,
+            np: 0,
+            open: here.is_empty(),
+        };
+        for at in here {
+            // A tile's place numbers a cell of the tile, not of the coarse grid.
+            if at.tile.is_some() {
+                c.open = true;
+                continue;
+            }
+            let ch = found.chunk_at(at.cell);
+            let nc = usize::from(c.nc);
+            if nc <= Self::MAX && !c.chunks[..nc.min(Self::MAX)].contains(&ch) {
+                if nc < Self::MAX {
+                    c.chunks[nc] = ch;
+                }
+                c.nc += 1;
+            }
+            if c.open {
+                continue;
+            }
+            match found.piece_at(at.cell) {
+                None => c.open = true,
+                Some(p) => {
+                    let np = usize::from(c.np);
+                    if !c.pieces[..np].contains(&p) {
+                        if np == Self::MAX {
+                            c.open = true;
+                        } else {
+                            c.pieces[np] = p;
+                            c.np += 1;
+                        }
+                    }
+                }
+            }
+        }
+        c
+    }
+
+    /// Whether this must be worked out again after `again` (per chunk: searched again).
+    fn stale(&self, again: &[bool]) -> bool {
+        usize::from(self.nc) > Self::MAX
+            || self.chunks[..usize::from(self.nc)]
+                .iter()
+                .any(|&ch| again.get(ch as usize).copied().unwrap_or(true))
+    }
+
+    /// The calm body every place lies in, or `calm::NONE`.
+    fn body(&self, found: &calm::Bodies) -> u32 {
+        if self.open || self.np == 0 {
+            return calm::NONE;
+        }
+        let first = found.body_of_piece(self.pieces[0]);
+        let same = self.pieces[1..usize::from(self.np)]
+            .iter()
+            .all(|&p| found.body_of_piece(p) == first);
+        if same { first } else { calm::NONE }
+    }
+}
+
+/// Brings `b.split` up to date with `found`: every cell after a whole search (in parallel
+/// ranges joined in cell order), else the cells over the chunks searched again.
+fn split_pieces(
+    b: &mut BulkPlaces,
+    found: &calm::Bodies,
+    searched: &calm::Searched,
+    chunks: usize,
+    jobs: &engine_jobs::Jobs,
+) {
+    let n = b.start.len().saturating_sub(1);
+    let (places, start) = (&b.places, &b.start);
+    let one = |i: usize| CellPieces::of(&places[start[i]..start[i + 1]], found);
+    match searched {
+        calm::Searched::Chunks(list) if b.split.len() == n => {
+            if list.is_empty() {
+                return;
+            }
+            let mut again = vec![false; chunks];
+            for &ch in list {
+                again[ch] = true;
+            }
+            for (i, c) in b.split.iter_mut().enumerate() {
+                if c.stale(&again) {
+                    *c = one(i);
+                }
+            }
+        }
+        _ => {
+            b.split = jobs
+                .map_chunks_heavy(n, 256, |r| r.map(one).collect::<Vec<_>>())
+                .concat();
+        }
     }
 }
 

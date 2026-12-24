@@ -293,7 +293,13 @@ fn bodies_kept_between_trades_match_a_fresh_search_beside_moving_water_and_fine_
     );
     let mut s = sim(&text);
     engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 0.2).unwrap();
-    let g = BulkGrid { origin: [0, 0], cell_m: 16, n: [6, 4], faces: 0, calm: true };
+    let g = BulkGrid {
+        origin: [0, 0],
+        cell_m: 16,
+        n: [6, 4],
+        faces: 0,
+        calm: true,
+    };
     let mut q = s
         .world
         .query::<(&engine_core::scene::SceneId, &mut engine_core::spatial::Transform)>();

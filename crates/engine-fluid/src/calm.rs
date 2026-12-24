@@ -50,6 +50,22 @@ impl Pieces {
     }
 }
 
+/// A deposit's band of chunk rows: its slots, its cells that ran dry `(body, place in body,
+/// cell)` and the chunks it changed.
+type Segment<'a> = (&'a mut [Slot], Vec<(u32, u64, u32)>, Vec<usize>);
+
+/// A band of chunk rows of `Bodies::local` and the pieces of its chunks to write there.
+type LocalBand<'a> = (&'a mut [u16], Vec<(usize, Vec<u16>)>);
+
+/// Which chunks a refresh searched again.
+pub enum Searched {
+    /// Every chunk (no bodies were kept): numbers of earlier pieces mean nothing.
+    All,
+    /// These chunks (touched since the last refresh); every other chunk's pieces are as
+    /// they were.
+    Chunks(Vec<usize>),
+}
+
 /// The calm bodies of one type.
 pub struct Bodies {
     pub kind: u8,
@@ -143,7 +159,43 @@ fn build_chunk(grid: &Grid, ch: usize, kind: u8) -> (Pieces, Vec<u16>) {
         let (x, z) = (c % nx, c / nx);
         (x >= x0 && x < x1 && z >= z0 && z < z1).then(|| (z - z0) * w + (x - x0))
     };
-    let ok: Vec<bool> = (0..m).map(|p| calm(grid, cell(p), kind)).collect();
+    let h = z1 - z0;
+    let mut ok = vec![false; m];
+    for lz in 0..h {
+        let row = (z0 + lz) * nx + x0;
+        for lx in 0..w {
+            ok[lz * w + lx] = calm(grid, row + lx, kind);
+        }
+    }
+    // Most chunks are all calm (a sea at rest) or have no calm cell (moving water, land): both
+    // give the same pieces as the search below without it. All calm is one piece only where
+    // every cell has its plain neighbours, as a chunk across a round world's face edge may
+    // hold cells that do not touch.
+    if !ok.contains(&true) {
+        return (
+            Pieces {
+                cells: Vec::new(),
+                start: vec![0],
+                shore: Vec::new(),
+            },
+            vec![NO_PIECE; m],
+        );
+    }
+    if !ok.contains(&false) && (z0..z1).all(|z| (x0..x1).all(|x| grid.plain_at(x, z))) {
+        let mut cells = Vec::with_capacity(m);
+        for z in z0..z1 {
+            cells.extend((z * nx + x0..z * nx + x1).map(|c| c as u32));
+        }
+        let start = vec![0, m as u32];
+        return (
+            Pieces {
+                cells,
+                start,
+                shore: Vec::new(),
+            },
+            vec![0; m],
+        );
+    }
     let mut parent: Vec<u16> = (0..m as u16).collect();
     let join = |p: &mut Vec<u16>, a: usize, b: usize| {
         let (ra, rb) = (root(p, a as u16), root(p, b as u16));
@@ -151,18 +203,31 @@ fn build_chunk(grid: &Grid, ch: usize, kind: u8) -> (Pieces, Vec<u16>) {
             p[ra.max(rb) as usize] = ra.min(rb);
         }
     };
+    // A neighbour inside the chunk that is not calm and not a wall makes a shore.
+    let open = |q: usize| !ok[q] && grid.ground[cell(q)] < WALL_UM;
     let mut shore = Vec::new();
-    for p in 0..m {
-        let c = cell(p);
-        let (lx, lz) = (p % w, p / w);
-        let plain = grid.plain_at(x0 + lx, z0 + lz);
-        if ok[p] {
-            if plain {
+    for lz in 0..h {
+        for lx in 0..w {
+            let p = lz * w + lx;
+            if !ok[p] {
+                continue;
+            }
+            let c = (z0 + lz) * nx + x0 + lx;
+            if grid.plain_at(x0 + lx, z0 + lz) {
+                // Plain neighbours are c +- 1 and c +- nx: inside the chunk exactly when the
+                // local column or row is, so no division per neighbour.
                 if lx > 0 && ok[p - 1] {
                     join(&mut parent, p, p - 1);
                 }
                 if lz > 0 && ok[p - w] {
                     join(&mut parent, p, p - w);
+                }
+                let beside_open = (lx > 0 && open(p - 1))
+                    || (lx + 1 < w && open(p + 1))
+                    || (lz > 0 && open(p - w))
+                    || (lz + 1 < h && open(p + w));
+                if beside_open {
+                    shore.push(c as u32);
                 }
             } else {
                 for nb in grid.cells_beside(c).into_iter().flatten() {
@@ -173,10 +238,14 @@ fn build_chunk(grid: &Grid, ch: usize, kind: u8) -> (Pieces, Vec<u16>) {
                         join(&mut parent, p, q);
                     }
                 }
-            }
-            let open = |nb: usize| inside(nb).is_some_and(|q| !ok[q]) && grid.ground[nb] < WALL_UM;
-            if grid.cells_beside(c).into_iter().flatten().any(open) {
-                shore.push(c as u32);
+                let beside_open = grid
+                    .cells_beside(c)
+                    .into_iter()
+                    .flatten()
+                    .any(|nb| inside(nb).is_some_and(open));
+                if beside_open {
+                    shore.push(c as u32);
+                }
             }
         }
     }
@@ -218,14 +287,27 @@ fn rebuild(grid: &Grid, b: &mut Bodies, list: &[usize], jobs: &Jobs) {
     let built = jobs.map_chunks_heavy(list.len(), 1, |r| {
         r.map(|i| build_chunk(grid, list[i], kind)).collect::<Vec<_>>()
     });
+    // Each cell's piece goes back by bands of chunk rows, in parallel: a band's rows hold
+    // only its own chunks' cells, so the bands are disjoint slices of `local`.
+    let (nx, ncx) = (grid.nx, grid.chunks_x());
+    let mut bands: Vec<LocalBand> = b.local.chunks_mut(CHUNK * nx).map(|s| (s, Vec::new())).collect();
     for (&ch, (pieces, local)) in list.iter().zip(built.into_iter().flatten()) {
-        let (x0, x1, z0, _) = bounds(grid, ch);
-        let w = x1 - x0;
-        for (p, id) in local.into_iter().enumerate() {
-            b.local[(z0 + p / w) * grid.nx + x0 + p % w] = id;
+        if let Some(band) = bands.get_mut(ch / ncx) {
+            band.1.push((ch, local));
         }
         b.chunks[ch] = pieces;
     }
+    jobs.for_each_mut_heavy(&mut bands, |bz, (rows, got)| {
+        let base = bz * CHUNK * nx;
+        for (ch, local) in got.iter() {
+            let (x0, x1, z0, _) = bounds(grid, *ch);
+            let w = x1 - x0;
+            for (r, line) in local.chunks(w).enumerate() {
+                let at = (z0 + r) * nx + x0 - base;
+                rows[at..at + w].copy_from_slice(line);
+            }
+        }
+    });
 }
 
 /// The grid's fixed shape: each cell's chunk, and every pair of neighbours in different
@@ -256,15 +338,14 @@ fn shape(grid: &Grid) -> (Vec<u32>, Vec<[u32; 2]>) {
 
 impl Bodies {
     /// The bodies of `kind` now: `kept` brought up to date where the grid marks chunks
-    /// touched, or a whole search when there is none (or it was for another type). Clears
-    /// the touched marks.
-    pub fn refresh(kept: Option<Bodies>, grid: &mut Grid, kind: u8, jobs: &Jobs) -> Bodies {
-        let mut b = match kept {
-            Some(b) if b.kind == kind && b.local.len() == grid.cells() => {
+    /// touched, or a whole search when there is none (or it was for another type), and which
+    /// chunks were searched. Clears the touched marks.
+    pub fn refresh(kept: Option<Bodies>, grid: &mut Grid, kind: u8, jobs: &Jobs) -> (Bodies, Searched) {
+        let (mut b, searched) = match kept {
+            Some(mut b) if b.kind == kind && b.local.len() == grid.cells() => {
                 let list: Vec<usize> = (0..grid.touched.len()).filter(|&c| grid.touched[c]).collect();
-                let mut b = b;
                 rebuild(grid, &mut b, &list, jobs);
-                b
+                (b, Searched::Chunks(list))
             }
             _ => {
                 let (chunk_at, border) = shape(grid);
@@ -284,22 +365,29 @@ impl Bodies {
                 };
                 let all: Vec<usize> = (0..grid.awake.len()).collect();
                 rebuild(grid, &mut b, &all, jobs);
-                b
+                (b, Searched::All)
             }
         };
         grid.touched.fill(false);
-        b.join(grid);
+        // Untouched chunks hold the same pieces, and their borders the same ground (a change
+        // of ground touches its chunk), so the bodies are those of the last join.
+        if !matches!(&searched, Searched::Chunks(l) if l.is_empty()) {
+            b.join(grid);
+        }
         if cfg!(debug_assertions) {
             let all: Vec<usize> = (0..grid.awake.len()).collect();
             let mut fresh = b.empty_like();
             rebuild(grid, &mut fresh, &all, jobs);
             fresh.join(grid);
             debug_assert!(
-                fresh.chunks == b.chunks && fresh.body_of == b.body_of,
+                fresh.chunks == b.chunks
+                    && fresh.body_of == b.body_of
+                    && fresh.local == b.local
+                    && fresh.cross == b.cross,
                 "calm bodies went stale"
             );
         }
-        b
+        (b, searched)
     }
 
     /// A copy of the fixed shape with no pieces (for the debug check).
@@ -397,6 +485,23 @@ impl Bodies {
         self.size.len()
     }
 
+    /// The piece `cell` is in, as its chunk and its number there; `None` outside any body.
+    /// A piece keeps its number until its chunk is searched again.
+    pub fn piece_at(&self, cell: usize) -> Option<(u32, u16)> {
+        let l = self.local[cell];
+        (l != NO_PIECE).then(|| (self.chunk_at[cell], l))
+    }
+
+    /// The chunk `cell` is in (fixed by the grid's shape).
+    pub fn chunk_at(&self, cell: usize) -> u32 {
+        self.chunk_at[cell]
+    }
+
+    /// The body of a piece given as [`Self::piece_at`] gives it.
+    pub fn body_of_piece(&self, (chunk, l): (u32, u16)) -> u32 {
+        self.body_of[(self.first[chunk as usize] + u32::from(l)) as usize]
+    }
+
     /// The body of `cell`, or [`NONE`].
     pub fn body_at(&self, cell: usize) -> u32 {
         match self.local[cell] {
@@ -452,7 +557,7 @@ pub fn deposit(
     let layers = grid.layers;
     let band = CHUNK * grid.nx * layers;
     let ncx = grid.chunks_x();
-    let mut segs: Vec<(&mut [Slot], Vec<(u32, u64, u32)>, Vec<usize>)> = grid
+    let mut segs: Vec<Segment> = grid
         .slots
         .chunks_mut(band)
         .map(|s| (s, Vec::new(), Vec::new()))
@@ -462,7 +567,9 @@ pub fn deposit(
         let base = bz * band;
         for cx in 0..ncx {
             let ch = bz * ncx + cx;
-            let Some(pieces) = bodies.chunks.get(ch) else { continue };
+            let Some(pieces) = bodies.chunks.get(ch) else {
+                continue;
+            };
             let mut any = false;
             for p in 0..pieces.count() {
                 let g = bodies.first[ch] as usize + p;
