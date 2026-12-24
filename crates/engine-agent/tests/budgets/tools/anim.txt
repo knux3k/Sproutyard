@@ -2,5 +2,6 @@
 # ANI-10 (decision 0469): anim_bake_crowd reports its card atlas (`cards`).
 # ANI-5 (decisions 0458, 0459): anim_humanoid and anim_retarget, two new tools.
 # ANI-13 (decision 0831): anim_bake_crowd takes shape `channels` and reports the body section.
-all 29000
-all_lean 15000
+# ANI-14 (decision 0833): anim_bake_parts welds a part library to a body surface.
+all 31000
+all_lean 16000

@@ -31,6 +31,8 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
    `depth`); fill the body table with `body_set` (values by channel name) or
    `engine.bodySet(index, bytes, stance)`; set a copy's `body` from a hook, or a row's with
    `crowd_look`'s `body` or `engine.crowdBody`. Same draws; far cards keep the bake's shape.
+   Parts (0833): a body surface with one skinned mesh per place and a folder of
+   `place/variant.glb` parts welded to it by `anim_bake_parts` (drawing them comes later).
 7. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
    and spawn the model with an `Animator` whose layers are
    `engine_anim::crowd::swap_layers(bake, copy, seconds)`; it continues within 2 cm.

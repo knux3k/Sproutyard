@@ -123,6 +123,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_space` | yes | Define or steer a blend space: clips mixed by parameter `x` (and `y`), e.g. idle at 0, walk at 1.5, run at 4 by speed. `points` (re)defines it; `x`/`y` set where it goes (gliding at `rate` units/s). Play it with anim_play using its `name` as clip. |
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
 | `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}. |
+| `anim_bake_parts` | yes | Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` (glTF, one skinned mesh node per place, named by place), `parts` (folder of `place/variant.glb`, variant `none` a cap), `out` (default: the folder with `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps. |
 | `body_set` | yes | Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), and `stance` 0-1. Presentation only: never in the state hash. |
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
@@ -3380,6 +3381,31 @@ Output:
 | `model` | string | yes | The model as the bake names it, relative to the bake file. |
 | `more` | integer | yes |  |
 | `no_cards` | string \| null |  | Why there is no card atlas, and what to change. |
+
+## `anim_bake_parts`
+
+Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` (glTF, one skinned mesh node per place, named by place), `parts` (folder of `place/variant.glb`, variant `none` a cap), `out` (default: the folder with `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bake` | string | yes | The crowd bake whose skeleton every mesh is skinned to (relative to the project root). |
+| `band` | number \| null |  | Distance from the join over which a part's skin weights blend into its own. |
+| `out` | string \| null |  |  |
+| `parts` | string | yes | The part folder: one folder per place, one glTF file per variant. |
+| `surface` | string | yes | The body surface: one skinned mesh node per place, named by the place. |
+| `tolerance` | number \| null |  | Farthest a part's open edge may be from its place's edge, in metres. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes |  |
+| `file` | string | yes |  |
+| `places` | array of BakedPlace | yes |  |
 
 ## `body_set`
 

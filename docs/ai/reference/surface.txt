@@ -1738,6 +1738,16 @@ op anim_bake_crowd out.model: string
 op anim_bake_crowd out.more: integer
 op anim_bake_crowd out.no_cards: string | null
 op anim_bake_crowd: mutating
+op anim_bake_parts in.bake: string
+op anim_bake_parts in.band?: number | null
+op anim_bake_parts in.out?: string | null
+op anim_bake_parts in.parts: string
+op anim_bake_parts in.surface: string
+op anim_bake_parts in.tolerance?: number | null
+op anim_bake_parts out.bytes: integer
+op anim_bake_parts out.file: string
+op anim_bake_parts out.places: array of BakedPlace
+op anim_bake_parts: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
 op anim_blend in.id: integer
