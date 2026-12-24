@@ -10,7 +10,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 ### Added
 
 - A game's own Rust systems read and dig the ground through `engine-sdk` (0851), and
-  `GroundAccess::height_at_point` takes a point in space, on round worlds too.
+  `GroundAccess::height_at_point` takes a point in space, on round worlds too, and returns
+  the point on the ground with its normal.
 - A game's systems push, make and ray bodies through `engine-sdk` (0852).
 - A game's systems move exact volumes of water and read flow and the ledger (0853).
 - Platforms: a build for the web (PLT-2: WebAssembly and WebGPU, native-identical state hashes,

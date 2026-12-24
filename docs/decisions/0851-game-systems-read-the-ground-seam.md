@@ -18,9 +18,10 @@ core seam takes strip coordinates, not a point in space.
   which takes a point in space on flat and on round ground. `GroundStrip` is the planet's
   cube map as a value: `xz` turns a point into what an edit takes, and a system that asks for
   many points makes it once, since finding the planet looks through the scene.
-- `height_at_point` gives a height and the point on the ground, no normal: on a round world
-  the seam's normal is in its face's flat frame, and passing it on as a world direction would
-  be wrong. A world normal waits for a use.
+- `height_at_point` gives a height, the point on the ground and its unit normal in the same
+  frame as the point. On a round world the seam's normal is in its face's flat frame, so the
+  normal is worked out again from the same slopes on the sphere (face cells differ in size and
+  the face's axes turn from place to place).
 - Navigation's strip mapping moved to `round::Sphere::strip_mm`, so there is one copy.
 
 ## Proof
