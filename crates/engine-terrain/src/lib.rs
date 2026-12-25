@@ -290,6 +290,7 @@ fn install(world: &mut World) {
         numbers: seam_numbers,
         height_at: seam_height_at,
         edit: seam_edit,
+        coarse_heights: seam_coarse_heights,
     });
     world.insert_resource(engine_core::ground::GroundFaces {
         face_mm: seam_face_mm,
@@ -1019,6 +1020,21 @@ pub fn read_refused(world: &World, read: &GroundRead) -> Option<&'static str> {
 }
 
 fn seam_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> usize {
+    heights_for(world, read, read.cell_mm.max(1), out)
+}
+
+/// [`GroundAccess::coarse_heights`]: tiled ground answers every sample as it answers cells
+/// `reader_mm` wide. A reader whose cells are as coarse as a tile's coarse step or more gets
+/// coarse heights blended between their points, loaded or not, however finely it samples;
+/// other readers what [`seam_heights`] gives (far views, navigation and fine fluid tiles keep
+/// reading the loaded tiles' own heights).
+fn seam_coarse_heights(world: &World, read: &GroundRead, reader_mm: i64, out: &mut [i64]) -> usize {
+    heights_for(world, read, reader_mm.max(read.cell_mm).max(1), out)
+}
+
+/// Heights of `read` with tiled ground answered from its coarse heights for cells `coarse_mm`
+/// wide (WLD-19) where those are coarse enough.
+fn heights_for(world: &World, read: &GroundRead, coarse_mm: i64, out: &mut [i64]) -> usize {
     let n = read.len().min(out.len());
     out[..n].fill(NO_GROUND);
     let Some(tw) = world.get_resource::<TerrainWorld>() else {
@@ -1045,7 +1061,7 @@ fn seam_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> usize {
                 // Cells as coarse as a tile's coarse step or more are answered from its coarse
                 // heights, loaded or not, so streaming never changes them (WLD-19, decision
                 // 0652); finer cells from loaded tiles only.
-                None => tiles::coarse_mm_at(world, tw, x, z, c).or_else(|| tiles::mm_at(tw, x, z)),
+                None => tiles::coarse_mm_at(world, tw, x, z, coarse_mm).or_else(|| tiles::mm_at(tw, x, z)),
             };
             if let Some(h) = h {
                 out[k] = h;

@@ -699,7 +699,7 @@ impl FieldRt {
     /// block of cells about `WIND_BLOCK_M` wide (at its first cell): gusts and weather cells
     /// are far wider than a cell, and reading the wind at every cell cost more than a gas
     /// step. Returns false, with every cell still, when the world has no wind at all.
-    fn read_wind(&mut self, world: &World, rows: [usize; 2]) -> bool {
+    fn read_wind(&mut self, world: &World, rows: [usize; 2], jobs: &Jobs) -> bool {
         let cells = self.grid.cells();
         // Only rows `rows` are read and written; the rest keep what they held.
         if self.air_wind.len() != cells {
@@ -718,12 +718,24 @@ impl FieldRt {
             return false;
         };
         let b = self.wind_block();
-        let mut any = false;
         // Blocks start every `b` rows from row 0 whatever rows are asked for, so a band reads
-        // the same values a whole read would.
-        for cz in (z0 - z0 % b..z1).step_by(b) {
-            for cx in (0..nx).step_by(b) {
-                let w = self.wind_reading(world, &src, cx, cz);
+        // the same values a whole read would. Each row of blocks is read on the job pool (a
+        // reading is a pure function of the world at this tick; a gusty wind's noise was a
+        // third of a step's time read in one thread), then copied in row order.
+        let first = z0 - z0 % b;
+        let block_rows: Vec<usize> = (first..z1).step_by(b).collect();
+        let me = &*self;
+        let read: Vec<Vec<[f32; 2]>> = jobs.map_chunks_heavy(block_rows.len(), 1, |r| {
+            let cz = block_rows[r.start];
+            (0..nx)
+                .step_by(b)
+                .map(|cx| me.wind_reading(world, &src, cx, cz))
+                .collect()
+        });
+        let mut any = false;
+        for (&cz, row) in block_rows.iter().zip(&read) {
+            for (i, &w) in row.iter().enumerate() {
+                let cx = i * b;
                 any |= w != [0.0; 2];
                 // The block's every cell takes its first cell's reading.
                 for z in cz.max(z0)..(cz + b).min(z1) {
@@ -1332,10 +1344,10 @@ fn make_fine(
 }
 
 /// The world's ground seam, when a ground module put one in.
-fn seam_of(world: &World) -> Option<(&World, engine_core::ground::GroundHeightsFn)> {
+fn seam_of(world: &World) -> fine::Seam<'_> {
     world
         .get_resource::<engine_core::ground::GroundAccess>()
-        .map(|a| (world, a.heights))
+        .map(|a| (world, *a))
 }
 
 /// The push of each cell's wind into `push` (one [`grid::water_push`] per run of equal
@@ -1475,8 +1487,10 @@ fn reground_rect(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cel
     };
     // One buffer per changed rectangle (ground changes are rare: not a per-tick cost).
     let mut out = vec![0i64; if seam.is_some() { read.len() } else { 0 }];
-    if let Some((world, heights)) = seam {
-        heights(world, &read, &mut out);
+    // Read as cells of the field's own size (several samples a cell): streamed ground then
+    // gives every machine the same samples, whatever it has loaded (decision 0869).
+    if let Some((world, access)) = seam {
+        (access.coarse_heights)(world, &read, cell, &mut out);
     }
     let mut samples: Vec<i64> = Vec::with_capacity(d * d);
     let g = &mut rt.grid;
@@ -1804,7 +1818,7 @@ fn fluid_tick(
             Some([a, b]) => [a / nx, b / nx],
             None => [0, rt.grid.nz],
         };
-        let windy = !no_wind && rt.read_wind(world, rows);
+        let windy = !no_wind && rt.read_wind(world, rows, &jobs);
         rt.set_water_wind(windy, rows, rest);
         let report = match rt.fine.as_mut() {
             Some(f) => {
