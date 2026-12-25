@@ -1838,6 +1838,7 @@ version = "0.9.0"
 dependencies = [
  "ctt-astcenc",
  "ctt-etcpak",
+ "engine-assets",
  "engine-host",
  "engine-step",
  "exr",

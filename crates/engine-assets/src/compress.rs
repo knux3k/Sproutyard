@@ -10,7 +10,6 @@
 
 use crate::Image;
 use sha2::{Digest, Sha256};
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 /// A block format the GPU samples directly. All three use 4x4 texels in 16 bytes.
@@ -288,16 +287,7 @@ pub const CACHE_LIMIT: u64 = 2 << 30;
 /// else `sproutyard/textures` in the user's cache folder (`%LOCALAPPDATA%` on Windows,
 /// `$XDG_CACHE_HOME` or `~/.cache` elsewhere).
 pub fn cache_dir() -> Option<PathBuf> {
-    let var = |k| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(v) = var("SPROUTYARD_TEXTURE_CACHE") {
-        return (v != Path::new("off")).then_some(v);
-    }
-    let base = if cfg!(windows) {
-        var("LOCALAPPDATA")
-    } else {
-        var("XDG_CACHE_HOME").or_else(|| var("HOME").map(|h| h.join(".cache")))
-    }?;
-    Some(base.join("sproutyard").join("textures"))
+    crate::disk_cache::user_dir("SPROUTYARD_TEXTURE_CACHE", "textures")
 }
 
 /// What a pack names prepared BC7 blocks (`bc7/<key>`, decision 0559); see
@@ -329,16 +319,12 @@ pub fn compress_cached(
         return compress(image, mips, codec);
     };
     let path = dir.join(format!("{key}.mtxc"));
-    if let Some(b) = std::fs::read(&path).ok().and_then(|b| parse(&b, image, codec)) {
-        // Mark it used, so eviction keeps it.
-        if let Ok(f) = std::fs::File::options().write(true).open(&path) {
-            let _ = f.set_modified(std::time::SystemTime::now());
-        }
+    if let Some(b) = crate::disk_cache::read(&path).and_then(|b| parse(&b, image, codec)) {
         return Some(b);
     }
     let blocks = compress(image, mips, codec)?;
-    if write(dir, &path, &blocks).is_ok() {
-        evict(dir, limit);
+    if crate::disk_cache::write(dir, &path, &to_bytes(&blocks)).is_ok() {
+        crate::disk_cache::evict(dir, "mtxc", limit);
     }
     Some(blocks)
 }
@@ -401,47 +387,6 @@ fn to_bytes(b: &Blocks) -> Vec<u8> {
         out.extend_from_slice(l);
     }
     out
-}
-
-/// Writes to a temporary name, then renames, so a crash never leaves a half file.
-fn write(dir: &Path, path: &Path, b: &Blocks) -> std::io::Result<()> {
-    std::fs::create_dir_all(dir)?;
-    let tmp = path.with_extension(format!("tmp{}", std::process::id()));
-    let mut f = std::fs::File::create(&tmp)?;
-    f.write_all(&to_bytes(b))?;
-    drop(f);
-    std::fs::rename(&tmp, path).inspect_err(|_| {
-        let _ = std::fs::remove_file(&tmp);
-    })
-}
-
-/// Deletes the least recently used cache files until the folder is under three quarters
-/// of `limit`, once it is over `limit`.
-fn evict(dir: &Path, limit: u64) {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return;
-    };
-    let mut files: Vec<_> = entries
-        .flatten()
-        .filter(|e| e.path().extension().is_some_and(|x| x == "mtxc"))
-        .filter_map(|e| {
-            let m = e.metadata().ok()?;
-            Some((m.modified().ok()?, m.len(), e.path()))
-        })
-        .collect();
-    let mut total: u64 = files.iter().map(|f| f.1).sum();
-    if total <= limit {
-        return;
-    }
-    files.sort();
-    for (_, len, path) in files {
-        if total <= limit / 4 * 3 {
-            break;
-        }
-        if std::fs::remove_file(&path).is_ok() {
-            total -= len;
-        }
-    }
 }
 
 #[cfg(test)]

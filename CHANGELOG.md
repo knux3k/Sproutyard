@@ -24,6 +24,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   #542, #543, #544).
 - Fixed: far views no longer rebuild cells that were only visited, shade and hide their edges
   correctly, and cost less while the camera is still (#557).
+- Content: a STEP file is read once into a cached model that packages carry, so packaged games
+  need no STEP reader (AST-18).
 
 Internal: #562.
 

@@ -53,14 +53,14 @@ const AROUND: &[&str] = &[
 /// Files that read something other than a game's own files, with why.
 const ALLOWED: &[(&str, &str, &str)] = &[
     (
-        "crates/engine-assets/src/compress.rs",
+        "crates/engine-assets/src/disk_cache.rs",
         "fs::read(",
-        "the compressed texture cache in the per-user cache folder",
+        "the texture and STEP model caches in the per-user cache folder",
     ),
     (
-        "crates/engine-assets/src/compress.rs",
+        "crates/engine-assets/src/disk_cache.rs",
         "read_dir(",
-        "evicting from that cache",
+        "evicting from those caches",
     ),
     (
         "crates/engine-core/src/brand.rs",
