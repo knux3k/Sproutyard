@@ -450,3 +450,62 @@ fn phone_block_codecs_take_a_quarter_and_look_the_same() {
     }
     eprintln!("phone codecs drawn: {drawn}");
 }
+
+/// A double-sided panel seen from behind and lit from there is as bright with shadows on as
+/// without: its own copy in the shadow map does not darken it (decision 0777).
+#[test]
+fn a_double_sided_panel_lit_from_behind_does_not_shadow_itself() {
+    let Some(gpu) = gpu() else { return };
+    let tmp = scratch("backlit");
+    let dir = tmp.path();
+    let panel = materials::Material {
+        double_sided: true,
+        ..Default::default()
+    };
+    std::fs::write(
+        dir.join("panel.glb"),
+        materials::glb("panel", &materials::quad(1.0), &panel),
+    )
+    .unwrap();
+    let panel = model(10, "panel.glb", [0.0; 3], NO_TURN, [2.0, 2.0, 1.0], "");
+    let color = r#""color": {"r": 1, "g": 1, "b": 1, "a": 1}"#;
+    let sun = format!(
+        r#"{{"id": 12, "name": "sun", "components": {{"DirectionalLight": {{"direction": {{"x": 0.3, "y": -0.4, "z": 1.0}}, {color}, "illuminance": 0.6}}}}}}"#
+    );
+    let lamp = |shadows: bool| {
+        format!(
+            r#"{{"id": 12, "name": "lamp", "components": {{ {},
+            "SpotLight": {{{color}, "direction": {{"x": -1, "y": -1, "z": 3}}, "intensity": 8.0, "range": 20.0,
+              "inner_angle_degrees": 30.0, "outer_angle_degrees": 45.0}} {} }}}}"#,
+            transform([1.0, 1.0, -3.0], NO_TURN, [1.0; 3]),
+            if shadows {
+                r#", "CastShadows": {"resolution": 512, "softness": 1.0}"#
+            } else {
+                ""
+            }
+        )
+    };
+    let on = r#", "Shadows": {"distance": 8.0, "resolution": 1024, "softness": 1.0}"#;
+    for (what, dark, lit) in [
+        ("sun", (on, sun.clone()), ("", sun)),
+        ("lamp", (on, lamp(true)), (on, lamp(false))),
+    ] {
+        let middle = |(resources, light): (&str, String)| {
+            let sim = scene_with(
+                [0.0, 0.0, -3.0],
+                [0.0; 3],
+                [0.0, 1.0, 0.0],
+                0.05,
+                resources,
+                &format!("{panel}, {light}"),
+            );
+            px(&render_in(&gpu, &sim, dir, (W, H)), W / 2, H / 2)
+        };
+        let (with, without) = (middle(dark), middle(lit));
+        assert!(without[0] > 100.0, "{what} lights the back: {without:?}");
+        assert!(
+            (with[0] - without[0]).abs() < 3.0,
+            "{what}: {with:?} and {without:?}"
+        );
+    }
+}

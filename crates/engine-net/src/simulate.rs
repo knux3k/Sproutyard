@@ -10,7 +10,8 @@ use crate::loopback::{LinkConditions, LoopbackNet, LoopbackSocket, Mix};
 use crate::reliable::Endpoint;
 use crate::rollback::{RollbackConfig, RollbackEvent, RollbackSession};
 use crate::rollback_sim::RollbackSim;
-use crate::sim::{apply_frame, encode_snapshot, restore_snapshot};
+use crate::sim::{apply_frame, pack_snapshot, restore_snapshot};
+use crate::stream::{StreamValue, TEST_AGE_WRAP_MS, test_stream_values, test_streams};
 use crate::transport::{Micros, Transport};
 use engine_core::Sim;
 use serde::{Deserialize, Serialize};
@@ -34,8 +35,11 @@ pub enum NetMode {
 #[derive(Clone, Debug, Serialize, Deserialize, schemars::JsonSchema)]
 #[serde(deny_unknown_fields, default)]
 pub struct SimulateOptions {
-    /// Players at the start, including the host (1..=8).
+    /// Players at the start, including the host when it plays (1..=8).
     pub players: u8,
+    /// The host holds slot 0 and plays (default). False: a host that only runs the session,
+    /// like a dedicated server (decision 0811); `players` are then all clients.
+    pub host_plays: bool,
     /// Ticks the host runs.
     pub ticks: u64,
     /// Seed of the sims, the inputs and the network.
@@ -76,12 +80,23 @@ pub struct SimulateOptions {
     pub input_delay: u8,
     /// Rollback: ticks a player may run past the last confirmed one (1 to 60).
     pub max_rollback: u16,
+    /// Every player also streams two poses (`hand_l`, `hand_r`) and two amounts (`grip_l`,
+    /// `grip_r`) that change on every tick (decision 0812). The first pose's x carries the
+    /// time it was sampled, so the report can say how old a stamped value was.
+    pub streams: bool,
+    /// Every peer's link, host included, in kilobits a second each way (0: no limit): a
+    /// datagram waits for the ones before it, and a queue over half a second drops (decision
+    /// 0815).
+    pub rate_kbit: f64,
+    /// Bytes a second of snapshot to each joiner (decision 0815). Default 250,000.
+    pub snapshot_rate: u32,
 }
 
 impl Default for SimulateOptions {
     fn default() -> Self {
         Self {
             players: 2,
+            host_plays: true,
             ticks: 600,
             seed: 1,
             link: LinkConditions {
@@ -105,6 +120,9 @@ impl Default for SimulateOptions {
             mode: NetMode::Lockstep,
             input_delay: 0,
             max_rollback: RollbackConfig::default().max_rollback,
+            streams: false,
+            rate_kbit: 0.0,
+            snapshot_rate: crate::lockstep::SNAPSHOT_RATE,
         }
     }
 }
@@ -185,6 +203,31 @@ pub struct SimulateReport {
     /// With `mode: rollback`: rollback counts and costs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rollback: Option<RollbackReport>,
+    /// The largest datagram sent by any peer, transport header included.
+    pub largest_datagram: usize,
+    /// With `streams`: the oldest a stream value was when the host stamped it into a frame,
+    /// in milliseconds from its sample (the trip from client to host plus the wait for a
+    /// tick).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stream_age_ms: Option<u64>,
+    /// The largest snapshot sent, compressed, and its size unpacked (decision 0815).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_unpacked_bytes: Option<u64>,
+    /// The `late_join_at` player: seconds from its hello to its welcome being complete, and
+    /// the longest wait between two of its progress reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_progress_gap_seconds: Option<f64>,
+    /// Datagrams dropped by a full link queue (`rate_kbit`).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub queue_drops: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }
 
 struct Peer {
@@ -240,6 +283,16 @@ fn random_values(rng: &mut Mix, actions: &[String], p: f64, values: &mut BTreeMa
     }
 }
 
+/// How old a stamped `hand_l` value was, in milliseconds, from the time its x carries.
+fn stamped_age(s: &(u8, u8, StreamValue), now: Micros) -> Option<u64> {
+    let (_, 0, StreamValue::Pose { pos, .. }) = s else {
+        return None;
+    };
+    let sampled = u64::try_from(pos[0]).ok()?;
+    let ms = (now / 1000) % TEST_AGE_WRAP_MS;
+    Some((ms + TEST_AGE_WRAP_MS - sampled) % TEST_AGE_WRAP_MS)
+}
+
 /// Where host bundles go: the index of each tick's bundle (`usize::MAX` when it failed).
 struct Bundles<'a> {
     made: &'a mut BTreeMap<u64, usize>,
@@ -291,7 +344,19 @@ pub fn simulate_each(
     if !(1..=8).contains(&opts.players) {
         return Err("players must be 1 to 8".into());
     }
+    if !opts.rate_kbit.is_finite() || opts.rate_kbit < 0.0 {
+        return Err("rate_kbit is 0 (no limit) or more".into());
+    }
+    if opts.snapshot_rate == 0 {
+        return Err("snapshot_rate must be above 0".into());
+    }
     if opts.mode == NetMode::Rollback {
+        if !opts.host_plays {
+            return Err("rollback has no host: host_plays is for lockstep".into());
+        }
+        if opts.streams {
+            return Err("streams are for lockstep: rollback sends every input".into());
+        }
         return simulate_rollback(opts, make_sim).map(|r| (r, Vec::new()));
     }
     if opts.host_drop_at.is_some() && opts.players < 2 {
@@ -310,6 +375,7 @@ pub fn simulate_each(
         hash_interval: opts.hash_interval,
         timeout_us: 3_000_000,
         max_players: 8,
+        host_plays: opts.host_plays,
         late_join: true,
         host_migration: opts.host_drop_at.is_some(),
         rejoin_grace_us: match (opts.rejoin_grace_ms, opts.rejoin_at) {
@@ -318,10 +384,14 @@ pub fn simulate_each(
         },
         build: String::new(),
         content: String::new(),
+        streams: if opts.streams { test_streams() } else { Vec::new() },
+        snapshot_rate: opts.snapshot_rate,
     };
+    let registry = engine_core::module::registry_with(host_sim.modules());
     let net = LoopbackNet::new(opts.seed ^ 0x6e65_7473_696d, opts.link);
     let mut host_t = Endpoint::new(net.endpoint());
     let mut host_id = host_t.local();
+    net.set_rate(host_id, opts.rate_kbit);
     let mut peers: Vec<Peer> = Vec::new();
     let recorder = || {
         opts.desync_reports
@@ -330,6 +400,7 @@ pub fn simulate_each(
     // `client` is made for the peer's transport by `make_client` (it needs the host's id).
     let new_peer = |net: &LoopbackNet, index: usize, slot_hint: u8, client: Client| {
         let t = Endpoint::new(net.endpoint());
+        net.set_rate(t.local(), opts.rate_kbit);
         Peer {
             index,
             t,
@@ -346,10 +417,12 @@ pub fn simulate_each(
             reported: false,
         }
     };
-    for i in 1..opts.players {
+    // Slot hints: what each client will be given, for its input seed before the welcome.
+    let first_client = u8::from(opts.host_plays);
+    for i in first_client..opts.players {
         peers.push(new_peer(
             &net,
-            usize::from(i),
+            peers.len() + 1,
             i,
             Client::new(cfg.clone(), host_id),
         ));
@@ -376,10 +449,21 @@ pub fn simulate_each(
     let (mut late_joined, mut watchers_joined, mut dropped, mut host_dropped) = (false, false, false, false);
     let mut rejoin_index: Option<usize> = None;
     let mut host_alive = true;
-    let mut host_slot = 0u8;
+    let mut host_slot = host.local_slot();
     let mut migrations: Vec<(u8, u64)> = Vec::new();
     let mut former_hosts: Vec<PeerReport> = Vec::new();
     let mut iterations = 0u64;
+    let mut stream_age: Option<u64> = None;
+    let (mut snapshot_bytes, mut snapshot_unpacked): (Option<u64>, Option<u64>) = (None, None);
+    // The late joiner: its index, when it said hello, when it was welcomed, its last progress
+    // report and the longest wait between two.
+    let mut late_index: Option<usize> = None;
+    let (mut late_hello, mut late_welcomed, mut late_last, mut late_gap): (
+        Micros,
+        Option<Micros>,
+        Micros,
+        Micros,
+    ) = (0, None, 0, 0);
     let limit = opts.ticks + 20_000;
     loop {
         iterations += 1;
@@ -420,6 +504,9 @@ pub fn simulate_each(
                     100 + peers.len() as u8,
                     Client::new(cfg.clone(), host_id),
                 ));
+                late_index = Some(peers.len() - 1);
+                late_hello = now;
+                late_last = now;
             }
             if !watchers_joined && tick - start == opts.watch_join_at.unwrap_or(0) {
                 watchers_joined = true;
@@ -459,8 +546,15 @@ pub fn simulate_each(
                 rejoin_index = Some(peers.len() - 1);
             }
             random_values(&mut host_rng, &actions, opts.input_change, &mut host_values);
+            if opts.streams {
+                test_stream_values(&mut host_rng.0, now, &mut host_values);
+            }
             host.set_local(&host_values);
             let frame = host.next_frame();
+            if opts.streams {
+                let age = frame.streams.iter().filter_map(|s| stamped_age(s, now)).max();
+                stream_age = stream_age.max(age);
+            }
             apply_frame(&mut host_sim, &cfg, &frame).map_err(|e| e.to_string())?;
             host_sim.step();
             if let Some(r) = host_rec.as_mut() {
@@ -473,9 +567,19 @@ pub fn simulate_each(
                     r.checkpoint(&mut host_sim, &h);
                 }
             }
-            if host.needs_snapshot() {
-                let s = encode_snapshot(&mut host_sim);
-                host.provide_snapshot(&s);
+            // Off the tick (decision 0815): the tick copies the state; the scene text and
+            // the compression would run on a worker, here at once on virtual time.
+            if let Some(tick) = host.begin_snapshot() {
+                let s = pack_snapshot(host_sim.capture_state(), &registry);
+                snapshot_bytes = snapshot_bytes.max(Some(s.len() as u64));
+                if let Some(n) = s
+                    .get(8..16)
+                    .and_then(|b| b.try_into().ok())
+                    .map(u64::from_le_bytes)
+                {
+                    snapshot_unpacked = snapshot_unpacked.max(Some(n));
+                }
+                host.finish_snapshot(tick, &s);
             }
         }
         if host_alive {
@@ -510,6 +614,10 @@ pub fn simulate_each(
                 } = e
                 {
                     p.slot = slot;
+                    if late_index == Some(i) && late_welcomed.is_none() {
+                        late_welcomed = Some(now);
+                        late_gap = late_gap.max(now - late_last);
+                    }
                     let mut sim = make_sim(opts.seed, p.index)?;
                     if let Some(s) = snapshot
                         && !restore_snapshot(&mut sim, &s)
@@ -530,12 +638,20 @@ pub fn simulate_each(
                     p.desynced.push(tick);
                 } else if let SessionEvent::Promoted { .. } = e {
                     promoted = Some(i);
+                } else if let SessionEvent::JoinProgress { .. } = e
+                    && late_index == Some(i)
+                {
+                    late_gap = late_gap.max(now - late_last);
+                    late_last = now;
                 }
             }
             take_desyncs(p, &cfg, &mut bundles, &mut desync_errors);
             if let Some(sim) = p.sim.as_mut() {
                 if !p.client.is_watching() {
                     random_values(&mut p.rng, &actions, opts.input_change, &mut p.values);
+                    if opts.streams {
+                        test_stream_values(&mut p.rng.0, now, &mut p.values);
+                    }
                     p.client.set_local(&p.values);
                 }
                 let due = p.client.frames_due();
@@ -584,6 +700,13 @@ pub fn simulate_each(
             host_rec = p.recorder;
             host_alive = true;
             if let Some(r) = rejoin_index.as_mut()
+                && *r > i
+            {
+                *r -= 1;
+            }
+            if late_index == Some(i) {
+                late_index = None;
+            } else if let Some(r) = late_index.as_mut()
                 && *r > i
             {
                 *r -= 1;
@@ -687,6 +810,13 @@ pub fn simulate_each(
         migrations,
         rejoined_slot,
         rollback: None,
+        largest_datagram: net.largest_datagram(),
+        stream_age_ms: stream_age,
+        snapshot_bytes,
+        snapshot_unpacked_bytes: snapshot_unpacked,
+        join_seconds: late_welcomed.map(|w| (w - late_hello) as f64 / 1e6),
+        join_progress_gap_seconds: late_welcomed.map(|_| late_gap as f64 / 1e6),
+        queue_drops: net.queue_drops(),
     };
     Ok((report, bundles))
 }
@@ -883,6 +1013,13 @@ fn simulate_rollback(
         migrations: Vec::new(),
         rejoined_slot: None,
         rollback: Some(rb),
+        largest_datagram: net.largest_datagram(),
+        stream_age_ms: None,
+        snapshot_bytes: None,
+        snapshot_unpacked_bytes: None,
+        join_seconds: None,
+        join_progress_gap_seconds: None,
+        queue_drops: net.queue_drops(),
     })
 }
 

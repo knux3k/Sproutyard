@@ -4,7 +4,7 @@
 //! model is loaded, `draw_atlas` draws the model into an atlas: every atlas frame of every clip
 //! seen from every direction, one cell each, with an orthographic camera. Two images: base
 //! colour with coverage, and the normal seen from the cell's camera with depth and surface
-//! (metallic, roughness). One draw per mesh part fills every cell (instances are cells; the
+//! (metallic, roughness), and a one-byte image of which part each texel shows (decision 0825). One draw per mesh part fills every cell (instances are cells; the
 //! vertex stage moves each into its cell), reading the same pose image as the crowd draws.
 //! Every frame after, `draw_cards` draws each far copy as two triangles (`crowd_card.wgsl`)
 //! that pick the cell nearest the camera's direction and blend the two frames around the
@@ -27,6 +27,16 @@ use wgpu::util::DeviceExt;
 /// their steps in 8 bits; the normal image holds plain numbers.
 const COLOR_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DATA_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// The part image: which part each texel shows, plus one (decision 0825), so a card can lay a
+/// copy's second colour on the parts its crowd names. One byte a texel. Drawn as an image,
+/// then copied into a storage buffer the cards read: the card pipeline is at the device's
+/// limit of sampled images in the fragment stage.
+const PART_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Uint;
+
+/// Bytes of one part-image row in the buffer: the copy's row alignment.
+fn part_row(width: u32) -> u32 {
+    width.max(1).div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT
+}
 const DEPTH_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 /// The card uniform (matches `CardU` in `crowd_card.wgsl`).
@@ -44,12 +54,17 @@ struct CardUniform {
     tilts: [f32; 4],
     /// Per elevation, how its view fits the cell (`CardAtlas::tilt`): scale, lift, shift, unused.
     fits: [[f32; 4]; 4],
+    /// The part buffer: bytes per level-sheet row, where the high sheet starts, bytes per
+    /// high-sheet row; unused.
+    parts: [u32; 4],
 }
 
 /// A bake's drawn atlas.
 pub(crate) struct GpuCards {
-    /// The level sheet's two images and the high sheet's, kept with the group that reads them.
+    /// The level sheet's two images (colour, normal) and the high sheet's, and both sheets'
+    /// part images in one buffer, kept with the group that reads them.
     _images: [wgpu::Texture; 4],
+    _parts: wgpu::Buffer,
     /// Group 3 of the card pipelines: both images, the sampler and the card uniform.
     group: wgpu::BindGroup,
 }
@@ -98,6 +113,14 @@ impl CardPass {
                 ),
                 entry(4, image),
                 entry(5, image),
+                entry(
+                    6,
+                    wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                ),
             ],
         });
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
@@ -163,7 +186,7 @@ fn atlas_pipeline(shared: &Shared, crowd: &CrowdPass) -> wgpu::RenderPipeline {
             module: &crowd.shader,
             entry_point: Some("fs_crowd_atlas"),
             compilation_options: Default::default(),
-            targets: &[target(COLOR_FORMAT), target(DATA_FORMAT)],
+            targets: &[target(COLOR_FORMAT), target(DATA_FORMAT), target(PART_FORMAT)],
         }),
         multiview_mask: None,
         cache: None,
@@ -308,6 +331,7 @@ fn cell_instances(bake: &GpuBake, plan: &CardAtlas) -> [Vec<CrowdInstance>; 2] {
                         frames: [f0 * slots, f1 * slots, x, y],
                         tint: [255; 4],
                         up,
+                        look: crowd::PLAIN_LOOK,
                     });
                 }
             }
@@ -316,7 +340,7 @@ fn cell_instances(bake: &GpuBake, plan: &CardAtlas) -> [Vec<CrowdInstance>; 2] {
     out
 }
 
-/// A sheet's two images (colour, normal), drawn: `cells` into `size` pixels with cells of
+/// A sheet's three images (colour, normal, part), drawn: `cells` into `size` pixels with cells of
 /// `cell`. `None` when no part draws. The depth image lives only while it is drawn.
 fn draw_sheet(
     shared: &Shared,
@@ -326,7 +350,7 @@ fn draw_sheet(
     plan: &CardAtlas,
     (cell, size): ([u32; 2], [u32; 2]),
     cells: &[CrowdInstance],
-) -> Option<[wgpu::Texture; 2]> {
+) -> Option<[wgpu::Texture; 3]> {
     let device = &shared.device;
     let extent = wgpu::Extent3d {
         width: size[0].max(1),
@@ -348,16 +372,21 @@ fn draw_sheet(
     let sampled = wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING;
     let color = image("crowd card colour", COLOR_FORMAT, sampled);
     let data = image("crowd card normal", DATA_FORMAT, sampled);
+    let part = image(
+        "crowd card part",
+        PART_FORMAT,
+        wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+    );
     if cells.is_empty() {
         // A bake without high rows still binds a (blank) high sheet.
-        return Some([color, data]);
+        return Some([color, data, part]);
     }
     let depth = image(
         "crowd card depth",
         DEPTH_FORMAT,
         wgpu::TextureUsages::RENDER_ATTACHMENT,
     );
-    let views = [&color, &data, &depth].map(|t| t.create_view(&Default::default()));
+    let views = [&color, &data, &part, &depth].map(|t| t.create_view(&Default::default()));
 
     let mut view = ViewUniform::of(cell_view(plan, cell, size), 0.0);
     let (w, h) = (extent.width as f32, extent.height as f32);
@@ -398,9 +427,9 @@ fn draw_sheet(
         };
         let mut rp = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("crowd atlas"),
-            color_attachments: &[clear(&views[0]), clear(&views[1])],
+            color_attachments: &[clear(&views[0]), clear(&views[1]), clear(&views[2])],
             depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                view: &views[2],
+                view: &views[3],
                 depth_ops: Some(wgpu::Operations {
                     load: wgpu::LoadOp::Clear(1.0),
                     store: wgpu::StoreOp::Discard,
@@ -434,7 +463,7 @@ fn draw_sheet(
         return None;
     }
     shared.queue.submit([encoder.finish()]);
-    Some([color, data])
+    Some([color, data, part])
 }
 
 /// Draws the atlas of `bake` (whose plan is set) with `model`'s parts and materials: the level
@@ -450,7 +479,7 @@ pub(super) fn draw_atlas(
     // The part uniforms hold the materials and first slots the cells are drawn with.
     crowd::write_part_uniforms(&shared.queue, bake, model);
     let [level_cells, high_cells] = cell_instances(bake, plan);
-    let [color, data] = draw_sheet(
+    let [color, data, part] = draw_sheet(
         shared,
         pass,
         bake,
@@ -459,7 +488,7 @@ pub(super) fn draw_atlas(
         (plan.cell, plan.size),
         &level_cells,
     )?;
-    let [high_color, high_data] = draw_sheet(
+    let [high_color, high_data, high_part] = draw_sheet(
         shared,
         pass,
         bake,
@@ -495,12 +524,19 @@ pub(super) fn draw_atlas(
         high: [plan.high_columns as f32, hw, hh, 0.0],
         tilts,
         fits,
+        parts: [
+            part_row(plan.size[0]),
+            part_row(plan.size[0]) * plan.size[1].max(1),
+            part_row(plan.high_size[0]),
+            0,
+        ],
     };
     let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
         label: Some("crowd cards"),
         contents: bytemuck::bytes_of(&uniform),
         usage: wgpu::BufferUsages::UNIFORM,
     });
+    let parts = copy_parts(shared, [(&part, plan.size), (&high_part, plan.high_size)]);
     let images = [color, data, high_color, high_data];
     let views = images.each_ref().map(|t| t.create_view(&Default::default()));
     let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -531,12 +567,54 @@ pub(super) fn draw_atlas(
                 binding: 5,
                 resource: wgpu::BindingResource::TextureView(&views[3]),
             },
+            wgpu::BindGroupEntry {
+                binding: 6,
+                resource: parts.as_entire_binding(),
+            },
         ],
     });
     Some(GpuCards {
         _images: images,
+        _parts: parts,
         group,
     })
+}
+
+/// Both sheets' part images in one storage buffer: the level sheet's rows, then the high
+/// sheet's, each row padded to [`part_row`] bytes. The images are dropped after.
+fn copy_parts(shared: &Shared, sheets: [(&wgpu::Texture, [u32; 2]); 2]) -> wgpu::Buffer {
+    let rows = sheets.map(|(_, size)| (part_row(size[0]), size[1].max(1)));
+    let total: u64 = rows.iter().map(|&(row, h)| u64::from(row) * u64::from(h)).sum();
+    let buffer = shared.device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("crowd card parts"),
+        size: total,
+        usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    });
+    let mut encoder = shared
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("crowd card parts"),
+        });
+    let mut offset = 0u64;
+    for ((texture, _), (row, h)) in sheets.into_iter().zip(rows) {
+        let size = texture.size();
+        encoder.copy_texture_to_buffer(
+            texture.as_image_copy(),
+            wgpu::TexelCopyBufferInfo {
+                buffer: &buffer,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset,
+                    bytes_per_row: Some(row),
+                    rows_per_image: Some(h),
+                },
+            },
+            size,
+        );
+        offset += u64::from(row) * u64::from(h);
+    }
+    shared.queue.submit([encoder.finish()]);
+    buffer
 }
 
 /// Every crowd's cards of the frame, lit, into a view (groups 0 and 1 already set; the crowd

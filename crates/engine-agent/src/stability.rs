@@ -685,7 +685,7 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
                         cost += run_cost(m, input.length, input.ticks);
                     }
                 }
-                (cost > 0).then(|| secs / cost as f64)
+                (cost > 0).then_some(secs / cost as f64)
             };
             let by_rate = rate(true)
                 .or_else(|| rate(false))

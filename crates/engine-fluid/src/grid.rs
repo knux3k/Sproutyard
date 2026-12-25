@@ -101,7 +101,8 @@ pub struct Grid {
     pub drem: Vec<[u32; MAX_SOLUTES]>,
     /// Per cell, micrometres that bodies floating or sunk in it add to its head: the fluid
     /// they push aside (PHY-11, decision 0483). Worked out again every tick from the bodies'
-    /// poses, so not saved; zero without bodies.
+    /// poses and the level around them, which includes last tick's; so it is saved with the
+    /// cells (decision 0777). Zero without bodies.
     pub disp: Vec<i64>,
     /// Per cell, the wind's push on a water surface (PHY-14, decision 0372): wind stress over
     /// water's density and g, times the cell side, in square micrometres along X and Z. A
@@ -139,8 +140,22 @@ pub struct Grid {
     k_q40: i64,
     /// Head differences up to this count as level (see [`STILL_UM`]).
     pub still_um: i64,
+    /// Deepest face, micrometres, the pull counts (see [`deep_um`]).
+    pub deep_um: i64,
+    /// Under `FluidWindRest`: on a face the wind leans, a trickle (under one cubic
+    /// centimetre a step) whose pull adds less than this a step fades instead of building
+    /// up (1/16777216 cm3; 0 without it). Water tilted by the wind settles with its head
+    /// differences a hair over the level band, where a pull that took hundreds of steps to
+    /// move one cubic centimetre kept it creeping downwind and awake for good. Set before
+    /// each step; not state.
+    pub wind_min_pull: i64,
     /// A round world's faces (PHY-15, decision 0607): `None` on a flat field.
     pub round: Option<Box<RoundJoin>>,
+    /// The band of a step in bands (decision 0863): cells `[first, end)`, whole chunk rows.
+    /// Only its cells send this step; every cell takes what a band cell sends it, so each
+    /// face's flow moves once, from one side. `None`: every cell steps. Set before each step
+    /// by the caller; not state.
+    pub band: Option<[usize; 2]>,
 }
 
 /// How a field on a round world joins its faces (package PHY-15, decision 0607). The grid is
@@ -245,10 +260,24 @@ fn scatter<T: Copy>(dst: &mut [T], src: &[T], p: &Piece, nx: usize, nz: usize, l
 pub struct Pending {
     awake: Vec<bool>,
     set_b: Vec<bool>,
+    /// In bands: the chunks pass B goes through (the band's own, set A).
+    set_band: Option<Vec<bool>>,
     report: StepReport,
     /// Some flow goes to a cell with no slot of its type yet.
     pub new_kind: bool,
 }
+
+/// A cell outside a band after taking what the band sent it (decision 0863): its index, then
+/// its slots, flows, carries, dissolved volumes and owed parts, and whether it stays awake.
+type Taker = (
+    usize,
+    Vec<Slot>,
+    Vec<[u64; 4]>,
+    Vec<[u32; 4]>,
+    Vec<[u64; MAX_SOLUTES]>,
+    Vec<[u32; MAX_SOLUTES]>,
+    bool,
+);
 
 /// What a step did, for the ledger and for budgets.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -275,6 +304,10 @@ pub fn water_push(w: [f32; 2], cell_mm: u32) -> [i64; 2] {
     let p = |v: f32| libm::round((k * speed * f64::from(v)).clamp(-max, max)) as i64;
     [p(w[0]), p(w[1])]
 }
+
+/// [`Grid::wind_min_pull`] under `FluidWindRest`: 1/64 cm3 a step, so a trickle that would
+/// take more than 64 steps to move one cubic centimetre stops.
+pub const WIND_MIN_PULL: i64 = 1 << (OUT_SHIFT - 6);
 
 impl Grid {
     /// A dry grid. `dt` is the step length in seconds (ticks per step times the tick).
@@ -315,8 +348,27 @@ impl Grid {
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
             still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
+            deep_um: deep_um(cell_mm, dt),
+            wind_min_pull: 0,
             round: None,
+            band: None,
         }
+    }
+
+    /// Whether `cell` sends this step (see [`Grid::band`]). A band is whole rows of the
+    /// strip, so one comparison of the index, no division.
+    #[inline]
+    pub fn sends(&self, cell: usize) -> bool {
+        self.band.is_none_or(|[a, b]| (a..b).contains(&cell))
+    }
+
+    /// Cells `[first, end)` of band `k` of `n`: the chunk rows cut into `n` runs as even as
+    /// whole rows allow (a run is empty when there are fewer chunk rows than bands).
+    pub fn band_cells(&self, n: usize, k: usize) -> [usize; 2] {
+        let ncz = self.nz.div_ceil(CHUNK);
+        let n = n.max(1);
+        let row = |b: usize| ((b * ncz / n) * CHUNK).min(self.nz) * self.nx;
+        [row(k), row(k + 1)]
     }
 
     pub fn cells(&self) -> usize {
@@ -467,6 +519,12 @@ impl Grid {
         self.ground[cell] = t[0];
     }
 
+    /// Puts back what bodies pushed aside in one cell when the state was saved.
+    pub fn load_disp(&mut self, cell: usize, um: i64) {
+        self.disp[cell] = um;
+        self.disp_cells.push(cell);
+    }
+
     /// Sets what bodies push aside: `cells` sorted by cell, each `(cell, micrometres)`;
     /// every other cell goes back to zero. A cell whose value changes wakes its chunk.
     pub fn set_disp(&mut self, cells: &[(usize, i64)]) {
@@ -507,8 +565,14 @@ impl Grid {
     /// Steps next time every sleeping chunk that holds fluid, without marking it changed (the
     /// wind on its water): a chunk stops looking at its first wet cell.
     pub fn stir_wet(&mut self) {
+        self.stir_wet_rows(0, self.nz);
+    }
+
+    /// [`Self::stir_wet`] over the chunks of cell rows `z0..z1` (whole chunk rows).
+    pub fn stir_wet_rows(&mut self, z0: usize, z1: usize) {
         let ncx = self.chunks_x();
-        for ch in 0..self.awake.len() {
+        let chunks = (z0 / CHUNK) * ncx..z1.div_ceil(CHUNK).min(self.nz.div_ceil(CHUNK)) * ncx;
+        for ch in chunks {
             if self.awake[ch] {
                 continue;
             }
@@ -521,6 +585,31 @@ impl Grid {
                 })
             });
             self.awake[ch] = wet;
+        }
+    }
+
+    /// Steps next time every sleeping chunk of cell rows `z0..z1` that holds fluid where the
+    /// wind's push differs from `last` (the push those rows last stepped under, row by row
+    /// from `z0`), without marking it changed. Water at rest under an unchanged push stays
+    /// asleep.
+    pub fn stir_changed_rows(&mut self, last: &[[i64; 2]], z0: usize, z1: usize) {
+        let ncx = self.chunks_x();
+        let (z1, base) = (z1.min(self.nz), z0 * self.nx);
+        let chunks = (z0 / CHUNK) * ncx..z1.div_ceil(CHUNK) * ncx;
+        for ch in chunks {
+            if self.awake[ch] {
+                continue;
+            }
+            let (x0, cz) = ((ch % ncx) * CHUNK, (ch / ncx) * CHUNK);
+            let x1 = (x0 + CHUNK).min(self.nx);
+            let stir = (cz.max(z0)..(cz + CHUNK).min(z1)).any(|z| {
+                let row = z * self.nx;
+                (row + x0..row + x1).any(|c| {
+                    self.wind[c] != last[c - base]
+                        && self.cell_slots(c).iter().any(|s| s.kind != EMPTY && s.vol > 0)
+                })
+            });
+            self.awake[ch] = stir;
         }
     }
 
@@ -677,7 +766,16 @@ impl Grid {
         } else {
             self.awake.clone()
         };
-        let set_a = self.spread(&awake, ncx, ncz);
+        let mut set_a = self.spread(&awake, ncx, ncz);
+        if let Some([a, b]) = self.band {
+            // Only the band's chunk rows work out new outflows.
+            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+            for (k, on) in set_a.iter_mut().enumerate() {
+                if !(r0..r1).contains(&(k / ncx)) {
+                    *on = false;
+                }
+            }
+        }
         let set_b = self.spread(&set_a, ncx, ncz);
         let mut report = StepReport {
             chunks: set_a.iter().filter(|a| **a).count(),
@@ -725,6 +823,7 @@ impl Grid {
         }
         Some(Pending {
             awake,
+            set_band: self.band.map(|_| set_a),
             set_b,
             report,
             new_kind,
@@ -735,8 +834,17 @@ impl Grid {
     /// adds what it receives.
     pub fn step_b(&mut self, pending: Pending, consts: &[Consts], jobs: &Jobs) -> StepReport {
         let Pending {
-            awake, set_b, report, ..
+            awake,
+            set_b,
+            set_band,
+            report,
+            ..
         } = pending;
+        // In bands pass B goes through the band's chunks only, and the cells just outside it
+        // that a band cell sends to take what they get on their own below: going through
+        // the neighbouring chunks whole cost nearly a whole step.
+        let set_b = set_band.unwrap_or(set_b);
+        let takers = self.takers(&set_b, consts);
         let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
         let me = &*self;
@@ -779,7 +887,18 @@ impl Grid {
             });
             Some((slots, outs, cars, dis, drem, busy))
         });
-        let mut next_awake = vec![false; awake.len()];
+        // In bands, a chunk outside this band keeps waking until its own band steps it.
+        let mut next_awake = match self.band {
+            Some([a, b]) => {
+                let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+                awake
+                    .iter()
+                    .enumerate()
+                    .map(|(k, on)| *on && !(r0..r1).contains(&(k / ncx)))
+                    .collect()
+            }
+            None => vec![false; awake.len()],
+        };
         let (nx, nz, layers) = (self.nx, self.nz, self.layers);
         for (p, part) in pieces.iter().zip(parts_b) {
             if let Some((slots, outs, cars, dis, drem, busy)) = part {
@@ -800,8 +919,88 @@ impl Grid {
                 }
             }
         }
+        for (cell, slots, outs, cars, dis, drem, busy) in takers {
+            let l = self.layers;
+            let r = cell * l..(cell + 1) * l;
+            self.slots[r.clone()].copy_from_slice(&slots);
+            self.out[r.clone()].copy_from_slice(&outs);
+            self.carry[r.clone()].copy_from_slice(&cars);
+            if mixing {
+                self.dis[r.clone()].copy_from_slice(&dis);
+                self.drem[r].copy_from_slice(&drem);
+            }
+            if busy {
+                let k = self.chunk_of(cell);
+                next_awake[k] = true;
+                self.dirty[k] = true;
+                self.redraw[k] = true;
+            }
+        }
         self.awake = next_awake;
         report
+    }
+
+    /// In bands: every cell outside the band that a band cell of a chunk in `set` may send
+    /// to, with its arrays after it has taken what comes (pass B for that cell alone, from
+    /// the same old state as the band's). On a flat field these are the rows just above and
+    /// below the band; on a round world also the cells across face edges.
+    fn takers(&self, set: &[bool], consts: &[Consts]) -> Vec<Taker> {
+        let Some([a, b]) = self.band else {
+            return Vec::new();
+        };
+        if a >= b {
+            return Vec::new();
+        }
+        let (z0, z1) = (a / self.nx, b / self.nx);
+        let mut cells: Vec<usize> = Vec::new();
+        for z in z0..z1 {
+            for x in 0..self.nx {
+                let cell = z * self.nx + x;
+                // Only cells at the band's edge rows or, on a round world, at a face edge
+                // have a neighbour outside the band.
+                let edge = z == z0
+                    || z + 1 == z1
+                    || self
+                        .round
+                        .as_ref()
+                        .is_some_and(|r| r.edge_col[x] || z == 0 || z + 1 == self.nz);
+                if !edge || !set[self.chunk_of(cell)] {
+                    continue;
+                }
+                for (n, _) in self.neighbours(cell, x, z).into_iter().flatten() {
+                    if !self.sends(n) {
+                        cells.push(n);
+                    }
+                }
+            }
+        }
+        cells.sort_unstable();
+        cells.dedup();
+        let mixing = consts.iter().any(|c| c.carries());
+        let l = self.layers;
+        cells
+            .into_iter()
+            .map(|cell| {
+                let r = cell * l..(cell + 1) * l;
+                let mut slots = self.slots[r.clone()].to_vec();
+                let mut outs = self.out[r.clone()].to_vec();
+                let mut cars = self.carry[r.clone()].to_vec();
+                let (mut dis, mut drem) = if mixing {
+                    (self.dis[r.clone()].to_vec(), self.drem[r].to_vec())
+                } else {
+                    (Vec::new(), Vec::new())
+                };
+                let mut c = CellMut {
+                    cs: &mut slots,
+                    os: &mut outs,
+                    rs: &mut cars,
+                    ds: &mut dis,
+                    qs: &mut drem,
+                };
+                let busy = self.settle(cell, (cell % self.nx, cell / self.nx), consts, &mut c);
+                (cell, slots, outs, cars, dis, drem, busy)
+            })
+            .collect()
     }
 
     /// Head of type `kind` in `cell`, micrometres: the top of its layer (or where it would
@@ -902,14 +1101,22 @@ impl Grid {
     fn pieces(&self) -> Vec<Piece> {
         let ncx = self.chunks_x().max(1);
         let ncz = self.nz.div_ceil(CHUNK);
-        let per = if ncz >= MIN_BANDS {
+        // In bands (decision 0863) only the band's rows work, so only they are shared out
+        // (the pool hands each worker a run of pieces: with every row listed, the band's few
+        // pieces all went to one worker).
+        let (r0, r1) = match self.band {
+            Some([a, b]) => (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK)),
+            None => (0, ncz),
+        };
+        let rows = r1 - r0;
+        let per = if rows >= MIN_BANDS {
             1
         } else {
-            SPLIT_PIECES.div_ceil(ncz.max(1)).min(ncx)
+            SPLIT_PIECES.div_ceil(rows.max(1)).min(ncx)
         };
         let w = ncx.div_ceil(per);
-        let mut out = Vec::with_capacity(ncz * per);
-        for bz in 0..ncz {
+        let mut out = Vec::with_capacity(rows * per);
+        for bz in r0..r1 {
             let mut cx = 0;
             while cx < ncx {
                 out.push(Piece {
@@ -1151,11 +1358,12 @@ impl Grid {
                 };
                 o[d] = flow(
                     old,
-                    face,
+                    face.min(self.deep_um),
                     here + lean[d] - there,
                     c.keep_q16,
                     self.k_q40,
                     self.still_um,
+                    if lean[d] == 0 { 0 } else { self.wind_min_pull },
                 );
                 // A trickle below one cubic centimetre a step that is not growing would never
                 // move anything: it fades instead of hanging there and keeping its chunk awake.
@@ -1203,6 +1411,7 @@ impl Grid {
                 for (si, s) in self.cell_slots(n).iter().enumerate() {
                     let k = n * self.layers + si;
                     if s.kind != EMPTY
+                        && self.sends(n)
                         && moved(self.out[k][bk], self.carry[k][bk]) > 0
                         && !self.cell_slots(cell).iter().any(|x| x.kind == s.kind)
                         && !incoming.contains(&s.kind)
@@ -1222,7 +1431,7 @@ impl Grid {
                 };
                 for si in 0..self.layers {
                     let k = self.slots[n * self.layers + si].kind;
-                    if refused.contains(&k) {
+                    if refused.contains(&k) && self.sends(n) {
                         self.out[n * self.layers + si][bk] = 0;
                     }
                 }
@@ -1235,7 +1444,10 @@ impl Grid {
         let mut left: Vec<(u8, u64)> = Vec::new();
         for cell in 0..self.cells() {
             let (x, z) = (cell % self.nx, cell / self.nx);
-            if (x != 0 && x + 1 != self.nx && z != 0 && z + 1 != self.nz) || !set_a[self.chunk_of(cell)] {
+            if (x != 0 && x + 1 != self.nx && z != 0 && z + 1 != self.nz)
+                || !set_a[self.chunk_of(cell)]
+                || !self.sends(cell)
+            {
                 continue;
             }
             for (si, s) in self.cell_slots(cell).iter().enumerate() {
@@ -1287,6 +1499,7 @@ impl Grid {
                     .iter()
                     .enumerate()
                     .any(|(si, s)| s.kind != EMPTY && self.out[n * self.layers + si][bk] != 0)
+                    && self.sends(n)
             })
         {
             return c.os.iter().any(|o| o.iter().any(|f| *f != 0));
@@ -1300,9 +1513,12 @@ impl Grid {
         dis_before[..c.ds.len()].copy_from_slice(c.ds);
         let mut rem_before = [[0u32; MAX_SOLUTES]; MAX_LAYERS];
         rem_before[..c.qs.len()].copy_from_slice(c.qs);
+        // Outside the band a cell only takes what band cells send it: its own outflows were
+        // sent when its band last stepped and go again only when it next does.
+        let sends = self.sends(cell);
         for i in 0..c.cs.len() {
             let s = c.cs[i];
-            if s.kind == EMPTY {
+            if s.kind == EMPTY || !sends {
                 continue;
             }
             let (o, r) = (c.os[i], &mut c.rs[i]);
@@ -1335,6 +1551,10 @@ impl Grid {
             let Some((n, bk)) = nbs[d] else {
                 continue;
             };
+            // In bands (decision 0863) a neighbour outside the band sends nothing now; its
+            // pipe still meets this cell's below, as in a whole step, so momentum across a
+            // band edge cancels as it does elsewhere.
+            let from = self.sends(n);
             for (si, s) in self.cell_slots(n).iter().enumerate() {
                 if s.kind == EMPTY {
                     continue;
@@ -1352,6 +1572,9 @@ impl Grid {
                 if let Some(j) = before[..c.cs.len()].iter().position(|x| x.kind == s.kind) {
                     let own = self.out[cell * self.layers + j][d];
                     c.os[j][d] -= own.min(back).min(c.os[j][d]);
+                }
+                if !from {
+                    continue;
                 }
                 let got = moved(back, r[bk]);
                 if got == 0 {
@@ -1546,18 +1769,32 @@ pub fn moved(out: u64, carry: u32) -> u64 {
 /// below one whole cubic centimetre per step is not damped, so a weak steady pull builds up
 /// until it moves something instead of hanging just below that forever.
 ///
+/// A trickle whose pull is under `min_pull` fades too (see [`Grid::wind_min_pull`]).
+///
 /// This is the rule that makes sleep exact: a face whose result was 0 with the same depths
 /// gives 0 again, since a zero flow only grows by a positive pull, which would have made the
 /// earlier result positive too.
-fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64) -> u64 {
+fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64, min_pull: i64) -> u64 {
     let pull = (i128::from(k_q40) * i128::from(depth) * i128::from(dh)) >> 40;
     let pull = pull.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     let damped = ((u128::from(old) * u128::from(keep_q16)) >> 16) as i64;
-    if dh.abs() <= still_um || pull == 0 {
+    if dh.abs() <= still_um || pull == 0 || (old < 1 << OUT_SHIFT && pull.abs() < min_pull) {
         return (damped / 2) as u64;
     }
     let kept = if old < 1 << OUT_SHIFT { old as i64 } else { damped };
     kept.saturating_add(pull).max(0) as u64
+}
+
+/// The deepest face depth (micrometres) a step of `dt` seconds over cells `cell_mm` wide
+/// pulls by. A wave runs at sqrt(g h), and the step goes unstable once it crosses about half a
+/// cell a step (Courant number 0.5, measured: a bump on a deep sea grows without end above
+/// it, and is unchanged below it). Water deeper than this is pulled as if it were this deep:
+/// its waves run at half a cell a step, volume and every result below it stay as they were.
+/// 0.25 m cells at 1/60 s: 5.7 m; 0.5 m: 22.9 m; 4 m every 4 ticks: 91.7 m.
+pub fn deep_um(cell_mm: u32, dt: f32) -> i64 {
+    let speed = 0.5 * f64::from(cell_mm) / 1000.0 / f64::from(dt).max(1e-6);
+    let h = speed * speed / G * 1e6;
+    libm::floor(h.min(i64::MAX as f64 / 4.0)) as i64
 }
 
 /// Chunks in `set` and their eight neighbours.
@@ -1693,6 +1930,41 @@ mod tests {
                 .unwrap_or(0);
             assert!(top <= start, "piled up to {top} um");
             assert_eq!(total(&g), put);
+        }
+    }
+
+    /// A pour into small cells over deep water (0.25 m cells, 1/60 s, 240 litres into one
+    /// cell): waves faster than half a cell a step grew without end, to tens of metres. With
+    /// the deep limit they stay under the pour's own height and die away; volume exact. At
+    /// 2.5 m, under the limit, nothing changes.
+    #[test]
+    fn a_pour_on_deep_water_in_small_cells_stays_bounded() {
+        let c = water();
+        let (n, cell_mm, dt) = (32, 250, 1.0 / 60.0);
+        // (0.5 x cell / dt)^2 / g, within the f32 step's rounding.
+        assert!((deep_um(cell_mm, dt) - 5_733_945).abs() < 2_000);
+        assert!((deep_um(4000, 4.0 / 60.0) - 91_743_119).abs() < 20_000);
+        for depth in [2_500_000i64, 8_000_000, 14_000_000] {
+            let mut g = Grid::new(n, n, 1, cell_mm, dt, false);
+            let v = g.vol_of_um(depth);
+            for i in 0..n * n {
+                g.add(i, 0, v, &c);
+            }
+            g.add(16 * n + 16, 0, 240_000, &c);
+            let put = total(&g);
+            let jobs = Jobs::inline();
+            let mut worst = 0;
+            for _ in 0..300 {
+                g.step(&c, &jobs);
+                let dev = (0..g.cells())
+                    .map(|i| (g.depth_um(g.vol_in(i, 0)) - depth).abs())
+                    .max()
+                    .unwrap_or(0);
+                worst = worst.max(dev);
+            }
+            assert_eq!(total(&g), put);
+            // The pour stands 3.84 m in its cell before the first step.
+            assert!(worst < 3_000_000, "{depth} um deep: waves of {worst} um");
         }
     }
 

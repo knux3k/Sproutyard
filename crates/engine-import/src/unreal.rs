@@ -937,6 +937,7 @@ pub fn map_pbr(m: &UnrealMaterial) -> Mapped {
             roughness_factor,
             metal_texture,
             smoothness_scale: 1.0,
+            smoothness_in_base_alpha: false,
             normal_texture: tex("normal").map(|(p, _)| p),
             normal_scale: scalar("normal_strength").unwrap_or(1.0),
             occlusion_texture,

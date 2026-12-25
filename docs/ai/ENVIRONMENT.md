@@ -5,6 +5,9 @@
 - Windows and Linux (x86_64). macOS is not a target but may work.
 - Rust stable, 1.95 or newer (`rust-version` in `Cargo.toml`); Windows uses the MSVC toolchain
   (needs the Visual Studio C++ build tools).
+- GitHub's checks use one fixed Rust version (decision 0783); a newer or older clippy finds other
+  things. Check with the same one: `rustup toolchain install 1.101.0 -c clippy -c rustfmt`, then
+  `cargo +1.101.0 clippy --all-targets -- -D warnings`.
 - No other system libraries are needed on Windows. On Linux, windowed mode needs the usual X11
   or Wayland development packages for winit, and building needs the ALSA development files for
   cpal (`libasound2-dev` and `pkg-config` on Debian/Ubuntu: its build script runs even for

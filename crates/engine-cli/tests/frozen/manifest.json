@@ -330,6 +330,10 @@
     {
       "format": "sproutyard.http_capture/1",
       "why": "A capture is a recording of what the CC0 libraries answered on one day (decision 0561), made by a script outside the engine and only replayed by engine_pool::net::Replay; it holds third-party downloads and is re-recorded, never migrated. crates/engine-pool/tests/pool.rs writes and replays one."
+    },
+    {
+      "format": "sproutyard-standin 1",
+      "why": "The stand-in headset's marker (decision 0910) lives only while `sproutyard standin` runs: written, rewritten each second and removed at the end; the driver reads it only while it is fresh (10 s). No file of it outlives a run, so none is migrated. crates/engine-standin/src/play.rs tests write and remove one."
     }
   ]
 }

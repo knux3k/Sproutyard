@@ -427,8 +427,11 @@ pub struct PbrMapping {
     pub metallic_factor: f32,
     pub roughness_factor: f32,
     pub metal_texture: Option<(String, MetalLayout)>,
-    /// Multiplier on texture smoothness (`_GlossMapScale`), used when converting.
+    /// Multiplier on texture smoothness, used when converting: `_GlossMapScale` of the built-in
+    /// shaders, `_Smoothness` of URP (which saves the other one too, as an unused 0).
     pub smoothness_scale: f32,
+    /// Smoothness comes from the base texture's alpha, which the import does not read.
+    pub smoothness_in_base_alpha: bool,
     pub normal_texture: Option<String>,
     pub normal_scale: f32,
     pub occlusion_texture: Option<String>,
@@ -491,6 +494,20 @@ pub fn map_pbr(m: &UnityMaterial) -> PbrMapping {
         (float(&["_Metallic"], 0.0), 1.0 - smoothness)
     };
 
+    let shader = known_shader(m.shader_file_id, &m.shader_guid);
+    // `_WorkflowMode` is a property of URP's lit shaders and of what is copied from them.
+    let urp = match shader {
+        Some(s) => s.starts_with("Universal Render Pipeline/"),
+        None => m.floats.contains_key("_WorkflowMode"),
+    };
+    let smoothness_scale = if urp {
+        smoothness
+    } else if shader == Some("HDRP/Lit") {
+        1.0
+    } else {
+        float(&["_GlossMapScale"], 1.0)
+    };
+
     let em = color(&["_EmissionColor", "_EmissiveColor"]).unwrap_or([0.0; 4]);
     let emissive_factor = [
         srgb_to_linear(em[0]),
@@ -517,13 +534,14 @@ pub fn map_pbr(m: &UnityMaterial) -> PbrMapping {
         .collect();
 
     PbrMapping {
-        shader: known_shader(m.shader_file_id, &m.shader_guid),
+        shader,
         base_color_factor,
         base_color_texture: base_tex.map(|(g, _)| g),
         metallic_factor,
         roughness_factor,
         metal_texture: metal,
-        smoothness_scale: float(&["_GlossMapScale"], 1.0),
+        smoothness_scale,
+        smoothness_in_base_alpha: float(&["_SmoothnessTextureChannel"], 0.0) >= 0.5,
         normal_texture: tex(&["_BumpMap", "_NormalMap"]).map(|(g, _)| g),
         normal_scale: float(&["_BumpScale", "_NormalScale"], 1.0),
         occlusion_texture: tex(&["_OcclusionMap"]).map(|(g, _)| g),
@@ -634,6 +652,36 @@ Material:
         ] {
             assert!(clean_package_path(bad).is_err(), "{bad}");
         }
+    }
+
+    /// Decision 0778: URP saves the built-in shader's `_GlossMapScale` as an unused 0.
+    #[test]
+    fn smoothness_of_a_metallic_map_is_scaled_as_its_shader_does() {
+        let map = "    - _MetallicGlossMap:\n        m_Texture: {fileID: 2800000, guid: cccccccccccccccccccccccccccccccc, type: 3}\n        m_Scale: {x: 1, y: 1}\n        m_Offset: {x: 0, y: 0}\n    m_Ints: []\n";
+        let mat = |shader: &str, floats: &str| {
+            let text = MAT
+                .replace("    m_Ints: []\n", map)
+                .replace("fileID: 46, guid: 0000000000000000f000000000000000", shader)
+                .replace("    - _Mode: 0\n", floats);
+            map_pbr(&parse_material(&text).unwrap())
+        };
+        let floats = "    - _GlossMapScale: 0\n    - _Smoothness: 0.6\n    - _WorkflowMode: 1\n";
+        for shader in [
+            "fileID: 4800000, guid: 933532a4fcc9baf4fa0491de14d08ed7",
+            "fileID: 4800000, guid: 12121212121212121212121212121212",
+        ] {
+            let p = mat(shader, floats);
+            assert!(p.metal_texture.is_some());
+            assert_eq!(p.smoothness_scale, 0.6, "{shader}");
+            assert!(!p.smoothness_in_base_alpha);
+        }
+        let built_in = "fileID: 46, guid: 0000000000000000f000000000000000";
+        let p = mat(
+            built_in,
+            "    - _GlossMapScale: 0.4\n    - _SmoothnessTextureChannel: 1\n",
+        );
+        assert_eq!(p.smoothness_scale, 0.4);
+        assert!(p.smoothness_in_base_alpha);
     }
 
     #[test]
