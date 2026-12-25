@@ -415,6 +415,10 @@ pub struct GameSettings {
     // of listings when unset: their output has a byte budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android_id: Option<String>,
+    // The game handles Escape itself (decision 0915): the window stays open on Escape and the
+    // game sees `key:Escape`, as with `run --keep-escape`; it quits with `WindowControl.close`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_escape: bool,
     // Named variants (SHP-6, decision 0618): entry, exclude and constant each. Plain comments:
     // the tool listing counts doc comments (PACKAGING.md describes these keys).
     #[serde(default)]
@@ -1159,6 +1163,9 @@ fn fill(
             if let Some(v) = value {
                 map.insert(key.into(), json!(v));
             }
+        }
+        if s.keep_escape {
+            map.insert("keep_escape".into(), json!(true));
         }
     }
     let text = serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n";

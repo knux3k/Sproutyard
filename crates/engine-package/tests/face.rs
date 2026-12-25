@@ -75,6 +75,17 @@ fn a_game_without_the_settings_has_none() {
     assert!(g.settings.icon.is_none() && g.settings.splash.is_none() && g.settings.version_name.is_none());
 }
 
+/// Decision 0915: `package.keep_escape` is read (off unless set) and only listed when set.
+#[test]
+fn keep_escape_is_off_unless_the_game_sets_it() {
+    let (_t, g, _d) = game("");
+    assert!(!g.settings.keep_escape);
+    let listed = serde_json::to_value(&g.settings).unwrap();
+    assert!(listed.get("keep_escape").is_none(), "{listed}");
+    let (_t, g, _d) = game(r#","keep_escape":true"#);
+    assert!(g.settings.keep_escape);
+}
+
 #[test]
 fn bad_settings_are_refused_with_the_reason() {
     assert!(refused(r#""icon":"small.png""#).contains("must be square, 64 to 256"));
