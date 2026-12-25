@@ -18,7 +18,8 @@ use engine_core::scene::SceneId;
 use engine_core::spatial::Vec2;
 use engine_core::ui::{UiClip, UiNode, UiOnCanvas, UiRotate};
 use engine_core::ui_screen::{
-    self, POINTER_DOWN, POINTER_NODE, POINTER_SCROLL, POINTER_X, POINTER_Y, ScreenQuad, ScreenQuads,
+    self, POINTER_DOWN, POINTER_ITEM, POINTER_NODE, POINTER_SCROLL, POINTER_X, POINTER_Y, ScreenQuad,
+    ScreenQuads,
 };
 
 /// Pointer id of the screen pointer in `UiEvent::pointer` (world pointers count from 0).
@@ -34,6 +35,8 @@ pub struct ScreenPointer {
     pub y: f32,
     pub down: bool,
     pub scroll: f32,
+    /// Index of the item the press hit, when the recording names one (decision 0888).
+    pub item: Option<usize>,
 }
 
 /// The screen pointer, or None when no `ui.screen.*` action was ever set (most scenes).
@@ -51,7 +54,25 @@ pub fn screen_pointer(actions: Option<&ActionState>) -> Option<ScreenPointer> {
         y: v(POINTER_Y).unwrap_or(0.0),
         down: v(POINTER_DOWN).unwrap_or(0.0) > 0.5,
         scroll: v(POINTER_SCROLL).unwrap_or(0.0),
+        item: v(POINTER_ITEM)
+            .filter(|i| i.is_finite() && *i >= 1.0)
+            .map(|i| i as usize - 1),
     })
+}
+
+/// The item of screen panel `node` at fractions (`x`, `y`) of its node, for the window's
+/// press ([`engine_core::ui_screen::ScreenItemHook`], decision 0888): the same panel point and
+/// item lookup as the widget tick's.
+pub(crate) fn item_hook(world: &World, node: u64, x: f32, y: f32) -> Option<usize> {
+    let rt = world.get_resource::<UiRuntime>()?;
+    let mut q = world
+        .try_query_filtered::<(&SceneId, &UiPanel, &UiContent, &UiNode), (Without<UiOnCanvas>, Without<Off>)>(
+        )?;
+    let (_, panel, content, n) = q.iter(world).find(|(id, ..)| id.0 == node)?;
+    rt.sync_labels(world);
+    let (px, py) = panel_point(panel.size, n.size, x, y);
+    let lay = rt.layout(node, panel, content);
+    crate::layout::item_at(&rt.drawn(panel), content, &lay, px, py)
 }
 
 /// Panel coordinates (meters from the top-left corner, y down, as world hits give) of the
