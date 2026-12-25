@@ -342,6 +342,7 @@ supported! {
     "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedgerType => FluidLedgerType;
     "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFine => FluidFine;
     "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFocus => FluidFocus;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFocusKeep => FluidFocusKeep;
     "struct" #[cfg(feature = "fluid")] engine_fluid::air::FluidAir => FluidAir;
     "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidVolume => FluidVolume;
     "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidSwim => FluidSwim;

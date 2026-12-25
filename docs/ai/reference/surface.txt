@@ -448,6 +448,8 @@ component FluidFine: fields
 component FluidFocus.field: integer
 component FluidFocus.radius: number
 component FluidFocus: fields
+component FluidFocusKeep.m: number
+component FluidFocusKeep: fields
 component FluidIgnore: fields
 component FluidNoWind: fields
 component FluidSink.field: integer
@@ -5007,6 +5009,7 @@ rust engine_sdk::FluidEdges: enum
 rust engine_sdk::FluidField: struct
 rust engine_sdk::FluidFine: struct
 rust engine_sdk::FluidFocus: struct
+rust engine_sdk::FluidFocusKeep: struct
 rust engine_sdk::FluidGround: enum
 rust engine_sdk::FluidIgnore: struct
 rust engine_sdk::FluidLedger: struct

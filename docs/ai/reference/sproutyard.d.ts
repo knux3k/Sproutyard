@@ -1772,6 +1772,12 @@ type FluidFocus = {
   radius: number;
 };
 
+/** On a [`FluidFocus`]'s entity: how far past its radius it keeps tiles open, in metres. Without it a focus keeps every tile within its radius plus one tile side, so tiles that opened beside it (for another focus that passed) stay while it stays. With `m` 0 it keeps only the tiles it opens itself; the others close after the field's `keep_ticks`. */
+type FluidFocusKeep = {
+  /** Metres past the focus's radius (negative counts as 0). */
+  m: number;
+};
+
 /** Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside. */
 type FluidIgnore = Record<string, never>;
 
@@ -5705,6 +5711,7 @@ interface Components {
   FluidField: FluidField;
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;
+  FluidFocusKeep: FluidFocusKeep;
   FluidIgnore: FluidIgnore;
   FluidNoWind: FluidNoWind;
   FluidSink: FluidSink;

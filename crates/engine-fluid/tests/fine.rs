@@ -117,6 +117,46 @@ fn tiles_open_around_a_focus_and_close_after_it_leaves() {
     assert!(conserved(&s));
 }
 
+/// A focus that keeps only its own tile (`FluidFocusKeep { m: 0 }`) lets the tiles another
+/// focus opened beside it close once that one leaves; without it they stay (decision 0875).
+#[test]
+fn a_focus_that_keeps_only_its_own_tile_lets_its_neighbours_close() {
+    for keep in [None, Some(0.0)] {
+        let mut text = scene(32, 16, 2000, 4, 8, 16, &[(30.0, 18.0, 0.05), (30.0, 18.0, 3.0)]);
+        if let Some(m) = keep {
+            text = text.replacen(
+                r#""FluidFocus":{"field":1,"radius":0.05}"#,
+                &format!(r#""FluidFocus":{{"field":1,"radius":0.05}},"FluidFocusKeep":{{"m":{m}}}"#),
+                1,
+            );
+        }
+        let mut s = sim(&text);
+        engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 1.0).unwrap();
+        s.step();
+        let open = summary(&s.world, None).unwrap().tiles;
+        assert!(
+            open.len() > 1,
+            "the wide focus opens the tiles round the held one: {open:?}"
+        );
+        // The wide focus leaves for the far corner.
+        move_focus(&mut s, 11, 62.0, 2.0);
+        for _ in 0..70 {
+            s.step();
+        }
+        let later = summary(&s.world, None).unwrap().tiles;
+        assert!(later.contains(&[7, 4]), "the held tile stays: {later:?}");
+        let near = later
+            .iter()
+            .filter(|t| t[0].abs_diff(7) <= 1 && t[1].abs_diff(4) <= 1)
+            .count();
+        match keep {
+            None => assert!(near > 1, "kept one tile side round the held tile: {later:?}"),
+            Some(_) => assert_eq!(near, 1, "only the held tile stays: {later:?}"),
+        }
+        assert!(conserved(&s));
+    }
+}
+
 #[test]
 fn a_focus_walking_through_a_flood_keeps_the_ledger_exact() {
     let mut s = flood(&[(2.0, 2.0, 3.0)]);

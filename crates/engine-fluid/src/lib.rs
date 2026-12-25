@@ -892,6 +892,7 @@ impl Module for FluidModule {
         r.register_component::<FluidSink>();
         r.register_component::<fine::FluidFine>();
         r.register_component::<fine::FluidFocus>();
+        r.register_component::<fine::FluidFocusKeep>();
         r.register_component::<draw::FluidSurface>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
@@ -1618,12 +1619,23 @@ fn flows<T: Component>(world: &mut World, get: impl Fn(&T) -> (u64, String, f32,
     v
 }
 
+/// A focus as `fluid_tick` reads it: scene id, field, position, radius, keep margin.
+type Focus = (u64, u64, [f32; 3], f32, Option<f32>);
+
 /// `present` is kept by the system between ticks: building a query each tick (as
 /// `any_field` does) allocates its archetype lists in every scene, fluid or not.
 fn fluid_tick(
     world: &mut World,
     present: &mut QueryState<(), With<FluidField>>,
-    focus_q: &mut QueryState<(&SceneId, &fine::FluidFocus, &Transform), Without<Off>>,
+    focus_q: &mut QueryState<
+        (
+            &SceneId,
+            &fine::FluidFocus,
+            &Transform,
+            Option<&fine::FluidFocusKeep>,
+        ),
+        Without<Off>,
+    >,
     block_q: &mut QueryState<(&SceneId, &FluidBlock, &Transform), Without<Off>>,
     mut blocks_now: Local<Vec<fine::Block>>,
 ) {
@@ -1646,14 +1658,15 @@ fn fluid_tick(
     let mut met: Vec<(u64, Meeting)> = Vec::new();
     let tick_dt = world.get_resource::<FixedStep>().map_or(1.0 / 60.0, |f| f.dt);
     // Foci by scene id: tiles open in the same order on every machine.
-    let mut foci: Vec<(u64, u64, [f32; 3], f32)> = focus_q
+    let mut foci: Vec<Focus> = focus_q
         .iter(world)
-        .map(|(id, f, t)| {
+        .map(|(id, f, t, keep)| {
             (
                 id.0,
                 f.field,
                 [t.translation.x, t.translation.y, t.translation.z],
                 f.radius,
+                keep.map(|k| k.m),
             )
         })
         .collect();
@@ -1707,7 +1720,11 @@ fn fluid_tick(
         }
         // Fine tiles step every tick; the coarse grid every `every` ticks.
         if let Some(f) = rt.fine.as_mut() {
-            let here: Vec<([f32; 3], f32)> = foci.iter().filter(|x| x.1 == id).map(|x| (x.2, x.3)).collect();
+            let here: Vec<([f32; 3], f32, Option<f32>)> = foci
+                .iter()
+                .filter(|x| x.1 == id)
+                .map(|x| (x.2, x.3, x.4))
+                .collect();
             f.place(&here, &mut rt.grid, &rt.consts, tick_dt, seam);
         }
         // The tiles take this tick's wind over their coarse cells (read afresh every tick, so
