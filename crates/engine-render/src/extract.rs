@@ -48,6 +48,8 @@ pub struct FrameData {
     pub bulk: Vec<engine_core::spatial::BulkDraw>,
     /// Crowds drawn from baked poses (`CrowdDraw`, decision 0466), by entity.
     pub crowds: Vec<crate::renderer::crowd::CrowdFrame>,
+    /// The body table (decision 0832) and its version, shared, when the world has one.
+    pub bodies: Option<(u64, std::sync::Arc<Vec<engine_core::spatial::Body>>)>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
     pub quads: Vec<engine_core::spatial::WorldQuads>,
     /// Sprite batches from modules (see `SpriteDrawHooks`, decision 0441), sorted by layer
@@ -1438,6 +1440,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         }
     }
     crate::renderer::crowd::extract(world, &frame.cameras, alpha.clamp(0.0, 1.0), &mut frame.crowds);
+    frame.bodies = world
+        .get_resource::<engine_core::spatial::BodyTable>()
+        .filter(|t| !t.is_empty())
+        .map(|t| (t.version(), t.shared()));
     if let Some(hooks) = world.get_resource::<engine_core::spatial::QuadDrawHooks>() {
         let eye = frame
             .cameras

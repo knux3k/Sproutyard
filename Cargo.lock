@@ -2375,6 +2375,7 @@ dependencies = [
  "bevy_reflect",
  "engine-agent",
  "engine-anim",
+ "engine-audio",
  "engine-cells",
  "engine-cli",
  "engine-core",

@@ -6,6 +6,7 @@
 
 pub use glam;
 
+pub mod body;
 #[cfg(feature = "blocks")]
 pub mod compress;
 pub mod crowd;

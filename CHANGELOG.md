@@ -7,12 +7,9 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
-- Changed: fluid fields skip dry chunks next to water that can't reach them this step, with the
-  same results, so a pond in a large dry field costs less (#561).
-- Changed: fluid surfaces are built only round their wet cells, about a third of the time
-  before (#575), and a mesh that stops changing is no longer built a second time (#579).
-- Added: `FluidSurfaceHold { mm }` keeps a fluid surface's drawn mesh until its water moves
-  more than `mm`, so gusty water stops rebuilding every chunk each step; drawing only (#579).
+- Added: crowd copies can each have their own body shape (longer legs, a thicker neck, a
+  bigger head) from shape channels in the crowd bake, in the same draws as identical copies:
+  `anim_bake_crowd` `channels`, `body_set`, `engine.bodySet` and `engine.crowdBody` (#555).
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
 - Changed: every player of an online game needs this version; an older one gets no answer.
@@ -25,6 +22,11 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
   and `up_axis` move the parts of a model with it; importing again picks up added textures
   (#566).
+- Added: a game's own Rust systems can read and use the ground, bodies and the camera, water,
+  sky and weather, scattered plants and sounds through `engine-sdk` (#537, #538, #539, #540,
+  #542, #543, #544).
+- Fixed: far views no longer rebuild cells that were only visited, shade and hide their edges
+  correctly, and cost less while the camera is still (#557).
 - Content: a STEP file is read once into a cached model that packages carry, so packaged games
   need no STEP reader (AST-18).
 

@@ -25,7 +25,8 @@ without a draw per copy and without the look touching the simulation.
   `vec4<u32>` look block at vertex location 15 with fixed lanes. Lane 0 is the second colour
   as four 8-bit numbers; lane 1 the fade (bits 0 to 7), patch (8 to 15) and place (16 to 23),
   bits 24 to 31 free; lane 2 the parts hidden (meshes) or the parts the second colour takes
-  (cards); lane 3 the body index. Later values take the free bits or a new block after this
+  (cards); lane 3 the body index (on mesh instances, since decision 0832, the copy's first
+  body palette entry plus one; cards keep the body index). Later values take the free bits or a new block after this
   one, never a moved lane, so a game shader on crowds can read the block as it is.
 - Part names become part bits once per change of the component or bake (`LooksMeaning`), and
   each copy's hide bits become part bits on the CPU, so the vertex stage tests one bit. A

@@ -457,6 +457,11 @@
       const c = l.second ?? {};
       return h.crowd_look(idOf(crowd), row, [c.r ?? 1, c.g ?? 1, c.b ?? 1, c.a ?? 0, l.fade ?? 1, l.patch ?? 0, l.place ?? 0, l.hide ?? 0].map(Number));
     },
+    // A row's body (ANI-13): its index in the body table, 0 none.
+    crowdBody: (crowd, row, body) => h.crowd_body(idOf(crowd), row, Number(body ?? 0)),
+    // A body (ANI-13): a byte per shape channel (null or undefined leaves it at the bake's own
+    // value) and a stance 0 to 1.
+    bodySet: (index, channels, stance) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0)),
     // Who stands near whom (NAV-9): one list of rows per row asked.
     crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
