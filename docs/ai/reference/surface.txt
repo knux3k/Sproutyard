@@ -1707,6 +1707,7 @@ error xr.no_runtime
 error xr.runtime_refused
 error xr.session
 error xr.vulkan
+format save.folder: 3
 format save.magic: MARIONETTE-SAVE
 format save.parts: 2
 format save: 1
