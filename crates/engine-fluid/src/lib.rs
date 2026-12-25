@@ -824,6 +824,8 @@ impl Module for FluidModule {
         r.register_component::<fine::FluidFine>();
         r.register_component::<fine::FluidFocus>();
         r.register_component::<draw::FluidSurface>();
+        r.register_component::<draw::FluidSurfaceHold>();
+        r.register_component::<draw::FluidSurfaceEdge>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<FluidBlock>();
@@ -2283,17 +2285,40 @@ fn access_remove_cm3(
 /// Rebuilds the surface meshes of fields with `FluidSurface` whose cells changed (WLD-10,
 /// decision 0439). Presentation only: it reads the fields and writes `GameMeshes`, never
 /// the simulation. Meshes to store or drop are gathered first, then written in one go.
-fn surface_tick(world: &mut World, looks_q: &mut QueryState<(&SceneId, &draw::FluidSurface)>) {
+type LookQuery = (
+    &'static SceneId,
+    &'static draw::FluidSurface,
+    Option<&'static draw::FluidSurfaceHold>,
+    Option<&'static draw::FluidSurfaceEdge>,
+);
+
+fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
     let Some(mut fw) = world.remove_resource::<FluidWorld>() else {
         return;
     };
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     let mut out: Vec<(String, Option<GameMesh>)> = Vec::new();
+    let mut edge_used = false;
     for (&id, rt) in fw.fields.iter_mut() {
-        let look = looks_q.iter(world).find(|(s, _)| s.0 == id).map(|(_, l)| l);
-        surface_field(id, rt, look, &jobs, &mut out);
+        let found = looks_q.iter(world).find(|(s, _, _, _)| s.0 == id);
+        let look = found.map(|(_, l, _, _)| l);
+        let hold = found.and_then(|(_, _, h, _)| h).map(|h| h.mm.max(0.0) / 1000.0);
+        let edge = found.and_then(|(_, _, _, e)| e).copied();
+        edge_used |= edge.is_some() && look.is_some();
+        surface_field(id, rt, (look, edge), hold, &jobs, &mut out);
     }
     world.insert_resource(fw);
+    // The fading shaders are stored only once a field fades: every stored shader is built.
+    if edge_used {
+        let mut shaders = world.get_resource_or_insert_with(GameShaders::default);
+        if shaders.get(draw::SHADER_EDGE).is_none() {
+            shaders.set(draw::SHADER_EDGE, &draw::edge_source(draw::SHADER_SOURCE));
+            shaders.set(
+                draw::SHADER_ROUND_EDGE,
+                &draw::edge_source(draw::SHADER_ROUND_SOURCE),
+            );
+        }
+    }
     if out.is_empty() {
         return;
     }
@@ -2312,7 +2337,8 @@ fn surface_tick(world: &mut World, looks_q: &mut QueryState<(&SceneId, &draw::Fl
 fn surface_field(
     id: u64,
     rt: &mut FieldRt,
-    look: Option<&draw::FluidSurface>,
+    (look, edge): (Option<&draw::FluidSurface>, Option<draw::FluidSurfaceEdge>),
+    hold: Option<f32>,
     jobs: &Jobs,
     out: &mut Vec<(String, Option<GameMesh>)>,
 ) {
@@ -2321,7 +2347,7 @@ fn surface_field(
     let fd = &mut rt.draw;
     fd.built = 0;
     fd.vertices = 0;
-    if fd.look.as_ref() != look {
+    if fd.look.as_ref() != look || fd.edge != edge {
         // Turned on, off or changed: drop every mesh and start again.
         for (c, p) in fd.chunks.iter().enumerate() {
             if p.live {
@@ -2338,7 +2364,8 @@ fn surface_field(
             return;
         };
         fd.look = Some(l.clone()); // the field keeps its own copy to compare next tick
-        fd.shader = Some(draw::shader_of(l, round.is_some()));
+        fd.edge = edge;
+        fd.shader = Some(draw::shader_of(l, round.is_some(), edge));
         fd.chunks = (0..rt.grid.redraw.len())
             .map(|_| draw::Piece::default())
             .collect();
@@ -2348,11 +2375,20 @@ fn surface_field(
         return;
     };
     let min_um = i64::from(l.min_depth_mm) * 1000;
+    fd.frame += 1;
+    let frame = fd.frame;
+    // A round chunk's frames (48 bytes a vertex) are kept only while it moves: a chunk that
+    // stood a whole tick unchanged drops them, and makes them again once if it wakes.
+    for p in &mut fd.chunks {
+        if !p.bends.is_empty() && p.eased_at.is_none_or(|t| t + 1 < frame) {
+            p.bends = Vec::new();
+        }
+    }
     let cell_m = rt.grid.cell_mm as f32 / 1000.0;
     // Chunks that changed, and those built with easing last tick, join the queue.
     for c in 0..rt.grid.redraw.len() {
         let p = &mut fd.chunks[c];
-        if (rt.grid.redraw[c] || p.settle) && !p.queued {
+        if rt.grid.redraw[c] && !p.queued {
             p.queued = true;
             fd.queue.push_back(c);
         }
@@ -2363,6 +2399,7 @@ fn surface_field(
         consts: &rt.consts,
         min_um,
         fade_m: l.fade_m,
+        type_alpha: fd.edge.is_some_and(|e| e.depth_tint),
         dt: rt.dt,
     };
     // This tick's chunks, built on the job pool (each a pure function of the grid and its
@@ -2376,32 +2413,50 @@ fn surface_field(
     }
     let grid = &rt.grid;
     let pieces = &fd.chunks;
-    let built: Vec<Option<draw::BuiltChunk>> = jobs.map_chunks_heavy(take.len(), 1, |r| {
+    let built: Vec<draw::ChunkBuild> = jobs.map_chunks_heavy(take.len(), 1, |r| {
         let c = take[r.start];
         let old = &pieces[c].heights;
         if let Some(sphere) = round {
-            return draw::round_chunk(grid, c, sphere, &look_c, old, &pieces[c].bends, cell_m);
+            return draw::round_chunk(grid, c, sphere, &look_c, &pieces[c], cell_m, hold);
         }
-        let cs = draw::corners(&draw::chunk_patch(grid, c), &look_c)?;
+        let Some(cs) = draw::corners(&draw::chunk_patch(grid, c), &look_c) else {
+            return draw::ChunkBuild::Dry;
+        };
+        if let Some(m) = hold
+            && draw::near(old, &cs.height, m)
+            && draw::same_look(&cs, &pieces[c].key)
+        {
+            return draw::ChunkBuild::Held;
+        }
+        let key = if hold.is_some() {
+            draw::look_key(&cs)
+        } else {
+            Vec::new()
+        };
         let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
         let eased = prev.is_some_and(|h| h != cs.height.as_slice());
         let meshes = (0..draw::LEVELS)
             .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4], None))
             .collect();
-        Some((cs.height, eased, meshes, [0.0; 3], Vec::new()))
+        draw::ChunkBuild::Built((cs.height, eased, meshes, [0.0; 3], Vec::new()), key)
     });
     for (c, b) in take.into_iter().zip(built) {
         let p = &mut fd.chunks[c];
         p.queued = false;
-        p.settle = false;
-        let Some((heights, eased, meshes, at, bends)) = b else {
-            if p.live {
-                out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+        let ((heights, eased, meshes, at, bends), key) = match b {
+            draw::ChunkBuild::Built(b, key) => (b, key),
+            // The mesh drawn last stays, settled: its heights and key stay what it shows.
+            draw::ChunkBuild::Held => continue,
+            draw::ChunkBuild::Dry => {
+                if p.live {
+                    out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+                }
+                p.live = false;
+                p.heights.clear();
+                p.key.clear();
+                p.bends = Vec::new();
+                continue;
             }
-            p.live = false;
-            p.heights.clear();
-            p.bends = Vec::new();
-            continue;
         };
         for (level, m) in meshes.into_iter().enumerate() {
             fd.vertices += m.as_ref().map_or(0, |m| m.positions.len());
@@ -2409,8 +2464,9 @@ fn surface_field(
             out.push((draw::chunk_name(id, c, level), m));
         }
         p.live = true;
-        p.settle = eased;
+        p.eased_at = eased.then_some(fd.frame);
         p.heights = heights;
+        p.key = key;
         p.at = at;
         // A round chunk's frames (48 bytes a vertex) are kept only while its levels move: a
         // still chunk drops them, so a world-wide sea holds frames for its moving water alone
@@ -2429,6 +2485,7 @@ fn surface_field(
         consts: &f.consts,
         min_um,
         fade_m: l.fade_m,
+        type_alpha: fd.edge.is_some_and(|e| e.depth_tint),
         dt: rt.dt / rt.every.max(1) as f32,
     };
     let fine_m = f.cell_mm as f32 / 1000.0;
@@ -2448,7 +2505,7 @@ fn surface_field(
         let p = fd.tiles.entry(*k).or_default();
         let changed = tile.grid.redraw.iter().any(|r| *r);
         tile.grid.redraw.fill(false);
-        if !changed && !p.settle {
+        if !changed {
             continue;
         }
         let patch = draw::Patch {
@@ -2459,9 +2516,8 @@ fn surface_field(
             d: t,
             lim: [1, t + 1, 1, t + 1],
         };
+        let mut kept = false;
         let built = draw::corners(&patch, &look_f).and_then(|cs| {
-            let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
-            p.settle = prev.is_some_and(|h| h != cs.height.as_slice());
             // Skirts only toward coarse cells: two tiles meet at one height.
             let neighbour = |dx: i64, dz: i64| {
                 let n = (i64::from(k.0) + dx, i64::from(k.1) + dz);
@@ -2469,6 +2525,27 @@ fn surface_field(
             };
             let mut skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
                 .map(|(dx, dz)| if neighbour(dx, dz) { 0.0 } else { cell_m * 0.5 });
+            // A held tile also rebuilds when a neighbour tile opens or closes (its skirts).
+            let skirt_key = skirt.map(|v| u64::from(v.to_bits()));
+            if let Some(m) = hold
+                && draw::near(&p.heights, &cs.height, m)
+                && p.key.len() >= 4
+                && p.key[p.key.len() - 4..] == skirt_key
+                && draw::same_look(&cs, &p.key[..p.key.len() - 4])
+            {
+                kept = true;
+                return None;
+            }
+            let key = match hold {
+                Some(_) => {
+                    let mut key = draw::look_key(&cs);
+                    key.extend(skirt_key);
+                    key
+                }
+                None => Vec::new(),
+            };
+            let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
+            p.eased_at = prev.is_some_and(|h| h != cs.height.as_slice()).then_some(frame);
             let on = round.map(|sphere| {
                 let (x0, z0) = (k.0 as usize * t, k.1 as usize * t);
                 let face = x0 / n_fine.max(1);
@@ -2502,8 +2579,12 @@ fn surface_field(
             }
             let m = draw::mesh(&cs, 0, fine_m, prev, skirt, p.bends.first())?;
             p.heights = cs.height;
+            p.key = key;
             Some(m)
         });
+        if kept {
+            continue;
+        }
         fd.built += 1;
         match built {
             Some(m) => {
@@ -2516,8 +2597,9 @@ fn surface_field(
                     out.push((draw::tile_name(id, *k), None));
                 }
                 p.live = false;
-                p.settle = false;
+                p.eased_at = None;
                 p.heights.clear();
+                p.key.clear();
             }
         }
     }
@@ -2542,14 +2624,23 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
         let side = cell_m * grid::CHUNK as f32;
         let ncx = rt.grid.chunks_x();
         let o = rt.origin;
-        let mut push = |asset: String, at: [f32; 3]| {
+        // A mesh built on the latest tick eases by the frame's place between ticks; an older
+        // one shows where it ended (1: nothing left to ease).
+        let ease = |p: &draw::Piece| {
+            if p.eased_at == Some(fd.frame) {
+                ctx.alpha
+            } else {
+                1.0
+            }
+        };
+        let mut push = |asset: String, at: [f32; 3], alpha: f32| {
             out.push(BulkDraw {
                 asset,
                 material: None,
                 transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, at[0], at[1], at[2]]],
                 shader: Some(shader.clone()), // the frame owns its draws
                 palettes: Vec::new(),
-                values: vec![[ctx.alpha, 0.0, 0.0, 0.0]],
+                values: vec![[alpha, 0.0, 0.0, 0.0]],
                 no_shadows: false,
             });
         };
@@ -2566,7 +2657,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                     let far = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - side * 0.5;
                     draw::level_for(far.max(0.0), side)
                 });
-                push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
+                push(format!("mesh:{}", draw::chunk_name(id, c, level)), at, ease(p));
                 continue;
             }
             let at = [
@@ -2578,7 +2669,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 let (dx, dz) = (e[0] - (at[0] + side * 0.5), e[2] - (at[2] + side * 0.5));
                 draw::level_for((dx * dx + dz * dz).sqrt(), side)
             });
-            push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
+            push(format!("mesh:{}", draw::chunk_name(id, c, level)), at, ease(p));
         }
         let Some(f) = rt.fine.as_ref() else {
             continue;
@@ -2591,7 +2682,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 } else {
                     [o[0] + k.0 as f32 * tile_m, o[1], o[2] + k.1 as f32 * tile_m]
                 };
-                push(format!("mesh:{}", draw::tile_name(id, *k)), at);
+                push(format!("mesh:{}", draw::tile_name(id, *k)), at, ease(p));
             }
         }
     }

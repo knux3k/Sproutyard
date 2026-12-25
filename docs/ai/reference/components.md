@@ -652,6 +652,27 @@ Rust type: `engine_fluid::draw::FluidSurface`.
 | `roughness` | number | yes | Surface roughness, 0 (mirror) to 1. |
 | `waves` | number | yes | Strength of the moving ripples in the normals, 0 (flat) to 1. |
 
+### `FluidSurfaceEdge`
+
+Fades a drawn surface (with [`FluidSurface`], on the same entity) where it meets the ground or anything opaque behind it: the water's alpha falls to nothing over the last `fade_m` metres along the view, so the waterline is soft instead of a hard cut through the ground's slope (decision 0871). Drawing only. A frame that draws it keeps a depth copy of its opaque half (decision 0870); without it nothing changes.
+
+Rust type: `engine_fluid::draw::FluidSurfaceEdge`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `depth_tint` | boolean | yes | Tint by the water each pixel looks through (the gap along the view, light falling off as `FluidSurface::fade_m` says) instead of by each cell's mean depth: smooth across cells, and deeper where the view is shallow. Off by default. |
+| `fade_m` | number | yes | Metres along the view over which the water fades in from where it meets the scene. |
+
+### `FluidSurfaceHold`
+
+Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step.
+
+Rust type: `engine_fluid::draw::FluidSurfaceHold`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `mm` | number | yes | The most a drawn corner may stand from the water's height, in millimetres. |
+
 ### `FluidSwim`
 
 How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims).
