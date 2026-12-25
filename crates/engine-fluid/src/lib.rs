@@ -27,6 +27,7 @@
 
 pub mod air;
 pub mod bodies;
+pub mod calm;
 pub mod codec;
 pub mod draw;
 pub mod fine;
@@ -441,6 +442,26 @@ struct FieldRt {
     air_left: Vec<u64>,
     /// The sphere, when the field is on a round world's faces (PHY-15, decision 0607).
     round: Option<RoundField>,
+    /// Places by cell of the last bulk grid traded with (WLD-23), while it still holds.
+    bulk: Option<BulkPlaces>,
+    /// The calm bodies last found (WLD-23), brought up to date at each calm trade where the
+    /// grid marks chunks touched. Runtime only: a load finds them again from the state.
+    calm: Option<calm::Bodies>,
+}
+
+/// The places of a [`engine_core::module::BulkGrid`]'s cells (cell `i`'s are
+/// `places[start[i]..start[i + 1]]`), kept from one trade to the next read and trade: a
+/// weather grid asks every pass, and finding each place's cell was most of a call's cost.
+/// Good while the grid and the open fine tiles (which own coarse cells) stay the same.
+/// Runtime, never saved: a load builds it again with the same result.
+struct BulkPlaces {
+    grid: engine_core::module::BulkGrid,
+    tiles: Vec<(u32, u32)>,
+    places: Vec<At>,
+    start: Vec<usize>,
+    /// Per bulk cell, the calm pieces its places lie in; empty until a calm trade works it
+    /// out, then worked out again only for the cells over chunks searched again.
+    split: Vec<CellPieces>,
 }
 
 /// A field on a round world (package PHY-15, decision 0607): the `FluidField` sits on the
@@ -635,6 +656,13 @@ impl FieldRt {
     /// Adds `vol` cm3 of `kind` spread evenly by area over `cells` (the remainder to the
     /// first cells); returns what fitted.
     fn spread(&mut self, cells: &[At], kind: u8, vol: u64) -> u64 {
+        let put = self.spread_unsynced(cells, kind, vol);
+        self.sync_fine();
+        put
+    }
+
+    /// [`Self::spread`] without setting the tiles' shadows (the caller syncs once after many).
+    fn spread_unsynced(&mut self, cells: &[At], kind: u8, vol: u64) -> u64 {
         if cells.is_empty() {
             return 0;
         }
@@ -657,13 +685,19 @@ impl FieldRt {
             put += self.grid_at_mut(c).add(c.cell, kind, v, &consts);
             self.consts = consts;
         }
-        self.sync_fine();
         put
     }
 
     /// Takes up to `vol` cm3 (`None`: everything) of `kind` (`None`: every type) from
     /// `cells`, in proportion to what each cell holds; returns what was taken per type id.
     fn drain(&mut self, cells: &[At], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
+        let taken = self.drain_unsynced(cells, kind, vol);
+        self.sync_fine();
+        taken
+    }
+
+    /// [`Self::drain`] without setting the tiles' shadows (the caller syncs once after many).
+    fn drain_unsynced(&mut self, cells: &[At], kind: Option<u8>, vol: Option<u64>) -> Vec<(u8, u64)> {
         let mut have: Vec<(At, u8, u64)> = Vec::new();
         for &c in cells {
             let g = self.grid_at(c);
@@ -721,7 +755,6 @@ impl FieldRt {
             }
         }
         self.consts = consts;
-        self.sync_fine();
         taken.sort_unstable();
         taken
     }
@@ -1112,6 +1145,10 @@ impl Module for FluidModule {
             flow: access_flow,
             ledger: access_ledger,
         });
+        world.insert_resource(engine_core::module::FluidBulk {
+            read: bulk_read,
+            trade: bulk_trade,
+        });
         BeforeExtract::add(world, "fluid", flush);
         BulkDrawHooks::add(world, draw_hook);
         GameShaders::set_in(world, draw::SHADER, draw::SHADER_SOURCE);
@@ -1213,6 +1250,8 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     air_height: Vec::new(),
                     air_left: Vec::new(),
                     round: None,
+                    bulk: None,
+                    calm: None,
                     detail: match field.ground {
                         FluidGround::Ground { detail } => Some(detail),
                         _ => None,
@@ -2568,6 +2607,513 @@ fn area(a: [f32; 3]) -> Region {
         x: a[0],
         z: a[1],
         r: a[2],
+    }
+}
+
+impl FieldRt {
+    /// Calls `f(cell of g, place)` for every place of the field whose centre is inside `g`, at
+    /// the finest scale: coarse cells in order, then fine cells by tile. Flat fields only: a
+    /// round world's strip is not a plane (its counted weather is a later part of WLD-23).
+    fn each_in_grid(
+        &self,
+        g: &engine_core::module::BulkGrid,
+        mut f: impl FnMut(usize, At),
+    ) -> std::result::Result<(), String> {
+        match (&self.round, g.faces) {
+            (Some(_), 0) => {
+                return Err("a round world's field trades by a face grid (`faces` above 0)".into());
+            }
+            (None, f) if f > 0 => return Err("a face grid trades only with a round world's field".into()),
+            _ => {}
+        }
+        let (nx, nz) = (g.n[0] as usize, g.n[1] as usize);
+        let wn = g.faces as usize;
+        if wn > 0 && (nx != 6 * wn || nz != wn) {
+            return Err(format!("a face grid of {wn} cells a side is {} by {wn}", 6 * wn));
+        }
+        let c = f64::from(g.cell_m.max(1));
+        let (ox, oz) = (g.origin[0] as f64, g.origin[1] as f64);
+        // On a round world a place belongs by its share of its face: strip metres of this
+        // field's own face length (which may differ from the weather's by up to 2 %).
+        let side = self.round.map_or(1.0, |r| r.sphere.side);
+        let index = |x: f32, z: f32| -> Option<usize> {
+            if wn > 0 {
+                let x = f64::from(x);
+                let face = ((x / side).floor().max(0.0) as usize).min(5);
+                let share = |m: f64| ((m / side * wn as f64).floor().max(0.0) as usize).min(wn - 1);
+                let (i, j) = (share(x - face as f64 * side), share(f64::from(z)));
+                return Some(j * nx + face * wn + i);
+            }
+            let fx = (f64::from(x) - ox) / c;
+            let fz = (f64::from(z) - oz) / c;
+            (fx >= 0.0 && fz >= 0.0 && fx < nx as f64 && fz < nz as f64)
+                .then(|| fz as usize * nx + fx as usize)
+        };
+        let grid = &self.grid;
+        let l = grid.cell_mm as f32 / 1000.0;
+        for cz in 0..grid.nz {
+            let z = self.origin[2] + (cz as f32 + 0.5) * l;
+            for cx in 0..grid.nx {
+                let cell = cz * grid.nx + cx;
+                if !grid.owned.is_empty() && grid.owned[cell] {
+                    continue;
+                }
+                let x = self.origin[0] + (cx as f32 + 0.5) * l;
+                if let Some(i) = index(x, z) {
+                    f(i, At { tile: None, cell });
+                }
+            }
+        }
+        if let Some(fine) = self.fine.as_ref() {
+            fine.each_cell(|key, cell, x, z| {
+                if let Some(i) = index(x, z) {
+                    f(
+                        i,
+                        At {
+                            tile: Some(key),
+                            cell,
+                        },
+                    );
+                }
+            });
+        }
+        Ok(())
+    }
+
+    /// The places of [`Self::each_in_grid`] grouped by cell of `g` in one flat list (a counting
+    /// sort): cell `i`'s places are `places[start[i]..start[i + 1]]`, in visiting order, so
+    /// every split is pinned.
+    fn places_by_cell(&self, g: &engine_core::module::BulkGrid) -> std::result::Result<BulkPlaces, String> {
+        let n = g.n[0] as usize * g.n[1] as usize;
+        let mut owner: Vec<(usize, At)> = Vec::new();
+        self.each_in_grid(g, |i, at| owner.push((i, at)))?;
+        let mut start = vec![0usize; n + 1];
+        for (i, _) in &owner {
+            start[i + 1] += 1;
+        }
+        for i in 0..n {
+            start[i + 1] += start[i];
+        }
+        let mut fill = start.clone(); // the write cursor of each cell; `start` stays the answer
+        let mut places = vec![At { tile: None, cell: 0 }; owner.len()];
+        for (i, at) in owner {
+            places[fill[i]] = at;
+            fill[i] += 1;
+        }
+        Ok(BulkPlaces {
+            grid: *g,
+            tiles: self.tile_keys(),
+            places,
+            start,
+            split: Vec::new(),
+        })
+    }
+
+    /// The open fine tiles, in key order.
+    fn tile_keys(&self) -> Vec<(u32, u32)> {
+        self.fine
+            .as_ref()
+            .map_or_else(Vec::new, |f| f.tiles.keys().copied().collect())
+    }
+
+    /// Whether kept places `b` (taken out of the field for a trade) still hold for `g`.
+    fn bulk_for_kept(&self, b: &BulkPlaces, g: &engine_core::module::BulkGrid) -> bool {
+        let same_tiles = match self.fine.as_ref() {
+            Some(f) => b.tiles.len() == f.tiles.len() && b.tiles.iter().eq(f.tiles.keys()),
+            None => b.tiles.is_empty(),
+        };
+        b.grid == *g && same_tiles
+    }
+
+    /// Area of a place in square centimetres.
+    fn area_cm2(&self, at: At) -> u64 {
+        let l = u64::from(self.grid.cell_mm) / 10;
+        let coarse = l * l;
+        match &self.fine {
+            Some(f) if at.tile.is_some() => coarse / f.per_coarse().max(1),
+            _ => coarse,
+        }
+    }
+}
+
+/// `FluidBulk::read` (WLD-23, decision 0802): per cell of `g` the wet area, the whole area
+/// (cm2) and the volume of `kind`, at the finest scale there.
+pub fn bulk_read(
+    world: &mut World,
+    field: Option<u64>,
+    kind: &str,
+    g: &engine_core::module::BulkGrid,
+    cells: std::ops::Range<usize>,
+    out: &mut Vec<[u64; 3]>,
+) -> std::result::Result<(), String> {
+    out.clear();
+    let n = g.n[0] as usize * g.n[1] as usize;
+    if cells.start > cells.end || cells.end > n {
+        return Err(format!("cells {cells:?} are outside the grid's {n}"));
+    }
+    let name = if kind.is_empty() { "water" } else { kind };
+    // A shared handle to the pool (an `Arc` inside), so the edit can borrow the world.
+    let jobs = world
+        .get_resource::<engine_jobs::Jobs>()
+        .cloned()
+        .unwrap_or_default();
+    edit(world, field, |_, rt, _| {
+        let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
+        // The places by cell, kept between calls (found again when the grid or the open
+        // fine tiles change), so a slice reads only its own cells' places.
+        let b = match rt.bulk.take() {
+            Some(b) if rt.bulk_for_kept(&b, g) => b,
+            _ => rt.places_by_cell(g)?,
+        };
+        let one = |at: At| {
+            let a = rt.area_cm2(at);
+            let v = rt.grid_at(at).amount(at.cell, k, &rt.consts);
+            [if v > 0 { a } else { 0 }, a, v]
+        };
+        // Cells in parallel, each reading only its own places: the sums cannot change a bit.
+        let len = cells.end - cells.start;
+        let piece = len.div_ceil(4 * jobs.threads().max(1)).max(1);
+        let parts = jobs.map_chunks_heavy(len, piece, |r| {
+            r.map(|j| {
+                let i = cells.start + j;
+                b.places[b.start[i]..b.start[i + 1]]
+                    .iter()
+                    .fold([0u64; 3], |s, &at| {
+                        let [w, a, v] = one(at);
+                        [s[0] + w, s[1] + a, s[2] + v]
+                    })
+            })
+            .collect::<Vec<[u64; 3]>>()
+        });
+        out.reserve(len);
+        for p in parts {
+            out.extend(p);
+        }
+        rt.bulk = Some(b);
+        Ok(())
+    })
+}
+
+/// `FluidBulk::trade` (WLD-23, decision 0802): per cell of `g`, takes then gives in one edit;
+/// the ledger books what really moved.
+pub fn bulk_trade(
+    world: &mut World,
+    field: Option<u64>,
+    kind: &str,
+    g: &engine_core::module::BulkGrid,
+    take: &[u64],
+    give: &[u64],
+    out: &mut Vec<[u64; 2]>,
+) -> std::result::Result<(), String> {
+    out.clear();
+    let n = g.n[0] as usize * g.n[1] as usize;
+    if take.len() != n || give.len() != n {
+        return Err("one take and one give per grid cell".into());
+    }
+    let name = if kind.is_empty() { "water" } else { kind };
+    // A shared handle to the pool (an `Arc` inside), so the edit can borrow the world.
+    let jobs = world
+        .get_resource::<engine_jobs::Jobs>()
+        .cloned()
+        .unwrap_or_default();
+    edit(world, field, |id, rt, ledger| {
+        let k = rt.types.id(name).ok_or_else(|| unknown(name, &rt.types))?;
+        let mut b = match rt.bulk.take() {
+            Some(b) if rt.bulk_for_kept(&b, g) => b,
+            _ => rt.places_by_cell(g)?,
+        };
+        let r = if g.calm {
+            rt.trade_calm(&mut b, k, take, give, out, &jobs)
+        } else {
+            rt.trade_places(&b, k, take, give, out);
+            Ok(())
+        };
+        // Tiles' shadows hold their sums again once, after every cell (not after each).
+        rt.sync_fine();
+        rt.bulk = Some(b);
+        r?;
+        let e = ledger.entry(id, name);
+        e.removed += out.iter().map(|m| m[0]).sum::<u64>();
+        e.added += out.iter().map(|m| m[1]).sum::<u64>();
+        Ok(())
+    })
+}
+
+impl FieldRt {
+    /// The ordinary trade: per cell of the bulk grid, take in proportion to what its places
+    /// hold, then give spread by area.
+    fn trade_places(&mut self, b: &BulkPlaces, k: u8, take: &[u64], give: &[u64], out: &mut Vec<[u64; 2]>) {
+        for i in 0..take.len() {
+            let places = &b.places[b.start[i]..b.start[i + 1]];
+            out.push(self.trade_cell(places, k, take[i], give[i]));
+        }
+    }
+
+    fn trade_cell(&mut self, places: &[At], k: u8, take: u64, give: u64) -> [u64; 2] {
+        let taken: u64 = if take > 0 {
+            self.drain_unsynced(places, Some(k), Some(take))
+                .iter()
+                .map(|t| t.1)
+                .sum()
+        } else {
+            0
+        };
+        let given = if give > 0 {
+            self.spread_unsynced(places, k, give)
+        } else {
+            0
+        };
+        [taken, given]
+    }
+
+    /// The trade with calm bodies ([`calm`]): each cell's take is split by the water its
+    /// places hold and its give by their area, between the calm bodies under it and the rest.
+    /// Each body's shares are pooled and laid down evenly over the whole body first, without
+    /// waking it; the rest trades as [`Self::trade_places`] does. Exact: what a body could
+    /// not give back is taken off its cells' reported takes, in cell order.
+    fn trade_calm(
+        &mut self,
+        b: &mut BulkPlaces,
+        k: u8,
+        take: &[u64],
+        give: &[u64],
+        out: &mut Vec<[u64; 2]>,
+        jobs: &engine_jobs::Jobs,
+    ) -> std::result::Result<(), String> {
+        let (found, searched) = calm::Bodies::refresh(self.calm.take(), &mut self.grid, k, jobs);
+        let n = take.len();
+        split_pieces(b, &found, &searched, self.grid.awake.len(), jobs);
+        let bodies = found.count();
+        // Per body: rain pooled, evaporation pooled; per cell what goes to the rest.
+        let mut pool = vec![[0u64; 2]; bodies];
+        let mut rest = vec![[0u64; 2]; n];
+        // (cell, body, take share), for giving back what a body could not supply.
+        let mut shares: Vec<(usize, u32, u64)> = Vec::new();
+        let mut parts: Vec<(u32, u64, u64)> = Vec::new();
+        for i in 0..n {
+            if take[i] == 0 && give[i] == 0 {
+                continue;
+            }
+            // A cell wholly on one body (a sea's) gives and takes it all, with no shares.
+            let body = b.split[i].body(&found);
+            if body != calm::NONE {
+                pool[body as usize][0] += take[i];
+                pool[body as usize][1] += give[i];
+                if take[i] > 0 {
+                    shares.push((i, body, take[i]));
+                }
+                continue;
+            }
+            let here = &b.places[b.start[i]..b.start[i + 1]];
+            parts.clear();
+            let (mut area, mut water) = (0u64, 0u64);
+            for &at in here {
+                let a = self.area_cm2(at);
+                let w = self.grid_at(at).amount(at.cell, k, &self.consts);
+                area += a;
+                water += w;
+                let body = if at.tile.is_none() {
+                    found.body_at(at.cell)
+                } else {
+                    calm::NONE
+                };
+                if body == calm::NONE {
+                    continue;
+                }
+                match parts.iter_mut().find(|p| p.0 == body) {
+                    Some(p) => {
+                        p.1 += a;
+                        p.2 += w;
+                    }
+                    None => parts.push((body, a, w)),
+                }
+            }
+            let share = |v: u64, part: u64, whole: u64| {
+                if whole == 0 {
+                    0
+                } else {
+                    (u128::from(v) * u128::from(part) / u128::from(whole)) as u64
+                }
+            };
+            let (mut t_left, mut g_left) = (take[i], give[i]);
+            for &(body, a, w) in &parts {
+                let (t, g) = (share(take[i], w, water), share(give[i], a, area));
+                pool[body as usize][0] += t;
+                pool[body as usize][1] += g;
+                t_left -= t;
+                g_left -= g;
+                if t > 0 {
+                    shares.push((i, body, t));
+                }
+            }
+            rest[i] = [t_left, g_left];
+        }
+        // Bodies first, before the rest wakes anything: one even change each.
+        let nets: Vec<[u64; 2]> = pool
+            .iter()
+            .map(|&[t, g]| if g > t { [0, g - t] } else { [t - g, 0] })
+            .collect();
+        let moved = calm::deposit(&mut self.grid, &found, &nets, &self.consts, jobs);
+        let mut short = vec![0u64; bodies];
+        let mut changed = vec![false; bodies];
+        for body in 0..bodies {
+            let ([t, g], [mt, mg]) = (nets[body], moved[body]);
+            if g > mg {
+                // Only a slot past u64::MAX cm3 refuses water.
+                return Err(format!("calm body {body} could not hold {} cm3", g - mg));
+            }
+            short[body] = t - mt;
+            changed[body] = t > 0 || g > 0;
+        }
+        calm::wake_shores(&mut self.grid, &found, &changed);
+        // The rest, as an ordinary trade (it wakes what it touches).
+        out.clear();
+        for i in 0..n {
+            let [t, g] = rest[i];
+            if t == 0 && g == 0 {
+                out.push([take[i] - t, give[i] - g]);
+                continue;
+            }
+            let places: Vec<At> = b.places[b.start[i]..b.start[i + 1]]
+                .iter()
+                .copied()
+                .filter(|at| at.tile.is_some() || found.body_at(at.cell) == calm::NONE)
+                .collect();
+            let [tt, gg] = self.trade_cell(&places, k, t, g);
+            out.push([take[i] - t + tt, give[i] - g + gg]);
+        }
+        // What a body could not take (it ran dry), off its cells' takes in order.
+        for (i, body, t) in shares {
+            let s = &mut short[body as usize];
+            let cut = (*s).min(t);
+            *s -= cut;
+            out[i][0] -= cut;
+        }
+        for (body, s) in short.iter().enumerate() {
+            if *s > 0 {
+                return Err(format!(
+                    "calm body {body} owes {s} cm3 it has no cells to take from"
+                ));
+            }
+        }
+        self.calm = Some(found);
+        Ok(())
+    }
+}
+
+/// The calm pieces under one bulk cell, kept between trades: a piece keeps its number
+/// until its chunk is searched again, so only cells over such chunks are worked out again.
+/// At most [`CellPieces::MAX`] chunks and pieces; a cell over more is worked out each trade.
+#[derive(Clone, Copy, Debug)]
+struct CellPieces {
+    chunks: [u32; CellPieces::MAX],
+    pieces: [(u32, u16); CellPieces::MAX],
+    /// Chunks listed (`MAX + 1`: too many, work out each trade).
+    nc: u8,
+    np: u8,
+    /// A place in no calm piece or in a fine tile, or too many pieces: not wholly calm.
+    open: bool,
+}
+
+impl CellPieces {
+    const MAX: usize = 4;
+
+    fn of(here: &[At], found: &calm::Bodies) -> Self {
+        let mut c = CellPieces {
+            chunks: [0; Self::MAX],
+            pieces: [(0, 0); Self::MAX],
+            nc: 0,
+            np: 0,
+            open: here.is_empty(),
+        };
+        for at in here {
+            // A tile's place numbers a cell of the tile, not of the coarse grid.
+            if at.tile.is_some() {
+                c.open = true;
+                continue;
+            }
+            let ch = found.chunk_at(at.cell);
+            let nc = usize::from(c.nc);
+            if nc <= Self::MAX && !c.chunks[..nc.min(Self::MAX)].contains(&ch) {
+                if nc < Self::MAX {
+                    c.chunks[nc] = ch;
+                }
+                c.nc += 1;
+            }
+            if c.open {
+                continue;
+            }
+            match found.piece_at(at.cell) {
+                None => c.open = true,
+                Some(p) => {
+                    let np = usize::from(c.np);
+                    if !c.pieces[..np].contains(&p) {
+                        if np == Self::MAX {
+                            c.open = true;
+                        } else {
+                            c.pieces[np] = p;
+                            c.np += 1;
+                        }
+                    }
+                }
+            }
+        }
+        c
+    }
+
+    /// Whether this must be worked out again after `again` (per chunk: searched again).
+    fn stale(&self, again: &[bool]) -> bool {
+        usize::from(self.nc) > Self::MAX
+            || self.chunks[..usize::from(self.nc)]
+                .iter()
+                .any(|&ch| again.get(ch as usize).copied().unwrap_or(true))
+    }
+
+    /// The calm body every place lies in, or `calm::NONE`.
+    fn body(&self, found: &calm::Bodies) -> u32 {
+        if self.open || self.np == 0 {
+            return calm::NONE;
+        }
+        let first = found.body_of_piece(self.pieces[0]);
+        let same = self.pieces[1..usize::from(self.np)]
+            .iter()
+            .all(|&p| found.body_of_piece(p) == first);
+        if same { first } else { calm::NONE }
+    }
+}
+
+/// Brings `b.split` up to date with `found`: every cell after a whole search (in parallel
+/// ranges joined in cell order), else the cells over the chunks searched again.
+fn split_pieces(
+    b: &mut BulkPlaces,
+    found: &calm::Bodies,
+    searched: &calm::Searched,
+    chunks: usize,
+    jobs: &engine_jobs::Jobs,
+) {
+    let n = b.start.len().saturating_sub(1);
+    let (places, start) = (&b.places, &b.start);
+    let one = |i: usize| CellPieces::of(&places[start[i]..start[i + 1]], found);
+    match searched {
+        calm::Searched::Chunks(list) if b.split.len() == n => {
+            if list.is_empty() {
+                return;
+            }
+            let mut again = vec![false; chunks];
+            for &ch in list {
+                again[ch] = true;
+            }
+            for (i, c) in b.split.iter_mut().enumerate() {
+                if c.stale(&again) {
+                    *c = one(i);
+                }
+            }
+        }
+        _ => {
+            b.split = jobs
+                .map_chunks_heavy(n, 256, |r| r.map(one).collect::<Vec<_>>())
+                .concat();
+        }
     }
 }
 

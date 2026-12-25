@@ -80,13 +80,16 @@ pub(crate) struct Piece {
     pub rotation: [f32; 4],
     pub scale: [f32; 3],
     pub points: Vec<[f32; 3]>,
+    /// For a STEP model (decision 0794), the run of `points` of each solid: the standing
+    /// collider is one hull per solid. Empty: one hull of every point (glTF pieces).
+    pub solids: Vec<std::ops::Range<usize>>,
     /// The piece in its node's own space (before the node's scale), and its triangles: the
     /// game mesh a freed piece's hull is built from.
     pub local: Vec<[f32; 3]>,
     pub indices: Vec<u32>,
     pub lo: [f32; 3],
     pub hi: [f32; 3],
-    /// The hull's volume in m3 at scale 1.
+    /// The hull's volume in m3 at scale 1 (the sum of the solids' hulls for a STEP model).
     pub volume: f32,
 }
 
@@ -109,7 +112,7 @@ impl Plan {
     }
 }
 
-/// The hulls of one plan at one scale (scale bits), one per piece, in structure space.
+/// The hulls of one plan at one scale (scale bits), per piece, in structure space.
 type HullKey = (String, [u32; 3]);
 
 /// The most plan-and-scale hull sets kept; the oldest goes first. A village of one house
@@ -125,7 +128,7 @@ pub(crate) struct StructurePlans {
     pub failed: BTreeMap<String, String>,
     /// Bodies in the physics world when the structure pass last ran (`None`: no 3D physics).
     pub bodies_seen: Option<usize>,
-    hulls: Vec<(HullKey, Vec<Option<SharedShape>>)>,
+    hulls: Vec<(HullKey, Vec<Vec<SharedShape>>)>,
 }
 
 impl StructurePlans {
@@ -149,24 +152,33 @@ impl StructurePlans {
         }
     }
 
-    /// The hulls of `file`'s pieces at `scale`, built the first time. `None` for a piece the
-    /// scale flattens.
-    pub fn hulls(&mut self, file: &str, scale: [f32; 3]) -> Option<&[Option<SharedShape>]> {
+    /// The hulls of `file`'s pieces at `scale`, built the first time: one per piece, or one
+    /// per solid of a STEP piece. None for a piece or solid the scale flattens.
+    pub fn hulls(&mut self, file: &str, scale: [f32; 3]) -> Option<&[Vec<SharedShape>]> {
         let key: HullKey = (file.to_string(), scale.map(f32::to_bits));
         if let Some(i) = self.hulls.iter().position(|(k, _)| *k == key) {
             return self.hulls.get(i).map(|(_, h)| h.as_slice());
         }
         let plan = self.plans.get(file)?;
-        let made: Vec<Option<SharedShape>> = plan
+        let hull = |pts: &[[f32; 3]]| {
+            let pts: Vec<Vector> = pts
+                .iter()
+                .map(|q| Vector::new(q[0] * scale[0], q[1] * scale[1], q[2] * scale[2]))
+                .collect();
+            SharedShape::convex_hull(&pts)
+        };
+        let made: Vec<Vec<SharedShape>> = plan
             .pieces
             .iter()
             .map(|p| {
-                let pts: Vec<Vector> = p
-                    .points
-                    .iter()
-                    .map(|q| Vector::new(q[0] * scale[0], q[1] * scale[1], q[2] * scale[2]))
-                    .collect();
-                SharedShape::convex_hull(&pts)
+                if p.solids.is_empty() {
+                    hull(&p.points).into_iter().collect()
+                } else {
+                    p.solids
+                        .iter()
+                        .filter_map(|r| p.points.get(r.clone()).and_then(hull))
+                        .collect()
+                }
             })
             .collect();
         if self.hulls.len() >= HULLS_LIMIT {
@@ -275,10 +287,15 @@ pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
         }
         // The piece in its node's own space, then placed where the node sits.
         let model_data = engine_assets::load_model(&asset, dir).map_err(piece_err)?;
+        let step = engine_assets::step_cache::is_step(Path::new(&model));
+        let mut solids = Vec::new();
         let mut points = Vec::new();
         let (mut local, mut indices) = (Vec::new(), Vec::new());
         let (mut lo, mut hi) = ([f32::MAX; 3], [f32::MIN; 3]);
         for part in &model_data.parts {
+            if step {
+                solids.push(points.len()..points.len() + part.mesh.positions.len());
+            }
             let base = local.len() as u32;
             indices.extend(part.mesh.indices.iter().map(|i| base + i));
             for v in &part.mesh.positions {
@@ -293,10 +310,18 @@ pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
                 points.push(q);
             }
         }
-        let pts: Vec<Vector> = points.iter().map(|q| Vector::new(q[0], q[1], q[2])).collect();
-        let volume = SharedShape::convex_hull(&pts)
-            .map(|h| h.mass_properties(1.0).mass())
-            .unwrap_or(0.0);
+        let hull_volume = |pts: &[[f32; 3]]| {
+            let pts: Vec<Vector> = pts.iter().map(|q| Vector::new(q[0], q[1], q[2])).collect();
+            SharedShape::convex_hull(&pts).map_or(0.0, |h| h.mass_properties(1.0).mass())
+        };
+        let volume = if solids.is_empty() {
+            hull_volume(&points)
+        } else {
+            solids
+                .iter()
+                .map(|r| points.get(r.clone()).map_or(0.0, hull_volume))
+                .sum()
+        };
         if !(volume.is_finite() && volume > 1e-9) {
             return Err(piece_err(format!(
                 "piece `{}` has no volume; a piece needs a solid shape",
@@ -316,6 +341,7 @@ pub(crate) fn load_plan(file: &str, dir: &Path) -> Result<Plan, String> {
             rotation: r.to_array(),
             scale: s.to_array(),
             points,
+            solids,
             local,
             indices,
             lo,

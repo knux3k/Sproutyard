@@ -109,6 +109,10 @@ pub struct Globe {
     grid_map: std::sync::Mutex<Option<(usize, Vec<u32>)>>,
     /// Warmth the game holds over this world (WLD-22).
     pub held: crate::warmth::Held,
+    /// Counted water in the air (WLD-23, `WorldWeatherWater`); `None`: as before.
+    pub water: Option<crate::water::Counted>,
+    /// Scratch: hPa per cell from the centres, for the counted water's end of a pass.
+    press: Vec<f64>,
 }
 
 /// Every world's weather, by the world entity's scene id. Runtime.
@@ -212,6 +216,20 @@ impl Globe {
                 }
             })
             .collect()
+    }
+
+    /// Pressure from the mean at every cell, hPa (the sum of `Globe::row`'s, alone).
+    fn pressures(&self, airs: &[Air3], out: &mut Vec<f64>) {
+        let radius = self.sphere.radius;
+        out.clear();
+        out.extend(self.frames.iter().map(|f| {
+            airs.iter()
+                .map(|a| {
+                    let d = scale(sub(f[0], a.at), radius);
+                    a.hpa * (a.r2 / (a.r2 + dot(d, d)))
+                })
+                .sum::<f64>()
+        }));
     }
 
     /// The finished grid's `[humidity, cloud, warmth]` at a point on the sphere, blended
@@ -348,14 +366,13 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
     let tick_dt = f64::from(world.get_resource::<FixedStep>().map_or(1.0 / 60.0, |f| f.dt));
     let period = found[0].2.period;
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
-    let day = |r: &Recipe| {
-        world.get_resource::<TimeOfDay>().map_or(0, |t| {
-            step::round(step::day_warmth(f64::from(t.hours), r.day_swing) * 100.0)
-        })
-    };
+    // Read once, so the loop below may lend the world out (the calm bodies' first search).
+    let hours = world.get_resource::<TimeOfDay>().map(|t| f64::from(t.hours));
+    let day = |r: &Recipe| hours.map_or(0, |h| step::round(step::day_warmth(h, r.day_swing) * 100.0));
     let mut errors = Vec::new();
     let mut globes = Globes::default();
     let mut states: Vec<(Entity, WorldWeatherState)> = Vec::new();
+    let mut counted: Vec<Entity> = Vec::new();
     for (entity, id, w, rw, _centre, st, held) in found {
         let mut v = w.clone();
         if let Err(m) = check(&mut v) {
@@ -411,6 +428,8 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
             dirty: false,
             grid_map: std::sync::Mutex::new(None),
             held: crate::warmth::Held::default(),
+            water: None,
+            press: Vec::new(),
         };
         make_frames(&mut g);
         if let Err(m) = crate::warmth::load_round(held.as_ref(), &mut g) {
@@ -445,6 +464,43 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
             }
         };
         rows(&g, &state, 0, state.row as usize, &jobs).apply(&mut g);
+        // Counted water (WLD-23) from the finished grid's humidity or its saved stores.
+        match crate::water::load_round(world, &g, id) {
+            Ok(c) => {
+                // The carry of the pass under way, planned as its start planned it and
+                // caught up to the saved row (those sub-steps are in the saved stores).
+                g.water = c;
+                crate::water::plan_round(&mut g);
+                if let Some(c) = g.water.as_mut() {
+                    c.skip_to(state.row as usize, g.n);
+                    let n = g.n as u32;
+                    let grid = engine_core::module::BulkGrid {
+                        origin: [0, 0],
+                        cell_m: 0,
+                        n: [6 * n, n],
+                        faces: n,
+                        calm: c.calm,
+                    };
+                    crate::water::prepare(world, c, &grid);
+                }
+            }
+            Err(m) => {
+                errors.push(
+                    Diagnostic::error(codes::WATER, format!("the counted water cannot be read: {m}"))
+                        .entity(id)
+                        .component("WorldWeatherWaterState")
+                        .fix("remove WorldWeatherWaterState to start the counted water from the humidity"),
+                );
+                continue;
+            }
+        }
+        if g.water.is_some()
+            && world
+                .get::<crate::water::WorldWeatherWaterState>(entity)
+                .is_none()
+        {
+            counted.push(entity);
+        }
         states.push((entity, state));
         globes.list.insert(id, g);
     }
@@ -453,6 +509,11 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
     }
     for (e, s) in states {
         world.entity_mut(e).insert(s);
+    }
+    for e in counted {
+        world
+            .entity_mut(e)
+            .insert(crate::water::WorldWeatherWaterState::default());
     }
     world.insert_resource(globes);
     if !world.contains_resource::<Jobs>() {
@@ -628,10 +689,34 @@ fn slice(world: &mut World, from: u64, to: u64) {
             let (ra, rb) = ((a - start) as usize, (b - start) as usize);
             rows(g, s, ra, rb, &jobs).apply(g);
             s.row = rb as u32;
-            if rb == g.n {
-                finish(g, s, day_hours);
-                ended = true;
+            ended = rb == g.n;
+            // Counted water's carry follows the rows (the pass's end runs the rest), and the
+            // rows just worked out owe their evaporation now.
+            if !ended && crate::water::carry_round_to(g, rb) {
+                g.dirty = true;
             }
+            if crate::water::owe_round(world, g, ra, rb) {
+                g.dirty = true;
+            }
+        }
+        if ended {
+            // Counted water (WLD-23) on the new grid before it is swapped in: it trades with
+            // the fluid field, so it needs the world, and the state only for the centres.
+            if g.water.is_some() {
+                let airs = world
+                    .get::<WorldWeatherState>(g.entity)
+                    .map(|s| g.airs(&s.centres))
+                    .unwrap_or_default();
+                // The scratch is lent out while the grid is borrowed mutably (no allocation).
+                let mut press = std::mem::take(&mut g.press);
+                g.pressures(&airs, &mut press);
+                crate::water::finish_round(world, g, &press);
+                g.press = press;
+            }
+            if let Some(mut st) = world.get_mut::<WorldWeatherState>(g.entity) {
+                finish(g, &mut st, day_hours);
+            }
+            crate::water::plan_round(g);
         }
         // The changes to the held warmth that waited for this pass to end (WLD-22).
         if std::mem::take(&mut ended) {
@@ -735,6 +820,12 @@ pub(crate) fn flush(world: &mut World) {
             .collect();
         if let Some(mut s) = world.get_mut::<WorldWeatherState>(g.entity) {
             s.rows = rows;
+        }
+        if let Some(next) = crate::water::saved_round(g)
+            && let Some(mut s) = world.get_mut::<crate::water::WorldWeatherWaterState>(g.entity)
+            && *s != next
+        {
+            *s = next;
         }
     }
     world.insert_resource(globes);
