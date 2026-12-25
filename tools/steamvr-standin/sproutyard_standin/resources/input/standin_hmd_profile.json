@@ -1,0 +1,9 @@
+{
+  "jsonid": "input_profile",
+  "controller_type": "sproutyard_standin_hmd",
+  "input_bindingui_mode": "hmd",
+  "input_source": {
+    "/proximity": { "type": "button", "order": 1 }
+  },
+  "default_bindings": []
+}
