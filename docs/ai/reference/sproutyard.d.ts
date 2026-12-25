@@ -485,6 +485,12 @@ declare const engine: {
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
    *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
   crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
+  /** Sets body `index`'s part per place (ANI-14): one byte per place of the part library its
+   *  crowd draws with (`CrowdParts`), 0 the place's own piece of the body surface, `k` its
+   *  `k`-th variant as `anim_bake_parts` lists them, 255 nothing (a cut limb, a chain the
+   *  body lacks); then a byte per place for the under and over worn layers (0 none).
+   *  Presentation only. Returns 1. */
+  bodyParts(index: number, parts: number[]): number;
   /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
@@ -1485,6 +1491,11 @@ type CrowdMember = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   crowd: number;
   row: number;
+};
+
+/** Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake, relative to the scene), each place the variant its body names, all in a few draws. Far copies keep the bake's model. */
+type CrowdParts = {
+  library: string;
 };
 
 /** Tunables of own routes (optional resource; these defaults apply without it). */
@@ -5678,6 +5689,7 @@ interface Components {
   CrowdFarMesh: CrowdFarMesh;
   CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
+  CrowdParts: CrowdParts;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;
   DecalSurface: DecalSurface;

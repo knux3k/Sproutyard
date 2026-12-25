@@ -479,6 +479,16 @@ Rust type: `engine_nav::crowd::CrowdMember`.
 | `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `row` | integer | yes |  |
 
+### `CrowdParts`
+
+Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake, relative to the scene), each place the variant its body names, all in a few draws. Far copies keep the bake's model.
+
+Rust type: `engine_core::spatial::CrowdParts`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `library` | string | yes |  |
+
 ### `CrowdSpawn`
 
 Adds rows to a crowd: up to `per_tick` each tick until `count` is used up (it counts down), at places scattered over a disc of `spread` metres round `at` (open cells only).

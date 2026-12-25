@@ -23,6 +23,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 mod bodies;
+mod body_parts;
 pub(crate) mod crowd;
 mod crowd_atlas;
 pub(crate) mod game_shader;

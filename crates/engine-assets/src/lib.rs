@@ -21,6 +21,7 @@ pub mod import_settings;
 pub mod inspect;
 pub mod mips;
 pub mod model_detail;
+pub mod parts;
 pub mod piece;
 #[cfg(feature = "text")]
 pub mod prompts;
