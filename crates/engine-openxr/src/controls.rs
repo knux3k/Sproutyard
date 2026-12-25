@@ -8,7 +8,7 @@
 use crate::{XrError, codes};
 use engine_input::InputEvent;
 use engine_xr::pose::{self, Pose, XrSource};
-use engine_xr::{Hand, HapticPulse};
+use engine_xr::{Hand, HapticPulse, controller};
 use openxr as xr;
 use std::collections::BTreeMap;
 
@@ -29,6 +29,9 @@ pub struct Controls {
     haptic: xr::Action<xr::Haptic>,
     /// Controller families whose suggested bindings the runtime refused (reported).
     pub refused_profiles: Vec<String>,
+    /// The family number of the controller in each hand (`engine_xr::controller`), set from
+    /// the runtime's current interaction profile when it reports a change.
+    pub families: [u8; 2],
 }
 
 /// Per-session objects made after the session exists.
@@ -52,7 +55,7 @@ pub struct HandJoints {
 pub struct Reading {
     pub events: Vec<InputEvent>,
     pub joints: [Option<HandJoints>; 2],
-    /// The interaction profile in each hand, if any (`/interaction_profiles/...`).
+    /// How many of head, left grip and right grip are tracked.
     pub tracked_sources: usize,
 }
 
@@ -99,7 +102,9 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
         "/interaction_profiles/valve/index_controller",
         &[
             ("trigger", "*input/trigger/value"),
-            ("squeeze", "*input/squeeze/value"),
+            // How hard the grip is pressed, not `squeeze/value`, which follows how far the
+            // sensed fingers curl (decision 0912).
+            ("squeeze", "*input/squeeze/force"),
             ("stick", "*input/thumbstick"),
             ("stick_click", "*input/thumbstick/click"),
             ("primary", "*input/a/click"),
@@ -115,7 +120,8 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
             ("trigger", "*input/trigger/value"),
             ("squeeze", "*input/squeeze/click"),
             ("stick", "*input/trackpad"),
-            ("stick_click", "*input/trackpad/click"),
+            // No face buttons: the trackpad press is primary (decision 0912).
+            ("primary", "*input/trackpad/click"),
             ("menu", "*input/menu/click"),
             ("grip", "*input/grip/pose"),
             ("aim", "*input/aim/pose"),
@@ -129,6 +135,8 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
             ("squeeze", "*input/squeeze/click"),
             ("stick", "*input/thumbstick"),
             ("stick_click", "*input/thumbstick/click"),
+            // No face buttons: the trackpad press is primary (decision 0912).
+            ("primary", "*input/trackpad/click"),
             ("menu", "*input/menu/click"),
             ("grip", "*input/grip/pose"),
             ("aim", "*input/aim/pose"),
@@ -160,6 +168,135 @@ const FRAME_PROFILE: (&str, &[(&str, &str)]) = (
         ("haptic", "*output/haptic"),
     ],
 );
+
+/// Controller families whose profile exists only with an extension (decision 0913):
+/// (extension, profile, bindings). Each is suggested only when the runtime offers its
+/// extension and the instance enables it, so a runtime without it never sees the path. Paths
+/// are from the OpenXR registry. All have Touch's layout: X and Y on the left, A and B on the
+/// right.
+pub const EXTENSION_PROFILES: [(&str, &str, Bindings); 6] = [
+    (
+        "XR_EXT_hp_mixed_reality_controller",
+        "/interaction_profiles/hp/mixed_reality_controller",
+        &[
+            ("trigger", "*input/trigger/value"),
+            ("squeeze", "*input/squeeze/value"),
+            ("stick", "*input/thumbstick"),
+            ("stick_click", "*input/thumbstick/click"),
+            ("primary", "L:input/x/click"),
+            ("secondary", "L:input/y/click"),
+            ("primary", "R:input/a/click"),
+            ("secondary", "R:input/b/click"),
+            ("menu", "*input/menu/click"),
+            ("grip", "*input/grip/pose"),
+            ("aim", "*input/aim/pose"),
+            ("haptic", "*output/haptic"),
+        ],
+    ),
+    (
+        "XR_HTC_vive_cosmos_controller_interaction",
+        "/interaction_profiles/htc/vive_cosmos_controller",
+        &[
+            ("trigger", "*input/trigger/value"),
+            // The Cosmos grip is a button only.
+            ("squeeze", "*input/squeeze/click"),
+            ("stick", "*input/thumbstick"),
+            ("stick_click", "*input/thumbstick/click"),
+            ("primary", "L:input/x/click"),
+            ("secondary", "L:input/y/click"),
+            ("primary", "R:input/a/click"),
+            ("secondary", "R:input/b/click"),
+            ("menu", "L:input/menu/click"),
+            ("grip", "*input/grip/pose"),
+            ("aim", "*input/aim/pose"),
+            ("haptic", "*output/haptic"),
+        ],
+    ),
+    (
+        "XR_HTC_vive_focus3_controller_interaction",
+        "/interaction_profiles/htc/vive_focus3_controller",
+        TOUCH_LAYOUT,
+    ),
+    (
+        "XR_BD_controller_interaction",
+        "/interaction_profiles/bytedance/pico4_controller",
+        TOUCH_LAYOUT,
+    ),
+    (
+        "XR_META_touch_controller_plus",
+        "/interaction_profiles/meta/touch_controller_plus",
+        TOUCH_LAYOUT,
+    ),
+    (
+        "XR_FB_touch_controller_pro",
+        "/interaction_profiles/facebook/touch_controller_pro",
+        TOUCH_LAYOUT,
+    ),
+];
+
+/// (action, path suffix) pairs, as in [`PROFILES`].
+type Bindings = &'static [(&'static str, &'static str)];
+
+/// Touch's layout, shared by the families that copy it: an analog grip, X and Y on the left,
+/// A and B on the right, Menu on the left.
+const TOUCH_LAYOUT: Bindings = &[
+    ("trigger", "*input/trigger/value"),
+    ("squeeze", "*input/squeeze/value"),
+    ("stick", "*input/thumbstick"),
+    ("stick_click", "*input/thumbstick/click"),
+    ("primary", "L:input/x/click"),
+    ("secondary", "L:input/y/click"),
+    ("primary", "R:input/a/click"),
+    ("secondary", "R:input/b/click"),
+    ("menu", "L:input/menu/click"),
+    ("grip", "*input/grip/pose"),
+    ("aim", "*input/aim/pose"),
+    ("haptic", "*output/haptic"),
+];
+
+/// Turns on, in `enable`, each extension of [`EXTENSION_PROFILES`] that `offered` has, and
+/// returns the profiles that are then allowed. The `openxr` crate names these extensions as
+/// fields, so each is matched by name here.
+pub fn enable_extension_profiles(
+    offered: &xr::ExtensionSet,
+    enable: &mut xr::ExtensionSet,
+) -> Vec<&'static str> {
+    let mut on = Vec::new();
+    for (name, profile, _) in &EXTENSION_PROFILES {
+        let (have, flag) = match *name {
+            "XR_EXT_hp_mixed_reality_controller" => (
+                offered.ext_hp_mixed_reality_controller,
+                &mut enable.ext_hp_mixed_reality_controller,
+            ),
+            "XR_HTC_vive_cosmos_controller_interaction" => (
+                offered.htc_vive_cosmos_controller_interaction,
+                &mut enable.htc_vive_cosmos_controller_interaction,
+            ),
+            "XR_HTC_vive_focus3_controller_interaction" => (
+                offered.htc_vive_focus3_controller_interaction,
+                &mut enable.htc_vive_focus3_controller_interaction,
+            ),
+            "XR_BD_controller_interaction" => (
+                offered.bd_controller_interaction,
+                &mut enable.bd_controller_interaction,
+            ),
+            "XR_META_touch_controller_plus" => (
+                offered.meta_touch_controller_plus,
+                &mut enable.meta_touch_controller_plus,
+            ),
+            "XR_FB_touch_controller_pro" => (
+                offered.fb_touch_controller_pro,
+                &mut enable.fb_touch_controller_pro,
+            ),
+            _ => continue,
+        };
+        if have {
+            *flag = true;
+            on.push(*profile);
+        }
+    }
+    on
+}
 
 impl Controls {
     pub fn new(instance: &xr::Instance) -> Result<Self, XrError> {
@@ -197,19 +334,35 @@ impl Controls {
             set,
             hand_paths,
             refused_profiles: Vec::new(),
+            families: [0; 2],
         };
         Ok(c)
     }
 
     /// Suggests bindings for every known controller family. A family the runtime does not
     /// know is skipped and reported, never fatal.
-    /// `frame_profile` adds the Steam Frame controller; the other families are the fallback
+    /// `frame_profile` adds the Steam Frame controller and `extension_profiles` the families
+    /// of [`EXTENSION_PROFILES`] whose extension is on; the other families are the fallback
     /// the runtime picks from when it has no better match.
-    pub fn suggest(&mut self, instance: &xr::Instance, frame_profile: bool) -> Result<(), XrError> {
-        let frame = frame_profile.then_some(&FRAME_PROFILE);
-        for (profile, list) in PROFILES.iter().chain(frame) {
+    pub fn suggest(
+        &mut self,
+        instance: &xr::Instance,
+        frame_profile: bool,
+        extension_profiles: &[&str],
+    ) -> Result<(), XrError> {
+        let frame = frame_profile.then_some((FRAME_PROFILE.0, FRAME_PROFILE.1));
+        let extra = EXTENSION_PROFILES
+            .iter()
+            .filter(|(_, p, _)| extension_profiles.contains(p))
+            .map(|(_, p, list)| (*p, *list));
+        let all = PROFILES
+            .iter()
+            .map(|(p, list)| (*p, *list))
+            .chain(frame)
+            .chain(extra);
+        for (profile, list) in all {
             let mut bindings = Vec::new();
-            for (action, spec) in *list {
+            for (action, spec) in list {
                 let (hands, suffix): (&[&str], &str) = if let Some(s) = spec.strip_prefix('*') {
                     (&HANDS, s)
                 } else if let Some(s) = spec.strip_prefix("L:") {
@@ -240,10 +393,23 @@ impl Controls {
                 .suggest_interaction_profile_bindings(pp, &bindings)
                 .is_err()
             {
-                self.refused_profiles.push((*profile).to_string());
+                self.refused_profiles.push(profile.to_string());
             }
         }
         Ok(())
+    }
+
+    /// Reads which controller is in each hand. Call when the runtime reports an
+    /// interaction profile change; a hand whose profile cannot be read counts as none.
+    pub fn profiles_changed<G: xr::Graphics>(&mut self, instance: &xr::Instance, session: &xr::Session<G>) {
+        for (i, hand) in self.hand_paths.iter().enumerate() {
+            let profile = session
+                .current_interaction_profile(*hand)
+                .ok()
+                .filter(|p| *p != xr::Path::NULL)
+                .and_then(|p| instance.path_to_string(p).ok());
+            self.families[i] = profile.map_or(0, |p| controller::number(&p));
+        }
     }
 
     pub fn attach<G: xr::Graphics>(
@@ -320,6 +486,12 @@ impl Controls {
             for (name, v) in values {
                 put(last, &mut out.events, input(tick, format!("xr:{hand}/{name}"), v));
             }
+            let h = if i == 0 { Hand::Left } else { Hand::Right };
+            put(
+                last,
+                &mut out.events,
+                direct(tick, controller::key(h), f32::from(self.families[i])),
+            );
 
             // Hand tracking: joints for drawing, pinch as an input, the palm as a fallback
             // grip and aim when no controller is tracked.
@@ -437,6 +609,16 @@ fn input(tick: u64, name: String, value: f32) -> InputEvent {
 }
 
 /// Queues `ev` unless its input or action already has this value.
+fn direct(tick: u64, action: &str, value: f32) -> InputEvent {
+    InputEvent {
+        tick,
+        input: None,
+        action: Some(action.to_string()),
+        value,
+        ..InputEvent::default()
+    }
+}
+
 fn put(last: &mut BTreeMap<String, f32>, events: &mut Vec<InputEvent>, ev: InputEvent) {
     // Every event names an input or an action; one with neither is dropped.
     let Some(name) = ev.input.as_ref().or(ev.action.as_ref()).cloned() else {
@@ -516,6 +698,56 @@ mod tests {
             z: thumb.z,
         };
         j
+    }
+
+    #[test]
+    fn every_extension_profile_is_enabled_when_offered_and_has_a_family() {
+        let mut offered = xr::ExtensionSet::default();
+        assert!(enable_extension_profiles(&offered, &mut xr::ExtensionSet::default()).is_empty());
+        offered.ext_hp_mixed_reality_controller = true;
+        offered.htc_vive_cosmos_controller_interaction = true;
+        offered.htc_vive_focus3_controller_interaction = true;
+        offered.bd_controller_interaction = true;
+        offered.meta_touch_controller_plus = true;
+        offered.fb_touch_controller_pro = true;
+        let mut enable = xr::ExtensionSet::default();
+        let on = enable_extension_profiles(&offered, &mut enable);
+        assert_eq!(on.len(), EXTENSION_PROFILES.len());
+        assert!(enable.fb_touch_controller_pro && enable.ext_hp_mixed_reality_controller);
+        for p in on {
+            assert_ne!(controller::number(p), 0, "{p}");
+        }
+    }
+
+    #[test]
+    fn every_binding_names_a_known_action_and_hand() {
+        let actions = [
+            "trigger",
+            "squeeze",
+            "stick",
+            "stick_click",
+            "primary",
+            "secondary",
+            "menu",
+            "grip",
+            "aim",
+            "haptic",
+        ];
+        let lists = PROFILES
+            .iter()
+            .map(|(p, l)| (*p, *l))
+            .chain([FRAME_PROFILE])
+            .chain(EXTENSION_PROFILES.iter().map(|(_, p, l)| (*p, *l)));
+        for (p, list) in lists {
+            assert_ne!(controller::number(p), 0, "{p}");
+            for (a, spec) in list {
+                assert!(actions.contains(a), "{p} {a}");
+                assert!(
+                    ["*", "L:", "R:"].iter().any(|h| spec.starts_with(h)),
+                    "{p} {spec}"
+                );
+            }
+        }
     }
 
     #[test]
