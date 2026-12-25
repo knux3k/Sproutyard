@@ -782,7 +782,7 @@ impl Grid {
         }
         // Pass A: outflows of the cells of chunks in set A, piece by piece, from the old state.
         let me = &*self;
-        let pieces = self.pieces();
+        let pieces = self.pieces_in(&set_a);
         let parts_a: Vec<Option<(Vec<[u64; 4]>, bool)>> = self.run_pieces(jobs, &pieces, |p| {
             if !(p.cx0..p.cx1).any(|cx| set_a[p.bz * ncx + cx]) {
                 return None;
@@ -854,7 +854,7 @@ impl Grid {
             Vec<[u32; MAX_SOLUTES]>,
             Vec<bool>,
         );
-        let pieces = self.pieces();
+        let pieces = self.pieces_in(&set_b);
         let parts_b: Vec<Option<Part>> = self.run_pieces(jobs, &pieces, |p| {
             if !(p.cx0..p.cx1).any(|cx| set_b[p.bz * ncx + cx]) {
                 return None;
@@ -1128,6 +1128,16 @@ impl Grid {
             }
         }
         out
+    }
+
+    /// The pieces with a chunk in `set`. The pool hands each worker a run of the pieces it is
+    /// given, so pieces with nothing to do (dry land beside a sea, rows outside a band's set)
+    /// left some workers a run of empty pieces while others had all the work.
+    fn pieces_in(&self, set: &[bool]) -> Vec<Piece> {
+        let ncx = self.chunks_x();
+        let mut pieces = self.pieces();
+        pieces.retain(|p| (p.cx0..p.cx1).any(|cx| set[p.bz * ncx + cx]));
+        pieces
     }
 
     /// Rows `z0..z1` and columns `x0..x1` of a piece.

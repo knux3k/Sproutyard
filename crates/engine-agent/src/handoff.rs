@@ -569,8 +569,76 @@ fn claim(agent: &mut Agent, input: ClaimInput) -> Result<Claim, Errors> {
     let mut existing = claims(agent, &mut ignored);
     let remote = remote_claims(agent, &existing, &mut ignored);
     existing.extend(remote);
-    for other in existing.iter().filter(|c| c.topic != input.topic) {
-        for area in &input.areas {
+    overlap(&existing, &input.topic, &input.areas)?;
+    let decisions = (input.decisions > 0).then(|| {
+        let first = next_decision(agent, &existing);
+        (first, first + input.decisions - 1)
+    });
+    let claim = Claim {
+        found_on: Vec::new(),
+        topic: input.topic,
+        date: input.date,
+        summary: input.summary,
+        areas: input.areas.iter().map(|a| norm(a)).collect(),
+        branch: input.branch,
+        decisions,
+    };
+    let text = crate::json_text(&claim)?;
+    // Made only if absent, so two claims of one topic cannot both succeed. Another process
+    // may have claimed an overlapping area between the look above and this write: look again
+    // at the local claims, and take this one back if so. Of two at once, the one written last
+    // always sees the other.
+    write_new(agent, &path, text.as_bytes(), &claim.topic)?;
+    let mut ignored = Vec::new();
+    if let Err(e) = overlap(&claims(agent, &mut ignored), &claim.topic, &claim.areas) {
+        let _ = std::fs::remove_file(agent.resolve(&path)?);
+        return Err(e);
+    }
+    Ok(claim)
+}
+
+/// Writes a file that must not exist yet: a second writer of the same name is refused.
+fn write_new(agent: &Agent, path: &str, bytes: &[u8], topic: &str) -> Result<(), Errors> {
+    use std::io::Write;
+    if agent.read_only {
+        return Err(crate::read_only_refusal(path));
+    }
+    let full = agent.resolve(path)?;
+    let io = |e: std::io::Error| {
+        Diagnostic::error(
+            engine_core::error::codes::IO_WRITE,
+            format!("cannot write {path}: {e}"),
+        )
+        .into()
+    };
+    if let Some(dir) = full.parent() {
+        std::fs::create_dir_all(dir).map_err(io)?;
+    }
+    let mut f =
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&full)
+        {
+            Ok(f) => f,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(Diagnostic::error(codes::EXISTS, format!("`{topic}` is already claimed"))
+                .fix("pick up that work (read its claim and latest session note) or choose another topic")
+                .into());
+            }
+            Err(e) => return Err(io(e)),
+        };
+    if let Err(e) = f.write_all(bytes).and_then(|()| f.sync_all()) {
+        let _ = std::fs::remove_file(&full);
+        return Err(io(e));
+    }
+    Ok(())
+}
+
+/// Refuses areas that overlap another topic's claim in `claims`.
+fn overlap(claims: &[Claim], topic: &str, areas: &[String]) -> Result<(), Errors> {
+    for other in claims.iter().filter(|c| c.topic != topic) {
+        for area in areas {
             if let Some(theirs) = other.areas.iter().find(|a| areas_overlap(area, a)) {
                 return Err(Diagnostic::error(
                     OVERLAP,
@@ -592,22 +660,7 @@ fn claim(agent: &mut Agent, input: ClaimInput) -> Result<Claim, Errors> {
             }
         }
     }
-    let decisions = (input.decisions > 0).then(|| {
-        let first = next_decision(agent, &existing);
-        (first, first + input.decisions - 1)
-    });
-    let claim = Claim {
-        found_on: Vec::new(),
-        topic: input.topic,
-        date: input.date,
-        summary: input.summary,
-        areas: input.areas.iter().map(|a| norm(a)).collect(),
-        branch: input.branch,
-        decisions,
-    };
-    let text = crate::json_text(&claim)?;
-    agent.write_file(&path, text.as_bytes())?;
-    Ok(claim)
+    Ok(())
 }
 
 #[derive(Deserialize, JsonSchema)]

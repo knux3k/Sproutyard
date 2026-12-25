@@ -16,6 +16,7 @@
 //! ([`crate::store`]); this file is then the save's manifest.
 
 use crate::{SaveFormat, SaveInfo, codes};
+use engine_core::module::SCENE_FOLDER;
 use engine_core::{Diagnostic, Errors, SimSnapshot};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -26,8 +27,13 @@ pub const MAGIC: &str = "MARIONETTE-SAVE";
 /// Container version of a save without parts: every save before decision 0623, and every
 /// save since whose world splits nothing.
 pub const FORMAT: u32 = 1;
-/// Container version of a save in parts (decision 0623), the newest this build reads.
+/// Container version of a save in parts (decision 0623).
 pub const FORMAT_PARTS: u32 = 2;
+/// Container version of a save, in parts or not, whose header names the scene folder it was
+/// taken in (`scene_folder`, decision 0888); the newest this build reads. Written only when
+/// that folder is not the start folder, so other saves keep their bytes. An older file names
+/// none and loads in the start folder.
+pub const FORMAT_FOLDER: u32 = 3;
 /// Largest `meta` as JSON text, in bytes. Keeps headers small for slot menus.
 pub const META_MAX: usize = 16 * 1024;
 /// Largest header line read when only the header is wanted.
@@ -67,6 +73,10 @@ pub struct SaveHeader {
     /// (decision 0625); absent without mods, so such saves are byte for byte as before.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub packs: Vec<String>,
+    /// The scene folder the save was taken in, relative to the start folder
+    /// (`engine_core::module::SCENE_FOLDER`); only in format [`FORMAT_FOLDER`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scene_folder: Option<String>,
 }
 
 fn is_zero(n: &u64) -> bool {
@@ -185,7 +195,13 @@ impl SaveFile {
             Vec::with_capacity(snap.scene.len() + snap.modules.values().map(Vec::len).sum::<usize>());
         body.extend_from_slice(snap.scene.as_bytes());
         let mut modules = Vec::new();
+        let mut scene_folder = None;
         for (name, bytes) in &snap.modules {
+            // The folder goes in the header, where a slot menu and a migration can read it.
+            if *name == SCENE_FOLDER {
+                scene_folder = Some(String::from_utf8_lossy(bytes).into_owned());
+                continue;
+            }
             body.extend_from_slice(bytes);
             modules.push(ModuleBytes {
                 name: (*name).to_string(),
@@ -212,7 +228,11 @@ impl SaveFile {
             body.extend_from_slice(&text);
         }
         let header = SaveHeader {
-            format: if parts.is_empty() { FORMAT } else { FORMAT_PARTS },
+            format: match (scene_folder.is_some(), parts.is_empty()) {
+                (true, _) => FORMAT_FOLDER,
+                (false, true) => FORMAT,
+                (false, false) => FORMAT_PARTS,
+            },
             // The format stays in the world; the header needs its own copy of the name.
             game: format.game.clone(),
             version: format.version,
@@ -228,6 +248,7 @@ impl SaveFile {
             parts: parts.len() as u64,
             part_list_bytes,
             packs: engine_host::packs::packs(),
+            scene_folder,
         };
         Ok(Self { header, body, parts })
     }
@@ -327,6 +348,9 @@ impl SaveFile {
             }
             at = end;
         }
+        if let Some(folder) = self.header.scene_folder {
+            map.insert(SCENE_FOLDER, folder.into_bytes());
+        }
         Ok((
             SimSnapshot {
                 scene,
@@ -359,10 +383,10 @@ pub fn parse_header(bytes: &[u8]) -> Result<(SaveHeader, usize), Errors> {
     let format: u32 = version
         .parse()
         .map_err(|_| corrupt("not a save file (bad format number)"))?;
-    if format > FORMAT_PARTS {
+    if format > FORMAT_FOLDER {
         return Err(Diagnostic::error(
             codes::FORMAT,
-            format!("save file format {format} is newer than this engine's {FORMAT_PARTS}"),
+            format!("save file format {format} is newer than this engine's {FORMAT_FOLDER}"),
         )
         .fix("update the engine")
         .into());
@@ -370,7 +394,12 @@ pub fn parse_header(bytes: &[u8]) -> Result<(SaveHeader, usize), Errors> {
     let Some(end2) = line(end1 + 1) else {
         return Err(corrupt("save header is cut off"));
     };
-    let header: SaveHeader = serde_json::from_slice(&bytes[end1 + 1..end2])
+    let mut header: SaveHeader = serde_json::from_slice(&bytes[end1 + 1..end2])
         .map_err(|e| corrupt(format!("save header is not valid: {e}")))?;
+    // Formats 1 and 2 up to 3 (decision 0888): they name no scene folder, so the save loads
+    // in the start folder, as it always did in a fresh process.
+    if format < FORMAT_FOLDER {
+        header.scene_folder = None;
+    }
     Ok((header, end2 + 1))
 }

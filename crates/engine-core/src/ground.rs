@@ -93,6 +93,12 @@ pub type GroundChangedFn = fn(&World, &mut Vec<GroundRect>);
 pub type GroundNumbersFn = fn(&World, i64, i64, usize, &mut Vec<i64>);
 /// Height (metres) and unit normal at a world point, for game code placing things.
 pub type GroundHeightAtFn = fn(&World, f64, f64) -> Option<(f64, [f64; 3])>;
+/// Heights of a rectangle in mm for a reader whose own cells are the last argument wide, when
+/// it samples them finer than that (several samples a cell). Ground that streams in parts
+/// answers such a reader the way it answers cells that wide, whatever is loaded: from the
+/// same coarse heights, blended between their points. So machines with different parts
+/// loaded read the same samples. Otherwise as [`GroundHeightsFn`].
+pub type GroundCoarseHeightsFn = fn(&World, &GroundRead, i64, &mut [i64]) -> usize;
 /// Applies one stroke to the ground under its centre; returns the vertices changed. For
 /// game code and scripts: other simulation modules read the ground and never write it.
 pub type GroundEditFn = fn(&mut World, &GroundEdit) -> Result<usize, String>;
@@ -107,6 +113,7 @@ pub struct GroundAccess {
     pub numbers: GroundNumbersFn,
     pub height_at: GroundHeightAtFn,
     pub edit: GroundEditFn,
+    pub coarse_heights: GroundCoarseHeightsFn,
 }
 
 impl GroundAccess {
@@ -350,6 +357,7 @@ mod tests {
             numbers: |_, _, _, _, _| {},
             height_at: |_, _, _| None,
             edit: |_, _| Ok(0),
+            coarse_heights: |_, _, _, _| 0,
         });
         let mut out = [0; 12];
         assert_eq!(GroundAccess::read_heights(&w, &r, &mut out), Some(12));

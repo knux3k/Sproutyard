@@ -1825,6 +1825,12 @@ type FluidSurface = {
   waves: number;
 };
 
+/** Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step. */
+type FluidSurfaceHold = {
+  /** The most a drawn corner may stand from the water's height, in millimetres. */
+  mm: number;
+};
+
 /** How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims). */
 type FluidSwim = {
   depth: number;
@@ -5710,6 +5716,7 @@ interface Components {
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
+  FluidSurfaceHold: FluidSurfaceHold;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
   FluidWindRest: FluidWindRest;

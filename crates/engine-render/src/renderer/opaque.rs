@@ -26,14 +26,21 @@ const PREPARE_CHUNKS: usize = 16;
 /// than it saves.
 const PREPARE_MIN_DRAWS: usize = 128;
 
-/// Draw group lookup key: model address, part, material overridden, lamp, level of detail,
-/// game shader slot, look (decision 0107), entity surface (decision 0401), render layers
-/// (decision 0414).
+/// Which shadow maps a draw group casts into: every one, the sun's only (a model on a
+/// shadow-casting lamp's entity, which would block its own light), or none
+/// (`BulkDraw.no_shadows`). In this order, so groups sort as when this was a lamp flag.
+pub(super) const CASTS_ALL: u8 = 0;
+pub(super) const CASTS_NO_LAMPS: u8 = 1;
+pub(super) const CASTS_NONE: u8 = 2;
+
+/// Draw group lookup key: model address, part, material overridden, shadow maps it casts
+/// into, level of detail, game shader slot, look (decision 0107), entity surface (decision
+/// 0401), render layers (decision 0414).
 type FastKey = (
     usize,
     usize,
     bool,
-    bool,
+    u8,
     usize,
     Option<u32>,
     variants::Look,
@@ -322,15 +329,15 @@ pub(super) fn prepare<'a>(
     // scatters them into one buffer ordered by group key. The model lookup and the group
     // lookup are skipped while the key repeats (entities come sorted by id, so runs of
     // the same model are the common case).
-    // (asset, part, material overridden, holds a shadow-casting lamp, level of detail)
-    // ..., game shader material slot (decision 0181), material look (decision 0280), entity
-    // surface (decision 0401), render layers (decision 0414; last, so a frame without
+    // (asset, part, material overridden, shadow maps it casts into (`CASTS_*`), level of
+    // detail) ..., game shader material slot (decision 0181), material look (decision 0280),
+    // entity surface (decision 0401), render layers (decision 0414; last, so a frame without
     // `RenderLayers` groups and orders its draws as before)
     type Key<'k> = (
         &'k str,
         usize,
         bool,
-        bool,
+        u8,
         usize,
         Option<u32>,
         variants::Look,
@@ -469,7 +476,7 @@ pub(super) fn prepare<'a>(
                     model_at,
                     p,
                     draw.material.is_some(),
-                    draw.lamp,
+                    if draw.lamp { CASTS_NO_LAMPS } else { CASTS_ALL },
                     level,
                     shader,
                     memo.look,
@@ -634,7 +641,7 @@ pub(super) fn prepare<'a>(
                         bulk.asset.as_str(),
                         p,
                         bulk.material.is_some(),
-                        false,
+                        if bulk.no_shadows { CASTS_NONE } else { CASTS_ALL },
                         level,
                         shader,
                         look,
@@ -692,7 +699,7 @@ pub(super) fn prepare<'a>(
         .collect();
     let order = draw_order(&keys, &backdrop);
     for g in order {
-        let (asset, p, overridden, lamp, level, slot, look, surface, layers) = keys[g as usize];
+        let (asset, p, overridden, casts_into, level, slot, look, surface, layers) = keys[g as usize];
         let Some(Ok(model)) = models.get(asset) else {
             continue;
         };
@@ -717,7 +724,8 @@ pub(super) fn prepare<'a>(
         stats.triangles += (indices.1 / 3) as u64 * seen as u64;
         stats.culled += n - seen;
         calls.push(DrawCall {
-            lamp,
+            lamp: casts_into == CASTS_NO_LAMPS,
+            casts: casts_into != CASTS_NONE,
             part,
             material,
             indices,
@@ -763,6 +771,7 @@ pub(super) fn prepare<'a>(
     // against the map's own clip volume, so the maps come out the same texel for texel.
     // Only draws that cast into the sun maps get copies (see `MeshCalls::draw`).
     let casts = |c: &DrawCall| match c.game {
+        _ if !c.casts => false,
         Some((g, _)) => {
             g.options.blend == engine_core::shader::ShaderBlend::Opaque && g.options.casts_shadows()
         }

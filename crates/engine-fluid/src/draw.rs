@@ -13,7 +13,8 @@
 //!   for the moving ripples.
 //! - Heights are eased between ticks: the normal's Y holds how far the vertex moved since the
 //!   mesh before (the shader blends by the frame's place between ticks), X and Z the slope.
-//!   A changed mesh is built once more the tick after, with nothing left to ease.
+//!   The draw hook passes that place only for meshes built on the latest tick and 1 (fully
+//!   moved) for older ones, so a mesh that stops changing is not built again.
 //! - Only chunks whose cells changed are rebuilt, at most `chunks_per_tick` a tick (nearest
 //!   to the field's first fine tile is not known in the step, so in chunk order from where
 //!   the last tick stopped); tiles that stepped are rebuilt every tick.
@@ -21,7 +22,7 @@
 //! Ownership: [`FieldDraw`] lives in the field's working state and owns the last corner
 //! heights per mesh; meshes go into `GameMeshes` as owned values; the draw hook only borrows.
 
-use crate::grid::{CHUNK, EMPTY, Grid, OUT_SHIFT};
+use crate::grid::{self, CHUNK, EMPTY, Grid, OUT_SHIFT};
 use crate::types::{Consts, Types};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -64,6 +65,81 @@ impl Default for FluidSurface {
     }
 }
 
+/// Holds a field's drawn surface while its water barely moves (decision 0868): a changed
+/// chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the
+/// height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves
+/// a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see
+/// it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so
+/// most of its rebuilds stop; it is compared with what was drawn, never with the last step,
+/// so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up
+/// to `mm` apart at their shared edge; the chunk skirts hide the step.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidSurfaceHold {
+    /// The most a drawn corner may stand from the water's height, in millimetres.
+    pub mm: f32,
+}
+
+impl Default for FluidSurfaceHold {
+    fn default() -> Self {
+        FluidSurfaceHold { mm: 2.0 }
+    }
+}
+
+/// A corner's colour and flow and the patch's drawn cells, rounded to the steps a
+/// [`FluidSurfaceHold`] compares: one value a corner, then one a cell.
+pub(crate) fn look_key(cs: &Corners) -> Vec<u64> {
+    let mut key = Vec::with_capacity(cs.color.len() + cs.drawn.len());
+    key.extend(corner_keys(cs));
+    key.extend(cs.drawn.iter().map(|&d| u64::from(d)));
+    key
+}
+
+/// The corner values of [`look_key`]. Plain casts after adding a half round to nearest
+/// (`f32::round` is a library call, and this runs for every held chunk's every corner).
+fn corner_keys(cs: &Corners) -> impl Iterator<Item = u64> + '_ {
+    // `as` turns a negative or NaN float into 0, so only the top needs a bound.
+    let tint = |v: f32| (v.min(1.0) * 63.0 + 0.5) as u64;
+    let speed = |v: f32| ((v * 10.0 + 32_768.5) as u64).min(65_535);
+    cs.color.iter().zip(&cs.flow).map(move |(c, f)| {
+        tint(c[0])
+            | tint(c[1]) << 6
+            | tint(c[2]) << 12
+            | tint(c[3]) << 18
+            | speed(f[0]) << 24
+            | speed(f[1]) << 40
+    })
+}
+
+/// True when `cs` gives `key` (as [`look_key`] would), compared as it goes: no key is made
+/// for a chunk that stays held.
+pub(crate) fn same_look(cs: &Corners, key: &[u64]) -> bool {
+    let n = cs.color.len();
+    key.len() == n + cs.drawn.len()
+        && cs.drawn.iter().zip(&key[n..]).all(|(&d, &b)| u64::from(d) == b)
+        && corner_keys(cs).zip(&key[..n]).all(|(a, &b)| a == b)
+}
+
+/// True when every height stands within `m` of the one drawn. Non-finite heights mark parts
+/// that held no water and must match exactly.
+pub(crate) fn near(old: &[f32], heights: &[f32], m: f32) -> bool {
+    old.len() == heights.len()
+        && old.iter().zip(heights).all(|(a, b)| {
+            if a.is_finite() && b.is_finite() {
+                (a - b).abs() <= m
+            } else {
+                a.to_bits() == b.to_bits()
+            }
+        })
+}
+
+/// A coarse chunk's build: dry (drop its meshes), held (keep them) or built, with its look
+/// key when the field holds its surface.
+pub(crate) enum ChunkBuild {
+    Dry,
+    Held,
+    Built(BuiltChunk, Vec<u64>),
+}
+
 /// What a mesh build reads besides the grid: per type colour and order, and the step.
 pub(crate) struct Look<'a> {
     pub types: &'a Types,
@@ -98,11 +174,11 @@ struct CellLook {
 fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
     let owned = !g.owned.is_empty() && g.owned[cell];
     let slots = g.cell_slots(cell);
-    let depth: i64 = slots
-        .iter()
-        .filter(|s| s.kind != EMPTY)
-        .map(|s| g.depth_um(s.vol))
-        .sum();
+    let (mut depth, mut total) = (0i64, 0u64);
+    for s in slots.iter().filter(|s| s.kind != EMPTY) {
+        depth += g.depth_um(s.vol);
+        total += s.vol;
+    }
     if depth < look.min_um.max(1) {
         return CellLook {
             owned,
@@ -125,7 +201,8 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
         .map_or([1.0; 4], |t| t.color);
     // What is dissolved in the top layer tints it: a share of 1/8 is its full colour.
     let dis = g.dis[cell * g.layers + si];
-    for (place, &k) in look.consts[top.kind as usize].solutes.iter().enumerate() {
+    let solutes = look.consts[top.kind as usize].solutes;
+    for (place, &k) in solutes.iter().enumerate().filter(|_| dis.iter().any(|&v| v != 0)) {
         if k == EMPTY || dis[place] == 0 {
             continue;
         }
@@ -150,7 +227,12 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
     CellLook {
         wet: true,
         owned,
-        surface: g.surface_um(cell) as f32 / 1e6,
+        // `Grid::surface_um` without reading the slots again.
+        surface: match g.table(cell) {
+            Some(t) => grid::level_in(t, g.depth_um(total)) + g.disp[cell],
+            None => g.ground[cell] + g.disp[cell] + depth,
+        } as f32
+            / 1e6,
         color,
         flow: [q(o[0], o[1]), q(o[2], o[3])],
     }
@@ -165,6 +247,8 @@ pub(crate) struct Corners {
     flow: Vec<[f32; 2]>,
     /// Per cell of the patch: has triangles (wet and not under a tile).
     drawn: Vec<bool>,
+    /// The drawn cells lie in columns `[0]..=[1]`, rows `[2]..=[3]` of the patch.
+    drawn_box: [usize; 4],
 }
 
 /// Works out the corners of `p`; `None` when no cell of it is drawn.
@@ -199,6 +283,8 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
     let mut cells = vec![CellLook::default(); cw * cd];
     let mut ids = vec![usize::MAX; cw * cd];
     let mut any = false;
+    // The ring cells that are drawn lie in this box (columns lo..=hi, rows lo..=hi).
+    let mut wet_box = [usize::MAX, 0, usize::MAX, 0];
     for j in 0..cd {
         let z = p.z0 as i64 + j as i64 - 1;
         for i in 0..cw {
@@ -209,6 +295,14 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
             let c = cell_look(g, cell, look);
             let inside = i >= 1 && i <= p.w && j >= 1 && j <= p.d;
             any |= inside && c.wet && !c.owned;
+            if c.wet && !c.owned {
+                wet_box = [
+                    wet_box[0].min(i),
+                    wet_box[1].max(i),
+                    wet_box[2].min(j),
+                    wet_box[3].max(j),
+                ];
+            }
             cells[j * cw + i] = c;
             ids[j * cw + i] = cell;
         }
@@ -224,10 +318,28 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
         color: vec![[0.0; 4]; nw * nd],
         flow: vec![[0.0; 2]; nw * nd],
         drawn: vec![false; p.w * p.d],
+        drawn_box: [usize::MAX, 0, usize::MAX, 0],
     };
     let ordered = g.round.is_some();
-    for j in 0..nd {
-        for i in 0..nw {
+    // Corner (i, j) touches ring cells i and i + 1 across, j and j + 1 down: the corners
+    // with a drawn cell lie in `wet`, and only corners one step from those take their
+    // neighbours' values below. Every corner further out takes the mean of the wet ones
+    // with no colour and no flow, so it is set to that without being looked at: most of a
+    // chunk round a pond or a stream is dry.
+    let wet = [
+        wet_box[0].saturating_sub(1),
+        wet_box[1].min(nw - 1),
+        wet_box[2].saturating_sub(1),
+        wet_box[3].min(nd - 1),
+    ];
+    let near = [
+        wet[0].saturating_sub(1),
+        (wet[1] + 1).min(nw - 1),
+        wet[2].saturating_sub(1),
+        (wet[3] + 1).min(nd - 1),
+    ];
+    for j in wet[2]..=wet[3] {
+        for i in wet[0]..=wet[1] {
             // Corner (i, j) touches ring cells (i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1).
             let mut touch = [(i, j), (i + 1, j), (i, j + 1), (i + 1, j + 1)].map(|(a, b)| b * cw + a);
             // Only a corner on the patch's border can touch cells of another face.
@@ -260,18 +372,36 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
     }
     // A corner with no wet cell takes the height and colour of the wet corners next to it,
     // fully clear, so the surface fades out toward the shore.
-    let wet: Vec<bool> = out.height.iter().map(|h| !h.is_nan()).collect();
-    // Corners far from any wet one (inside a coarse block at a lower level) take the mean.
-    let (sum, count) = out
-        .height
-        .iter()
-        .filter(|h| !h.is_nan())
-        .fold((0.0f32, 0.0f32), |(s, n), h| (s + h, n + 1.0));
+    // Corners outside `wet` start as NaN too (no wet cell touches them).
+    for (j, row) in out.height.chunks_mut(nw).enumerate() {
+        for (i, h) in row.iter_mut().enumerate() {
+            if !(wet[0]..=wet[1]).contains(&i) || !(wet[2]..=wet[3]).contains(&j) {
+                *h = f32::NAN;
+            }
+        }
+    }
+    let is_wet: Vec<bool> = out.height.iter().map(|h| !h.is_nan()).collect();
+    // Corners far from any wet one (inside a coarse block at a lower level) take the mean,
+    // summed in row order as before, so it has the same bits.
+    let (mut sum, mut count) = (0.0f32, 0.0f32);
+    for j in wet[2]..=wet[3] {
+        for h in &out.height[j * nw + wet[0]..=j * nw + wet[1]] {
+            if !h.is_nan() {
+                sum += h;
+                count += 1.0;
+            }
+        }
+    }
     let mean = sum / count.max(1.0);
-    for j in 0..nd {
-        for i in 0..nw {
+    for h in out.height.iter_mut() {
+        if h.is_nan() {
+            *h = mean;
+        }
+    }
+    for j in near[2]..=near[3] {
+        for i in near[0]..=near[1] {
             let k = j * nw + i;
-            if wet[k] {
+            if is_wet[k] {
                 continue;
             }
             let (mut n, mut h, mut col) = (0.0f32, 0.0f32, [0.0f32; 3]);
@@ -281,7 +411,7 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
                     continue;
                 }
                 let q = b as usize * nw + a as usize;
-                if wet[q] {
+                if is_wet[q] {
                     n += 1.0;
                     h += out.height[q];
                     for (a, b) in col.iter_mut().zip(&out.color[q][..3]) {
@@ -300,7 +430,12 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
     for j in 0..p.d {
         for i in 0..p.w {
             let c = &cells[(j + 1) * cw + i + 1];
-            out.drawn[j * p.w + i] = c.wet && !c.owned;
+            let drawn = c.wet && !c.owned;
+            out.drawn[j * p.w + i] = drawn;
+            if drawn {
+                let b = &mut out.drawn_box;
+                *b = [b[0].min(i), b[1].max(i), b[2].min(j), b[3].max(j)];
+            }
         }
     }
     Some(out)
@@ -329,10 +464,24 @@ pub(crate) fn mesh(
     let block = |bi: usize, bj: usize| {
         (zs[bj]..zs[bj + 1]).any(|z| (xs[bi]..xs[bi + 1]).any(|x| c.drawn[z * c.w + x]))
     };
+    // Only the vertices of the blocks round the drawn cells are made: vertex columns
+    // `vi0..=vi1` and rows `vj0..=vj1` of the level's grid. Their slopes still read the
+    // corners beside them, so each vertex is the one the whole grid would give.
+    let [bx0, bx1, bz0, bz1] = c.drawn_box;
+    if bx0 > bx1 || bz0 > bz1 {
+        return None;
+    }
+    let (vi0, vi1) = (bx0 / step, (bx1 / step + 1).min(nx - 1));
+    let (vj0, vj1) = (bz0 / step, (bz1 / step + 1).min(nz - 1));
+    let cnx = vi1 - vi0 + 1;
+    // Index in the mesh of the level grid's vertex (vi, vj).
+    let idx = |vi: usize, vj: usize| (vj - vj0) * cnx + (vi - vi0);
     let mut m = GameMesh::default();
-    m.positions.reserve(nx * nz);
-    for (vj, &z) in zs.iter().enumerate() {
-        for (vi, &x) in xs.iter().enumerate() {
+    m.positions.reserve(cnx * (vj1 - vj0 + 1));
+    for vj in vj0..=vj1 {
+        let z = zs[vj];
+        for vi in vi0..=vi1 {
+            let x = xs[vi];
             let k = z * nw + x;
             let h = c.height[k];
             let at = |i: usize, j: usize| c.height[zs[j] * nw + xs[i]];
@@ -353,13 +502,13 @@ pub(crate) fn mesh(
             m.colors.push(c.color[k].map(|v| v.clamp(0.0, 1.0)));
         }
     }
-    for bj in 0..nz - 1 {
-        for bi in 0..nx - 1 {
+    for bj in vj0..vj1 {
+        for bi in vi0..vi1 {
             if !block(bi, bj) {
                 continue;
             }
-            let a = (bj * nx + bi) as u32;
-            let (b, cc, dd) = (a + 1, a + nx as u32, a + nx as u32 + 1);
+            let a = idx(bi, bj) as u32;
+            let (b, cc, dd) = (a + 1, a + cnx as u32, a + cnx as u32 + 1);
             m.indices.extend_from_slice(&[a, dd, b, a, cc, dd]);
         }
     }
@@ -368,32 +517,32 @@ pub(crate) fn mesh(
     }
     // Skirt: each drawn block on the patch's edge gets its edge copied down by `skirt`
     // (tiles only: coarse chunks meet at one level exactly, and a see-through wall between
-    // them would show as a dark line).
-    for bi in 0..nx - 1 {
-        if skirt[0] > 0.0 && block(bi, 0) {
-            wall(&mut m, bend.is_some(), skirt[0], bi, bi + 1);
+    // them would show as a dark line). A drawn block on an edge is inside the made range.
+    for bi in vi0..vi1 {
+        if skirt[0] > 0.0 && vj0 == 0 && block(bi, 0) {
+            wall(&mut m, bend.is_some(), skirt[0], idx(bi, 0), idx(bi + 1, 0));
         }
-        if skirt[1] > 0.0 && block(bi, nz - 2) {
+        if skirt[1] > 0.0 && vj1 == nz - 1 && block(bi, nz - 2) {
             wall(
                 &mut m,
                 bend.is_some(),
                 skirt[1],
-                (nz - 1) * nx + bi + 1,
-                (nz - 1) * nx + bi,
+                idx(bi + 1, nz - 1),
+                idx(bi, nz - 1),
             );
         }
     }
-    for bj in 0..nz - 1 {
-        if skirt[2] > 0.0 && block(0, bj) {
-            wall(&mut m, bend.is_some(), skirt[2], (bj + 1) * nx, bj * nx);
+    for bj in vj0..vj1 {
+        if skirt[2] > 0.0 && vi0 == 0 && block(0, bj) {
+            wall(&mut m, bend.is_some(), skirt[2], idx(0, bj + 1), idx(0, bj));
         }
-        if skirt[3] > 0.0 && block(nx - 2, bj) {
+        if skirt[3] > 0.0 && vi1 == nx - 1 && block(nx - 2, bj) {
             wall(
                 &mut m,
                 bend.is_some(),
                 skirt[3],
-                bj * nx + nx - 1,
-                (bj + 1) * nx + nx - 1,
+                idx(nx - 1, bj),
+                idx(nx - 1, bj + 1),
             );
         }
     }
@@ -557,12 +706,16 @@ fn wall(m: &mut GameMesh, bent: bool, skirt: f32, v0: usize, v1: usize) {
 pub(crate) struct Piece {
     /// Has a mesh in `GameMeshes`.
     pub live: bool,
-    /// Built with easing last time: build again to settle.
-    pub settle: bool,
+    /// The draw tick (`FieldDraw::frame`) of its last build if that build eased. The draw
+    /// hook eases a mesh only on the tick it was built; later frames show it settled, so a
+    /// mesh that stops changing needs no second build.
+    pub eased_at: Option<u64>,
     /// Waits in the queue.
     pub queued: bool,
     /// Full-detail corner heights of the last mesh.
     pub heights: Vec<f32>,
+    /// With a [`FluidSurfaceHold`], the last mesh's [`look_key`]; empty without one.
+    pub key: Vec<u64>,
     /// On a round world, where the mesh is placed: metres from the field's origin (the
     /// planet's centre) of its corner at height 0.
     pub at: [f32; 3],
@@ -579,6 +732,8 @@ pub(crate) struct FieldDraw {
     pub chunks: Vec<Piece>,
     pub queue: std::collections::VecDeque<usize>,
     pub tiles: BTreeMap<(u32, u32), Piece>,
+    /// Counts the field's draw ticks (`surface_tick` calls).
+    pub frame: u64,
     /// Coarse chunk meshes and tile meshes built last tick, and vertices in them.
     pub built: usize,
     pub vertices: usize,
@@ -674,15 +829,18 @@ pub(crate) fn round_chunk(
     c: usize,
     sphere: engine_core::round::Sphere,
     look: &Look,
-    old: &[f32],
-    cached: &[Bend],
+    last: &Piece,
     cell_m: f32,
-) -> Option<BuiltChunk> {
+    hold: Option<f32>,
+) -> ChunkBuild {
+    let (old, cached) = (last.heights.as_slice(), last.bends.as_slice());
     let parts = round_patches(g, c, sphere);
-    let anchor = parts.first()?.1.anchor();
+    let Some(anchor) = parts.first().map(|p| p.1.anchor()) else {
+        return ChunkBuild::Dry;
+    };
     let built: Vec<Option<Corners>> = parts.iter().map(|(p, _)| corners(p, look)).collect();
     if built.iter().all(Option::is_none) {
-        return None;
+        return ChunkBuild::Dry;
     }
     let mut heights = Vec::new();
     let mut spans = Vec::with_capacity(parts.len());
@@ -694,6 +852,20 @@ pub(crate) fn round_chunk(
         }
         spans.push(start..heights.len());
     }
+    // A dry patch adds one marker to the key, so a patch turning wet or dry is a change.
+    let key_of = || -> Vec<u64> {
+        built
+            .iter()
+            .flat_map(|cs| cs.as_ref().map_or_else(|| vec![u64::MAX], look_key))
+            .collect()
+    };
+    if let Some(m) = hold
+        && near(old, &heights, m)
+        && key_of() == last.key
+    {
+        return ChunkBuild::Held;
+    }
+    let key = if hold.is_some() { key_of() } else { Vec::new() };
     // A chunk's shape on the sphere never changes: made on its first build and kept.
     let made: Vec<Bend> = if cached.len() == parts.len() {
         Vec::new()
@@ -735,7 +907,7 @@ pub(crate) fn round_chunk(
             all
         })
         .collect();
-    Some((heights, eased, meshes, anchor.map(|v| v as f32), made))
+    ChunkBuild::Built((heights, eased, meshes, anchor.map(|v| v as f32), made), key)
 }
 
 /// Chunk side in metres beyond which a chunk drops one level: level `l` is drawn from
