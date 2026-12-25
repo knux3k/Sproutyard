@@ -140,6 +140,8 @@ pub struct Grid {
     k_q40: i64,
     /// Head differences up to this count as level (see [`STILL_UM`]).
     pub still_um: i64,
+    /// Deepest face, micrometres, the pull counts (see [`deep_um`]).
+    pub deep_um: i64,
     /// Under `FluidWindRest`: on a face the wind leans, a trickle (under one cubic
     /// centimetre a step) whose pull adds less than this a step fades instead of building
     /// up (1/16777216 cm3; 0 without it). Water tilted by the wind settles with its head
@@ -346,6 +348,7 @@ impl Grid {
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
             still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
+            deep_um: deep_um(cell_mm, dt),
             wind_min_pull: 0,
             round: None,
             band: None,
@@ -1355,7 +1358,7 @@ impl Grid {
                 };
                 o[d] = flow(
                     old,
-                    face,
+                    face.min(self.deep_um),
                     here + lean[d] - there,
                     c.keep_q16,
                     self.k_q40,
@@ -1782,6 +1785,18 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64,
     kept.saturating_add(pull).max(0) as u64
 }
 
+/// The deepest face depth (micrometres) a step of `dt` seconds over cells `cell_mm` wide
+/// pulls by. A wave runs at sqrt(g h), and the step goes unstable once it crosses about half a
+/// cell a step (Courant number 0.5, measured: a bump on a deep sea grows without end above
+/// it, and is unchanged below it). Water deeper than this is pulled as if it were this deep:
+/// its waves run at half a cell a step, volume and every result below it stay as they were.
+/// 0.25 m cells at 1/60 s: 5.7 m; 0.5 m: 22.9 m; 4 m every 4 ticks: 91.7 m.
+pub fn deep_um(cell_mm: u32, dt: f32) -> i64 {
+    let speed = 0.5 * f64::from(cell_mm) / 1000.0 / f64::from(dt).max(1e-6);
+    let h = speed * speed / G * 1e6;
+    libm::floor(h.min(i64::MAX as f64 / 4.0)) as i64
+}
+
 /// Chunks in `set` and their eight neighbours.
 fn dilate(set: &[bool], ncx: usize, ncz: usize) -> Vec<bool> {
     let mut out = vec![false; set.len()];
@@ -1915,6 +1930,41 @@ mod tests {
                 .unwrap_or(0);
             assert!(top <= start, "piled up to {top} um");
             assert_eq!(total(&g), put);
+        }
+    }
+
+    /// A pour into small cells over deep water (0.25 m cells, 1/60 s, 240 litres into one
+    /// cell): waves faster than half a cell a step grew without end, to tens of metres. With
+    /// the deep limit they stay under the pour's own height and die away; volume exact. At
+    /// 2.5 m, under the limit, nothing changes.
+    #[test]
+    fn a_pour_on_deep_water_in_small_cells_stays_bounded() {
+        let c = water();
+        let (n, cell_mm, dt) = (32, 250, 1.0 / 60.0);
+        // (0.5 x cell / dt)^2 / g, within the f32 step's rounding.
+        assert!((deep_um(cell_mm, dt) - 5_733_945).abs() < 2_000);
+        assert!((deep_um(4000, 4.0 / 60.0) - 91_743_119).abs() < 20_000);
+        for depth in [2_500_000i64, 8_000_000, 14_000_000] {
+            let mut g = Grid::new(n, n, 1, cell_mm, dt, false);
+            let v = g.vol_of_um(depth);
+            for i in 0..n * n {
+                g.add(i, 0, v, &c);
+            }
+            g.add(16 * n + 16, 0, 240_000, &c);
+            let put = total(&g);
+            let jobs = Jobs::inline();
+            let mut worst = 0;
+            for _ in 0..300 {
+                g.step(&c, &jobs);
+                let dev = (0..g.cells())
+                    .map(|i| (g.depth_um(g.vol_in(i, 0)) - depth).abs())
+                    .max()
+                    .unwrap_or(0);
+                worst = worst.max(dev);
+            }
+            assert_eq!(total(&g), put);
+            // The pour stands 3.84 m in its cell before the first step.
+            assert!(worst < 3_000_000, "{depth} um deep: waves of {worst} um");
         }
     }
 

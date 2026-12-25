@@ -97,6 +97,10 @@ pub struct SimulateInput {
     pub input_delay: Option<u8>,
     /// Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12.
     pub max_rollback: Option<u16>,
+    /// Every player also streams two moving hand poses and two grips (decision 0812); the
+    /// report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep
+    /// only. Default false.
+    pub streams: Option<bool>,
 }
 
 /// Desync folders kept in a `desync_dir`.
@@ -126,6 +130,7 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
         mode: input.mode.unwrap_or(d.mode),
         input_delay: input.input_delay.unwrap_or(d.input_delay),
         max_rollback: input.max_rollback.unwrap_or(d.max_rollback),
+        streams: input.streams.unwrap_or(false),
     };
     if agent.read_only && input.desync_dir.is_some() {
         // The operation is read-only except for this folder: refuse the write, not the run.
