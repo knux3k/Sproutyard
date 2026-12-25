@@ -64,6 +64,7 @@ impl engine_core::Module for TestGround {
             numbers: |_, _, _, _, _| {},
             height_at: |_, _, _| None,
             edit: |_, _| Err("test ground".into()),
+            coarse_heights: |w, r, _, out| heights(w, r, out),
         });
         Ok(())
     }

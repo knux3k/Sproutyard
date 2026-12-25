@@ -98,6 +98,7 @@ impl engine_core::Module for TestStrip {
             numbers: |_, _, _, _, _| {},
             height_at: |_, _, _| None,
             edit: |_, _| Err("test ground".into()),
+            coarse_heights: |w, r, _, out| heights(w, r, out),
         });
         world.insert_resource(GroundFaces {
             face_mm: |_| Some(FACE_MM),
