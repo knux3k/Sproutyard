@@ -27,8 +27,9 @@ headset run records and replays like any other run, and tests need no headset.
    keep colliding while held and fly when released.
 5. Action map: bind actions to `xr:left/...` and `xr:right/...` (`trigger`, `squeeze`,
    `thumbstick_x`, `thumbstick_y`, `thumbstick_click`, `primary`, `secondary`, `menu`,
-   `pinch` for hand tracking). Keep keyboard bindings too, for desktop runs. Action
-   `xr.left.controller` (or right) names the controller: 0 none, 3 Index (`engine_xr::controller`).
+   `pinch` for hands; Frame only: `bumper`, `button_x`/`_y`, `dpad_left`/`_right`). Keep
+   keys for desktop runs. `xr.left.controller` (or right) is the controller: 0 none, 3 Index
+   (`engine_xr::controller`).
 
 For one interaction that also works with a mouse or a pad (point, grab, carry, throw,
 two-hand holds, what a hand points at, scripted hand steps), use `Hand` with a "Tracked"
@@ -60,8 +61,8 @@ clap, a game's own gestures) from any device: page `gestures.md`.
 4. Only a person wearing it can judge comfort, display timing and hand tracking: ask them,
    with a short list.
 5. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
-   prompts (JSON list, up to 8), pressed with the trigger lasers, goes to the Studio agent;
-   its edits show live, with undo and stop. Needs an `XrRig`. Test: `--create-pick 0` and
+   prompts (JSON, up to 8), pressed with the trigger lasers, goes to the Studio agent; edits
+   show live, with undo and stop. Needs an `XrRig`. Test: `--create-pick 0` and
    `SPROUTYARD_STUDIO_AI` set to a stand-in command.
 
 ## Shipping

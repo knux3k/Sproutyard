@@ -267,7 +267,13 @@ mod tests {
         assert_eq!(xp::FIELDS, POSE_FIELDS);
         for input in engine_input::XR_INPUTS {
             let e = inp(0, &format!("xr:left/{input}"), 1.0);
-            assert_eq!(target(&e).is_some(), input != "pinch", "{input}");
+            // The stand-in shows Index controllers: no pinch, and none of the Frame's extra
+            // buttons (decision 0914), so those are counted as ignored.
+            let on_index = !matches!(
+                input,
+                "pinch" | "bumper" | "button_x" | "button_y" | "dpad_left" | "dpad_right"
+            );
+            assert_eq!(target(&e).is_some(), on_index, "{input}");
         }
     }
 

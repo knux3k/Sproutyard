@@ -24,6 +24,12 @@ pub struct Controls {
     primary: xr::Action<bool>,
     secondary: xr::Action<bool>,
     menu: xr::Action<bool>,
+    // Only the Steam Frame has these (decision 0914); other controllers leave them 0.
+    bumper: xr::Action<bool>,
+    button_x: xr::Action<bool>,
+    button_y: xr::Action<bool>,
+    dpad_left: xr::Action<bool>,
+    dpad_right: xr::Action<bool>,
     grip: xr::Action<xr::Posef>,
     aim: xr::Action<xr::Posef>,
     haptic: xr::Action<xr::Haptic>,
@@ -163,6 +169,12 @@ const FRAME_PROFILE: (&str, &[(&str, &str)]) = (
         ("secondary", "R:input/b/click"),
         ("menu", "L:input/view/click"),
         ("menu", "R:input/menu/click"),
+        // Decision 0914: the bumpers, the right hand's X and Y, the d-pad's sides.
+        ("bumper", "*input/bumper/click"),
+        ("button_x", "R:input/x/click"),
+        ("button_y", "R:input/y/click"),
+        ("dpad_left", "L:input/dpad_left/click"),
+        ("dpad_right", "L:input/dpad_right/click"),
         ("grip", "*input/grip/pose"),
         ("aim", "*input/aim/pose"),
         ("haptic", "*output/haptic"),
@@ -324,6 +336,15 @@ impl Controls {
                 .create_action("secondary", "Secondary button", hp)
                 .map_err(act_err)?,
             menu: set.create_action("menu", "Menu", hp).map_err(act_err)?,
+            bumper: set.create_action("bumper", "Bumper", hp).map_err(act_err)?,
+            button_x: set.create_action("button_x", "X button", hp).map_err(act_err)?,
+            button_y: set.create_action("button_y", "Y button", hp).map_err(act_err)?,
+            dpad_left: set
+                .create_action("dpad_left", "D-pad left", hp)
+                .map_err(act_err)?,
+            dpad_right: set
+                .create_action("dpad_right", "D-pad right", hp)
+                .map_err(act_err)?,
             grip: set
                 .create_action("grip_pose", "Hand grip pose", hp)
                 .map_err(act_err)?,
@@ -382,6 +403,11 @@ impl Controls {
                         "primary" => xr::Binding::new(&self.primary, p),
                         "secondary" => xr::Binding::new(&self.secondary, p),
                         "menu" => xr::Binding::new(&self.menu, p),
+                        "bumper" => xr::Binding::new(&self.bumper, p),
+                        "button_x" => xr::Binding::new(&self.button_x, p),
+                        "button_y" => xr::Binding::new(&self.button_y, p),
+                        "dpad_left" => xr::Binding::new(&self.dpad_left, p),
+                        "dpad_right" => xr::Binding::new(&self.dpad_right, p),
                         "grip" => xr::Binding::new(&self.grip, p),
                         "aim" => xr::Binding::new(&self.aim, p),
                         _ => xr::Binding::new(&self.haptic, p),
@@ -482,6 +508,11 @@ impl Controls {
                 ("primary", b(&self.primary)),
                 ("secondary", b(&self.secondary)),
                 ("menu", b(&self.menu)),
+                ("bumper", b(&self.bumper)),
+                ("button_x", b(&self.button_x)),
+                ("button_y", b(&self.button_y)),
+                ("dpad_left", b(&self.dpad_left)),
+                ("dpad_right", b(&self.dpad_right)),
             ];
             for (name, v) in values {
                 put(last, &mut out.events, input(tick, format!("xr:{hand}/{name}"), v));
@@ -729,6 +760,11 @@ mod tests {
             "primary",
             "secondary",
             "menu",
+            "bumper",
+            "button_x",
+            "button_y",
+            "dpad_left",
+            "dpad_right",
             "grip",
             "aim",
             "haptic",

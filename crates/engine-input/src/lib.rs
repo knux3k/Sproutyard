@@ -81,7 +81,9 @@ pub const RUMBLE_EVENT: &str = "rumble";
 
 /// The controller inputs every headset feeds, per hand (`xr:left/trigger`, ...). A runtime
 /// maps each to whatever the controller in hand has (decision 0190).
-pub const XR_INPUTS: [&str; 9] = [
+/// `bumper`, `button_x`, `button_y`, `dpad_left` and `dpad_right` are fed only by controllers
+/// that have them (the Steam Frame's, decision 0914); elsewhere they stay 0.
+pub const XR_INPUTS: [&str; 14] = [
     "trigger",
     "squeeze",
     "thumbstick_x",
@@ -91,6 +93,11 @@ pub const XR_INPUTS: [&str; 9] = [
     "secondary",
     "menu",
     "pinch",
+    "bumper",
+    "button_x",
+    "button_y",
+    "dpad_left",
+    "dpad_right",
 ];
 
 pub const MAP_FORMAT: &str = "marionette.input-map";
