@@ -101,6 +101,10 @@ pub struct SimulateInput {
     /// report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep
     /// only. Default false.
     pub streams: Option<bool>,
+    /// Each peer's link in kbit/s each way, host included (0815).
+    pub rate_kbit: Option<f64>,
+    /// Snapshot bytes a second per joiner (0815).
+    pub snapshot_rate: Option<u32>,
 }
 
 /// Desync folders kept in a `desync_dir`.
@@ -131,6 +135,8 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
         input_delay: input.input_delay.unwrap_or(d.input_delay),
         max_rollback: input.max_rollback.unwrap_or(d.max_rollback),
         streams: input.streams.unwrap_or(false),
+        rate_kbit: input.rate_kbit.unwrap_or(0.0),
+        snapshot_rate: input.snapshot_rate.unwrap_or(d.snapshot_rate),
     };
     if agent.read_only && input.desync_dir.is_some() {
         // The operation is read-only except for this folder: refuse the write, not the run.

@@ -10,7 +10,7 @@ use crate::loopback::{LinkConditions, LoopbackNet, LoopbackSocket, Mix};
 use crate::reliable::Endpoint;
 use crate::rollback::{RollbackConfig, RollbackEvent, RollbackSession};
 use crate::rollback_sim::RollbackSim;
-use crate::sim::{apply_frame, encode_snapshot, restore_snapshot};
+use crate::sim::{apply_frame, pack_snapshot, restore_snapshot};
 use crate::stream::{StreamValue, TEST_AGE_WRAP_MS, test_stream_values, test_streams};
 use crate::transport::{Micros, Transport};
 use engine_core::Sim;
@@ -84,6 +84,12 @@ pub struct SimulateOptions {
     /// `grip_r`) that change on every tick (decision 0812). The first pose's x carries the
     /// time it was sampled, so the report can say how old a stamped value was.
     pub streams: bool,
+    /// Every peer's link, host included, in kilobits a second each way (0: no limit): a
+    /// datagram waits for the ones before it, and a queue over half a second drops (decision
+    /// 0815).
+    pub rate_kbit: f64,
+    /// Bytes a second of snapshot to each joiner (decision 0815). Default 250,000.
+    pub snapshot_rate: u32,
 }
 
 impl Default for SimulateOptions {
@@ -115,6 +121,8 @@ impl Default for SimulateOptions {
             input_delay: 0,
             max_rollback: RollbackConfig::default().max_rollback,
             streams: false,
+            rate_kbit: 0.0,
+            snapshot_rate: crate::lockstep::SNAPSHOT_RATE,
         }
     }
 }
@@ -202,6 +210,24 @@ pub struct SimulateReport {
     /// tick).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stream_age_ms: Option<u64>,
+    /// The largest snapshot sent, compressed, and its size unpacked (decision 0815).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub snapshot_unpacked_bytes: Option<u64>,
+    /// The `late_join_at` player: seconds from its hello to its welcome being complete, and
+    /// the longest wait between two of its progress reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_seconds: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub join_progress_gap_seconds: Option<f64>,
+    /// Datagrams dropped by a full link queue (`rate_kbit`).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub queue_drops: u64,
+}
+
+fn is_zero(v: &u64) -> bool {
+    *v == 0
 }
 
 struct Peer {
@@ -318,6 +344,12 @@ pub fn simulate_each(
     if !(1..=8).contains(&opts.players) {
         return Err("players must be 1 to 8".into());
     }
+    if !opts.rate_kbit.is_finite() || opts.rate_kbit < 0.0 {
+        return Err("rate_kbit is 0 (no limit) or more".into());
+    }
+    if opts.snapshot_rate == 0 {
+        return Err("snapshot_rate must be above 0".into());
+    }
     if opts.mode == NetMode::Rollback {
         if !opts.host_plays {
             return Err("rollback has no host: host_plays is for lockstep".into());
@@ -353,10 +385,13 @@ pub fn simulate_each(
         build: String::new(),
         content: String::new(),
         streams: if opts.streams { test_streams() } else { Vec::new() },
+        snapshot_rate: opts.snapshot_rate,
     };
+    let registry = engine_core::module::registry_with(host_sim.modules());
     let net = LoopbackNet::new(opts.seed ^ 0x6e65_7473_696d, opts.link);
     let mut host_t = Endpoint::new(net.endpoint());
     let mut host_id = host_t.local();
+    net.set_rate(host_id, opts.rate_kbit);
     let mut peers: Vec<Peer> = Vec::new();
     let recorder = || {
         opts.desync_reports
@@ -365,6 +400,7 @@ pub fn simulate_each(
     // `client` is made for the peer's transport by `make_client` (it needs the host's id).
     let new_peer = |net: &LoopbackNet, index: usize, slot_hint: u8, client: Client| {
         let t = Endpoint::new(net.endpoint());
+        net.set_rate(t.local(), opts.rate_kbit);
         Peer {
             index,
             t,
@@ -418,6 +454,16 @@ pub fn simulate_each(
     let mut former_hosts: Vec<PeerReport> = Vec::new();
     let mut iterations = 0u64;
     let mut stream_age: Option<u64> = None;
+    let (mut snapshot_bytes, mut snapshot_unpacked): (Option<u64>, Option<u64>) = (None, None);
+    // The late joiner: its index, when it said hello, when it was welcomed, its last progress
+    // report and the longest wait between two.
+    let mut late_index: Option<usize> = None;
+    let (mut late_hello, mut late_welcomed, mut late_last, mut late_gap): (
+        Micros,
+        Option<Micros>,
+        Micros,
+        Micros,
+    ) = (0, None, 0, 0);
     let limit = opts.ticks + 20_000;
     loop {
         iterations += 1;
@@ -458,6 +504,9 @@ pub fn simulate_each(
                     100 + peers.len() as u8,
                     Client::new(cfg.clone(), host_id),
                 ));
+                late_index = Some(peers.len() - 1);
+                late_hello = now;
+                late_last = now;
             }
             if !watchers_joined && tick - start == opts.watch_join_at.unwrap_or(0) {
                 watchers_joined = true;
@@ -518,9 +567,19 @@ pub fn simulate_each(
                     r.checkpoint(&mut host_sim, &h);
                 }
             }
-            if host.needs_snapshot() {
-                let s = encode_snapshot(&mut host_sim);
-                host.provide_snapshot(&s);
+            // Off the tick (decision 0815): the tick copies the state; the scene text and
+            // the compression would run on a worker, here at once on virtual time.
+            if let Some(tick) = host.begin_snapshot() {
+                let s = pack_snapshot(host_sim.capture_state(), &registry);
+                snapshot_bytes = snapshot_bytes.max(Some(s.len() as u64));
+                if let Some(n) = s
+                    .get(8..16)
+                    .and_then(|b| b.try_into().ok())
+                    .map(u64::from_le_bytes)
+                {
+                    snapshot_unpacked = snapshot_unpacked.max(Some(n));
+                }
+                host.finish_snapshot(tick, &s);
             }
         }
         if host_alive {
@@ -555,6 +614,10 @@ pub fn simulate_each(
                 } = e
                 {
                     p.slot = slot;
+                    if late_index == Some(i) && late_welcomed.is_none() {
+                        late_welcomed = Some(now);
+                        late_gap = late_gap.max(now - late_last);
+                    }
                     let mut sim = make_sim(opts.seed, p.index)?;
                     if let Some(s) = snapshot
                         && !restore_snapshot(&mut sim, &s)
@@ -575,6 +638,11 @@ pub fn simulate_each(
                     p.desynced.push(tick);
                 } else if let SessionEvent::Promoted { .. } = e {
                     promoted = Some(i);
+                } else if let SessionEvent::JoinProgress { .. } = e
+                    && late_index == Some(i)
+                {
+                    late_gap = late_gap.max(now - late_last);
+                    late_last = now;
                 }
             }
             take_desyncs(p, &cfg, &mut bundles, &mut desync_errors);
@@ -632,6 +700,13 @@ pub fn simulate_each(
             host_rec = p.recorder;
             host_alive = true;
             if let Some(r) = rejoin_index.as_mut()
+                && *r > i
+            {
+                *r -= 1;
+            }
+            if late_index == Some(i) {
+                late_index = None;
+            } else if let Some(r) = late_index.as_mut()
                 && *r > i
             {
                 *r -= 1;
@@ -737,6 +812,11 @@ pub fn simulate_each(
         rollback: None,
         largest_datagram: net.largest_datagram(),
         stream_age_ms: stream_age,
+        snapshot_bytes,
+        snapshot_unpacked_bytes: snapshot_unpacked,
+        join_seconds: late_welcomed.map(|w| (w - late_hello) as f64 / 1e6),
+        join_progress_gap_seconds: late_welcomed.map(|_| late_gap as f64 / 1e6),
+        queue_drops: net.queue_drops(),
     };
     Ok((report, bundles))
 }
@@ -935,6 +1015,11 @@ fn simulate_rollback(
         rollback: Some(rb),
         largest_datagram: net.largest_datagram(),
         stream_age_ms: None,
+        snapshot_bytes: None,
+        snapshot_unpacked_bytes: None,
+        join_seconds: None,
+        join_progress_gap_seconds: None,
+        queue_drops: net.queue_drops(),
     })
 }
 
