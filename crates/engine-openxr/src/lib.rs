@@ -9,7 +9,9 @@
 //! [`probe`] says whether this machine has a runtime and a headset, without rendering.
 //!
 //! Graphics: Vulkan (the runtime creates the Vulkan instance and device, wgpu wraps them;
-//! `gpu.rs`). One swapchain per eye, each eye a render pass of `Renderer::render_views`.
+//! `gpu.rs`). Both eyes in one render pass where the GPU has multiview, into one two-layer
+//! swapchain (or two swapchains the pass is copied into); else a pass per eye (decision 0906,
+//! `eyes.rs`).
 //! The OpenXR loader and the Vulkan loader are opened at run time, so nothing here is needed
 //! to build or to run without a headset.
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -22,7 +24,7 @@ use engine_core::{Diagnostic, Errors, Sim};
 use engine_render::extract::{FrameData, View};
 use engine_render::gpu::pick_camera;
 use engine_render::pace::Pacer;
-use engine_render::renderer::{DEPTH_FORMAT, Renderer, Target};
+use engine_render::renderer::{Renderer, Target};
 use engine_xr::{XrComfort, XrHaptics, XrRig, XrTracked};
 use openxr as xr;
 use serde_json::{Value, json};
@@ -31,10 +33,12 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 pub mod controls;
+pub mod eyes;
 pub mod gpu;
 mod vignette;
 
 pub use controls::HandJoints;
+pub use eyes::{EyeImages, Stereo};
 
 pub mod codes {
     /// No OpenXR loader or no active runtime on this machine.
@@ -376,41 +380,6 @@ fn median_ms(v: &mut [i64]) -> Value {
     json!((v[v.len() / 2] as f64 / 1e3).round() / 1e3)
 }
 
-struct Eye {
-    swapchain: xr::Swapchain<xr::Vulkan>,
-    textures: Vec<wgpu::Texture>,
-    views: Vec<wgpu::TextureView>,
-    width: u32,
-    height: u32,
-    msaa: Option<wgpu::TextureView>,
-    depth: wgpu::TextureView,
-}
-
-fn attachment(
-    device: &wgpu::Device,
-    w: u32,
-    h: u32,
-    format: wgpu::TextureFormat,
-    samples: u32,
-) -> wgpu::TextureView {
-    device
-        .create_texture(&wgpu::TextureDescriptor {
-            label: Some("xr eye attachment"),
-            size: wgpu::Extent3d {
-                width: w,
-                height: h,
-                depth_or_array_layers: 1,
-            },
-            mip_level_count: 1,
-            sample_count: samples,
-            dimension: wgpu::TextureDimension::D2,
-            format,
-            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-            view_formats: &[],
-        })
-        .create_view(&Default::default())
-}
-
 /// Asymmetric projection for one eye (right-handed, looking down -Z, depth 0..1 as the
 /// renderer's other projections).
 pub fn projection(fov: &xr::Fovf, near: f32, far: f32) -> glam::Mat4 {
@@ -537,46 +506,77 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         .enumerate_view_configuration_views(system, xr::ViewConfigurationType::PRIMARY_STEREO)
         .map_err(session_err("eye sizes"))?;
     let samples = if opts.sample_count > 1 { 4 } else { 1 };
-    let mut eyes = Vec::new();
-    for v in &config {
-        let scale = opts.resolution_scale.clamp(0.25, 2.0);
-        let w = ((v.recommended_image_rect_width as f32 * scale) as u32).clamp(16, v.max_image_rect_width);
-        let h = ((v.recommended_image_rect_height as f32 * scale) as u32).clamp(16, v.max_image_rect_height);
-        let swapchain = session
-            .create_swapchain(&xr::SwapchainCreateInfo {
-                create_flags: xr::SwapchainCreateFlags::EMPTY,
-                usage_flags: xr::SwapchainUsageFlags::COLOR_ATTACHMENT,
-                format: gpu::vk_format(format),
-                sample_count: 1,
-                width: w,
-                height: h,
-                face_count: 1,
-                array_size: 1,
-                mip_count: 1,
-            })
-            .map_err(session_err("swapchain"))?;
-        let images = swapchain
-            .enumerate_images()
-            .map_err(session_err("swapchain images"))?;
-        let textures = images
-            .iter()
-            .map(|&img| gpu::wrap_image(&gpu, img, format, w, h))
-            .collect::<Result<Vec<_>, _>>()?;
-        let views = textures
-            .iter()
-            .map(|t| t.create_view(&Default::default()))
-            .collect();
-        eyes.push(Eye {
-            swapchain,
-            textures,
-            views,
+    let mut renderer = Renderer::new(&gpu.device, &gpu.queue, format, samples, opts.base_dir.clone());
+    let (w, h) = eye_size(&config, opts.resolution_scale)?;
+    let make = |layers: u32, usage: xr::SwapchainUsageFlags| {
+        session.create_swapchain(&xr::SwapchainCreateInfo {
+            create_flags: xr::SwapchainCreateFlags::EMPTY,
+            usage_flags: usage,
+            format: gpu::vk_format(format),
+            sample_count: 1,
             width: w,
             height: h,
-            msaa: (samples > 1).then(|| attachment(&gpu.device, w, h, format, samples)),
-            depth: attachment(&gpu.device, w, h, DEPTH_FORMAT, samples),
-        });
+            face_count: 1,
+            array_size: layers,
+            mip_count: 1,
+        })
+    };
+    // Both eyes in one pass where the GPU can (decision 0906): one two-layer swapchain, or,
+    // when the runtime refuses one, a swapchain per eye the pass is copied into.
+    let colour = xr::SwapchainUsageFlags::COLOR_ATTACHMENT;
+    let mut stereo = Stereo::PerEye;
+    let mut stereo_note = if !renderer.single_pass_stereo() {
+        "a pass per eye: the GPU has no multiview".to_string()
+    } else if std::env::var("SPROUTYARD_SINGLE_PASS_STEREO").as_deref() == Ok("0") {
+        "a pass per eye: SPROUTYARD_SINGLE_PASS_STEREO=0".to_string()
+    } else {
+        String::new()
+    };
+    let mut chains = Vec::new();
+    if stereo_note.is_empty() {
+        match make(2, colour) {
+            Ok(c) => {
+                chains.push(c);
+                stereo = Stereo::ArrayImage;
+            }
+            Err(e) => {
+                stereo_note = format!("one pass, copied into each eye: no two-layer swapchain ({e})");
+                stereo = Stereo::Copied;
+            }
+        }
     }
-    let mut renderer = Renderer::new(&gpu.device, &gpu.queue, format, samples, opts.base_dir.clone());
+    if chains.is_empty() {
+        let usage = if stereo == Stereo::Copied {
+            colour | xr::SwapchainUsageFlags::TRANSFER_DST
+        } else {
+            colour
+        };
+        for _ in 0..2 {
+            chains.push(make(1, usage).map_err(session_err("swapchain"))?);
+        }
+    }
+    if !stereo_note.is_empty() {
+        eprintln!("xr: {stereo_note}");
+    }
+    let (layers, copied) = (
+        if stereo == Stereo::ArrayImage { 2 } else { 1 },
+        stereo == Stereo::Copied,
+    );
+    let mut images = Vec::new();
+    for chain in &chains {
+        let list = chain
+            .enumerate_images()
+            .map_err(session_err("swapchain images"))?
+            .iter()
+            .map(|&img| gpu::wrap_image(&gpu, img, format, (w, h, layers), copied))
+            .collect::<Result<Vec<_>, _>>()?;
+        images.push(list);
+    }
+    let eyes = EyeImages::new(&gpu.device, (w, h), (format, samples), stereo, images);
+    if stereo != Stereo::PerEye {
+        // The stereo pipelines with the first frame's warm-up, not late (decision 0412).
+        renderer.warm_stereo();
+    }
     let mut shots = engine_render::ShotDraws::for_renderer(&renderer);
     renderer.set_streaming(true);
     let vignette = vignette::Vignette::new(&gpu.device, format);
@@ -604,6 +604,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut frames_unlisted: u64 = 0;
     let mut last_wait: Option<Instant> = None;
     let mut max_tracked = 0usize;
+    let mut frames_one_pass: u64 = 0;
+    let mut told_two_passes = false;
     let mut problems: Vec<String> = Vec::new();
     // What could not be drawn and was told already (decision 0773).
     let mut undrawn = engine_render::Problems::default();
@@ -715,14 +717,24 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 &session,
                 &space,
                 t,
-                &mut eyes,
+                (&mut chains, &eyes),
                 &pace,
                 &mut undrawn,
                 hooks,
             ) {
-                Ok((v, head)) => {
+                Ok((v, head, one_pass)) => {
                     layers_views = v;
                     rendered += 1;
+                    if one_pass {
+                        frames_one_pass += 1;
+                    } else if stereo != Stereo::PerEye && !told_two_passes {
+                        // Told once (decision 0906): this frame has something one pass does
+                        // not cover (bloom, render scale, screen UI, ...; `Renderer::render_stereo`).
+                        told_two_passes = true;
+                        eprintln!(
+                            "xr: a frame drew a pass per eye: it uses something one pass does not cover"
+                        );
+                    }
                     let (_, r, t) = head.to_scale_rotation_translation();
                     hooks.head(t.to_array(), r.to_array());
                 }
@@ -746,26 +758,33 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 frames_unlisted += 1;
             }
         }
-        if layers_views.len() == eyes.len() && !layers_views.is_empty() {
+        if layers_views.len() == 2 {
             let views: Vec<xr::CompositionLayerProjectionView<xr::Vulkan>> = layers_views
                 .iter()
-                .zip(&eyes)
-                .map(|(v, eye)| {
-                    xr::CompositionLayerProjectionView::new()
-                        .pose(v.pose)
-                        .fov(v.fov)
-                        .sub_image(
-                            xr::SwapchainSubImage::new()
-                                .swapchain(&eye.swapchain)
-                                .image_array_index(0)
-                                .image_rect(xr::Rect2Di {
-                                    offset: xr::Offset2Di { x: 0, y: 0 },
-                                    extent: xr::Extent2Di {
-                                        width: eye.width as i32,
-                                        height: eye.height as i32,
-                                    },
-                                }),
-                        )
+                .enumerate()
+                .filter_map(|(e, v)| {
+                    // One two-layer swapchain (layer per eye) or a swapchain per eye.
+                    let (chain, layer) = match chains.get(e) {
+                        Some(c) if chains.len() == 2 => (c, 0),
+                        _ => (chains.first()?, e as u32),
+                    };
+                    Some(
+                        xr::CompositionLayerProjectionView::new()
+                            .pose(v.pose)
+                            .fov(v.fov)
+                            .sub_image(
+                                xr::SwapchainSubImage::new()
+                                    .swapchain(chain)
+                                    .image_array_index(layer)
+                                    .image_rect(xr::Rect2Di {
+                                        offset: xr::Offset2Di { x: 0, y: 0 },
+                                        extent: xr::Extent2Di {
+                                            width: w as i32,
+                                            height: h as i32,
+                                        },
+                                    }),
+                            ),
+                    )
                 })
                 .collect();
             let layer = xr::CompositionLayerProjection::new().space(&space).views(&views);
@@ -783,16 +802,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     // Tear down in order: GPU work done, wgpu views of runtime images gone, then the
     // swapchains and session, then the GPU (which owns the Vulkan device and instance).
     let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-    for e in &mut eyes {
-        e.views.clear();
-        e.textures.clear();
-    }
+    drop(eyes);
     let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
-    let eye_sizes: Vec<Value> = eyes.iter().map(|e| json!([e.width, e.height])).collect();
+    let eye_sizes = json!([[w, h], [w, h]]);
     // Pipelines made after the first frame (decision 0412): each one stalled a frame.
     let late_pipelines = renderer.late_pipelines();
     let late_fonts = renderer.late_fonts();
-    drop(eyes);
+    drop(chains);
     drop(spaces);
     drop(space);
     drop(frame_stream);
@@ -808,6 +824,10 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "play_space": space_name,
         "eye_size": eye_sizes,
         "msaa": samples,
+        // How the eyes were drawn (decision 0906) and why not in one pass, if not.
+        "stereo": stereo.name(),
+        "stereo_note": stereo_note,
+        "frames_one_pass": frames_one_pass,
         "hand_tracking": base.hand_tracking,
         "refused_controller_profiles": controls.refused_profiles,
         "session_states": states,
@@ -833,6 +853,34 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     Ok((sim, report))
 }
 
+/// The swapchains' size for both eyes: the runtime's recommended size times `scale`. Both
+/// eyes share one size (a two-layer image needs it); where a runtime recommends two, the
+/// larger of each side within both eyes' maximum.
+fn eye_size(config: &[xr::ViewConfigurationView], scale: f32) -> Result<(u32, u32), XrError> {
+    let [a, b] = config else {
+        return Err(XrError::new(
+            codes::SESSION,
+            format!("the runtime reports {} eye views, not 2", config.len()),
+        ));
+    };
+    let scale = scale.clamp(0.25, 2.0);
+    let side = |rec: u32, rec2: u32, max: u32| ((rec.max(rec2) as f32 * scale) as u32).clamp(16, max.max(16));
+    Ok((
+        side(
+            a.recommended_image_rect_width,
+            b.recommended_image_rect_width,
+            a.max_image_rect_width.min(b.max_image_rect_width),
+        ),
+        side(
+            a.recommended_image_rect_height,
+            b.recommended_image_rect_height,
+            a.max_image_rect_height.min(b.max_image_rect_height),
+        ),
+    ))
+}
+
+/// Draws both eyes into the swapchains' next images. Returns the views to show, the head's
+/// pose and whether the eyes shared one pass.
 #[allow(clippy::too_many_arguments)]
 fn render_eyes(
     sim: &mut Sim,
@@ -844,11 +892,11 @@ fn render_eyes(
     session: &xr::Session<xr::Vulkan>,
     space: &xr::Space,
     t: xr::Time,
-    eyes: &mut [Eye],
+    (chains, eyes): (&mut [xr::Swapchain<xr::Vulkan>], &EyeImages),
     pace: &Pacer,
     problems: &mut engine_render::Problems,
     hooks: &mut dyn XrHooks,
-) -> Result<(Vec<xr::View>, glam::Mat4), Errors> {
+) -> Result<(Vec<xr::View>, glam::Mat4, bool), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
         .map_err(session_err("eye poses"))?;
@@ -863,20 +911,22 @@ fn render_eyes(
     };
     let space_m = play_space(sim, cam.entity, pace);
     let clear = cam.camera.clear_color;
-    let mut indices = Vec::new();
-    for eye in eyes.iter_mut() {
-        let i = eye
-            .swapchain
-            .acquire_image()
-            .map_err(session_err("acquire eye image"))?;
-        eye.swapchain
+    let mut acquired = Vec::new();
+    for chain in chains.iter_mut() {
+        let i = chain.acquire_image().map_err(session_err("acquire eye image"))?;
+        chain
             .wait_image(xr::Duration::INFINITE)
             .map_err(session_err("wait eye image"))?;
-        indices.push(i as usize);
+        acquired.push(i as usize);
     }
+    // One two-layer swapchain serves both eyes, else one swapchain each.
+    let index = [
+        acquired.first().copied().unwrap_or(0),
+        acquired.last().copied().unwrap_or(0),
+    ];
     let mut eye_views = Vec::new();
     let mut head = glam::Mat4::IDENTITY;
-    for v in views.iter().take(eyes.len()) {
+    for v in views.iter().take(2) {
         let p = &v.pose;
         let local = glam::Mat4::from_rotation_translation(
             glam::Quat::from_xyzw(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w),
@@ -891,60 +941,59 @@ fn render_eyes(
             clear: [clear.r, clear.g, clear.b, clear.a],
         });
     }
-    let targets: Vec<Target> = eyes
-        .iter()
-        .zip(&indices)
-        .map(|(eye, &i)| Target {
-            color: eye.msaa.as_ref().unwrap_or(&eye.views[i]),
-            resolve: eye.msaa.as_ref().map(|_| &eye.views[i]),
-            depth: &eye.depth,
-            width: eye.width,
-            height: eye.height,
-        })
-        .collect();
+    let [left, right] = eye_views[..] else {
+        return Err(XrError::new(
+            codes::SESSION,
+            format!("the runtime located {} eyes, not 2", eye_views.len()),
+        )
+        .into());
+    };
     // Camera shots (decision 0286) are drawn after the eyes, in the same frame.
     shots.collect(&gpu.device, &mut sim.world);
-    let screen = eyes.first().map_or((1920, 1080), |e| (e.width, e.height));
     // The eyes come first; shots take the views left (decision 0886).
     shots.plan(
         &gpu.device,
         &mut sim.world,
-        ([clear.r, clear.g, clear.b, clear.a], screen),
-        engine_render::MAX_VIEWS.saturating_sub(eye_views.len()),
+        ([clear.r, clear.g, clear.b, clear.a], eyes.size()),
+        engine_render::MAX_VIEWS.saturating_sub(2),
     );
     let shot_views = shots.views();
-    let mut pairs: Vec<(View, &Target)> = eye_views.iter().copied().zip(targets.iter()).collect();
-    let screens = pairs.len();
-    pairs.extend(shot_views.iter().map(|(v, t)| (*v, t)));
+    let shot_pairs: Vec<(View, &Target)> = shot_views.iter().map(|(v, t)| (*v, t)).collect();
     let mut encoder = gpu.device.create_command_encoder(&Default::default());
-    renderer.render_views_ui(&frame, &pairs, screens, &mut encoder);
-    drop(pairs);
+    let drawn = eyes.draw(
+        renderer,
+        &frame,
+        ([left, right], index),
+        &shot_pairs,
+        &mut encoder,
+    );
+    drop(shot_pairs);
     drop(shot_views);
     shots.finish(&gpu.device, renderer, &mut encoder);
     let strength = sim.world.get_resource::<XrComfort>().map_or(0.0, |c| c.vignette);
-    for (eye, &i) in eyes.iter().zip(&indices) {
-        vignette.draw(
-            &gpu.queue,
-            &mut encoder,
-            &eye.views[i],
-            strength,
-            eye.width as f32 / eye.height as f32,
-        );
+    let (w, h) = eyes.size();
+    for (e, &i) in index.iter().enumerate() {
+        if let Some(view) = eyes.final_view(e, i) {
+            vignette.draw(&gpu.queue, &mut encoder, view, strength, w as f32 / h as f32);
+        }
     }
     gpu.queue.submit([encoder.finish()]);
     shots.submitted();
-    for eye in eyes.iter_mut() {
-        eye.swapchain
-            .release_image()
-            .map_err(session_err("release eye image"))?;
+    for chain in chains.iter_mut() {
+        chain.release_image().map_err(session_err("release eye image"))?;
     }
+    let Some((_, one_pass)) = drawn else {
+        return Err(XrError::new(
+            codes::SESSION,
+            "the runtime gave an eye image index out of range".into(),
+        )
+        .into());
+    };
     // The head sits between the eyes.
-    if let (Some(a), Some(b)) = (eye_views.first(), eye_views.last()) {
-        let mid = (a.eye + b.eye) * 0.5;
-        let (_, r, _) = head.to_scale_rotation_translation();
-        head = glam::Mat4::from_rotation_translation(r, mid);
-    }
-    Ok((views, head))
+    let mid = (left.eye + right.eye) * 0.5;
+    let (_, r, _) = head.to_scale_rotation_translation();
+    head = glam::Mat4::from_rotation_translation(r, mid);
+    Ok((views, head, one_pass))
 }
 
 #[cfg(test)]

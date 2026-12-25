@@ -916,6 +916,16 @@ impl Renderer {
         self.shared.multiview
     }
 
+    /// Warm-up makes the one-pass stereo form of every pipeline it makes from the next
+    /// [`Renderer::prepare`] on (decision 0906), as it does once a frame was drawn in one
+    /// pass: for a caller that will draw both eyes that way (a headset), so its first frames
+    /// make no late pipelines. Nothing when the device has no multiview.
+    pub fn warm_stereo(&mut self) {
+        if self.shared.multiview {
+            self.warm.use_target(variants::STEREO);
+        }
+    }
+
     /// Records two eyes (decision 0285). `both` has two-layer array views (layer 0 the first
     /// eye) and `eyes` single-layer views of the same layers. When the device has multiview
     /// and the frame uses only models (game shaders included, decision 0710), the sky and
@@ -931,7 +941,24 @@ impl Renderer {
         eyes: [&Target; 2],
         encoder: &mut wgpu::CommandEncoder,
     ) -> RenderStats {
-        let pairs = [(views[0], eyes[0]), (views[1], eyes[1])];
+        self.render_stereo_shots(frame, views, both, eyes, &[], encoder)
+    }
+
+    /// [`Renderer::render_stereo`] with camera shots (decision 0286) after the eyes, as a
+    /// headset frame has them (decision 0906): the shots get no screen UI and a pass each,
+    /// and do not stop the eyes from sharing one pass.
+    pub fn render_stereo_shots(
+        &mut self,
+        frame: &FrameData,
+        views: [View; 2],
+        both: &Target,
+        eyes: [&Target; 2],
+        shots: &[(View, &Target)],
+        encoder: &mut wgpu::CommandEncoder,
+    ) -> RenderStats {
+        let mut pairs = Vec::with_capacity(2 + shots.len());
+        pairs.extend([(views[0], eyes[0]), (views[1], eyes[1])]);
+        pairs.extend_from_slice(shots);
         self.record(frame, &pairs, (2, None), Some(both), encoder)
     }
 
@@ -1135,9 +1162,10 @@ impl Renderer {
             shadows::draw(r, &plan, encoder, &mut stats);
             precipitation::draw_roof(r, &plan, encoder, &mut stats);
             let one_pass = stereo::draw(r, &plan, encoder, (views, both), &mut stats);
-            let views = if one_pass { &views[..0] } else { views };
+            // The eyes are drawn when one pass took them; camera shots after them still are not.
+            let first = if one_pass { 2 } else { 0 };
             let mut costs = Vec::new();
-            for (i, (view, output)) in views.iter().enumerate() {
+            for (i, (view, output)) in views.iter().enumerate().skip(first) {
                 let before = stats.draw_calls;
                 if window == Some(i) {
                     window_views::draw(r, &plan, encoder, i, output, &mut stats);

@@ -4,8 +4,9 @@
 use super::shared::{STEREO_SLOT, VIEW_STRIDE};
 use super::{At, FramePlan, RenderStats, Renderer, Target, View, multiview, variants};
 
-/// Draws both eyes in one pass when the device can and the frame has nothing that pass does
-/// not cover. Returns whether it did (the views are then drawn).
+/// Draws both eyes (the first two views) in one pass when the device can and the frame has
+/// nothing that pass does not cover. Returns whether it did (the eyes are then drawn; views
+/// after them, camera shots, get their own passes).
 pub(super) fn draw(
     r: &Renderer,
     plan: &FramePlan,
@@ -14,7 +15,7 @@ pub(super) fn draw(
     stats: &mut RenderStats,
 ) -> bool {
     let single = both.filter(|_| {
-        views.len() == 2
+        views.len() >= 2
             && r.shared.multiview
             && !plan.post.capture
             && !plan.post.hdr()
@@ -45,7 +46,8 @@ pub(super) fn draw(
     let Some(target) = single else {
         return false;
     };
-    stats.views = 1;
+    // One pass for the eyes, one per camera shot after them.
+    stats.views = views.len() as u32 - 1;
     let c = views[0].0.clear;
     if plan.see_through.stereo_games {
         let at = At {

@@ -41,7 +41,7 @@ pub(super) fn prepare(
     if !view_bytes.is_empty() {
         shared.queue.write_buffer(&shared.view_buffer, 0, &view_bytes);
     }
-    if stereo && views.len() == 2 {
+    if stereo && views.len() >= 2 {
         // The eyes' world views back to back: the stereo shaders read them as an array.
         let size = size_of::<ViewUniform>();
         let stride = VIEW_STRIDE as usize;

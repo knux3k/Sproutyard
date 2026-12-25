@@ -35,7 +35,7 @@ person is in [UNVERIFIED.md](UNVERIFIED.md), grouped by area (decision 0330). Re
 area's part before building on it. The short version:
 
 - GPUs: the software GPU and one desktop GPU only; nothing on AMD, Intel or Apple.
-- Headsets: a simulated headset only; never worn. Making things from prompts in the headset (`xr --create`, 0730) ran on Monado with a stand-in agent only. The `xr` report counts late frames and can list every frame (0707); no card time in a headset yet (XR-2). The SteamVR stand-in headset (0910) is checked in a fake vrserver only; it has never met real SteamVR.
+- Headsets: a simulated headset only; never worn. Making things from prompts in the headset (`xr --create`, 0730) ran on Monado with a stand-in agent only. The `xr` report counts late frames and can list every frame (0707); no card time in a headset yet (XR-2). The SteamVR stand-in headset (0910) is checked in a fake vrserver only; it has never met real SteamVR. Both eyes draw in one pass on Monado (0906); on lavapipe that pass was about 20 % slower on the GPU, hardware unmeasured.
 - Audio: checked as numbers; nobody has listened.
 - Importers and porting tools: little real content has passed through them.
 - Networking: one machine only; the store backend never met a store client.

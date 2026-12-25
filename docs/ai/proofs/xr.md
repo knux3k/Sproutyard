@@ -48,3 +48,9 @@ Linux and with MSVC on Windows, the `xr` job runs the whole check): off with no 
 compositor paced at 90 Hz (interval p50 11.11 ms, p99 11.3 ms), final poses and inputs as
 scripted, haptic returned, devices disconnected within a second of the player stopping; also
 clean under AddressSanitizer and UndefinedBehaviorSanitizer. Never run under real SteamVR.
+
+Both eyes in one pass (decision 0906): `cargo test -p engine-openxr --test eyes` (GPU) draws the
+loop's `EyeImages` both ways into plain textures: a two-layer image and copies per eye match a
+pass per eye (largest difference 0), with a camera shot, the bloom fallback and a culled busy
+grid. The ignored `measure_one_pass_against_a_pass_per_eye` times both (numbers in 0906). On
+Monado the `xr` report says `stereo` `one_pass` and `frames_one_pass` 119 of 119.

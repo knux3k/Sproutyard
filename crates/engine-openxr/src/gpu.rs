@@ -110,9 +110,17 @@ pub fn create(instance: &xr::Instance, system: xr::SystemId) -> Result<(Gpu, Vul
         })
         .ok_or_else(|| vk_err("the headset's GPU", "no graphics queue"))? as u32;
 
-    // Block-compressed textures (decision 0283) where the GPU has them.
-    let features = exposed.features & wgpu::Features::TEXTURE_COMPRESSION_BC;
-    let limits = wgpu::Limits::default();
+    // Block-compressed textures (decision 0283) where the GPU has them; both eyes in one
+    // pass (decisions 0285 and 0906) where it has multiview (multisampled two-layer targets
+    // need multisampled arrays).
+    let features = exposed.features
+        & (wgpu::Features::TEXTURE_COMPRESSION_BC
+            | wgpu::Features::MULTIVIEW
+            | wgpu::Features::MULTISAMPLE_ARRAY);
+    let limits = wgpu::Limits {
+        max_multiview_view_count: exposed.capabilities.limits.max_multiview_view_count.min(2),
+        ..Default::default()
+    };
     let dev_exts = exposed.adapter.required_device_extensions(features);
     let mut phd_features = exposed.adapter.physical_device_features(&dev_exts, features);
     let dev_ptrs: Vec<*const c_char> = dev_exts.iter().map(|e| e.as_ptr()).collect();
@@ -188,23 +196,36 @@ fn vk_instance_gipa(hal: &wgpu::hal::vulkan::Instance) -> xr::sys::platform::VkG
     }
 }
 
-/// Wraps one swapchain image (owned by the runtime) as a wgpu texture.
+/// Wraps one swapchain image (owned by the runtime) as a wgpu texture: `layers` is the
+/// swapchain's array size, `copy_dst` whether it was made with transfer-destination usage.
 pub fn wrap_image(
     gpu: &Gpu,
     image: u64,
     format: wgpu::TextureFormat,
-    width: u32,
-    height: u32,
+    (width, height, layers): (u32, u32, u32),
+    copy_dst: bool,
 ) -> Result<wgpu::Texture, XrError> {
     let size = wgpu::Extent3d {
         width,
         height,
-        depth_or_array_layers: 1,
+        depth_or_array_layers: layers,
+    };
+    let (hal_usage, usage) = if copy_dst {
+        (
+            wgpu::TextureUses::COLOR_TARGET | wgpu::TextureUses::COPY_DST,
+            wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST,
+        )
+    } else {
+        (
+            wgpu::TextureUses::COLOR_TARGET,
+            wgpu::TextureUsages::RENDER_ATTACHMENT,
+        )
     };
     // SAFETY: the device is a Vulkan device (made by `create`).
     let hal_device = unsafe { gpu.device.as_hal::<HalVulkan>() }
         .ok_or_else(|| vk_err("swapchain", "the device is not a Vulkan device"))?;
-    // SAFETY: the image was created by the runtime with this size, format and usage; the
+    // SAFETY: the image was created by the runtime with this size, layer count, format and
+    // usage (`copy_dst` only for a swapchain made with transfer-destination usage); the
     // runtime owns it and its memory (External, empty drop callback), and every wgpu
     // texture wrapping it is dropped before the swapchain.
     let hal_texture = unsafe {
@@ -217,7 +238,7 @@ pub fn wrap_image(
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUses::COLOR_TARGET,
+                usage: hal_usage,
                 memory_flags: wgpu::hal::MemoryFlags::empty(),
                 view_formats: Vec::new(),
             },
@@ -237,7 +258,7 @@ pub fn wrap_image(
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
                 format,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                usage,
                 view_formats: &[],
             },
             wgpu::TextureUses::UNINITIALIZED,
