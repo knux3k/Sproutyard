@@ -181,7 +181,7 @@ moves.
 
 ## AST-21 Grain coordinates and baked wear
 
-- Status (AST-21): done 2026-12-25, PR 0, level usable
+- Status (AST-21): done 2026-12-25, PR 596, level usable
 - Proof (AST-21): `cargo test -p engine-assets --lib step_file` (`wear.step`: V along a plank within 1 degree, offsets per part and per re-import, shut box darker in red, source and ground falloff, worn corners, pinned bake, no colour without wear); `-p engine-step --lib wear` (threads give the same bits); `-p engine-render --test material_maps baked_wear` (engine shading unchanged, game shader reads it). Linux cloud container.
 - Unchecked (AST-21): Windows (the pin runs there in CI); grain along bent parts.
 - Tier: Opus. Size: M. Wave: 2.
