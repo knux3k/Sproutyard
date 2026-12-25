@@ -315,6 +315,9 @@ pub fn coverage(model: &ModelData, map: &MaterialMap) -> Coverage {
 enum Group {
     /// Map entry index.
     Entry(usize),
+    /// Map entry index and the part's own material, for a material whose vertex colours are
+    /// data (baked wear, decision 0797): they cannot carry a tint, so its parts merge apart.
+    EntryOf(usize, usize),
     /// Its own material, unchanged.
     Own(usize),
 }
@@ -327,7 +330,11 @@ pub fn apply(mut model: ModelData, map: &MaterialMap) -> ModelData {
         .materials
         .iter()
         .enumerate()
-        .map(|(i, m)| map.entry_of(&m.name).map_or(Group::Own(i), Group::Entry))
+        .map(|(i, m)| match map.entry_of(&m.name) {
+            None => Group::Own(i),
+            Some(e) if m.vertex_data => Group::EntryOf(e, i),
+            Some(e) => Group::Entry(e),
+        })
         .collect();
     let group_of = |material: usize| groups.get(material).copied().unwrap_or(Group::Own(material));
     // New materials in order of first use; `slot` maps a group to its index.
@@ -383,10 +390,13 @@ fn material_for(g: Group, first: usize, old: &[MaterialData], map: &MaterialMap)
     let own = old.get(first).cloned().unwrap_or_default();
     match g {
         Group::Own(_) => own,
-        Group::Entry(e) => {
+        Group::Entry(e) | Group::EntryOf(e, _) => {
             let entry = &map.entries[e];
+            // Parts that merge apart keep their own colour where the entry gives none.
+            let fallback = if own.vertex_data { own.base_color } else { [1.0; 4] };
             MaterialData {
-                base_color: entry.base_color.unwrap_or([1.0; 4]),
+                base_color: entry.base_color.unwrap_or(fallback),
+                vertex_data: own.vertex_data,
                 metallic: entry.metallic.unwrap_or(own.metallic),
                 roughness: entry.roughness.unwrap_or(own.roughness),
                 name: entry.id.clone(),

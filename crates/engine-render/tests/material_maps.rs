@@ -242,3 +242,49 @@ fn a_changed_map_draws_after_a_reload() {
     assert_eq!(green, 0, "no green after the reload");
     assert!(red > pure(&before).1, "the oak is red too now: {red}");
 }
+
+/// Open air as grey, from the baked wear's red channel (AST-21, decision 0797).
+const AIR: &str = r#"
+fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
+    (*s).base_color = vec4<f32>(i.color.r, i.color.r, i.color.r, 1.0);
+    (*s).unlit = 1.0;
+}
+"#;
+
+/// Baked wear is data (AST-21, decision 0797): the engine's own shading draws the shed as
+/// without it, and a game shader that reads the colour sees the bake.
+#[test]
+fn baked_wear_reaches_game_shaders_only() {
+    let Some(gpu) = gpu() else { return };
+    let tmp = folder("material-map-wear");
+    let dir = tmp.path();
+    std::fs::write(dir.join("maps/air.wgsl"), AIR).unwrap();
+    std::fs::write(
+        dir.join("maps/shed.materials.json"),
+        r#"{"entries": {"air": {"shader": "air.wgsl"}},
+            "names": {"stone_grey": "air", "clay_red": "air", "wood_oak": "air", "felt_blue": "air", "iron_dark": "air"}}"#,
+    )
+    .unwrap();
+    let (plain, _) = draw(&gpu, &mut renderer(&gpu, dir), &scene(dir, true, ""));
+    let (air_plain, _) = draw(&gpu, &mut renderer(&gpu, dir), &scene(dir, true, MAPPED));
+    std::fs::write(dir.join("shed.step.import.json"), r#"{"wear": {"ground": 0.02}}"#).unwrap();
+    let (worn, _) = draw(&gpu, &mut renderer(&gpu, dir), &scene(dir, true, ""));
+    let (air_worn, _) = draw(&gpu, &mut renderer(&gpu, dir), &scene(dir, true, MAPPED));
+    let differ = |a: &[u8], b: &[u8]| a.iter().zip(b).filter(|(x, y)| x.abs_diff(**y) > 2).count();
+    assert_eq!(
+        differ(&plain, &worn),
+        0,
+        "the engine's shading leaves the bake out"
+    );
+    // Without wear the colour is each part's tint (AST-20); with it, open air in grey.
+    let greys = |px: &[u8]| {
+        px.as_chunks::<4>()
+            .0
+            .iter()
+            .filter(|p| p[0] == p[1] && p[1] == p[2] && (8..247).contains(&p[0]))
+            .count()
+    };
+    let changed = differ(&air_plain, &air_worn);
+    assert!(changed > 300, "the game shader sees the bake: {changed} channels");
+    assert!(greys(&air_worn) > 300, "open air in grey: {}", greys(&air_worn));
+}
