@@ -615,6 +615,16 @@ impl WindowHooks for Live {
         let _ = sim;
         false
     }
+    /// A pad button pressed while the start card shows skips it (decision 0940); what the
+    /// pads read then is dropped, so the press does not reach the game.
+    #[cfg(feature = "gamepad")]
+    fn card_pressed(&mut self) -> bool {
+        self.pads.as_mut().is_some_and(|pads| {
+            pads.poll()
+                .iter()
+                .any(|(name, value)| name.starts_with("pad:") && *value >= 0.5)
+        })
+    }
     #[cfg(feature = "gamepad")]
     fn focus(&mut self, sim: &mut Sim, focused: bool) {
         if !focused && let Some(pads) = self.pads.as_mut() {
@@ -723,6 +733,9 @@ pub struct WindowFlags {
     /// Windowed mode: Escape goes to the game instead of closing the window.
     #[arg(long)]
     pub keep_escape: bool,
+    /// Windowed mode: show the engine's start card first, as packaged games do.
+    #[arg(long)]
+    pub title_card: bool,
     /// Windowed mode: hide and lock the cursor while focused (mouse look).
     #[arg(long)]
     pub grab_cursor: bool,
@@ -961,6 +974,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         opts.sample_count = c.msaa;
     }
     opts.escape_exits = !flags.keep_escape;
+    opts.title_card = flags.title_card;
     opts.grab_cursor = flags.grab_cursor;
     opts.run_in_background = flags.run_in_background;
     opts.max_seconds = flags.seconds;

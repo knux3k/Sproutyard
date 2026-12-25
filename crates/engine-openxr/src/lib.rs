@@ -30,6 +30,7 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+mod card;
 pub mod controls;
 pub mod gpu;
 mod vignette;
@@ -102,6 +103,8 @@ pub struct XrOptions {
     /// Put every frame's interval, render CPU time and display periods in the report
     /// (`frame_list`, at most [`FRAME_LIST_MAX`] frames).
     pub frame_list: bool,
+    /// Show the engine's start card before the first tick (decision 0940).
+    pub title_card: bool,
 }
 
 /// Most frames kept in a report's `frame_list` (about 25 minutes at 90 Hz); later frames are
@@ -131,6 +134,7 @@ impl Default for XrOptions {
             base_dir: PathBuf::from("."),
             app_name: "Sproutyard".into(),
             frame_list: false,
+            title_card: false,
         }
     }
 }
@@ -580,6 +584,16 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut shots = engine_render::ShotDraws::for_renderer(&renderer);
     renderer.set_streaming(true);
     let vignette = vignette::Vignette::new(&gpu.device, format);
+    // The start card (decision 0940): a card that cannot be made is told and left out.
+    let mut problems: Vec<String> = Vec::new();
+    let mut card = None;
+    let mut card_frames: u64 = 0;
+    if opts.title_card {
+        match card::CardLayer::new(&session, &gpu, format) {
+            Ok(c) => card = Some(c),
+            Err(e) => problems.push(e.message),
+        }
+    }
 
     // Tick accumulator and the placements of the tick before (decision 0410).
     // A headset's ticks may use 4 ms of a frame while fast forward is asked (0357).
@@ -604,7 +618,6 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut frames_unlisted: u64 = 0;
     let mut last_wait: Option<Instant> = None;
     let mut max_tracked = 0usize;
-    let mut problems: Vec<String> = Vec::new();
     // What could not be drawn and was told already (decision 0773).
     let mut undrawn = engine_render::Problems::default();
     let started = Instant::now();
@@ -679,6 +692,57 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         // Input for the next tick, sampled for when this frame will be seen.
         let reading = controls.read(&session, &spaces, &space, t, sim.tick(), &mut last_inputs);
         max_tracked = max_tracked.max(reading.tracked_sources);
+        // The start card (decision 0940): a press skips it, and nothing read while it shows
+        // reaches the game. It holds while the world's models still stream in.
+        let mut card_look = None;
+        if let Some(c) = card.as_mut() {
+            let now = Instant::now();
+            if reading.events.iter().any(card::skips) {
+                c.timer.skip();
+            }
+            let ready = frames > 0 && renderer.models_loading() == 0;
+            card_look = c.timer.look(now, ready);
+            if card_look.is_none() {
+                // Done: the runtime's images go with the swapchain, so the GPU finishes first.
+                let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                card = None;
+            }
+        }
+        if let Some(look) = card_look {
+            // No tick, and the card's time is not owed to the simulation.
+            last_display = None;
+            let mut shown = false;
+            if fs.should_render && !exit_requested {
+                let frame: FrameData = pace.extract(&sim.world);
+                match undrawn.sift(renderer.prepare(&frame)) {
+                    Ok(found) => found.iter().for_each(|d| hooks.problem(d)),
+                    Err(e) => {
+                        result = Err(e);
+                        break;
+                    }
+                }
+                if let Some(c) = card.as_mut() {
+                    if let Ok((_, views)) =
+                        session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, &space)
+                    {
+                        c.place(&views);
+                    }
+                    match c.draw(&gpu, look) {
+                        Ok(()) => shown = true,
+                        Err(e) => problems.push(e.message),
+                    }
+                }
+            }
+            let layer = card.as_ref().filter(|_| shown).and_then(|c| c.layer(&space));
+            match &layer {
+                Some(l) => frame_stream.end(t, blend, &[l]),
+                None => frame_stream.end(t, blend, &[]),
+            }
+            .map_err(session_err("end frame"))?;
+            frames += 1;
+            card_frames += 1;
+            continue;
+        }
         if let Err(e) = hooks.inputs(&mut sim, &reading.events) {
             result = Err(e);
             break;
@@ -834,6 +898,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "late_fonts": late_fonts,
         "display_periods_missed": periods_missed,
         "problems": problems,
+        "title_card_frames": card_frames,
     });
     let mut report = report;
     if opts.frame_list {
