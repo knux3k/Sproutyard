@@ -230,6 +230,9 @@ struct Base {
     hand_tracking: bool,
     /// The runtime offers the Steam Frame controller profile (decision 0727).
     frame_profile: bool,
+    /// Controller profiles whose extension the runtime offers and the instance enabled
+    /// (decision 0913).
+    extension_profiles: Vec<&'static str>,
 }
 
 /// The application name as runtimes may use it: SteamVR builds file names from it (saved
@@ -275,6 +278,7 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
     if frame_profile {
         ext.other.push(controls::FRAME_EXTENSION.as_bytes().to_vec());
     }
+    let extension_profiles = controls::enable_extension_profiles(&available, &mut ext);
     let instance = entry
         .create_instance(
             &xr::ApplicationInfo {
@@ -302,6 +306,7 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
         system,
         hand_tracking,
         frame_profile,
+        extension_profiles,
     })
 }
 
@@ -352,6 +357,7 @@ pub fn probe() -> Result<Value, Errors> {
         "position_tracking": sys.tracking_properties.position_tracking,
         "hand_tracking": base.hand_tracking,
         "frame_controller_profile": base.frame_profile,
+        "extension_controller_profiles": base.extension_profiles,
     }))
 }
 
@@ -493,7 +499,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         .system_properties(system)
         .map_err(session_err("headset properties"))?;
     let mut controls = controls::Controls::new(xi)?;
-    controls.suggest(xi, base.frame_profile)?;
+    controls.suggest(xi, base.frame_profile, &base.extension_profiles)?;
     let (gpu, vk) = gpu::create(xi, system)?;
     // SAFETY: the handles are the Vulkan objects the runtime made for this system.
     let (session, mut frame_wait, mut frame_stream) = unsafe {
