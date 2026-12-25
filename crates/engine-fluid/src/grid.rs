@@ -1184,13 +1184,26 @@ impl Grid {
         out
     }
 
-    /// The pieces with a chunk in `set`. The pool hands each worker a run of the pieces it is
-    /// given, so pieces with nothing to do (dry land beside a sea, rows outside a band's set)
-    /// left some workers a run of empty pieces while others had all the work.
+    /// The pieces with a chunk in `set`, each cut down to the chunks from its first in `set`
+    /// to its last. The pool hands each worker a run of the pieces it is given, so pieces with
+    /// nothing to do (dry land beside a sea, rows outside a band's set) left some workers a
+    /// run of empty pieces while others had all the work. A piece is copied in and out whole
+    /// ([`Grid::gather`], [`scatter`]): a 32-row strip across a wide field with one awake
+    /// chunk copied every array of the whole strip, both passes, which cost more than the
+    /// cells it stepped. A cell's result never depends on its piece.
     fn pieces_in(&self, set: &[bool]) -> Vec<Piece> {
         let ncx = self.chunks_x();
         let mut pieces = self.pieces();
-        pieces.retain(|p| (p.cx0..p.cx1).any(|cx| set[p.bz * ncx + cx]));
+        pieces.retain_mut(|p| {
+            let row = &set[p.bz * ncx..(p.bz + 1) * ncx];
+            let Some(first) = (p.cx0..p.cx1).find(|&cx| row[cx]) else {
+                return false;
+            };
+            let last = (p.cx0..p.cx1).rev().find(|&cx| row[cx]).unwrap_or(first);
+            p.cx0 = first;
+            p.cx1 = last + 1;
+            true
+        });
         pieces
     }
 

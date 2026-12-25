@@ -415,3 +415,96 @@ fn skipping_dry_neighbour_chunks_gives_the_same_bytes_as_stepping_every_chunk() 
     assert!(depth(70.0, 48.0) > 0.0 && depth(94.0, 48.0) > 0.0);
     assert!(conserved(&a));
 }
+
+/// Pools poured here and there on a wide field: the chunks awake lie in a few strips of a
+/// step's pieces, which are cut down to them (only the awake chunks' cells are copied in and
+/// out). The bytes are pinned from before that cut and match on 1 and 4 threads.
+fn scattered_pools(threads: usize, ticks: u32) -> Sim {
+    let mut s = sim(&scene(
+        &field("water.fluids.json", 256, 256, 4000, 2, flat(), "Closed"),
+        "",
+    ));
+    s.world.insert_resource(Jobs::with_threads(threads));
+    let spots = [
+        (100.0, 100.0),
+        (450.0, 300.0),
+        (750.0, 550.0),
+        (150.0, 850.0),
+        (900.0, 950.0),
+    ];
+    for t in 0..ticks {
+        if t % 2 == 0 {
+            for &(x, z) in &spots {
+                engine_fluid::add(
+                    &mut s.world,
+                    None,
+                    "water",
+                    Region::Circle { x, z, r: 6.0 },
+                    20_000,
+                )
+                .unwrap();
+            }
+        }
+        s.step();
+    }
+    s
+}
+
+#[test]
+fn scattered_pools_on_a_wide_field_step_as_before_on_any_thread_count() {
+    let (mut a, mut b) = (scattered_pools(1, 120), scattered_pools(4, 120));
+    assert!(summary(&a.world, None).unwrap().awake < 16);
+    assert!(conserved(&a));
+    assert_eq!(a.state_hash(), b.state_hash());
+    assert_eq!(
+        a.state_hash(),
+        "b29ae95d6a98feda1423081eb13db39d85cdb0d7657838753d42235131cbad70"
+    );
+}
+
+/// Release only (`cargo test --release -p engine-fluid --test fluid -- --ignored`): the step
+/// of a 512 x 512 field of 4 m cells (256 chunks) with a few pools awake.
+#[test]
+#[ignore]
+fn a_few_awake_chunks_on_a_wide_field_cost() {
+    for layers in [1u32, 2] {
+        let mut s = sim(&scene(
+            &field("water.fluids.json", 512, 512, 4000, layers, flat(), "Closed"),
+            "",
+        ));
+        let spots = [
+            (200.0, 200.0),
+            (900.0, 600.0),
+            (1500.0, 1100.0),
+            (300.0, 1700.0),
+            (1800.0, 1900.0),
+        ];
+        let (mut ms, mut n, mut awake) = (0.0, 0, 0);
+        for t in 0..400 {
+            if t % 2 == 0 {
+                for &(x, z) in &spots {
+                    engine_fluid::add(
+                        &mut s.world,
+                        None,
+                        "water",
+                        Region::Circle { x, z, r: 6.0 },
+                        20_000,
+                    )
+                    .unwrap();
+                }
+            }
+            let t0 = std::time::Instant::now();
+            s.step();
+            if t >= 100 {
+                ms += t0.elapsed().as_secs_f64() * 1000.0;
+                n += 1;
+                awake += summary(&s.world, None).unwrap().awake;
+            }
+        }
+        println!(
+            "{layers} layer(s): {:.3} ms a step, {:.1} of 256 chunks awake",
+            ms / f64::from(n),
+            awake as f64 / f64::from(n)
+        );
+    }
+}
