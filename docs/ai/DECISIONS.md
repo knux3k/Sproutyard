@@ -93,6 +93,7 @@ Numbers (decision 0330):
 | 0874 | A fluid face pulls by its depth up to the depth whose waves cross half a cell a step, so small cells over deep water stay bounded; nothing changes below it | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
+| 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
 | 0850 | engine-sdk exports what a game's own systems touch: `Transform`, `SimClock`, `TimeOfDay`, ids, save parts and migration steps, `ActionState` and the pointer ray, and (by feature) hands, hand poses and save modules; never `DeviceState` | accepted |
 | 0851 | A game's systems read and dig the ground through the core seam, exported by engine-sdk; `GroundAccess::height_at_point` takes a point in space on flat and round ground | accepted |
