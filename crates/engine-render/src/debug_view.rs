@@ -87,14 +87,18 @@ impl DebugView {
         }
     }
 
-    /// Takes off `frame` what would hide the view's values: bloom and post effects (they
-    /// would blur and grade them), render scale, fog, the sky and environment background,
+    /// Takes off `frame` what would hide the view's values: bloom, post effects, depth of
+    /// field and a tone curve other than filmic (they would blur and grade them), render scale, fog, the sky and environment background,
     /// reflection probes and ray tracing; and makes every camera clear to black. What is
     /// drawn, culled and counted stays as it was. Sprites, particles and screen UI draw as
     /// usual on top.
     pub fn strip(frame: &mut FrameData) {
         frame.bloom = None;
         frame.effects = Default::default();
+        // Either sends the world through the HDR target, where the debug pass draws no
+        // overlay (decision 0886); the filmic curve is the one drawn without it.
+        frame.depth_of_field = None;
+        frame.tone_curve = Default::default();
         frame.scale = None;
         frame.fog = None;
         frame.sky = None;
@@ -129,5 +133,18 @@ mod tests {
             assert_eq!(DebugView::parse(v.name()), Some(v));
         }
         assert_eq!(DebugView::parse("lit"), None);
+    }
+
+    #[test]
+    fn strip_leaves_nothing_that_needs_the_hdr_target() {
+        let mut frame = crate::extract::FrameData {
+            depth_of_field: Some(engine_core::depth_of_field::DepthOfField::default()),
+            tone_curve: engine_core::spatial::ToneCurveKind::Neutral,
+            exposure: Some(1.0),
+            ..Default::default()
+        };
+        DebugView::strip(&mut frame);
+        assert!(frame.depth_of_field.is_none());
+        assert_eq!(frame.tone_curve, engine_core::spatial::ToneCurveKind::Filmic);
     }
 }

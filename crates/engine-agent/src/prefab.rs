@@ -474,22 +474,25 @@ fn copies(scene: &Scene) -> Vec<CopyRef> {
 struct Files<'a> {
     agent: &'a Agent,
     dir: PathBuf,
+    /// The types of the scene's game: the engine's plus its `components.json` (decision 0366).
+    registry: &'a Registry,
     cache: BTreeMap<String, Result<Resolved, Errors>>,
 }
 
 impl<'a> Files<'a> {
-    fn new(agent: &'a Agent, dir: PathBuf) -> Self {
+    fn new(agent: &'a Agent, dir: PathBuf, registry: &'a Registry) -> Self {
         Self {
             agent,
             dir,
+            registry,
             cache: BTreeMap::new(),
         }
     }
     fn get(&mut self, rel: &str) -> &Result<Resolved, Errors> {
-        let (agent, dir) = (self.agent, &self.dir);
+        let (agent, dir, registry) = (self.agent, &self.dir, self.registry);
         self.cache.entry(rel.to_string()).or_insert_with(|| {
             let p = prefab_path(agent, dir, rel)?;
-            pf::resolve(&p, rel, agent.registry())
+            pf::resolve(&p, rel, registry)
         })
     }
 }
@@ -594,14 +597,18 @@ pub(crate) fn scene_problems(agent: &Agent, scene_file: &str, scene: &Scene) -> 
     let Ok(dir) = scene_dir(agent, scene_file) else {
         return Vec::new();
     };
-    let mut files = Files::new(agent, dir);
+    let registry = match agent.registry_for(&dir) {
+        Ok(r) => r,
+        Err(e) => return e.0,
+    };
+    let mut files = Files::new(agent, dir, &registry);
     let by_id = index(scene);
     let mut next = next_free(scene);
     let mut out = Vec::new();
     for c in copies(scene) {
         match files.get(&c.file) {
             Err(e) => out.extend(e.0.iter().cloned().map(|d| d.entity(c.root).file(scene_file))),
-            Ok(r) => match plan(&by_id, &c, r, agent.registry(), &mut next) {
+            Ok(r) => match plan(&by_id, &c, r, &registry, &mut next) {
                 Ok(p) if p.stale(&by_id) => out.push(
                     Diagnostic::warning(
                         core_codes::PREFAB_STALE,
@@ -642,12 +649,16 @@ pub(crate) fn scene_problems(agent: &Agent, scene_file: &str, scene: &Scene) -> 
 
 /// Every `*.prefab.json` under the project, checked and resolved (nesting included).
 pub(crate) fn file_problems(agent: &Agent, path: &Path, shown: &str) -> Errors {
-    match pf::resolve(path, shown, agent.registry()) {
+    let registry = match agent.registry_for(path.parent().unwrap_or(Path::new(""))) {
+        Ok(r) => r,
+        Err(e) => return e,
+    };
+    match pf::resolve(path, shown, &registry) {
         // Old names the migration steps read (decision 0696): one warning for the file.
         Ok(_) => Errors(
             crate::read_text(path, shown)
                 .ok()
-                .and_then(|t| pf::parse_migrated(&t, agent.registry()).ok())
+                .and_then(|t| pf::parse_migrated(&t, &registry).ok())
                 .map(|(_, applied)| applied.warnings(Some(shown)))
                 .unwrap_or_default(),
         ),
@@ -748,14 +759,17 @@ fn create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, Errors>
         }
         taken.push(e);
     }
-    let entities = copy::copy_entities(&taken, 1, agent.registry()).map_err(|e| e.with_file(&input.scene))?;
-    let file = PrefabFile { entities };
-    pf::check(&file, agent.registry(), None).map_err(|e| e.with_file(&input.file))?;
-    write_atomic(&path, &input.file, pf::to_text(&file).as_bytes())?;
-    if let Err(e) = pf::resolve(&path, &input.file, agent.registry()) {
-        // The file was written by this call a moment ago; take it back.
-        let _ = std::fs::remove_file(&path);
-        return Err(e);
+    {
+        let registry = agent.registry_for(&file_dir)?;
+        let entities = copy::copy_entities(&taken, 1, &registry).map_err(|e| e.with_file(&input.scene))?;
+        let file = PrefabFile { entities };
+        pf::check(&file, &registry, None).map_err(|e| e.with_file(&input.file))?;
+        write_atomic(&path, &input.file, pf::to_text(&file).as_bytes())?;
+        if let Err(e) = pf::resolve(&path, &input.file, &registry) {
+            // The file was written by this call a moment ago; take it back.
+            let _ = std::fs::remove_file(&path);
+            return Err(e);
+        }
     }
     let keys: BTreeMap<u64, u64> = ids.iter().zip(1u64..).map(|(id, k)| (*id, k)).collect();
     let target = EditTarget {
@@ -789,11 +803,12 @@ fn instantiate_file(agent: &mut Agent, input: InstantiateInput) -> Result<Instan
     let rel = input.file.clone().unwrap_or_default();
     let dir = scene_dir(agent, &input.scene)?;
     let path = prefab_path(agent, &dir, &rel)?;
-    let r = pf::resolve(&path, &rel, agent.registry())?;
+    let registry = agent.registry_for(&dir)?;
+    let r = pf::resolve(&path, &rel, &registry)?;
     let scene = load_scene(agent, &input.scene)?;
     let first = next_free(&scene);
-    let mut placed =
-        copy::copy_entities(&r.entities, first, agent.registry()).map_err(|e| e.with_file(&rel))?;
+    let mut placed = copy::copy_entities(&r.entities, first, &registry).map_err(|e| e.with_file(&rel))?;
+    drop(registry);
     for (e, src) in placed.iter_mut().zip(&r.entities) {
         if e.id == first {
             if let Some(at) = &input.at {
@@ -874,7 +889,9 @@ struct StatusOutput {
 
 fn status(agent: &mut Agent, input: StatusInput) -> Result<StatusOutput, Errors> {
     let scene = load_scene(agent, &input.scene)?;
-    let mut files = Files::new(agent, scene_dir(agent, &input.scene)?);
+    let dir = scene_dir(agent, &input.scene)?;
+    let registry = agent.registry_for(&dir)?;
+    let mut files = Files::new(agent, dir, &registry);
     let by_id = index(&scene);
     let mut next = next_free(&scene);
     let mut all = Vec::new();
@@ -888,7 +905,7 @@ fn status(agent: &mut Agent, input: StatusInput) -> Result<StatusOutput, Errors>
         let state = match files.get(&c.file) {
             Err(e) if e.0.iter().any(|d| d.code == core_codes::PREFAB_MISSING_FILE) => "missing_file",
             Err(_) => "bad_file",
-            Ok(r) => match plan(&by_id, &c, r, agent.registry(), &mut next) {
+            Ok(r) => match plan(&by_id, &c, r, &registry, &mut next) {
                 Ok(p) if p.stale(&by_id) => "stale",
                 Ok(_) => "current",
                 Err(_) => "bad_file",
@@ -943,7 +960,9 @@ struct SyncOutput {
 
 fn sync(agent: &mut Agent, input: SyncInput) -> Result<SyncOutput, Errors> {
     let scene = load_scene(agent, &input.scene)?;
-    let mut files = Files::new(agent, scene_dir(agent, &input.scene)?);
+    let dir = scene_dir(agent, &input.scene)?;
+    let registry = agent.registry_for(&dir)?;
+    let mut files = Files::new(agent, dir, &registry);
     let by_id = index(&scene);
     let mut next = next_free(&scene);
     let mut replace: BTreeMap<u64, SceneEntity> = BTreeMap::new();
@@ -959,7 +978,7 @@ fn sync(agent: &mut Agent, input: SyncInput) -> Result<SyncOutput, Errors> {
             Ok(r) => r,
             Err(e) => return Err(e.clone().with_file(&input.scene)),
         };
-        let p = plan(&by_id, &c, r, agent.registry(), &mut next)?;
+        let p = plan(&by_id, &c, r, &registry, &mut next)?;
         if !p.stale(&by_id) {
             continue;
         }
@@ -1100,7 +1119,8 @@ fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Error
     let path = prefab_path(agent, &dir, &c.file)?;
     let text = crate::read_text(&path, &c.file)?;
     let old = pf::parse(&text).map_err(|e| e.with_file(&c.file))?;
-    let old_resolved = pf::resolve(&path, &c.file, agent.registry())?;
+    let registry = agent.registry_for(&dir)?;
+    let old_resolved = pf::resolve(&path, &c.file, &registry)?;
     // Members by key, the root first.
     let mut members: Vec<(u64, u64)> = c
         .members
@@ -1118,7 +1138,7 @@ fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Error
             if n == "PrefabLink" || (*id == c.root && pf::ROOT_OWNED.contains(&n.as_str())) {
                 continue;
             }
-            components.insert(n.clone(), copy::remap_value(agent.registry(), n, v, &map, *id)?);
+            components.insert(n.clone(), copy::remap_value(&registry, n, v, &map, *id)?);
         }
         // The root's place belongs to each copy: the file keeps its own.
         if *id == c.root
@@ -1155,7 +1175,8 @@ fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Error
         });
     }
     let file = PrefabFile { entities };
-    pf::check(&file, agent.registry(), None).map_err(|e| e.with_file(&c.file))?;
+    pf::check(&file, &registry, None).map_err(|e| e.with_file(&c.file))?;
+    drop(registry);
     write_atomic(&path, &c.file, pf::to_text(&file).as_bytes())?;
     let count = file.entities.len();
     let ids: Vec<u64> = c.members.clone();
@@ -1177,13 +1198,14 @@ fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Error
     // Count the other copies the new file leaves behind.
     let scene = load_scene(agent, &input.scene)?;
     let by_id = index(&scene);
-    let r = pf::resolve(&path, &c.file, agent.registry())?;
+    let registry = agent.registry_for(&dir)?;
+    let r = pf::resolve(&path, &c.file, &registry)?;
     let mut next = next_free(&scene);
     let mut other_copies_stale = 0;
     for o in copies(&scene) {
         if o.root != c.root
             && o.file == c.file
-            && plan(&by_id, &o, &r, agent.registry(), &mut next).is_ok_and(|p| p.stale(&by_id))
+            && plan(&by_id, &o, &r, &registry, &mut next).is_ok_and(|p| p.stale(&by_id))
         {
             other_copies_stale += 1;
         }

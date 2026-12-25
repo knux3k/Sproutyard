@@ -416,10 +416,13 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
         if !changed && known == Some((look, phase)) {
             continue;
         }
-        let built = set.and_then(|set| {
-            let frame = Frame { set, tick, phase };
-            build_map(&mut tw, e, id, map, &t, off, physics, two_d, look, image, &frame)
-        });
+        let built = match set {
+            Ok(set) => {
+                let frame = Frame { set, tick, phase };
+                build_map(&mut tw, e, id, map, &t, off, physics, two_d, look, image, &frame)
+            }
+            Err(msg) => Err((msg, Vec::new())),
+        };
         match built {
             Ok(work) => {
                 adds.extend(work.adds);
@@ -433,14 +436,18 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
                     },
                 );
             }
-            Err(msg) => {
-                // A broken map is drawn and collided as nothing until it is fixed.
+            Err((msg, taken)) => {
+                // A broken map is drawn and collided as nothing until it is fixed: the bodies
+                // the failed build already took out are removed too.
+                removes.extend(taken);
                 removes.extend(drop_map(&mut tw, id));
+                // Its look is kept, so the same broken map is not built and reported again
+                // every tick; an edit or a new look tries again.
                 tw.maps.insert(
                     id,
                     MapState {
-                        look: 0,
-                        phase: 0,
+                        look,
+                        phase,
                         error: Some(msg.clone()),
                     },
                 );
@@ -513,7 +520,8 @@ struct Work {
     removes: Vec<u64>,
 }
 
-/// Rebuilds the chunks of one map that differ from what was built.
+/// Rebuilds the chunks of one map that differ from what was built. An error carries the body
+/// keys already taken out of the built state, which still have to leave physics.
 #[allow(clippy::too_many_arguments)]
 fn build_map(
     tw: &mut TileWorld,
@@ -527,9 +535,9 @@ fn build_map(
     look: u64,
     image: std::result::Result<[u32; 2], String>,
     rules: &Frame,
-) -> std::result::Result<Work, String> {
-    let size = build::check(map)?;
-    let image = image?;
+) -> std::result::Result<Work, (String, Vec<u64>)> {
+    let size = build::check(map).map_err(|m| (m, Vec::new()))?;
+    let image = image.map_err(|m| (m, Vec::new()))?;
     let mut work = Work {
         adds: Vec::new(),
         removes: Vec::new(),
@@ -683,10 +691,11 @@ fn build_map(
         }
     }
     if missing > 0 {
-        return Err(format!(
+        let msg = format!(
             "{missing} cells name a tile past the last tile of `{}` ({} x {} pixels in {} x {} tiles)",
             map.tileset, image[0], image[1], map.tile_size.width, map.tile_size.height
-        ));
+        );
+        return Err((msg, work.removes));
     }
     Ok(work)
 }

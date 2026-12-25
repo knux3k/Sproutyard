@@ -231,6 +231,50 @@ fn made_assets_need_a_method_and_cc0_license_files() {
     assert!(engine_pool::write_file(&base.join("x.license.json"), b"{}").is_err());
 }
 
+/// The gates do not fail open: a provenance record that does not parse counts as provider
+/// output, and licence texts under other names (`OFL.txt`, `EULA.txt`, a readme naming CC BY)
+/// are read and refused.
+#[test]
+fn odd_licence_names_and_broken_provenance_are_refused() {
+    let base = temp("fail-closed");
+    let pool = new_pool(&base);
+    let broken = made(
+        "Broken",
+        vec![
+            ("x.png", png([3, 3, 3, 255])),
+            ("x.provenance.json", b"{".to_vec()),
+        ],
+    );
+    assert_eq!(code(add(&pool, broken, None, false)), codes::GENERATED);
+    for (name, text) in [
+        ("OFL.txt", "SIL OPEN FONT LICENSE Version 1.1"),
+        (
+            "EULA.txt",
+            "End user license agreement. You may use this in one game.",
+        ),
+        ("CC-BY-4.0.txt", "Creative Commons Attribution 4.0 International"),
+        ("readme.md", "Made by me. Licensed under CC BY 4.0."),
+    ] {
+        let c = made(
+            "Odd",
+            vec![
+                ("texture.png", png([4, 4, 4, 255])),
+                (name, text.as_bytes().to_vec()),
+            ],
+        );
+        assert_eq!(code(add(&pool, c, None, false)), codes::NOT_CC0, "{name}");
+    }
+    // A readme that names no licence is not a licence file.
+    let readme = made(
+        "Readme",
+        vec![
+            ("texture.png", png([5, 5, 5, 255])),
+            ("readme.txt", b"A brick wall.".to_vec()),
+        ],
+    );
+    add(&pool, readme, None, false).unwrap();
+}
+
 #[test]
 fn generated_assets_need_a_persons_dedication() {
     let base = temp("generated");
@@ -861,4 +905,42 @@ fn a_recorded_capture_replays_through_the_adapters() {
     std::fs::write(bad.join("capture.json"), br#"{"format":"other/1","entries":[]}"#).unwrap();
     assert!(Replay::open(&bad).unwrap_err().contains("format"));
     let _ = std::fs::remove_dir_all(&base);
+}
+
+#[test]
+fn verify_holds_hand_written_records_to_the_admission_rules() {
+    let base = engine_host::temp_dir("pool-verify-rules").unwrap();
+    let pool = new_pool(base.path());
+    let id = add(
+        &pool,
+        made("Plum", vec![("texture.png", png([90, 20, 90, 255]))]),
+        None,
+        false,
+    )
+    .unwrap()
+    .id;
+    let record = pool.root().join("assets").join(&id).join("asset.json");
+    let problems = |pool: &Pool| -> Vec<String> {
+        engine_pool::verify::verify(pool)
+            .problems
+            .into_iter()
+            .filter(|p| p.asset == id)
+            .map(|p| p.message)
+            .collect()
+    };
+    assert!(problems(&pool).is_empty(), "{:?}", problems(&pool));
+    let good: serde_json::Value = serde_json::from_slice(&std::fs::read(&record).unwrap()).unwrap();
+    // A hand-written online record with no page and no license file.
+    let mut online = good.clone();
+    online["source"] = json!({ "origin": "online", "library": "kenney" });
+    std::fs::write(&record, serde_json::to_vec_pretty(&online).unwrap()).unwrap();
+    let found = problems(&pool);
+    assert!(found.iter().any(|m| m.contains("page")), "{found:?}");
+    assert!(found.iter().any(|m| m.contains("license file")), "{found:?}");
+    // A listed path that leaves the asset folder.
+    let mut outside = good.clone();
+    outside["files"][0]["path"] = json!("../../pool.json");
+    std::fs::write(&record, serde_json::to_vec_pretty(&outside).unwrap()).unwrap();
+    let found = problems(&pool);
+    assert!(found.iter().any(|m| m.contains("not a plain path")), "{found:?}");
 }

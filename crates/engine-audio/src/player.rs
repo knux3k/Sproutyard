@@ -51,6 +51,8 @@ pub const MAX_PER_SOUND: usize = 12;
 const MAX_COUNTED_SOUNDS: usize = 32;
 /// Most `Music` entities playing at once (kira has 8 clocks).
 const MAX_MUSIC: usize = 4;
+/// Sound names whose failure is remembered; past it the list starts again.
+const MAX_FAILED: usize = 256;
 /// Parameter changes glide over this long, so per-frame updates do not crackle.
 const GLIDE: Duration = Duration::from_millis(30);
 /// Tracks the player may hold: one per voice and per music stem (decision 0495).
@@ -431,6 +433,9 @@ struct MusicVoice {
 pub struct Player<B: Backend = DefaultBackend> {
     manager: AudioManager<B>,
     cache: BTreeMap<String, Clip>,
+    /// Sounds that failed to load, with the message: not read again every frame until a hot
+    /// reload touches the file, the language or the bank changes (at most [`MAX_FAILED`]).
+    failed: BTreeMap<String, String>,
     /// Sound files whose sidecar asks for it are decoded while they play (decision 0509).
     /// Off for the offline mixdown: kira decodes a streamed sound on a thread of its own,
     /// which a render faster than real time would outrun, so the output would vary.
@@ -595,6 +600,7 @@ impl<B: Backend> Player<B> {
         Self {
             manager,
             cache: BTreeMap::new(),
+            failed: BTreeMap::new(),
             stream_files: false,
             language_serial: engine_host::files::language_serial(),
             base_dir,
@@ -792,6 +798,7 @@ impl<B: Backend> Player<B> {
         if on != self.stream_files {
             self.stream_files = on;
             self.cache.clear();
+            self.failed.clear();
         }
     }
 
@@ -811,11 +818,24 @@ impl<B: Backend> Player<B> {
             self.language_serial = serial;
             self.cache
                 .retain(|k, _| !engine_host::files::per_language_kind(Path::new(k.as_str())));
+            self.failed.clear();
         }
         if let Some(d) = self.cache.get(sound) {
             return Ok(d.clone());
         }
-        let d = load_clip(sound, &self.base_dir, self.stream_files)?;
+        if let Some(m) = self.failed.get(sound) {
+            return Err(m.clone()); // the caller reports it; the map keeps its own
+        }
+        let d = match load_clip(sound, &self.base_dir, self.stream_files) {
+            Ok(d) => d,
+            Err(m) => {
+                if self.failed.len() >= MAX_FAILED {
+                    self.failed.clear();
+                }
+                self.failed.insert(sound.to_string(), m.clone()); // kept and returned
+                return Err(m);
+            }
+        };
         // The cache and the caller each hold a reference to the same frames or bytes.
         self.cache.insert(sound.to_string(), d.clone());
         Ok(d)
@@ -1406,6 +1426,8 @@ impl<B: Backend> Player<B> {
         }
         self.reload_generation = Some(batch.generation);
         let changes = batch.changes();
+        // A file that failed is tried again when it changes.
+        self.failed.retain(|k, _| !changes.touches(k));
         let keys: Vec<String> = self
             .cache
             .keys()
@@ -1434,6 +1456,7 @@ impl<B: Backend> Player<B> {
             return;
         }
         self.bank_version = Some(bank.version());
+        self.failed.retain(|k, _| !k.starts_with("bank:"));
         let gone: Vec<String> = self
             .bank_seen
             .keys()
@@ -1581,6 +1604,11 @@ impl<B: Backend> Player<B> {
 
     /// Starts the stems of `m` together, `at` seconds in (each stem wraps at its own length).
     fn start_music(&mut self, m: &Music, bus: Option<&str>, at: Option<f64>) -> Result<MusicVoice, String> {
+        // Every stem is loaded first: a stem that fails makes no clock and no tracks.
+        let mut clips = Vec::with_capacity(m.layers.len());
+        for l in &m.layers {
+            clips.push(self.data(&l.sound)?);
+        }
         let mut clock = self
             .manager
             .add_clock(ClockSpeed::TicksPerSecond(100.0))
@@ -1592,8 +1620,7 @@ impl<B: Backend> Player<B> {
         });
         let mut stems = Vec::new();
         let mut on_bus = 0;
-        for (i, l) in m.layers.iter().enumerate() {
-            let clip = self.data(&l.sound)?;
+        for (i, (l, clip)) in m.layers.iter().zip(clips).enumerate() {
             let length = clip.seconds();
             let how = Start {
                 panning: 0.0,

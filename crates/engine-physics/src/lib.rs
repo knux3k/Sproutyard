@@ -451,7 +451,6 @@ pub(crate) struct StepInput {
     dt: f32,
     gravity: [f32; 3],
     tick: u64,
-    actions: ActionState,
     dir: std::path::PathBuf,
 }
 
@@ -463,8 +462,6 @@ impl StepInput {
                 .get_resource::<PhysicsSettings>()
                 .map_or([0.0, -9.81, 0.0], |s| [s.gravity.x, s.gravity.y, s.gravity.z]),
             tick: world.resource::<SimClock>().tick,
-            // Copied: the step borrows the world mutably while it reads the actions.
-            actions: world.get_resource::<ActionState>().cloned().unwrap_or_default(),
             dir: world
                 .get_resource::<SceneDir>()
                 .map(|d| d.0.clone())
@@ -522,9 +519,16 @@ pub(crate) fn run_step(
         Physics::D3(s) => dims::d3::follow_shapes(s, world, ids, &step.dir, track, tick),
         Physics::D2(s) => dims::d2::follow_shapes(s, world, ids, &step.dir, track, tick),
     }
-    match physics {
-        Physics::D3(s) => dims::d3::tick(s, world, ids, &step.actions, dt, g, tick),
-        Physics::D2(s) => dims::d2::tick(s, world, ids, &step.actions, dt, g, tick),
+    // The actions are lent out of the world for the step, which borrows the world mutably
+    // and reads no `ActionState` of its own; copying them cost an allocation per action name.
+    let mut run = |world: &mut World, actions: &ActionState| match physics {
+        Physics::D3(s) => dims::d3::tick(s, world, ids, actions, dt, g, tick),
+        Physics::D2(s) => dims::d2::tick(s, world, ids, actions, dt, g, tick),
+    };
+    if world.contains_resource::<ActionState>() {
+        world.resource_scope(|world, actions: Mut<ActionState>| run(world, &actions));
+    } else {
+        run(world, &ActionState::default());
     }
 }
 

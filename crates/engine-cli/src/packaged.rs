@@ -283,8 +283,9 @@ pub(crate) fn replay(engine: &Engine, game: &Packaged, file: &str, headless: boo
 
 fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> ExitCode {
     use engine_agent::replay::{ReplayFile, verify_file};
-    let path = PathBuf::from(file);
-    // Scene paths are relative to the package folder.
+    // The file is named from the folder the player is in, so it is made absolute before
+    // the move into the package folder, which scene paths are relative to.
+    let path = std::path::absolute(file).unwrap_or_else(|_| PathBuf::from(file));
     let _ = std::env::set_current_dir(&game.dir);
     let fail = |message: String| {
         println!("{}", serde_json::json!({ "ok": false, "error": message }));

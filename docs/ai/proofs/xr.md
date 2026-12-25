@@ -42,8 +42,9 @@ SteamVR stand-in headset (decision 0910): `cargo test -p engine-standin` checks 
 `sproutyard standin`: the datagram layout at fixed offsets, the script timeline (smooth poses,
 held buttons, ignored names counted and bounded), a run against a fake driver over a real
 local socket (frames in order, status and a haptic back, the marker written and removed) and
-`standin.no_driver` when nothing answers. The driver itself is not merged yet (owner review);
-in the cloud it ran in a fake vrserver against this player: off with no marker or a stale one,
+`standin.no_driver` when nothing answers. The driver (`tools/steamvr-standin/`, owner-reviewed C++)
+runs in a fake vrserver against this player (`test.sh`; CI job `stand-in driver` builds it on
+Linux and with MSVC on Windows, the `xr` job runs the whole check): off with no marker or a stale one,
 compositor paced at 90 Hz (interval p50 11.11 ms, p99 11.3 ms), final poses and inputs as
 scripted, haptic returned, devices disconnected within a second of the player stopping; also
 clean under AddressSanitizer and UndefinedBehaviorSanitizer. Never run under real SteamVR.

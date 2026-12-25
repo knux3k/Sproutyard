@@ -196,6 +196,15 @@ impl<A: Achievements> Tracker<A> {
     /// Sets a stat; returns the achievements this unlocked.
     pub fn set_stat(&mut self, id: &str, value: StatValue) -> Result<Vec<String>> {
         let def = self.stat_def(id)?.clone();
+        // JSON has no NaN or infinity: saved, the stat would come back as `null`.
+        if let StatValue::Float(v) = value
+            && !v.is_finite()
+        {
+            return Err(PlatformError::new(
+                codes::KIND,
+                format!("stat {id:?} must be a finite number, not {v}"),
+            ));
+        }
         let value = match (def.kind, value) {
             (StatKind::Int, StatValue::Int(v)) => StatValue::Int(match def.max {
                 Some(m) => v.min(m as i32),

@@ -324,6 +324,18 @@ pub fn questions(
         });
     }
     let mut notes = Vec::new();
+    if answer(answers, "pickup_count").is_none()
+        && brief.template.def().counts.is_some()
+        && let Some(n) = prompt::count_of(prompt_text, &brief.words.pickups)
+        && n != brief.pickup_count.unwrap_or(n)
+    {
+        notes.push(format!(
+            "The idea asks for {n} {}; a starter game holds 1 to {}, so the guess is {}.",
+            brief.words.pickups,
+            crate::PICKUPS_MAX,
+            brief.pickup_count.unwrap_or(n)
+        ));
+    }
     let other = prompt::other_genres(prompt_text);
     if !other.is_empty() {
         notes.push(format!(
@@ -516,7 +528,11 @@ pub fn brief_from_answers(
                 None => Ok(None),
             }
         };
-        b.pickup_count = count("pickup_count")?.or_else(|| prompt::count_of(prompt_text, &b.words.pickups));
+        // A number the prompt gave is only a guess: it is held to what a brief allows, and
+        // `questions` says so.
+        b.pickup_count = count("pickup_count")?.or_else(|| {
+            prompt::count_of(prompt_text, &b.words.pickups).map(|n| n.clamp(1, crate::PICKUPS_MAX))
+        });
         b.enemy_count = count("enemy_count")?;
     }
     let named = |id: &str| answer(answers, id).is_some();
@@ -679,6 +695,17 @@ mod tests {
             qs.iter().find(|q| q.id == "genre").unwrap().answer.as_deref(),
             Some("Platformer")
         );
+    }
+
+    #[test]
+    fn a_prompt_with_a_large_number_still_makes_a_brief() {
+        let prompt_text = "a maze where you collect 50 coins";
+        let a = answers(&[("pickups", "coins")]);
+        let b = brief_from_answers(prompt_text, &a, None, None).unwrap();
+        assert_eq!(b.pickup_count, Some(crate::PICKUPS_MAX));
+        b.check().unwrap();
+        let (_, notes) = questions(prompt_text, &a, None, None).unwrap();
+        assert!(notes.iter().any(|n| n.contains("50 coins")), "{notes:?}");
     }
 
     #[test]

@@ -322,3 +322,31 @@ fn a_sidecar_changes_what_the_loaders_read() {
         "{lo:?} {hi:?}"
     );
 }
+
+/// A model named with a piece (`file.gltf#Node#only`, as `gltf_instantiate` writes) is in use,
+/// and so is a texture a `.gltf` names by `uri`; a piece of a file that is not there is missing.
+#[test]
+fn pieces_and_textures_inside_a_gltf_count_as_uses() {
+    let dir = engine_host::temp_dir("asset-list-pieces").unwrap();
+    let d = dir.path();
+    std::fs::create_dir_all(d.join("art")).unwrap();
+    gltf(&d.join("art/kit.gltf"), true);
+    let mut kit: Value = serde_json::from_slice(&std::fs::read(d.join("art/kit.gltf")).unwrap()).unwrap();
+    kit["images"] = json!([{ "uri": "kit_color.png" }]);
+    std::fs::write(d.join("art/kit.gltf"), kit.to_string()).unwrap();
+    png(&d.join("art/kit_color.png"), 8, 8);
+    std::fs::write(d.join("LICENSE.md"), "kit.gltf kit_color.png CC0\n").unwrap();
+    std::fs::write(
+        d.join("level.scene.json"),
+        scene_using(&["art/kit.gltf#Floor-col#only", "art/gone.gltf#Wall"]),
+    )
+    .unwrap();
+    let mut agent = Agent::new(d.to_path_buf(), false);
+    let r = agent.call("asset_check", json!({ "limit": 100 })).unwrap();
+    assert!(codes_for(&r, "art/kit.gltf").is_empty(), "{r}");
+    assert!(codes_for(&r, "art/kit_color.png").is_empty(), "{r}");
+    assert!(
+        codes_for(&r, "level.scene.json").contains(&"asset.missing".to_string()),
+        "{r}"
+    );
+}

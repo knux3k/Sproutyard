@@ -253,8 +253,29 @@ fn malformed_maps_are_reported() {
     ));
     let e = entity(&mut s, 1);
     s.world.get_mut::<TileMap>(e).unwrap().layers[0].rows[1].push('#');
-    s.step();
+    // The map stays broken: it is reported once, not again every tick.
+    for _ in 0..10 {
+        s.step();
+    }
     let log = s.world.resource::<engine_core::module::EventLog>();
     assert_eq!(log.events.iter().filter(|e| e.kind == "tilemap_error").count(), 1);
     assert!(batches(&s).is_empty());
+}
+
+/// An edit that leaves fewer boxes and names a tile past the tileset removes every box of the
+/// map, not only the new ones: no collider is left behind with no owner.
+#[test]
+fn a_broken_edit_leaves_no_colliders() {
+    let rows = vec!["#~#~#~#".to_string()];
+    let mut map = tilemap(&rows, transform([0.0; 3], [0.0, 0.0, 0.0, 1.0]));
+    map["TileMap"]["palette"].as_array_mut().unwrap().push(json!(
+        {"symbol": "X", "tile": 9999, "solid": false, "one_way": false, "flip_x": false, "flip_y": false}
+    ));
+    let mut s = sim(&scene("Dim2", map, &[]));
+    s.step();
+    assert_eq!(engine_physics::body_count(&s.world), 4);
+    let e = entity(&mut s, 1);
+    s.world.get_mut::<TileMap>(e).unwrap().layers[0].rows[0] = "#~~~~~X".to_string();
+    s.step();
+    assert_eq!(engine_physics::body_count(&s.world), 0);
 }

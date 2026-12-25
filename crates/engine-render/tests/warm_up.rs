@@ -106,6 +106,32 @@ fn a_material_turning_see_through_in_play_needs_no_new_pipeline() {
 }
 
 #[test]
+fn depth_of_field_or_a_tone_curve_warms_the_hdr_variants_too() {
+    let Some(gpu) = gpu() else { return };
+    // Either sends the world through the HDR target with no bloom (decision 0886).
+    for hdr in ["depth_of_field", "tone_curve"] {
+        let mut sim = scene(&[CUBE]);
+        if hdr == "depth_of_field" {
+            sim.world
+                .insert_resource(engine_core::depth_of_field::DepthOfField::default());
+        } else {
+            sim.world
+                .insert_resource(engine_core::spatial::ToneMapping { exposure: 1.0 });
+            sim.world.insert_resource(engine_core::spatial::ToneCurve {
+                kind: engine_core::spatial::ToneCurveKind::Neutral,
+            });
+        }
+        let mut off = offscreen(&gpu);
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        let cube = entity(&mut sim, 2);
+        sim.world.get_mut::<Material>(cube).unwrap().base_color.a = 0.5;
+        sim.step();
+        off.render(&gpu, &extract(&sim.world), None).unwrap();
+        assert_eq!(off.late_pipelines(), 0, "{hdr}: {:?}", off.late_pipeline_names());
+    }
+}
+
+#[test]
 fn a_pipeline_made_in_play_is_counted_and_warm_up_avoids_it() {
     let Some(gpu) = gpu() else { return };
     // The emitter's component, taken from a scene that has it.

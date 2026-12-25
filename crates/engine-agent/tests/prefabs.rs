@@ -421,3 +421,50 @@ fn copies_simulate_exactly_like_the_same_scene_without_markers() {
     assert_eq!(a, b);
     assert_ne!(ha, hb, "the markers themselves are state");
 }
+
+/// A game's own components (its `components.json`, decision 0366) go through the prefab
+/// operations like the engine's: create, instantiate, status, sync and apply keep them.
+#[test]
+fn a_games_own_components_go_through_prefabs() {
+    let tmp = engine_host::temp_dir("prefabs-game-components").unwrap();
+    let d = tmp.path();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"t","version":1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("components.json"),
+        r#"{ "version": 1, "components": { "Health": { "fields": { "hp": { "type": "integer", "default": 10 } } } } }"#,
+    )
+    .unwrap();
+    let mut agent = Agent::new(d, false);
+    call(&mut agent, "scene_create", json!({ "scene": SCENE }));
+    call(
+        &mut agent,
+        "entity_create",
+        json!({ "scene": SCENE, "id": 10, "name": "slime", "components": {
+            "Transform": at(0.0, 0.0), "Health": { "hp": 3 } } }),
+    );
+    call(
+        &mut agent,
+        "prefab_create",
+        json!({ "scene": SCENE, "root": 10, "file": "slime.prefab.json" }),
+    );
+    let out = call(
+        &mut agent,
+        "prefab_instantiate",
+        json!({ "scene": SCENE, "file": "slime.prefab.json", "at": at(2.0, 0.0) }),
+    );
+    let copy = out["entities"][0]["id"].as_u64().unwrap();
+    assert_eq!(entity(&scene(d), copy)["components"]["Health"]["hp"], 3);
+    call(&mut agent, "prefab_status", json!({ "scene": SCENE }));
+    call(
+        &mut agent,
+        "component_set",
+        json!({ "scene": SCENE, "id": 10, "component": "Health", "value": { "hp": 5 } }),
+    );
+    call(&mut agent, "prefab_apply", json!({ "scene": SCENE, "root": 10 }));
+    call(&mut agent, "prefab_sync", json!({ "scene": SCENE }));
+    assert_eq!(entity(&scene(d), copy)["components"]["Health"]["hp"], 5);
+}

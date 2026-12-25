@@ -541,12 +541,9 @@ fn item_at(
 /// True when no entity has a panel or a canvas, no world pointer is set and no screen pointer
 /// action exists: the tick has nothing to do. Reads archetypes only, so it allocates nothing.
 fn idle(world: &World) -> bool {
-    let present = |id: Option<bevy_ecs::component::ComponentId>| {
-        id.is_some_and(|id| world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)))
-    };
-    let components = world.components();
-    !present(components.component_id::<UiPanel>())
-        && !present(components.component_id::<UiCanvas>())
+    use engine_core::present::any;
+    !any::<UiPanel>(world)
+        && !any::<UiCanvas>(world)
         && world.get_resource::<UiPointers>().is_none_or(|p| p.0.is_empty())
         && crate::screen::screen_pointer(world.get_resource::<ActionState>()).is_none()
 }

@@ -1050,8 +1050,10 @@ impl Grid {
     /// Whether `cell` can take `kind` this step: it holds it, or has a free slot (then `true`
     /// in the second place: a new type arrives).
     fn accepts(&self, cell: usize, kind: u8) -> (bool, bool) {
-        // A tile's wall takes nothing (and is no new type's front).
-        if self.halo && self.ground[cell] >= WALL_UM {
+        // A wall takes nothing and is no new type's front: a tile's halo wall, or a coarse
+        // cell whose ground is not there yet. Water already flowing into a cell that turns to
+        // wall stops here, not by a pull of its depth times the wall's head (past an i64).
+        if self.ground[cell] >= WALL_UM {
             return (false, false);
         }
         let s = self.cell_slots(cell);
@@ -1848,7 +1850,11 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64,
     let pull = (i128::from(k_q40) * i128::from(depth) * i128::from(dh)) >> 40;
     let pull = pull.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     let damped = ((u128::from(old) * u128::from(keep_q16)) >> 16) as i64;
-    if dh.abs() <= still_um || pull == 0 || (old < 1 << OUT_SHIFT && pull.abs() < min_pull) {
+    // `unsigned_abs`: the pull may sit at `i64::MIN`, whose `abs` overflows.
+    if dh.unsigned_abs() <= still_um.unsigned_abs()
+        || pull == 0
+        || (old < 1 << OUT_SHIFT && pull.unsigned_abs() < min_pull.unsigned_abs())
+    {
         return (damped / 2) as u64;
     }
     let kept = if old < 1 << OUT_SHIFT { old as i64 } else { damped };
@@ -2036,6 +2042,53 @@ mod tests {
             // The pour stands 3.84 m in its cell before the first step.
             assert!(worst < 3_000_000, "{depth} um deep: waves of {worst} um");
         }
+    }
+
+    /// A coarse cell whose ground is not there yet is a wall (`WALL_UM`). Water already
+    /// flowing into a cell that then turns into one was pulled back by its depth times a
+    /// thousand kilometres of head, past what an i64 holds, and taking that pull's size
+    /// panicked in a debug build. Here 8 m cells step every 4 ticks: 20 m of water runs onto
+    /// a dry row, the row turns into a wall, and the next steps must take nothing into it.
+    #[test]
+    fn water_flowing_into_a_cell_that_turns_to_wall_stops() {
+        let c = water();
+        let n = 32;
+        let mut g = Grid::new(n, n, 1, 8_000, 4.0 / 60.0, false);
+        let v = g.vol_of_um(20_000_000);
+        for i in 6 * n..n * n {
+            g.add(i, 0, v, &c);
+        }
+        let jobs = Jobs::inline();
+        for _ in 0..2 {
+            g.step(&c, &jobs);
+        }
+        for x in 0..n {
+            g.wall(5 * n + x);
+        }
+        let put = total(&g);
+        let held: u64 = (0..5 * n).map(|i| g.vol_in(i, 0)).sum();
+        for _ in 0..50 {
+            g.step(&c, &jobs);
+        }
+        assert_eq!(total(&g), put);
+        assert!(
+            (5 * n..6 * n).all(|i| g.vol_in(i, 0) == 0),
+            "water entered the wall"
+        );
+        let beyond: u64 = (0..5 * n).map(|i| g.vol_in(i, 0)).sum();
+        assert!(beyond <= held, "water crossed the wall");
+    }
+
+    /// A pull clamped to the i64 range: taking its size must not overflow there.
+    #[test]
+    fn a_pull_at_the_i64_limit_is_safe() {
+        // 8 m cells every 4 ticks pull 0.73 cm3/2^24 per um^2; 20 m against a wall's head.
+        let k = 803_000_000_000;
+        let old = 1 << 40;
+        assert_eq!(flow(old, 20_000_000, -WALL_UM, 1 << 16, k, 10, 0), 0);
+        assert_eq!(flow(old, 20_000_000, -WALL_UM, 1 << 16, k, 10, 5), 0);
+        assert_eq!(flow(0, 20_000_000, -WALL_UM, 1 << 16, k, 10, 5), 0);
+        assert_eq!(flow(0, 20_000_000, WALL_UM, 1 << 16, k, 10, 5), i64::MAX as u64);
     }
 
     #[test]
