@@ -15,6 +15,7 @@ engine-cli = { path = "../engine-cli", default-features = false }
 engine-input = { path = "../engine-input" }
 engine-xr = { path = "../engine-xr" }
 # Only with the feature that runs their module.
+engine-scatter = { path = "../engine-scatter", optional = true }
 engine-weather = { path = "../engine-weather", optional = true }
 engine-fluid = { path = "../engine-fluid", optional = true }
 engine-physics = { path = "../engine-physics", optional = true }
@@ -52,6 +53,7 @@ xr = ["engine-cli/xr"]
 gamepad = ["engine-cli/gamepad"]
 netplay = ["engine-cli/netplay"]
 starter = ["engine-cli/starter"]
+step = ["engine-cli/step"]
 ui3d = ["engine-cli/ui3d"]
 editor = ["engine-cli/editor"]
 studio = ["engine-cli/studio"]
@@ -61,7 +63,7 @@ path = ["engine-cli/path"]
 tilemap = ["engine-cli/tilemap"]
 timeline = ["engine-cli/timeline"]
 terrain = ["engine-cli/terrain", "dep:engine-terrain"]
-scatter = ["engine-cli/scatter"]
+scatter = ["engine-cli/scatter", "dep:engine-scatter"]
 fluid = ["engine-cli/fluid", "dep:engine-fluid"]
 cells = ["engine-cli/cells", "dep:engine-cells"]
 weather = ["engine-cli/weather", "dep:engine-weather"]

@@ -19,6 +19,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
   and `up_axis` move the parts of a model with it; importing again picks up added textures
   (#566).
+- Content: a STEP file is read once into a cached model that packages carry, so packaged games
+  need no STEP reader (AST-18).
 
 Internal: #562.
 

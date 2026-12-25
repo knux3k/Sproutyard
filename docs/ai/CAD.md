@@ -3,8 +3,9 @@
 A game that designs its models in a CAD program can load the STEP file itself (`.step` or
 `.stp`), with no glTF copy in between (decision 0790, roadmap `docs/ai/roadmap/cad.md`). The
 reader is the `engine-step` crate, safe Rust started from stepmesh 0.2; `engine-assets` turns
-what it reads into a model (`crates/engine-assets/src/step_file.rs`, feature `step`, on by
-default).
+what it reads into a model (`crates/engine-assets/src/step_file.rs`, feature `step`, on in
+the CLI and Studio), and keeps the result so a file is read once (`step_cache.rs`, decision
+0793).
 
 ## Use
 
@@ -71,7 +72,10 @@ that was caught: report it with the file.
   covering planes, cylinders, cones, spheres, tori, B-splines, extrusions, revolutions, a
   face with a hole, an inner void, one product used twice) and damaged copies the tests
   make of it; `tests/hostile.rs` runs the shared hostile-input harness.
-- `cargo test -p engine-assets --lib step_file`: metres, Y up, materials, pieces.
+- `cargo test -p engine-assets --lib step`: metres, Y up, materials, pieces; the blob's
+  pinned bytes (on Linux and Windows), damaged blobs, cache hits and misses, a pack without
+  the reader. `--test step_cache`: the second load reads no file.
+- `cargo test -p engine-cli --test asset_reload step`: an edited file redraws after a reload.
 - `tools/cad/make_fixtures.py` remakes the fixture (needs cadquery). Fixtures are made for
   the purpose. A game's own models never go into this repository.
 - `cargo run -p engine-step --release --example step_report -- <file.step>` prints parts,
@@ -79,12 +83,29 @@ that was caught: report it with the file.
 
 ## Cost
 
-Reading is done when the model loads, on one thread: about 0.03 s for the fixture and 2.7 s
-for a 44-solid test building whose every plank is filleted (329,000 triangles). Peak memory
-is about eleven times the file's size while it is read; the triangle limit stops a file
-whose mesh would pass 4,000,000 triangles (a 792-solid filleted test building does at the
-default settings). Converting once into a cached mesh so a game never reads STEP
-while it plays is AST-18; until then use STEP files while making a game, not in a package.
+Reading is done the first time a model loads, on one thread: about 0.03 s for the fixture
+and 2.7 s for a 44-solid test building whose every plank is filleted (329,000 triangles). Peak memory is
+about eleven times the file's size while it is read; the triangle limit stops a file whose
+mesh would pass 4,000,000 triangles.
+
+## Cache and packages
+
+The result is kept as a blob keyed by the hash of the file, its sidecar and the engine
+version (decision 0793), so a file is read once until it or its settings change:
+
+- A load looks in the game's pack, then the disk cache, then reads the file and writes the
+  blob there. The disk cache is `SPROUTYARD_MODEL_CACHE`, else `sproutyard/models` in the
+  user's cache folder; `off` turns it off; it keeps itself under 1 GB.
+- A cached load costs hashing the file plus reading the blob: 0.008 s for that test building,
+  0.037 s for a 146-solid one that takes 9.5 s to read. A `.glb` of the same mesh still loads
+  several times faster, since nothing is hashed.
+- `sproutyard package` writes every STEP model's blob into `game.pack`, and the packaged
+  binary is built without the reader. A blob missing there is an error that says to package
+  again.
+- `assets_reload` and `--watch` take an edited file: it is read again, redrawn and given to
+  its collider, and `state_hash` stays.
+- A Rust game turns the reader on with the `engine-sdk` feature `step`.
+- `engine_assets::step_cache::reads()` counts files read, for tests and profiling.
 
 ## Not read
 

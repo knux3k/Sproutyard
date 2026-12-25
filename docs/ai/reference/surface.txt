@@ -2944,10 +2944,12 @@ op net_simulate in.link?: LinkConditions | null
 op net_simulate in.max_rollback?: integer | null
 op net_simulate in.mode?: NetMode | null
 op net_simulate in.players?: integer | null
+op net_simulate in.rate_kbit?: number | null
 op net_simulate in.rejoin_at?: integer | null
 op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
+op net_simulate in.snapshot_rate?: integer | null
 op net_simulate in.streams?: boolean | null
 op net_simulate in.ticks?: integer | null
 op net_simulate in.watch_join_at?: integer | null
@@ -2962,12 +2964,17 @@ op net_simulate out.final_tick: integer
 op net_simulate out.hash_checks: integer
 op net_simulate out.host_bytes_per_tick: number
 op net_simulate out.host_hash: string
+op net_simulate out.join_progress_gap_seconds: number | null
+op net_simulate out.join_seconds: number | null
 op net_simulate out.largest_datagram: integer
 op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
+op net_simulate out.queue_drops: integer
 op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.rollback: RollbackReport | null
 op net_simulate out.seconds: number
+op net_simulate out.snapshot_bytes: integer | null
+op net_simulate out.snapshot_unpacked_bytes: integer | null
 op net_simulate out.stream_age_ms: integer | null
 op net_simulate: read-only
 op observe_describe in.camera?: integer | null
@@ -5025,6 +5032,17 @@ rust engine_sdk::RigidBody: struct
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
+rust engine_sdk::Scatter: struct
+rust engine_sdk::ScatterAccess: struct
+rust engine_sdk::ScatterClimate: struct
+rust engine_sdk::ScatterFilter: struct
+rust engine_sdk::ScatterItem: struct
+rust engine_sdk::ScatterPiece: struct
+rust engine_sdk::ScatterPlant: struct
+rust engine_sdk::ScatterRowView: struct
+rust engine_sdk::ScatterStage: struct
+rust engine_sdk::ScatterState: struct
+rust engine_sdk::ScatterSurface: enum
 rust engine_sdk::Scene: struct
 rust engine_sdk::SceneDir: struct
 rust engine_sdk::SceneId: struct
@@ -5040,6 +5058,7 @@ rust engine_sdk::SkyLight: struct
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
+rust engine_sdk::StageRule: struct
 rust engine_sdk::StoreEdit: struct
 rust engine_sdk::StoreEditMode: enum
 rust engine_sdk::StreamAnchor: struct

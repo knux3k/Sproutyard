@@ -77,7 +77,8 @@ pub const SERVER_CONFIG: &str = "server.json";
 
 /// Engine features a packaged game may get when it has no binary of its own: gamepads,
 /// saving, physics, audio, animation and widget panels (`ui3d`) always (decision 0290; a `UiPanel` scene component fails `package.smoke` with `scene.unknown_component` in a binary built without it), scripts, job TypeScript and OpenXR only when the game uses them ([`detect_features`]). Import, pool,
-/// generation, porting and packaging are editor tools and stay out.
+/// generation, porting, packaging and the STEP reader (a pack holds converted STEP models,
+/// decision 0793) are editor tools and stay out.
 pub const RUNTIME_FEATURES: &[&str] = &[
     "gamepad", "save", "physics", "audio", "anim", "ui3d", "script", "jobs-ts", "xr",
 ];

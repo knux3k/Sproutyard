@@ -28,13 +28,6 @@ use std::path::Path;
 /// Millimetres to metres.
 const MM: f32 = 0.001;
 
-/// Whether `path` names a STEP file by its extension.
-pub fn is_step(path: &Path) -> bool {
-    path.extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| e.eq_ignore_ascii_case("step") || e.eq_ignore_ascii_case("stp"))
-}
-
 /// The mesher's settings from the file's import settings.
 fn settings(path: &Path) -> Result<engine_step::Settings, String> {
     let s = import_settings::load_for(path)?;
@@ -64,8 +57,9 @@ fn root(path: &Path) -> Result<Mat4, String> {
     Ok(up * scale)
 }
 
-/// Loads a STEP file as a model.
-pub fn load(path: &Path) -> Result<ModelData, String> {
+/// Reads a STEP file as a model; [`crate::step_cache::load`] calls it only when no converted
+/// blob is found.
+pub(crate) fn load(path: &Path) -> Result<ModelData, String> {
     let bytes =
         engine_host::files::read(path).map_err(|e| format!("cannot load STEP {}: {e}", path.display()))?;
     let cad = engine_step::read(&bytes, &settings(path)?)

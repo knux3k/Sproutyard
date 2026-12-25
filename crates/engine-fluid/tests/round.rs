@@ -217,6 +217,33 @@ fn a_river_runs_through_a_corner() {
 }
 
 #[test]
+fn a_river_through_a_corner_gives_the_same_bytes_with_dry_chunks_left_out() {
+    let tmp = engine_host::temp_dir("round-river-awake").unwrap();
+    let path = river(tmp.path());
+    let end = *path.last().unwrap();
+    let sp = Sphere::new(radius(), N as f64 * CELL_M);
+    let at =
+        |f: usize, i: i64, j: i64| sp.point_at(f, (i as f64 + 0.5) * CELL_M, (j as f64 + 0.5) * CELL_M, 0.0);
+    let src = format!(
+        r#"{{"id":2,"components":{{"FluidSource":{{"field":1,"kind":"water","rate":0.05,"radius":0.0}},{}}}}},{{"id":3,"components":{{"FluidSink":{{"field":1,"kind":"","rate":0.0,"radius":0.0}},{}}}}}"#,
+        transform(at(path[0].0, path[0].1, path[0].2)),
+        transform(at(end.0, end.1, end.2)),
+    );
+    let run = |always: bool| {
+        let mut s = sim(&scene(&src), tmp.path(), 2);
+        engine_fluid::set_always_awake(&mut s.world, always);
+        for _ in 0..1500 {
+            s.step();
+        }
+        let t = s.snapshot().to_text();
+        let i = t.find("\"chunks\"").unwrap_or(0);
+        let j = t.find("\"edges\"").unwrap_or(t.len());
+        t[i..j].to_string()
+    };
+    assert_eq!(run(false), run(true));
+}
+
+#[test]
 fn round_fields_hash_alike_on_any_thread_count_and_after_a_save() {
     let tmp = engine_host::temp_dir("round-hash").unwrap();
     lake(tmp.path());
