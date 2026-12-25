@@ -60,6 +60,9 @@ person wearing the headset.
 - SteamVR's grip pose is the device pose moved by the Index profile's grip offset, so in-game
   grip positions differ from the script's by that offset (a few cm); a test compares with a
   tolerance, or records it once and subtracts it.
+- The owner reviewed and approved the driver's C++ before it was merged (2026-12-24).
+- Proof (driver): `tools/steamvr-standin/test.sh` (CI: `stand-in driver` on Linux and on
+  Windows built with MSVC, and the full run against the player in the `xr` job).
 - Proof (player): `cargo test -p engine-standin` (wire layout at fixed offsets, script timeline,
   a run against a fake driver over a real socket, the marker coming and going, no driver as a
   clear `standin.no_driver`).

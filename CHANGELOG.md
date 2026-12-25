@@ -7,6 +7,11 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Added: a stand-in headset for SteamVR, so a VR game can be tested on a PC with no one wearing
+  a headset. `sproutyard standin <script>` plays head and controller moves and buttons from an
+  input file into a small SteamVR driver (`tools/steamvr-standin/`) that reads as a worn
+  headset at 90 Hz with two Index-style controllers. It stays off unless the player runs
+  (#568, #573).
 - Added: crowd copies can each have their own body shape (longer legs, a thicker neck, a
   bigger head) from shape channels in the crowd bake, in the same draws as identical copies:
   `anim_bake_crowd` `channels`, `body_set`, `engine.bodySet` and `engine.crowdBody` (#555).
