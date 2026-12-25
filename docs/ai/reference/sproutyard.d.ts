@@ -1735,7 +1735,7 @@ type FluidFine = {
   keep_ticks: number;
   /** Radius in metres of a focus that gives none. */
   radius: number;
-  /** Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. */
+  /** Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. Water deeper than (0.5 x fine cell / step)^2 / g is pulled as if that deep, so its waves run slower than real but stay bounded (decision 0874): at 1/60 s, 1 m fine cells keep true waves to 92 m, 0.5 m to 23 m, 0.25 m to 5.7 m, 0.125 m to 1.4 m. */
   ratio: number;
   /** Fine cells per tile side, a multiple of `ratio` (8 to 256). A tile covers `tile_cells / ratio` coarse cells a side; the field's cell counts must divide by that. */
   tile_cells: number;
