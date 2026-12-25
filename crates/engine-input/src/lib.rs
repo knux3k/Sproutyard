@@ -41,7 +41,8 @@
 //! with hand `left` or `right` and input one of [`XR_INPUTS`]: `trigger`, `squeeze` (grip)
 //! and `pinch` (hand tracking: thumb to index) are 0..1, `thumbstick_x` / `thumbstick_y` are
 //! -1..1 (right and forward are +), the buttons are 0 or 1. Tracked poses are not inputs but
-//! directly set actions (`xr.head.px`, ...; see `engine-xr`).
+//! directly set actions (`xr.head.px`, ...; see `engine-xr`), and so is the controller in
+//! each hand (`xr.left.controller`, decision 0912).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 

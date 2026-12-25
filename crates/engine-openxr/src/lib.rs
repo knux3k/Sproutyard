@@ -631,6 +631,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                     }
                 }
                 xr::Event::InstanceLossPending(_) => break 'main,
+                xr::Event::InteractionProfileChanged(_) => controls.profiles_changed(xi, &session),
                 _ => {}
             }
         }
