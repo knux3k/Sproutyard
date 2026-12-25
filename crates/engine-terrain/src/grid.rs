@@ -13,6 +13,9 @@ pub const CHUNK: usize = 64;
 pub const BLOCK: usize = 64;
 /// Most vertices a terrain may have (4097 x 4097).
 pub const MAX_VERTICES: u64 = 4097 * 4097;
+/// The largest stroke radius in mm (100 km): the falloff `amount * (R^2 - d^2)^2 / R^4` stays
+/// inside i128 up to it for every amount a stroke takes.
+pub const MAX_RADIUS_MM: i64 = 100_000_000;
 
 /// Vertex rectangle, inclusive: columns `x0..=x1`, rows `z0..=z1`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -171,6 +174,12 @@ impl Grid {
     ) -> Result<(usize, Option<Touched>), String> {
         if radius < 1 {
             return Err("the radius must be at least 1 mm".into());
+        }
+        if radius > MAX_RADIUS_MM {
+            return Err(format!(
+                "the radius must be at most {} km",
+                MAX_RADIUS_MM / 1_000_000
+            ));
         }
         match e.mode {
             GroundEditMode::Smooth if !(0..=100).contains(&e.amount) => {
@@ -431,5 +440,22 @@ mod tests {
             255
         );
         assert!(g.edit(&stroke(GroundEditMode::Smooth, 101), 0, 0, 10).is_err());
+    }
+
+    /// The falloff is exact in i128 only up to a radius: past it a stroke is refused, not
+    /// wrapped (2^32 mm divided by zero; 1,000 km turned a raise into a lowering).
+    #[test]
+    fn a_radius_past_the_falloffs_range_is_refused() {
+        let mut g = flat(4, 4, 100);
+        for r in [1_i64 << 32, 1_000_000_000] {
+            assert!(
+                g.edit(&stroke(GroundEditMode::Raise, 1000), 2000, 2000, r)
+                    .is_err()
+            );
+        }
+        assert!(g.heights.iter().all(|&h| h == 100));
+        g.edit(&stroke(GroundEditMode::Raise, 1000), 2000, 2000, MAX_RADIUS_MM)
+            .unwrap();
+        assert!(g.heights.iter().all(|&h| h > 100));
     }
 }

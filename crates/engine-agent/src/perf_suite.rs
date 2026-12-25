@@ -811,12 +811,20 @@ fn suite(agent: &mut Agent, input: SuiteInput) -> Result<SuiteOutput, Errors> {
     };
 
     let mut results = Vec::new();
-    if input.only.is_empty()
+    let startup = input.only.is_empty()
         || input
             .only
             .iter()
-            .any(|p| "startup/".starts_with(p.as_str()) || p.starts_with("startup"))
-    {
+            .any(|p| "startup/".starts_with(p.as_str()) || p.starts_with("startup"));
+    if cases.is_empty() && !startup {
+        return Err(Diagnostic::error(
+            crate::codes::BAD_INPUT,
+            format!("`only` {:?} matches no case", input.only),
+        )
+        .fix("give case name prefixes as `perf_suite` lists them, such as `sim/`")
+        .into());
+    }
+    if startup {
         results.push(startup_engine(repeats));
         results.push(startup_process(&root, repeats));
     }
@@ -1278,7 +1286,8 @@ pub struct Change {
 
 #[derive(Serialize, JsonSchema, Debug)]
 pub struct CompareOutput {
-    /// Every state hash equal, and every image hash equal when both ran on the same GPU.
+    /// Every case in every report, run, and with every state hash equal (and every image
+    /// hash when both ran on the same GPU). A skipped or unmatched case makes it false.
     pub outputs_identical: bool,
     pub output_mismatches: Vec<String>,
     pub same_machine: bool,
@@ -1362,6 +1371,11 @@ fn compare(agent: &mut Agent, input: CompareInput) -> Result<CompareOutput, Erro
     Ok(compare_reports(&base, &new, input.threshold_pct.unwrap_or(5.0)))
 }
 
+/// The first 12 characters of a hash, or all of a shorter one.
+fn short_hash(h: &str) -> &str {
+    h.get(..12).unwrap_or(h)
+}
+
 fn median_of(v: &[f64]) -> f64 {
     let mut s = v.to_vec();
     median(&mut s)
@@ -1414,16 +1428,27 @@ pub fn compare_reports(base: &[Report], new: &[Report], threshold_pct: f64) -> C
         }
         let reference = &b[0];
         for c in b.iter().chain(&n) {
-            if let (Some(x), Some(y)) = (&reference.state_hash, &c.state_hash)
-                && x != y
-            {
-                mismatches.push(format!("{name}: state hash {} vs {}", &x[..12], &y[..12]));
+            if let Some(why) = &c.skipped {
+                mismatches.push(format!("{name}: not compared, skipped ({why})"));
+            }
+            match (&reference.state_hash, &c.state_hash) {
+                (Some(x), Some(y)) if x != y => {
+                    mismatches.push(format!(
+                        "{name}: state hash {} vs {}",
+                        short_hash(x),
+                        short_hash(y)
+                    ));
+                }
+                (Some(_), None) | (None, Some(_)) => {
+                    mismatches.push(format!("{name}: state hash missing in one run"));
+                }
+                _ => {}
             }
             if same_gpu
                 && let (Some(x), Some(y)) = (&reference.image_sha256, &c.image_sha256)
                 && x != y
             {
-                mismatches.push(format!("{name}: image {} vs {}", &x[..12], &y[..12]));
+                mismatches.push(format!("{name}: image {} vs {}", short_hash(x), short_hash(y)));
             }
             if let Some(e) = &c.error {
                 mismatches.push(format!("{name}: error {e}"));
@@ -1445,7 +1470,7 @@ pub fn compare_reports(base: &[Report], new: &[Report], threshold_pct: f64) -> C
                 continue;
             }
             let (bm, nm) = (median_of(&bv), median_of(&nv));
-            let pct = if bm > 0.0 { (nm - bm) / bm * 100.0 } else { 0.0 };
+            let pct = crate::perf_history::change_pct(bm, nm);
             let range = |v: &[f64]| {
                 (
                     v.iter().copied().fold(f64::MAX, f64::min),
@@ -1478,8 +1503,12 @@ pub fn compare_reports(base: &[Report], new: &[Report], threshold_pct: f64) -> C
     mismatches.sort();
     mismatches.dedup();
     changes.sort_by(|a, b| b.change_pct.abs().total_cmp(&a.change_pct.abs()));
+    if names.is_empty() {
+        mismatches.push("no case to compare".into());
+    }
     CompareOutput {
-        outputs_identical: mismatches.is_empty(),
+        // Only true when every case was in every report and compared.
+        outputs_identical: mismatches.is_empty() && unmatched.is_empty(),
         output_mismatches: mismatches,
         same_machine,
         same_gpu,
@@ -1488,5 +1517,63 @@ pub fn compare_reports(base: &[Report], new: &[Report], threshold_pct: f64) -> C
         changes,
         within_threshold: within,
         unmatched,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report(cases: Vec<CaseResult>) -> Report {
+        Report {
+            cases,
+            ..Default::default()
+        }
+    }
+
+    fn case(name: &str, hash: Option<&str>, allocs: f64) -> CaseResult {
+        CaseResult {
+            name: name.into(),
+            state_hash: hash.map(str::to_string),
+            allocs_per_tick: Some(allocs),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn allocations_rising_from_zero_are_a_change() {
+        let out = compare_reports(
+            &[report(vec![case("sim/a", Some("h"), 0.0)])],
+            &[report(vec![case("sim/a", Some("h"), 500.0)])],
+            5.0,
+        );
+        assert_eq!(out.changes.len(), 1, "{out:?}");
+        assert_eq!(out.changes[0].metric, "allocs_per_tick");
+        assert!(out.outputs_identical);
+    }
+
+    #[test]
+    fn cases_not_compared_do_not_count_as_identical() {
+        let unmatched = compare_reports(
+            &[report(vec![
+                case("sim/a", Some("h"), 1.0),
+                case("sim/b", Some("h"), 1.0),
+            ])],
+            &[report(vec![case("sim/a", Some("h"), 1.0)])],
+            5.0,
+        );
+        assert!(!unmatched.outputs_identical, "{unmatched:?}");
+        let no_hash = compare_reports(
+            &[report(vec![case("sim/a", Some("h"), 1.0)])],
+            &[report(vec![case("sim/a", None, 1.0)])],
+            5.0,
+        );
+        assert!(!no_hash.outputs_identical, "{no_hash:?}");
+        let mut skipped = case("sim/a", None, 1.0);
+        skipped.skipped = Some("needs an engine part".into());
+        let skipped = compare_reports(&[report(vec![skipped.clone()])], &[report(vec![skipped])], 5.0);
+        assert!(!skipped.outputs_identical, "{skipped:?}");
+        let empty = compare_reports(&[report(vec![])], &[report(vec![])], 5.0);
+        assert!(!empty.outputs_identical, "{empty:?}");
     }
 }

@@ -222,3 +222,33 @@ fn starter_games_are_won_without_their_autopilot() {
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// Decision 0885: a lose event ends the run where it happens, so a game that keeps ticking
+/// and emits the win later is counted as lost, not won.
+#[test]
+fn a_lose_event_ends_the_run_before_a_later_win() {
+    let root = project("lose");
+    std::fs::write(
+        root.join("scripts/referee.ts"),
+        "export function update(self: Entity): void {\n  if (engine.tick == 20) engine.emit(\"game_over\", {});\n  if (engine.tick == 40) engine.emit(\"finish\", {});\n}\n",
+    )
+    .unwrap();
+    let scene_path = root.join("grid.scene.json");
+    let mut scene: Value = serde_json::from_str(&std::fs::read_to_string(&scene_path).unwrap()).unwrap();
+    scene["entities"].as_array_mut().unwrap().push(
+        json!({ "id": 9, "name": "referee", "components": { "Script": { "path": "scripts/referee.ts" } } }),
+    );
+    std::fs::write(&scene_path, scene.to_string()).unwrap();
+    let mut agent = Agent::new(&root, false);
+    let goal = json!({
+        "scene": "grid.scene.json", "seeds": [1], "ticks": 200, "every": 4,
+        "win": { "event": "finish" }, "lose": { "event": "game_over" },
+        "actions": [ { "action": "move_x", "values": [-1, 0, 1] } ],
+        "track": "player", "players": [ { "kind": "random" } ]
+    });
+    let r = agent.call("playtest_run", json!({ "goal": goal })).unwrap();
+    let random = player(&r, "random");
+    assert_eq!(random["wins"], 0, "{r}");
+    assert_eq!(random["losses"], 1, "{r}");
+    let _ = std::fs::remove_dir_all(&root);
+}

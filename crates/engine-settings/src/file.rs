@@ -50,42 +50,14 @@ impl Settings {
     pub fn read(game: Vec<Key>, path: &Path, shown: &str) -> (Self, Vec<String>) {
         let mut s = Self::new(game);
         let mut notes = Vec::new();
-        let text = match std::fs::metadata(path) {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (s, notes),
-            Ok(m) if m.len() > MAX_BYTES => {
-                notes.push(format!(
-                    "settings: {shown} is over {MAX_BYTES} bytes; using the defaults"
-                ));
-                return (s, notes);
-            }
-            _ => match std::fs::read_to_string(path) {
-                Ok(t) => t,
-                Err(e) => {
-                    notes.push(format!("settings: cannot read {shown} ({e}); using the defaults"));
-                    return (s, notes);
-                }
-            },
-        };
-        let mut v: Value = match serde_json::from_str(&text) {
-            Ok(v) => v,
-            Err(e) => {
-                notes.push(format!("settings: {shown} is not JSON ({e}); using the defaults"));
+        let v = match load(path, shown) {
+            Ok(Some(v)) => v,
+            Ok(None) => return (s, notes),
+            Err(note) => {
+                notes.push(note);
                 return (s, notes);
             }
         };
-        // The engine's migration steps for settings files (decision 0696); none exist yet.
-        engine_core::migrate::apply(
-            engine_core::migrate::FileKind::Settings,
-            &mut v,
-            engine_core::migrate::ENGINE,
-            false,
-        );
-        if v["format"] != FORMAT || v["version"] != 1 {
-            notes.push(format!(
-                "settings: {shown} is not a version 1 settings file; using the defaults"
-            ));
-            return (s, notes);
-        }
         let Some(values) = v["values"].as_object() else {
             return (s, notes);
         };
@@ -190,7 +162,10 @@ impl Settings {
         if let Some(dir) = path.parent().filter(|d| !d.as_os_str().is_empty()) {
             std::fs::create_dir_all(dir).map_err(fail)?;
         }
-        engine_host::write_replacing(path, self.to_text().as_bytes(), None)
+        // A file this version cannot read (damaged, or from a newer game) is the player's
+        // only copy: keep it beside the new one instead of replacing it.
+        let keep = load(path, shown).is_err().then(|| damaged_copy(path));
+        engine_host::write_replacing(path, self.to_text().as_bytes(), keep.as_deref())
             .map(|_| ())
             .map_err(fail)
     }
@@ -202,6 +177,43 @@ impl Settings {
             .map(|(k, v)| (k.clone(), Key::label(v)))
             .collect()
     }
+}
+
+/// The settings file at `path` as JSON: `None` when there is no file, `Err` (one note) when
+/// it cannot be read or is not a version 1 settings file.
+fn load(path: &Path, shown: &str) -> Result<Option<Value>, String> {
+    let text = match std::fs::metadata(path) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Ok(m) if m.len() > MAX_BYTES => {
+            return Err(format!(
+                "settings: {shown} is over {MAX_BYTES} bytes; using the defaults"
+            ));
+        }
+        _ => std::fs::read_to_string(path)
+            .map_err(|e| format!("settings: cannot read {shown} ({e}); using the defaults"))?,
+    };
+    let mut v: Value = serde_json::from_str(&text)
+        .map_err(|e| format!("settings: {shown} is not JSON ({e}); using the defaults"))?;
+    // The engine's migration steps for settings files (decision 0696); none exist yet.
+    engine_core::migrate::apply(
+        engine_core::migrate::FileKind::Settings,
+        &mut v,
+        engine_core::migrate::ENGINE,
+        false,
+    );
+    if v["format"] != FORMAT || v["version"] != 1 {
+        return Err(format!(
+            "settings: {shown} is not a version 1 settings file; using the defaults"
+        ));
+    }
+    Ok(Some(v))
+}
+
+/// Where a write keeps a file it could not read: `<name>.damaged` beside it.
+fn damaged_copy(path: &Path) -> std::path::PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".damaged");
+    path.with_file_name(name)
 }
 
 fn unknown(name: &str) -> Errors {
@@ -222,6 +234,23 @@ mod tests {
         let d = std::env::temp_dir().join(format!("sproutyard-settings-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         d
+    }
+
+    /// A file this version cannot read is kept beside the new one, not overwritten.
+    #[test]
+    fn a_damaged_file_is_kept_when_settings_are_written() {
+        let tmp = engine_host::temp_dir("settings-damaged").expect("temp dir");
+        let path = tmp.path().join(FILE_NAME);
+        let newer = r#"{"format":"marionette.settings","version":2,"values":{"quality":"low"}}"#;
+        std::fs::write(&path, newer).expect("write");
+        let (mut s, notes) = Settings::read(Vec::new(), &path, "settings.json");
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        s.set("quality", &json!("low")).expect("set");
+        s.write(&path, "settings.json").expect("first write");
+        s.write(&path, "settings.json").expect("second write");
+        let kept = std::fs::read_to_string(tmp.path().join("settings.json.damaged")).expect("copy kept");
+        assert_eq!(kept, newer);
+        assert!(Settings::read(Vec::new(), &path, "settings.json").1.is_empty());
     }
 
     #[test]

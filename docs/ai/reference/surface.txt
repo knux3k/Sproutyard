@@ -1761,11 +1761,13 @@ op agent_bench out.tasks: array of TaskLine
 op agent_bench out.total: integer
 op agent_bench: mutating
 op anim_bake_crowd in.asset: string
+op anim_bake_crowd in.channels?: array of ChannelInput
 op anim_bake_crowd in.clips?: array of string
 op anim_bake_crowd in.far?: number | null
 op anim_bake_crowd in.fps?: number | null
 op anim_bake_crowd in.mid?: number | null
 op anim_bake_crowd in.out?: string | null
+op anim_bake_crowd out.body: BodyInfo | null
 op anim_bake_crowd out.bytes: integer
 op anim_bake_crowd out.cards: CardAtlasInfo | null
 op anim_bake_crowd out.clips: array of BakedClipInfo
@@ -2117,6 +2119,15 @@ op blockout_add out.first_id: integer
 op blockout_add out.last_id: integer
 op blockout_add out.target: string
 op blockout_add: mutating
+op body_set in.bake?: string | null
+op body_set in.bytes?: array of integer
+op body_set in.index: integer
+op body_set in.session: string
+op body_set in.stance?: number | null
+op body_set in.values?: object
+op body_set out.bytes: array of integer
+op body_set out.index: integer
+op body_set: mutating
 op component_remove in.component: string
 op component_remove in.id: integer
 op component_remove in.scene?: string | null
@@ -2185,6 +2196,7 @@ op crowd_info out.crowd: any
 op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
+op crowd_look in.body?: integer | null
 op crowd_look in.crowd: integer
 op crowd_look in.fade?: number | null
 op crowd_look in.hide?: integer | null
@@ -5031,6 +5043,7 @@ rust engine_sdk::RayFilter: struct
 rust engine_sdk::RayHit: struct
 rust engine_sdk::Registry: struct
 rust engine_sdk::RigidBody: struct
+rust engine_sdk::Rolloff: enum
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
@@ -5057,6 +5070,13 @@ rust engine_sdk::SimSnapshot: struct
 rust engine_sdk::Sky: struct
 rust engine_sdk::SkyKind: enum
 rust engine_sdk::SkyLight: struct
+rust engine_sdk::SoundBus: struct
+rust engine_sdk::SoundCue: struct
+rust engine_sdk::SoundCues: struct
+rust engine_sdk::SoundRequest: struct
+rust engine_sdk::SoundSpatial: struct
+rust engine_sdk::SoundVariants: struct
+rust engine_sdk::SoundWhen: enum
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
@@ -5105,6 +5125,7 @@ rust engine_sdk::file_origin: fn
 rust engine_sdk::max_scene_id: fn
 rust engine_sdk::op: fn
 rust engine_sdk::overlap: fn
+rust engine_sdk::play_sound: fn
 rust engine_sdk::point_of: fn
 rust engine_sdk::pointer: module
 rust engine_sdk::push_body: fn
@@ -5118,6 +5139,7 @@ rust engine_sdk::set_body_pose: fn
 rust engine_sdk::set_body_velocity: fn
 rust engine_sdk::shape_cast: fn
 rust engine_sdk::spawn_scene_entity: fn
+rust engine_sdk::stop_sound: fn
 rust engine_sdk::take_ids: fn
 rust engine_sdk::view_scale: fn
 rust engine_sdk::weather_values: fn
@@ -5232,6 +5254,7 @@ script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.blast: blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void
+script engine.bodySet: bodySet(index: number, channels: (number | null)[], stance?: number): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number
 script engine.caption: caption(key: string, options?: { text?: string; speaker?: string; importance?: number; seconds?: number; pan?: number }): void
@@ -5239,6 +5262,7 @@ script engine.cells: readonly cells: {
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.command: command(name: string, help?: string): void
 script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number
+script engine.crowdBody: crowdBody(crowd: Entity | number, row: number, body: number): number
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number

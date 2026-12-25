@@ -505,6 +505,16 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("ScatterStage", "struct"),
     ("StageRule", "struct"),
     ("ScatterPiece", "struct"),
+    ("SoundRequest", "struct"),
+    ("play_sound", "fn"),
+    ("stop_sound", "fn"),
+    ("SoundCues", "struct"),
+    ("SoundCue", "struct"),
+    ("SoundWhen", "enum"),
+    ("SoundVariants", "struct"),
+    ("SoundSpatial", "struct"),
+    ("Rolloff", "enum"),
+    ("SoundBus", "struct"),
 ];
 
 /// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).

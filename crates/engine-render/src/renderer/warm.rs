@@ -43,8 +43,9 @@ pub(super) struct Warm {
     /// Targets in use and targets every wanted variant was made for.
     targets: u8,
     targets_made: u8,
-    /// Size of the model cache when the models were last looked at.
-    models_seen: Option<usize>,
+    /// Model uploads handed out ([`super::models::serials_handed`]) when the models were
+    /// last looked at.
+    models_seen: Option<u64>,
     /// The first frame was recorded; pipelines made after it are late unless warming.
     first_frame_done: bool,
     /// Pipelines made by warm-up, so `late = made - warm`.
@@ -79,12 +80,14 @@ fn part_variants(own: u8, double_sided: bool) -> u8 {
 impl Renderer {
     /// Makes every pipeline variant the loaded models and `frame`'s emitters can need that is
     /// not made yet. Cheap when nothing is new: a few mask tests, and one walk over the model
-    /// cache when its size changed.
+    /// cache when a model was uploaded.
     pub(super) fn warm_pipelines(&mut self, frame: &FrameData) {
         self.warm_game(frame);
         let w = &mut self.warm;
-        if w.models_seen != Some(self.models.len()) {
-            w.models_seen = Some(self.models.len());
+        // Any upload since the last look (a model swapped for another keeps the count).
+        let uploads = super::models::serials_handed();
+        if w.models_seen != Some(uploads) {
+            w.models_seen = Some(uploads);
             for model in self.models.values().filter_map(|m| m.as_ref().ok()) {
                 for part in &model.parts {
                     let Some((_, md)) = model
@@ -114,7 +117,8 @@ impl Renderer {
             w.particles_wanted |= 1 << u8::from(p.emitter.blend == ParticleBlend::Alpha);
         }
         w.targets |= 1 << variants::FINAL;
-        if frame.bloom.is_some() || frame.effects.any() || !frame.probes.is_empty() {
+        // Probes capture into the HDR target too.
+        if super::post_chain::wants_hdr(frame) || !frame.probes.is_empty() {
             w.targets |= 1 << variants::HDR;
         }
         let new_targets = w.targets & !w.targets_made;
@@ -155,7 +159,7 @@ impl Renderer {
     fn warm_game(&mut self, frame: &FrameData) {
         let stereo = self.warm.targets & (1 << variants::STEREO) != 0;
         let cutouts = frame.anti_aliasing.cutouts && self.sample_count > 1;
-        let hdr = frame.bloom.is_some() || frame.effects.any() || !frame.probes.is_empty();
+        let hdr = super::post_chain::wants_hdr(frame) || !frame.probes.is_empty();
         let coverage = [cutouts, cutouts && hdr];
         let same = self.warm.game_seen.as_ref().is_some_and(|(store, s, c)| {
             std::sync::Arc::ptr_eq(store, &frame.game_shaders) && *s == stereo && *c == coverage

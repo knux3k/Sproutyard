@@ -128,3 +128,56 @@ fn a_snapshot_taken_while_off_continues_the_same() {
     assert_eq!(back.state_hash(), end);
     assert_eq!(ticks(&back, "beat"), [30, 40]);
 }
+
+/// Messages to an off entity wait in its inbox (decision 0343), but no more than
+/// `MAX_INBOX`: the oldest go first, and the drop is logged once. Back on, the entity hears
+/// the newest ones in order.
+#[test]
+fn an_off_entitys_inbox_is_bounded() {
+    let sender = r#"
+export function update(self: Entity) {
+  const w = engine.find("worker")!;
+  if (engine.tick === 0) w.setActive(false);
+  if (engine.tick >= 1 && engine.tick <= 400) engine.send(w, "hit", { n: engine.tick });
+  if (engine.tick === 401) w.setActive(true);
+}
+"#;
+    let worker = r#"
+export function onMessage(self: Entity, m: { detail: { n: number } }) {
+  self.state.heard = (self.state.heard ?? 0) + 1;
+  self.state.first ??= m.detail.n;
+  self.state.last = m.detail.n;
+}
+export function update(self: Entity) {}
+"#;
+    let d = engine_host::temp_dir("inactive-inbox").unwrap();
+    std::fs::write(d.path().join("switch.ts"), sender).unwrap();
+    std::fs::write(d.path().join("worker.ts"), worker).unwrap();
+    let mut sim = load(d.path());
+    sim.run(401);
+    let scene: Value = serde_json::from_str(&sim.snapshot().to_text()).unwrap();
+    let inbox = scene["entities"][1]["components"]["ScriptInbox"]["data"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let list: Vec<Value> = serde_json::from_str(&inbox).unwrap();
+    assert_eq!(list.len(), 256);
+    assert_eq!(list[0]["detail"]["n"], 400 - 255);
+    let logs = events(&sim, "script_log");
+    assert_eq!(logs.len(), 1, "{logs:?}");
+    sim.run(2);
+    let scene: Value = serde_json::from_str(&sim.snapshot().to_text()).unwrap();
+    let data = scene["entities"][1]["components"]["ScriptState"]["data"]
+        .as_str()
+        .unwrap();
+    let state: Value = serde_json::from_str(data).unwrap();
+    assert_eq!(
+        (state["heard"].as_u64(), state["last"].as_u64()),
+        (Some(256), Some(400))
+    );
+    assert!(
+        events(&sim, "script_error").is_empty(),
+        "{:?}",
+        events(&sim, "script_error")
+    );
+}

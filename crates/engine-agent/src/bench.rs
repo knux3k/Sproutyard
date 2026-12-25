@@ -1456,6 +1456,12 @@ fn compare_numbers(
         let Some(g) = got.get(name) else {
             return (false, format!("`{name}` is gone"));
         };
+        if w.is_empty() {
+            return (
+                false,
+                format!("`{name}` has no numbers at the path, so nothing was compared"),
+            );
+        }
         if g.len() != w.len() {
             return (
                 false,
@@ -1557,6 +1563,15 @@ pub(crate) fn select(v: &Value, path: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_as_start_fails_when_the_path_holds_no_numbers() {
+        let empty: BTreeMap<String, Vec<f64>> = [("door".to_string(), Vec::new())].into();
+        let (passed, message) = compare_numbers(&empty, &empty, 0.0);
+        assert!(!passed, "{message}");
+        let one: BTreeMap<String, Vec<f64>> = [("door".to_string(), vec![1.0])].into();
+        assert!(compare_numbers(&one, &one, 0.0).0);
+    }
 
     #[test]
     fn select_follows_pointers_picks_and_counts() {

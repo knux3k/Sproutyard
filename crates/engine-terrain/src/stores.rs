@@ -940,13 +940,25 @@ fn shape_cells(en: &Entry, d: &Def, e: &StoreEdit, missing: &mut usize) -> Vec<A
     }
     let c = d.cell_mm;
     let (ox, oz) = (en.shape.origin_mm[0], en.shape.origin_mm[2]);
-    let g0 = [(x - r - ox).div_euclid(c), (z - r - oz).div_euclid(c)];
-    let g1 = [(x + r - ox).div_euclid(c), (z + r - oz).div_euclid(c)];
+    // The circle's square clipped to the ground's cells: a cell past the ground is neither
+    // moved nor counted, and a huge radius from a script then costs only the ground.
+    let last = [
+        d.n[0] as i64 * i64::from(en.shape.tiles[0]) - 1,
+        d.n[1] as i64 * i64::from(en.shape.tiles[1]) - 1,
+    ];
+    let g0 = [
+        x.saturating_sub(r).saturating_sub(ox).div_euclid(c).max(0),
+        z.saturating_sub(r).saturating_sub(oz).div_euclid(c).max(0),
+    ];
+    let g1 = [
+        x.saturating_add(r).saturating_sub(ox).div_euclid(c).min(last[0]),
+        z.saturating_add(r).saturating_sub(oz).div_euclid(c).min(last[1]),
+    ];
     let mut out = Vec::new();
     for gz in g0[1]..=g1[1] {
         for gx in g0[0]..=g1[0] {
             let (cx, cz) = (ox + gx * c + c / 2, oz + gz * c + c / 2);
-            let (dx, dz) = (i128::from(cx - x), i128::from(cz - z));
+            let (dx, dz) = (i128::from(cx) - i128::from(x), i128::from(cz) - i128::from(z));
             if dx * dx + dz * dz > i128::from(r) * i128::from(r) {
                 continue;
             }

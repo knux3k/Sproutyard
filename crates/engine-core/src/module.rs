@@ -377,6 +377,9 @@ pub struct CrowdAccess {
     pub near: CrowdNearFn,
     /// A row's look (package ANI-12, decision 0824): crowd, row, look.
     pub look: fn(&mut World, u64, u32, CrowdRowLook) -> std::result::Result<(), String>,
+    /// A row's body (package ANI-13, decision 0832): crowd, row, index in the `BodyTable` (0
+    /// none).
+    pub body: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
 }
 
 /// [`CrowdAccess::near`].

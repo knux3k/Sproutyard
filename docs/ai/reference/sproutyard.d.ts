@@ -485,6 +485,15 @@ declare const engine: {
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
    *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
   crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
+  /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
+   *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
+   *  load. Returns 1. */
+  crowdBody(crowd: Entity | number, row: number, body: number): number;
+  /** Sets body `index` (1 to 65,535) of the body table (ANI-13): one byte (0 to 255) per shape
+   *  channel of the bake that draws it, in the bake's channel order (`null` leaves a channel at
+   *  the bake's own value), and a stance from 0 (all legs carry) to 1 (only the back pair).
+   *  `anim_bake_body` lists what each byte means. Presentation only. Returns 1. */
+  bodySet(index: number, channels: (number | null)[], stance?: number): number;
   /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
    *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
    *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
@@ -616,7 +625,8 @@ declare const engine: {
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
-   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. */
+   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. An inbox
+   *  keeps 256 messages (an off entity's waits); past it the oldest go. */
   send(target: Entity | number, kind: string, detail?: unknown): void;
   /** Job TypeScript (`*.job.ts`, compiled, parallel) and job arrays (`JobData`). */
   readonly jobs: Jobs;

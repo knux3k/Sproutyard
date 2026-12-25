@@ -291,6 +291,7 @@ fn an_entity_put_back_into_its_crowd_during_a_turn_is_let_go() {
             send: |_, _, _, _| Err(String::new()),
             near: |_, _, _, _, _| Err(String::new()),
             look: |_, _, _, _| Err(String::new()),
+            body: |_, _, _, _| Err(String::new()),
         });
         s.step();
         assert_eq!(events(&s, "script_error"), Vec::<serde_json::Value>::new());

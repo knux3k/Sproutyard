@@ -48,7 +48,8 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "crowd_look",
             "Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], \
-             `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.",
+             `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` \
+             alone: the rows' body (ANI-13, 0 none), the look kept.",
             true,
             look,
         ),
@@ -284,9 +285,16 @@ pub struct LookInput {
     pub patch: Option<u32>,
     pub place: Option<u32>,
     pub hide: Option<u32>,
+    pub body: Option<u32>,
 }
 
 fn look(agent: &mut Agent, input: LookInput) -> Result<CountOutput, Errors> {
+    let only_body = input.second.is_none()
+        && input.fade.is_none()
+        && input.patch.is_none()
+        && input.place.is_none()
+        && input.hide.is_none()
+        && input.body.is_some();
     let plain = CrowdRowLook::default();
     let l = CrowdRowLook {
         second: input.second.unwrap_or(plain.second),
@@ -297,7 +305,12 @@ fn look(agent: &mut Agent, input: LookInput) -> Result<CountOutput, Errors> {
     };
     let rows = in_session(agent, &input.session, "look", |sim| {
         for &r in &input.rows {
-            crowd::set_row_look(&mut sim.world, input.crowd, r, l)?;
+            if !only_body {
+                crowd::set_row_look(&mut sim.world, input.crowd, r, l)?;
+            }
+            if let Some(b) = input.body {
+                crowd::set_row_body(&mut sim.world, input.crowd, r, b)?;
+            }
         }
         Ok(input.rows.len() as u32)
     })?;
