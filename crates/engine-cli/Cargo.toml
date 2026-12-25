@@ -40,6 +40,7 @@ default = [
     "scatter",
     "script",
     "starter",
+    "step",
     "studio",
     "terrain",
     "tilemap",
@@ -83,6 +84,9 @@ editor = ["engine-agent/editor", "dep:engine-editor", "dep:winit"]
 # Sproutyard Studio (`sproutyard studio`), the chat-first window (decision 0131). Games never
 # link it: game binaries depend on the CLI with default features off.
 studio = ["editor", "dep:engine-studio"]
+# The STEP reader (decision 0790): on in the CLI and Studio. Packaged games leave it out and
+# read the converted models in their pack (decision 0793).
+step = ["engine-agent/step"]
 # Lines and trails (decision 0415).
 line = ["engine-agent/line"]
 nav = ["engine-agent/nav"]

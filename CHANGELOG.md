@@ -19,6 +19,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
   and `up_axis` move the parts of a model with it; importing again picks up added textures
   (#566).
+- Content: a STEP file is read once into a cached model that packages carry, so packaged games
+  need no STEP reader (AST-18).
 - Added: a dedicated server holds no player slot, so eight players fit beside it; a ninth is
   told the session is full (NET-17, #560).
 - Added: online games can stream values that change every tick, such as tracked hand poses
