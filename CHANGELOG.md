@@ -7,58 +7,6 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
-- Added: a stand-in headset for SteamVR, so a VR game can be tested on a PC with no one wearing
-  a headset. `sproutyard standin <script>` plays head and controller moves and buttons from an
-  input file into a small SteamVR driver (`tools/steamvr-standin/`) that reads as a worn
-  headset at 90 Hz with two Index-style controllers. It stays off unless the player runs
-  (#568, #573).
-- Added: crowd copies can each have their own body shape (longer legs, a thicker neck, a
-  bigger head) from shape channels in the crowd bake, in the same draws as identical copies:
-  `anim_bake_crowd` `channels`, `body_set`, `engine.bodySet` and `engine.crowdBody` (#555).
-- Fixed: memory and save files no longer grow for as long as a game runs. A player's window
-  records its input only with `--record`, a web page only after `Game.record()` (#522).
-- Changed: every player of an online game needs this version; an older one gets no answer.
-- Fixed: one bad client no longer stops an online game; a player who left can come back; large
-  Steam messages arrive whole; changes made without a network go up later (#547).
-- Fixed: crowds reach goals while obstacles move; `OnStart` sounds start in later scenes and on
-  spawned entities; a restored run stays the same with bodies floating in a fluid; cells and
-  prefabs take components from `components.json`; the start-up sweep deletes only folders the
-  engine made (#558).
-- Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
-  and `up_axis` move the parts of a model with it; importing again picks up added textures
-  (#566).
-- Added: a game's own Rust systems can read and use the ground, bodies and the camera, water,
-  sky and weather, scattered plants and sounds through `engine-sdk` (#537, #538, #539, #540,
-  #542, #543, #544).
-- Fixed: far views no longer rebuild cells that were only visited, shade and hide their edges
-  correctly, and cost less while the camera is still (#557).
-- Content: a STEP file is read once into a cached model that packages carry, so packaged games
-  need no STEP reader (AST-18).
-- Faster: a tick of a game with nothing to animate, hold or schedule allocates almost nothing
-  (the proof games tick 13 to 30% faster), and the final state hashes of a run on a big scene
-  take about a third less time. Results are unchanged (#564).
-- Fixed: about 60 faults found in the engine review, each with a test. Among them: a browser
-  save whose write fails is tried again; packages leave out the project's private notes;
-  damaged settings files are kept as `.damaged` instead of overwritten; `game_make` refresh
-  keeps the old scenes if a step fails; NaN sounds, empty looping streams, huge script radii
-  and broken tile maps no longer hang or corrupt a game; checks that passed without looking
-  (empty scenario tests, perf rises from zero, script errors the event log dropped) now fail;
-  16-bit glTF textures keep their colours (#564).
-- Changed: packages no longer ship `brief.json`, `AGENTS.md`, `CLAUDE.md`, `docs/` or
-  `*.provenance.json` (notes for the people and agents making the game, not for playing it). The
-  spawners kit's test now expects one `spawner.done` per spawner (#564).
-- Added: a dedicated server holds no player slot, so eight players fit beside it; a ninth is
-  told the session is full (NET-17, #560).
-- Added: online games can stream values that change every tick, such as tracked hand poses
-  and grips, with stated rounding; frames are repeated and only a reported gap is sent again,
-  so a bad network costs less (NET-18, #569). Every player needs this version.
-- Added: joining a big running world no longer stalls the others: the world is copied on the
-  tick, packed off it and sent at the link's pace, with progress for the joiner (NET-20, #572).
-- Added: a dedicated server keeps its world in saves, every few minutes and when stopped, and
-  starts again from them with nobody in it; the same save opens in single player (NET-19, #578).
-
-Internal: #562, #563.
-
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
@@ -66,12 +14,9 @@ engine builds for the web and Android, and a whole-engine review fixed saves, cr
 advisories before this tag. `engine-sdk`, the supported Rust surface, is in a tag for the first
 time. Feature levels are in `docs/ai/STATUS.md`.
 
-### Known issues
-
-- With `SPROUTYARD_RUN_ROOT` set to a folder that holds other files, the start-up sweep can
-  delete folders there that the engine did not make. Point it only at an empty folder. Fixed in
-  0.9.1.
-- Play online games only with people you trust until 0.9.1, which fixes a fault in online play.
+**Online play: every player of an online game needs this version.** The wire format changed
+(NET-17, NET-18, NET-20), and an older game gets no answer from a host of this version, and the
+other way round. Update every player and the host together.
 
 ### Added
 
@@ -146,7 +91,100 @@ time. Feature levels are in `docs/ai/STATUS.md`.
   request, prints the surface difference, and builds and packages the release binary's
   starters (DOC-5, decision 0700).
 
-Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512, #519.
+- Added: a stand-in headset for SteamVR, so a VR game can be tested on a PC with no one wearing
+  a headset. `sproutyard standin <script>` plays head and controller moves and buttons from an
+  input file into a small SteamVR driver (`tools/steamvr-standin/`) that reads as a worn
+  headset at 90 Hz with two Index-style controllers. It stays off unless the player runs
+  (#568, #573).
+- Added: crowd copies can each have their own body shape (longer legs, a thicker neck, a
+  bigger head) from shape channels in the crowd bake, in the same draws as identical copies:
+  `anim_bake_crowd` `channels`, `body_set`, `engine.bodySet` and `engine.crowdBody` (#555).
+- Fixed: memory and save files no longer grow for as long as a game runs. A player's window
+  records its input only with `--record`, a web page only after `Game.record()` (#522).
+- Changed: every player of an online game needs this version; an older one gets no answer.
+- Fixed: one bad client no longer stops an online game; a player who left can come back; large
+  Steam messages arrive whole; changes made without a network go up later (#547).
+- Fixed: crowds reach goals while obstacles move; `OnStart` sounds start in later scenes and on
+  spawned entities; a restored run stays the same with bodies floating in a fluid; cells and
+  prefabs take components from `components.json`; the start-up sweep deletes only folders the
+  engine made (#558).
+- Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
+  and `up_axis` move the parts of a model with it; importing again picks up added textures
+  (#566).
+- Added: a game's own Rust systems can read and use the ground, bodies and the camera, water,
+  sky and weather, scattered plants and sounds through `engine-sdk` (#537, #538, #539, #540,
+  #542, #543, #544).
+- Fixed: far views no longer rebuild cells that were only visited, shade and hide their edges
+  correctly, and cost less while the camera is still (#557).
+- Content: a STEP file is read once into a cached model that packages carry, so packaged games
+  need no STEP reader (AST-18).
+- Faster: a tick of a game with nothing to animate, hold or schedule allocates almost nothing
+  (the proof games tick 13 to 30% faster), and the final state hashes of a run on a big scene
+  take about a third less time. Results are unchanged (#564).
+- Fixed: about 60 faults found in the engine review, each with a test. Among them: a browser
+  save whose write fails is tried again; packages leave out the project's private notes;
+  damaged settings files are kept as `.damaged` instead of overwritten; `game_make` refresh
+  keeps the old scenes if a step fails; NaN sounds, empty looping streams, huge script radii
+  and broken tile maps no longer hang or corrupt a game; checks that passed without looking
+  (empty scenario tests, perf rises from zero, script errors the event log dropped) now fail;
+  16-bit glTF textures keep their colours (#564).
+- Changed: packages no longer ship `brief.json`, `AGENTS.md`, `CLAUDE.md`, `docs/` or
+  `*.provenance.json` (notes for the people and agents making the game, not for playing it). The
+  spawners kit's test now expects one `spawner.done` per spawner (#564).
+- Added: a dedicated server holds no player slot, so eight players fit beside it; a ninth is
+  told the session is full (NET-17, #560).
+- Added: online games can stream values that change every tick, such as tracked hand poses
+  and grips, with stated rounding; frames are repeated and only a reported gap is sent again,
+  so a bad network costs less (NET-18, #569). Every player needs this version.
+- Added: joining a big running world no longer stalls the others: the world is copied on the
+  tick, packed off it and sent at the link's pace, with progress for the joiner (NET-20, #572).
+- Added: a dedicated server keeps its world in saves, every few minutes and when stopped, and
+  starts again from them with nobody in it; the same save opens in single player (NET-19, #578).
+- Fixed: crowd copies with body shapes no longer fail to draw on Windows (Direct3D): the body
+  shaping shader compiles with FXC (#601).
+- Added: crowds of individuals: rows with places of their own (NAV-8, #541), who stands near whom
+  (NAV-9, #548), crowd copies that look like individuals (ANI-12, #553), and stepping for any
+  stance (ANI-15, #536); #571 closes the three packages.
+- Added: warmth a game holds (WLD-22, #532).
+- Changed: calm water sleeps in a steady wind, and a field can turn the wind off its water (#559);
+  a fluid field can step in bands, one each tick (#552); loaded fine fluid tiles keep the coarse
+  flows saved under them (#550); the fluid body pass skips when there is no water (#549); few fine
+  fluid tiles step on the calling thread (#546); deep water is pulled as if no deeper than half a
+  cell a step (#567).
+- Added: counted air water (`WeatherWater`, `WorldWeatherWater`): evaporation, clouds and rain
+  trade exact volumes with fluid fields, on flat and round worlds, with an optional even `calm`
+  deposit (WLD-23, decisions 0802 to 0804, #554).
+- Added: bodies built from a library of parts welded to a body surface, drawn in one draw per
+  level whatever the parts: groups of places, limbs cut at any joint, worn layers that fit every
+  body, smaller parts left out at mid distance (`anim_bake_parts`, `CrowdParts`, `body_set`
+  `parts`, `engine.bodyParts`; lint `crowd.parts_unusable`) (ANI-14, #556).
+- Content: a STEP model's stages and parts come off as pieces by name (a roof lifts off its
+  house), and their colliders follow each solid (AST-19, #545).
+- Fixed: deep water next to ground that has not streamed in yet no longer crashes debug builds of
+  the fluid step (#577).
+- Changed: fluid fields skip dry chunks next to water that cannot reach them this step, with the
+  same results (#561).
+- Changed: fluid surfaces are built only round their wet cells, in about a third of the time, and
+  a mesh that stops changing is not built a second time; `FluidSurfaceHold { mm }` keeps a
+  surface's drawn mesh until its water moves more than `mm` (0866, #579).
+- Changed: the moving sea's bands balance their work over the pool's threads; a coarse fluid field
+  over streamed ground can read its ground finely (`detail` above 1), the same on every machine
+  whatever is loaded. `GroundAccess` gained a `coarse_heights` field: Rust code that builds one
+  itself sets it to its `heights` function (0869, #581).
+- Fixed: scripts report async errors, physics refuses NaN and infinite inputs, decoded sounds have
+  a size limit, sound buses no longer pile up across scenes, replays press the same button after a
+  language change, and a restored save finds files next to its scene (save format 3; older saves
+  load as before) (#582).
+- Added: blended game shaders can read the opaque scene's depth with `// @scene_depth` and
+  `scene_gap(p)` (0870); in one-pass stereo the copy is one two-layer array, so such shaders and
+  soft particles stay one pass for both eyes (0872); `FluidSurfaceEdge` fades a surface where it
+  meets the ground and can tint by the depth seen, and ripples no longer repeat visibly (0871)
+  (#585).
+- Changed: an online game refuses, on its first frame, a world-cell anchor on a camera: it loads
+  what one machine sees, so the machines would drift apart. A game on one machine keeps it
+  (decision 0890, #590).
+
+Internal: #432, #440, #464, #465, #467, #468, #466, #462, #469, PLT-2, #489, #491, #493, #495, #502, #505, #512, #519, #562, #563, #524, #528, #530, #535, #551, #563, #570, #574, #602.
 
 ## [0.8.0] - 2026-12-13
 
