@@ -479,6 +479,16 @@ Rust type: `engine_nav::crowd::CrowdMember`.
 | `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `row` | integer | yes |  |
 
+### `CrowdParts`
+
+Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake, relative to the scene), each place the variant its body names, all in a few draws. Far copies keep the bake's model.
+
+Rust type: `engine_core::spatial::CrowdParts`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `library` | string | yes |  |
+
 ### `CrowdSpawn`
 
 Adds rows to a crowd: up to `per_tick` each tick until `count` is used up (it counts down), at places scattered over a disc of `spread` metres round `at` (open cells only).
@@ -716,6 +726,16 @@ Rust type: `engine_fluid::draw::FluidSurface`.
 | `min_depth_mm` | integer | yes | Cells holding less than this many millimetres are drawn dry. |
 | `roughness` | number | yes | Surface roughness, 0 (mirror) to 1. |
 | `waves` | number | yes | Strength of the moving ripples in the normals, 0 (flat) to 1. |
+
+### `FluidSurfaceHold`
+
+Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step.
+
+Rust type: `engine_fluid::draw::FluidSurfaceHold`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `mm` | number | yes | The most a drawn corner may stand from the water's height, in millimetres. |
 
 ### `FluidSwim`
 

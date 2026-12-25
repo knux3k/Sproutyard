@@ -8,13 +8,20 @@ use sha2::{Digest, Sha256};
 use std::path::Path;
 
 /// Paths left out of every package (globs relative to the game folder): tests, build and
-/// generation recipes, provider settings, and the generation bookkeeping next to generated
-/// assets. A game adds its own with `package.exclude`.
+/// generation recipes, provider settings, the generation bookkeeping next to generated
+/// assets (prompts and costs; CREDITS.txt carries the credit), and the project's own notes
+/// (the brief with the person's prompt, agent notes, `docs/`). A game adds its own with
+/// `package.exclude`.
 pub const DEFAULT_EXCLUDES: &[&str] = &[
     "tests/**",
     "build.ops.json",
     "providers.json",
     "README.md",
+    "brief.json",
+    "AGENTS.md",
+    "CLAUDE.md",
+    "docs/**",
+    "**/*.provenance.json",
     "**/*.recipe.json",
     "**/*.approval.json",
     "**/*.verdict.json",
@@ -61,13 +68,26 @@ pub(crate) fn runtime_files(dir: &Path, extra: &[String], rust: bool) -> Result<
     }
     patterns.extend(extra.iter().map(String::as_str));
     let mut out = Vec::new();
-    walk(dir, "", &mut out)?;
-    out.retain(|f| !patterns.iter().any(|p| glob_match(p, f)));
+    walk(dir, "", &patterns, &mut out)?;
     out.sort();
     Ok(out)
 }
 
-fn walk(root: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), Errors> {
+/// True when `path` is left out. A folder is left out as a whole (not walked) when a
+/// pattern `<folder glob>/**` names it.
+fn excluded(patterns: &[&str], path: &str, folder: bool) -> bool {
+    patterns.iter().any(|p| {
+        if folder {
+            p.strip_suffix("/**").is_some_and(|f| glob_match(f, path))
+        } else {
+            glob_match(p, path)
+        }
+    })
+}
+
+/// Collects the files under `rel` that `patterns` keep. Excludes apply while walking
+/// (decision 0886), so an excluded link or folder (`node_modules/**`) is never looked at.
+fn walk(root: &Path, rel: &str, patterns: &[&str], out: &mut Vec<String>) -> Result<(), Errors> {
     let here = if rel.is_empty() {
         root.to_path_buf()
     } else {
@@ -83,8 +103,11 @@ fn walk(root: &Path, rel: &str, out: &mut Vec<String>) -> Result<(), Errors> {
             format!("{rel}/{name}")
         };
         let kind = entry.file_type().map_err(|e| io(&entry.path(), e))?;
+        if excluded(patterns, &path, kind.is_dir()) {
+            continue;
+        }
         if kind.is_dir() {
-            walk(root, &path, out)?;
+            walk(root, &path, patterns, out)?;
         } else if kind.is_file() {
             out.push(path);
         } else {
@@ -160,7 +183,7 @@ pub struct PackageFile {
 /// Every file under `dir` with size and SHA-256, sorted by path.
 pub(crate) fn list(dir: &Path) -> Result<Vec<PackageFile>, Errors> {
     let mut paths = Vec::new();
-    walk(dir, "", &mut paths)?;
+    walk(dir, "", &[], &mut paths)?;
     paths.sort();
     paths
         .into_iter()
@@ -350,5 +373,48 @@ mod tests {
         assert_eq!(gone, ["assets/unused.glb"]);
         assert!(files.contains(&"assets/tree.glb".to_string()));
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// The project's own notes stay home: the brief (the person's prompt), agent notes and
+    /// the generation records with prompts and costs. CREDITS.txt carries the credit.
+    #[test]
+    fn private_notes_are_left_out() {
+        let tmp = engine_host::temp_dir("package-notes").expect("temp dir");
+        let d = tmp.path();
+        for f in [
+            "scenes/main.scene.json",
+            "brief.json",
+            "AGENTS.md",
+            "CLAUDE.md",
+            "docs/ai/STATE.md",
+            "assets/hero.png",
+            "assets/hero.provenance.json",
+        ] {
+            let p = d.join(f);
+            std::fs::create_dir_all(p.parent().expect("parent")).expect("mkdir");
+            std::fs::write(p, "{}").expect("write");
+        }
+        let files = runtime_files(d, &[], false).expect("files");
+        assert_eq!(files, ["assets/hero.png", "scenes/main.scene.json"]);
+    }
+
+    /// `package.exclude` leaves out a link, as the error about links says (decision 0886).
+    #[cfg(unix)]
+    #[test]
+    fn an_excluded_link_or_folder_of_links_is_not_refused() {
+        let tmp = engine_host::temp_dir("package-links").expect("temp dir");
+        let d = tmp.path();
+        std::fs::create_dir_all(d.join("scenes")).expect("mkdir");
+        std::fs::create_dir_all(d.join("node_modules/.bin")).expect("mkdir");
+        std::fs::write(d.join("scenes/main.scene.json"), "{}").expect("write");
+        std::os::unix::fs::symlink("../x", d.join("node_modules/tool")).expect("link");
+        std::os::unix::fs::symlink("main.scene.json", d.join("scenes/alias.json")).expect("link");
+        assert!(
+            runtime_files(d, &[], false).is_err(),
+            "a link that is not excluded is refused"
+        );
+        let extra = ["node_modules/**".to_string(), "scenes/alias.json".to_string()];
+        let files = runtime_files(d, &extra, false).expect("files");
+        assert_eq!(files, ["scenes/main.scene.json"]);
     }
 }

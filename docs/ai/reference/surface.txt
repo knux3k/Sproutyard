@@ -386,6 +386,8 @@ component CrowdLooks: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
+component CrowdParts.library: string
+component CrowdParts: fields
 component CrowdSpawn.at: object {x, y, z}
 component CrowdSpawn.count: integer
 component CrowdSpawn.crowd: integer
@@ -464,6 +466,8 @@ component FluidSurface.min_depth_mm: integer
 component FluidSurface.roughness: number
 component FluidSurface.waves: number
 component FluidSurface: fields
+component FluidSurfaceHold.mm: number
+component FluidSurfaceHold: fields
 component FluidSwim.depth: number
 component FluidSwim.swim_depth: number
 component FluidSwim.swimming: boolean
@@ -1400,6 +1404,7 @@ error components.parse
 error components.shadows
 error components.shape
 error components.type
+error crowd.parts_unusable
 error docs.stale
 error docs.surface_break
 error file.missing
@@ -1537,6 +1542,7 @@ error physics.character_cuboid
 error physics.child_body
 error physics.layers_never_meet
 error physics.missing_collider
+error physics.not_finite
 error physics.position_conflict
 error physics.shape
 error physics.snapshot
@@ -1653,6 +1659,7 @@ error settings.bad_value
 error settings.file
 error settings.game_key
 error settings.unknown_key
+error sfx.other_record
 error sprite.atlas
 error sprite.no_region
 error standin.no_driver
@@ -1705,6 +1712,7 @@ error xr.no_runtime
 error xr.runtime_refused
 error xr.session
 error xr.vulkan
+format save.folder: 3
 format save.magic: MARIONETTE-SAVE
 format save.parts: 2
 format save: 1
@@ -1777,6 +1785,20 @@ op anim_bake_crowd out.model: string
 op anim_bake_crowd out.more: integer
 op anim_bake_crowd out.no_cards: string | null
 op anim_bake_crowd: mutating
+op anim_bake_parts in.bake: string
+op anim_bake_parts in.band?: number | null
+op anim_bake_parts in.clearance?: number | null
+op anim_bake_parts in.covers?: array of string
+op anim_bake_parts in.groups?: object
+op anim_bake_parts in.large?: number | null
+op anim_bake_parts in.out?: string | null
+op anim_bake_parts in.parts: string
+op anim_bake_parts in.surface: string
+op anim_bake_parts in.tolerance?: number | null
+op anim_bake_parts out.bytes: integer
+op anim_bake_parts out.file: string
+op anim_bake_parts out.places: array of BakedPlace
+op anim_bake_parts: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
 op anim_blend in.id: integer
@@ -2120,6 +2142,8 @@ op blockout_add: mutating
 op body_set in.bake?: string | null
 op body_set in.bytes?: array of integer
 op body_set in.index: integer
+op body_set in.library?: string | null
+op body_set in.parts?: array | null
 op body_set in.session: string
 op body_set in.stance?: number | null
 op body_set in.values?: object
@@ -5252,6 +5276,7 @@ script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.blast: blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void
+script engine.bodyParts: bodyParts(index: number, parts: number[]): number
 script engine.bodySet: bodySet(index: number, channels: (number | null)[], stance?: number): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number

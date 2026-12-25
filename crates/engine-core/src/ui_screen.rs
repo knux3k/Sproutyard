@@ -26,8 +26,28 @@ pub const POINTER_DOWN: &str = "ui.screen.down";
 /// Scroll this tick in list rows (positive moves down), for one tick.
 pub const POINTER_SCROLL: &str = "ui.screen.scroll";
 
+/// The item a press hit, as its index on the node's panel plus 1 (0: none), set by the window
+/// with the press (decision 0888). A replay presses that item even where another language or
+/// UI scale moved it; a recording without it presses at the recorded place, as before.
+pub const POINTER_ITEM: &str = "ui.screen.item";
+
 /// Largest scene id an action value names exactly (f32 has a 24-bit mantissa).
 pub const MAX_POINTER_NODE: u64 = 1 << 24;
+
+/// Which item of node `node` is at fractions (`x`, `y`) of it, by index (decision 0888).
+pub type ScreenItemHook = fn(&World, u64, f32, f32) -> Option<usize>;
+
+/// The module that draws screen panels answers [`ScreenItemHook`] through this. Not
+/// simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct ScreenItemAt(pub ScreenItemHook);
+
+/// The item under fractions (`x`, `y`) of node `node`, for [`POINTER_ITEM`]. None without a
+/// module that answers or when no item is there.
+pub fn item_at(world: &World, node: u64, x: f32, y: f32) -> Option<usize> {
+    let hook = world.get_resource::<ScreenItemAt>()?;
+    (hook.0)(world, node, x, y)
+}
 
 /// One textured rectangle of a [`ScreenQuads`], in the drawing's own units.
 #[derive(Debug, Clone, Copy, PartialEq)]

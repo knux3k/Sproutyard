@@ -767,17 +767,30 @@ fn explore(agent: &Agent, ctx: &Ctx, tally: &mut Tally, acc: &mut Acc) -> Result
                 sim.step();
                 spent += 1;
                 let mut died = false;
+                let mut lost_now = false;
                 seen_events = events_since(&sim, seen_events, |e| {
                     if let Rule::Event(kind) = &goal.win
                         && &e.kind == kind
                         && won_at.is_none()
+                        && !lost_now
                     {
                         won_at = Some(e.tick);
+                    }
+                    // A lose event ends this branch, as a lose field does.
+                    if let Some(Rule::Event(kind)) = &goal.lose
+                        && &e.kind == kind
+                        && won_at.is_none()
+                    {
+                        lost_now = true;
                     }
                     if goal.deaths.iter().any(|d| d == &e.kind) {
                         died = true;
                     }
                 });
+                if lost_now {
+                    alive = false;
+                    break;
+                }
                 if died {
                     *acc.deaths.entry(here).or_insert(0) += 1;
                     tally.deaths.insert(here);
@@ -1207,12 +1220,21 @@ fn play_one(agent: &Agent, ctx: &Ctx, tally: &mut Tally, acc: &mut Acc) -> Resul
             sim.step();
             tick += 1;
             let mut died = false;
+            let mut lost_now = false;
             seen_events = events_since(&sim, seen_events, |e| {
                 if let Rule::Event(kind) = &goal.win
                     && &e.kind == kind
                     && won_at.is_none()
+                    && !lost_now
                 {
                     won_at = Some(e.tick);
+                }
+                // A lose event ends the run where it happens: a win after it is not a win.
+                if let Some(Rule::Event(kind)) = &goal.lose
+                    && &e.kind == kind
+                    && won_at.is_none()
+                {
+                    lost_now = true;
                 }
                 if goal.deaths.iter().any(|d| d == &e.kind) {
                     died = true;
@@ -1221,6 +1243,10 @@ fn play_one(agent: &Agent, ctx: &Ctx, tally: &mut Tally, acc: &mut Acc) -> Resul
             if died {
                 *acc.deaths.entry(here).or_insert(0) += 1;
                 tally.deaths.insert(here);
+            }
+            if lost_now {
+                end = End::Lost;
+                break 'run;
             }
             if won_at.is_some() {
                 end = End::Won;
@@ -1245,13 +1271,6 @@ fn play_one(agent: &Agent, ctx: &Ctx, tally: &mut Tally, acc: &mut Acc) -> Resul
             end = End::Lost;
             break;
         }
-    }
-    // A lose event is read from the log at the end (it may share a period with deaths).
-    if end != End::Won
-        && let Some(Rule::Event(kind)) = &goal.lose
-        && sim.events().events.iter().any(|e| &e.kind == kind)
-    {
-        end = End::Lost;
     }
     acc.runs += 1;
     match end {

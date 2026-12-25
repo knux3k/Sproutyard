@@ -313,12 +313,25 @@ fn timeline_tick(world: &mut World, present: &mut TimelineQuery, mut order: Loca
 
 /// Runs every track of one timeline for one step: state tracks in file order, then camera
 /// tracks (so a shot moved by a track this tick is seen where it now is), one-shot keys as the
-/// step passes them.
+/// step passes them. A skip writes the state tracks by end time, then file order (decision
+/// 0886): what ends later wrote last in play too.
 fn apply(world: &mut World, bound: &Bound, step: &Step, logged: &mut Vec<Logged>) {
     let seq = &bound.seq;
     let mut switched = false;
+    let mut order: Vec<usize> = (0..seq.tracks.len().min(bound.tracks.len())).collect();
+    if step.skipping {
+        let end = |i: &usize| {
+            seq.tracks[*i]
+                .what
+                .span(seq.length)
+                .map_or(f32::NEG_INFINITY, |(_, e)| e)
+        };
+        // Stable: tracks that end together keep their file order.
+        order.sort_by(|a, b| end(a).total_cmp(&end(b)));
+    }
     for cameras in [false, true] {
-        for (i, (track, b)) in seq.tracks.iter().zip(&bound.tracks).enumerate() {
+        for &i in &order {
+            let (track, b) = (&seq.tracks[i], &bound.tracks[i]);
             if matches!(track.what, What::Camera(_)) != cameras {
                 continue;
             }

@@ -485,6 +485,12 @@ declare const engine: {
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
    *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
   crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
+  /** Sets body `index`'s part per place (ANI-14): one byte per place of the part library its
+   *  crowd draws with (`CrowdParts`), 0 the place's own piece of the body surface, `k` its
+   *  `k`-th variant as `anim_bake_parts` lists them, 255 nothing (a cut limb, a chain the
+   *  body lacks); then a byte per place for the under and over worn layers (0 none).
+   *  Presentation only. Returns 1. */
+  bodyParts(index: number, parts: number[]): number;
   /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
@@ -625,7 +631,8 @@ declare const engine: {
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
-   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. */
+   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. An inbox
+   *  keeps 256 messages (an off entity's waits); past it the oldest go. */
   send(target: Entity | number, kind: string, detail?: unknown): void;
   /** Job TypeScript (`*.job.ts`, compiled, parallel) and job arrays (`JobData`). */
   readonly jobs: Jobs;
@@ -1486,6 +1493,11 @@ type CrowdMember = {
   row: number;
 };
 
+/** Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake, relative to the scene), each place the variant its body names, all in a few draws. Far copies keep the bake's model. */
+type CrowdParts = {
+  library: string;
+};
+
 /** Tunables of own routes (optional resource; these defaults apply without it). */
 type CrowdRouteSettings = {
   /** Cells one search expands at most; past it the route ends as near as it got. */
@@ -1811,6 +1823,12 @@ type FluidSurface = {
   roughness: number;
   /** Strength of the moving ripples in the normals, 0 (flat) to 1. */
   waves: number;
+};
+
+/** Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step. */
+type FluidSurfaceHold = {
+  /** The most a drawn corner may stand from the water's height, in millimetres. */
+  mm: number;
 };
 
 /** How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims). */
@@ -5677,6 +5695,7 @@ interface Components {
   CrowdFarMesh: CrowdFarMesh;
   CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
+  CrowdParts: CrowdParts;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;
   DecalSurface: DecalSurface;
@@ -5697,6 +5716,7 @@ interface Components {
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
+  FluidSurfaceHold: FluidSurfaceHold;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
   FluidWindRest: FluidWindRest;

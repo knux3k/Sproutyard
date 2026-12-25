@@ -82,13 +82,9 @@ fn job_typescript_is_detected_and_unreferenced_assets_are_listed() {
         .to_vec()
     );
     assert!(engine_package::is_vr(&g));
-    assert_eq!(
-        g.left_out,
-        vec![
-            "assets/spare.png".to_string(),
-            "assets/spare.provenance.json".to_string()
-        ]
-    );
+    // Provenance records never ship (they hold prompts and costs), so only the asset is listed.
+    assert_eq!(g.left_out, vec!["assets/spare.png".to_string()]);
+    assert!(!g.files.iter().any(|f| f.ends_with(".provenance.json")));
     assert!(g.files.contains(&"assets/used.glb".to_string()));
     std::fs::write(
         d.join("marionette.json"),

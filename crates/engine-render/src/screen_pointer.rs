@@ -14,7 +14,8 @@
 use bevy_ecs::world::World;
 use engine_core::pointer::{self, POINTER_HOVER, POINTER_INSIDE, window_actions};
 use engine_core::ui_screen::{
-    POINTER_DOWN, POINTER_NODE, POINTER_SCROLL, POINTER_X, POINTER_Y, pointer_at, pointer_on,
+    POINTER_DOWN, POINTER_ITEM, POINTER_NODE, POINTER_SCROLL, POINTER_X, POINTER_Y, ScreenItemAt, item_at,
+    pointer_at, pointer_on,
 };
 use std::collections::BTreeMap;
 
@@ -42,12 +43,19 @@ impl ScreenPress {
             return None;
         }
         self.node = Some(node);
-        Some(vec![
+        let mut out = vec![
             (POINTER_NODE, node as f32),
             (POINTER_X, u),
             (POINTER_Y, v),
             (POINTER_DOWN, 1.0),
-        ])
+        ];
+        // The item it hit, so a replay presses the same one (decision 0888); 0 for none, so
+        // an earlier press's item does not carry over.
+        if world.contains_resource::<ScreenItemAt>() {
+            let item = item_at(world, node, u, v).map_or(0.0, |i| (i + 1) as f32);
+            out.insert(3, (POINTER_ITEM, item));
+        }
+        Some(out)
     }
 
     /// The cursor moved while the button is held: the new place on the pressed node.

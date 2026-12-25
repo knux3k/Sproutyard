@@ -406,6 +406,23 @@ fn a_store_in_memory_keeps_backups_and_reports_its_changes() {
     );
 }
 
+/// Names the page's storage did not keep (a failed transaction) are reported again, so the
+/// next frame stores them; a later change to the same name is not lost either.
+#[test]
+fn names_the_page_could_not_store_are_reported_again() {
+    let d = temp_dir("not-stored");
+    let files = engine_save::MemoryFolder::new();
+    let store = SaveStore::in_memory(files.clone());
+    let mut a = sim(&scene(Some(format("g", 1, 0, 3, ""))), &d);
+    a.run(10);
+    save(&mut a, &store, "slot-1");
+    let changed = files.take_changed();
+    assert!(changed.contains(&"slot-1.msave".to_string()), "{changed:?}");
+    assert!(files.take_changed().is_empty());
+    files.not_stored(changed.clone()); // compared below
+    assert_eq!(files.take_changed(), changed);
+}
+
 /// A writer on the calling thread (a page's, decision 0755) writes inside `submit`.
 #[test]
 fn a_writer_on_the_calling_thread_writes_at_once() {
@@ -490,4 +507,23 @@ fn a_value_that_would_not_load_again_keeps_the_last_save() {
     let mut q = s.world.query::<&Position>();
     assert_eq!(q.iter(&s.world).next().unwrap().y, 2.0);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A slot whose file is gone or unreadable but whose backup is good is listed with the
+/// backup's header, since loading it loads the backup (decision 0881).
+#[test]
+fn a_slot_with_a_good_backup_is_listed_as_loadable() {
+    let d = temp_dir("listed-backup");
+    let store = SaveStore::open(d.join("saves")).unwrap();
+    let mut s = sim(&scene(None), &d);
+    s.run(10);
+    save(&mut s, &store, "main");
+    s.run(10);
+    save(&mut s, &store, "main");
+    // A crash between "old save -> backup" and "temp -> save" leaves only the backup.
+    std::fs::remove_file(store.path("main")).unwrap();
+    let info = store.info("main");
+    assert_eq!(info.header.as_ref().map(|h| h.tick), Some(10), "{info:?}");
+    assert!(info.problem.is_some());
+    assert_eq!(store.read("main").unwrap().0.header.tick, 10);
 }

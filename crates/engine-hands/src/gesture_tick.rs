@@ -12,7 +12,7 @@
 use crate::gestures::*;
 use crate::math::flat_forward;
 use crate::recognize::{self, Found, Frame, Prepared};
-use crate::systems::{entity_of, ids_of, kind_of, source_entity};
+use crate::systems::{entity_of, ids_of, kind_of, source_entity, world_reach};
 use crate::*;
 use engine_core::actions::ActionState;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
@@ -310,6 +310,7 @@ fn sample_hand(world: &mut World, id: u64, e: Entity, tps: i32) -> Option<Live> 
     let mut grip = pm(hs.grip);
     let trigger = pm(hs.trigger);
     let before = st.last;
+    let (reach, _) = world_reach(world, &hand);
     let viewer_e = viewer(world, &hand);
     let frame = frame_of(world, viewer_e);
 
@@ -329,7 +330,7 @@ fn sample_hand(world: &mut World, id: u64, e: Entity, tps: i32) -> Option<Live> 
             s.spin = mm3(hs.angular_velocity);
             let follow_e = entity_of(world, follow.0);
             tracked_contact(world, &mut st, &mut s, &before, follow_e, hs.holding, fresh, tps);
-            s.near = nearest_any(world, hs.position, hand.reach());
+            s.near = nearest_any(world, hs.position, reach);
         }
         HandSource::Pointer { .. } | HandSource::Pad { .. } => {
             let a = world.get_resource::<ActionState>();
@@ -371,7 +372,7 @@ fn sample_hand(world: &mut World, id: u64, e: Entity, tps: i32) -> Option<Live> 
                 st.both_on = false;
                 st.plane = add(st.plane, add(scaled(frame.right, across), [0, up, 0]));
                 s.pos = st.plane;
-                let reach_mm = mm(hand.reach());
+                let reach_mm = mm(reach);
                 if push >= 10 && target.entity != 0 && mm(target.distance) <= reach_mm {
                     s.contact = true;
                     s.depth = push * PUSH_DEPTH_MM / 1000;

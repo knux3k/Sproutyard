@@ -572,6 +572,12 @@ declare const engine: {
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
    *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
   crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
+  /** Sets body `index`'s part per place (ANI-14): one byte per place of the part library its
+   *  crowd draws with (`CrowdParts`), 0 the place's own piece of the body surface, `k` its
+   *  `k`-th variant as `anim_bake_parts` lists them, 255 nothing (a cut limb, a chain the
+   *  body lacks); then a byte per place for the under and over worn layers (0 none).
+   *  Presentation only. Returns 1. */
+  bodyParts(index: number, parts: number[]): number;
   /** A row's body (ANI-13): draws the row with body `body` of the body table (`bodySet`); 0
    *  takes it away. Presentation only, never in the state hash, not saved: set it again after a
    *  load. Returns 1. */
@@ -712,7 +718,8 @@ declare const engine: {
   /** Sends a message to another scripted entity (or this one). It is kept in the target's
    *  `ScriptInbox` component and delivered to its `onMessage` at the start of the target's
    *  next turn: this tick if the target's id is higher than the sender's, otherwise next
-   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. */
+   *  tick. `detail` must be plain JSON. Throws if the target has no `Script`. An inbox
+   *  keeps 256 messages (an off entity's waits); past it the oldest go. */
   send(target: Entity | number, kind: string, detail?: unknown): void;
   /** Job TypeScript (`*.job.ts`, compiled, parallel) and job arrays (`JobData`). */
   readonly jobs: Jobs;
