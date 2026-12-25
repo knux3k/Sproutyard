@@ -229,7 +229,8 @@ other stays a setting; levels from the surfaces are closed like the finest one.
 
 ## AST-23 The game's buildings, measured
 
-- Status (AST-23): open
+- Status (AST-23): done 2026-12-25, PR 598, level usable
+- Proof (AST-23): checked once on the owner's files, outside this repository; no figures are kept here.
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: AST-17 to AST-22; the game's STEP files on the owner's machine.
 - Decision numbers: 0799.
