@@ -328,6 +328,8 @@ pub struct CellCache {
     pub(crate) pending: BTreeMap<(i32, i32), stream::Pending>,
     /// Cell files being read ahead in the background (decision 0373).
     pub(crate) ahead: ahead::Ahead,
+    /// The cells near the anchors as of the last hook run (decision 0907).
+    pub(crate) near: Option<stream::Near>,
     pub stats: CellStats,
 }
 

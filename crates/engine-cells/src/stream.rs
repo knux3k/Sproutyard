@@ -125,22 +125,198 @@ fn reach(
     (want, keep)
 }
 
+/// An anchor as [`Near`] compares it: id, place and reach as bits, so "the same" means the
+/// same numbers [`reach`] would read.
+type AnchorBits = (u64, [u64; 3], [u32; 2]);
+
+fn anchor_bits(anchors: &[(u64, [f64; 3], crate::StreamAnchor)]) -> impl Iterator<Item = AnchorBits> + '_ {
+    anchors.iter().map(|(id, p, a)| {
+        (
+            *id,
+            [p[0].to_bits(), p[1].to_bits(), p[2].to_bits()],
+            [a.radius.to_bits(), a.keep.to_bits()],
+        )
+    })
+}
+
+/// The cells near the anchors, kept between runs of the hook while what decides them stays
+/// the same: the anchors (ids, places, radius, keep), the cell side and the face grids
+/// (decision 0907). Everything here is a function of those inputs alone, so a run that reuses
+/// it does what a run that rebuilds it would; nothing depends on time or on what was loaded.
+/// Not simulation state: lives in [`CellCache`] and a restored world starts without it.
+pub(crate) struct Near {
+    anchors: Vec<AnchorBits>,
+    cell_m: u32,
+    faces: Option<crate::round::Faces>,
+    want: CellSet,
+    keep: CellSet,
+    /// The read-ahead ring one cell side wider, and its cells nearest an anchor first; made
+    /// by the first run that reads ahead.
+    ahead: Option<(CellSet, Vec<(i32, i32)>)>,
+}
+
+impl Near {
+    fn new(
+        anchors: &[(u64, [f64; 3], crate::StreamAnchor)],
+        cell_m: f32,
+        faces: Option<crate::round::Faces>,
+    ) -> Near {
+        let (want, keep) = reach(anchors, cell_m, faces);
+        Near {
+            anchors: anchor_bits(anchors).collect(),
+            cell_m: cell_m.to_bits(),
+            faces,
+            want,
+            keep,
+            ahead: None,
+        }
+    }
+
+    /// Whether this was made from these inputs.
+    fn holds(
+        &self,
+        anchors: &[(u64, [f64; 3], crate::StreamAnchor)],
+        cell_m: f32,
+        faces: Option<crate::round::Faces>,
+    ) -> bool {
+        self.cell_m == cell_m.to_bits()
+            && self.faces == faces
+            && self.anchors.len() == anchors.len()
+            && self.anchors.iter().copied().eq(anchor_bits(anchors))
+    }
+
+    /// The near cells of these inputs: `kept` when it was made from them, otherwise new.
+    fn of(
+        kept: Option<Near>,
+        anchors: &[(u64, [f64; 3], crate::StreamAnchor)],
+        cell_m: f32,
+        faces: Option<crate::round::Faces>,
+    ) -> Near {
+        match kept {
+            Some(n) if n.holds(anchors, cell_m, faces) => n,
+            _ => Near::new(anchors, cell_m, faces),
+        }
+    }
+
+    /// The cells one cell side beyond each anchor's `radius`, and the same cells nearest an
+    /// anchor first (on the plane; a round world keeps (x, z) order).
+    fn ahead(
+        &mut self,
+        anchors: &[(u64, [f64; 3], crate::StreamAnchor)],
+        cell_m: f32,
+    ) -> &(CellSet, Vec<(i32, i32)>) {
+        let faces = self.faces;
+        self.ahead.get_or_insert_with(|| {
+            let wider: Vec<(u64, [f64; 3], crate::StreamAnchor)> = anchors
+                .iter()
+                .map(|(id, p, a)| {
+                    let anchor = crate::StreamAnchor {
+                        radius: a.radius + cell_m,
+                        keep: 0.0,
+                    };
+                    (*id, *p, anchor)
+                })
+                .collect();
+            let (ring, _) = reach(&wider, cell_m, faces);
+            let cm = f64::from(cell_m);
+            let near = |c: (i32, i32)| {
+                anchors
+                    .iter()
+                    .map(|(_, p, _)| cell_dist2(p[0], p[2], c, cm))
+                    .fold(f64::INFINITY, f64::min)
+            };
+            let mut order: Vec<(i32, i32)> = ring.iter().copied().collect();
+            if faces.is_none() {
+                order.sort_by(|a, b| near(*a).total_cmp(&near(*b)).then(a.cmp(b)));
+            }
+            (ring, order)
+        })
+    }
+}
+
+/// Whether `view` is what [`refresh_view`] would build from these inputs.
+fn view_holds(
+    view: &CellView,
+    cells: &WorldCells,
+    all: &[(u64, [f64; 3], crate::StreamAnchor)],
+    faces: Option<crate::round::Faces>,
+    state: Option<&WorldCellState>,
+) -> bool {
+    let same_bands = view.bands.len() == cells.bands.len()
+        && view
+            .bands
+            .iter()
+            .zip(&cells.bands)
+            .all(|(a, b)| a.to_bits() == b.to_bits());
+    let same_anchors = view.anchors.len() == all.len()
+        && view
+            .anchors
+            .iter()
+            .zip(all)
+            .all(|(v, a)| v[0].to_bits() == a.1[0].to_bits() && v[1].to_bits() == a.1[2].to_bits());
+    let same_points = if faces.is_some() {
+        view.points.len() == all.len()
+            && view
+                .points
+                .iter()
+                .zip(all)
+                .all(|(v, a)| (0..3).all(|i| v[i].to_bits() == a.1[i].to_bits()))
+    } else {
+        view.points.is_empty()
+    };
+    let live = state.into_iter().flat_map(|s| s.live.iter().map(|c| (c.x, c.z)));
+    let arriving = state
+        .into_iter()
+        .flat_map(|s| s.arriving.iter().map(|c| (c.x, c.z)));
+    view.cell_m.to_bits() == cells.cell_m.to_bits()
+        && same_bands
+        && same_anchors
+        && view.faces == faces
+        && same_points
+        && view.live.len() == state.map_or(0, |s| s.live.len())
+        && view.live.iter().copied().eq(live)
+        && view.arriving.len() == state.map_or(0, |s| s.arriving.len())
+        && view.arriving.iter().copied().eq(arriving)
+}
+
 /// Rebuilds [`CellView`] from the state and the anchors.
 pub(crate) fn refresh_view(world: &mut World, cells: &WorldCells) {
     let all = anchors(world, cells.cell_m);
     // Cell positions are on once an entity has one (decision 0379): a world of cells whose
     // entities are all in cell zero keeps one physics world and draws as before.
+    // Both are put in again only when they would change (decision 0907).
     let mut q = world.query_filtered::<(), With<CellPosition>>();
     if q.iter(world).next().is_some() {
-        world.insert_resource(engine_core::frame::CellFrame {
+        let frame = engine_core::frame::CellFrame {
             cell_m: cells.cell_m,
             anchors: crate::frame_anchors(&all, cells.cell_m),
-        });
-    } else {
+        };
+        let same = world
+            .get_resource::<engine_core::frame::CellFrame>()
+            .is_some_and(|f| f.cell_m.to_bits() == frame.cell_m.to_bits() && f.anchors == frame.anchors);
+        if !same {
+            world.insert_resource(frame);
+        }
+    } else if world.contains_resource::<engine_core::frame::CellFrame>() {
         world.remove_resource::<engine_core::frame::CellFrame>();
     }
-    let anchors: Vec<[f64; 2]> = all.iter().map(|a| [a.1[0], a.1[2]]).collect();
     let faces = crate::round::faces(world, cells);
+    let same = world
+        .get_resource::<CellView>()
+        .is_some_and(|v| view_holds(v, cells, &all, faces, world.get_resource::<WorldCellState>()));
+    if !same {
+        build_view(world, cells, &all, faces);
+    }
+}
+
+/// Puts a [`CellView`] built from these inputs and the state in the world.
+fn build_view(
+    world: &mut World,
+    cells: &WorldCells,
+    all: &[(u64, [f64; 3], crate::StreamAnchor)],
+    faces: Option<crate::round::Faces>,
+) {
+    let anchors: Vec<[f64; 2]> = all.iter().map(|a| [a.1[0], a.1[2]]).collect();
     let points = if faces.is_some() {
         all.iter().map(|a| a.1).collect()
     } else {
@@ -180,7 +356,9 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
     let reader = world.get_resource::<CellReader>().copied().unwrap_or_default();
     let anchors = anchors(world, cells.cell_m);
     let faces = crate::round::faces(world, &cells);
-    let (want, keep) = reach(&anchors, cells.cell_m, faces);
+    // The near cells of the last run when its anchors and settings were these (decision 0907).
+    let mut near = Near::of(cache.near.take(), &anchors, cells.cell_m, faces);
+    let (want, keep) = (&near.want, &near.keep);
 
     let mut s = Step {
         world,
@@ -223,25 +401,21 @@ pub(crate) fn run(world: &mut World, registry: &Registry, modules: &Modules, dir
         }
         let _ = settle(s.world, s.modules, &[], false);
     }
-    let loaded: BTreeSet<(i32, i32)> = s
-        .state
-        .live
-        .iter()
-        .map(|c| (c.x, c.z))
-        .chain(s.state.arriving.iter().map(|c| (c.x, c.z)))
-        .collect();
+    // Wanted cells neither live nor arriving, in (x, z) order; asking for one changes no other.
+    let missing: Vec<(i32, i32)> = want.iter().copied().filter(|c| !s.is_loaded(*c)).collect();
     let lead = if first_run { 0 } else { u64::from(cells.lead) };
-    for c in want.difference(&loaded) {
-        s.ask(*c, tick + lead);
+    for c in missing {
+        s.ask(c, tick + lead);
     }
     s.arrive();
     s.go_live();
     if engine_jobs::background_work() {
-        s.read_ahead(&anchors);
+        s.read_ahead(&anchors, &mut near);
     }
     let spawned_now = s.spawned_now;
     let touched = std::mem::take(&mut s.touched);
     cache.stats.most_in_a_tick = cache.stats.most_in_a_tick.max(spawned_now);
+    cache.near = Some(near);
     world.insert_resource(state);
     world.insert_resource(cache);
     refresh_view(world, &cells);
@@ -568,30 +742,8 @@ impl Step<'_> {
 
     /// Starts background reads of the cells one cell side beyond each anchor's `radius` that
     /// are not loaded and have a file to read (decision 0373).
-    fn read_ahead(&mut self, anchors: &[(u64, [f64; 3], crate::StreamAnchor)]) {
-        let wider: Vec<(u64, [f64; 3], crate::StreamAnchor)> = anchors
-            .iter()
-            .map(|(id, p, a)| {
-                let anchor = crate::StreamAnchor {
-                    radius: a.radius + self.cells.cell_m,
-                    keep: 0.0,
-                };
-                (*id, *p, anchor)
-            })
-            .collect();
-        let (ring, _) = reach(&wider, self.cells.cell_m, self.faces);
-        // Nearest an anchor first (on the plane; a round world keeps (x, z) order).
-        let cm = f64::from(self.cells.cell_m);
-        let near = |c: (i32, i32)| {
-            anchors
-                .iter()
-                .map(|(_, p, _)| cell_dist2(p[0], p[2], c, cm))
-                .fold(f64::INFINITY, f64::min)
-        };
-        let mut order: Vec<(i32, i32)> = ring.iter().copied().collect();
-        if self.faces.is_none() {
-            order.sort_by(|a, b| near(*a).total_cmp(&near(*b)).then(a.cmp(b)));
-        }
+    fn read_ahead(&mut self, anchors: &[(u64, [f64; 3], crate::StreamAnchor)], near: &mut Near) {
+        let (ring, order) = near.ahead(anchors, self.cells.cell_m);
         let state = &*self.state;
         let skip = |c: (i32, i32)| {
             state.live.binary_search_by(|l| (l.x, l.z).cmp(&c)).is_ok()
@@ -605,7 +757,7 @@ impl Step<'_> {
         let started = self
             .cache
             .ahead
-            .follow(&ring, &order, skip, |c| cell_path(dir, cells, c), self.reader);
+            .follow(ring, order, skip, |c| cell_path(dir, cells, c), self.reader);
         self.cache.stats.ahead_started += started;
         self.cache.stats.ahead_held = self.cache.ahead.held() as u32;
     }
@@ -949,4 +1101,149 @@ fn stored_entities(registry: &Registry, text: &str) -> std::result::Result<Vec<R
         });
     }
     Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CellsModule, StreamAnchor};
+    use engine_core::Sim;
+    use engine_core::module::Modules;
+    use std::sync::Arc;
+
+    const CELL: f32 = 100.0;
+
+    fn write_cells(dir: &Path) {
+        let folder = dir.join("cells");
+        std::fs::create_dir_all(&folder).unwrap();
+        for x in 0..6 {
+            for z in 0..6 {
+                let (px, pz) = ((x as f32 + 0.5) * CELL, (z as f32 + 0.5) * CELL);
+                let text = format!(
+                    r#"{{"format":"marionette.scene","version":1,"entities":[
+                    {{"id":1,"name":"rock","components":{{"Position":{{"x":{px},"y":0.0,"z":{pz}}}}}}},
+                    {{"id":2,"name":"tree","components":{{"Position":{{"x":{px},"y":1.0,"z":{pz}}}}}}}
+                    ]}}"#
+                );
+                std::fs::write(folder.join(format!("{x}_{z}.cell.json")), text).unwrap();
+            }
+        }
+    }
+
+    fn sim(dir: &Path) -> Sim {
+        let text = format!(
+            r#"{{"format":"marionette.scene","version":1,
+            "resources":{{"WorldCells":{{"folder":"cells","cell_m":{CELL},"bands":[100.0,300.0],"lead":3,"per_tick":1}}}},
+            "entities":[{{"id":1,"name":"walker","components":{{
+                "Position":{{"x":250.0,"y":0.0,"z":250.0}},
+                "StreamAnchor":{{"radius":120.0,"keep":40.0}}}}}}]}}"#
+        );
+        let modules: Modules = Arc::new(vec![Box::new(CellsModule)]);
+        Sim::with_modules(&text, None, 1, modules, dir.to_path_buf()).unwrap()
+    }
+
+    fn edit_anchor(s: &mut Sim, f: impl Fn(&mut Position, &mut StreamAnchor)) {
+        let mut q = s.world.query::<(&mut Position, &mut StreamAnchor)>();
+        for (mut p, mut a) in q.iter_mut(&mut s.world) {
+            f(&mut p, &mut a);
+        }
+    }
+
+    /// Everything the hook leaves for the next tick, as text.
+    fn seen(s: &mut Sim) -> String {
+        let state = format!("{:?}", s.world.get_resource::<WorldCellState>());
+        let view = format!("{:?}", s.world.get_resource::<CellView>());
+        let frame = format!("{:?}", s.world.get_resource::<engine_core::frame::CellFrame>());
+        format!("{}\n{state}\n{view}\n{frame}", s.state_hash())
+    }
+
+    /// Makes the next hook run of `s` rebuild everything: no kept near cells, and a view
+    /// built afresh from the state.
+    fn forget(s: &mut Sim) {
+        if let Some(mut c) = s.world.get_resource_mut::<CellCache>() {
+            c.near = None;
+        }
+        let cells = s.world.resource::<WorldCells>().clone();
+        let all = anchors(&mut s.world, cells.cell_m);
+        let faces = crate::round::faces(&s.world, &cells);
+        build_view(&mut s.world, &cells, &all, faces);
+    }
+
+    /// Marks the kept near cells of `s`; true when the last run kept the marked ones.
+    fn mark(s: &mut Sim) -> bool {
+        let mut c = s.world.resource_mut::<CellCache>();
+        let Some(near) = c.near.as_mut() else {
+            return false;
+        };
+        let kept = near.ahead.as_ref().is_some_and(|a| a.1 == [(i32::MIN, 0)]);
+        near.ahead = Some((CellSet::new(), vec![(i32::MIN, 0)]));
+        kept
+    }
+
+    #[test]
+    fn skipping_unchanged_near_cells_gives_the_same_ticks() {
+        let dir = engine_host::temp_dir("cells-near").unwrap();
+        write_cells(dir.path());
+        let (mut a, mut b) = (sim(dir.path()), sim(dir.path()));
+        let mut kept = 0;
+        let step = |a: &mut Sim, b: &mut Sim, at: &str| {
+            a.step();
+            b.step();
+            forget(b);
+            assert_eq!(
+                seen(a),
+                seen(b),
+                "{at}, tick {}",
+                a.world.resource::<SimClock>().tick
+            );
+            mark(a)
+        };
+        // Standing still while cells arrive and go live one entity a tick.
+        for _ in 0..40 {
+            kept += usize::from(step(&mut a, &mut b, "still"));
+        }
+        assert!(kept > 30, "the still ticks kept the near cells ({kept})");
+        // Walking over a cell edge (x = 300) and on.
+        for _ in 0..30 {
+            edit_anchor(&mut a, |p, _| p.x += 4.0);
+            edit_anchor(&mut b, |p, _| p.x += 4.0);
+            step(&mut a, &mut b, "walking");
+        }
+        for _ in 0..10 {
+            step(&mut a, &mut b, "still again");
+        }
+        // A wider reach: more cells arrive while the anchor stands.
+        for s in [&mut a, &mut b] {
+            edit_anchor(s, |_, r| r.radius = 220.0);
+        }
+        assert!(!step(&mut a, &mut b, "reach"), "a settings change rebuilds");
+        for _ in 0..10 {
+            step(&mut a, &mut b, "after reach");
+        }
+        // Other bands.
+        for s in [&mut a, &mut b] {
+            s.world.resource_mut::<WorldCells>().bands = vec![50.0];
+        }
+        for _ in 0..10 {
+            step(&mut a, &mut b, "after bands");
+        }
+        // A load: both go back to a save taken while still, then stand and walk again.
+        let snap = a.save_state();
+        for _ in 0..15 {
+            edit_anchor(&mut a, |p, _| p.z -= 9.0);
+            edit_anchor(&mut b, |p, _| p.z -= 9.0);
+            step(&mut a, &mut b, "before the load");
+        }
+        a.restore(&snap).unwrap();
+        b.restore(&snap).unwrap();
+        forget(&mut b);
+        for _ in 0..20 {
+            step(&mut a, &mut b, "after the load");
+        }
+        for _ in 0..20 {
+            edit_anchor(&mut a, |p, _| p.x -= 6.0);
+            edit_anchor(&mut b, |p, _| p.x -= 6.0);
+            step(&mut a, &mut b, "walking after the load");
+        }
+    }
 }
