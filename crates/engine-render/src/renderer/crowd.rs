@@ -382,6 +382,11 @@ pub(super) struct CrowdPass {
     blank_palette: wgpu::Buffer,
     lit: variants::VariantPipelines,
     shadow: wgpu::RenderPipeline,
+    /// Group 3 of the parts pipelines: the crowd group plus the frame's copies in storage, and
+    /// the pipelines whose instances are copy indices (decision 0848).
+    parts_layout: wgpu::BindGroupLayout,
+    parts_lit: variants::VariantPipelines,
+    parts_shadow: wgpu::RenderPipeline,
     /// The crowd shader (pbr.wgsl with crowd.wgsl), kept for the atlas pipeline.
     pub(super) shader: wgpu::ShaderModule,
 }
@@ -423,6 +428,10 @@ pub(crate) struct Crowds {
     /// One body's meshes this frame (scratch, kept for its allocation).
     chosen: Vec<u32>,
     part_args: super::body_parts::PartArgs,
+    /// This frame's part instances: per part drawn, the index of its copy in `built`
+    /// (decision 0848), and the buffer they are drawn from.
+    part_copies: Vec<u32>,
+    part_buffer: Option<wgpu::Buffer>,
     pairs: Vec<(u32, u32)>,
     counts: Vec<u32>,
     order: Vec<u32>,
@@ -655,30 +664,11 @@ impl Renderer {
                 );
                 self.crowds.bakes.insert(c.bake.clone(), loaded);
             }
-            if let Some(file) = &c.parts {
-                if !self.crowds.libraries.contains_key(file) {
-                    let loaded =
-                        super::body_parts::GpuLibrary::load(&self.shared.device, file, &self.base_dir);
-                    self.crowds.libraries.insert(file.clone(), loaded);
-                }
-                // Its group reads the bake's pose image and the body palette: made once both are.
-                if let (Some(Ok(lib)), Some(Ok(bake))) = (
-                    self.crowds.libraries.get_mut(file),
-                    self.crowds.bakes.get(&c.bake),
-                ) && lib.group.is_none()
-                    && lib.bake == c.bake
-                    && bake.body.is_some()
-                {
-                    let palette = self.crowds.bodies.palette(&self.shared.device);
-                    lib.group = Some(pose_group(
-                        &self.shared.device,
-                        &pass.layout,
-                        (&bake.poses, &lib.part_uniform),
-                        &pass.blank_patches,
-                        &pass.plain_looks,
-                        palette,
-                    ));
-                }
+            if let Some(file) = &c.parts
+                && !self.crowds.libraries.contains_key(file)
+            {
+                let loaded = super::body_parts::GpuLibrary::load(&self.shared.device, file, &self.base_dir);
+                self.crowds.libraries.insert(file.clone(), loaded);
             }
         }
         let models: Vec<String> = frame
@@ -771,62 +761,78 @@ impl Renderer {
         }
         let shared = &self.shared;
         let device = &shared.device;
+        let entries = [
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: std::num::NonZeroU64::new(48),
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: true,
+                    min_binding_size: std::num::NonZeroU64::new(size_of::<PartUniform>() as u64),
+                },
+                count: None,
+            },
+            // A crowd's patch strip and looks (decision 0824).
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    multisampled: false,
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Uniform,
+                    has_dynamic_offset: false,
+                    min_binding_size: std::num::NonZeroU64::new(size_of::<LooksUniform>() as u64),
+                },
+                count: None,
+            },
+            // Shaped copies' palette (decision 0831).
+            wgpu::BindGroupLayoutEntry {
+                binding: 4,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: std::num::NonZeroU64::new(super::bodies::ENTRY_BYTES),
+                },
+                count: None,
+            },
+            // The frame's copies, which part instances name by index (decision 0848).
+            wgpu::BindGroupLayoutEntry {
+                binding: 5,
+                visibility: wgpu::ShaderStages::VERTEX,
+                ty: wgpu::BindingType::Buffer {
+                    ty: wgpu::BufferBindingType::Storage { read_only: true },
+                    has_dynamic_offset: false,
+                    min_binding_size: std::num::NonZeroU64::new(size_of::<CrowdInstance>() as u64),
+                },
+                count: None,
+            },
+        ];
         let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("crowd pose image"),
-            entries: &[
-                wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: true },
-                        has_dynamic_offset: false,
-                        min_binding_size: std::num::NonZeroU64::new(48),
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 1,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: true,
-                        min_binding_size: std::num::NonZeroU64::new(size_of::<PartUniform>() as u64),
-                    },
-                    count: None,
-                },
-                // A crowd's patch strip and looks (decision 0824).
-                wgpu::BindGroupLayoutEntry {
-                    binding: 2,
-                    visibility: wgpu::ShaderStages::FRAGMENT,
-                    ty: wgpu::BindingType::Texture {
-                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        view_dimension: wgpu::TextureViewDimension::D2,
-                        multisampled: false,
-                    },
-                    count: None,
-                },
-                wgpu::BindGroupLayoutEntry {
-                    binding: 3,
-                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: std::num::NonZeroU64::new(size_of::<LooksUniform>() as u64),
-                    },
-                    count: None,
-                },
-                // Shaped copies' palette (decision 0831).
-                wgpu::BindGroupLayoutEntry {
-                    binding: 4,
-                    visibility: wgpu::ShaderStages::VERTEX,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Storage { read_only: true },
-                        has_dynamic_offset: false,
-                        min_binding_size: std::num::NonZeroU64::new(super::bodies::ENTRY_BYTES),
-                    },
-                    count: None,
-                },
-            ],
+            entries: &entries[..5],
+        });
+        let parts_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("crowd parts"),
+            entries: &entries,
         });
         let blank_patches = super::create_texture_view(
             device,
@@ -859,8 +865,33 @@ impl Renderer {
             ],
             self.color_format,
             multisample,
+            Instances::Copies,
         );
-        let shadow = shadow_pipeline(&shared.pipes, &shader, [&shared.view_layout, &layout]);
+        let parts_lit = lit_pipelines(
+            &shared.pipes,
+            (&shader, &source),
+            [
+                &shared.view_layout,
+                &shared.lights_layout,
+                &shared.material_layout,
+                &parts_layout,
+            ],
+            self.color_format,
+            multisample,
+            Instances::Parts,
+        );
+        let shadow = shadow_pipeline(
+            &shared.pipes,
+            &shader,
+            [&shared.view_layout, &layout],
+            Instances::Copies,
+        );
+        let parts_shadow = shadow_pipeline(
+            &shared.pipes,
+            &shader,
+            [&shared.view_layout, &parts_layout],
+            Instances::Parts,
+        );
         let blank_palette = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("crowd blank palette"),
             size: super::bodies::ENTRY_BYTES,
@@ -874,6 +905,9 @@ impl Renderer {
             blank_palette,
             lit,
             shadow,
+            parts_layout,
+            parts_lit,
+            parts_shadow,
             shader,
         });
     }
@@ -1080,6 +1114,7 @@ pub(super) fn prepare(
     crowds.frame_libraries.clear();
     crowds.parts_calls.clear();
     crowds.part_args.list.clear();
+    crowds.part_copies.clear();
     crowds.bodies.begin();
     if frame.crowds.is_empty() {
         return;
@@ -1097,7 +1132,7 @@ pub(super) fn prepare(
             .filter(|l| c.looks.is_some() && l.bake == c.bake);
         crowds.frame_looks.push(looks.map(|_| c.entity));
         let library = c.parts.as_ref().and_then(|f| match crowds.libraries.get(f) {
-            Some(Ok(l)) if l.bake == c.bake && l.group.is_some() => Some(f.clone()),
+            Some(Ok(l)) if l.bake == c.bake && body_bake(&crowds.bakes, &c.bake) => Some(f.clone()),
             _ => None,
         });
         crowds.frame_libraries.push(library.clone());
@@ -1193,11 +1228,8 @@ pub(super) fn prepare(
                     &mut crowds.counts,
                     &mut crowds.order,
                 );
-                let base = crowds.built.len() as u32;
-                for &k in &crowds.order {
-                    let inst = crowds.built[k as usize];
-                    crowds.built.push(inst);
-                }
+                let base = crowds.part_copies.len() as u32;
+                crowds.part_copies.extend_from_slice(&crowds.order);
                 let from = crowds.part_args.list.len() as u32;
                 for (m, at, n) in runs {
                     let [first_index, index_count, base_vertex] = lib.meshes[m as usize];
@@ -1267,8 +1299,81 @@ pub(super) fn prepare(
             &shared.queue,
             &mut crowds.instances,
             &crowds.built,
+            // Part instances read the copies from storage (decision 0848).
+            wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::STORAGE,
+        );
+    }
+    if !crowds.part_copies.is_empty() {
+        super::write_growable(
+            &shared.device,
+            &shared.queue,
+            &mut crowds.part_buffer,
+            &crowds.part_copies,
             wgpu::BufferUsages::VERTEX,
         );
+        parts_groups(crowds, &shared.device);
+    }
+}
+
+/// Whether bake `file` is loaded and shapes its copies (part libraries draw only on those).
+fn body_bake(bakes: &BTreeMap<String, Result<GpuBake, String>>, file: &str) -> bool {
+    matches!(bakes.get(file), Some(Ok(b)) if b.body.is_some())
+}
+
+/// Makes the group 3 of each library this frame draws, again when the crowd instances moved
+/// to a new buffer: the bake's pose image, the library's part uniform, plain looks, the body
+/// palette and the copies.
+fn parts_groups(crowds: &mut Crowds, device: &wgpu::Device) {
+    let (Some(pass), Some(copies)) = (crowds.pass.as_ref(), crowds.instances.as_ref()) else {
+        return;
+    };
+    let palette = crowds.bodies.palette(device);
+    for file in crowds.frame_libraries.iter().flatten() {
+        let Some(Ok(lib)) = crowds.libraries.get_mut(file) else {
+            continue;
+        };
+        if lib.group.as_ref().is_some_and(|(_, on)| on == copies) {
+            continue;
+        }
+        let Some(Ok(bake)) = crowds.bakes.get(&lib.bake) else {
+            continue;
+        };
+        let group = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("crowd parts"),
+            layout: &pass.parts_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: bake.poses.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                        buffer: &lib.part_uniform,
+                        offset: 0,
+                        size: std::num::NonZeroU64::new(size_of::<PartUniform>() as u64),
+                    }),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: wgpu::BindingResource::TextureView(&pass.blank_patches),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: pass.plain_looks.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: palette.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: copies.as_entire_binding(),
+                },
+            ],
+        });
+        // The handle (a reference count, not the buffer) marks which buffer the group reads.
+        lib.group = Some((group, copies.clone()));
     }
 }
 
@@ -1475,6 +1580,7 @@ fn lit_pipelines(
     groups: [&wgpu::BindGroupLayout; 4],
     color_format: wgpu::TextureFormat,
     multisample: wgpu::MultisampleState,
+    instances: Instances,
 ) -> variants::VariantPipelines {
     let layout = pipes
         .device
@@ -1504,13 +1610,13 @@ fn lit_pipelines(
         };
         let mesh_attrs = super::MESH_ATTRS;
         dev.render(&wgpu::RenderPipelineDescriptor {
-            label: Some("crowd"),
+            label: Some(instances.label()),
             layout: Some(&layout),
             vertex: wgpu::VertexState {
                 module,
-                entry_point: Some("vs_crowd"),
+                entry_point: Some(instances.entry(false)),
                 compilation_options: Default::default(),
-                buffers: &buffers(&mesh_attrs),
+                buffers: &instances.buffers(&mesh_attrs),
             },
             primitive: wgpu::PrimitiveState {
                 cull_mode,
@@ -1532,6 +1638,47 @@ fn lit_pipelines(
             cache: None,
         })
     }))
+}
+
+/// What a crowd pipeline's instances are: whole copies, or part instances naming copies by
+/// index (decision 0848).
+#[derive(Clone, Copy)]
+enum Instances {
+    Copies,
+    Parts,
+}
+
+/// A part instance: the index of its copy in the frame's crowd instances.
+const PART_ATTRS: [wgpu::VertexAttribute; 1] = wgpu::vertex_attr_array![3 => Uint32];
+
+impl Instances {
+    fn label(self) -> &'static str {
+        match self {
+            Instances::Copies => "crowd",
+            Instances::Parts => "crowd parts",
+        }
+    }
+
+    fn entry(self, shadow: bool) -> &'static str {
+        match (self, shadow) {
+            (Instances::Copies, false) => "vs_crowd",
+            (Instances::Copies, true) => "vs_crowd_shadow",
+            (Instances::Parts, false) => "vs_part",
+            (Instances::Parts, true) => "vs_part_shadow",
+        }
+    }
+
+    fn buffers(self, mesh_attrs: &[wgpu::VertexAttribute]) -> [Option<wgpu::VertexBufferLayout<'_>>; 3] {
+        let mut b = buffers(mesh_attrs);
+        if let Instances::Parts = self {
+            b[1] = Some(wgpu::VertexBufferLayout {
+                array_stride: size_of::<u32>() as u64,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &PART_ATTRS,
+            });
+        }
+        b
+    }
 }
 
 /// Vertex buffers of a crowd draw: mesh vertices, instances, skin attributes.
@@ -1560,6 +1707,7 @@ fn shadow_pipeline(
     pipes: &crate::pipeline_maker::PipelineMaker,
     shader: &wgpu::ShaderModule,
     [view, poses]: [&wgpu::BindGroupLayout; 2],
+    instances: Instances,
 ) -> wgpu::RenderPipeline {
     let layout = pipes
         .device
@@ -1574,9 +1722,9 @@ fn shadow_pipeline(
         layout: Some(&layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: Some("vs_crowd_shadow"),
+            entry_point: Some(instances.entry(true)),
             compilation_options: Default::default(),
-            buffers: &buffers(&mesh_attrs),
+            buffers: &instances.buffers(&mesh_attrs),
         },
         primitive: wgpu::PrimitiveState::default(),
         depth_stencil: Some(super::shadow_depth_state()),
@@ -1691,10 +1839,14 @@ pub(super) fn draw(
             continue;
         };
         let variant = if material.1 { variants::DOUBLE_SIDED } else { 0 };
-        pass.set_pipeline(gpu.lit.get(variant, at.target));
+        pass.set_pipeline(gpu.parts_lit.get(variant, at.target));
         pass.set_bind_group(2, material.0, &[]);
         pass.set_bind_group(3, group, &[0]);
         draw_parts(r, pass, lib, args, call, stats);
+    }
+    if !crowds.parts_calls.is_empty() {
+        // The cards below draw from the copies again.
+        pass.set_vertex_buffer(1, ib.slice(..));
     }
     if let Some(cards) = crowds.cards.as_ref() {
         super::crowd_atlas::draw_cards(r, cards, pass, at.target, ib, stats);
@@ -1725,7 +1877,7 @@ fn bind_parts<'a>(
 )> {
     let file = crowds.frame_libraries.get(call.crowd)?.as_ref()?;
     let lib = crowds.libraries.get(file)?.as_ref().ok()?;
-    Some((lib, lib.group.as_ref()?, crowds.part_args.buffer.as_ref()?))
+    Some((lib, &lib.group.as_ref()?.0, crowds.part_args.buffer.as_ref()?))
 }
 
 /// The material a crowd's parts draw with: its bake model's first (one per library).
@@ -1755,7 +1907,11 @@ fn draw_parts(
     call: &super::body_parts::PartsCall,
     stats: &mut RenderStats,
 ) {
+    let Some(part_copies) = r.crowds.part_buffer.as_ref() else {
+        return;
+    };
     pass.set_vertex_buffer(0, lib.vertices.slice(..));
+    pass.set_vertex_buffer(1, part_copies.slice(..));
     pass.set_vertex_buffer(2, lib.skin.slice(..));
     pass.set_index_buffer(lib.indices.slice(..), wgpu::IndexFormat::Uint32);
     let n = call.args.end - call.args.start;
@@ -1809,7 +1965,11 @@ pub(super) fn draw_shadow(
         stats.draw_calls += 1;
         stats.shadow_instances += call.instances.len() as u32;
     }
-    for call in crowds.parts_calls.iter().filter(|c| c.shadow) {
+    let mut parts = crowds.parts_calls.iter().filter(|c| c.shadow).peekable();
+    if parts.peek().is_some() {
+        pass.set_pipeline(&gpu.parts_shadow);
+    }
+    for call in parts {
         let Some((lib, group, args)) = bind_parts(crowds, call) else {
             continue;
         };
