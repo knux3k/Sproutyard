@@ -393,12 +393,13 @@ pub struct GameSettings {
     /// More paths to leave out, as globs relative to the game folder (`*`, `**`).
     #[serde(default)]
     pub exclude: Vec<String>,
-    /// Engine features for the default binary (default: what the game's files use, see
-    /// [`detect_features`]); with the game's own `Cargo.toml` only `xr` is read.
+    /// Engine features for the default binary (default: what the game's files use); with the
+    /// game's own `Cargo.toml` only `xr` is read.
+    // The default comes from `detect_features` (a plain comment: the listing has a size).
     #[serde(default)]
     pub features: Option<Vec<String>>,
-    /// Keep files under `assets/` that no scene, script or other text file names (default:
-    /// leave them out and list them in `left_out`).
+    /// Keep files under `assets/` that no scene, script or text file names (default: left
+    /// out, listed in `left_out`).
     #[serde(default)]
     pub keep_unreferenced: bool,
     // Icon PNG, square, 64 to 256 px (SHP-3). Plain comments: the budget of the tool listing

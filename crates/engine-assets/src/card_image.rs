@@ -34,10 +34,7 @@ struct Bar {
 /// Paints the card for a `width` x `height` target with `name` as the engine's name.
 pub fn paint(width: u32, height: u32, name: &str) -> Result<Image, String> {
     let (w, h) = (width.max(1), height.max(1));
-    let mut rgba = Vec::with_capacity(w as usize * h as usize * 4);
-    for _ in 0..(w as usize * h as usize) {
-        rgba.extend_from_slice(&[GROUND[0], GROUND[1], GROUND[2], 255]);
-    }
+    let rgba = [GROUND[0], GROUND[1], GROUND[2], 255].repeat(w as usize * h as usize);
     let mut img = Image {
         width: w,
         height: h,

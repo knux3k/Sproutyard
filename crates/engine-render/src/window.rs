@@ -788,9 +788,13 @@ impl App<'_> {
         let look = self.card.as_mut().and_then(|c| c.timer.look(start, ready));
         if carding && look.is_none() {
             // Done: its GPU side goes, and the time it showed is not owed to the simulation.
+            // Mouse movement and wheel notches made under the card go too, so a mouse-look
+            // game does not turn on its first tick.
             self.card = None;
             self.pace.reset();
             self.last = None;
+            self.mouse = (0.0, 0.0);
+            self.wheel = 0.0;
         }
         let ran = if look.is_some() || self.loading.busy() {
             0

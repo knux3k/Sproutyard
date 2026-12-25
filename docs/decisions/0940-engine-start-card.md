@@ -23,9 +23,13 @@ comfortable: the view keeps following the head, nothing is fixed to the face.
   1.4 s, fade out 0.4 s to the game. The hold lasts while the first frame's models still stream
   in, up to 8 s from the first card frame, so the card covers start-up work instead of adding to
   it. A later loading wait (shaders compiled on several cores) can hold it the same way.
+- The card's clock moves at most 50 ms a frame, and in a headset it waits on frames the runtime
+  does not show, so a slow first frame (pipelines built on a slow GPU) or a headset off the face
+  holds the card instead of using it up unseen.
 - Any key, click, touch, pad button, controller button, trigger, grip or pinch skips it: a 0.2 s
   fade from where it is. Escape skips the card instead of closing the window. What the player
-  presses while it shows goes nowhere, so the skip press is not the game's first input.
+  presses while it shows goes nowhere, so the skip press is not the game's first input. Mouse
+  movement made under it is dropped too, so a mouse-look game does not turn on its first tick.
 - No tick runs while it shows, so the game's world, sounds and timers wait; the time it showed
   is not owed to the simulation afterwards.
 - Window: the world frame is still prepared and drawn under the card, so pipelines and models

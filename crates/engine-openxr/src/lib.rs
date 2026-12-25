@@ -701,7 +701,16 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 c.timer.skip();
             }
             let ready = frames > 0 && renderer.models_loading() == 0;
-            card_look = c.timer.look(now, ready);
+            card_look = if fs.should_render && !exit_requested {
+                c.timer.look(now, ready)
+            } else {
+                // Nothing is shown this frame (the headset is off the face, or the run is
+                // ending): the card's clock waits, so it is not used up unseen.
+                Some(engine_render::title_card::CardLook {
+                    content: 0.0,
+                    cover: 1.0,
+                })
+            };
             if card_look.is_none() {
                 // Done: the runtime's images go with the swapchain, so the GPU finishes first.
                 let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
