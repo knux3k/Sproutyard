@@ -2084,3 +2084,142 @@ fn a_copy_look_agrees_at_near_mid_and_far() {
         }
     }
 }
+
+/// The knight baked with shape channels (package ANI-13, decision 0831), at `assets/body.crowd`.
+fn body_bake(dir: &Path) -> Value {
+    let mut a = Agent::new(dir.to_path_buf(), false);
+    call(
+        &mut a,
+        "anim_bake_crowd",
+        json!({ "asset": "assets/knight.glb", "out": "assets/body.crowd", "channels": [
+            { "name": "legs", "kind": "length", "bones": ["upperleg.l", "upperleg.r", "lowerleg.l", "lowerleg.r"], "min": 0.6, "max": 1.6 },
+            { "name": "arms", "kind": "length", "bones": ["upperarm.l", "upperarm.r", "lowerarm.l", "lowerarm.r"], "min": 0.6, "max": 1.6 },
+            { "name": "girth", "kind": "girth", "bones": ["hips", "spine", "chest"], "min": 0.7, "max": 1.6 },
+            { "name": "head", "kind": "size", "bones": ["head"], "min": 0.6, "max": 1.8 },
+            { "name": "swell", "kind": "swell", "bones": ["chest"], "min": -1.0, "max": 1.0, "depth": 0.03 },
+            { "name": "lean", "kind": "turn", "bones": ["spine"], "min": -30.0, "max": 30.0, "axis": [1.0, 0.0, 0.0] }
+        ] }),
+    )
+}
+
+/// 100 knights in rows from 3 m away, all near or mid copies of `assets/body.crowd`.
+fn body_crowd_scene(dir: &Path) -> PathBuf {
+    let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
+    let place = |t: Value| {
+        json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+        "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let copies: Vec<Value> = (0..100)
+        .map(|i| {
+            let clip = [6, 7, 2][i % 3];
+            json!({ "position": at(-6.75 + 1.5 * (i % 10) as f64, 0.0, -3.0 - 1.6 * (i / 10) as f64),
+            "yaw_degrees": (i * 37 % 360) as f64, "scale": 1.0, "clip": clip,
+            "phase": (i * 13 % 100) as f64 / 100.0, "speed": 1.0,
+            "tint": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 }, "blend_clip": 0, "blend": 0.0 })
+        })
+        .collect();
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1.0 }, "intensity": 0.35 } },
+        "entities": [
+            { "id": 1, "name": "camera", "components": {
+                "Camera": { "clear_color": { "r": 0.55, "g": 0.68, "b": 0.85, "a": 1.0 },
+                    "projection": { "Perspective": { "far": 200.0, "fov_y_degrees": 50.0, "near": 0.1 } } },
+                "LookAt": { "target": at(0.0, 0.8, -8.0), "up": at(0.0, 1.0, 0.0) },
+                "Transform": place(at(0.0, 3.0, 4.0)) } },
+            { "id": 2, "name": "sun", "components": { "DirectionalLight": {
+                "color": { "r": 1.0, "g": 0.96, "b": 0.9, "a": 1.0 },
+                "direction": at(-0.5, -1.0, -0.6), "illuminance": 1.1 } } },
+            { "id": 3, "name": "crowd", "components": { "CrowdDraw": {
+                "bake": "assets/body.crowd", "near": 8.0, "mid": 40.0, "far": 0.0, "shadows": false,
+                "copies": copies } } }
+        ] });
+    let path = dir.join("bodies.scene.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    path
+}
+
+/// Renders the body crowd after 10 ticks; `shape` sets its bodies first.
+fn render_bodies(
+    gpu: &Gpu,
+    scene: &Path,
+    shape: impl Fn(&mut bevy_ecs::world::World),
+) -> (Vec<u8>, engine_render::RenderStats) {
+    let mut sim = engine::load_file(scene, "animation", 1).unwrap();
+    sim.run(10);
+    shape(&mut sim.world);
+    let mut off = Offscreen::new(gpu, 320, 180, 4, scene.parent().unwrap().to_path_buf());
+    let stats = off.render(gpu, &extract(&sim.world), None).unwrap();
+    (off.read_pixels(gpu).unwrap(), stats)
+}
+
+/// Gives copy `i` body `i + 1` and fills the table with `body(i)`.
+fn give_bodies(world: &mut bevy_ecs::world::World, body: impl Fn(usize) -> engine_core::spatial::Body) {
+    let mut table = engine_core::spatial::BodyTable::default();
+    let mut q = world.query::<&mut engine_core::spatial::CrowdDraw>();
+    for mut draw in q.iter_mut(world) {
+        for (i, c) in draw.copies.iter_mut().enumerate() {
+            c.body = i as u32 + 1;
+            table.set(i as u32 + 1, body(i)).unwrap();
+        }
+    }
+    world.insert_resource(table);
+}
+
+#[test]
+fn a_hundred_different_bodies_draw_in_the_draws_of_identical_copies() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("bodies");
+    let baked = body_bake(&dir);
+    assert_eq!(baked["body"]["channels"][5]["name"], "lean");
+    assert_eq!(baked["body"]["channels"][5]["kind"], "turn");
+    let scene = body_crowd_scene(&dir);
+    let (plain, plain_stats) = render_bodies(&gpu, &scene, |_| {});
+    // Every copy names a body that keeps the bake's own shape: the shaping pass draws them,
+    // and the image is the plain one within float rounding.
+    let (neutral, neutral_stats) = render_bodies(&gpu, &scene, |w| {
+        give_bodies(w, |_| engine_core::spatial::Body::default())
+    });
+    let d = diff(&plain, &neutral, REFERENCE_THRESHOLD);
+    println!("neutral bodies against no bodies: {d:?}");
+    assert!(d.over_threshold < 0.001, "{d:?}");
+    // A hundred different bodies: every channel set from the copy's number.
+    let (shaped, shaped_stats) = render_bodies(&gpu, &scene, |w| {
+        give_bodies(w, |i| {
+            let mut b = engine_core::spatial::Body {
+                set: 0b11_1111,
+                ..Default::default()
+            };
+            for (c, byte) in b.channels.iter_mut().take(6).enumerate() {
+                *byte = ((i * 53 + c * 97) % 256) as u8;
+            }
+            b
+        })
+    });
+    let d = diff(&plain, &shaped, REFERENCE_THRESHOLD);
+    println!("different bodies against no bodies: {d:?}");
+    assert!(d.over_threshold > 0.02, "the bodies change the image: {d:?}");
+    for s in [&neutral_stats, &shaped_stats] {
+        assert_eq!(s.draw_calls, plain_stats.draw_calls, "{s:?} {plain_stats:?}");
+        assert_eq!(s.instances, plain_stats.instances, "{s:?}");
+    }
+    let (again, _) = render_bodies(&gpu, &scene, |w| {
+        give_bodies(w, |i| {
+            let mut b = engine_core::spatial::Body {
+                set: 0b11_1111,
+                ..Default::default()
+            };
+            for (c, byte) in b.channels.iter_mut().take(6).enumerate() {
+                *byte = ((i * 53 + c * 97) % 256) as u8;
+            }
+            b
+        })
+    });
+    assert!(again == shaped, "two renders differ");
+    let reference = repo().join("examples/reference/knight-bodies.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(320, 180, &shaped)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&shaped, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight-bodies.png: {d:?}");
+}

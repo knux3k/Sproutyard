@@ -151,7 +151,180 @@ pub fn bake(rig: &Rig, model: &str, settings: &BakeSettings) -> Result<CrowdBake
         mid_share: settings.mid_share,
         far_share: settings.far_share,
         poses,
+        body: None,
     })
+}
+
+/// One shape channel as `anim_bake_body` is given it: a kind (`length`, `girth`, `size`,
+/// `swell`, `turn`), the bones it acts on by name, its range, and for a `girth` on one cross
+/// axis or a `turn`, the axis in the bone's own space; for a `swell`, its depth in model units.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct ChannelSpec {
+    pub name: String,
+    pub kind: String,
+    pub bones: Vec<String>,
+    pub min: f32,
+    pub max: f32,
+    pub axis: Option<[f32; 3]>,
+    pub depth: Option<f32>,
+}
+
+/// Bakes `model` for crowds as [`bake`] does, plus the body section (package ANI-13, decision
+/// 0831): the skeleton in parent-first order with each bone's own axis, the local pose image
+/// and the shape channels. Errors name the channel or bone that is wrong.
+pub fn bake_body(
+    rig: &Rig,
+    model: &str,
+    settings: &BakeSettings,
+    channels: &[ChannelSpec],
+) -> Result<CrowdBake, String> {
+    use engine_assets::body::{BodyBake, BodyNode, MAX_NODES, ShapeChannel, ShapeKind};
+    let mut out = bake(rig, model, settings)?;
+    // The body nodes: every slot's node and every listed bone, with their ancestors.
+    let mut wanted = vec![false; rig.nodes.len()];
+    let mark = |mut n: usize, wanted: &mut Vec<bool>| {
+        let mut guard = 0;
+        loop {
+            wanted[n] = true;
+            match rig.nodes[n].parent {
+                Some(p) if guard <= rig.nodes.len() => n = p,
+                _ => break,
+            }
+            guard += 1;
+        }
+    };
+    let mut slot_rig: Vec<usize> = Vec::with_capacity(out.slots() as usize);
+    let mut slot_bind = Vec::with_capacity(out.slots() as usize);
+    for skin in &rig.skins {
+        for (j, &node) in skin.joints.iter().enumerate() {
+            slot_rig.push(node);
+            slot_bind.push(
+                skin.inverse_bind
+                    .get(j)
+                    .copied()
+                    .unwrap_or(engine_assets::rig::IDENTITY),
+            );
+        }
+    }
+    for &n in &settings.rigid_nodes {
+        slot_rig.push(n as usize);
+        slot_bind.push(engine_assets::rig::IDENTITY);
+    }
+    for &n in &slot_rig {
+        mark(n, &mut wanted);
+    }
+    let mut listed: Vec<Vec<usize>> = Vec::with_capacity(channels.len());
+    for c in channels {
+        let mut nodes = Vec::with_capacity(c.bones.len());
+        for b in &c.bones {
+            let n = rig
+                .node(b)
+                .ok_or_else(|| format!("channel `{}`: `{model}` has no bone `{b}`", c.name))?;
+            mark(n, &mut wanted);
+            nodes.push(n);
+        }
+        listed.push(nodes);
+    }
+    let order: Vec<usize> = rig.order().into_iter().filter(|&n| wanted[n]).collect();
+    if order.len() > MAX_NODES {
+        return Err(format!(
+            "the skeleton has {} nodes in use, a body at most {MAX_NODES}",
+            order.len()
+        ));
+    }
+    let mut index = vec![u32::MAX; rig.nodes.len()];
+    for (i, &n) in order.iter().enumerate() {
+        index[n] = i as u32;
+    }
+    let unit = |v: [f32; 3]| {
+        let l = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        (l > 1e-6).then(|| v.map(|x| x / l))
+    };
+    let nodes: Vec<BodyNode> = order
+        .iter()
+        .map(|&n| {
+            // The bone's own axis: towards its children at rest, else along its own offset.
+            let mut sum = [0.0f32; 3];
+            for (c, node) in rig.nodes.iter().enumerate() {
+                if node.parent == Some(n) && wanted[c] {
+                    (0..3).for_each(|k| sum[k] += node.translation[k]);
+                }
+            }
+            let axis = unit(sum)
+                .or_else(|| unit(rig.nodes[n].translation))
+                .unwrap_or([0.0, 1.0, 0.0]);
+            BodyNode {
+                parent: rig.nodes[n].parent.map(|p| index[p]),
+                axis,
+            }
+        })
+        .collect();
+    let mut shape = Vec::with_capacity(channels.len());
+    for (c, list) in channels.iter().zip(&listed) {
+        let kind = ShapeKind::from_name(&c.kind).ok_or_else(|| {
+            format!(
+                "channel `{}`: kind `{}` is not length, girth, size, swell or turn",
+                c.name, c.kind
+            )
+        })?;
+        let first = list
+            .first()
+            .map_or([0.0, 1.0, 0.0], |&n| nodes[index[n] as usize].axis);
+        let axis = match (kind, c.axis) {
+            (ShapeKind::Turn, None) => return Err(format!("channel `{}`: a turn needs an `axis`", c.name)),
+            (ShapeKind::Turn, Some(a)) => {
+                unit(a).ok_or_else(|| format!("channel `{}`: the axis is zero", c.name))?
+            }
+            // A one-axis girth: the part of the axis across the bone.
+            (ShapeKind::Girth, Some(a)) => {
+                let d = a[0] * first[0] + a[1] * first[1] + a[2] * first[2];
+                unit([a[0] - d * first[0], a[1] - d * first[1], a[2] - d * first[2]]).ok_or_else(|| {
+                    format!("channel `{}`: a girth axis must not lie along the bone", c.name)
+                })?
+            }
+            _ => [0.0; 3],
+        };
+        shape.push(ShapeChannel {
+            name: c.name.clone(),
+            kind,
+            min: c.min,
+            max: c.max,
+            axis,
+            depth: c
+                .depth
+                .unwrap_or(if kind == ShapeKind::Swell { 0.01 } else { 0.0 }),
+            nodes: list.iter().map(|&n| index[n]).collect(),
+        });
+    }
+    let mut local = Vec::with_capacity(out.frames() as usize * nodes.len());
+    let names: Vec<String> = out.clips.iter().map(|c| c.name.clone()).collect();
+    for (c, name) in out.clips.iter().zip(&names) {
+        let Some(clip) = rig.clip(name) else {
+            continue; // checked by `bake`
+        };
+        for f in 0..c.frames {
+            let t = (f as f32 / settings.fps).min(clip.duration);
+            let pose = sample::blend(rig, &[(clip, t, 1.0)]);
+            for &n in &order {
+                let q = pose.rotation[n];
+                let p = pose.translation[n];
+                let sc = pose.scale[n];
+                local.push([
+                    q[0], q[1], q[2], q[3], p[0], p[1], p[2], sc[0], sc[1], sc[2], 0.0, 0.0,
+                ]);
+            }
+        }
+    }
+    let body = BodyBake {
+        nodes,
+        slot_node: slot_rig.iter().map(|&n| index[n]).collect(),
+        slot_bind,
+        local,
+        channels: shape,
+    };
+    body.check(out.slots(), out.frames())?;
+    out.body = Some(body);
+    Ok(out)
 }
 
 /// The first three rows of a column-major 4x4 matrix, as the vertex stage reads them.
@@ -320,6 +493,42 @@ mod tests {
             bake(&bare, "a.glb", &BakeSettings::default())
                 .unwrap_err()
                 .contains("no skin")
+        );
+    }
+
+    #[test]
+    fn a_body_bake_at_its_own_shape_poses_as_the_crowd_bake() {
+        let rig = arm();
+        let spec = ChannelSpec {
+            name: "reach".into(),
+            kind: "length".into(),
+            bones: vec!["arm".into()],
+            min: 0.5,
+            max: 2.0,
+            ..Default::default()
+        };
+        let b = bake_body(&rig, "arm.glb", &BakeSettings::default(), &[spec]).unwrap();
+        let body = b.body.as_ref().unwrap();
+        for f in [0u32, 12, 30] {
+            let p = engine_assets::body::pose(body, [f; 4], [0.0; 3], &Default::default());
+            for (s, (m, _)) in p.iter().enumerate() {
+                let want = b.poses[(f * b.slots()) as usize + s];
+                let got = rows_of(m);
+                for (x, y) in got.iter().zip(want.iter()) {
+                    assert!((x - y).abs() < 1e-5, "frame {f} slot {s}: {got:?} {want:?}");
+                }
+            }
+        }
+        let back = CrowdBake::from_bytes(&b.to_bytes()).unwrap();
+        assert_eq!(back, b);
+        let bad = ChannelSpec {
+            bones: vec!["tail".into()],
+            ..Default::default()
+        };
+        assert!(
+            bake_body(&rig, "arm.glb", &BakeSettings::default(), &[bad])
+                .unwrap_err()
+                .contains("no bone `tail`")
         );
     }
 }
