@@ -460,7 +460,7 @@ impl Crowds {
                 .and_then(|b| b.body.as_ref())
         };
         self.bodies
-            .dispatch(&shared.device, &shared.queue, lookup, encoder);
+            .dispatch(&shared.pipes, &shared.queue, lookup, encoder);
     }
 
     /// Reads and uploads a bake and its reduced meshes (once per file); the error a bad file
