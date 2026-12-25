@@ -20,7 +20,13 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
    `CrowdCopies { entity, copies }` every frame (skill `sproutyard-add-rust-code`). On a
    round world set each copy's `up` (the way out from the centre) and its yaw with
    `up_frame`; navigation crowds on a round `NavSurface` do this already.
-5. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
+5. Make copies individuals (decision 0824): `CrowdLooks` beside the `CrowdDraw` names the
+   parts a second colour takes (`second_parts`), the parts each hide bit takes off
+   (`hide_parts`) and a patch strip (`patches`, `patch_count`, `places` in texture
+   coordinates). A hook sets each copy's `second`, `faded`, `patch`, `patch_place`, `hide`;
+   for navigation rows call `crowd_look` or `engine.crowdLook(crowd, row, {second: {r, g, b,
+   a}, fade, patch, place, hide})`. Same draws; cards keep colour and fade; never in the state hash.
+6. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
    and spawn the model with an `Animator` whose layers are
    `engine_anim::crowd::swap_layers(bake, copy, seconds)`; it continues within 2 cm.
 

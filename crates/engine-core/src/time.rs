@@ -89,7 +89,8 @@ impl Default for TimeLimits {
 /// The speed a real-time loop reached (decision 0357), written by the window, editor and
 /// headset loops about twice a second. A runtime record: never saved, hashed or read by a
 /// tick, because it differs between machines. Absent where ticks are stepped whole (headless
-/// runs, live sessions, lockstep frames).
+/// runs, live sessions, lockstep frames). For showing on screen only: a system that changes
+/// the world must not read it, or machines would drift apart.
 #[derive(Resource, Debug, Clone, Copy, PartialEq)]
 pub struct TimeSpeed {
     /// Simulated seconds per real second over the last window (1 is normal speed).

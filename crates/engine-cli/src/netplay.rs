@@ -19,6 +19,7 @@
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_net::desync::{self, DesyncRecorder};
+use engine_net::stream::{StreamSpec, test_stream_values, test_streams};
 use engine_net::{
     Client, Conditioned, Endpoint, Host, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
     SessionEvent, Transport, UdpDatagram, apply_frame, encode_snapshot, restore_snapshot, udp,
@@ -90,6 +91,10 @@ pub struct SessionFlags {
     /// over the game, and the host refuses a peer whose set differs (decision 0620).
     #[arg(long)]
     pub settings: Option<String>,
+    /// Every player also streams two moving hand poses and two grips (decision 0812), as
+    /// `net_simulate` does with `streams`: a test input. Every peer passes it, or none.
+    #[arg(long)]
+    pub streams: bool,
 }
 
 impl SessionFlags {
@@ -174,6 +179,7 @@ impl SessionFlags {
                 .get_resource::<engine_core::variant::BuildVariant>()
                 .map(|v| v.name.clone())
                 .unwrap_or_default(),
+            streams: if self.streams { test_streams() } else { Vec::new() },
             ..LockstepConfig::default()
         })
     }
@@ -267,6 +273,9 @@ pub struct HostRun<'a> {
     pub flags: &'a SessionFlags,
     /// Run as a dedicated server (`sproutyard serve`, decision 0572); `None` is the soak host.
     pub serve: Option<ServeRun<'a>>,
+    /// The host holds a slot and plays (`netplay host`); false for a dedicated server, whose
+    /// slots all go to clients (decision 0811).
+    pub plays: bool,
 }
 
 /// What a dedicated server adds to the host loop: it has no player of its own (no random
@@ -281,6 +290,8 @@ pub struct ServeRun<'a> {
     pub status_every_us: Micros,
     /// Receives each status line; the caller prints it, so nothing piles up here.
     pub log: &'a mut dyn FnMut(Value),
+    /// The session's streams (decision 0812), from `server.json`.
+    pub streams: Vec<StreamSpec>,
 }
 
 /// Runs the host until the last tick, then until every client left (or the time-out plus
@@ -291,6 +302,12 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut mods = flags.mods(agent, run.scene)?;
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
     let mut cfg = flags.config(&sim)?;
+    cfg.host_plays = run.plays;
+    if let Some(s) = serve.as_mut()
+        && !s.streams.is_empty()
+    {
+        cfg.streams = std::mem::take(&mut s.streams);
+    }
     if let Some(m) = mods.as_mut() {
         cfg.content = std::mem::take(&mut m.content);
     }
@@ -311,6 +328,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             .is_some_and(|s| s.stop.load(std::sync::atomic::Ordering::Relaxed))
     };
     let mut host = Host::new(cfg.clone(), t.local(), start, &[]);
+    let host_peer = t.local();
     let clock = Instant::now();
 
     // Gather: answer hellos (they queue as joins) until enough players are waiting.
@@ -371,12 +389,15 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         while host.next_tick() < end && now >= next_due && stepped < MAX_CATCH_UP {
             if serve.is_none() {
                 rng.input(&cfg.actions, flags.input_change, &mut values);
+                if flags.streams {
+                    test_stream_values(&mut rng.0, now, &mut values);
+                }
             }
             host.set_local(&values);
             let frame = host.next_frame();
             for r in &frame.roster {
                 match *r {
-                    RosterEvent::Join { slot, .. } if slot != 0 => {
+                    RosterEvent::Join { slot, peer } if peer != host_peer => {
                         joined += 1;
                         events.push(json!({"tick": frame.tick, "join": slot}));
                     }
@@ -387,6 +408,8 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 }
             }
             apply_frame(&mut sim, &cfg, &frame).map_err(|e| err(e.to_string()))?;
+            // A match runs for hours, and a player who joins gets the world as a save.
+            engine_input::keep_recording(&mut sim.world, false);
             sim.step();
             if let Some(r) = recorder.as_mut() {
                 r.frame(frame);
@@ -452,7 +475,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 "status": "serving",
                 "addr": local.to_string(),
                 "tick": host.next_tick(),
-                "players": host.slots().len() - 1,
+                "players": host.remote_players(),
                 "players_joined": joined,
                 "players_gone": gone,
                 "snapshots_sent": snapshots,
@@ -477,7 +500,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 last_slowest = slowest;
             }
             let at = progress_at.unwrap_or(now);
-            if host.slots().len() == 1 || now.saturating_sub(at) > grace {
+            if host.remote_players() == 0 || now.saturating_sub(at) > grace {
                 break;
             }
         }
@@ -492,7 +515,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         "final_hash": sim.state_hash(),
         "players_joined": joined,
         "players_gone": gone,
-        "players_left_at_end": host.slots().len() - 1,
+        "players_left_at_end": host.remote_players(),
         "snapshots_sent": snapshots,
         "desyncs": desyncs,
         "events": events.kept,
@@ -619,8 +642,12 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
             for _ in 0..client.frames_due() {
                 let Some(f) = client.next_frame() else { break };
                 rng.input(&cfg.actions, flags.input_change, &mut values);
+                if flags.streams {
+                    test_stream_values(&mut rng.0, now, &mut values);
+                }
                 client.set_local(&values);
                 apply_frame(&mut sim, &cfg, &f).map_err(|e| err(e.to_string()))?;
+                engine_input::keep_recording(&mut sim.world, false);
                 sim.step();
                 if let Some(r) = recorder.as_mut() {
                     r.frame(f);

@@ -6,6 +6,7 @@
 //! map and hands the values to the session; the sim only ever sees the stamped frames.
 
 use crate::lockstep::{Frame, LockstepConfig, RosterEvent};
+use crate::stream::StreamSpec;
 use crate::wire::{Reader, Writer};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -60,8 +61,9 @@ pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine
             }
             RosterEvent::Leave { slot } => {
                 players.slots.retain(|s| *s != slot as u32);
-                // A player who leaves lets go of everything.
-                for a in &cfg.actions {
+                // A player who leaves lets go of everything, streams included.
+                let streamed: Vec<String> = cfg.streams.iter().flat_map(StreamSpec::actions).collect();
+                for a in cfg.actions.iter().chain(&streamed) {
                     events.push(InputEvent {
                         tick,
                         input: None,
@@ -81,6 +83,24 @@ pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine
                 input: None,
                 action: Some(player_action(slot, name)),
                 value: v,
+                ..InputEvent::default()
+            });
+        }
+    }
+    // A stream's new value sets each of its actions to the decoded bits (decision 0812).
+    for (slot, index, v) in &frame.streams {
+        let Some(spec) = cfg.streams.get(usize::from(*index)) else {
+            continue;
+        };
+        if !v.is(spec.kind) {
+            continue;
+        }
+        for (name, value) in spec.actions().iter().zip(v.decoded()) {
+            events.push(InputEvent {
+                tick,
+                input: None,
+                action: Some(player_action(*slot, name)),
+                value,
                 ..InputEvent::default()
             });
         }

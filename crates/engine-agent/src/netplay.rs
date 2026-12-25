@@ -54,8 +54,11 @@ pub(crate) fn ops() -> Vec<Op> {
 pub struct SimulateInput {
     /// Scene file, relative to the project root.
     pub scene: String,
-    /// Players at the start, including the host (1 to 8). Default 2.
+    /// Players at the start, including the host when it plays (1 to 8). Default 2.
     pub players: Option<u8>,
+    /// False: the host only runs the session, like a dedicated server, and every player is
+    /// a client (decision 0811). Lockstep only. Default true.
+    pub host_plays: Option<bool>,
     /// Ticks the host runs. Default 600.
     pub ticks: Option<u64>,
     /// Seed of the sims, the inputs and the network. Default 1.
@@ -94,6 +97,10 @@ pub struct SimulateInput {
     pub input_delay: Option<u8>,
     /// Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12.
     pub max_rollback: Option<u16>,
+    /// Every player also streams two moving hand poses and two grips (decision 0812); the
+    /// report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep
+    /// only. Default false.
+    pub streams: Option<bool>,
 }
 
 /// Desync folders kept in a `desync_dir`.
@@ -104,6 +111,7 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
     let d = SimulateOptions::default();
     let options = SimulateOptions {
         players: input.players.unwrap_or(d.players),
+        host_plays: input.host_plays.unwrap_or(d.host_plays),
         ticks: input.ticks.unwrap_or(d.ticks),
         seed: input.seed.unwrap_or(d.seed),
         link: input.link.unwrap_or(d.link),
@@ -122,6 +130,7 @@ fn simulate(agent: &mut Agent, input: SimulateInput) -> Result<SimulateReport, E
         mode: input.mode.unwrap_or(d.mode),
         input_delay: input.input_delay.unwrap_or(d.input_delay),
         max_rollback: input.max_rollback.unwrap_or(d.max_rollback),
+        streams: input.streams.unwrap_or(false),
     };
     if agent.read_only && input.desync_dir.is_some() {
         // The operation is read-only except for this folder: refuse the write, not the run.

@@ -369,7 +369,33 @@ pub struct CrowdAccess {
     pub goal_row: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
     /// Sets one row's tag and its two numbers: crowd, row, tag, numbers.
     pub set_data: CrowdSetDataFn,
+    /// Sends one row to a target of its own (package NAV-8, decision 0821): crowd, row,
+    /// target.
+    pub send: fn(&mut World, u64, u32, CrowdTarget) -> std::result::Result<(), String>,
+    /// Rows near each of some rows (package NAV-9, decision 0823): crowd, rows, radius in
+    /// metres, most per row. Nearest first.
+    pub near: CrowdNearFn,
+    /// A row's look (package ANI-12, decision 0824): crowd, row, look.
+    pub look: fn(&mut World, u64, u32, CrowdRowLook) -> std::result::Result<(), String>,
 }
+
+/// [`CrowdAccess::near`].
+pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;
+
+/// Where a crowd row with a destination of its own heads (package NAV-8, decision 0821),
+/// beside the crowd's shared goals. Such a row's goal reads as [`CROWD_OWN_GOAL`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum CrowdTarget {
+    /// A world point.
+    Point([f32; 3]),
+    /// Another row of the same crowd, followed where it walks.
+    Row(u32),
+    /// An entity by scene id, followed by its `Transform`.
+    Entity(u64),
+}
+
+/// The goal index a crowd row with a [`CrowdTarget`] of its own reads as.
+pub const CROWD_OWN_GOAL: u32 = 65_535;
 
 /// Scatter calls offered by the scatter module (package WLD-17, decision 0581) to code that
 /// must not depend on it (scripts' `engine.scatter*` calls, agent operations). The module
@@ -487,6 +513,35 @@ pub struct CrowdFilter {
     pub tag: Option<u32>,
     /// Within a sphere: world x, y, z and radius.
     pub near: Option<[f32; 4]>,
+}
+
+/// How a crowd row's drawn copy looks beside its kind's tint (package ANI-12, decision 0824):
+/// the values `CrowdCopy` carries, kept for the row by the crowd and given to its copy each
+/// frame. What they mean (which parts, which patches) is the drawing entity's `CrowdLooks`.
+/// The default is a row with no look of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrowdRowLook {
+    /// Second colour, red, green, blue and strength, each 0 to 1.
+    pub second: [f32; 4],
+    /// How much of the copy shows, 0 to 1.
+    pub fade: f32,
+    /// Patch number (1 is the first; 0 none) and the place it goes, each at most 255.
+    pub patch: u32,
+    pub patch_place: u32,
+    /// Hide mask over `CrowdLooks::hide_parts`.
+    pub hide: u32,
+}
+
+impl Default for CrowdRowLook {
+    fn default() -> Self {
+        Self {
+            second: [1.0, 1.0, 1.0, 0.0],
+            fade: 1.0,
+            patch: 0,
+            patch_place: 0,
+            hide: 0,
+        }
+    }
 }
 
 /// A crowd row as games see it.

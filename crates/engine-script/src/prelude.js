@@ -444,6 +444,21 @@
     crowdRemove: (crowd, row) => h.crowd_remove(idOf(crowd), row),
     crowdGoal: (crowd, goal, filter) => h.crowd_goal(idOf(crowd), goal, crowdFilter(filter)),
     crowdGoalRow: (crowd, row, goal) => h.crowd_goal_row(idOf(crowd), row, goal),
+    // A target of its own (NAV-8): [x, y, z], { row }, or { entity }.
+    crowdSend: (crowd, row, to) => {
+      if (to && to.row !== undefined) return h.crowd_send(idOf(crowd), row, 1, Number(to.row), 0, 0);
+      if (to && to.entity !== undefined) return h.crowd_send(idOf(crowd), row, 2, idOf(to.entity), 0, 0);
+      const v = vec(to);
+      return h.crowd_send(idOf(crowd), row, 0, Number(v[0]), Number(v[1]), Number(v[2]));
+    },
+    // A row's look (ANI-12): { second: {r, g, b, a}, fade, patch, place, hide }; {} clears it.
+    crowdLook: (crowd, row, look) => {
+      const l = look ?? {};
+      const c = l.second ?? {};
+      return h.crowd_look(idOf(crowd), row, [c.r ?? 1, c.g ?? 1, c.b ?? 1, c.a ?? 0, l.fade ?? 1, l.patch ?? 0, l.place ?? 0, l.hide ?? 0].map(Number));
+    },
+    // Who stands near whom (NAV-9): one list of rows per row asked.
+    crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
     crowdCount: (crowd, filter) => h.crowd_count(idOf(crowd), crowdFilter(filter)),
     crowdRow: (crowd, row) => {
@@ -514,6 +529,11 @@
       const n = (x) => (x === undefined || x === null ? NaN : Number(x));
       const wind = v.wind ?? [];
       return h.weather_set(shape, nums.map(Number), [n(wind[0]), n(wind[1]), n(v.cloud), n(v.rain), n(v.temperature), n(v.humidity)]);
+    },
+    weatherWarmth: (area, celsius, world, face) => {
+      const a = area ?? {};
+      const [shape, nums] = area === "shift" ? [4, []] : a.line ? [2, [...a.line, a.width ?? 0]] : a.rect ? [1, a.rect] : a.x !== undefined ? [0, [a.x, a.z, a.radius ?? 0]] : [3, []];
+      return h.weather_warmth(shape, nums.map(Number), Number(celsius), world === undefined || world === null ? -1 : Number(world), Number(face ?? 0));
     },
     // `state` is what the new entity's first `start` sees as `self.state`.
     spawn: (components, name, state) =>

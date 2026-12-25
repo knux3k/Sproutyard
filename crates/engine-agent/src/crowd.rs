@@ -9,7 +9,7 @@
 use crate::edit::load_pending;
 use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
-use engine_core::module::CrowdFilter;
+use engine_core::module::{CrowdFilter, CrowdRowLook, CrowdTarget};
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_nav::crowd::{self, CrowdSummary};
 use schemars::JsonSchema;
@@ -37,6 +37,27 @@ pub(crate) fn ops() -> Vec<Op> {
              that passes the filter (`from_goal`, `kind`, `tag`, `near`).",
             true,
             goal,
+        ),
+        op(
+            "crowd_send",
+            "Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow \
+             row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter.",
+            true,
+            send,
+        ),
+        op(
+            "crowd_look",
+            "Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], \
+             `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.",
+            true,
+            look,
+        ),
+        op(
+            "crowd_near",
+            "Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd \
+             within `radius` m, nearest first; one shared lookup per crowd until the rows change.",
+            false,
+            near,
         ),
         op(
             "crowd_take",
@@ -213,6 +234,114 @@ fn goal(agent: &mut Agent, input: GoalInput) -> Result<CountOutput, Errors> {
 }
 
 #[derive(Deserialize, JsonSchema)]
+pub struct SendInput {
+    pub session: String,
+    pub crowd: u64,
+    #[schemars(with = "Vec<u32>")]
+    #[serde(default)]
+    pub rows: Option<Vec<u32>>,
+    /// Only rows heading for this shared goal now.
+    pub from_goal: Option<u32>,
+    #[serde(flatten)]
+    pub filter: Filter,
+    /// One of these three: a world point, a row of the crowd to follow, an entity to follow.
+    pub to_point: Option<[f32; 3]>,
+    pub to_row: Option<u32>,
+    pub to_entity: Option<u64>,
+}
+
+fn send(agent: &mut Agent, input: SendInput) -> Result<CountOutput, Errors> {
+    let target = match (input.to_point, input.to_row, input.to_entity) {
+        (Some(p), None, None) => CrowdTarget::Point(p),
+        (None, Some(r), None) => CrowdTarget::Row(r),
+        (None, None, Some(e)) => CrowdTarget::Entity(e),
+        _ => return Err(bad("give exactly one of `to_point`, `to_row` and `to_entity`")),
+    };
+    let filter = CrowdFilter {
+        goal: input.from_goal,
+        kind: input.filter.kind,
+        tag: input.filter.tag,
+        near: input.filter.near,
+    };
+    if input.rows.as_ref().is_some_and(Vec::is_empty) {
+        return Ok(CountOutput { rows: 0 });
+    }
+    let listed = input.rows.unwrap_or_default();
+    let rows = in_session(agent, &input.session, "send", |sim| {
+        crowd::send_rows(&mut sim.world, input.crowd, &listed, &filter, target)
+    })?;
+    Ok(CountOutput { rows })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct LookInput {
+    pub session: String,
+    pub crowd: u64,
+    pub rows: Vec<u32>,
+    // Meanings in the operation's description and `CrowdLooks`: the listing stays short.
+    pub second: Option<[f32; 4]>,
+    pub fade: Option<f32>,
+    pub patch: Option<u32>,
+    pub place: Option<u32>,
+    pub hide: Option<u32>,
+}
+
+fn look(agent: &mut Agent, input: LookInput) -> Result<CountOutput, Errors> {
+    let plain = CrowdRowLook::default();
+    let l = CrowdRowLook {
+        second: input.second.unwrap_or(plain.second),
+        fade: input.fade.unwrap_or(plain.fade),
+        patch: input.patch.unwrap_or(0),
+        patch_place: input.place.unwrap_or(0),
+        hide: input.hide.unwrap_or(0),
+    };
+    let rows = in_session(agent, &input.session, "look", |sim| {
+        for &r in &input.rows {
+            crowd::set_row_look(&mut sim.world, input.crowd, r, l)?;
+        }
+        Ok(input.rows.len() as u32)
+    })?;
+    Ok(CountOutput { rows })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct NearInput {
+    pub session: String,
+    pub crowd: u64,
+    /// The rows asked about (at most 4,096).
+    pub rows: Vec<u32>,
+    /// Metres, straight through space.
+    pub radius: f32,
+    /// Rows given back per row asked (at most 256; default 16).
+    #[serde(default = "default_near_max")]
+    pub max: u32,
+}
+
+fn default_near_max() -> u32 {
+    16
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct NearOutput {
+    /// One list per row asked, in the order asked: rows nearest first.
+    pub near: Vec<Vec<u32>>,
+}
+
+fn near(agent: &mut Agent, input: NearInput) -> Result<NearOutput, Errors> {
+    load_pending(agent, &input.session)?;
+    let s = crate::session::get_mut(agent, &input.session)?;
+    let near = crowd::near_rows(
+        &mut s.sim.world,
+        input.crowd,
+        &input.rows,
+        input.radius,
+        input.max,
+    )
+    .map_err(bad)?;
+    Ok(NearOutput { near })
+}
+
+#[derive(Deserialize, JsonSchema)]
 pub struct TakeInput {
     pub session: String,
     /// With `row`: take that row out of this crowd.
@@ -274,6 +403,13 @@ pub struct RowOutput {
     pub tag: u32,
     pub data: [f32; 2],
     pub band: u32,
+    /// A place of its own (goal 65535, NAV-8): a world point, a row or an entity it follows.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_point: Option<[f32; 3]>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_row: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_entity: Option<u64>,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -302,7 +438,20 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
         let row = match input.row {
             Some(r) => {
                 let v = crowd::row_view(&sim.world, input.crowd, r).map_err(bad)?;
+                let t = crowd::row_target(&sim.world, input.crowd, r);
                 Some(RowOutput {
+                    to_point: match t {
+                        Some(CrowdTarget::Point(p)) => Some(p),
+                        _ => None,
+                    },
+                    to_row: match t {
+                        Some(CrowdTarget::Row(o)) => Some(o),
+                        _ => None,
+                    },
+                    to_entity: match t {
+                        Some(CrowdTarget::Entity(e)) => Some(e),
+                        _ => None,
+                    },
                     row: r,
                     position: v.position,
                     velocity: v.velocity,

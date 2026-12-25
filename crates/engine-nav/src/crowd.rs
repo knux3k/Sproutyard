@@ -33,13 +33,22 @@
 //! lends read-only slices of it to the job threads and writes the results back in row
 //! order, so the thread count never changes a result.
 
+#[path = "crowd_graph.rs"]
+mod graph;
+#[path = "crowd_near.rs"]
+mod near;
+#[path = "crowd_route.rs"]
+mod route;
+
 use super::{NavWorld, Surface, codes, grid, search, slide, steer};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SceneRef, SimClock};
 use engine_core::cells::CellAccess;
-use engine_core::module::{BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowView, Stage};
+use engine_core::module::{
+    BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowView, CrowdTarget, Stage,
+};
 use engine_core::scene::SceneId;
 use engine_core::slow::{SlowRegistry, SlowSystem};
 use engine_core::spatial::{BulkDrawContext, CrowdCopies, CrowdCopy, CrowdDrawHooks, Quat, Transform, Vec3};
@@ -47,6 +56,7 @@ use engine_core::vmath::*;
 use engine_core::{Diagnostic, Errors, EventLog, Module, Registry, Result};
 use engine_jobs::Jobs;
 use grid::{Grid, NONE};
+pub use route::{CrowdRouteSettings, OWN_GOAL};
 use serde::{Deserialize, Serialize};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap};
@@ -260,6 +270,10 @@ struct Field {
     /// emptied with each new field and whenever the area's cells change.
     #[serde(skip)]
     ahead: Vec<u32>,
+    /// The area changed while the build under way ran: another starts when it is done
+    /// (decision 0777). Saved apart ([`CrowdModule`]'s `save`), so older saves still load.
+    #[serde(skip)]
+    again: bool,
 }
 
 /// A Dijkstra from the goal in progress: costs so far and the open cells, as (cost, cell).
@@ -280,6 +294,51 @@ struct CrowdRt {
     arrived: u64,
     blocked: u64,
     dropped_events: u64,
+    /// Rows with targets of their own (package NAV-8).
+    own: route::Own,
+    /// Counts every change of the rows (a tick, a far slice, a call that edits them), so the
+    /// nearby lookup knows when it is out of date (package NAV-9). Runtime.
+    edits: u64,
+    /// Who stands near whom, built when asked (package NAV-9). Runtime.
+    near: near::NearIndex,
+    /// Rows with a look of their own (package ANI-12), by row. Presentation: saved in the
+    /// module's bytes, never in `Crowd::state` or the hash.
+    looks: BTreeMap<u32, RowLook>,
+}
+
+/// A row's look as the crowd keeps it: each value in 8 bits, as the renderer's instance holds
+/// it (decision 0824), 12 bytes a row that has one.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct RowLook {
+    /// Red, green, blue, strength.
+    pub second: [u8; 4],
+    pub fade: u8,
+    pub patch: u8,
+    pub place: u8,
+    pub hide: u32,
+}
+
+impl RowLook {
+    fn of(l: &CrowdRowLook) -> Self {
+        let unorm = |v: f32| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        Self {
+            second: l.second.map(unorm),
+            fade: unorm(l.fade),
+            patch: l.patch.min(255) as u8,
+            place: l.patch_place.min(255) as u8,
+            hide: l.hide,
+        }
+    }
+
+    fn is_plain(&self) -> bool {
+        self.second[3] == 0 && self.fade == 255 && self.patch == 0 && self.hide == 0
+    }
+}
+
+/// Row looks in a module save (after the own-target bytes), only when a crowd has one.
+#[derive(Serialize, Deserialize, Default)]
+struct SavedLooks {
+    crowds: BTreeMap<u64, BTreeMap<u32, RowLook>>,
 }
 
 /// A far group: rows of one crowd, with one goal, in one cell.
@@ -313,6 +372,11 @@ pub struct CrowdWorld {
     changed: BTreeSet<u64>,
     /// The far-band slow system's groups for the current pass.
     far: Vec<Group>,
+    /// Tile graphs of the areas that rows with places of their own walk (NAV-8), by area.
+    graphs: BTreeMap<u64, graph::TileGraph>,
+    /// Areas restored from a snapshot whose graph is built whole on the first tick, with the
+    /// tick from which it is used.
+    graphs_restored: BTreeMap<u64, u64>,
 }
 
 impl CrowdWorld {
@@ -340,6 +404,7 @@ impl Module for CrowdModule {
         r.register_component::<CrowdSpawn>();
         r.register_component::<CrowdMember>();
         r.register_resource::<CrowdSettings>();
+        r.register_resource::<CrowdRouteSettings>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -374,6 +439,9 @@ impl Module for CrowdModule {
             put: access_put,
             goal_row: access_goal_row,
             set_data: access_set_data,
+            send: access_send,
+            near: access_near,
+            look: access_look,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -398,15 +466,17 @@ impl Module for CrowdModule {
                 continue;
             }
             match decode(&c.state) {
-                Ok(rows) => {
-                    cw.crowds.insert(
-                        id,
-                        CrowdRt {
-                            surface: c.area.0,
-                            rows,
-                            ..CrowdRt::default()
-                        },
-                    );
+                Ok((rows, targets)) => {
+                    let mut rt = CrowdRt {
+                        surface: c.area.0,
+                        rows,
+                        ..CrowdRt::default()
+                    };
+                    // Every row with a target asks for its route, in row order; a restore then
+                    // puts back the routes and the queue it saved.
+                    rt.own.targets = targets;
+                    rt.own.queue_all();
+                    cw.crowds.insert(id, rt);
                 }
                 Err(m) => errors.push(
                     Diagnostic::error(codes::CROWD, format!("cannot read the crowd's state: {m}"))
@@ -443,16 +513,76 @@ impl Module for CrowdModule {
                 .collect(),
             far: cw.far.clone(),
         };
-        postcard::to_allocvec(&saved).ok()
+        let mut bytes = postcard::to_allocvec(&saved).ok()?;
+        // Own routes follow, only when there is something of theirs: other crowds save what they did.
+        let own = route::SavedOwn {
+            graphs: cw.graphs.iter().map(|(id, g)| (*id, g.ready_at)).collect(),
+            crowds: cw
+                .crowds
+                .iter()
+                .filter(|(_, c)| !c.own.targets.is_empty() || !c.own.routes.is_empty())
+                // Copies: a snapshot keeps its own state while the world runs on.
+                .map(|(id, c)| {
+                    (
+                        *id,
+                        route::SavedCrowd {
+                            routes: c.own.routes.clone(),
+                            queue: c.own.queue.clone(),
+                            at: c.own.at.clone(),
+                        },
+                    )
+                })
+                .collect(),
+            again: cw
+                .crowds
+                .iter()
+                .flat_map(|(id, c)| {
+                    let again = c.fields.iter().filter(|(_, f)| f.again);
+                    again.map(|(g, _)| (*id, *g))
+                })
+                .collect(),
+        };
+        // Row looks follow the own-target bytes (written, empty, when only looks exist).
+        let looks = SavedLooks {
+            crowds: cw
+                .crowds
+                .iter()
+                .filter(|(_, c)| !c.looks.is_empty())
+                // A copy: a snapshot keeps its own looks while the world runs on.
+                .map(|(id, c)| (*id, c.looks.clone()))
+                .collect(),
+        };
+        if !own.crowds.is_empty()
+            || !own.graphs.is_empty()
+            || !own.again.is_empty()
+            || !looks.crowds.is_empty()
+        {
+            bytes.extend(postcard::to_allocvec(&own).ok()?);
+        }
+        if !looks.crowds.is_empty() {
+            bytes.extend(postcard::to_allocvec(&looks).ok()?);
+        }
+        Some(bytes)
     }
 
     fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {
-        let saved: Saved = postcard::from_bytes(bytes).map_err(|e| {
+        let bad = |e: postcard::Error| {
             Errors::from(Diagnostic::error(
                 codes::SNAPSHOT,
                 format!("cannot restore crowd state: {e}"),
             ))
-        })?;
+        };
+        let (saved, rest): (Saved, &[u8]) = postcard::take_from_bytes(bytes).map_err(bad)?;
+        let (own, rest): (route::SavedOwn, &[u8]) = if rest.is_empty() {
+            (route::SavedOwn::default(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let looks: SavedLooks = if rest.is_empty() {
+            SavedLooks::default()
+        } else {
+            postcard::from_bytes(rest).map_err(bad)?
+        };
         let Some(mut cw) = world.get_resource_mut::<CrowdWorld>() else {
             return Ok(());
         };
@@ -462,6 +592,28 @@ impl Module for CrowdModule {
                 c.arrived = s.arrived;
                 c.blocked = s.blocked;
                 c.dropped_events = s.dropped_events;
+            }
+        }
+        for (id, g) in own.again {
+            if let Some(f) = cw.crowds.get_mut(&id).and_then(|c| c.fields.get_mut(&g)) {
+                f.again = true;
+            }
+        }
+        cw.graphs.clear();
+        cw.graphs_restored = own.graphs;
+        for (id, saved) in own.crowds {
+            if let Some(c) = cw.crowds.get_mut(&id) {
+                c.own.routes = saved.routes;
+                c.own.queue = saved.queue;
+                c.own.at = saved.at;
+            }
+        }
+        for c in cw.crowds.values_mut() {
+            c.looks.clear();
+        }
+        for (id, l) in looks.crowds {
+            if let Some(c) = cw.crowds.get_mut(&id) {
+                c.looks = l;
             }
         }
         cw.far = saved.far;
@@ -631,6 +783,9 @@ fn crowd_tick(world: &mut World) {
         }
     }
 
+    for rt in cw.crowds.values_mut() {
+        rt.edits += 1;
+    }
     spawn_rows(world, &nav, &mut cw, tick);
     drop_lost_members(world, &mut cw);
 
@@ -642,9 +797,20 @@ fn crowd_tick(world: &mut World) {
         let Some(s) = nav.surfaces.get(&rt.surface).filter(|s| !s.pending) else {
             continue;
         };
-        update_fields(s, rt, c, tick, changed.contains(&rt.surface));
+        let changed = changed.contains(&rt.surface);
+        update_fields(s, rt, c, tick, changed, settings.field_cells_per_tick);
     }
     build_fields(&nav, &mut cw, &jobs, settings.field_cells_per_tick);
+    let route_settings = world
+        .get_resource::<CrowdRouteSettings>()
+        .copied()
+        .unwrap_or_default();
+    let mut wanted = BTreeSet::new();
+    for rt in cw.crowds.values() {
+        route::followed(rt, &mut wanted);
+    }
+    let entities = route::entity_points(world, &wanted);
+    update_graphs(&nav, &mut cw, &changed, &specs, tick, &route_settings, &jobs);
 
     let mut log: Vec<(u64, &'static str, serde_json::Value)> = Vec::new();
     for (id, c) in &specs {
@@ -660,6 +826,21 @@ fn crowd_tick(world: &mut World) {
             out: &mut log,
             logged: 0,
         };
+        let graph = cw
+            .graphs
+            .get(&rt.surface)
+            .filter(|g| g.complete() && tick >= g.ready_at);
+        route::prepare(
+            s,
+            rt,
+            c.arrive_distance.max(1e-3),
+            &entities,
+            changed.contains(&rt.surface),
+            &route_settings,
+            graph,
+            &jobs,
+            &mut events,
+        );
         step_near(s, rt, c, bands, world, &jobs, dt, tick, &mut events);
     }
     if cw.far.is_empty() {
@@ -674,6 +855,49 @@ fn crowd_tick(world: &mut World) {
     }
     world.insert_resource(nav);
     world.insert_resource(cw);
+}
+
+/// Tile graphs (NAV-8): one per area a crowd with targets of its own walks, started when
+/// missing or when the area's cells changed, built a slice a tick; a restored one is built
+/// whole and used from the tick it was saved with.
+fn update_graphs(
+    nav: &NavWorld,
+    cw: &mut CrowdWorld,
+    changed: &BTreeSet<u64>,
+    specs: &[(u64, Crowd)],
+    tick: u64,
+    settings: &CrowdRouteSettings,
+    jobs: &Jobs,
+) {
+    let wanted: BTreeSet<u64> = specs
+        .iter()
+        .filter_map(|(id, _)| cw.crowds.get(id))
+        .filter(|rt| !rt.own.targets.is_empty())
+        .map(|rt| rt.surface)
+        .collect();
+    cw.graphs.retain(|id, _| wanted.contains(id));
+    let per_tick = settings.graph_tiles_per_tick.max(1);
+    for id in wanted {
+        let Some(s) = nav.surfaces.get(&id).filter(|s| !s.pending) else {
+            continue;
+        };
+        if let Some(ready_at) = cw.graphs_restored.remove(&id) {
+            let mut g = graph::TileGraph::start(&s.grid, tick, per_tick);
+            g.step(&s.grid, jobs, usize::MAX);
+            g.ready_at = ready_at;
+            cw.graphs.insert(id, g);
+            continue;
+        }
+        if changed.contains(&id) || !cw.graphs.contains_key(&id) {
+            // The build's shares start next tick.
+            cw.graphs
+                .insert(id, graph::TileGraph::start(&s.grid, tick, per_tick));
+            continue;
+        }
+        if let Some(g) = cw.graphs.get_mut(&id) {
+            g.step(&s.grid, jobs, per_tick as usize);
+        }
+    }
 }
 
 /// Events of one crowd this tick, capped.
@@ -696,9 +920,30 @@ impl Events<'_> {
     }
 }
 
+/// The least ticks a set of goals keeps the fields when more than [`MAX_FIELDS`] are wanted.
+const TURN: u64 = 300;
+
+/// Which goals may have a field now. Up to [`MAX_FIELDS`] wanted goals: all of them. Beyond
+/// that they take turns by goal number, each turn long enough to build the fields and walk by
+/// them for a while. A function of the tick alone, so there is nothing to save.
+fn in_turn(wanted: BTreeSet<u16>, goals: usize, tick: u64, build_ticks: u64) -> BTreeSet<u16> {
+    if wanted.len() <= MAX_FIELDS {
+        return wanted;
+    }
+    let goals = goals.clamp(1, MAX_GOALS) as u64;
+    let turn = tick / TURN.max(4 * build_ticks);
+    let first = (turn * MAX_FIELDS as u64 % goals) as u16;
+    wanted
+        .range(first..)
+        .chain(wanted.range(..first))
+        .take(MAX_FIELDS)
+        .copied()
+        .collect()
+}
+
 /// Fields the crowd's walking rows need: made when missing, rebuilt when the area changed,
-/// the least recently asked for dropped past [`MAX_FIELDS`].
-fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: bool) {
+/// the least recently asked for dropped past [`MAX_FIELDS`]. `budget`: cells of a build a tick.
+fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: bool, budget: u32) {
     // One flag per goal (at most 64): a scan of the rows with no allocation per row.
     let mut flags = [false; MAX_GOALS];
     for r in rt.rows.iter().filter(|r| r.status.walking()) {
@@ -710,19 +955,21 @@ fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: b
         .filter(|&g| flags[g])
         .map(|g| g as u16)
         .collect();
+    let build_ticks = s.grid.cells() as u64 / u64::from(budget.max(1)) + 1;
+    let wanted = in_turn(wanted, c.goals.len(), tick, build_ticks);
     for &g in &wanted {
         if let Some(f) = rt.fields.get_mut(&g) {
             f.used = tick;
             continue;
         }
         if rt.fields.len() >= MAX_FIELDS {
-            // Least recently used first, then by goal: a fixed order.
+            // Least recently used first, then by goal: a fixed order. Never one in `wanted`,
+            // which holds no more than fit: dropping it would start its build over each tick.
             let oldest = rt
                 .fields
                 .iter()
                 .filter(|(k, _)| !wanted.contains(k))
                 .min_by_key(|(k, f)| (f.used, **k))
-                .or_else(|| rt.fields.iter().min_by_key(|(k, f)| (f.used, **k)))
                 .map(|(k, _)| *k);
             if let Some(k) = oldest {
                 rt.fields.remove(&k);
@@ -742,11 +989,21 @@ fn update_fields(s: &Surface, rt: &mut CrowdRt, c: &Crowd, tick: u64, changed: b
             },
         );
     }
-    if changed {
-        for (g, f) in rt.fields.iter_mut() {
+    for (g, f) in rt.fields.iter_mut() {
+        if changed {
             // The cache read the old cells: it holds only answers for the grid as it is now,
             // so a restored world, which starts with none, finds the same ones.
             f.ahead.clear();
+            // One made just now has seen no cell yet, so nothing of it is out of date.
+            f.again = f
+                .build
+                .as_ref()
+                .is_none_or(|b| b.heap.first() != Some(&(0, f.goal_cell)));
+        }
+        // A build under way is finished first: thrown away at each change, none would ever be
+        // done on an area that something moves over all the time (decision 0777).
+        if f.again && f.build.is_none() {
+            f.again = false;
             let goal = c.goals.get(*g as usize).copied().unwrap_or_default();
             if let Some(cell) = goal_cell(s, [goal.x, goal.y, goal.z]) {
                 f.goal_cell = cell;
@@ -843,6 +1100,10 @@ struct Aim {
     status: RowStatus,
     /// A cell's [`ahead`] found this tick, for the cache.
     found: Option<(u32, u32)>,
+    /// A row on its own route: the corner it heads for now.
+    next: Option<u32>,
+    /// A row on its own route that must search again from where it stands.
+    replan: bool,
 }
 
 fn aim(s: &Surface, f: &Field, row: &Row, goal_local: [f32; 3]) -> Aim {
@@ -851,6 +1112,8 @@ fn aim(s: &Surface, f: &Field, row: &Row, goal_local: [f32; 3]) -> Aim {
         last: false,
         status: RowStatus::Waiting,
         found: None,
+        next: None,
+        replan: false,
     };
     if f.cost.is_empty() {
         return out;
@@ -951,11 +1214,29 @@ fn step_near(
     let goals: Vec<[f32; 3]> = c.goals.iter().map(|g| s.to_local([g.x, g.y, g.z])).collect();
     let empty = Field::default();
     let aims: Vec<Aim> = {
-        let (rows, near, goals, fields) = (&rt.rows, &near, &goals, &rt.fields);
+        let (rows, near, goals, fields, own) = (&rt.rows, &near, &goals, &rt.fields, &rt.own);
         let empty = &empty;
         jobs.map_chunks_heavy(near.len(), 512, |r| {
             r.map(|k| {
-                let row = &rows[near[k] as usize];
+                let i = near[k];
+                let row = &rows[i as usize];
+                if row.goal == OWN_GOAL {
+                    let a = route::aim(
+                        s,
+                        own.routes.get(&i),
+                        row,
+                        own.at.get(i as usize).copied().flatten(),
+                        (tick + u64::from(i)).is_multiple_of(route::LOOK_TICKS),
+                    );
+                    return Aim {
+                        target: a.target,
+                        last: a.last,
+                        status: a.status,
+                        found: None,
+                        next: Some(a.next),
+                        replan: a.replan,
+                    };
+                }
                 match goals.get(row.goal as usize) {
                     Some(&g) => aim(s, fields.get(&row.goal).unwrap_or(empty), row, g),
                     None => Aim {
@@ -963,6 +1244,8 @@ fn step_near(
                         last: false,
                         status: RowStatus::Blocked,
                         found: None,
+                        next: None,
+                        replan: false,
                     },
                 }
             })
@@ -972,6 +1255,19 @@ fn step_near(
         .flatten()
         .collect()
     };
+    // Own routes move on to the corner the aim chose, and rows pushed off theirs ask again
+    // (row order).
+    for (k, a) in aims.iter().enumerate() {
+        if let Some(next) = a.next
+            && let Some(r) = rt.own.routes.get_mut(&near[k])
+        {
+            r.next = next;
+            if a.replan && !r.queued {
+                r.queued = true;
+                rt.own.queue.push_back(near[k]);
+            }
+        }
+    }
     // Cache what the aims found (row order; every value is the same pure function).
     for (k, a) in aims.iter().enumerate() {
         let Some((cell, to)) = a.found else {
@@ -1033,6 +1329,7 @@ fn step_near(
     let arrive = c.arrive_distance.max(1e-3);
     let steps: Vec<Step> = {
         let rows = &rt.rows;
+        let own_at = &rt.own.at;
         let (near, aims, bodies, wants, buckets, goals, body_of) =
             (&near, &aims, &bodies, &wants, &buckets, &goals, &body_of);
         let kind = &kind;
@@ -1066,7 +1363,12 @@ fn step_near(
                 let (np, v, _) = slide(s, row.pos, v, dt);
                 out.pos = s.on_ground(np, 0.0);
                 out.vel = v;
-                if let Some(&g) = goals.get(row.goal as usize)
+                let g = if row.goal == OWN_GOAL {
+                    own_at.get(i as usize).copied().flatten()
+                } else {
+                    goals.get(row.goal as usize).copied()
+                };
+                if let Some(g) = g
                     && goal_gap(&s.grid, out.pos, g) <= arrive
                 {
                     out.status = RowStatus::Arrived;
@@ -1247,6 +1549,8 @@ fn drop_lost_members(world: &mut World, cw: &mut CrowdWorld) {
         for (i, r) in rt.rows.iter_mut().enumerate() {
             if r.status == RowStatus::Out && !members.contains(&(*id, i as u32)) {
                 *r = Row::default();
+                rt.own.clear(i as u32);
+                rt.looks.remove(&(i as u32));
             }
         }
     }
@@ -1294,6 +1598,9 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
         world.insert_resource(cw);
         return;
     };
+    for rt in cw.crowds.values_mut() {
+        rt.edits += 1;
+    }
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let specs: BTreeMap<u64, Crowd> = world
@@ -1321,11 +1628,12 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
         let Some(s) = nav.surfaces.get(&rt.surface).filter(|s| !s.pending) else {
             continue;
         };
-        let Some(goal) = c.goals.get(g.goal as usize) else {
-            continue;
-        };
-        let goal_local = s.to_local([goal.x, goal.y, goal.z]);
         let arrive = c.arrive_distance.max(1e-3);
+        let goal_local = match c.goals.get(g.goal as usize) {
+            Some(goal) => s.to_local([goal.x, goal.y, goal.z]),
+            None if g.goal == OWN_GOAL => [0.0; 3],
+            None => continue,
+        };
         for &i in &g.rows {
             let Some(row) = rt.rows.get(i as usize).copied() else {
                 continue;
@@ -1336,17 +1644,32 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
                 continue;
             }
             let speed = c.kinds.get(row.kind as usize).map_or(0.0, |k| k.speed);
-            let field = rt.fields.get(&row.goal);
-            let (pos, vel, status) = match field.filter(|f| !f.cost.is_empty()) {
-                None => (row.pos, [0.0; 3], RowStatus::Waiting),
-                Some(f) => far_walk(
-                    s,
-                    f,
-                    row.pos,
-                    goal_local,
-                    speed * dt * (tick.saturating_sub(row.last)) as f32,
-                    speed,
-                ),
+            let dist = speed * dt * (tick.saturating_sub(row.last)) as f32;
+            let own_at = rt.own.at.get(i as usize).copied().flatten();
+            let goal_local = if row.goal == OWN_GOAL {
+                match own_at {
+                    Some(p) => p,
+                    // The tick marks a row whose target is gone.
+                    None => continue,
+                }
+            } else {
+                goal_local
+            };
+            let (pos, vel, status) = if row.goal == OWN_GOAL {
+                match rt.own.routes.get_mut(&i) {
+                    Some(r) => {
+                        let (pos, vel, status, next) =
+                            route::far_walk(s, r, row.pos, goal_local, dist, speed);
+                        r.next = next;
+                        (pos, vel, status)
+                    }
+                    None => (row.pos, [0.0; 3], RowStatus::Waiting),
+                }
+            } else {
+                match rt.fields.get(&row.goal).filter(|f| !f.cost.is_empty()) {
+                    None => (row.pos, [0.0; 3], RowStatus::Waiting),
+                    Some(f) => far_walk(s, f, row.pos, goal_local, dist, speed),
+                }
             };
             let status = if status == RowStatus::Moving && goal_gap(&s.grid, pos, goal_local) <= arrive {
                 RowStatus::Arrived
@@ -1509,8 +1832,10 @@ fn unbase64(s: &str) -> std::result::Result<Vec<u8>, String> {
 }
 
 /// The rows as `"<chunk>:<base64>"` strings, chunks with no row left out. The same rows
-/// always give the same text.
-fn encode(rows: &[Row]) -> Vec<String> {
+/// always give the same text. A row with a target of its own (NAV-8, decision 0822) has
+/// [`route::TARGET_FLAG`] in its status number and the target after its fields; a crowd
+/// without targets writes what it did before.
+fn encode(rows: &[Row], targets: &BTreeMap<u32, CrowdTarget>) -> Vec<String> {
     let mut out = Vec::new();
     for (k, chunk) in rows.chunks(CHUNK_ROWS).enumerate() {
         // Free rows after the chunk's last row are left out (they carry nothing).
@@ -1518,8 +1843,14 @@ fn encode(rows: &[Row]) -> Vec<String> {
             continue;
         };
         let mut b = Vec::with_capacity((end + 1) * 40);
-        for r in &chunk[..=end] {
-            put_num(&mut b, r.status as u64);
+        for (j, r) in chunk[..=end].iter().enumerate() {
+            let target = if r.status == RowStatus::Free || targets.is_empty() {
+                None
+            } else {
+                targets.get(&((k * CHUNK_ROWS + j) as u32))
+            };
+            let flag = if target.is_some() { route::TARGET_FLAG } else { 0 };
+            put_num(&mut b, r.status as u64 | flag);
             if r.status == RowStatus::Free {
                 continue;
             }
@@ -1531,14 +1862,21 @@ fn encode(rows: &[Row]) -> Vec<String> {
             put_num(&mut b, u64::from(r.tag));
             put_num(&mut b, u64::from(r.band));
             put_num(&mut b, r.last);
+            if let Some(t) = target {
+                route::encode_target(&mut b, t, put_num);
+            }
         }
         out.push(format!("{k}:{}", base64(&b)));
     }
     out
 }
 
-fn decode(state: &[String]) -> std::result::Result<Vec<Row>, String> {
+/// Rows and targets of their own from what [`encode`] wrote.
+type Decoded = (Vec<Row>, BTreeMap<u32, CrowdTarget>);
+
+fn decode(state: &[String]) -> std::result::Result<Decoded, String> {
     let mut rows: Vec<Row> = Vec::new();
+    let mut targets: BTreeMap<u32, CrowdTarget> = BTreeMap::new();
     for s in state {
         let (k, text) = s.split_once(':').ok_or("a state string has no `<chunk>:`")?;
         let k: usize = k.parse().map_err(|_| "a chunk number is not a number")?;
@@ -1553,7 +1891,8 @@ fn decode(state: &[String]) -> std::result::Result<Vec<Row>, String> {
             if i >= start + CHUNK_ROWS {
                 return Err("a chunk holds more than 1,024 rows".into());
             }
-            let status = RowStatus::from_u8(get_num(&bytes, &mut at)?);
+            let number = get_num(&bytes, &mut at)?;
+            let status = RowStatus::from_u8(number & !route::TARGET_FLAG);
             let mut r = Row {
                 status,
                 ..Row::default()
@@ -1574,6 +1913,9 @@ fn decode(state: &[String]) -> std::result::Result<Vec<Row>, String> {
                 r.tag = u32::try_from(get_num(&bytes, &mut at)?).map_err(|_| "a tag is too large")?;
                 r.band = u8::try_from(get_num(&bytes, &mut at)?).map_err(|_| "a band is too large")?;
                 r.last = get_num(&bytes, &mut at)?;
+                if number & route::TARGET_FLAG != 0 {
+                    targets.insert(i as u32, route::decode_target(&bytes, &mut at, get_num)?);
+                }
             }
             if rows.len() <= i {
                 rows.resize(i + 1, Row::default());
@@ -1586,7 +1928,7 @@ fn decode(state: &[String]) -> std::result::Result<Vec<Row>, String> {
     while rows.last().is_some_and(|r| r.status == RowStatus::Free) {
         rows.pop();
     }
-    Ok(rows)
+    Ok((rows, targets))
 }
 
 /// Writes every crowd's rows into its `Crowd::state` (before the scene is read).
@@ -1603,7 +1945,7 @@ fn flush(world: &mut World) {
         let Some(rt) = cw.crowds.get(&id) else {
             continue;
         };
-        let text = encode(&rt.rows);
+        let text = encode(&rt.rows, &rt.own.targets);
         if let Some(mut c) = world.get_mut::<Crowd>(e)
             && c.state != text
         {
@@ -1665,7 +2007,10 @@ fn with_crowd<R>(
         return Err("the scene has no NavArea or NavSurface".into());
     };
     let out = match (cw.crowds.get_mut(&crowd), nav.surfaces.get(&c.area.0)) {
-        (Some(rt), Some(s)) if !s.pending => f(world, &c, rt, s),
+        (Some(rt), Some(s)) if !s.pending => {
+            rt.edits += 1;
+            f(world, &c, rt, s)
+        }
         (Some(_), Some(_)) => Err("the crowd's area is baked after the first tick".into()),
         (None, _) => Err(format!("entity {crowd} has no Crowd")),
         (_, None) => Err(format!(
@@ -1761,6 +2106,8 @@ pub fn remove_rows(
             };
             if hit && r.status != RowStatus::Out {
                 *r = Row::default();
+                rt.own.clear(i as u32);
+                rt.looks.remove(&(i as u32));
                 n += 1;
             }
         }
@@ -1792,6 +2139,7 @@ pub fn set_goal(
                 continue;
             }
             r.goal = goal as u16;
+            rt.own.clear(i as u32);
             if r.status != RowStatus::Out {
                 r.status = RowStatus::Waiting;
                 r.vel = [0.0; 3];
@@ -1820,9 +2168,230 @@ pub fn set_row_goal(world: &mut World, crowd: u64, row: u32, goal: u32) -> std::
                 r.status = RowStatus::Waiting;
                 r.vel = [0.0; 3];
             }
+            rt.own.clear(row);
         }
         Ok(())
     })
+}
+
+/// Sends every row listed (or, with no list, every row that passes `filter`) to a target of
+/// its own (package NAV-8, decision 0821): it waits for its route in the crowd's queue, then
+/// walks it. Returns how many rows were sent. A shared goal set again ends the target.
+pub fn send_rows(
+    world: &mut World,
+    crowd: u64,
+    rows: &[u32],
+    filter: &CrowdFilter,
+    target: CrowdTarget,
+) -> std::result::Result<u32, String> {
+    check_target(world, &target)?;
+    with_crowd(world, crowd, |_, _, rt, s| {
+        let listed: BTreeSet<u32> = rows.iter().copied().collect();
+        let hits: Vec<u32> = rt
+            .rows
+            .iter()
+            .enumerate()
+            .filter(|(i, r)| {
+                if listed.is_empty() {
+                    passes(s, r, filter)
+                } else {
+                    listed.contains(&(*i as u32)) && r.status != RowStatus::Free
+                }
+            })
+            .map(|(i, _)| i as u32)
+            .collect();
+        for &i in &hits {
+            send_one(rt, i, target)?;
+        }
+        Ok(hits.len() as u32)
+    })
+}
+
+/// Sends one row to a target of its own (the same as [`send_rows`] for one row, without a
+/// scan).
+pub fn send_row(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    target: CrowdTarget,
+) -> std::result::Result<(), String> {
+    check_target(world, &target)?;
+    // Called once per row from scripts (thousands a tick), so it reads the crowd's area from
+    // its runtime (the area the crowd step uses) instead of searching the entities for the
+    // `Crowd`.
+    let area = world
+        .get_resource::<CrowdWorld>()
+        .and_then(|cw| cw.crowds.get(&crowd))
+        .map(|rt| rt.surface)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if world
+        .get_resource::<NavWorld>()
+        .and_then(|nav| nav.surfaces.get(&area))
+        .is_none_or(|s| s.pending)
+    {
+        return Err(format!("the crowd's area {area} is not baked yet"));
+    }
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let rt = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if rt
+        .rows
+        .get(row as usize)
+        .is_none_or(|r| r.status == RowStatus::Free)
+    {
+        return Err(format!("crowd {crowd} has no row {row}"));
+    }
+    send_one(rt, row, target)
+}
+
+/// The target of a row of its own, if it has one.
+pub fn row_target(world: &World, crowd: u64, row: u32) -> Option<CrowdTarget> {
+    let cw = world.get_resource::<CrowdWorld>()?;
+    cw.crowds.get(&crowd)?.own.targets.get(&row).copied()
+}
+
+/// Gives row `row` the look `look` (package ANI-12, decision 0824); the default look takes
+/// its own away. Drawing reads it each frame; the simulation never does.
+pub fn set_row_look(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    look: CrowdRowLook,
+) -> std::result::Result<(), String> {
+    if look.second.iter().chain([&look.fade]).any(|v| !v.is_finite()) {
+        return Err("look values must be finite numbers".into());
+    }
+    if look.patch > 255 || look.patch_place > 255 {
+        return Err("patch and patch_place are at most 255".into());
+    }
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let rt = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if rt
+        .rows
+        .get(row as usize)
+        .is_none_or(|r| r.status == RowStatus::Free)
+    {
+        return Err(format!("crowd {crowd} has no row {row}"));
+    }
+    let l = RowLook::of(&look);
+    if l.is_plain() {
+        rt.looks.remove(&row);
+    } else {
+        rt.looks.insert(row, l);
+    }
+    Ok(())
+}
+
+/// Row `row`'s look, if it has one of its own.
+pub fn row_look(world: &World, crowd: u64, row: u32) -> Option<RowLook> {
+    let cw = world.get_resource::<CrowdWorld>()?;
+    cw.crowds.get(&crowd)?.looks.get(&row).copied()
+}
+
+/// Who stands near whom (package NAV-9, decision 0823): for each row in `rows`, up to `max`
+/// rows of the same crowd within `radius` metres of it (straight through space), nearest
+/// first, the lower row first at equal distance. A free or taken-out row, asked or found,
+/// is left out (an asked one gets an empty list). The crowd's lookup is built when asked, at
+/// most once between two changes of its rows.
+pub fn near_rows(
+    world: &mut World,
+    crowd: u64,
+    rows: &[u32],
+    radius: f32,
+    max: u32,
+) -> std::result::Result<Vec<Vec<u32>>, String> {
+    if rows.len() > near::MAX_ASKED {
+        return Err(format!("at most {} rows a call", near::MAX_ASKED));
+    }
+    if !radius.is_finite() || radius < 0.0 {
+        return Err("radius must be a finite number of metres, 0 or more".into());
+    }
+    let max = max.min(near::MAX_NEAR);
+    let area = world
+        .try_query::<(&SceneId, &Crowd)>()
+        .and_then(|mut q| q.iter(world).find(|(id, _)| id.0 == crowd).map(|(_, c)| c.area.0))
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    // `resource_scope` panics on a missing resource: refuse first.
+    if !world.contains_resource::<CrowdWorld>() {
+        return Err("the scene has no crowd".into());
+    }
+    world.resource_scope(|world, mut cw: Mut<CrowdWorld>| {
+        let nav = world
+            .get_resource::<NavWorld>()
+            .ok_or("the scene has no NavArea or NavSurface")?;
+        let s = nav
+            .surfaces
+            .get(&area)
+            .filter(|s| !s.pending)
+            .ok_or(format!("the crowd's area {area} is not baked yet"))?;
+        let rt = cw
+            .crowds
+            .get_mut(&crowd)
+            .ok_or(format!("entity {crowd} has no Crowd"))?;
+        let stamp = rt.edits;
+        rt.near.refresh(&rt.rows, s, stamp);
+        // Each question reads the lookup only, so chunks of them run on the pool; answers come
+        // back in chunk order, the same on any thread count.
+        let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
+        let index = &rt.near;
+        let parts = jobs.map_chunks_heavy(rows.len(), near::CHUNK, |r| {
+            let mut scratch = Vec::new();
+            rows[r]
+                .iter()
+                .map(|&i| index.near(i, radius, max, &mut scratch))
+                .collect::<Vec<_>>()
+        });
+        Ok(parts.into_iter().flatten().collect())
+    })
+}
+
+/// A target that can be followed: a finite point, or an entity that exists.
+fn check_target(world: &World, target: &CrowdTarget) -> std::result::Result<(), String> {
+    match target {
+        CrowdTarget::Point(p) if p.iter().any(|v| !v.is_finite()) => {
+            Err("a target point must be finite".into())
+        }
+        CrowdTarget::Entity(e) if entity_by_id(world, *e).is_none() => Err(format!("no entity {e}")),
+        _ => Ok(()),
+    }
+}
+
+fn send_one(rt: &mut CrowdRt, i: u32, target: CrowdTarget) -> std::result::Result<(), String> {
+    if let CrowdTarget::Row(o) = target {
+        if o == i {
+            return Err(format!("row {i} cannot follow itself"));
+        }
+        if rt
+            .rows
+            .get(o as usize)
+            .is_none_or(|r| r.status == RowStatus::Free)
+        {
+            return Err(format!("there is no row {o} to follow"));
+        }
+    }
+    let r = &mut rt.rows[i as usize];
+    r.goal = OWN_GOAL;
+    if r.status != RowStatus::Out {
+        r.status = RowStatus::Waiting;
+        r.vel = [0.0; 3];
+    }
+    // A new place: the old route leads elsewhere, so the row stands until its search.
+    if rt.own.targets.get(&i) != Some(&target)
+        && let Some(route) = rt.own.routes.get_mut(&i)
+    {
+        route.corners.clear();
+    }
+    rt.own.set(i, target);
+    Ok(())
 }
 
 /// Rows that pass `filter`.
@@ -2083,6 +2652,34 @@ fn access_set_data(
     set_row_data(world, crowd, row, tag, data)
 }
 
+fn access_send(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    target: CrowdTarget,
+) -> std::result::Result<(), String> {
+    send_row(world, crowd, row, target)
+}
+
+fn access_look(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    look: CrowdRowLook,
+) -> std::result::Result<(), String> {
+    set_row_look(world, crowd, row, look)
+}
+
+fn access_near(
+    world: &mut World,
+    crowd: u64,
+    rows: &[u32],
+    radius: f32,
+    max: u32,
+) -> std::result::Result<Vec<Vec<u32>>, String> {
+    near_rows(world, crowd, rows, radius, max)
+}
+
 fn access_count(world: &World, crowd: u64, filter: CrowdFilter) -> std::result::Result<u64, String> {
     count(world, crowd, &filter)
 }
@@ -2148,6 +2745,8 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 )
             };
             let walking = speed > 0.1;
+            let look = rt.looks.get(&(i as u32));
+            let unit = |v: u8| f32::from(v) / 255.0;
             by_draw.entry(draw).or_default().push(CrowdCopy {
                 position: Vec3::new(p[0], p[1], p[2]),
                 up,
@@ -2160,6 +2759,14 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
                 } else {
                     1.0
                 },
+                second: look.map_or(engine_core::spatial::NO_SECOND_COLOR, |l| {
+                    let [r, g, b, a] = l.second.map(unit);
+                    engine_core::spatial::Color { r, g, b, a }
+                }),
+                faded: look.map_or(0.0, |l| 1.0 - unit(l.fade)),
+                patch: look.map_or(0, |l| u32::from(l.patch)),
+                patch_place: look.map_or(0, |l| u32::from(l.place)),
+                hide: look.map_or(0, |l| l.hide),
                 ..CrowdCopy::default()
             });
         }
@@ -2193,14 +2800,27 @@ mod tests {
             status: RowStatus::Out,
             ..rows[3]
         };
-        let text = encode(&rows);
+        let none = BTreeMap::new();
+        let text = encode(&rows, &none);
         assert_eq!(text.len(), 2, "the empty middle chunk is left out");
-        let back = decode(&text).unwrap();
+        let (back, targets) = decode(&text).unwrap();
         assert_eq!(back.len(), 2051);
         assert_eq!(back[3], rows[3]);
         assert_eq!(back[2050], rows[2050]);
-        assert_eq!(encode(&back), text);
+        assert!(targets.is_empty());
+        assert_eq!(encode(&back, &none), text);
         assert!(decode(&["0:%%".to_string()]).is_err());
+        // Targets of their own ride after their rows' fields; the other rows read as before.
+        let targets = BTreeMap::from([
+            (3, CrowdTarget::Point([1.0, 2.0, 3.0])),
+            (2050, CrowdTarget::Entity(9)),
+        ]);
+        let with = encode(&rows, &targets);
+        assert_ne!(with, text);
+        let (back, t) = decode(&with).unwrap();
+        assert_eq!((back[3], back[2050]), (rows[3], rows[2050]));
+        assert_eq!(t, targets);
+        assert_eq!(encode(&back, &t), with);
     }
 
     #[test]

@@ -140,6 +140,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_add` | yes | Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, heading for goal index `goal`, of kind `kind`. |
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
+| `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. |
+| `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
 | `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
@@ -186,7 +189,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins. |
 | `world_cells_far` | yes | Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing. |
 | `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
-| `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. |
+| `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. Held warmth (kept, added each pass): `warmth_shift` C everywhere, `warmth` C in the area; on a round world (`world`, `face`) a circle or everywhere. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
 | `sfx_make` | yes | Make game sound effects from recipes (coin, jump, land, hit, hurt, explosion, laser, click, hover, power-up, door, footstep, error, win, lose) as WAV files with a licence record; reports length, peak and rms. |
@@ -3834,6 +3837,80 @@ Output:
 | --- | --- | --- | --- |
 | `rows` | integer | yes |  |
 
+## `crowd_send`
+
+Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `from_goal` | integer \| null |  | Only rows heading for this shared goal now. |
+| `kind` | integer \| null |  |  |
+| `near` | array \| null |  | World x, y, z and radius. |
+| `rows` | array of integer |  |  |
+| `session` | string | yes |  |
+| `tag` | integer \| null |  |  |
+| `to_entity` | integer \| null |  |  |
+| `to_point` | array \| null |  | One of these three: a world point, a row of the crowd to follow, an entity to follow. |
+| `to_row` | integer \| null |  |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
+## `crowd_look`
+
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `fade` | number \| null |  |  |
+| `hide` | integer \| null |  |  |
+| `patch` | integer \| null |  |  |
+| `place` | integer \| null |  |  |
+| `rows` | array of integer | yes |  |
+| `second` | array \| null |  |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
+## `crowd_near`
+
+Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `max` | integer |  | Rows given back per row asked (at most 256; default 16). |
+| `radius` | number | yes | Metres, straight through space. |
+| `rows` | array of integer | yes | The rows asked about (at most 4,096). |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `near` | array of array of integer | yes | One list per row asked, in the order asked: rows nearest first. |
+
 ## `crowd_take`
 
 Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands.
@@ -5121,10 +5198,11 @@ Output:
 | `tick` | integer | yes |  |
 | `totals` | array of number | yes | Mean cloud 0-1; rain m3/s; raining cells; mean C. |
 | `values` | array of integer | yes |  |
+| `warmth_shift` | number \| null |  | Held warmth shift, C (WLD-22); absent when none is held. |
 
 ## `weather_set`
 
-Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1.
+Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. Held warmth (kept, added each pass): `warmth_shift` C everywhere, `warmth` C in the area; on a round world (`world`, `face`) a circle or everywhere.
 
 Mutating: yes.
 
@@ -5134,6 +5212,7 @@ Input:
 | --- | --- | --- | --- |
 | `at` | array \| null |  |  |
 | `cloud` | number \| null |  |  |
+| `face` | integer \| null |  | With `world`: the face (0-5) of `at`. |
 | `humidity` | number \| null |  |  |
 | `line` | array \| null |  |  |
 | `radius` | number |  |  |
@@ -5142,8 +5221,11 @@ Input:
 | `scene` | string \| null |  | Scene file to edit, e.g. `scenes/main.scene.json`. |
 | `session` | string \| null |  | Live session id (from session_start) to edit instead of a file. |
 | `temperature` | number \| null |  |  |
+| `warmth` | number \| null |  | Held warmth of the cells in the area, C. |
+| `warmth_shift` | number \| null |  | Held warmth added to every cell, C (WLD-22). |
 | `width` | number |  |  |
 | `wind` | array \| null |  |  |
+| `world` | integer \| null |  | Round world (`WorldWeather`) for held warmth: its entity. |
 
 Output:
 
@@ -6565,17 +6647,19 @@ Input:
 | `drop_slot` | integer \| null |  | A client slot whose game vanishes at `drop_at`. |
 | `hash_interval` | integer \| null |  | Compare state hashes every this many ticks (0 = never). Default 60. |
 | `host_drop_at` | integer \| null |  | The host's game vanishes at this host tick; the lowest slot left takes over. |
+| `host_plays` | boolean \| null |  | False: the host only runs the session, like a dedicated server, and every player is a client (decision 0811). Lockstep only. Default true. |
 | `input_change` | number \| null |  | Chance per tick per action that a player changes it. Default 0.05. |
 | `input_delay` | integer \| null |  | Rollback: ticks local input waits before it runs (0 to 15). Default 0. |
 | `late_join_at` | integer \| null |  | A player who joins at this host tick (gets a snapshot). |
 | `link` | LinkConditions \| null |  | Simulated link, each direction. Default 40 ms, 10 ms jitter, 2% loss. |
 | `max_rollback` | integer \| null |  | Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12. |
 | `mode` | NetMode \| null |  | `lockstep` (default) or `rollback`. |
-| `players` | integer \| null |  | Players at the start, including the host (1 to 8). Default 2. |
+| `players` | integer \| null |  | Players at the start, including the host when it plays (1 to 8). Default 2. |
 | `rejoin_at` | integer \| null |  | The `drop_slot` player comes back at this host tick from a new address. |
 | `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer \| null |  | Seed of the sims, the inputs and the network. Default 1. |
+| `streams` | boolean \| null |  | Every player also streams two moving hand poses and two grips (decision 0812); the report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep only. Default false. |
 | `ticks` | integer \| null |  | Ticks the host runs. Default 600. |
 | `watch_join_at` | integer \| null |  | Host tick at which the watchers join. Default 0. |
 | `watchers` | integer \| null |  | Watching peers (1 to 32): no slot, no input; each gets a snapshot when it joins and must end in the host's state. They appear in `peers` with slot 255. |
@@ -6594,11 +6678,13 @@ Output:
 | `hash_checks` | integer | yes | Hash comparisons made by the session protocol. |
 | `host_bytes_per_tick` | number | yes | Host bytes sent per tick, average. |
 | `host_hash` | string | yes |  |
+| `largest_datagram` | integer | yes | The largest datagram sent by any peer, transport header included. |
 | `migrations` | array of array of any | yes | Host migrations (`host_drop_at`): the new host's slot and the tick it took over at. `host_hash` is then the last host's, and a former host is listed in `peers` without a final hash. |
 | `peers` | array of PeerReport | yes |  |
 | `rejoined_slot` | integer \| null |  | The slot the player of `rejoin_at` was welcomed into (the dropped slot when the rejoin came within the grace time). |
 | `rollback` | RollbackReport \| null |  | With `mode: rollback`: rollback counts and costs. |
 | `seconds` | number | yes | Virtual seconds of play. |
+| `stream_age_ms` | integer \| null |  | With `streams`: the oldest a stream value was when the host stamped it into a frame, in milliseconds from its sample (the trip from client to host plus the wait for a tick). |
 
 ## `desync_compare`
 

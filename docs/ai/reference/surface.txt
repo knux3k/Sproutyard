@@ -74,6 +74,7 @@ cli netplay host --latency-ms?: value
 cli netplay host --loss?: value
 cli netplay host --seed?: value
 cli netplay host --settings?: value
+cli netplay host --streams?: switch
 cli netplay host --tick-us?: value
 cli netplay host --ticks?: value
 cli netplay host --timeout-s?: value
@@ -93,6 +94,7 @@ cli netplay join --latency-ms?: value
 cli netplay join --loss?: value
 cli netplay join --seed?: value
 cli netplay join --settings?: value
+cli netplay join --streams?: switch
 cli netplay join --tick-us?: value
 cli netplay join --ticks?: value
 cli netplay join --timeout-s?: value
@@ -244,6 +246,23 @@ component AngularVelocity: fields
 component AnimEvents.events: array of object {clip, name, time, weight}
 component AnimEvents.tick: integer
 component AnimEvents: fields
+component AnimGait.forward: object {x, y, z}
+component AnimGait.hips: string
+component AnimGait.legs: array of object {bones, pair, side}
+component AnimGait.probe: number
+component AnimGait.spine: string
+component AnimGait.stance: number
+component AnimGait.weight: number
+component AnimGait: fields
+component AnimGaitState.accel: number
+component AnimGaitState.feet: array of object {at, down, planted, swing}
+component AnimGaitState.gait: "Stand" | "Walk" | "Trot" | "Run"
+component AnimGaitState.heading: object {x, y, z}
+component AnimGaitState.last: object {x, y, z}
+component AnimGaitState.phase: number
+component AnimGaitState.speed: number
+component AnimGaitState.turn: number
+component AnimGaitState: fields
 component AnimGraph.file: string
 component AnimGraph: fields
 component AnimGraphState.layers: array of object {fade, from, name, state, time}
@@ -351,6 +370,12 @@ component CrowdDraw.near: number
 component CrowdDraw.shadows: boolean
 component CrowdDraw: fields
 component CrowdFarMesh: fields
+component CrowdLooks.hide_parts: array of string
+component CrowdLooks.patch_count: integer
+component CrowdLooks.patches: string
+component CrowdLooks.places: array of object {height, u, v, width}
+component CrowdLooks.second_parts: array of string
+component CrowdLooks: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
@@ -393,6 +418,7 @@ component ExternalImpulse: fields
 component FluidAir.chunks: array of string
 component FluidAir.gases: array of string
 component FluidAir: fields
+component FluidBands: fields
 component FluidBlock.size: object {x, y, z}
 component FluidBlock: fields
 component FluidField.cell_mm: integer
@@ -414,6 +440,7 @@ component FluidFocus.field: integer
 component FluidFocus.radius: number
 component FluidFocus: fields
 component FluidIgnore: fields
+component FluidNoWind: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
 component FluidSink.radius: number
@@ -439,6 +466,9 @@ component FluidVolume.drag: number
 component FluidVolume.flow: object {x, y, z}
 component FluidVolume.size: object {x, y, z}
 component FluidVolume: fields
+component FluidWindRest.calm_mps: number
+component FluidWindRest.step_mps: number
+component FluidWindRest: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields
@@ -1239,6 +1269,10 @@ component WorldWeatherState.row: integer
 component WorldWeatherState.rows: array of string
 component WorldWeatherState.spawned: integer
 component WorldWeatherState: fields
+component WorldWeatherWarmth.pending: array of object {area, shape, value}
+component WorldWeatherWarmth.rows: array of string
+component WorldWeatherWarmth.shift_c: integer
+component WorldWeatherWarmth: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
@@ -1299,6 +1333,7 @@ error agent.unknown_operation
 error anim.asset
 error anim.events
 error anim.events_file
+error anim.gait
 error anim.graph
 error anim.graph_clip
 error anim.graph_file
@@ -1653,6 +1688,7 @@ error ui3d.no_screen_panel
 error weather.recipe
 error weather.settings
 error weather.state
+error weather.warmth
 error weather.watch
 error xr.create
 error xr.no_headset
@@ -2138,6 +2174,23 @@ op crowd_info out.crowd: any
 op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
+op crowd_look in.crowd: integer
+op crowd_look in.fade?: number | null
+op crowd_look in.hide?: integer | null
+op crowd_look in.patch?: integer | null
+op crowd_look in.place?: integer | null
+op crowd_look in.rows: array of integer
+op crowd_look in.second?: array | null
+op crowd_look in.session: string
+op crowd_look out.rows: integer
+op crowd_look: mutating
+op crowd_near in.crowd: integer
+op crowd_near in.max?: integer
+op crowd_near in.radius: number
+op crowd_near in.rows: array of integer
+op crowd_near in.session: string
+op crowd_near out.near: array of array of integer
+op crowd_near: read-only
 op crowd_remove in.all?: boolean
 op crowd_remove in.crowd: integer
 op crowd_remove in.goal?: integer | null
@@ -2148,6 +2201,18 @@ op crowd_remove in.session: string
 op crowd_remove in.tag?: integer | null
 op crowd_remove out.rows: integer
 op crowd_remove: mutating
+op crowd_send in.crowd: integer
+op crowd_send in.from_goal?: integer | null
+op crowd_send in.kind?: integer | null
+op crowd_send in.near?: array | null
+op crowd_send in.rows?: array of integer
+op crowd_send in.session: string
+op crowd_send in.tag?: integer | null
+op crowd_send in.to_entity?: integer | null
+op crowd_send in.to_point?: array | null
+op crowd_send in.to_row?: integer | null
+op crowd_send out.rows: integer
+op crowd_send: mutating
 op crowd_take in.crowd?: integer | null
 op crowd_take in.put?: integer | null
 op crowd_take in.row?: integer | null
@@ -2862,6 +2927,7 @@ op net_simulate in.drop_at?: integer | null
 op net_simulate in.drop_slot?: integer | null
 op net_simulate in.hash_interval?: integer | null
 op net_simulate in.host_drop_at?: integer | null
+op net_simulate in.host_plays?: boolean | null
 op net_simulate in.input_change?: number | null
 op net_simulate in.input_delay?: integer | null
 op net_simulate in.late_join_at?: integer | null
@@ -2873,6 +2939,7 @@ op net_simulate in.rejoin_at?: integer | null
 op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
+op net_simulate in.streams?: boolean | null
 op net_simulate in.ticks?: integer | null
 op net_simulate in.watch_join_at?: integer | null
 op net_simulate in.watchers?: integer | null
@@ -2886,11 +2953,13 @@ op net_simulate out.final_tick: integer
 op net_simulate out.hash_checks: integer
 op net_simulate out.host_bytes_per_tick: number
 op net_simulate out.host_hash: string
+op net_simulate out.largest_datagram: integer
 op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
 op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.rollback: RollbackReport | null
 op net_simulate out.seconds: number
+op net_simulate out.stream_age_ms: integer | null
 op net_simulate: read-only
 op observe_describe in.camera?: integer | null
 op observe_describe in.captions?: boolean
@@ -4457,9 +4526,11 @@ op weather_read out.size: array of integer
 op weather_read out.tick: integer
 op weather_read out.totals: array of number
 op weather_read out.values: array of integer
+op weather_read out.warmth_shift: number | null
 op weather_read: read-only
 op weather_set in.at?: array | null
 op weather_set in.cloud?: number | null
+op weather_set in.face?: integer | null
 op weather_set in.humidity?: number | null
 op weather_set in.line?: array | null
 op weather_set in.radius?: number
@@ -4468,8 +4539,11 @@ op weather_set in.rect?: array | null
 op weather_set in.scene?: string | null
 op weather_set in.session?: string | null
 op weather_set in.temperature?: number | null
+op weather_set in.warmth?: number | null
+op weather_set in.warmth_shift?: number | null
 op weather_set in.width?: number
 op weather_set in.wind?: array | null
+op weather_set in.world?: integer | null
 op weather_set out.cells: integer
 op weather_set out.queued: boolean
 op weather_set out.target: string
@@ -4586,6 +4660,11 @@ resource ColorGrading.saturation: number
 resource ColorGrading.temperature: number
 resource ColorGrading.tint: number
 resource ColorGrading: fields
+resource CrowdRouteSettings.cells_per_search: integer
+resource CrowdRouteSettings.graph_tiles_per_tick: integer
+resource CrowdRouteSettings.reroute_distance: number
+resource CrowdRouteSettings.searches_per_tick: integer
+resource CrowdRouteSettings: fields
 resource CrowdSettings.events_per_tick: integer
 resource CrowdSettings.field_cells_per_tick: integer
 resource CrowdSettings: fields
@@ -4827,6 +4906,10 @@ resource WeatherState.rows: array of string
 resource WeatherState.spawned: integer
 resource WeatherState.start: array of object {area, mask, shape, values}
 resource WeatherState: fields
+resource WeatherWarmth.pending: array of object {area, shape, value}
+resource WeatherWarmth.rows: array of string
+resource WeatherWarmth.shift_c: integer
+resource WeatherWarmth: fields
 resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number
@@ -4976,7 +5059,9 @@ rust engine_sdk::Terrain: struct
 rust engine_sdk::TerrainTiles: struct
 rust engine_sdk::TileCell: struct
 rust engine_sdk::TimeControl: struct
+rust engine_sdk::TimeLimits: struct
 rust engine_sdk::TimeOfDay: struct
+rust engine_sdk::TimeSpeed: struct
 rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
 rust engine_sdk::Vec3: struct
@@ -4993,6 +5078,7 @@ rust engine_sdk::WeatherSize: struct
 rust engine_sdk::WeatherState: struct
 rust engine_sdk::WeatherValues: type
 rust engine_sdk::WeatherWatch: struct
+rust engine_sdk::WhilePaused: struct
 rust engine_sdk::WorldWeather: struct
 rust engine_sdk::WorldWeatherAccess: struct
 rust engine_sdk::WorldWeatherState: struct
@@ -5148,9 +5234,12 @@ script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number,
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
+script engine.crowdLook: crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number
+script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
+script engine.crowdSend: crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number
 script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
@@ -5227,5 +5316,6 @@ script engine.unlisten: unlisten(kind: string): void
 script engine.weatherRead: weatherRead(quantity: "wind_x" | "wind_z" | "cloud" | "rain" | "temperature" | "humidity", x: number, z: number, cellM: number, nx: number, nz: number, out?: number[]): number[]
 script engine.weatherSample: weatherSample(x: number, z: number): { wind: [number, number]; cloud: number; rain: number; temperature: number; humidity: number; snow: boolean } | null
 script engine.weatherSet: weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number
+script engine.weatherWarmth: weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number
 script engine.worldToScreen: worldToScreen(position: Vec3, camera?: Entity | number): ScreenPoint | null
 script engine.}: }

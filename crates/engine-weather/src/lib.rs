@@ -31,6 +31,7 @@ pub mod codec;
 pub mod globe;
 pub mod recipe;
 pub mod step;
+pub mod warmth;
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -61,6 +62,8 @@ pub mod codes {
     pub const STATE: &str = "weather.state";
     /// A `WeatherWatch` names no quantity.
     pub const WATCH: &str = "weather.watch";
+    /// `WeatherWarmth` or `WorldWeatherWarmth` cannot be read back (WLD-22).
+    pub const WARMTH: &str = "weather.warmth";
 }
 
 /// One cell: wind X, wind Z, cloud, rain, warmth, humidity ([`WeatherQuantity::index`]).
@@ -180,6 +183,8 @@ pub struct WeatherGrid {
     /// Warmth per cell above `temperature`, hundredths of a degree C, from a world recipe's
     /// climate (WLD-18); empty without one.
     pub warm: Vec<i32>,
+    /// Warmth the game holds (WLD-22, `WeatherWarmth`).
+    pub held: warmth::Held,
     pub recipe: Recipe,
     /// Weather seconds one pass covers.
     pub dt: f64,
@@ -213,6 +218,8 @@ impl Module for WeatherModule {
         r.register_component::<WeatherWatch>();
         r.register_component::<globe::WorldWeather>();
         r.register_component::<globe::WorldWeatherState>();
+        r.register_resource::<warmth::WeatherWarmth>();
+        r.register_component::<warmth::WorldWeatherWarmth>();
         r.set_check("Weather", check_weather);
         r.set_check("WorldWeather", globe::check);
     }
@@ -220,7 +227,14 @@ impl Module for WeatherModule {
     /// The grid, recipe and slow system are built from `Weather` (and each world's from its
     /// `WorldWeather`) at load.
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["Weather", "WeatherState", "WorldWeather", "WorldWeatherState"]
+        &[
+            "Weather",
+            "WeatherState",
+            "WeatherWarmth",
+            "WorldWeather",
+            "WorldWeatherState",
+            "WorldWeatherWarmth",
+        ]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -230,6 +244,10 @@ impl Module for WeatherModule {
             read,
             paint,
             wind: access_wind,
+        });
+        world.insert_resource(engine_core::weather::WarmthAccess {
+            set: warmth::set,
+            get: warmth::get,
         });
         world.insert_resource(engine_core::weather::WorldWeatherAccess {
             sample: globe::access_sample,
@@ -260,6 +278,7 @@ impl Module for WeatherModule {
             next: Vec::new(),
             bg: background(&weather, &recipe),
             warm: Vec::new(),
+            held: warmth::Held::default(),
             dt: f64::from(weather.period) * tick_dt * recipe.time_scale,
             recipe,
             seed: weather.seed,
@@ -268,6 +287,13 @@ impl Module for WeatherModule {
         if grid.recipe.from_world {
             from_climate(world, &mut grid);
         }
+        warmth::load_flat(world, &mut grid).map_err(|m| {
+            Errors::from(
+                Diagnostic::error(codes::WARMTH, format!("the held warmth cannot be read: {m}"))
+                    .component("WeatherWarmth")
+                    .fix("remove WeatherWarmth, or set it again with weather_set"),
+            )
+        })?;
         if let Some(state) = world.get_resource::<WeatherState>()
             && state.centres.len() > step::MAX_CENTRES
         {
@@ -556,6 +582,7 @@ fn rows(grid: &mut WeatherGrid, state: &WeatherState, from: usize, to: usize, jo
         cur: &grid.cur,
         bg: &grid.bg,
         warm: &grid.warm,
+        held: &grid.held,
         airs: step::Airs::new(&grid.recipe, &state.centres),
         recipe: &grid.recipe,
         nx,
@@ -611,6 +638,7 @@ fn finish(world: &mut World, grid: &mut WeatherGrid, state: &mut WeatherState) {
             paint_cells(grid, area, &values);
         }
     }
+    warmth::finish_flat(world, grid);
     grid.dirty = true;
     drive_wind(world, grid);
 }
@@ -951,9 +979,10 @@ fn pack(area: WeatherArea, values: &WeatherValues) -> WeatherPending {
     }
 }
 
-fn unpack(p: &WeatherPending) -> Option<(WeatherArea, WeatherValues)> {
-    let a = &p.area;
-    let area = match (p.shape, a.len()) {
+/// The area a saved shape number and its numbers name: 0 circle `[x, z, radius]`, 1 rectangle
+/// `[x0, z0, x1, z1]`, 2 line `[x0, z0, x1, z1, width]`, 3 every cell.
+fn area_from(shape: u32, a: &[f64]) -> Option<WeatherArea> {
+    Some(match (shape, a.len()) {
         (0, 3) => WeatherArea::Circle {
             x: a[0],
             z: a[1],
@@ -974,7 +1003,11 @@ fn unpack(p: &WeatherPending) -> Option<(WeatherArea, WeatherValues)> {
         },
         (3, _) => WeatherArea::All,
         _ => return None,
-    };
+    })
+}
+
+fn unpack(p: &WeatherPending) -> Option<(WeatherArea, WeatherValues)> {
+    let area = area_from(p.shape, &p.area)?;
     let mut values = [None; 6];
     for (q, v) in values.iter_mut().enumerate() {
         if p.mask & (1 << q) != 0 {
