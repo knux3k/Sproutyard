@@ -5060,6 +5060,7 @@ rust engine_sdk::RayFilter: struct
 rust engine_sdk::RayHit: struct
 rust engine_sdk::Registry: struct
 rust engine_sdk::RigidBody: struct
+rust engine_sdk::Rolloff: enum
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
@@ -5086,6 +5087,13 @@ rust engine_sdk::SimSnapshot: struct
 rust engine_sdk::Sky: struct
 rust engine_sdk::SkyKind: enum
 rust engine_sdk::SkyLight: struct
+rust engine_sdk::SoundBus: struct
+rust engine_sdk::SoundCue: struct
+rust engine_sdk::SoundCues: struct
+rust engine_sdk::SoundRequest: struct
+rust engine_sdk::SoundSpatial: struct
+rust engine_sdk::SoundVariants: struct
+rust engine_sdk::SoundWhen: enum
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
@@ -5134,6 +5142,7 @@ rust engine_sdk::file_origin: fn
 rust engine_sdk::max_scene_id: fn
 rust engine_sdk::op: fn
 rust engine_sdk::overlap: fn
+rust engine_sdk::play_sound: fn
 rust engine_sdk::point_of: fn
 rust engine_sdk::pointer: module
 rust engine_sdk::push_body: fn
@@ -5147,6 +5156,7 @@ rust engine_sdk::set_body_pose: fn
 rust engine_sdk::set_body_velocity: fn
 rust engine_sdk::shape_cast: fn
 rust engine_sdk::spawn_scene_entity: fn
+rust engine_sdk::stop_sound: fn
 rust engine_sdk::take_ids: fn
 rust engine_sdk::view_scale: fn
 rust engine_sdk::weather_values: fn

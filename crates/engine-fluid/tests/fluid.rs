@@ -375,3 +375,43 @@ fn the_valley_flood_never_rises_above_its_reservoir() {
     assert!(top <= 3.45, "the flood stood at {top} m");
     assert!(conserved(&s));
 }
+
+/// 96 x 96 cells of 1 m (3 x 3 chunks): a column of water in the middle chunk by its +X
+/// edge runs into the dry chunk beside it and on, while a pond rests in a corner chunk.
+fn spill(always: bool) -> Sim {
+    let mut s = sim(&scene(&field("", 96, 96, 1000, 1, flat(), "Closed"), ""));
+    engine_fluid::set_always_awake(&mut s.world, always);
+    let rect = |x0: f32, z0: f32, x1: f32, z1: f32| Region::Rect { x0, z0, x1, z1 };
+    engine_fluid::fill_level(&mut s.world, None, "water", rect(56.0, 40.0, 64.0, 56.0), 1.5).unwrap();
+    engine_fluid::fill_level(&mut s.world, None, "water", rect(4.0, 4.0, 12.0, 12.0), 0.2).unwrap();
+    s
+}
+
+#[test]
+fn skipping_dry_neighbour_chunks_gives_the_same_bytes_as_stepping_every_chunk() {
+    let (mut a, mut b) = (spill(false), spill(true));
+    let text = |s: &mut Sim| {
+        let t = s.snapshot().to_text();
+        let i = t.find("\"chunks\"").unwrap_or(0);
+        let j = t.find("\"edges\"").unwrap_or(t.len());
+        t[i..j].to_string()
+    };
+    let mut fewer = false;
+    for t in 0..1500 {
+        a.step();
+        b.step();
+        // Early on the water has not reached the dry chunks round the middle one: they are
+        // left out (all nine would be stepped before).
+        if t < 5 {
+            fewer |= summary(&a.world, None).unwrap().stepped < 9;
+        }
+        if t % 100 == 0 || t == 1499 {
+            assert_eq!(text(&mut a), text(&mut b), "tick {t}");
+        }
+    }
+    assert!(fewer, "dry neighbour chunks were stepped");
+    // The water crossed into the chunk beside it, and on to the far edge.
+    let depth = |x: f32, z: f32| engine_fluid::sample(&a.world, None, x, z).map_or(0.0, |p| p.depth);
+    assert!(depth(70.0, 48.0) > 0.0 && depth(94.0, 48.0) > 0.0);
+    assert!(conserved(&a));
+}

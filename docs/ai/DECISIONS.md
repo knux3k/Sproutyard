@@ -100,6 +100,7 @@ Numbers (decision 0330):
 | 0783 | GitHub's checks use one fixed Rust version, raised on purpose by one pull request; a hygiene test keeps every workflow on it | accepted |
 | 0860 | Fine fluid tiles step on the calling thread below 4,096 fine cells a tick, on the pool from there; the same bytes either way | accepted |
 | 0862 | Loaded fine fluid tiles keep the coarse flows saved under them, so the hash right after a load is the saved one | accepted |
+| 0865 | A fluid step leaves out dry neighbour chunks that water cannot reach this step (same bytes) | accepted |
 | 0874 | A fluid face pulls by its depth up to the depth whose waves cross half a cell a step, so small cells over deep water stay bounded; nothing changes below it | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
@@ -112,6 +113,7 @@ Numbers (decision 0330):
 | 0853 | engine-sdk exports the fluid seam, which gains `flow` and `ledger`; an area of radius 0 is one cell, so exact volumes need no new form | accepted |
 | 0854 | engine-sdk exports the sky and weather seams; `WorldWeatherAccess` gains `paint`, so a system writes a round world's weather | accepted |
 | 0855 | engine-sdk exports the scatter seam as it is, and by `scatter` the scatter components | accepted |
+| 0856 | engine-sdk exports, by `audio`, the sound request, play and stop calls and the sound components | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
