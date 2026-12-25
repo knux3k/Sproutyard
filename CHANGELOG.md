@@ -10,10 +10,6 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Added: crowd copies can each have their own body shape (longer legs, a thicker neck, a
   bigger head) from shape channels in the crowd bake, in the same draws as identical copies:
   `anim_bake_crowd` `channels`, `body_set`, `engine.bodySet` and `engine.crowdBody` (#555).
-- Added: bodies built from a library of parts welded to a body surface, drawn in one draw per
-  level whatever the parts: groups of places, limbs cut at any joint, worn layers that fit
-  every body, smaller parts left out at mid distance (`anim_bake_parts`, `CrowdParts`,
-  `body_set` `parts`, `engine.bodyParts`; lint `crowd.parts_unusable`) (#556).
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
 - Changed: every player of an online game needs this version; an older one gets no answer.
