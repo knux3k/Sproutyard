@@ -1537,6 +1537,7 @@ error physics.character_cuboid
 error physics.child_body
 error physics.layers_never_meet
 error physics.missing_collider
+error physics.not_finite
 error physics.position_conflict
 error physics.shape
 error physics.snapshot
@@ -1653,6 +1654,7 @@ error settings.bad_value
 error settings.file
 error settings.game_key
 error settings.unknown_key
+error sfx.other_record
 error sprite.atlas
 error sprite.no_region
 error standin.no_driver

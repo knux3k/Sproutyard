@@ -63,10 +63,6 @@ pub struct ExplainOutput {
     pub cause: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fix: Option<String>,
-    /// A fact this tool could not decide (a file past what it reads): the chain stops there
-    /// without a cause, and `answer` is false.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub unknown: Option<&'static str>,
 }
 
 /// Longest text value kept in a fact (the answer stays under 2 KB).
@@ -90,7 +86,8 @@ impl Chain {
         }
     }
 
-    /// Records a fact that could not be decided, with why: the chain stops, with no cause.
+    /// Records a fact that could not be decided (a file past what this reads): the chain
+    /// stops with no cause and `answer` false, the last fact's value `{"unknown": why}`.
     fn unknown(&mut self, fact: &'static str, why: &str) {
         if self.cause.is_some() || self.unknown.is_some() {
             return;
@@ -174,7 +171,6 @@ fn explain(agent: &mut Agent, input: ExplainInput) -> Result<ExplainOutput, Erro
             facts: c.facts,
             cause: c.cause,
             fix: c.fix,
-            unknown: c.unknown,
         })
     })
 }

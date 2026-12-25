@@ -346,5 +346,7 @@ fn a_fact_it_cannot_read_is_unknown_not_the_cause() {
     );
     assert_eq!(out["answer"], false, "{out}");
     assert!(out.get("cause").is_none(), "{out}");
-    assert_eq!(out["unknown"], "action_read", "{out}");
+    let last = out["facts"].as_array().unwrap().last().unwrap();
+    assert_eq!(last["fact"], "action_read", "{out}");
+    assert!(last["value"]["unknown"].is_string(), "{out}");
 }
