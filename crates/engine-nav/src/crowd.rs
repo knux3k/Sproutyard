@@ -46,9 +46,7 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SceneRef, SimClock};
 use engine_core::cells::CellAccess;
-use engine_core::module::{
-    BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowView, CrowdTarget, Stage,
-};
+use engine_core::module::{BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowView, CrowdTarget};
 use engine_core::scene::SceneId;
 use engine_core::slow::{SlowRegistry, SlowSystem};
 use engine_core::spatial::{BulkDrawContext, CrowdCopies, CrowdCopy, CrowdDrawHooks, Quat, Transform, Vec3};
@@ -414,7 +412,7 @@ impl Module for CrowdModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         schedule.add_systems(
             crowd_tick
-                .in_set(Stage::Logic)
+                .in_set(engine_core::sets::LogicSet::Crowd)
                 .after(super::nav_tick)
                 .after(engine_core::slow::run),
         );

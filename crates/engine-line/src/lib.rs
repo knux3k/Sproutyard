@@ -23,7 +23,6 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{FixedStep, Position, SceneRef};
-use engine_core::module::Stage;
 use engine_core::ribbon::{self, MAX_POINTS, Ribbon};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Color, QuadContext, QuadDrawHooks, Transform, Vec3, WorldQuads};
@@ -103,7 +102,7 @@ impl Module for LineModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // After the tick's movement, so the trail holds where the entity ended up.
-        schedule.add_systems(trail_record.in_set(Stage::Effects));
+        schedule.add_systems(trail_record.in_set(engine_core::sets::EffectsSet::Line));
     }
 
     fn init(&self, world: &mut World) -> Result<()> {

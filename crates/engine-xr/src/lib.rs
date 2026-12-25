@@ -27,7 +27,8 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::Registry;
 use engine_core::builtin::SceneRef;
-use engine_core::module::{Module, Stage};
+use engine_core::module::Module;
+use engine_core::sets::LogicSet;
 use engine_core::spatial::{Quat, Vec3};
 
 pub mod controller;
@@ -255,21 +256,21 @@ impl Module for XrModule {
         // The grips are placed before the hands module reads them (decision 0517).
         schedule.add_systems(
             systems::xr_tick
-                .in_set(Stage::Logic)
+                .in_set(LogicSet::Hands)
                 .in_set(XrSystems::Tick)
                 .before(engine_hands::HandSystems::Tick),
         );
         // A tracked `Hand`'s feedback becomes a haptic pulse on its side.
         schedule.add_systems(
             systems::hand_haptics
-                .in_set(Stage::Logic)
+                .in_set(LogicSet::Hands)
                 .after(engine_hands::HandSystems::Tick),
         );
         // A rig riding a body follows it once physics has moved it, before anything reads the
         // head and hands for the frame.
         schedule.add_systems(
             systems::xr_follow
-                .in_set(Stage::Effects)
+                .in_set(engine_core::sets::EffectsSet::Xr)
                 .in_set(XrSystems::Follow),
         );
         // A paused tick: `WhilePaused` rigs, tracked entities and hands go on (decision 0357).
@@ -283,7 +284,7 @@ impl Module for XrModule {
                 .in_set(engine_core::time::LivePass::Move)
                 .after(engine_hands::HandSystems::Live),
         );
-        schedule.add_systems(systems::xr_follow.in_set(engine_core::time::LivePass::Effects));
+        schedule.add_systems(systems::xr_follow.in_set(engine_core::sets::LiveEffectsSet::Xr));
     }
 
     fn init(&self, world: &mut World) -> engine_core::Result<()> {

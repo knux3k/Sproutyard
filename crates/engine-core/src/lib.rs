@@ -116,6 +116,7 @@ pub mod scene_index;
 pub mod schema;
 #[allow(missing_docs)]
 pub mod see_through;
+pub mod sets;
 #[allow(missing_docs)]
 pub mod shader;
 #[allow(missing_docs)]
@@ -168,6 +169,7 @@ pub use error::{Diagnostic, Errors, Result, Severity};
 pub use module::{EngineEvent, EventLog, Module, Modules, SceneDir, SharedPlay, SimSnapshot, Stage};
 pub use registry::{Kind, Registry};
 pub use scene::Scene;
+pub use sets::{EffectsSet, EndSet, InputSet, LiveEffectsSet, LogicSet, PhysicsSet, ScriptSet};
 pub use sim::{BuildDone, Checkpoint, Sim, StateCapture};
 
 /// A registry with every built-in type.
