@@ -32,6 +32,8 @@ mod render;
 #[cfg(feature = "netplay")]
 mod serve;
 mod stability;
+#[cfg(feature = "xr")]
+mod standin;
 #[cfg(feature = "studio")]
 mod studio;
 mod surface;
@@ -335,6 +337,31 @@ enum Command {
         /// With --create: pick prompt N (from 0) by itself at tick 30, for scripted checks.
         #[arg(long, requires = "create")]
         create_pick: Option<usize>,
+    },
+    /// Play a script into the SteamVR stand-in headset (decision 0910), so a VR game runs on a
+    /// PC with SteamVR and no one wearing a headset. The script is an input-events file
+    /// (`xr.head.px`, `xr:right/trigger`, ... and `standin.worn`). Start this first, then
+    /// SteamVR, then the game (`sproutyard xr`). The driver stays off while this is not running.
+    #[cfg(feature = "xr")]
+    Standin {
+        /// Input-events file with the head and controller poses and buttons.
+        script: String,
+        /// The driver's port on 127.0.0.1.
+        #[arg(long, default_value_t = engine_standin::play::DEFAULT_PORT)]
+        port: u16,
+        /// Frames sent per second (the driver's display runs at 90 Hz).
+        #[arg(long, default_value_t = 90.0)]
+        hz: f64,
+        /// Seconds to keep the last pose after the script ends.
+        #[arg(long, default_value_t = 2.0)]
+        hold: f64,
+        /// Seconds to wait for the driver (SteamVR start-up) before giving up; the script
+        /// starts when the driver first answers.
+        #[arg(long, default_value_t = 120.0)]
+        wait: f64,
+        /// Start at once without waiting for a driver (to check a script).
+        #[arg(long, conflicts_with = "wait")]
+        no_wait: bool,
     },
     /// One peer of a co-op lockstep session over real UDP, one process per peer (decision
     /// 0565): `netplay host` gathers players and runs the session; `netplay join` follows it.
@@ -1113,6 +1140,15 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 crash: None,
             }),
         },
+        #[cfg(feature = "xr")]
+        Command::Standin {
+            script,
+            port,
+            hz,
+            hold,
+            wait,
+            no_wait,
+        } => standin::run(&script, port, hz, hold, (!no_wait).then_some(wait)),
         Command::Stability {
             suite,
             modes,

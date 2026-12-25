@@ -43,7 +43,7 @@ NAV-9 both edit `crates/engine-nav/src/crowd.rs`: one thread at a time.
 
 ## NAV-8 Rows with places of their own
 
-- Status (NAV-8): open; built 2026-12-24, its pull request waits for 0.9.0
+- Status (NAV-8): done 2026-12-24, PR 541, level usable, Windows hashes pending
 - Proof (NAV-8): `cargo test -p engine-nav --test crowd_own` (300 rows round a wall, followers, refused targets, 1 and 4 threads, a snapshot with rows waiting, round ground); `cargo test -p engine-nav --lib crowd_graph`; `engine_budgets crowd_own_budgets` (2,000 rows, each tick the fastest of four identical runs: mean 2.0 ms, p99 3.0 ms, worst 3.5 ms of NAV-8 work, under 4 ms; one plain run on the shared container reads 4 to 7 ms worst from its stalls; all arrive by 300 s); stability mode `nav-crowd-own`; every crowd example and the drift scene hash as before. Linux cloud container.
 - Unchecked (NAV-8): Windows hashes; drawn copies on the headset; a crowd over 10,000 rows with own targets.
 - Tier: Opus. Size: M. Wave: 2.
@@ -96,7 +96,7 @@ skill names the calls.
 
 ## NAV-9 Who stands near whom
 
-- Status (NAV-9): open; built 2026-12-24, its pull request waits for 0.9.0
+- Status (NAV-9): done 2026-12-24, PR 548, level usable, 0.5 ms on uncontended cores pending
 - Proof (NAV-9): `cargo test -p engine-nav --test crowd_near` (answers equal a scan over every row, flat as rows walk on four threads, round, taken-out rows, refusals); `cargo test -p engine-agent --test crowd_near` (a script asks about 500 rows in one call; the operation); `engine_budgets crowd_near_budgets` (500 questions in 10,000 rows with the build: median 0.7 to 0.9 ms on 4 shared cloud cores, budget 1.0 ms; the 0.5 ms asked is not met there, decision 0823). Linux cloud container.
 - Unchecked (NAV-9): the 0.5 ms on uncontended cores; Windows.
 - Tier: Sonnet. Size: S. Wave: 2.
@@ -122,7 +122,7 @@ cost above holds; a script asks for 500 rows in one call.
 
 ## ANI-12 Crowd copies that look like individuals
 
-- Status (ANI-12): open; built 2026-12-24, its pull request follows NAV-9's
+- Status (ANI-12): done 2026-12-24, PR 553, level usable, GPU time on hardware pending
 - Proof (ANI-12): `cargo test -p engine-cli --test animation -- look` (GPU, lavapipe): 1,000 knights each with its own second colour, fade, patch and hidden parts in the same 16 draws and 3,251 instances as without, against reference `knight-crowd-looks.png`; `CrowdLooks` with plain copies gives the plain image; one copy's look near, mid and far against `knight-crowd-looks-{near,mid,far}.png`, the card with the look within 0.4 % of pixels of the plain card's agreement with the far mesh; every earlier crowd reference image unchanged. `cargo test -p engine-nav --test crowd_looks` (a row's look reaches its copy, out of the hash, kept by a snapshot, bad looks refused). Cost: instance 60 to 76 bytes; card part buffer about 2 MB for the knight bake (decisions 0824, 0825); `engine_budgets crowd_draw_budgets` 10,000 copies both eyes: 1.29 ms before the change, 1.36 to 1.58 ms after without looks, 1.33 ms with every copy dressed (the shared container is over the 1 ms budget either way; GitHub's release run judges). Linux cloud container.
 - Unchecked (ANI-12): GPU time on real hardware and the headset; Windows; a game shader reading the look block.
 - Tier: Opus. Size: M. Wave: 2.

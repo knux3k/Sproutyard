@@ -793,6 +793,69 @@ pub(crate) fn access_sample(world: &World, e: Entity, face: usize, u: f64, v: f6
     Some(cell_sample(g.cur[j * g.strip() + face * g.n + i]))
 }
 
+/// [`engine_core::weather::WorldWeatherAccess::paint`]: the same values and limits as the
+/// flat grid's paint. Before the first pass ends the paint waits in the state, since the grid
+/// is not saved until then.
+pub(crate) fn access_paint(
+    world: &mut World,
+    e: Entity,
+    face: usize,
+    at: [f64; 2],
+    radius: f64,
+    values: &[Option<i32>; 6],
+) -> std::result::Result<u64, String> {
+    let inside = |v: f64| (0.0..=1.0).contains(&v);
+    if face >= FACES || !inside(at[0]) || !inside(at[1]) || !radius.is_finite() {
+        return Err("a face is 0 to 5, its fractions 0 to 1 and the radius finite".into());
+    }
+    let (id, n, side) = world
+        .get_resource::<Globes>()
+        .and_then(|g| g.list.iter().find(|(_, g)| g.entity == e))
+        .map(|(id, g)| (*id, g.n, g.sphere.side))
+        .ok_or("that world has no weather")?;
+    let mut values = *values;
+    for q in [CLOUD, HUMID] {
+        values[q] = values[q].map(|v| v.clamp(0, 1000));
+    }
+    values[RAIN] = values[RAIN].map(|v| v.max(0));
+    let c = side / n as f64;
+    let (mut x, mut z) = (at[0] * side, at[1] * side);
+    let mut radius = radius.max(0.0);
+    if radius == 0.0 {
+        // The one cell under the point: aim at its centre, and reach nothing else.
+        let centre = |v: f64| ((v / c).floor().min(n as f64 - 1.0) + 0.5) * c;
+        (x, z, radius) = (centre(x), centre(z), c * 1e-3);
+    }
+    let first = world.get::<WorldWeatherState>(e).is_some_and(|s| s.pass == 0);
+    if !first {
+        return paint_face(world, Some(id), face, [x, z], radius, values);
+    }
+    let mut mask = 0;
+    let mut v = vec![0; 6];
+    for (q, value) in values.iter().enumerate() {
+        if let Some(value) = value {
+            mask |= 1 << q;
+            v[q] = *value;
+        }
+    }
+    let mut s = world
+        .get_mut::<WorldWeatherState>(e)
+        .ok_or("the world has no weather state")?;
+    if s.pending.len() >= crate::MAX_PENDING {
+        return Err(format!(
+            "{} paints already wait for the end of the pass",
+            crate::MAX_PENDING
+        ));
+    }
+    s.pending.push(WeatherPending {
+        shape: 0,
+        area: vec![face as f64 * side + x, z, radius],
+        values: v,
+        mask,
+    });
+    Ok(((std::f64::consts::PI * radius * radius) / (c * c)).ceil() as u64)
+}
+
 /// Round world `e`'s weather as a grid of `n` cells a face, each face with a ring of the cells
 /// across its edges (`WorldWeatherAccess::grid`): rows of six faces of `n + 2` cells, `n + 2`
 /// rows, into `out`. False when `e` has no weather.
