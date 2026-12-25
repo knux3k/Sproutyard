@@ -6,9 +6,11 @@
 
 pub use glam;
 
+pub mod body;
 #[cfg(feature = "blocks")]
 pub mod compress;
 pub mod crowd;
+pub mod disk_cache;
 pub mod file_scene;
 pub mod font;
 pub mod formats;
@@ -26,8 +28,9 @@ mod quant;
 pub mod rig;
 #[cfg(feature = "text")]
 pub mod sdf;
+pub mod step_cache;
 #[cfg(feature = "step")]
-pub mod step_file;
+mod step_file;
 #[cfg(feature = "text")]
 pub mod text;
 use glam::{Mat4, Vec2, Vec3};
@@ -245,9 +248,8 @@ pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
 
 /// A model file by its extension: STEP from CAD (decision 0790) or glTF.
 fn load_file(path: &Path) -> Result<ModelData, String> {
-    #[cfg(feature = "step")]
-    if step_file::is_step(path) {
-        return step_file::load(path);
+    if step_cache::is_step(path) {
+        return step_cache::load(path);
     }
     load_gltf(path)
 }
@@ -285,10 +287,9 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
 }
 
 fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String> {
-    #[cfg(feature = "step")]
-    if step_file::is_step(&base_dir.join(piece::file_of(asset))) {
+    if step_cache::is_step(&base_dir.join(piece::file_of(asset))) {
         // A STEP file has no structure to read apart from its geometry: the bounds come from
-        // the loaded model (AST-18's cache makes this cheap).
+        // the loaded model, which the model cache makes cheap after the first load.
         let model = load_model(asset, base_dir)?;
         let mut lo = Vec3::splat(f32::MAX);
         let mut hi = Vec3::splat(f32::MIN);

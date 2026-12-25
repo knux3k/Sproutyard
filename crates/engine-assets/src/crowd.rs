@@ -61,6 +61,9 @@ pub struct CrowdBake {
     pub far_share: f32,
     /// `frames * slots()` rows of three `vec4`s (12 floats); row `frame * slots() + slot`.
     pub poses: Vec<[f32; 12]>,
+    /// The body section (package ANI-13, [`crate::body`]): what shapes each copy on its own.
+    /// `None` for a bake made by `anim_bake_crowd`, whose copies draw as before.
+    pub body: Option<crate::body::BodyBake>,
 }
 
 impl CrowdBake {
@@ -162,6 +165,9 @@ impl CrowdBake {
                 f(&mut out, *v);
             }
         }
+        if let Some(b) = &self.body {
+            b.write(&mut out);
+        }
         out
     }
 
@@ -232,15 +238,32 @@ impl CrowdBake {
         let model = r.text()?;
         let need = rows * 48;
         let rest = bytes.len() - r.at;
-        if rest != need {
+        // A body section may follow the pose image (package ANI-13); nothing else may.
+        let body_at = r.at + need;
+        let has_body =
+            rest > need && bytes.get(body_at..body_at + 4) == Some(crate::body::SECTION.as_slice());
+        if rest != need && !has_body {
             return Err(format!("the pose image has {rest} bytes, {need} expected"));
         }
         let mut poses = Vec::with_capacity(rows);
-        let (chunks, _) = bytes[r.at..].as_chunks::<48>();
+        let (chunks, _) = bytes[r.at..body_at].as_chunks::<48>();
         for chunk in chunks {
             let (floats, _) = chunk.as_chunks::<4>();
             poses.push(std::array::from_fn(|i| f32::from_le_bytes(floats[i])));
         }
+        let body = if has_body {
+            let mut br = Reader {
+                bytes,
+                at: body_at + 4,
+            };
+            let b = crate::body::BodyBake::read(&mut br, slots as u32, frames)?;
+            if br.at != bytes.len() {
+                return Err("bytes follow the body section".to_string());
+            }
+            Some(b)
+        } else {
+            None
+        };
         Ok(Self {
             model,
             fps,
@@ -251,6 +274,7 @@ impl CrowdBake {
             mid_share,
             far_share,
             poses,
+            body,
         })
     }
 }
@@ -603,12 +627,16 @@ impl CardAtlas {
 }
 
 /// A cursor over the bake's bytes; every read checks the length first.
-struct Reader<'a> {
-    bytes: &'a [u8],
-    at: usize,
+pub(crate) struct Reader<'a> {
+    pub(crate) bytes: &'a [u8],
+    pub(crate) at: usize,
 }
 
 impl Reader<'_> {
+    pub(crate) fn left(&self) -> usize {
+        self.bytes.len().saturating_sub(self.at)
+    }
+
     fn take(&mut self, n: usize) -> Result<&[u8], String> {
         let end = self.at.checked_add(n).filter(|&e| e <= self.bytes.len());
         let Some(end) = end else {
@@ -622,16 +650,16 @@ impl Reader<'_> {
         Ok(s)
     }
 
-    fn u32(&mut self) -> Result<u32, String> {
+    pub(crate) fn u32(&mut self) -> Result<u32, String> {
         let b = self.take(4)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
 
-    fn f32(&mut self) -> Result<f32, String> {
+    pub(crate) fn f32(&mut self) -> Result<f32, String> {
         Ok(f32::from_bits(self.u32()?))
     }
 
-    fn text(&mut self) -> Result<String, String> {
+    pub(crate) fn text(&mut self) -> Result<String, String> {
         let n = self.u32()? as usize;
         let b = self.take(n)?;
         String::from_utf8(b.to_vec()).map_err(|_| "a name is not UTF-8".to_string())
@@ -666,6 +694,7 @@ mod tests {
             mid_share: 0.3,
             far_share: 0.08,
             poses: (0..9).map(|i| [i as f32; 12]).collect(),
+            body: None,
         }
     }
 

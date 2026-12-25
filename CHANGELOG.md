@@ -12,6 +12,9 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   input file into a small SteamVR driver (`tools/steamvr-standin/`) that reads as a worn
   headset at 90 Hz with two Index-style controllers. It stays off unless the player runs
   (#568, #573).
+- Added: crowd copies can each have their own body shape (longer legs, a thicker neck, a
+  bigger head) from shape channels in the crowd bake, in the same draws as identical copies:
+  `anim_bake_crowd` `channels`, `body_set`, `engine.bodySet` and `engine.crowdBody` (#555).
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
 - Changed: every player of an online game needs this version; an older one gets no answer.
@@ -24,6 +27,13 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
   and `up_axis` move the parts of a model with it; importing again picks up added textures
   (#566).
+- Added: a game's own Rust systems can read and use the ground, bodies and the camera, water,
+  sky and weather, scattered plants and sounds through `engine-sdk` (#537, #538, #539, #540,
+  #542, #543, #544).
+- Fixed: far views no longer rebuild cells that were only visited, shade and hide their edges
+  correctly, and cost less while the camera is still (#557).
+- Content: a STEP file is read once into a cached model that packages carry, so packaged games
+  need no STEP reader (AST-18).
 
 Internal: #562.
 

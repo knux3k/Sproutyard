@@ -4,7 +4,8 @@
 //! it. The renderer reads the count to tell pipelines made while warming up (before and
 //! during the first frame, or inside [`crate::Renderer::warm_up`]) from pipelines made during
 //! play: the second kind is a frame that stopped for a driver compile, which is what players
-//! see as a hitch. A hygiene test keeps every `create_render_pipeline` call in this file.
+//! see as a hitch. A hygiene test keeps every `create_render_pipeline` and `create_compute_pipeline` call in
+//! this file.
 //!
 //! Ownership: the maker holds its own handle of the device (a reference-counted wgpu handle,
 //! like a `retain`ed pointer in C) and a shared counter. Lazy pipeline builders keep a clone
@@ -49,6 +50,18 @@ impl PipelineMaker {
             late.push(describe(desc));
         }
         self.device.create_render_pipeline(desc)
+    }
+
+    /// Makes one compute pipeline and counts it, as [`PipelineMaker::render`] does.
+    pub fn compute(&self, desc: &wgpu::ComputePipelineDescriptor<'_>) -> wgpu::ComputePipeline {
+        self.made.fetch_add(1, Ordering::Relaxed);
+        if self.late_now.load(Ordering::Relaxed)
+            && let Ok(mut late) = self.late.lock()
+            && late.len() < LATE_NAMED
+        {
+            late.push(format!("{} (compute)", desc.label.unwrap_or("unnamed")));
+        }
+        self.device.create_compute_pipeline(desc)
     }
 
     /// Whether pipelines made from now on are late (see [`PipelineMaker::late`]).
