@@ -55,8 +55,14 @@ impl AssetChanges {
     }
 
     /// `asset` must be loaded again: it changed, or it is a `.gltf` whose parts may have.
-    /// A piece of a file (`file.glb#Name`, decision 0548) follows its file.
+    /// A piece of a file (`file.glb#Name`, decision 0548) follows its file; a model drawn
+    /// through a material map (decision 0795) follows its map too.
     pub fn reloads_model(&self, asset: &str) -> bool {
+        let asset = match asset.rsplit_once(crate::shader::MAP_MARK) {
+            Some((_, map)) if self.touches(map) => return true,
+            Some((model, _)) => model,
+            None => asset,
+        };
         let file = match asset.split_once('#') {
             Some((f, _)) if !asset.starts_with("primitive:") && !asset.starts_with("mesh:") => f,
             _ => asset,
@@ -118,6 +124,12 @@ mod tests {
         assert!(!c.reloads_model("other.glb"));
         let models = AssetChanges::new(["m.glb".to_string()]);
         assert!(!models.reloads_model("other.gltf"));
+        // A mapped model follows its model and its map.
+        let map = AssetChanges::new(["maps/t.materials.json".to_string()]);
+        assert!(map.reloads_model("house.step#2_roof?map=maps/t.materials.json"));
+        assert!(!map.reloads_model("house.step"));
+        assert!(models.reloads_model("m.glb?map=maps/t.materials.json"));
+        assert!(!models.reloads_model("other.glb?map=maps/t.materials.json"));
     }
 
     #[test]

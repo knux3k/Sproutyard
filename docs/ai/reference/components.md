@@ -1244,6 +1244,16 @@ Rust type: `engine_core::spatial::Material`.
 | `metallic` | number | yes |  |
 | `roughness` | number | yes |  |
 
+### `MaterialMap`
+
+Draws the entity's `Model` through a material map (AST-20, decision 0795): a `.materials.json` file, relative to the scene file, that says by material name which material or game shader each part draws with. Parts that share an entry draw as one call. Presentation only: no system reads it, so a map's contents change no state hash. With a `ShaderMaterial` too, the `ShaderMaterial` draws every part.
+
+Rust type: `engine_core::shader::MaterialMap`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `map` | string | yes | The map file, relative to the scene file (`maps/town.materials.json`). |
+
 ### `MaterialTextures`
 
 Textures for a `Model`: on a built-in shape (`primitive:cube`, `primitive:plane`, ...) they give it a look, on a model file they replace its own textures for every part (decision 0401). Each is a PNG path relative to the scene file or a `builtin:` image; an empty string keeps the model's own texture (none on a built-in shape). Texture coordinates are scaled by `tiling` and then moved by `offset` (1, 1 and 0, 0 change nothing). `Material` and `Tint` still set the factors the textures are multiplied by.

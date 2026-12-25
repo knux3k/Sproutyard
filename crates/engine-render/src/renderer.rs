@@ -699,13 +699,6 @@ impl Renderer {
         }
         self.sync_game_meshes(frame);
         self.sync_game_images(frame);
-        for (shader, msg) in self.sync_game_shaders(frame) {
-            errors.push(
-                Diagnostic::error(codes::SHADER, format!("{shader}: {msg}"))
-                    .component("ShaderMaterial")
-                    .fix("see docs/ai/SHADERS.md for the surface/vertex contract; the model draws with the standard shader until this is fixed"),
-            );
-        }
         let stream = self.streaming && self.prepared_once;
         // Draws of one model mostly come one after another and share one name (`MeshDraw::asset`
         // is one allocation per asset per frame): a repeat skips the lookups (decision 0416).
@@ -730,6 +723,15 @@ impl Renderer {
                         ),
                 );
             }
+        }
+        // After the models: a model drawn through a material map carries game shaders of its
+        // own (decision 0795), known once it has loaded, so a single frame draws them too.
+        for (shader, msg) in self.sync_game_shaders(frame) {
+            errors.push(
+                Diagnostic::error(codes::SHADER, format!("{shader}: {msg}"))
+                    .component("ShaderMaterial")
+                    .fix("see docs/ai/SHADERS.md for the surface/vertex contract; the model draws with the standard shader until this is fixed"),
+            );
         }
         errors.extend(self.sync_surfaces(frame));
         errors.extend(self.ensure_crowds(frame, stream));

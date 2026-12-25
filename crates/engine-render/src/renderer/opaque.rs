@@ -197,6 +197,9 @@ fn sources<'s>(chunks: &'s [Chunk], raw: &'s [InstanceData]) -> Sources<'s> {
     )
 }
 
+/// The game shader slot a material map gives a part (decision 0795), as `prepare` finds it.
+type PartSlot<'a> = &'a dyn Fn(&GpuModel, &super::models::GpuPart) -> Option<u32>;
+
 /// A frame's static mesh draws.
 pub(super) struct Meshes<'a> {
     pub calls: Vec<DrawCall<'a>>,
@@ -210,14 +213,15 @@ pub(super) struct Meshes<'a> {
 /// shape says: its own opaque material or an opaque override (no cut-out, no blending), no game
 /// shader (which may move vertices or discard), no entity surface or `SeeThrough`, default
 /// render layers, inside a view at full detail. The `most` largest on screen are drawn, in a
-/// stable order. `game_slot` is `prepare`'s filter of game shader slots.
+/// stable order. `game_slot` is `prepare`'s filter of game shader slots, `part_slot` the slot
+/// a material map gives a part (decision 0795).
 fn occlusion_maps(
     models: &ModelCache,
     frame: &FrameData,
     (views, view_layers): (&[(View, &Target)], &[u32]),
     culler: &crate::cull::Culler,
     (width, min_size, most): (u32, f32, u32),
-    game_slot: &dyn Fn(Option<u32>) -> Option<u32>,
+    (game_slot, part_slot): (&dyn Fn(Option<u32>) -> Option<u32>, PartSlot<'_>),
 ) -> Vec<crate::occlusion::DepthMap> {
     // (screen size, draw, part, part to world, both faces drawn)
     let mut found: Vec<(f32, u32, u32, Mat4, bool)> = Vec::new();
@@ -241,7 +245,8 @@ fn occlusion_maps(
             },
         };
         for (p, part) in model.parts.iter().enumerate() {
-            if part.occluder.is_none() || part.deform.is_some() {
+            if part.occluder.is_none() || part.deform.is_some() || game_slot(part_slot(model, part)).is_some()
+            {
                 continue;
             }
             let look = part_look(model, part, draw.material.as_ref(), draw.tint);
@@ -345,6 +350,9 @@ pub(super) fn prepare<'a>(
         u32,
     );
     let game_slot = |slot: Option<u32>| slot.filter(|&s| game.is_some_and(|g| g.draw(s).is_some()));
+    let part_slot = |model: &GpuModel, part: &super::models::GpuPart| {
+        game.and_then(|g| g.part_slot(model.serial, part.material))
+    };
     // Lookup by model address (no string compares or hashing per instance); `keys[g]` keeps
     // each group's full key, and groups are put in key order after the loop, so draw order
     // is the same as before and the same on every run.
@@ -371,7 +379,14 @@ pub(super) fn prepare<'a>(
     // image per view, before the chunks test against them.
     let culler = match frame.occlusion {
         Some(settings) if culler.culls_shadow_maps() => {
-            let maps = occlusion_maps(models, frame, (views, view_layers), &culler, settings, &game_slot);
+            let maps = occlusion_maps(
+                models,
+                frame,
+                (views, view_layers),
+                &culler,
+                settings,
+                (&game_slot, &part_slot),
+            );
             culler.with_occlusion(maps)
         }
         _ => culler,
@@ -413,11 +428,13 @@ pub(super) fn prepare<'a>(
                     _ => continue,
                 },
             };
-            let shader = game_slot(draw.shader);
+            let draw_shader = game_slot(draw.shader);
             for (p, part) in model.parts.iter().enumerate() {
                 if part.deform.is_some() {
                     continue; // skinned or morphed: drawn by the deforming pass
                 }
+                // A material map may give the part's material a game shader (decision 0795).
+                let shader = draw_shader.or_else(|| game_slot(part_slot(model, part)));
                 // An animated pose moves parts hanging from animated nodes (props on bones).
                 let local = match (&draw.pose, part.node) {
                     (Some(pose), Some(n)) if n < pose.nodes.len() => Mat4::from_cols_array(&pose.nodes[n]),

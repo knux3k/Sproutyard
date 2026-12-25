@@ -19,6 +19,7 @@ mod gltf_file;
 pub mod hdr;
 pub mod import_settings;
 pub mod inspect;
+pub mod material_map;
 pub mod mips;
 pub mod model_detail;
 pub mod parts;
@@ -117,6 +118,11 @@ pub struct MaterialData {
     /// Drawn without lighting: base color (times vertex colors) plus emissive
     /// (`KHR_materials_unlit`).
     pub unlit: bool,
+    /// The material's name in its file (glTF `name`; for STEP, the part name before its first
+    /// `.`), which a material map looks entries up by (decision 0795). Empty when unnamed.
+    pub name: String,
+    /// A game shader a material map gave it (decision 0795); `None` draws the engine's own.
+    pub shader: Option<material_map::ShaderLook>,
 }
 
 /// A texture coordinate transform (`KHR_texture_transform`): scale first, then a rotation
@@ -170,6 +176,8 @@ impl Default for MaterialData {
             occlusion_strength: 1.0,
             uv_transform: None,
             unlit: false,
+            name: String::new(),
+            shader: None,
         }
     }
 }
@@ -236,6 +244,11 @@ impl ModelData {
 /// Loads a model by its scene `asset` string (see `engine_core::spatial::Model`). A glTF
 /// path may name one piece of the file after `#` ([`piece`], decision 0548).
 pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
+    // A material map (decision 0795) applies to the model as it would load without it.
+    if let (model, Some(map)) = material_map::split(asset) {
+        let map = material_map::MaterialMap::load(map, base_dir).map_err(|e| e.to_string())?;
+        return Ok(material_map::apply(load_model(model, base_dir)?, &map));
+    }
     if let Some(shape) = asset.strip_prefix("primitive:") {
         return primitive(shape).ok_or_else(|| {
             format!("unknown primitive `{shape}`; built-in shapes are cube, sphere, plane, grid, cylinder, cone, capsule and capsule:<radius>:<half_height>")
@@ -288,6 +301,8 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
 }
 
 fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String> {
+    // A material map moves no vertex.
+    let asset = material_map::strip(asset);
     if step_cache::is_step(&base_dir.join(piece::file_of(asset))) {
         // A STEP file has no structure to read apart from its geometry: the bounds come from
         // the loaded model, which the model cache makes cheap after the first load.
@@ -868,6 +883,8 @@ fn gltf_material(mat: &gltf::Material, notes: &mut Notes) -> (MaterialData, u32)
             }
         }),
         unlit: mat.unlit(),
+        name: mat.name().unwrap_or("").to_string(),
+        shader: None,
     };
     (data, set)
 }

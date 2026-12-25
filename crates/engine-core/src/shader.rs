@@ -33,6 +33,35 @@ pub struct ShaderMaterial {
     pub textures: Vec<String>,
 }
 
+/// Draws the entity's `Model` through a material map (AST-20, decision 0795): a
+/// `.materials.json` file, relative to the scene file, that says by material name which
+/// material or game shader each part draws with. Parts that share an entry draw as one call.
+/// Presentation only: no system reads it, so a map's contents change no state hash. With a
+/// `ShaderMaterial` too, the `ShaderMaterial` draws every part.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct MaterialMap {
+    /// The map file, relative to the scene file (`maps/town.materials.json`).
+    pub map: String,
+}
+
+/// Where a model asset string carries its map (`house.step?map=town.materials.json`);
+/// `engine_assets::material_map::MARK` spells the same.
+pub const MAP_MARK: &str = "?map=";
+
+/// Refuses a map that is not a `.materials.json` file.
+pub fn check_material_map(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(m) = value.downcast_mut::<MaterialMap>() else {
+        return Err("a value of another type was given for `MaterialMap`".to_string());
+    };
+    if !m.map.ends_with(".materials.json") || m.map.contains(MAP_MARK) {
+        return Err(format!(
+            "map is `{}`; name a `.materials.json` file relative to the scene file",
+            m.map
+        ));
+    }
+    Ok(())
+}
+
 /// Shader sources stored by game code under names (decision 0181). Render data: not in
 /// scenes or the state hash. Changing a source rebuilds its pipelines on the next frame.
 #[derive(Resource, Debug, Clone, Default)]

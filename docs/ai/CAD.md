@@ -40,11 +40,46 @@ Anything that takes a model asset takes a STEP file: `Model`, bounds, pieces, `i
 - **Materials.** One material per material name, the part name before its first `.`
   (`wood_oak.014` is `wood_oak`), coloured by the colour of the first such part in the file
   (presentation styles: styled and over-riding styled items, RGB and predefined colours).
-  Mapping names to engine materials is AST-20.
+  A material map draws them by name (below).
 - **Normals** come from the true surface at each corner. Where faces meet at less than the
   smooth angle the normals are shared (smooth), at sharper edges they are split (hard). At a
   surface's singular point (the pole of a sphere or a blend patch's corner) the flat
   triangle normal is used.
+
+## Material maps
+
+A map (`town.materials.json`, decision 0795) says by material name how a model draws, for
+every model that names it: glTF material names and STEP material names alike. Put
+`"MaterialMap": {"map": "maps/town.materials.json"}` beside the `Model`.
+
+```json
+{
+  "entries": {
+    "masonry": {"roughness": 0.9},
+    "wood": {"shader": "grain.wgsl", "params": [0.4], "textures": ["oak.png"]},
+    "cloth": {"base_color": [0.2, 0.3, 0.6, 1], "shader": "cloth"}
+  },
+  "names": {"stone_grey": "masonry", "clay_red": "masonry", "wood_oak": "wood", "felt_blue": "cloth"}
+}
+```
+
+- An entry is the engine's lit material (`base_color`, `metallic`, `roughness`) or a game
+  shader with up to 16 `params` and 4 `textures` (as `ShaderMaterial`, docs/ai/SHADERS.md)
+  starting from those values. A value left out keeps the part's own; parts that share an
+  entry without a colour keep theirs in their vertex colours.
+- `names` points names at entries; a name that is an entry's id needs no line. A name the
+  map lacks draws in its own colour.
+- Shader files and images are relative to the map; stored shader names and `game:`,
+  `builtin:` images are not paths.
+- Parts that share an entry are merged when the model loads: one draw per entry and per
+  name the map lacks. Merged parts hang from no node (an animated pose does not move them);
+  skinned and morphed parts stay apart and take the entry's colours, not its shader.
+- A `ShaderMaterial` on the same entity wins: it draws every part.
+- Refused maps name the file and entry: `material_map.read`, `.format`, `.no_entry`,
+  `.bad_value`. An edited map reloads live (`assets_reload`); a broken one keeps the old.
+- `asset_material_map {model, map}` lists covered names and entries, fallback names, unused
+  entries and the parts before and after.
+- Presentation only: a map changes no collider and no state hash.
 
 ## Import settings
 
@@ -88,6 +123,9 @@ that was caught: report it with the file.
   pinned bytes (on Linux and Windows), damaged blobs, cache hits and misses, a pack without
   the reader. `--test step_cache`: the second load reads no file.
 - `cargo test -p engine-cli --test asset_reload step`: an edited file redraws after a reload.
+- `cargo test -p engine-assets --lib material_map`, `-p engine-render --test material_maps`,
+  `-p engine-cli --test asset_reload material_map`: codes, one draw per entry, fallback
+  colour, live reload, no hash.
 - `tools/cad/make_fixtures.py` remakes the fixture (needs cadquery). Fixtures are made for
   the purpose. A game's own models never go into this repository.
 - `cargo run -p engine-step --release --example step_report -- <file.step>` prints parts,
