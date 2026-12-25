@@ -60,6 +60,12 @@ impl Tube {
 /// Writes `name.gltf` and `name.bin`: joints root, mid (1 up) and top (1 more), one skinned
 /// mesh node per `(node name, tube)` and, when `clip`, a one-second bend of `mid`.
 fn write_gltf(dir: &Path, name: &str, meshes: &[(&str, Tube)], clip: bool) {
+    write_painted(dir, name, meshes, clip, &[]);
+}
+
+/// [`write_gltf`] with glTF material `materials[i]` on mesh `i` (none past the list); a
+/// material naming texture 0 reads `stripes.png` beside the file.
+fn write_painted(dir: &Path, name: &str, meshes: &[(&str, Tube)], clip: bool, materials: &[Value]) {
     let mut bin: Vec<u8> = Vec::new();
     let mut views = Vec::new();
     let mut accessors = Vec::new();
@@ -124,6 +130,19 @@ fn write_gltf(dir: &Path, name: &str, meshes: &[(&str, Tube)], clip: bool) {
             json!({ "componentType": 5126, "count": count, "type": "VEC4" }),
             Some(34962),
         );
+        // Around the tube in u (0 to 11/12), up it in v (0.1 to 0.6, clear of the edges a
+        // repeating sampler would blend with the other side).
+        let uv: Vec<f32> = p
+            .iter()
+            .enumerate()
+            .flat_map(|(i, q)| [(i as u32 % SIDES) as f32 / SIDES as f32, 0.1 + q[1] * 0.25])
+            .collect();
+        let tex = push(
+            &mut bin,
+            f32s(&uv),
+            json!({ "componentType": 5126, "count": count, "type": "VEC2" }),
+            Some(34962),
+        );
         let ib: Vec<u8> = idx.iter().flat_map(|v| v.to_le_bytes()).collect();
         let ind = push(
             &mut bin,
@@ -131,7 +150,11 @@ fn write_gltf(dir: &Path, name: &str, meshes: &[(&str, Tube)], clip: bool) {
             json!({ "componentType": 5125, "count": idx.len(), "type": "SCALAR" }),
             Some(34963),
         );
-        gl_meshes.push(json!({ "primitives": [{ "attributes": { "POSITION": pos, "NORMAL": nrm, "JOINTS_0": jnt, "WEIGHTS_0": wts }, "indices": ind }] }));
+        let mut prim = json!({ "attributes": { "POSITION": pos, "NORMAL": nrm, "TEXCOORD_0": tex, "JOINTS_0": jnt, "WEIGHTS_0": wts }, "indices": ind });
+        if gl_meshes.len() < materials.len() {
+            prim["material"] = json!(gl_meshes.len());
+        }
+        gl_meshes.push(json!({ "primitives": [prim] }));
         nodes.push(json!({ "name": node, "mesh": gl_meshes.len() - 1, "skin": 0 }));
     }
     let ibm: Vec<f32> = [0.0f32, -1.0, -2.0]
@@ -173,6 +196,23 @@ fn write_gltf(dir: &Path, name: &str, meshes: &[(&str, Tube)], clip: bool) {
         );
         doc["animations"] = json!([{ "name": "bend", "samplers": [{ "input": t, "output": r }],
             "channels": [{ "sampler": 0, "target": { "node": 1, "path": "rotation" } }] }]);
+    }
+    if !materials.is_empty() {
+        doc["materials"] = json!(materials.iter().take(meshes.len()).collect::<Vec<_>>());
+        doc["images"] = json!([{ "uri": "stripes.png" }]);
+        doc["textures"] = json!([{ "source": 0 }]);
+        // Yellow up to a quarter of v, purple above: bands up the tube, the same all round,
+        // so the tube's seam (where u wraps) samples nothing else.
+        let px: Vec<u8> = (0..256)
+            .flat_map(|i| {
+                if i < 64 {
+                    [230, 200, 40, 255]
+                } else {
+                    [120, 40, 160, 255]
+                }
+            })
+            .collect();
+        std::fs::write(dir.join("stripes.png"), engine_assets::encode_png(16, 16, &px)).unwrap();
     }
     doc["buffers"] = json!([{ "byteLength": bin.len(), "uri": format!("{name}.bin") }]);
     doc["bufferViews"] = json!(views);
@@ -592,6 +632,86 @@ fn a_cut_limb_and_a_worn_part_draw_as_whole_models_do() {
             "{model}: {got_stats:?} {want_stats:?}"
         );
     }
+}
+
+#[test]
+fn parts_of_different_materials_draw_from_one_atlas_as_whole_models_do() {
+    let Some(gpu) = gpu() else { return };
+    let dir = project("atlas");
+    let a = dir.join("assets");
+    let striped =
+        json!({ "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 }, "roughnessFactor": 0.8 } });
+    let red = json!({ "pbrMetallicRoughness": { "baseColorFactor": [0.8, 0.1, 0.1, 1.0], "metallicFactor": 0.6, "roughnessFactor": 0.3 } });
+    let glowing = json!({ "emissiveFactor": [1.0, 0.5, 0.0] });
+    let low = || Tube {
+        ys: vec![(0.0, 0), (1.0, 1)],
+        r: 0.2,
+        closed: false,
+    };
+    let top = || Tube {
+        ys: vec![(1.0, 1), (2.0, 2)],
+        r: 0.2,
+        closed: true,
+    };
+    // The surface painted: striped low piece, red top. The whole model painted the same.
+    write_painted(
+        &a,
+        "surface",
+        &[("low", low()), ("top", top())],
+        false,
+        &[striped.clone(), red.clone()],
+    );
+    write_painted(
+        &a,
+        "painted",
+        &[("low", low()), ("top", top())],
+        true,
+        &[striped, red],
+    );
+    write_painted(&a.join("parts/top"), "lamp", &[("p", top())], false, &[glowing]);
+    let mut agent = Agent::new(dir.clone(), false);
+    call(
+        &mut agent,
+        "anim_bake_crowd",
+        json!({ "asset": "assets/creature.gltf",
+        "channels": [{ "name": "girth", "kind": "girth", "bones": ["root"], "min": 0.5, "max": 2.0 }] }),
+    );
+    call(
+        &mut agent,
+        "anim_bake_crowd",
+        json!({ "asset": "assets/painted.gltf" }),
+    );
+    let r = call(
+        &mut agent,
+        "anim_bake_parts",
+        json!({ "bake": "assets/creature.crowd", "surface": "assets/surface.gltf", "parts": "assets/parts", "atlas": 64 }),
+    );
+    assert_eq!(r["atlas"], 64, "{r}");
+    assert_eq!(r["slots"], json!(["opaque", "opaque, glowing"]), "{r}");
+    let (want, want_stats) = render_parts(&gpu, &scene_of(&dir, false, "painted"), |_| {});
+    let (got, got_stats) = render_parts(&gpu, &parts_scene(&dir, true), every_body(&[0, 0]));
+    let d = engine_render::compare::diff(&want, &got, engine_render::compare::REFERENCE_THRESHOLD);
+    println!("painted surface against the painted model: {d:?}, {got_stats:?} {want_stats:?}");
+    if let Ok(out) = std::env::var("PARTS_DUMP") {
+        for (tag, px) in [("want", &want), ("got", &got)] {
+            std::fs::write(
+                format!("{out}/painted-{tag}.png"),
+                engine_render::assets::encode_png(240, 160, px),
+            )
+            .unwrap();
+        }
+    }
+    assert!(d.over_threshold < 0.002, "{d:?}");
+    // Two materials, one slot: one multi-draw, where the model draws one per part.
+    assert!(
+        got_stats.draw_calls < want_stats.draw_calls,
+        "{got_stats:?} {want_stats:?}"
+    );
+    // The lamp top glows: a second slot, one more multi-draw, and a brighter image.
+    let (lit, lit_stats) = render_parts(&gpu, &parts_scene(&dir, true), every_body(&[0, 1]));
+    assert_eq!(lit_stats.draw_calls, got_stats.draw_calls + 1, "{lit_stats:?}");
+    let sum = |px: &[u8]| px.iter().map(|&b| u64::from(b)).sum::<u64>();
+    assert!(sum(&lit) > sum(&got), "the glowing tops add light");
 }
 
 /// A tube piece for the cost table: rings at `ys` (joint by height), radius 0.2, 12 sides.

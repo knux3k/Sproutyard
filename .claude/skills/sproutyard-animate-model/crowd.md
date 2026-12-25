@@ -36,7 +36,9 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
    beside the `CrowdDraw` draws near and mid copies as parts, each body's choice set with
    `body_set`'s `parts` or `engine.bodyParts(index, bytes)` (0 the surface), in one draw.
    Groups, cuts (255 nothing; cap the place, 255 its `past`) and `@under`/`@over` worn
-   parts: 0847; `body_set` with `library` refuses a hole.
+   parts: 0847; `body_set` with `library` refuses a hole. Every part's material goes into
+   one atlas (`atlas` side, default 1024; texture coordinates within 0 to 1), up to four
+   ways of drawing (see-through, glowing) as slots, one more draw each: 0849.
 7. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
    and spawn the model with an `Animator` whose layers are
    `engine_anim::crowd::swap_layers(bake, copy, seconds)`; it continues within 2 cm.

@@ -47,7 +47,15 @@ pub(crate) struct GpuLibrary {
     places: Vec<GpuPlace>,
     /// The bake file the library was made for, as the crowd names bakes.
     pub(super) bake: String,
-    /// The part uniform its draws read (one entry: slot 0, no part index for looks).
+    /// Per mesh (reduced mid meshes too): its material slot (decision 0849).
+    pub(super) slots: Vec<u8>,
+    /// The atlas and slots as read, until the renderer makes their materials.
+    pub(super) look: Option<engine_assets::part_look::PartLook>,
+    /// Per slot: its material group and how it draws; empty draws every part with the bake
+    /// model's first material.
+    pub(super) materials: Vec<(wgpu::BindGroup, engine_assets::MaterialData)>,
+    /// The part uniforms its draws read, one [`super::crowd::PART_STRIDE`] entry per slot
+    /// (no part index for looks).
     pub(super) part_uniform: wgpu::Buffer,
     /// Group 3 of the parts pipelines for this library: the bake's pose image, its own part
     /// uniform, plain looks, the body palette and the frame's copies (decision 0848), with the
@@ -60,7 +68,7 @@ impl GpuLibrary {
     pub(super) fn load(device: &wgpu::Device, file: &str, base: &std::path::Path) -> Result<Self, String> {
         let path = base.join(file);
         let bytes = engine_host::files::read(&path).map_err(|e| format!("`{file}`: {e}"))?;
-        let lib = PartLibrary::from_bytes(&bytes).map_err(|e| format!("`{file}`: {e}"))?;
+        let mut lib = PartLibrary::from_bytes(&bytes).map_err(|e| format!("`{file}`: {e}"))?;
         // The library names its bake from its own folder; crowds name bakes from the scene.
         let bake = match file.rsplit_once('/') {
             Some((dir, _)) if !dir.is_empty() => format!("{dir}/{}", lib.bake),
@@ -139,9 +147,14 @@ impl GpuLibrary {
             }
         }
         let mut mid: Vec<u32> = (0..meshes.len() as u32).collect();
+        let mut slots = match lib.look.as_mut() {
+            Some(l) => std::mem::take(&mut l.mesh_slots),
+            None => vec![0; meshes.len()],
+        };
         for (m, ix) in reduced {
             let base_vertex = meshes[m][2];
             mid[m] = meshes.len() as u32;
+            slots.push(slots.get(m).copied().unwrap_or(0));
             meshes.push([indices.len() as u32, ix.len() as u32, base_vertex]);
             indices.extend_from_slice(&ix);
         }
@@ -176,9 +189,12 @@ impl GpuLibrary {
             large,
             places,
             bake,
+            slots,
+            look: lib.look,
+            materials: Vec::new(),
             part_uniform: device.create_buffer(&wgpu::BufferDescriptor {
                 label: Some("part library uniform"),
-                size: super::crowd::PART_STRIDE,
+                size: super::crowd::PART_STRIDE * engine_assets::part_look::MAX_SLOTS as u64,
                 usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
                 mapped_at_creation: false,
             }),
@@ -268,6 +284,8 @@ fn meshes_of(places: &[GpuPlace], large: &[bool], mids: &[u32], bytes: &[u8], mi
 /// One multi-draw: a crowd's part instances at one level, by mesh.
 pub(crate) struct PartsCall {
     pub(super) crowd: usize,
+    /// The material slot its meshes draw in.
+    pub(super) slot: u8,
     /// First argument entry of this call and how many (one per mesh with instances).
     pub(super) args: std::ops::Range<u32>,
     pub(super) shadow: bool,

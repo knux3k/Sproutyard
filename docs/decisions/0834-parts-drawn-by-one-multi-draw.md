@@ -1,7 +1,8 @@
 # 0834: Bodies of many parts drawn in one multi-draw
 
 Status: accepted (ANI-14, second part). Reduced mid parts came with 0835 and groups, cuts and
-worn layers with 0847; part instances became 4-byte copy indices with 0848.
+worn layers with 0847; part instances became 4-byte copy indices with 0848; the atlas and
+material slots came with 0849.
 
 ## Problem
 

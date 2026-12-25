@@ -245,8 +245,10 @@ pub fn split_name(name: &str) -> Result<(&str, &str), String> {
     Ok((place, variant))
 }
 
-/// The first line of a part library file.
-pub const FORMAT: &str = "sproutyard.parts 1";
+/// The first line of a part library file. Format 2 adds the look (decision 0849); format 1
+/// files, which have none, still read.
+pub const FORMAT: &str = "sproutyard.parts 2";
+const FORMAT_1: &str = "sproutyard.parts 1";
 
 /// One variant of a place: its welded mesh, skinned to the bake's pose image slots.
 #[derive(Debug, Clone, PartialEq)]
@@ -396,9 +398,23 @@ pub struct PartLibrary {
     /// given it.
     pub bake: String,
     pub places: Vec<Place>,
+    /// The parts' atlas and material slots (decision 0849); `None` draws every part with the
+    /// bake model's first material.
+    pub look: Option<crate::part_look::PartLook>,
 }
 
 impl PartLibrary {
+    /// Meshes in the library's mesh order: per place its surface piece, variants, under and
+    /// over parts. Renderers number meshes this way, and [`PartLook::mesh_slots`] follows it.
+    ///
+    /// [`PartLook::mesh_slots`]: crate::part_look::PartLook::mesh_slots
+    pub fn mesh_count(&self) -> usize {
+        self.places
+            .iter()
+            .map(|p| 1 + p.variants.len() + p.worn[0].len() + p.worn[1].len())
+            .sum()
+    }
+
     /// Builds a library from the surface's pieces (one per place, by name) and the parts (named
     /// `place/variant`), all skinned to the bake's slots: each part is welded to its place.
     /// Places and variants come out in name order, so the same files give the same bytes.
@@ -566,6 +582,7 @@ impl PartLibrary {
         Ok(Self {
             bake: bake.to_string(),
             places,
+            look: None,
         })
     }
 
@@ -666,15 +683,27 @@ impl PartLibrary {
             u(&mut out, p.covers.len() as u32);
             p.covers.iter().for_each(|c| text(&mut out, c));
         }
+        match &self.look {
+            Some(look) => {
+                out.push(1);
+                look.write(&mut out);
+            }
+            None => out.push(0),
+        }
         out
     }
 
     /// Reads a library file's bytes; every count is checked against the bytes left.
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
         let head = [FORMAT.as_bytes(), b"\n"].concat();
-        if !bytes.starts_with(&head) {
+        let old = [FORMAT_1.as_bytes(), b"\n"].concat();
+        let version = if bytes.starts_with(&head) {
+            2
+        } else if bytes.starts_with(&old) {
+            1
+        } else {
             return Err(format!("not a `{FORMAT}` file"));
-        }
+        };
         let mut r = crate::crowd::Reader {
             bytes,
             at: head.len(),
@@ -740,10 +769,18 @@ impl PartLibrary {
                 covers,
             });
         }
+        let mut lib = Self {
+            bake,
+            places,
+            look: None,
+        };
+        if version == 2 && r.u8()? != 0 {
+            lib.look = Some(crate::part_look::PartLook::read(&mut r, lib.mesh_count())?);
+        }
         if r.left() != 0 {
             return Err(format!("{} bytes after the last place", r.left()));
         }
-        Ok(Self { bake, places })
+        Ok(lib)
     }
 }
 
@@ -1032,5 +1069,32 @@ mod tests {
         tight.worn[0].2 = tube(&[0.55, 0.95], 0.1, 8, 0, false);
         let e = PartLibrary::build("a.crowd", tight, WeldSettings::default()).unwrap_err();
         assert!(e.contains("lower/sleeve"), "{e}");
+    }
+
+    #[test]
+    fn a_look_reads_back_and_a_format_1_file_still_reads() {
+        let mut lib = PartLibrary::build("a.crowd", limb(), WeldSettings::default()).unwrap();
+        let old = lib.to_bytes();
+        // The same bytes under the format 1 head, without the look flag, read as before.
+        let mut v1 = old.clone();
+        v1[FORMAT.len() - 1] = b'1';
+        v1.pop();
+        assert_eq!(PartLibrary::from_bytes(&v1).unwrap(), lib);
+        let mut b = crate::part_look::LookBuilder::default();
+        b.add("a.glb", &crate::ModelData::default(), 0);
+        let (mut look, _) = b.finish(32).unwrap();
+        look.mesh_slots = vec![0; lib.mesh_count()];
+        lib.look = Some(look);
+        let bytes = lib.to_bytes();
+        assert_eq!(PartLibrary::from_bytes(&bytes).unwrap(), lib);
+        // A mesh slot past the slots is refused.
+        if let Some(l) = lib.look.as_mut() {
+            l.mesh_slots[0] = 3;
+        }
+        assert!(
+            PartLibrary::from_bytes(&lib.to_bytes())
+                .unwrap_err()
+                .contains("slot 3")
+        );
     }
 }

@@ -667,7 +667,11 @@ impl Renderer {
             if let Some(file) = &c.parts
                 && !self.crowds.libraries.contains_key(file)
             {
-                let loaded = super::body_parts::GpuLibrary::load(&self.shared.device, file, &self.base_dir);
+                let mut loaded =
+                    super::body_parts::GpuLibrary::load(&self.shared.device, file, &self.base_dir);
+                if let Ok(lib) = loaded.as_mut() {
+                    library_materials(lib, &self.shared, &self.material_sampler, &self.defaults);
+                }
                 self.crowds.libraries.insert(file.clone(), loaded);
             }
         }
@@ -1230,26 +1234,39 @@ pub(super) fn prepare(
                 );
                 let base = crowds.part_copies.len() as u32;
                 crowds.part_copies.extend_from_slice(&crowds.order);
-                let from = crowds.part_args.list.len() as u32;
-                for (m, at, n) in runs {
-                    let [first_index, index_count, base_vertex] = lib.meshes[m as usize];
-                    crowds.part_args.list.push(wgpu::util::DrawIndexedIndirectArgs {
-                        index_count,
-                        instance_count: n,
-                        first_index,
-                        base_vertex: base_vertex as i32,
-                        first_instance: base + at,
-                    });
-                    stats.instances += n;
-                    stats.triangles += u64::from(index_count / 3) * u64::from(n);
+                // One multi-draw per material slot with parts (decision 0849), in slot order,
+                // so see-through slots draw last.
+                for slot in 0..lib.materials.len().max(1) as u8 {
+                    let from = crowds.part_args.list.len() as u32;
+                    for &(m, at, n) in &runs {
+                        if lib.slots.get(m as usize).copied().unwrap_or(0) != slot {
+                            continue;
+                        }
+                        let [first_index, index_count, base_vertex] = lib.meshes[m as usize];
+                        crowds.part_args.list.push(wgpu::util::DrawIndexedIndirectArgs {
+                            index_count,
+                            instance_count: n,
+                            first_index,
+                            base_vertex: base_vertex as i32,
+                            first_instance: base + at,
+                        });
+                        stats.instances += n;
+                        stats.triangles += u64::from(index_count / 3) * u64::from(n);
+                    }
+                    let to = crowds.part_args.list.len() as u32;
+                    if to > from {
+                        crowds.parts_calls.push(super::body_parts::PartsCall {
+                            crowd: ci,
+                            slot,
+                            args: from..to,
+                            shadow: c.shadows,
+                        });
+                    }
                 }
-                crowds.parts_calls.push(super::body_parts::PartsCall {
-                    crowd: ci,
-                    args: from..crowds.part_args.list.len() as u32,
-                    shadow: c.shadows,
-                });
             }
-            if let Some(mp) = model.parts.first() {
+            if let Some(mp) = model.parts.first()
+                && lib.materials.is_empty()
+            {
                 let (base_color, params) = super::instance_material(model, mp, None, None);
                 let u = PartUniform {
                     base_color,
@@ -1312,6 +1329,89 @@ pub(super) fn prepare(
             wgpu::BufferUsages::VERTEX,
         );
         parts_groups(crowds, &shared.device);
+    }
+}
+
+/// Makes a library's slot materials from its atlas (decision 0849): every texture is the
+/// atlas, every factor 1 (the atlas holds them), and each slot's uniform at its
+/// [`PART_STRIDE`] entry. A library without an atlas keeps none and draws with its bake
+/// model's first material.
+fn library_materials(
+    lib: &mut super::body_parts::GpuLibrary,
+    shared: &super::shared::Shared,
+    sampler: &wgpu::Sampler,
+    defaults: &[wgpu::TextureView; 3],
+) {
+    use crate::assets::mips::{MipKind, chain};
+    let Some(look) = lib.look.take() else {
+        return;
+    };
+    let kinds = [
+        MipKind::Color { coverage: None },
+        MipKind::Linear,
+        MipKind::Normal,
+        MipKind::Color { coverage: None },
+    ];
+    // Views at fixed places (0 colour, 1 surface, 2 normal, 3 glow); a missing image takes
+    // the colour's place and no material names it.
+    let images = [
+        Some(&look.color),
+        Some(&look.surface),
+        look.normal.as_ref(),
+        look.glow.as_ref(),
+    ];
+    let views: Vec<wgpu::TextureView> = images
+        .iter()
+        .zip(kinds)
+        .map(|(img, kind)| {
+            let img = img.unwrap_or(&look.color);
+            let mut mips = chain(img, kind);
+            // Past the smallest cell's levels a texel would mix two materials.
+            mips.truncate(crate::assets::part_look::MIP_LEVELS - 1);
+            super::create_texture_view_mips(&shared.device, &shared.queue, img, &mips)
+        })
+        .collect();
+    for (k, slot) in look.slots.iter().enumerate() {
+        let md = crate::assets::MaterialData {
+            base_color: [1.0; 4],
+            metallic: 1.0,
+            roughness: 1.0,
+            base_color_texture: Some(0),
+            metallic_roughness_texture: Some(1),
+            normal_texture: look.normal.as_ref().map(|_| 2),
+            emissive: [slot.glow; 3],
+            emissive_texture: look.glow.as_ref().map(|_| 3),
+            alpha_mode: slot.alpha,
+            double_sided: slot.double_sided,
+            unlit: slot.unlit,
+            ..Default::default()
+        };
+        let group = super::models::material_textures(
+            &shared.device,
+            &shared.material_layout,
+            sampler,
+            defaults,
+            &md,
+            &views,
+        );
+        let u = PartUniform {
+            base_color: [1.0; 4],
+            params: [
+                1.0,
+                1.0,
+                1.0,
+                if look.normal.is_some() {
+                    super::models::PARAM_NORMAL_MAP
+                } else {
+                    0.0
+                },
+            ],
+            slot: [0, 254, 0, 0],
+        };
+        shared
+            .queue
+            .write_buffer(&lib.part_uniform, k as u64 * PART_STRIDE, bytemuck::bytes_of(&u));
+        lib.materials.push((group, md));
     }
 }
 
@@ -1835,13 +1935,21 @@ pub(super) fn draw(
         let Some((lib, group, args)) = bind_parts(crowds, call) else {
             continue;
         };
-        let Some(material) = part_material(crowds, &r.models, call.crowd) else {
-            continue;
+        let variant = match lib.materials.get(call.slot as usize) {
+            Some((material, md)) => {
+                pass.set_bind_group(2, material, &[]);
+                variants::Look::of(md, None).variant_with(r.sample_count > 1)
+            }
+            None => {
+                let Some(material) = part_material(crowds, &r.models, call.crowd) else {
+                    continue;
+                };
+                pass.set_bind_group(2, material.0, &[]);
+                if material.1 { variants::DOUBLE_SIDED } else { 0 }
+            }
         };
-        let variant = if material.1 { variants::DOUBLE_SIDED } else { 0 };
         pass.set_pipeline(gpu.parts_lit.get(variant, at.target));
-        pass.set_bind_group(2, material.0, &[]);
-        pass.set_bind_group(3, group, &[0]);
+        pass.set_bind_group(3, group, &[call.slot as u32 * PART_STRIDE as u32]);
         draw_parts(r, pass, lib, args, call, stats);
     }
     if !crowds.parts_calls.is_empty() {
@@ -1973,7 +2081,7 @@ pub(super) fn draw_shadow(
         let Some((lib, group, args)) = bind_parts(crowds, call) else {
             continue;
         };
-        pass.set_bind_group(3, group, &[0]);
+        pass.set_bind_group(3, group, &[call.slot as u32 * PART_STRIDE as u32]);
         draw_parts(r, pass, lib, args, call, stats);
     }
 }
