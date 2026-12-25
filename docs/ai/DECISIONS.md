@@ -109,6 +109,7 @@ Numbers (decision 0330):
 | 0886 | The last small medium faults from the critic notes, each with a failing test first: contact and hand events across a fresh restore, bound-field lookups, `MaterialTextures` with `game:` images, shots past the split-screen views, debug views with depth of field, HDR warm-up, timeline skip order, 16-bit glTF textures, the PNG pixel limit, schedules on off entities, the weapons kit's pool, deleted and scaled hands, excluded package links | accepted |
 | 0865 | A fluid step leaves out dry neighbour chunks that water cannot reach this step (same bytes) | accepted |
 | 0874 | A fluid face pulls by its depth up to the depth whose waves cross half a cell a step, so small cells over deep water stay bounded; nothing changes below it | accepted |
+| 0876 | Faces at the seam of fine tiles count heads as level by the tiles' own threshold, so water at rest over a slope sleeps at both scales | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
