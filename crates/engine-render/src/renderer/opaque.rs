@@ -839,8 +839,9 @@ pub(super) fn prepare<'a>(
 }
 
 /// Puts each opaque or cut-out draw's instances in view near to far (decision 0905), so the
-/// depth test drops more hidden pixels before the lit shader runs. Depth is along the views'
-/// mean forward axis (the centre of the eyes for a stereo pair), of each instance's bounding
+/// depth test drops more hidden pixels before the lit shader runs. Depth is along the mean
+/// forward axis of the views that look the first one's way (the centre of the eyes for a
+/// stereo pair; camera shots after the eyes do not count), of each instance's bounding
 /// sphere centre; equal depths keep frame order. Draw order, ranges and batching stay as
 /// they are; see-through and blended game shader draws keep frame order (their own sort and
 /// ties depend on it), and so do shadow-only instances.
@@ -853,7 +854,17 @@ fn sort_near_first(
     let Some(((first, _), rest)) = views.split_first() else {
         return;
     };
-    let axis = rest.iter().fold(first.view.row(2), |a, (v, _)| a + v.view.row(2)) / views.len() as f32;
+    // The eyes of a pair look nearly the same way; views that look elsewhere (camera shots,
+    // another camera) would bend the mean axis, so only views within about 25 degrees of the
+    // first count.
+    let forward = |v: &View| v.view.row(2).truncate();
+    let (sum, n) = rest
+        .iter()
+        .filter(|(v, _)| forward(v).dot(forward(first)) > 0.9)
+        .fold((first.view.row(2), 1.0f32), |(a, n), (v, _)| {
+            (a + v.view.row(2), n + 1.0)
+        });
+    let axis = sum / n;
     for call in calls {
         let opaque = match call.game {
             Some((g, _)) => g.options.blend == engine_core::shader::ShaderBlend::Opaque,
