@@ -229,7 +229,9 @@ other stays a setting; levels from the surfaces are closed like the finest one.
 
 ## AST-23 The game's buildings, measured
 
-- Status (AST-23): open
+- Status (AST-23): done 2026-12-25, PR 0, level usable
+- Proof (AST-23): six game buildings, 145 to 2,004 parts, every part read, none failed; against each glTF from its camera, 0.4 to 2.1 % of pixels off by over 8/255 and at most 0.08 % by over 32/255 (contact shading), no missing faces, cracks or flips; the roof stage lifts off as a structure piece and frees as a body. Brief's 63 MB building: read 11.4 s, peak 735 MB, triangles 170,046 / 127,080 / 86,862, draws 1,021 or 12 with its map (glTF 47), cache load 0.08 s against the .glb's 0.009 s. Owner's files, Linux cloud container, read once.
+- Unchecked (AST-23): Windows; building that structure took 59 s (hull per solid).
 - Tier: Opus. Size: S. Wave: 2.
 - Needs: AST-17 to AST-22; the game's STEP files on the owner's machine.
 - Decision numbers: 0799.
