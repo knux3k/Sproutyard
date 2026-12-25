@@ -18,6 +18,10 @@
 //! track resumes and fades back in, so sounds carry on from where they stopped. Voices on a
 //! held bus do not trigger ducking. Without `TimeControl` nothing is ever paused here.
 //!
+//! Scene changes (decision 0888): a bus the new mix does not name takes no new sounds; its
+//! voices move to `master` and it is dropped once silent, so buses stay those of the current
+//! mix plus a few still sounding.
+//!
 //! Ownership: the `Mixer` owns its track handles and a copy of the last `AudioMix` it
 //! applied (to see changes); the world's resource is only borrowed.
 
@@ -38,6 +42,9 @@ const BUS_TRACKS: usize = 256;
 /// Seconds a `pause_with_game` bus fades out before its track pauses, and fades in after it
 /// resumes (long enough not to click, short enough to feel immediate).
 pub const PAUSE_FADE: f32 = 0.1;
+/// Seconds a bus the current mix no longer names must go without sounds before it is
+/// dropped (decision 0888): past the longest fade a scene change starts (`PAUSE_FADE`).
+pub const DROP_AFTER: f32 = 0.25;
 
 /// Lower this bus while another bus (or any bus under it) has a sound playing.
 #[derive(Reflect, Debug, Clone, PartialEq)]
@@ -172,6 +179,10 @@ struct BusTrack {
     paused: bool,
     /// Seconds until the pause fade ends and changes glide at the usual speed again.
     fade_left: f32,
+    /// Not named by the applied mix (never `master`): dropped once silent (decision 0888).
+    stale: bool,
+    /// Seconds a stale bus has gone without sounds and child buses.
+    idle: f32,
     level: BusLevel,
 }
 
@@ -201,8 +212,9 @@ impl Mixer {
     }
 
     /// The bus index a sound named for `bus` plays on (`master` for unknown or none).
+    /// A stale bus (decision 0888) takes no new sounds.
     pub(crate) fn index(&self, bus: Option<&str>) -> usize {
-        bus.and_then(|n| self.buses.iter().position(|b| b.name == n))
+        bus.and_then(|n| self.buses.iter().position(|b| b.name == n && !b.stale))
             .unwrap_or(0)
     }
 
@@ -263,8 +275,75 @@ impl Mixer {
                 problems.push(format!("cannot add bus `{}`: {e}", bus.name));
             }
         }
+        for (i, t) in self.buses.iter_mut().enumerate() {
+            t.stale = i > 0 && mix.bus(&t.name).is_none();
+            t.idle = 0.0;
+        }
         // Owned copy: compared next frame to see whether the resource changed.
         self.applied = Some(mix.clone());
+    }
+
+    /// Whether bus `i` is one the applied mix no longer names (decision 0888).
+    pub(crate) fn stale(&self, i: usize) -> bool {
+        self.buses.get(i).is_some_and(|t| t.stale)
+    }
+
+    /// Drops the stale buses that went `DROP_AFTER` seconds without a sound (`users` lists
+    /// the bus of every voice and piece of music) or a bus under them. Returns, when one was
+    /// dropped, each old index's new one (`None` for a dropped bus); the caller renumbers.
+    pub(crate) fn prune(&mut self, users: &[usize], dt: f32) -> Option<Vec<Option<usize>>> {
+        if !self.buses.iter().any(|t| t.stale) {
+            return None;
+        }
+        let mut used = vec![false; self.buses.len()];
+        for &i in users {
+            if let Some(u) = used.get_mut(i) {
+                *u = true;
+            }
+        }
+        for t in &self.buses {
+            if let Some(p) = t.parent {
+                used[p] = true;
+            }
+        }
+        let mut any = false;
+        for (t, used) in self.buses.iter_mut().zip(used) {
+            if !t.stale {
+                continue;
+            }
+            t.idle = if used { 0.0 } else { t.idle + dt };
+            any |= t.idle >= DROP_AFTER;
+        }
+        if !any {
+            return None;
+        }
+        let mut map = Vec::with_capacity(self.buses.len());
+        let mut next = 0;
+        for t in &self.buses {
+            if t.stale && t.idle >= DROP_AFTER {
+                map.push(None);
+            } else {
+                map.push(Some(next));
+                next += 1;
+            }
+        }
+        let old = std::mem::take(&mut self.buses);
+        // Dropping a `BusTrack` drops its kira track (and its send): nothing sounds on it.
+        for (mut t, to) in old.into_iter().zip(&map) {
+            if to.is_some() {
+                // A parent is never dropped (it counts as used), so it has a new index.
+                t.parent = t.parent.and_then(|p| map[p]);
+                self.buses.push(t);
+            }
+        }
+        let mut held = vec![false; self.buses.len()];
+        for (h, to) in self.held.iter().zip(&map) {
+            if let Some(j) = to {
+                held[*j] = *h;
+            }
+        }
+        self.held = held;
+        Some(map)
     }
 
     fn add_bus<B: Backend>(&mut self, manager: &mut AudioManager<B>, bus: &Bus) -> Result<(), String> {
@@ -300,6 +379,8 @@ impl Mixer {
             duck: 0.0,
             paused: false,
             fade_left: 0.0,
+            stale: false,
+            idle: 0.0,
             level: BusLevel {
                 name: bus.name.clone(),
                 gain: bus.volume,
