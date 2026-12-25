@@ -7,6 +7,11 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Added: a stand-in headset for SteamVR, so a VR game can be tested on a PC with no one wearing
+  a headset. `sproutyard standin <script>` plays head and controller moves and buttons from an
+  input file into a small SteamVR driver (`tools/steamvr-standin/`) that reads as a worn
+  headset at 90 Hz with two Index-style controllers. It stays off unless the player runs
+  (#568, #573).
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
 - Changed: every player of an online game needs this version; an older one gets no answer.
