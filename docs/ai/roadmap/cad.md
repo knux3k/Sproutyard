@@ -61,7 +61,7 @@ normals and threads. The game's six files are checked by AST-23.
 ## AST-17 STEP files as models
 
 - Status (AST-17): done 2026-12-23, PR 521, level usable
-- Proof (AST-17): `cargo test -p engine-step` (made fixture: every solid closed, volumes against OpenCASCADE, inch units, damaged copies cost one part or give a code; 10,000 hostile mutations); `cargo test -p engine-assets --lib step_file` (metres, Y up, stage and part pieces); one-time run on private real models: every solid read, no edge on three triangles, volumes within 2.5 %. Linux cloud container.
+- Proof (AST-17): `cargo test -p engine-step` (made fixture: every solid closed, volumes against OpenCASCADE, inch units, damaged copies cost one part or give a code; 10,000 hostile mutations); `cargo test -p engine-assets --lib step_file` (metres, Y up, stage and part pieces); also checked once on the owner's files, outside this repository. Linux cloud container.
 - Unchecked (AST-17): mesh bytes on Windows (AST-18's pinned blob checks them).
 - Tier: Opus. Size: L. Wave: 2. Escalate any change to how glTF models load.
 - Needs: none.
