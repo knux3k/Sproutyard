@@ -104,4 +104,5 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-25 | Fluid: water flowing into a coarse cell whose ground goes missing stops at the wall instead of a pull past i64 (debug builds panicked); the pull's size check is overflow-safe. Same hashes on every fluid example. |  |
 | 2026-12-25 | Packaged Escape and headset quit (0915): `package.keep_escape` reaches the packaged window (and its replays); `WindowControl.close` ends a headset session. | |
 | 2026-12-25 | Start card (0940): "Made with Sproutyard" before a packaged game's first tick, in a window or a headset quad layer; any press skips it; `package.title_card: false` turns it off. | |
+| 2026-12-25 | Stand-in CI fix (0910): `fetch-openvr.sh` keeps a pinned header, retries downloads (503s from raw.githubusercontent failed the job), and CI caches `third_party/`. | |
 | 2026-12-25 | Main red after #564: the weather budget test read an allocation count that is absent when nothing is allocated, and a 1 s lookup limit was too short under valgrind (20 s there only). |  |
