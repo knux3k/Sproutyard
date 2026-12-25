@@ -203,6 +203,55 @@ pub struct ColliderOffset {
     pub rotation: Quat,
 }
 
+/// The value rule of components and resources whose numbers go to the solver as they are
+/// (`Velocity`, forces, impulses, joints, gravity): every number is finite. Rapier stops a
+/// body whose velocity or force is not a number or infinite.
+pub fn check_finite(value: &mut dyn Reflect) -> Result<(), String> {
+    finite_in(value.as_partial_reflect(), "")
+}
+
+fn finite_in(value: &dyn bevy_reflect::PartialReflect, at: &str) -> Result<(), String> {
+    use bevy_reflect::ReflectRef;
+    let bad = |n: f64| {
+        (!n.is_finite()).then(|| {
+            format!(
+                "`{}` must be a finite number, got {n}",
+                at.trim_start_matches('.')
+            )
+        })
+    };
+    if let Some(&n) = value.try_downcast_ref::<f32>() {
+        return bad(f64::from(n)).map_or(Ok(()), Err);
+    }
+    if let Some(&n) = value.try_downcast_ref::<f64>() {
+        return bad(n).map_or(Ok(()), Err);
+    }
+    match value.reflect_ref() {
+        ReflectRef::Struct(s) => {
+            for i in 0..s.field_len() {
+                if let (Some(f), Some(name)) = (s.field_at(i), s.name_at(i)) {
+                    finite_in(f, &format!("{at}.{name}"))?;
+                }
+            }
+        }
+        ReflectRef::TupleStruct(s) => {
+            for i in 0..s.field_len() {
+                if let Some(f) = s.field(i) {
+                    finite_in(f, &format!("{at}.{i}"))?;
+                }
+            }
+        }
+        ReflectRef::Enum(e) => {
+            for f in e.iter_fields() {
+                let name = f.name().map_or_else(String::new, |n| format!(".{n}"));
+                finite_in(f.value(), &format!("{at}.{}{name}", e.variant_name()))?;
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
 /// The `Collider` value rule (registry check): every size of a shape is a finite number of 0
 /// or more. A negative or not-a-number size has no meaning, and the physics library stops
 /// the process on some of them (a negative cylinder) instead of returning an error.

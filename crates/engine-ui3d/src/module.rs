@@ -130,6 +130,7 @@ impl Module for Ui3dModule {
         world.insert_resource(UiEvents::default());
         QuadDrawHooks::add(world, quad_hook);
         engine_core::ui_screen::ScreenDrawHooks::add(world, crate::screen::screen_hook);
+        world.insert_resource(engine_core::ui_screen::ScreenItemAt(crate::screen::item_hook));
         if errors.is_empty() {
             Ok(())
         } else {
@@ -548,6 +549,47 @@ fn idle(world: &World) -> bool {
         && crate::screen::screen_pointer(world.get_resource::<ActionState>()).is_none()
 }
 
+/// The screen pointer's panel point moved onto the item its press named (decision 0888). On
+/// the press tick, when the point is not on that item (another language or UI scale moved
+/// it), the shift to the nearest point of the item is kept and applied until the release
+/// tick, so a drag and its release stay on the item too. Without a named item (recordings
+/// made before) the point is as recorded.
+fn recorded_item(
+    world: &World,
+    rt: &mut UiRuntime,
+    info: &PanelInfo,
+    sp: crate::screen::ScreenPointer,
+    was_down: bool,
+    (x, y): (f32, f32),
+) -> (f32, f32) {
+    if sp.down && !was_down {
+        rt.screen_shift = None;
+        if let (Some(k), Some(content)) = (sp.item, world.get::<UiContent>(info.entity)) {
+            let lay = rt.layout(info.id, &info.panel, content);
+            let drawn = rt.drawn(&info.panel);
+            let under = layout::item_at(&drawn, content, &lay, x, y);
+            if under != Some(k)
+                && lay.shown.get(k).copied().unwrap_or(false)
+                && let Some(r) = lay.rects.get(k)
+            {
+                // Just inside the item, so its own edge test takes it.
+                let inset = (r.w.min(r.h) * 0.01).min(0.001);
+                let nx = x.clamp(r.x + inset, r.x + r.w - inset);
+                let ny = y.clamp(r.y + inset, r.y + r.h - inset);
+                rt.screen_shift = Some((nx - x, ny - y));
+            }
+        }
+    }
+    let shifted = match rt.screen_shift {
+        Some((dx, dy)) if sp.down || was_down => (x + dx, y + dy),
+        _ => (x, y),
+    };
+    if !sp.down {
+        rt.screen_shift = None;
+    }
+    shifted
+}
+
 /// One pointer's step for [`interact`]: its id, whether it is pressed now and was on the
 /// last tick, and its scroll this tick.
 #[derive(Clone, Copy)]
@@ -898,6 +940,7 @@ fn ui_step(world: &mut World) {
         match target {
             Some((info, node)) => {
                 let (x, y) = crate::screen::panel_point(info.panel.size, node.size, sp.x, sp.y);
+                let (x, y) = recorded_item(world, &mut rt, info, sp, was_down, (x, y));
                 let inside = sp.node == info.id
                     && (0.0..=info.panel.size.x).contains(&x)
                     && (0.0..=info.panel.size.y).contains(&y);

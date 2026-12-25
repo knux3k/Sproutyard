@@ -715,6 +715,12 @@ impl EventLog {
     }
 }
 
+/// The key in [`SimSnapshot::modules`] that is no module (decision 0888): the scene folder the
+/// state was taken in, relative to the folder the simulation started in, as UTF-8 words
+/// joined by `/` (`../b`). Present only when the two differ; without it a restore uses the
+/// start folder, as a fresh simulation always did.
+pub const SCENE_FOLDER: &str = "core.scene_folder";
+
 /// A complete, restorable copy of a simulation's state.
 #[derive(Debug, Clone)]
 #[deny(missing_docs)]
@@ -725,7 +731,8 @@ pub struct SimSnapshot {
     pub tick: u64,
     /// The random generator's state.
     pub rng: u64,
-    /// Per-module runtime state, keyed by module name.
+    /// Per-module runtime state, keyed by module name, and the scene folder under
+    /// [`SCENE_FOLDER`].
     pub modules: BTreeMap<&'static str, Vec<u8>>,
 }
 

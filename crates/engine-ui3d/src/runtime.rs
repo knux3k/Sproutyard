@@ -140,6 +140,9 @@ pub struct UiRuntime {
     pub(crate) overlays: BTreeMap<u64, layout::Overlay>,
     /// The scene's `UiTheme` as last seen (decision 0533); layouts and meshes are made under it.
     theme: Option<UiTheme>,
+    /// How far the screen pointer is moved onto the item its press named, from the press to
+    /// the release (decision 0888).
+    pub(crate) screen_shift: Option<(f32, f32)>,
 }
 
 impl UiRuntime {
@@ -158,6 +161,7 @@ impl UiRuntime {
             rests: BTreeMap::new(),
             overlays: BTreeMap::new(),
             theme: None,
+            screen_shift: None,
         }
     }
 

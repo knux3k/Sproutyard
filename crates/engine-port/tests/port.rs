@@ -568,3 +568,34 @@ fn serde_generated_code_is_current_and_round_trips() {
     assert!(back.find("\"version\"").unwrap() < back.find("\"name\"").unwrap());
     assert!(back.contains("\"inner\":{") && back.contains("\"tags\":[]"));
 }
+
+/// Reports and skeletons find each use's method once: they cost about the uses, not classes
+/// times uses times methods (100 classes of 10 methods with 50 uses each took 19 s).
+#[test]
+fn a_report_of_many_classes_does_not_multiply_its_uses() {
+    let dir = engine_host::temp_dir("port-many").unwrap();
+    for c in 0..100 {
+        let mut text = format!("using UnityEngine;\npublic class C{c} : MonoBehaviour {{\n");
+        for m in 0..10 {
+            text.push_str(&format!("    void M{m}() {{\n"));
+            for _ in 0..5 {
+                text.push_str("        transform.position = Vector3.zero;\n");
+            }
+            text.push_str("    }\n");
+        }
+        text.push_str("}\n");
+        std::fs::write(dir.path().join(format!("C{c}.cs")), text).unwrap();
+    }
+    let a = scan(dir.path()).expect("scans");
+    let started = std::time::Instant::now();
+    let r = a.report(0, 500, 10);
+    for ci in 0..a.classes.len() {
+        let _ = scaffold::skeleton(&a, ci, "x.ts");
+    }
+    let took = started.elapsed();
+    assert_eq!(r.classes.len(), 100);
+    let uses: usize = r.api.iter().map(|u| u.count).sum();
+    assert!(uses >= 5000, "{uses}");
+    // About 0.2 s in a debug build; 19 s before.
+    assert!(took.as_secs_f32() < 3.0, "took {took:?}");
+}

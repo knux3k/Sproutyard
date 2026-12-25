@@ -350,3 +350,32 @@ fn pieces_and_textures_inside_a_gltf_count_as_uses() {
         "{r}"
     );
 }
+
+/// `sfx_make` writes only into a folder whose licence record is its own (or none): another
+/// asset's record keeps its source and licence, and no sound is added under it.
+#[test]
+fn sfx_make_leaves_another_assets_licence_alone() {
+    let d = engine_host::temp_dir("sfx-record").unwrap();
+    let folder = d.path().join("sounds");
+    std::fs::create_dir_all(&folder).unwrap();
+    let theirs = json!({ "format": "marionette.pool_asset/1", "name": "Bought pack",
+        "source": { "origin": "bought", "author": "Someone", "url": "https://example.invalid" },
+        "license": "LicenseRef-Proprietary", "files": [{ "path": "door.wav" }] });
+    let text = serde_json::to_string_pretty(&theirs).unwrap();
+    std::fs::write(folder.join("asset.json"), &text).unwrap();
+    let mut agent = Agent::new(d.path(), false);
+    let r = agent.call("sfx_make", json!({ "recipe": "coin", "dir": "sounds" }));
+    assert!(r.is_err(), "{r:?}");
+    assert_eq!(std::fs::read_to_string(folder.join("asset.json")).unwrap(), text);
+    assert!(!folder.join("coin.wav").exists());
+    // Its own folder takes more sounds.
+    agent
+        .call("sfx_make", json!({ "recipe": "coin", "dir": "made" }))
+        .unwrap();
+    agent
+        .call("sfx_make", json!({ "recipe": "jump", "dir": "made" }))
+        .unwrap();
+    let record: Value =
+        serde_json::from_str(&std::fs::read_to_string(d.path().join("made/asset.json")).unwrap()).unwrap();
+    assert_eq!(record["files"].as_array().unwrap().len(), 2);
+}

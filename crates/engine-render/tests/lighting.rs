@@ -252,3 +252,45 @@ fn hdr_environment_keeps_light_above_one() {
     let err = off.render(&gpu, &extract(&sim.world), None).unwrap_err();
     assert!(format!("{err:?}").contains("Environment"), "{err:?}");
 }
+
+/// `BulkDraw.no_shadows` copies are left out of every shadow map, the lamps' too: a copy
+/// between a shadow-casting point light and the ground leaves the ground behind it as lit
+/// as without it.
+#[test]
+fn no_shadow_bulk_copies_cast_nothing_from_a_lamp() {
+    let Some(gpu) = gpu() else { return };
+    let lamp = r#", {"id": 4, "name": "lamp", "components": {
+          "PointLight": {"color": {"r": 1, "g": 1, "b": 1, "a": 1}, "intensity": 6.0, "range": 10.0},
+          "CastShadows": {"resolution": 512, "softness": 1.0},
+          "Transform": {"translation": {"x": 0, "y": 2, "z": 0}, "rotation": {"x": 0, "y": 0, "z": 0, "w": 1}, "scale": {"x": 1, "y": 1, "z": 1}}}}"#;
+    let sim = stage(lamp, "");
+    let draw = |bulk: Option<bool>| {
+        let mut frame = extract(&sim.world);
+        if let Some(no_shadows) = bulk {
+            // One 1 m cube at x = -2 m, 0.5 m up, the mirror of the red box.
+            frame.bulk.push(engine_core::spatial::BulkDraw {
+                asset: "primitive:cube".into(),
+                transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, -2.0, 0.5, 0.0]],
+                no_shadows,
+                ..Default::default()
+            });
+        }
+        let mut off = Offscreen::new(&gpu, W, H, 4, repo().join("examples"));
+        off.render(&gpu, &frame, None).unwrap();
+        off.read_pixels(&gpu).unwrap()
+    };
+    let behind = (stage_x(-3.5) - 1, 43, stage_x(-3.5) + 2, 47);
+    let (none, casting, shadowless) = (draw(None), draw(Some(false)), draw(Some(true)));
+    assert!(
+        mean(&casting, behind) + 20.0 < mean(&none, behind),
+        "a casting copy shades the ground: {} vs {}",
+        mean(&casting, behind),
+        mean(&none, behind)
+    );
+    assert!(
+        (mean(&shadowless, behind) - mean(&none, behind)).abs() < 3.0,
+        "a no_shadows copy casts nothing: {} vs {}",
+        mean(&shadowless, behind),
+        mean(&none, behind)
+    );
+}

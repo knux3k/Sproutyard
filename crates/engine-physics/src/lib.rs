@@ -53,6 +53,7 @@ pub mod codes {
     pub const CHILD: &str = "physics.child_body";
     pub const SHAPE: &str = "physics.shape";
     pub const SNAPSHOT: &str = "physics.snapshot";
+    pub const NOT_FINITE: &str = "physics.not_finite";
 }
 
 /// The physics world of the scene (3D or 2D). Not a scene component: rebuilt from
@@ -267,6 +268,18 @@ impl Module for PhysicsModule {
         r.register_resource::<structure::StructureLimits>();
         r.register_resource::<structure::StructureRequests>();
         r.set_check("StructureRequests", structure::check_requests);
+        // Numbers the solver takes as they are: one that is not finite stops the body.
+        for name in [
+            "PhysicsSettings",
+            "Velocity",
+            "AngularVelocity",
+            "ExternalForce",
+            "ExternalImpulse",
+            "Joint",
+            "GravityWell",
+        ] {
+            r.set_check(name, components::check_finite);
+        }
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
