@@ -119,8 +119,7 @@ impl Placed {
 }
 
 /// Open air at every point, on up to 8 threads. A point reads only the shared tree, so the
-/// split cannot change a bit of the result; one thread took about three times as long on a
-/// building of 170,000 triangles.
+/// split cannot change a bit of the result.
 fn open_air_all(
     tree: &Tree,
     dirs: &[[f32; 3]; DIRECTIONS],
