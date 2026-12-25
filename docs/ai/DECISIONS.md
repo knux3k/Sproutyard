@@ -100,6 +100,9 @@ Numbers (decision 0330):
 | 0783 | GitHub's checks use one fixed Rust version, raised on purpose by one pull request; a hygiene test keeps every workflow on it | accepted |
 | 0860 | Fine fluid tiles step on the calling thread below 4,096 fine cells a tick, on the pool from there; the same bytes either way | accepted |
 | 0862 | Loaded fine fluid tiles keep the coarse flows saved under them, so the hash right after a load is the saved one | accepted |
+| 0867 | A fluid surface eases without a second build: the draw hook eases only meshes built on the latest tick | accepted |
+| 0868 | A fluid surface can hold while its water barely moves: `FluidSurfaceHold` rebuilds only past `mm` from what was drawn | accepted |
+| 0866 | A fluid surface mesh is built round its wet cells only (same triangles) | accepted |
 | 0880 | Modules that have nothing to do skip building queries (`engine_core::present::any`); `Off` keeps its queries; animation and physics borrow `Rigs` and `ActionState` instead of copying them; joints are found by binary search. Same results | accepted |
 | 0881 | Nine small faults from the critic notes fixed, each with a failing test first: tick length check, sprite frames of off entities, char-safe report cut, render scale under the texture limit, checked save lengths, slots shown from their backup, resampler steps across packets, spawner and camera-cut kit fixes | accepted |
 | 0882 | State hashes write and hash the scene text once: no `json!` copy of every component, one SHA-256 pass shared by both hashes, `extract` asks only the types each archetype holds; 32x factory run 30% fewer instructions, same hashes | accepted |
