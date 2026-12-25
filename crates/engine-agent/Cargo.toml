@@ -89,6 +89,7 @@ default = [
     "save",
     "script",
     "starter",
+    "step",
     "tilemap",
     "timeline",
     "ui3d",
@@ -127,7 +128,10 @@ port = ["dep:engine-port"]
 jobs-ts = ["dep:engine-jobs-ts"]
 # Game packaging for Windows, Linux, Steam Deck, Steam Frame, web and Android (package_* operations);
 # brings the ASTC and ETC2 encoders that prepare phone packs (decision 0593).
-package = ["dep:engine-package", "engine-render/phone-blocks"]
+package = ["dep:engine-package", "engine-render/phone-blocks", "step"]
+# The STEP reader (decision 0790). Tools have it; a packaged game reads the converted models
+# its pack holds and is built without it (decision 0793).
+step = ["engine-assets/step"]
 # Save games: slots, crash-safe files, migrations, autosave (save_* operations; decision 0076).
 save = ["dep:engine-save"]
 # Co-op networking (lockstep, transports, lobbies), achievements and cloud files: the

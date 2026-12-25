@@ -164,3 +164,64 @@ fn a_tuning_out_of_range_is_refused_by_the_scene_check() {
     let loaded = Sim::with_modules(&scene(1, tuning(bad)), None, 0, modules, Default::default());
     assert!(loaded.is_err(), "substeps 0 must be refused");
 }
+
+/// The sleep numbers reach a body that turns dynamic, and one spawned in the tick another
+/// was removed (the body count stays the same), and the same after a restore.
+#[test]
+fn sleep_numbers_reach_bodies_that_come_without_a_count_change() {
+    use engine_physics::components::{BodyKind, Collider, RigidBody};
+    let never = PhysicsTuning {
+        sleep_speed: 0.0,
+        sleep_time: 1.0e6,
+        ..PhysicsTuning::default()
+    };
+    let mut scene: Value = serde_json::from_str(&scene(3, tuning(never))).unwrap();
+    // Three cubes side by side on the floor; the third starts kinematic.
+    for (i, e) in scene["entities"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .skip(1)
+        .enumerate()
+    {
+        e["components"]["Transform"] = place(3.0 * i as f32, 0.5, 0.0);
+    }
+    scene["entities"][3]["components"]["RigidBody"] = body("Kinematic");
+    let mut s = sim(&scene.to_string());
+    s.run(5);
+    let entity = |s: &mut Sim, id: u64| {
+        let mut q = s.world.query::<(bevy_ecs::entity::Entity, &SceneId)>();
+        q.iter(&s.world).find(|(_, i)| i.0 == id).unwrap().0
+    };
+    // The kinematic cube turns dynamic; cube 2 goes and a copy of it comes in one tick.
+    let third = entity(&mut s, 4);
+    s.world.get_mut::<RigidBody>(third).unwrap().kind = BodyKind::Dynamic;
+    let second = entity(&mut s, 2);
+    let t = *s.world.get::<Transform>(second).unwrap();
+    let c = s.world.get::<Collider>(second).unwrap().clone();
+    let r = *s.world.get::<RigidBody>(second).unwrap();
+    s.world.despawn(second);
+    let (copy, _) = engine_core::copy::spawn_scene_entity(&mut s.world, None);
+    s.world.entity_mut(copy).insert((t, c, r));
+    s.run(1);
+    let saved = s.save_state();
+    let point = s.checkpoint();
+    s.run(900);
+    let (stats, _) = engine_physics::observe(&s.world, 3).unwrap();
+    assert_eq!(stats.awake, 3, "sleep_time 1e6: nobody sleeps: {stats:?}");
+    let straight = s.state_hash();
+    s.rewind(&point).unwrap();
+    s.run(900);
+    assert_eq!(
+        s.state_hash(),
+        straight,
+        "a rewind sleeps bodies as the straight run"
+    );
+    s.restore(&saved).unwrap();
+    s.run(900);
+    assert_eq!(
+        s.state_hash(),
+        straight,
+        "a restore sleeps bodies as the straight run"
+    );
+}

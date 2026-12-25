@@ -225,6 +225,18 @@ impl CameraViews {
             .take(MAX_CAMERA_VIEWS)
     }
 
+    /// How many shots (decision 0286) fit after the views this frame draws of its own (decision
+    /// 0886): each camera view and the window view, or the one view of `main` without them.
+    /// Camera images make room for shots, not the other way round ([`CameraViews::begin`]).
+    pub fn shot_room(&self, frame: &FrameData, main: Option<&CameraData>) -> usize {
+        let own = if self.wanted(frame, main) {
+            self.camera_views(frame).count() + 1
+        } else {
+            1
+        };
+        MAX_VIEWS.saturating_sub(own)
+    }
+
     /// How many camera images fit beside `views` camera views (and their window view) and
     /// `extra` views of the caller's own.
     fn target_room(views: usize, extra: usize) -> usize {
@@ -505,6 +517,36 @@ mod tests {
         );
         assert_eq!(pixel_rect(rect(0.9, 0.9, 0.5, 0.5), (100, 50)), [90, 45, 10, 5]);
         assert_eq!(target_size(0, 100_000), (16, MAX_SIDE));
+    }
+
+    #[test]
+    fn room_for_shots_leaves_every_split_screen_view() {
+        let mut frame = FrameData::default();
+        for entity in 1..=4 {
+            frame.cameras.push(CameraData {
+                entity,
+                camera: engine_core::spatial::Camera {
+                    projection: engine_core::spatial::Projection::Perspective {
+                        fov_y_degrees: 60.0,
+                        near: 0.1,
+                        far: 100.0,
+                    },
+                    clear_color: engine_core::spatial::Color::default(),
+                },
+                world: glam::Mat4::IDENTITY,
+                layers: RenderLayers::CAMERA_DEFAULT,
+            });
+            frame.camera_views.push(crate::extract::CameraViewData {
+                entity,
+                rect: rect(0.0, 0.0, 0.5, 0.5),
+                order: 0,
+            });
+        }
+        let views = CameraViews::new(wgpu::TextureFormat::Rgba8UnormSrgb, 1);
+        // Four views and the window view: three shots fit, not MAX_VIEWS - 2.
+        assert_eq!(views.shot_room(&frame, None), MAX_VIEWS - 5);
+        frame.camera_views.clear();
+        assert_eq!(views.shot_room(&frame, None), MAX_VIEWS - 1);
     }
 
     #[test]

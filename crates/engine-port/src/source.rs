@@ -763,7 +763,7 @@ pub fn enum_decls(tokens: &[Token]) -> Vec<(RawEnum, bool)> {
         let close = matching(tokens, k).unwrap_or(tokens.len() - 1);
         let mut members: Vec<(String, i64)> = Vec::new();
         let mut complete = true;
-        let mut next = 0i64;
+        let mut next = Some(0i64);
         let body = &tokens[k + 1..close];
         let mut start = 0;
         let mut depth = 0i32;
@@ -790,19 +790,24 @@ pub fn enum_decls(tokens: &[Token]) -> Vec<(RawEnum, bool)> {
             let Some(first) = p.first().filter(|t| t.kind == Kind::Ident) else {
                 continue;
             };
+            // A value that cannot be evaluated is not guessed: enums are saved as numbers,
+            // so a wrong one maps old saves to the wrong member. That member is left out, and
+            // so are those that count on from it, until a member with a value of its own.
             let value = if p.get(1).is_some_and(|t| t.is("=")) {
-                match eval_enum(&p[2..], &members) {
-                    Some(v) => v,
-                    None => {
-                        complete = false;
-                        next
-                    }
-                }
+                eval_enum(&p[2..], &members)
             } else {
                 next
             };
-            members.push((first.text.clone(), value));
-            next = value.wrapping_add(1);
+            match value {
+                Some(v) => {
+                    members.push((first.text.clone(), v));
+                    next = Some(v.wrapping_add(1));
+                }
+                None => {
+                    complete = false;
+                    next = None;
+                }
+            }
         }
         out.push((
             RawEnum {
@@ -1211,4 +1216,18 @@ pub fn literal(tokens: &[Token]) -> Option<serde_json::Value> {
         obj.insert("a".into(), json!(1));
     }
     Some(Value::Object(obj))
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn enum_members_whose_value_is_unknown_are_left_out_with_those_after_them() {
+        let tokens = lex("enum E { A = Other.X, B, C = 5, D }").tokens;
+        let (e, complete) = enum_decls(&tokens).pop().unwrap();
+        assert!(!complete);
+        assert_eq!(e.members, vec![("C".to_string(), 5), ("D".to_string(), 6)]);
+    }
 }

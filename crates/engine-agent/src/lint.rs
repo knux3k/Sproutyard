@@ -36,6 +36,7 @@ const SCREENS: [(f32, f32); 2] = [(1280.0, 720.0), (3840.0, 2160.0)];
 /// `tests/fixtures/lints/`.
 pub mod codes {
     pub const CAMERA_NONE: &str = "camera.none";
+    pub const CROWD_PARTS_UNUSABLE: &str = "crowd.parts_unusable";
     pub const CAMERA_SEES_NOTHING: &str = "camera.sees_nothing";
     pub const FILE_MISSING: &str = "file.missing";
     pub const INPUT_UNBOUND_ACTION: &str = "input.unbound_action";
@@ -56,6 +57,7 @@ pub mod codes {
 pub const CODES: &[&str] = &[
     codes::CAMERA_NONE,
     codes::CAMERA_SEES_NOTHING,
+    codes::CROWD_PARTS_UNUSABLE,
     codes::FILE_MISSING,
     codes::INPUT_UNBOUND_ACTION,
     codes::LIGHT_NONE,
@@ -90,6 +92,7 @@ pub fn lint(scene: &Scene, dir: Option<&Path>) -> Vec<Diagnostic> {
         let files = Files::read(&w);
         missing_files(&w, &files, &mut out);
         model_no_meshes(&w, &files, &mut out);
+        crowd_parts(&w, &mut out);
         unbound_actions(&w, &files, &mut out);
         find_shared_name(&w, &files, &mut out);
     }
@@ -1157,6 +1160,87 @@ fn model_no_meshes(w: &World, _files: &Files, out: &mut Out) {
                     w.name(i)
                 ),
                 "export the file again with its meshes, or point Model.asset at the file that has them",
+            ));
+        }
+    }
+}
+
+/// Largest part library read by the lint (a bounded read, as every lint file read is).
+const PARTS_BYTES: u64 = 64 << 20;
+
+/// A part library (`CrowdParts`, decisions 0833, 0847) that cannot draw on its crowd: missing,
+/// not a library, made for another bake, or holding a part skinned past the bake's joints
+/// (the bake was made again after the library, so the parts no longer meet the surface).
+fn crowd_parts(w: &World, out: &mut Out) {
+    use std::io::Read;
+    for i in w.on().take(FILE_LIMIT) {
+        let Some(library) = w
+            .get(i, "CrowdParts")
+            .and_then(|m| m.get("library"))
+            .and_then(Value::as_str)
+        else {
+            continue;
+        };
+        let Some(path) = w.file(library) else {
+            continue;
+        };
+        let bake = w
+            .get(i, "CrowdDraw")
+            .and_then(|d| d.get("bake"))
+            .and_then(Value::as_str)
+            .unwrap_or("");
+        let problem = (|| -> Result<(), String> {
+            let mut bytes = Vec::new();
+            std::fs::File::open(&path)
+                .and_then(|f| f.take(PARTS_BYTES).read_to_end(&mut bytes))
+                .map_err(|e| format!("part library `{library}` cannot be read: {e}"))?;
+            let lib = engine_assets::parts::PartLibrary::from_bytes(&bytes)
+                .map_err(|e| format!("`{library}` is not a part library: {e}"))?;
+            // The library names its bake from its own folder, the crowd from the scene's.
+            let made_for = match library.rsplit_once('/') {
+                Some((d, _)) if !d.is_empty() => format!("{d}/{}", lib.bake),
+                _ => lib.bake.clone(),
+            };
+            if made_for != bake {
+                return Err(format!(
+                    "part library `{library}` was made for `{made_for}`, but its crowd draws `{bake}`"
+                ));
+            }
+            let Some(dir) = w.dir else { return Ok(()) };
+            let crowd = engine_assets::crowd::load_crowd_bake(bake, dir)?;
+            if crowd.body.is_none() {
+                return Err(format!(
+                    "`{bake}` has no body section, so `{library}` cannot draw on it"
+                ));
+            }
+            for p in &lib.places {
+                let all = p.variants.iter().chain(&p.worn[0]).chain(&p.worn[1]);
+                for v in all {
+                    if let Some(j) = v
+                        .mesh
+                        .joints
+                        .iter()
+                        .flatten()
+                        .find(|&&j| u32::from(j) >= crowd.joints)
+                    {
+                        return Err(format!(
+                            "part `{}/{}` of `{library}` is skinned to joint slot {j}, but `{bake}` has {}",
+                            p.name, v.name, crowd.joints
+                        ));
+                    }
+                }
+            }
+            Ok(())
+        })();
+        if let Err(message) = problem {
+            out.push(warn(
+                codes::CROWD_PARTS_UNUSABLE,
+                w,
+                i,
+                "CrowdParts",
+                "components/CrowdParts/library",
+                message,
+                "make the library again with anim_bake_parts for the crowd's bake",
             ));
         }
     }

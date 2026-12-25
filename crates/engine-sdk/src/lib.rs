@@ -328,6 +328,75 @@ supported! {
     "fn" #[cfg(feature = "physics")] engine_physics::shape_cast => shape_cast;
     "fn" #[cfg(feature = "physics")] engine_physics::raycast_all => raycast_all;
     "fn" #[cfg(feature = "physics")] engine_physics::raycast_first => raycast_first;
+    // Water (decision 0853): the core seam; with `fluid`, the components and the ledger.
+    "struct" engine_core::module::FluidAccess => FluidAccess;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidField => FluidField;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidCells => FluidCells;
+    "enum" #[cfg(feature = "fluid")] engine_fluid::FluidGround => FluidGround;
+    "enum" #[cfg(feature = "fluid")] engine_fluid::FluidEdges => FluidEdges;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidSource => FluidSource;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidSink => FluidSink;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidBlock => FluidBlock;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedger => FluidLedger;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedgerField => FluidLedgerField;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedgerType => FluidLedgerType;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFine => FluidFine;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFocus => FluidFocus;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::air::FluidAir => FluidAir;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidVolume => FluidVolume;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidSwim => FluidSwim;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidIgnore => FluidIgnore;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::draw::FluidSurface => FluidSurface;
+    // Sky and weather (decision 0854).
+    "struct" engine_core::sky::Sky => Sky;
+    "enum" engine_core::sky::SkyKind => SkyKind;
+    "struct" engine_core::time::TimeControl => TimeControl;
+    "struct" engine_core::time::TimeLimits => TimeLimits;
+    "struct" engine_core::time::WhilePaused => WhilePaused;
+    "struct" engine_core::time::TimeSpeed => TimeSpeed;
+    "struct" engine_core::spatial::SkyLight => SkyLight;
+    "struct" engine_core::clouds::Clouds => Clouds;
+    "struct" engine_core::clouds::Precipitation => Precipitation;
+    "enum" engine_core::clouds::PrecipitationKind => PrecipitationKind;
+    "struct" engine_core::weather::WeatherAccess => WeatherAccess;
+    "struct" engine_core::weather::WorldWeatherAccess => WorldWeatherAccess;
+    "struct" engine_core::weather::WeatherSample => WeatherSample;
+    "enum" engine_core::weather::WeatherQuantity => WeatherQuantity;
+    "struct" engine_core::weather::WeatherRect => WeatherRect;
+    "enum" engine_core::weather::WeatherArea => WeatherArea;
+    "type" engine_core::weather::WeatherValues => WeatherValues;
+    "fn" engine_core::weather::values_from_units => weather_values;
+    "struct" #[cfg(feature = "weather")] engine_weather::Weather => Weather;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherSize => WeatherSize;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherOrigin => WeatherOrigin;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherState => WeatherState;
+    "struct" #[cfg(feature = "weather")] engine_weather::WeatherWatch => WeatherWatch;
+    "struct" #[cfg(feature = "weather")] engine_weather::globe::WorldWeather => WorldWeather;
+    "struct" #[cfg(feature = "weather")] engine_weather::globe::WorldWeatherState => WorldWeatherState;
+    // Plants and other scattered things (decision 0855).
+    "struct" engine_core::module::ScatterAccess => ScatterAccess;
+    "struct" engine_core::module::ScatterPlant => ScatterPlant;
+    "struct" engine_core::module::ScatterFilter => ScatterFilter;
+    "struct" engine_core::module::ScatterRowView => ScatterRowView;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::Scatter => Scatter;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterItem => ScatterItem;
+    "enum" #[cfg(feature = "scatter")] engine_scatter::ScatterSurface => ScatterSurface;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterClimate => ScatterClimate;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterState => ScatterState;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterStage => ScatterStage;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::StageRule => StageRule;
+    "struct" #[cfg(feature = "scatter")] engine_scatter::ScatterPiece => ScatterPiece;
+    // Sound (decision 0856). Playing one is an effect, not state: it changes no hash.
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundRequest => SoundRequest;
+    "fn" #[cfg(feature = "audio")] engine_audio::play_sound => play_sound;
+    "fn" #[cfg(feature = "audio")] engine_audio::stop_sound => stop_sound;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundCues => SoundCues;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundCue => SoundCue;
+    "enum" #[cfg(feature = "audio")] engine_audio::SoundWhen => SoundWhen;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundVariants => SoundVariants;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundSpatial => SoundSpatial;
+    "enum" #[cfg(feature = "audio")] engine_audio::Rolloff => Rolloff;
+    "struct" #[cfg(feature = "audio")] engine_audio::SoundBus => SoundBus;
 }
 
 /// The game's `main`: every `sproutyard` command (`run`, `op`, `ops`, `mcp`, `docs`, `window`,

@@ -120,10 +120,7 @@ fn write(world: &mut World, s: &Source, w: &UiWidget, v: f32) -> bool {
 
 /// Syncs every `UiBind` (entities in scene-id order).
 pub(crate) fn ui_bind(world: &mut World) {
-    let Some(id) = world.components().component_id::<UiBind>() else {
-        return;
-    };
-    if !world.archetypes().iter().any(|a| !a.is_empty() && a.contains(id)) {
+    if !engine_core::present::any::<UiBind>(world) {
         return;
     }
     let mut order: Vec<(u64, Entity)> = world

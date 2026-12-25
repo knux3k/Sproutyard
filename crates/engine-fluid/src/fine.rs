@@ -49,6 +49,9 @@ use std::collections::BTreeMap;
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
 pub struct FluidFine {
     /// Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it.
+    /// Water deeper than (0.5 x fine cell / step)^2 / g is pulled as if that deep, so its
+    /// waves run slower than real but stay bounded (decision 0874): at 1/60 s, 1 m fine cells
+    /// keep true waves to 92 m, 0.5 m to 23 m, 0.25 m to 5.7 m, 0.125 m to 1.4 m.
     pub ratio: u32,
     /// Fine cells per tile side, a multiple of `ratio` (8 to 256). A tile covers
     /// `tile_cells / ratio` coarse cells a side; the field's cell counts must divide by that.
@@ -86,8 +89,8 @@ pub struct FluidFocus {
 }
 
 /// The world's ground seam, when a field's ground comes from it (PHY-10): the world to read
-/// and the ground module's heights function.
-pub(crate) type Seam<'a> = Option<(&'a World, engine_core::ground::GroundHeightsFn)>;
+/// and the ground module's functions (a table of function pointers, copied).
+pub(crate) type Seam<'a> = Option<(&'a World, engine_core::ground::GroundAccess)>;
 
 /// Where fine ground heights come from.
 pub(crate) enum GroundSrc {
@@ -460,7 +463,7 @@ impl Fine {
             self.corner.1 + i64::from(key.1) * span,
         );
         let mut out: Vec<i64> = Vec::new();
-        if let (GroundSrc::Seam, Some((world, heights))) = (&self.ground, seam) {
+        if let (GroundSrc::Seam, Some((world, access))) = (&self.ground, seam) {
             let read = engine_core::ground::GroundRead {
                 x_mm,
                 z_mm,
@@ -469,7 +472,7 @@ impl Fine {
                 rows: self.t,
             };
             out.resize(read.len(), 0);
-            heights(world, &read, &mut out);
+            (access.heights)(world, &read, &mut out);
         }
         for j in 0..self.t {
             for i in 0..self.t {
@@ -798,12 +801,17 @@ impl Fine {
     }
 
     /// Sets every tile's wind push from the coarse wind `wind` (per coarse cell, m/s; empty:
-    /// still air) and keeps a tile with wind on its water stepping (PHY-14).
-    pub fn set_wind(&mut self, wind: &[[f32; 2]]) {
-        if wind.is_empty() {
-            for t in self.tiles.values_mut() {
+    /// still air) and keeps a tile with wind on its water stepping (PHY-14). With `rest`
+    /// (`FluidWindRest`), the wind is held in steps and only wet cells whose push
+    /// changed wake their tile.
+    pub fn set_wind(&mut self, wind: &[[f32; 2]], rest: Option<crate::FluidWindRest>) {
+        for t in self.tiles.values_mut() {
+            t.grid.wind_min_pull = if rest.is_some() { grid::WIND_MIN_PULL } else { 0 };
+            if wind.is_empty() {
                 t.grid.wind.clear();
             }
+        }
+        if wind.is_empty() {
             return;
         }
         let (side, t, cell_mm) = (self.side(), self.t, self.cell_mm);
@@ -814,33 +822,42 @@ impl Fine {
             let Some(mut push) = self.tiles.get_mut(&key).map(|t| std::mem::take(&mut t.grid.wind)) else {
                 continue;
             };
-            push.clear();
+            // A tile that had no push yet (just opened, or the wind just rose) wakes wherever
+            // it is wet, as without `rest`.
+            let fresh = rest.is_none() || push.len() != side * side;
             push.resize(side * side, [0; 2]);
+            let Some(tile) = self.tiles.get(&key) else {
+                continue;
+            };
+            let mut stir: Vec<usize> = Vec::new();
             for j in 0..t {
                 for i in 0..t {
-                    if let Some(w) = wind.get(self.coarse_of(key, i, j)) {
-                        push[self.at(i, j)] = grid::water_push(*w, cell_mm);
+                    let c = self.at(i, j);
+                    let p = match wind.get(self.coarse_of(key, i, j)) {
+                        Some(w) => grid::water_push(rest.map_or(*w, |r| r.hold(*w)), cell_mm),
+                        None => [0; 2],
+                    };
+                    let wet = tile
+                        .grid
+                        .cell_slots(c)
+                        .iter()
+                        .any(|s| s.kind != EMPTY && s.vol > 0);
+                    // A dry cell's push is kept at zero, so water reaching it later counts as
+                    // a change and wakes the tile.
+                    let p = if wet { p } else { [0; 2] };
+                    let changed = if fresh { p != [0; 2] } else { p != push[c] };
+                    if wet && changed {
+                        stir.push(c);
                     }
+                    push[c] = p;
                 }
             }
             let Some(tile) = self.tiles.get_mut(&key) else {
                 continue;
             };
-            for (c, p) in push.iter_mut().enumerate() {
-                if *p == [0; 2] {
-                    continue;
-                }
-                if tile
-                    .grid
-                    .cell_slots(c)
-                    .iter()
-                    .any(|s| s.kind != EMPTY && s.vol > 0)
-                {
-                    tile.grid.stir_cell(c);
-                    tile.busy = true;
-                } else {
-                    *p = [0; 2];
-                }
+            for &c in &stir {
+                tile.grid.stir_cell(c);
+                tile.busy = true;
             }
             tile.grid.wind = push;
         }
@@ -1065,7 +1082,8 @@ impl Fine {
                         };
                         for si in 0..coarse.layers {
                             let s = coarse.slots[c * coarse.layers + si];
-                            if s.kind != EMPTY {
+                            // In bands (decision 0863) only cells of the band send.
+                            if s.kind != EMPTY && coarse.sends(c) {
                                 let m = moved(
                                     coarse.out[c * coarse.layers + si][d],
                                     coarse.carry[c * coarse.layers + si][d],
@@ -1074,7 +1092,7 @@ impl Fine {
                             }
                             if let Some((n, back)) = nb {
                                 let s = coarse.slots[n * coarse.layers + si];
-                                if s.kind != EMPTY {
+                                if s.kind != EMPTY && coarse.sends(n) {
                                     let k = n * coarse.layers + si;
                                     let m = moved(coarse.out[k][back], coarse.carry[k][back]);
                                     count(s.kind, m as i64);

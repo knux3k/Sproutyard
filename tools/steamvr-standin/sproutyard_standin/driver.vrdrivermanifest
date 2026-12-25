@@ -1,0 +1,7 @@
+{
+	"alwaysActivate": false,
+	"name": "sproutyard_standin",
+	"directory": "",
+	"resourceOnly": false,
+	"hmd_presence": [ "*.*" ]
+}

@@ -150,6 +150,30 @@ impl Surfaces {
         }
     }
 
+    /// Forgets the textures loaded from a path `stale` accepts and the bind groups that bound
+    /// them (decision 0886): a `game:` image dropped or resized, or a file changed on disk.
+    /// They are loaded again when drawn. True when any went.
+    pub fn forget(&mut self, stale: impl Fn(&str) -> bool) -> bool {
+        let before = self.textures.len();
+        self.textures.retain(|(_, p), _| !stale(p));
+        self.groups.retain(|key, _| !key.paths.iter().any(|p| stale(p)));
+        self.textures.len() != before
+    }
+
+    /// Forgets the textures that failed to load from a path `retry` accepts, and the bind
+    /// groups made without them, so they are tried again.
+    pub fn retry_failed(&mut self, retry: impl Fn(&str) -> bool) {
+        let failed: BTreeSet<String> = self
+            .textures
+            .iter()
+            .filter(|((_, p), (loaded, _))| loaded.is_err() && retry(p))
+            .map(|((_, p), _)| p.to_string())
+            .collect();
+        if !failed.is_empty() {
+            self.forget(|p| failed.contains(p));
+        }
+    }
+
     /// Forgets every texture and bind group (they are made again when drawn).
     pub fn clear(&mut self) {
         self.textures.clear();

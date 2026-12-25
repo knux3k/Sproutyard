@@ -122,7 +122,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_stop` | yes | Fade out one clip, or every clip when `clip` is omitted, over `fade` seconds. |
 | `anim_space` | yes | Define or steer a blend space: clips mixed by parameter `x` (and `y`), e.g. idle at 0, walk at 1.5, run at 4 by speed. `points` (re)defines it; `x`/`y` set where it goes (gliding at `rate` units/s). Play it with anim_play using its `name` as clip. |
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
-| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. |
+| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}. |
+| `anim_bake_parts` | yes | Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` (glTF, one skinned mesh node per place, named by place), `parts` (folder of `place/variant.glb`, variant `none` a cap), `out` (default: the folder with `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps. |
+| `body_set` | yes | Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed. |
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
@@ -141,6 +143,8 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. |
+| `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
 | `hand_state` | no | Each Hand: source, grip, what it holds and points at. |
@@ -2990,7 +2994,7 @@ Output:
 | --- | --- | --- | --- |
 | `changes` | array of Change | yes | Changes beyond the threshold (and outside the run-to-run range when several runs are given), largest first. |
 | `output_mismatches` | array of string | yes |  |
-| `outputs_identical` | boolean | yes | Every state hash equal, and every image hash equal when both ran on the same GPU. |
+| `outputs_identical` | boolean | yes | Every case in every report, run, and with every state hash equal (and every image hash when both ran on the same GPU). A skipped or unmatched case makes it false. |
 | `runs` | array of any | yes | Runs read per side. |
 | `same_gpu` | boolean | yes |  |
 | `same_machine` | boolean | yes |  |
@@ -3346,7 +3350,7 @@ Output:
 
 ## `anim_bake_crowd`
 
-Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas.
+Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}.
 
 Mutating: yes.
 
@@ -3355,6 +3359,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `asset` | string | yes | glTF file relative to the project root. |
+| `channels` | array of ChannelInput |  | Shape channels (package ANI-13): with any, the bake gets a body section. |
 | `clips` | array of string |  | Clip names in the order copies number them (default: every clip in file order). |
 | `far` | number \| null |  | Share of triangles in the far mesh (default 0.12). |
 | `fps` | number \| null |  | Samples per second of each clip (1 to 120, default 30). |
@@ -3365,6 +3370,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `body` | BodyInfo \| null |  | The body section, when `channels` were given. |
 | `bytes` | integer | yes |  |
 | `cards` | CardAtlasInfo \| null |  | Far-copy card atlas (absent: far mesh kept, see `no_cards`). |
 | `clips` | array of BakedClipInfo | yes | At most 32 clips; `more` counts the rest. |
@@ -3375,6 +3381,61 @@ Output:
 | `model` | string | yes | The model as the bake names it, relative to the bake file. |
 | `more` | integer | yes |  |
 | `no_cards` | string \| null |  | Why there is no card atlas, and what to change. |
+
+## `anim_bake_parts`
+
+Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` (glTF, one skinned mesh node per place, named by place), `parts` (folder of `place/variant.glb`, variant `none` a cap), `out` (default: the folder with `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bake` | string | yes | The crowd bake whose skeleton every mesh is skinned to (relative to the project root). |
+| `band` | number \| null |  | Distance from the join over which a part's skin weights blend into its own. |
+| `clearance` | number \| null |  | Least distance a worn part sits outside the surface, in metres (default 0.0005). |
+| `covers` | array of string |  | Worn parts named `under/place/thing` or `over/place/thing` (files in the part folder's `@under` and `@over` folders) that hide the surface of their place under them. |
+| `groups` | object |  | Place groups: a group's name and its two or four smaller places. Parts for the whole group go in a folder named as the group. |
+| `large` | number \| null |  | A part at least this long (metres, default 0.1) draws at mid; a smaller one leaves its place's surface to stand for it there. |
+| `out` | string \| null |  |  |
+| `parts` | string | yes | The part folder: one folder per place, one glTF file per variant. |
+| `surface` | string | yes | The body surface: one skinned mesh node per place, named by the place. |
+| `tolerance` | number \| null |  | Farthest a part's open edge may be from its place's edge, in metres. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes |  |
+| `file` | string | yes |  |
+| `places` | array of BakedPlace | yes |  |
+
+## `body_set`
+
+Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bake` | string \| null |  | The body bake whose channels `values` names (relative to the project root). |
+| `bytes` | array of integer |  | Raw bytes in channel order; -1 leaves a channel at the bake's own value. |
+| `index` | integer | yes |  |
+| `library` | string \| null |  | The part library (relative to the project root) to check `parts` against: a byte past a place's list, or a hole where a limb ends with no cap, is refused. |
+| `parts` | array \| null |  | Variant byte per place of a part library (decision 0834): 0 the surface, `k` the place's `k`-th variant as `anim_bake_parts` lists them, 255 nothing (decision 0847). Then one byte per place for the under layer and one for the over layer (0 none). |
+| `session` | string | yes |  |
+| `stance` | number \| null |  | 0 (all legs carry) to 1 (only the back pair). |
+| `values` | object |  | Channel name to value (in the channel's range). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | array of integer | yes | The bytes stored, in channel order (-1 unset). |
+| `index` | integer | yes |  |
 
 ## `anim_graph_check`
 
@@ -3861,6 +3922,54 @@ Output:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `rows` | integer | yes |  |
+
+## `crowd_look`
+
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `body` | integer \| null |  |  |
+| `crowd` | integer | yes |  |
+| `fade` | number \| null |  |  |
+| `hide` | integer \| null |  |  |
+| `patch` | integer \| null |  |  |
+| `place` | integer \| null |  |  |
+| `rows` | array of integer | yes |  |
+| `second` | array \| null |  |  |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `rows` | integer | yes |  |
+
+## `crowd_near`
+
+Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change.
+
+Mutating: no.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `crowd` | integer | yes |  |
+| `max` | integer |  | Rows given back per row asked (at most 256; default 16). |
+| `radius` | number | yes | Metres, straight through space. |
+| `rows` | array of integer | yes | The rows asked about (at most 4,096). |
+| `session` | string | yes |  |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `near` | array of array of integer | yes | One list per row asked, in the order asked: rows nearest first. |
 
 ## `crowd_take`
 
@@ -6598,17 +6707,21 @@ Input:
 | `drop_slot` | integer \| null |  | A client slot whose game vanishes at `drop_at`. |
 | `hash_interval` | integer \| null |  | Compare state hashes every this many ticks (0 = never). Default 60. |
 | `host_drop_at` | integer \| null |  | The host's game vanishes at this host tick; the lowest slot left takes over. |
+| `host_plays` | boolean \| null |  | False: the host only runs the session, like a dedicated server, and every player is a client (decision 0811). Lockstep only. Default true. |
 | `input_change` | number \| null |  | Chance per tick per action that a player changes it. Default 0.05. |
 | `input_delay` | integer \| null |  | Rollback: ticks local input waits before it runs (0 to 15). Default 0. |
 | `late_join_at` | integer \| null |  | A player who joins at this host tick (gets a snapshot). |
 | `link` | LinkConditions \| null |  | Simulated link, each direction. Default 40 ms, 10 ms jitter, 2% loss. |
 | `max_rollback` | integer \| null |  | Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12. |
 | `mode` | NetMode \| null |  | `lockstep` (default) or `rollback`. |
-| `players` | integer \| null |  | Players at the start, including the host (1 to 8). Default 2. |
+| `players` | integer \| null |  | Players at the start, including the host when it plays (1 to 8). Default 2. |
+| `rate_kbit` | number \| null |  | Each peer's link in kbit/s each way, host included (0815). |
 | `rejoin_at` | integer \| null |  | The `drop_slot` player comes back at this host tick from a new address. |
 | `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer \| null |  | Seed of the sims, the inputs and the network. Default 1. |
+| `snapshot_rate` | integer \| null |  | Snapshot bytes a second per joiner (0815). |
+| `streams` | boolean \| null |  | Every player also streams two moving hand poses and two grips (decision 0812); the report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep only. Default false. |
 | `ticks` | integer \| null |  | Ticks the host runs. Default 600. |
 | `watch_join_at` | integer \| null |  | Host tick at which the watchers join. Default 0. |
 | `watchers` | integer \| null |  | Watching peers (1 to 32): no slot, no input; each gets a snapshot when it joins and must end in the host's state. They appear in `peers` with slot 255. |
@@ -6627,11 +6740,18 @@ Output:
 | `hash_checks` | integer | yes | Hash comparisons made by the session protocol. |
 | `host_bytes_per_tick` | number | yes | Host bytes sent per tick, average. |
 | `host_hash` | string | yes |  |
+| `join_progress_gap_seconds` | number \| null |  |  |
+| `join_seconds` | number \| null |  | The `late_join_at` player: seconds from its hello to its welcome being complete, and the longest wait between two of its progress reports. |
+| `largest_datagram` | integer | yes | The largest datagram sent by any peer, transport header included. |
 | `migrations` | array of array of any | yes | Host migrations (`host_drop_at`): the new host's slot and the tick it took over at. `host_hash` is then the last host's, and a former host is listed in `peers` without a final hash. |
 | `peers` | array of PeerReport | yes |  |
+| `queue_drops` | integer | yes | Datagrams dropped by a full link queue (`rate_kbit`). |
 | `rejoined_slot` | integer \| null |  | The slot the player of `rejoin_at` was welcomed into (the dropped slot when the rejoin came within the grace time). |
 | `rollback` | RollbackReport \| null |  | With `mode: rollback`: rollback counts and costs. |
 | `seconds` | number | yes | Virtual seconds of play. |
+| `snapshot_bytes` | integer \| null |  | The largest snapshot sent, compressed, and its size unpacked (decision 0815). |
+| `snapshot_unpacked_bytes` | integer \| null |  |  |
+| `stream_age_ms` | integer \| null |  | With `streams`: the oldest a stream value was when the host stamped it into a frame, in milliseconds from its sample (the trip from client to host plus the wait for a tick). |
 
 ## `desync_compare`
 

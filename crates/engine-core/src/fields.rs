@@ -10,6 +10,7 @@ use crate::scene::{SceneId, SceneName};
 use bevy_ecs::prelude::*;
 use bevy_reflect::{GetPath, PartialReflect, Reflect};
 use std::collections::BTreeMap;
+use std::sync::Mutex;
 
 /// Reads a component by registered name. A plain function pointer per type.
 pub type GetFn = for<'w> fn(&'w World, Option<Entity>) -> Option<&'w dyn Reflect>;
@@ -26,10 +27,42 @@ pub fn split(path: &str) -> Option<(&str, &str, &str)> {
     (!who.is_empty() && !component.is_empty() && !field.is_empty()).then_some((who, component, field))
 }
 
+/// Most paths [`FoundEntities`] remembers; it starts over when full (bounded, decision 0032).
+const FOUND_MAX: usize = 1024;
+
+/// The entity each `<entity>` part named when it was last looked up (decision 0886), so a HUD
+/// does not walk every entity for every token each frame. Checked on each use: an entry whose
+/// entity is gone or no longer has that id or name is looked up again. Per world, filled by
+/// [`find`], never saved or hashed. A name shared by several entities keeps the one found
+/// first (the lowest id then), also when one with a lower id is added later.
+#[derive(Resource, Default)]
+pub struct FoundEntities(Mutex<BTreeMap<String, Entity>>);
+
+/// True when `e` still answers to `who`, read as [`find`] reads it.
+fn answers(world: &World, e: Entity, who: &str, id: Option<u64>) -> bool {
+    let Ok(e) = world.get_entity(e) else {
+        return false;
+    };
+    let Some(sid) = e.get::<SceneId>() else {
+        return false;
+    };
+    match id {
+        Some(id) => sid.0 == id,
+        None => e.get::<SceneName>().is_some_and(|n| n.0 == who),
+    }
+}
+
 /// The entity `who` names: a scene id when it is a whole number, else a scene name. The
-/// lowest scene id wins when two entities share a name.
+/// lowest scene id wins when two entities share a name (see [`FoundEntities`]).
 pub fn find(world: &World, who: &str) -> Option<Entity> {
     let id = who.parse::<u64>().ok();
+    let found = world.get_resource::<FoundEntities>();
+    let known = found
+        .and_then(|f| f.0.lock().ok())
+        .and_then(|m| m.get(who).copied());
+    if let Some(e) = known.filter(|&e| answers(world, e, who, id)) {
+        return Some(e);
+    }
     let mut best: Option<(u64, Entity)> = None;
     for e in world.iter_entities() {
         let Some(sid) = e.get::<SceneId>() else { continue };
@@ -41,7 +74,14 @@ pub fn find(world: &World, who: &str) -> Option<Entity> {
             best = Some((sid.0, e.id()));
         }
     }
-    best.map(|(_, e)| e)
+    let (_, e) = best?;
+    if let Some(mut m) = found.and_then(|f| f.0.lock().ok()) {
+        if m.len() >= FOUND_MAX {
+            m.clear();
+        }
+        m.insert(who.to_string(), e);
+    }
+    Some(e)
 }
 
 /// A number or switch in a reflected field, as `f64`; `None` for any other type.
@@ -110,6 +150,44 @@ pub fn write_number(world: &mut World, path: &str, value: f64) -> Result<(), Wri
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A world of `n` scene entities named `e<id>`, with the lookup table.
+    fn world_of(n: u64) -> World {
+        let mut w = World::new();
+        w.insert_resource(FoundEntities::default());
+        for id in 1..=n {
+            w.spawn((SceneId(id), SceneName(format!("e{id}"))));
+        }
+        w
+    }
+
+    #[test]
+    fn repeated_lookups_do_not_walk_every_entity() {
+        let w = world_of(50_000);
+        let start = std::time::Instant::now();
+        for _ in 0..5_000 {
+            assert!(find(&w, "50000").is_some());
+            assert!(find(&w, "e49999").is_some());
+        }
+        let took = start.elapsed();
+        assert!(took.as_secs_f64() < 1.0, "10000 lookups took {took:?}");
+    }
+
+    #[test]
+    fn a_remembered_entity_is_checked_on_use() {
+        let mut w = world_of(3);
+        let two = find(&w, "e2").unwrap();
+        assert_eq!(find(&w, "2"), Some(two));
+        w.despawn(two);
+        assert_eq!(find(&w, "e2"), None);
+        assert_eq!(find(&w, "2"), None);
+        let again = w.spawn((SceneId(2), SceneName("e2".into()))).id();
+        assert_eq!(find(&w, "e2"), Some(again));
+        assert_eq!(find(&w, "2"), Some(again));
+        w.entity_mut(again).insert(SceneName("other".into()));
+        assert_eq!(find(&w, "e2"), None);
+        assert_eq!(find(&w, "other"), Some(again));
+    }
 
     #[test]
     fn paths_split_into_three_parts() {

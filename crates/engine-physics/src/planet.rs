@@ -99,8 +99,14 @@ pub(crate) struct Well {
 
 /// Every well of the scene, in scene id order (empty when the scene has none).
 pub(crate) fn wells(world: &mut World) -> Vec<Well> {
+    use engine_core::present::any;
     use engine_core::scene::SceneId;
     use engine_core::spatial::Transform;
+    // Most scenes have none of the three: skip building the query (it allocates) and the
+    // walk over every placed entity, each physics tick.
+    if !any::<GravityWell>(world) && !any::<SphereFluid>(world) && !any::<GravityZone>(world) {
+        return Vec::new();
+    }
     let Some(mut q) = world.try_query::<(
         &SceneId,
         &Transform,

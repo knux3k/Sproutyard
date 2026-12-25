@@ -6,9 +6,11 @@
 
 pub use glam;
 
+pub mod body;
 #[cfg(feature = "blocks")]
 pub mod compress;
 pub mod crowd;
+pub mod disk_cache;
 pub mod file_scene;
 pub mod font;
 pub mod formats;
@@ -19,6 +21,7 @@ pub mod import_settings;
 pub mod inspect;
 pub mod mips;
 pub mod model_detail;
+pub mod parts;
 pub mod piece;
 #[cfg(feature = "text")]
 pub mod prompts;
@@ -26,8 +29,9 @@ mod quant;
 pub mod rig;
 #[cfg(feature = "text")]
 pub mod sdf;
+pub mod step_cache;
 #[cfg(feature = "step")]
-pub mod step_file;
+mod step_file;
 #[cfg(feature = "text")]
 pub mod text;
 use glam::{Mat4, Vec2, Vec3};
@@ -245,9 +249,8 @@ pub fn load_model(asset: &str, base_dir: &Path) -> Result<ModelData, String> {
 
 /// A model file by its extension: STEP from CAD (decision 0790) or glTF.
 fn load_file(path: &Path) -> Result<ModelData, String> {
-    #[cfg(feature = "step")]
-    if step_file::is_step(path) {
-        return step_file::load(path);
+    if step_cache::is_step(path) {
+        return step_cache::load(path);
     }
     load_gltf(path)
 }
@@ -269,6 +272,13 @@ fn import_root(path: &Path) -> Result<Option<Mat4>, String> {
     Ok(Some(up * scale))
 }
 
+/// A node's placement in the space the import settings' matrix `root` (C) puts the vertices in.
+/// The file places a vertex at `L v`, so the settings ask for `C L v`; the vertices are kept as
+/// `C v` already, which makes the placement `C L C^-1`.
+pub(crate) fn settled(root: Mat4, local: Mat4) -> Mat4 {
+    root * local * root.inverse()
+}
+
 /// The box (min, max) around every triangle mesh of a model at rest, in the model's own
 /// space (each part's node transform applied). Reads the file's structure and vertex
 /// buffers only: no image is decoded, so it is cheap beside `load_model`. A skinned part
@@ -278,10 +288,9 @@ pub fn load_bounds(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String>
 }
 
 fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), String> {
-    #[cfg(feature = "step")]
-    if step_file::is_step(&base_dir.join(piece::file_of(asset))) {
+    if step_cache::is_step(&base_dir.join(piece::file_of(asset))) {
         // A STEP file has no structure to read apart from its geometry: the bounds come from
-        // the loaded model (AST-18's cache makes this cheap).
+        // the loaded model, which the model cache makes cheap after the first load.
         let model = load_model(asset, base_dir)?;
         let mut lo = Vec3::splat(f32::MAX);
         let mut hi = Vec3::splat(f32::MIN);
@@ -325,7 +334,7 @@ fn load_bounds_checked(asset: &str, base_dir: &Path) -> Result<(Vec3, Vec3), Str
                 }
                 quant::positions(&prim, &buffers)?
                     .into_iter()
-                    .for_each(|p| grow(world * root, p));
+                    .for_each(|p| grow(root * world, p));
             }
             stack.extend(node.children().map(|c| (c, world)));
         }
@@ -595,9 +604,9 @@ fn load_gltf_checked(path: &Path) -> Result<ModelData, String> {
             ));
         }
         let turn = glam::Mat3::from_mat4(root);
+        model.rig.settle(root);
         for part in &mut model.parts {
-            // Part transforms are applied after this, so the matrix goes on the vertices
-            // before them, in the file's own space.
+            part.transform = settled(root, part.transform);
             for p in &mut part.mesh.positions {
                 *p = root.transform_point3(Vec3::from(*p)).to_array();
             }
@@ -888,11 +897,29 @@ fn flat_normals(positions: &[[f32; 3]], indices: &[u32]) -> Vec<[f32; 3]> {
         .collect()
 }
 
+/// A glTF image as RGBA8. 16-bit samples keep their high byte and float samples are clamped
+/// to 0..1 (decision 0886); two channels are grey and alpha, as the decoder names them.
 fn gltf_image(d: &gltf::image::Data, srgb: bool) -> Image {
     use gltf::image::Format;
-    let n = (d.width * d.height) as usize;
-    let mut rgba = Vec::with_capacity(n * 4);
+    let n = (d.width as usize).saturating_mul(d.height as usize);
+    let mut rgba = Vec::with_capacity(n.saturating_mul(4));
     let px = &d.pixels;
+    // The decoder hands wider samples over in this machine's byte order.
+    let wide: Vec<u8> = match d.format {
+        Format::R16 | Format::R16G16 | Format::R16G16B16 | Format::R16G16B16A16 => px
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|b| (u16::from_ne_bytes(*b) >> 8) as u8)
+            .collect(),
+        Format::R32G32B32FLOAT | Format::R32G32B32A32FLOAT => px
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .map(|b| (f32::from_ne_bytes(*b).clamp(0.0, 1.0) * 255.0).round() as u8)
+            .collect(),
+        _ => Vec::new(),
+    };
     match d.format {
         Format::R8 => px.iter().for_each(|&r| rgba.extend_from_slice(&[r, r, r, 255])),
         Format::R8G8 => px
@@ -906,12 +933,21 @@ fn gltf_image(d: &gltf::image::Data, srgb: bool) -> Image {
             .iter()
             .for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
         Format::R8G8B8A8 => rgba.extend_from_slice(px),
-        _ => {
-            // 16-bit and float formats: not used by our assets yet. Fall back to white so the
-            // model still renders; the loader is the place to extend.
-            rgba.resize(n * 4, 255);
-        }
+        Format::R16 => wide.iter().for_each(|&r| rgba.extend_from_slice(&[r, r, r, 255])),
+        Format::R16G16 => wide
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .for_each(|c| rgba.extend_from_slice(&[c[0], c[0], c[0], c[1]])),
+        Format::R16G16B16 | Format::R32G32B32FLOAT => wide
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .for_each(|c| rgba.extend_from_slice(&[c[0], c[1], c[2], 255])),
+        Format::R16G16B16A16 | Format::R32G32B32A32FLOAT => rgba.extend_from_slice(&wide),
     }
+    // Short pixel data (never from the decoder) draws white rather than out of bounds.
+    rgba.resize(n.saturating_mul(4), 255);
     Image {
         width: d.width,
         height: d.height,
@@ -981,6 +1017,19 @@ pub fn load_image(name: &str, base_dir: &Path) -> Result<Image, String> {
     Ok(img)
 }
 
+/// Refuses a PNG naming more than [`formats::MAX_PIXELS`] before its pixels are allocated
+/// (decision 0886), as every other decoder does.
+fn png_size_ok(info: &png::Info) -> Result<(), String> {
+    let (w, h) = (u64::from(info.width), u64::from(info.height));
+    if w.saturating_mul(h) > formats::MAX_PIXELS {
+        return Err(format!(
+            "image is {w} x {h}; the limit is {} pixels",
+            formats::MAX_PIXELS
+        ));
+    }
+    Ok(())
+}
+
 /// A grid of heights from 0 to 1, row after row (decision 0475, height field colliders).
 #[derive(Debug, Clone, PartialEq)]
 pub struct HeightGrid {
@@ -1021,6 +1070,7 @@ pub fn decode_png_heights(bytes: &[u8]) -> Result<HeightGrid, String> {
     // Palettes and 1, 2 or 4-bit samples expand to 8 bits; 16-bit samples stay 16 bits.
     decoder.set_transformations(png::Transformations::EXPAND);
     let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+    png_size_ok(reader.info())?;
     let mut buf = vec![0; reader.output_buffer_size().ok_or("image too large")?];
     let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
     let buf = &buf[..info.buffer_size()];
@@ -1051,6 +1101,7 @@ pub fn decode_png(bytes: &[u8]) -> Result<Image, String> {
     let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
     decoder.set_transformations(png::Transformations::normalize_to_color8());
     let mut reader = decoder.read_info().map_err(|e| e.to_string())?;
+    png_size_ok(reader.info())?;
     let mut buf = vec![0; reader.output_buffer_size().ok_or("image too large")?];
     let info = reader.next_frame(&mut buf).map_err(|e| e.to_string())?;
     let buf = &buf[..info.buffer_size()];
@@ -1194,6 +1245,79 @@ mod tests {
     }
 
     use super::*;
+
+    /// CRC-32 of a PNG chunk's type and data.
+    fn crc(bytes: &[u8]) -> u32 {
+        let mut c = !0u32;
+        for &b in bytes {
+            c ^= u32::from(b);
+            for _ in 0..8 {
+                c = if c & 1 != 0 {
+                    0xedb8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+            }
+        }
+        !c
+    }
+
+    /// A one-pixel PNG whose header says `w` x `h` (its pixel data is far too short).
+    fn png_header(w: u32, h: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, 1, 1);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header().unwrap().write_image_data(&[0; 4]).unwrap();
+        }
+        // IHDR follows the 8-byte signature: length (4), type (4), width, height ... CRC.
+        out[16..20].copy_from_slice(&w.to_be_bytes());
+        out[20..24].copy_from_slice(&h.to_be_bytes());
+        let sum = crc(&out[12..29]);
+        out[29..33].copy_from_slice(&sum.to_be_bytes());
+        out
+    }
+
+    #[test]
+    fn a_png_over_the_pixel_limit_is_refused_before_it_is_allocated() {
+        let big = png_header(8193, 8193);
+        let e = decode_png(&big).unwrap_err();
+        assert!(e.contains("limit"), "{e}");
+        let e = decode_png_heights(&big).unwrap_err();
+        assert!(e.contains("limit"), "{e}");
+    }
+
+    #[test]
+    fn sixteen_bit_and_float_gltf_images_keep_their_colours() {
+        let rgba16: Vec<u8> = [0xff00u16, 0x8000, 0x0000, 0xffff]
+            .iter()
+            .flat_map(|v| v.to_ne_bytes())
+            .collect();
+        let d = gltf::image::Data {
+            pixels: rgba16,
+            format: gltf::image::Format::R16G16B16A16,
+            width: 1,
+            height: 1,
+        };
+        assert_eq!(gltf_image(&d, true).rgba, [255, 128, 0, 255]);
+        let grey: Vec<u8> = [0x4000u16, 0x8000].iter().flat_map(|v| v.to_ne_bytes()).collect();
+        let d = gltf::image::Data {
+            pixels: grey,
+            format: gltf::image::Format::R16G16,
+            width: 1,
+            height: 1,
+        };
+        assert_eq!(gltf_image(&d, false).rgba, [64, 64, 64, 128]);
+        let float: Vec<u8> = [0.5f32, 2.0, -1.0].iter().flat_map(|v| v.to_ne_bytes()).collect();
+        let d = gltf::image::Data {
+            pixels: float,
+            format: gltf::image::Format::R32G32B32FLOAT,
+            width: 1,
+            height: 1,
+        };
+        assert_eq!(gltf_image(&d, false).rgba, [128, 255, 0, 255]);
+    }
 
     #[test]
     fn primitives_are_well_formed() {

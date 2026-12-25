@@ -35,6 +35,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+use bevy_ecs::change_detection::{DetectChanges, Tick};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::Registry;
@@ -46,6 +47,7 @@ use engine_core::rng::SimRng;
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
 use serde_json::json;
+use std::collections::BTreeSet;
 use std::path::Path;
 
 mod bank;
@@ -332,6 +334,34 @@ impl Module for AudioModule {
         debug::install(world);
         // A destroyed entity's `OnDestroy` cues are read while it still exists.
         engine_core::module::DestroyHooks::add(world, oneshot::destroy_cues);
+        // The entities just loaded are not newcomers; whatever is added from here on is.
+        let since = world.increment_change_tick();
+        world.insert_resource(Newcomers {
+            since,
+            waiting: BTreeSet::new(),
+        });
+        Ok(())
+    }
+    /// The `OnStart` sources that wait for their first tick, when a scene change, an add or a
+    /// spawn between two ticks left some: without them a restored run would not start them.
+    fn save(&self, world: &World) -> Option<Vec<u8>> {
+        let n = world.get_resource::<Newcomers>()?;
+        let mut waiting = n.waiting.clone();
+        let mut q = world.try_query::<(&SceneId, Ref<AudioSource>)>()?;
+        waiting.extend(n.added(q.iter(world), world.read_change_tick()));
+        if waiting.is_empty() {
+            return None;
+        }
+        serde_json::to_vec(&waiting).ok()
+    }
+    fn load(&self, world: &mut World, bytes: &[u8]) -> engine_core::error::Result<()> {
+        // Written by `save` above; a damaged list only leaves those sounds out.
+        if let (Ok(waiting), Some(mut n)) = (
+            serde_json::from_slice(bytes),
+            world.get_resource_mut::<Newcomers>(),
+        ) {
+            n.waiting = waiting;
+        }
         Ok(())
     }
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -339,6 +369,41 @@ impl Module for AudioModule {
     }
     fn carry_over(&self, old: &mut World, new: &mut World) {
         cues::carry(old, new);
+        // Everything in the new scene starts now, though the tick counter goes on.
+        let mut q = new.query::<(&SceneId, &AudioSource)>();
+        let all: BTreeSet<u64> = q
+            .iter(new)
+            .filter(|(_, s)| s.trigger == SoundTrigger::OnStart)
+            .map(|(id, _)| id.0)
+            .collect();
+        if let Some(mut n) = new.get_resource_mut::<Newcomers>() {
+            n.waiting = all;
+        }
+    }
+}
+
+/// `OnStart` sources that came into a running game (a scene change, `SceneAdd`, a spawn, a
+/// world cell) and have not started yet (decision 0777). Not scene state: [`AudioModule`]
+/// saves what waits.
+#[derive(Resource)]
+struct Newcomers {
+    /// Sources added after this change tick are not known yet.
+    since: Tick,
+    /// Scene ids. One that is off, or in a cell that is not live, waits until it is on.
+    waiting: BTreeSet<u64>,
+}
+
+impl Newcomers {
+    /// Those of `sources` added since the last look that start by themselves.
+    fn added<'a>(
+        &self,
+        sources: impl Iterator<Item = (&'a SceneId, Ref<'a, AudioSource>)>,
+        now: Tick,
+    ) -> Vec<u64> {
+        sources
+            .filter(|(_, s)| s.trigger == SoundTrigger::OnStart && s.added().is_newer_than(self.since, now))
+            .map(|(id, _)| id.0)
+            .collect()
     }
 }
 
@@ -350,14 +415,17 @@ pub(crate) fn place(world: &World, e: Entity) -> ([f32; 3], [f32; 4]) {
             [p.x, p.y, p.z]
         });
     // With cell positions every place is heard in the listener's cell (decision 0379).
-    let p = match world.get_resource::<HearingCell>() {
-        Some(h) => {
-            use engine_core::frame::{CellPoint, cell_of};
-            CellPoint::new(cell_of(world, e), p).minus(&CellPoint::new(h.cell, [0.0; 3]), h.cell_m)
-        }
-        None => p,
-    };
+    let p = in_hearing_cell(world, engine_core::frame::cell_of(world, e), p);
     (p, [t.rotation.x, t.rotation.y, t.rotation.z, t.rotation.w])
+}
+
+/// The place `p` of cell `cell`, measured from the listener's cell when there is one.
+pub(crate) fn in_hearing_cell(world: &World, cell: [i32; 3], p: [f32; 3]) -> [f32; 3] {
+    use engine_core::frame::CellPoint;
+    match world.get_resource::<HearingCell>() {
+        Some(h) => CellPoint::new(cell, p).minus(&CellPoint::new(h.cell, [0.0; 3]), h.cell_m),
+        None => p,
+    }
 }
 
 /// The listener's cell, when the world has cell positions (decision 0379): every place is
@@ -450,14 +518,35 @@ type SourceQuery = QueryState<
     Without<Off>,
 >;
 
+type AddedQuery = QueryState<(&'static SceneId, Ref<'static, AudioSource>)>;
+
+/// Puts the `OnStart` sources added since the last tick on the waiting list, and takes those
+/// off it that are gone.
+fn meet_newcomers(world: &mut World, q: &mut AddedQuery) {
+    let now = world.increment_change_tick();
+    let Some(mut n) = world.remove_resource::<Newcomers>() else {
+        return;
+    };
+    let added = n.added(q.iter(world), now);
+    n.waiting.extend(added);
+    n.since = now;
+    if !n.waiting.is_empty() {
+        let here: BTreeSet<u64> = q.iter(world).map(|(id, _)| id.0).collect();
+        n.waiting.retain(|id| here.contains(id));
+    }
+    world.insert_resource(n);
+}
+
 /// `Local` query states, kept between ticks: a scene with no sounds pays no allocation per
 /// tick (the script budgets count them, decision 0363).
 fn play_sounds(
     world: &mut World,
     mut source_query: Local<SourceQuery>,
     mut cue_query: Local<oneshot::CueQuery>,
+    mut added_query: Local<AddedQuery>,
 ) {
     let tick = world.resource::<SimClock>().tick;
+    meet_newcomers(world, &mut added_query);
     #[allow(clippy::type_complexity)]
     let sources: Vec<(
         u64,
@@ -524,16 +613,28 @@ fn play_sources(
     let actions = world.get_resource::<ActionState>().cloned().unwrap_or_default();
     // An entity switched back on this tick starts again (decision 0342).
     let came_on = |id: u64| world.get_resource::<OffChanges>().is_some_and(|c| c.came_on(id));
+    let new = |id: u64| {
+        world
+            .get_resource::<Newcomers>()
+            .is_some_and(|n| n.waiting.contains(&id))
+    };
     let mut fired = Vec::new();
     for (id, e, s, spatial, pitch, bus, variants) in &sources {
         let fire = match &s.trigger {
-            SoundTrigger::OnStart => tick == 0 || came_on(*id),
+            SoundTrigger::OnStart => tick == 0 || came_on(*id) || new(*id),
             SoundTrigger::OnCollision => events.involves("collision_started", *id),
             SoundTrigger::OnJump => events.involves("jump", *id),
             SoundTrigger::OnAction { action } => actions.just_pressed(action),
         };
         if fire {
             fired.push((*id, *e, s, spatial, pitch, bus, variants));
+        }
+    }
+    if let Some(mut n) = world.get_resource_mut::<Newcomers>()
+        && !n.waiting.is_empty()
+    {
+        for (id, ..) in &fired {
+            n.waiting.remove(id);
         }
     }
     let mut played = Vec::new();
@@ -666,8 +767,11 @@ pub fn load_sound(
     // Read through the game file layer (decision 0563), then decoded as `from_file` does.
     let bytes = engine_host::files::read(&base_dir.join(sound))
         .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
-    let data = StaticSoundData::from_cursor(std::io::Cursor::new(bytes))
-        .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
+    #[cfg(not(target_arch = "wasm32"))]
+    let data = clip::decoded(bytes, clip::MAX_DECODED_FRAMES);
+    #[cfg(target_arch = "wasm32")]
+    let data = StaticSoundData::from_cursor(std::io::Cursor::new(bytes)).map_err(|e| e.to_string());
+    let data = data.map_err(|e| format!("cannot load sound {sound}: {e}"))?;
     clip::playable(data.frames.len(), data.sample_rate)
         .map_err(|e| format!("cannot load sound {sound}: {e}"))?;
     Ok(data)

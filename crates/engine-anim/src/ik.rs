@@ -171,7 +171,7 @@ pub fn chain_problem(rig: &Rig, chain: &IkChain) -> Option<(String, &'static str
 }
 
 /// True when `a` is a strict ancestor of `b`.
-fn is_ancestor(rig: &Rig, a: usize, b: usize) -> bool {
+pub(crate) fn is_ancestor(rig: &Rig, a: usize, b: usize) -> bool {
     let mut cur = rig.nodes.get(b).and_then(|n| n.parent);
     while let Some(p) = cur {
         if p == a {
@@ -276,6 +276,27 @@ impl<'a> Globals<'a> {
         self.recompute(local);
     }
 
+    /// [`Self::turn`] without the recompute: marks node `i` for the next one. For several
+    /// small changes whose own positions are not read in between (the gait's body).
+    pub(crate) fn turn_later(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 4]) {
+        let new_global = qnorm(qmul(delta, self.q[i]));
+        local.rotation[i] = match self.rig.nodes[i].parent.filter(|&p| p < self.q.len()) {
+            Some(p) => qnorm(qmul(qconj(self.q[p]), new_global)),
+            None => new_global,
+        };
+        self.dirty[i] = true;
+    }
+
+    /// [`Self::shift`] without the recompute (see [`Self::turn_later`]).
+    pub(crate) fn shift_later(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 3]) {
+        let d = match self.rig.nodes[i].parent.filter(|&p| p < self.m.len()) {
+            Some(p) => to_parent_axes(&self.m[p], delta),
+            None => delta,
+        };
+        local.translation[i] = add(local.translation[i], d);
+        self.dirty[i] = true;
+    }
+
     /// Moves node `i` by `delta` in model space.
     pub(crate) fn shift(&mut self, local: &mut LocalPose, i: usize, delta: [f32; 3]) {
         let d = match self.rig.nodes[i].parent.filter(|&p| p < self.m.len()) {
@@ -337,6 +358,21 @@ impl Root {
     }
     pub(crate) fn rot(self) -> [f32; 4] {
         self.q
+    }
+    /// A placement from its parts (the gait's tests place a body without a world).
+    #[cfg(test)]
+    pub(crate) fn new(t: [f32; 3], q: [f32; 4]) -> Self {
+        Self {
+            t,
+            q: qnorm(q),
+            s: [1.0; 3],
+        }
+    }
+    pub(crate) fn pos(self) -> [f32; 3] {
+        self.t
+    }
+    pub(crate) fn dir_to_world(self, d: [f32; 3]) -> [f32; 3] {
+        qrot(self.q, [d[0] * self.s[0], d[1] * self.s[1], d[2] * self.s[2]])
     }
     pub(crate) fn up(self) -> [f32; 3] {
         qrot(self.q, [0.0, 1.0, 0.0])

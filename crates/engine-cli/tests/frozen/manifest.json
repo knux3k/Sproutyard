@@ -32,6 +32,12 @@
       "sha256": "994fbb57400928b70fbdf04f6ffef8de1b33a61a2b3262f47e1c745c3528991c"
     },
     {
+      "file": "save.v3.msave",
+      "format": "MARIONETTE-SAVE",
+      "version": 3,
+      "sha256": "b3a8794d9d54773c4c93907881fc98f16a0da57772a2c068a1d6e9a788f66b23"
+    },
+    {
       "file": "device-report.v1.json",
       "format": "sproutyard.device-report",
       "version": 1,
@@ -324,12 +330,20 @@
       "why": "A perf report holds timings and the class of machine that ran it; none is kept in the repository. Add a fixture once a scrubbed report exists (TLS-11 reads these)."
     },
     {
+      "format": "sproutyard.parts 1",
+      "why": "A part library is a cache made from its glTF parts and body surface by anim_bake_parts (decisions 0833, 0847): a reader refuses other versions and the fix is to bake again, so old libraries are never migrated. crates/engine-agent/tests/body_parts.rs bakes, reads and draws fresh ones."
+    },
+    {
       "format": "sproutyard.crowd_bake/1",
       "why": "A crowd bake is a cache made from its model by anim_bake_crowd (decision 0465): a reader refuses other versions and says to bake again, so old bakes are never migrated. examples/assets/knight.crowd is checked against a fresh bake instead."
     },
     {
       "format": "sproutyard.http_capture/1",
       "why": "A capture is a recording of what the CC0 libraries answered on one day (decision 0561), made by a script outside the engine and only replayed by engine_pool::net::Replay; it holds third-party downloads and is re-recorded, never migrated. crates/engine-pool/tests/pool.rs writes and replays one."
+    },
+    {
+      "format": "sproutyard-standin 1",
+      "why": "The stand-in headset's marker (decision 0910) lives only while `sproutyard standin` runs: written, rewritten each second and removed at the end; the driver reads it only while it is fresh (10 s). No file of it outlives a run, so none is migrated. crates/engine-standin/src/play.rs tests write and remove one."
     }
   ]
 }

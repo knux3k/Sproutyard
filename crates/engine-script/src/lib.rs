@@ -607,6 +607,16 @@ fn start(
     rt.set_interrupt_handler(Some(Box::new(move || {
         f.fetch_add(Cost::CHECK, Ordering::Relaxed) >= Cost::ALL
     })));
+    // A rejection nobody handles reaches the prelude, which reports it with the call whose
+    // jobs ran ([`drain_jobs`]); without this, rquickjs drops it.
+    rt.set_host_promise_rejection_tracker(Some(Box::new(|ctx, _promise, reason, handled| {
+        let Ok(note) = ctx.globals().get::<_, Function>("__rejected") else {
+            return;
+        };
+        if note.call::<_, ()>((reason, handled)).is_err() {
+            ctx.catch();
+        }
+    })));
     let ctx = Context::full(&rt).map_err(engine_error)?;
     ctx.with(|ctx| install(&ctx, bridge)).map_err(engine_error)?;
     ctx.with(|ctx| -> engine_core::Result<()> {
@@ -880,7 +890,19 @@ fn drain_jobs(ctx: &Ctx<'_>, fuel: &AtomicU64, stuck: &Cell<bool>) -> Option<Str
             return Some(over_budget("work after an `await` did not end"));
         }
     }
-    None
+    take_rejected(ctx)
+}
+
+/// The first promise rejection with no handler since the last call, as error text.
+fn take_rejected(ctx: &Ctx<'_>) -> Option<String> {
+    let take: Function = ctx.globals().get("__takeRejected").ok()?;
+    match take.call::<_, Option<String>>(()) {
+        Ok(text) => text,
+        Err(_) => {
+            ctx.catch();
+            None
+        }
+    }
 }
 
 /// The bridge lock. A panic while it was held (caught by [`guarded`]) leaves it poisoned;
@@ -2558,6 +2580,122 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_look",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, v: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    // The prelude passes red, green, blue, strength, fade, patch, place, hide.
+                    let at = |i: usize, d: f64| v.get(i).copied().unwrap_or(d);
+                    let look = engine_core::module::CrowdRowLook {
+                        second: [
+                            at(0, 1.0) as f32,
+                            at(1, 1.0) as f32,
+                            at(2, 1.0) as f32,
+                            at(3, 0.0) as f32,
+                        ],
+                        fade: at(4, 1.0) as f32,
+                        patch: at(5, 0.0) as u32,
+                        patch_place: at(6, 0.0) as u32,
+                        hide: at(7, 0.0) as u32,
+                    };
+                    (access.look)(world, crowd as u64, row as u32, look)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_body",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, body: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    (access.body)(world, crowd as u64, row as u32, body.max(0.0) as u32)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "body_parts",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, index: f64, parts: Vec<f64>| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let mut bytes = Vec::with_capacity(parts.len());
+                    for (i, &v) in parts.iter().enumerate() {
+                        if !(0.0..=255.0).contains(&v) {
+                            return Err(throw(
+                                &ctx,
+                                format!("script.bad_value: part {i} is {v}; a part is a byte, 0 to 255"),
+                            ));
+                        }
+                        bytes.push(v.round() as u8);
+                    }
+                    world
+                        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+                        .set_parts(index.max(0.0) as u32, &bytes)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "body_set",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, index: f64, channels: Vec<f64>, stance: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let body = body_of(&channels, stance)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    world
+                        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+                        .set(index.max(0.0) as u32, body)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "crowd_near",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>,
+                  crowd: f64,
+                  rows: Vec<f64>,
+                  radius: f64,
+                  max: f64|
+                  -> rquickjs::Result<Vec<Vec<f64>>> {
+                try_world(&ctx, &b, |world, bridge| {
+                    let access = crowd_access(&ctx, world)?;
+                    // Each row asked and each row given back is engine work like a call.
+                    bridge.charge(Cost::CALL.saturating_mul(rows.len() as u64 / 16));
+                    let asked: Vec<u32> = rows.iter().map(|&r| r as u32).collect();
+                    (access.near)(world, crowd as u64, &asked, radius as f32, max as u32)
+                        .map(|lists| {
+                            lists
+                                .into_iter()
+                                .map(|l| l.into_iter().map(f64::from).collect())
+                                .collect()
+                        })
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_set_data",
         Function::new(
             ctx.clone(),
@@ -4018,7 +4156,8 @@ fn contacts(
         return out;
     };
     let mut events = Vec::new();
-    for ev in world.resource::<EventLog>().of_tick(previous) {
+    // Through the snapshot's carry after a restore (decision 0886).
+    for ev in listen::events_of(world, previous) {
         let enter = match ev.kind.as_str() {
             "collision_started" => true,
             "collision_stopped" => false,
@@ -4438,6 +4577,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
         let events = listen::any(world, previous);
         let q = stage.turns.get(world);
         let mut work: Vec<Turn<'_, '_>> = Vec::with_capacity(q.iter(world).count());
+        let mut no_room: Vec<(u64, &str)> = Vec::new();
         for (pos, (e, id, s, state, timers, init, off, menu)) in q.iter(world).enumerate() {
             // Off entities get no turn (decision 0342); their timers wait (see `switch`).
             // While paused only `WhilePaused` entities do (decision 0340).
@@ -4448,13 +4588,21 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
             let Some(path) = scripts.get(s.path.as_str()) else {
                 continue;
             };
+            let state_js = js_text(&ctx, state.map(|s| s.data.as_str()));
+            let timers_js = js_text(&ctx, timers.map(|t| t.data.as_str()));
+            // A saved state or timer list the full heap could not take: the turn is skipped,
+            // as one without them would run `start` again and write over what was saved.
+            if (state.is_some() && state_js.is_none()) || (timers.is_some() && timers_js.is_none()) {
+                no_room.push((id.0, path.as_str()));
+                continue;
+            }
             work.push(Turn {
                 pos,
                 id: id.0,
                 entity: e,
                 path: path.as_str(),
-                state: js_text(&ctx, state.map(|s| s.data.as_str())),
-                timers: js_text(&ctx, timers.map(|t| t.data.as_str())),
+                state: state_js,
+                timers: timers_js,
                 init: js_text(&ctx, init.map(|i| i.data.as_str())),
                 slow: None,
                 heard: if events {
@@ -4538,6 +4686,13 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                 }
             }
         }
+        for (id, path) in no_room {
+            let message = format!(
+                "out of memory: the script heap ({} MB) is full, so the saved state could not be handed to the script and this turn was skipped",
+                MEMORY_LIMIT >> 20
+            );
+            script_error(world, stage, store, tick, Some(id), path, &message);
+        }
     });
     host.restart_if_stuck(world, tick);
 }
@@ -4546,6 +4701,10 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
 /// first. An `onDestroy` may mark more entities; they go in the next round, up to
 /// [`MAX_DESTROY_ROUNDS`] rounds per tick.
 fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u64, game: u64) {
+    // Nothing is marked in most ticks of most scenes: skip building any query.
+    if !engine_core::present::any::<DestroyAt>(world) {
+        return;
+    }
     // A world without scripts has no host to keep the query in; it makes one per tick.
     let mut own = cost::Kept::<cost::DestroyData>::default();
     for _ in 0..MAX_DESTROY_ROUNDS {
@@ -4688,4 +4847,27 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
         script_error(world, stage, store, tick, Some(id), path, &message);
     }
     host.restart_if_stuck(world, tick);
+}
+
+/// A body from a script's channel bytes (-1 leaves a channel unset) and stance 0 to 1.
+fn body_of(channels: &[f64], stance: f64) -> std::result::Result<engine_core::spatial::Body, String> {
+    let mut body = engine_core::spatial::Body::default();
+    if channels.len() > body.channels.len() {
+        return Err(format!("at most {} channels", body.channels.len()));
+    }
+    for (i, &v) in channels.iter().enumerate() {
+        if v < 0.0 {
+            continue;
+        }
+        if v.is_nan() || v > 255.0 {
+            return Err(format!("channel {i} is {v}; a channel is a byte, 0 to 255"));
+        }
+        body.channels[i] = v.round() as u8;
+        body.set |= 1 << i;
+    }
+    if !(0.0..=1.0).contains(&stance) {
+        return Err(format!("stance {stance} is outside 0 to 1"));
+    }
+    body.stance = (stance * 65535.0).round() as u16;
+    Ok(body)
 }

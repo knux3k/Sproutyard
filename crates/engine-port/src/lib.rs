@@ -162,6 +162,10 @@ pub struct Analysis {
     pub occurrences: Vec<Occurrence>,
     pub enums: BTreeSet<String>,
     pub skipped: Vec<Skipped>,
+    /// Per occurrence, the (class, method) whose body holds it, found once after the scan:
+    /// asked per class and per use, [`Analysis::within`] made a report cost classes times
+    /// uses times methods.
+    owners: Vec<Option<(usize, usize)>>,
 }
 
 struct Matcher {
@@ -529,6 +533,7 @@ pub fn analyze(root: PathBuf, files: Vec<SourceFile>, skipped: Vec<Skipped>) -> 
             }
         }
     }
+    let owners = owners(&files, &classes, &occurrences);
     Analysis {
         root,
         files,
@@ -536,7 +541,37 @@ pub fn analyze(root: PathBuf, files: Vec<SourceFile>, skipped: Vec<Skipped>) -> 
         occurrences,
         enums,
         skipped,
+        owners,
     }
+}
+
+/// The (class, method) holding each occurrence, as [`Analysis::within`] finds it (the first
+/// in class and method order), from each file's own method bodies.
+fn owners(
+    files: &[SourceFile],
+    classes: &[Class],
+    occurrences: &[Occurrence],
+) -> Vec<Option<(usize, usize)>> {
+    let mut bodies: Vec<Vec<(usize, usize, usize, usize)>> = vec![Vec::new(); files.len()];
+    for (ci, c) in classes.iter().enumerate() {
+        for (mi, m) in c.raw.methods.iter().enumerate() {
+            if let (Some((a, b)), Some(list)) = (m.body, bodies.get_mut(m.file)) {
+                list.push((a, b, ci, mi));
+            }
+        }
+    }
+    occurrences
+        .iter()
+        .map(|o| {
+            if files.get(o.file).is_none_or(|f| f.blueprint) {
+                return None;
+            }
+            bodies[o.file]
+                .iter()
+                .find(|(a, b, ..)| (*a..=*b).contains(&o.token))
+                .map(|&(_, _, ci, mi)| (ci, mi))
+        })
+        .collect()
 }
 
 fn blueprint_class(fi: usize, f: &SourceFile, occurrences: &mut Vec<Occurrence>) -> RawClass {
@@ -887,9 +922,9 @@ impl Analysis {
                 names.insert(base);
             }
         }
-        for o in &self.occurrences {
-            let in_class = self.within(o.file, o.token, o.line).is_some_and(|(k, _)| k == ci)
-                || (o.file == c.raw.file && o.name == "RequireComponent");
+        for (o, owner) in self.occurrences.iter().zip(&self.owners) {
+            let in_class =
+                owner.is_some_and(|(k, _)| k == ci) || (o.file == c.raw.file && o.name == "RequireComponent");
             if !in_class {
                 continue;
             }
@@ -944,8 +979,8 @@ impl Analysis {
             None => "Plain TypeScript (functions or a class) used by the scripts.".into(),
         };
         let mut uses: BTreeMap<String, usize> = BTreeMap::new();
-        for o in &self.occurrences {
-            if self.within(o.file, o.token, o.line).is_some_and(|(k, _)| k == ci) {
+        for (o, owner) in self.occurrences.iter().zip(&self.owners) {
+            if owner.is_some_and(|(k, _)| k == ci) {
                 *uses.entry(o.status.as_str().to_string()).or_default() += 1;
             }
         }
@@ -1004,7 +1039,7 @@ impl Analysis {
         summary.scripts = self.classes.iter().filter(|c| Self::makes_script(c)).count();
         summary.jobs = self.classes.iter().filter(|c| c.role == Role::Job).count();
         let mut actions = BTreeSet::new();
-        for o in &self.occurrences {
+        for (o, owner) in self.occurrences.iter().zip(&self.owners) {
             *summary.uses.entry(o.status.as_str().to_string()).or_default() += 1;
             let g = groups
                 .entry((o.engine, o.name.clone()))
@@ -1033,7 +1068,7 @@ impl Analysis {
                 }
             }
             if g.locations.len() < max_locations {
-                let within = self.within(o.file, o.token, o.line).map(|(ci, mi)| {
+                let within = owner.map(|(ci, mi)| {
                     let c = &self.classes[ci];
                     format!("{}.{}", c.raw.name, c.raw.methods[mi].name)
                 });

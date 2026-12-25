@@ -471,19 +471,22 @@ fn animation(sym: &char, frames: &[(u32, f64)], tps: f32, notes: &mut Vec<String
         .map(|(_, ms)| ((ms * f64::from(tps) / 1000.0).round() as u64).max(1))
         .collect();
     let step = ticks.iter().copied().fold(0, gcd).max(1);
+    // Counted first: frame lengths far apart would make more steps than memory holds.
+    let steps: u64 = ticks
+        .iter()
+        .map(|t| (t / step).max(1))
+        .fold(0, u64::saturating_add);
     let mut tiles = Vec::new();
     for ((id, _), t) in frames.iter().zip(&ticks) {
-        for _ in 0..(t / step).max(1) {
-            tiles.push(*id);
-        }
+        let room = crate::rules::MAX_FRAMES - tiles.len();
+        let n = usize::try_from((t / step).max(1)).unwrap_or(usize::MAX).min(room);
+        tiles.extend(std::iter::repeat_n(*id, n));
     }
-    if tiles.len() > crate::rules::MAX_FRAMES {
+    if steps > crate::rules::MAX_FRAMES as u64 {
         notes.push(format!(
-            "the animation of tile `{sym}` has {} steps; it was cut to {}",
-            tiles.len(),
+            "the animation of tile `{sym}` has {steps} steps; it was cut to {}",
             crate::rules::MAX_FRAMES
         ));
-        tiles.truncate(crate::rules::MAX_FRAMES);
     }
     Ok(json!({ "symbol": sym.to_string(), "tiles": tiles, "ticks": step }))
 }
@@ -517,6 +520,16 @@ mod tests {
             "properties": [{ "name": "hp", "type": "int", "value": 3 }] },
           { "id": 8, "name": "", "x": 0, "y": 0, "width": 32, "height": 16 } ] }
       ] }"#;
+
+    /// Frame lengths far apart (1 ms and 10^15 ms) make no more steps than a tile animation
+    /// keeps: the steps are counted, not pushed until memory ends.
+    #[test]
+    fn far_apart_frame_lengths_are_cut_before_they_are_made() {
+        let mut notes = Vec::new();
+        let v = animation(&'a', &[(1, 1.0), (2, 1.0e15)], 1000.0, &mut notes).unwrap();
+        assert_eq!(v["tiles"].as_array().unwrap().len(), crate::rules::MAX_FRAMES);
+        assert_eq!(notes.len(), 1, "{notes:?}");
+    }
 
     #[test]
     fn a_map_becomes_entities() {

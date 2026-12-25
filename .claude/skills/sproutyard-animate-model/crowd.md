@@ -20,7 +20,24 @@ once and draw copies with `CrowdDraw`. The GPU poses each copy; nothing is ticke
    `CrowdCopies { entity, copies }` every frame (skill `sproutyard-add-rust-code`). On a
    round world set each copy's `up` (the way out from the centre) and its yaw with
    `up_frame`; navigation crowds on a round `NavSurface` do this already.
-5. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
+5. Make copies individuals (decision 0824): `CrowdLooks` beside the `CrowdDraw` names the
+   parts a second colour takes (`second_parts`), the parts each hide bit takes off
+   (`hide_parts`) and a patch strip (`patches`, `patch_count`, `places` in texture
+   coordinates). A hook sets each copy's `second`, `faded`, `patch`, `patch_place`, `hide`;
+   for navigation rows call `crowd_look` or `engine.crowdLook(crowd, row, {second: {r, g, b,
+   a}, fade, patch, place, hide})`. Same draws; cards keep colour and fade; never in the state hash.
+6. Give copies their own bodies (decisions 0831, 0832): bake with `channels` (each a `name`,
+   `kind` length, girth, size, swell or turn, `bones`, `min`, `max`, and an `axis` or
+   `depth`); fill the body table with `body_set` (values by channel name) or
+   `engine.bodySet(index, bytes, stance)`; set a copy's `body` from a hook, or a row's with
+   `crowd_look`'s `body` or `engine.crowdBody`. Same draws; far cards keep the bake's shape.
+   Parts (0833): a body surface with one skinned mesh per place and a folder of
+   `place/variant.glb` parts welded to it by `anim_bake_parts`; `CrowdParts { library }`
+   beside the `CrowdDraw` draws near and mid copies as parts, each body's choice set with
+   `body_set`'s `parts` or `engine.bodyParts(index, bytes)` (0 the surface), in one draw.
+   Groups, cuts (255 nothing; cap the place, 255 its `past`) and `@under`/`@over` worn
+   parts: 0847; `body_set` with `library` refuses a hole.
+7. Turn a copy into a real character: settle its `blend` to 0 or 1, take it out of the list,
    and spawn the model with an `Animator` whose layers are
    `engine_anim::crowd::swap_layers(bake, copy, seconds)`; it continues within 2 cm.
 

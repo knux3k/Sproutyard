@@ -22,7 +22,7 @@ use crate::registry::{Kind, Registry, TypeEntry};
 use bevy_ecs::archetype::ArchetypeId;
 use bevy_ecs::prelude::*;
 use bevy_reflect::{PartialReflect, Reflect, ReflectRef, TypeInfo};
-use serde_json::{Map, Value, json};
+use serde_json::Value;
 use std::any::TypeId;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -48,6 +48,25 @@ pub struct Scene {
     pub entities: Vec<SceneEntity>,
 }
 
+/// The scene file's top level as [`Scene::to_text`] writes it, borrowing the scene.
+/// Fields are in sorted key order (see there).
+#[derive(serde::Serialize)]
+struct TextDoc<'a> {
+    entities: Vec<TextEntity<'a>>,
+    format: &'static str,
+    resources: &'a BTreeMap<String, Value>,
+    version: u64,
+}
+
+/// One entity as [`Scene::to_text`] writes it.
+#[derive(serde::Serialize)]
+struct TextEntity<'a> {
+    components: &'a BTreeMap<String, Value>,
+    id: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    name: Option<&'a str>,
+}
+
 /// One entity of a [`Scene`], as plain data.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct SceneEntity {
@@ -64,26 +83,25 @@ impl Scene {
     pub fn to_text(&self) -> String {
         let mut entities: Vec<&SceneEntity> = self.entities.iter().collect();
         entities.sort_by_key(|e| e.id);
-        let entities: Vec<Value> = entities
-            .into_iter()
-            .map(|e| {
-                let mut obj = Map::new();
-                obj.insert("id".into(), json!(e.id));
-                if let Some(name) = &e.name {
-                    obj.insert("name".into(), json!(name));
-                }
-                obj.insert("components".into(), json!(e.components));
-                Value::Object(obj)
-            })
-            .collect();
-        let doc = json!({
-            "format": FORMAT,
-            "version": VERSION,
-            "resources": self.resources,
-            "entities": entities,
-        });
-        // serde_json::Map is a BTreeMap (no `preserve_order` feature), so keys are sorted.
-        // A `Value` always serializes (its map keys are strings), so the fallback is unused.
+        // Serialized straight from borrowed fields: building a `json!` document first copied
+        // every component value into a second tree (and freed it again), which was most of the
+        // cost of a state hash on a large scene. Fields are declared in sorted order, as
+        // serde_json's BTreeMap-backed `Map` wrote them, so the text is byte for byte the same.
+        let doc = TextDoc {
+            entities: entities
+                .into_iter()
+                .map(|e| TextEntity {
+                    components: &e.components,
+                    id: e.id,
+                    name: e.name.as_deref(),
+                })
+                .collect(),
+            format: FORMAT,
+            resources: &self.resources,
+            version: VERSION,
+        };
+        // Only maps with string keys and `Value`s are written, which always serialize, so
+        // the fallback is unused.
         let mut text = serde_json::to_string_pretty(&doc).unwrap_or_default();
         text.push('\n');
         text
@@ -716,9 +734,13 @@ pub fn extract(world: &mut World, registry: &Registry) -> Scene {
         .map(|(e, id, name)| (id.0, e, name.map(|n| n.0.clone())))
         .collect();
     found.sort_by_key(|(id, _, _)| *id);
+    // Each entity probes only the registered types its archetype holds, as `capture` does:
+    // probing all of them cost more with every type the engine adds.
+    let mut types = ArchetypeTypes::new(registry);
+    scene.entities.reserve(found.len());
     for (id, entity, name) in found {
         let mut components = BTreeMap::new();
-        for entry in registry.of_kind(Kind::Component) {
+        for entry in types.of(world, entity) {
             if let Some(value) = entry.get(world, Some(entity)) {
                 put_component(&mut components, entry.name, value.as_partial_reflect(), registry);
             }
@@ -726,6 +748,46 @@ pub fn extract(world: &mut World, registry: &Registry) -> Scene {
         scene.entities.push(SceneEntity { id, name, components });
     }
     scene
+}
+
+/// The registered component types each archetype holds, worked out once per archetype
+/// (in registry order, so values are read in the order a probe of every type read them).
+struct ArchetypeTypes<'r> {
+    by_type: BTreeMap<TypeId, &'r TypeEntry>,
+    order: BTreeMap<TypeId, usize>,
+    per_archetype: BTreeMap<ArchetypeId, Vec<&'r TypeEntry>>,
+}
+
+impl<'r> ArchetypeTypes<'r> {
+    fn new(registry: &'r Registry) -> Self {
+        let mut by_type = BTreeMap::new();
+        let mut order = BTreeMap::new();
+        for (i, e) in registry.of_kind(Kind::Component).enumerate() {
+            by_type.insert(e.type_id, e);
+            order.insert(e.type_id, i);
+        }
+        Self {
+            by_type,
+            order,
+            per_archetype: BTreeMap::new(),
+        }
+    }
+
+    /// The registered types `entity`'s archetype holds. `entity` must be alive.
+    fn of(&mut self, world: &World, entity: Entity) -> &[&'r TypeEntry] {
+        let holder = world.entity(entity);
+        let archetype = holder.archetype();
+        let (by_type, order) = (&self.by_type, &self.order);
+        self.per_archetype.entry(archetype.id()).or_insert_with(|| {
+            let mut list: Vec<&'r TypeEntry> = archetype
+                .iter_components()
+                .filter_map(|c| world.components().get_info(c)?.type_id())
+                .filter_map(|t| by_type.get(&t).copied())
+                .collect();
+            list.sort_by_key(|e| order.get(&e.type_id).copied().unwrap_or(usize::MAX));
+            list
+        })
+    }
 }
 
 /// A copy of a world's saved state, taken on the main thread so the slow part of saving
@@ -758,23 +820,10 @@ pub fn capture(world: &mut World, registry: &Registry) -> Capture {
     // type the engine adds (a 4x factory took 1.5 ms of this at 400 types and over 4 ms
     // later). An entity can only hold what its archetype holds, so the types to copy are
     // worked out once per archetype and each entity probes only those.
-    let by_type: BTreeMap<TypeId, &TypeEntry> = registry
-        .of_kind(Kind::Component)
-        .map(|e| (e.type_id, e))
-        .collect();
-    let mut per_archetype: BTreeMap<ArchetypeId, Vec<&TypeEntry>> = BTreeMap::new();
+    let mut per_archetype = ArchetypeTypes::new(registry);
     let mut entities = Vec::with_capacity(found.len());
     for (id, entity, name) in found {
-        let holder = world.entity(entity);
-        let archetype = holder.archetype();
-        let key = archetype.id();
-        let types = per_archetype.entry(key).or_insert_with(|| {
-            archetype
-                .iter_components()
-                .filter_map(|c| world.components().get_info(c)?.type_id())
-                .filter_map(|t| by_type.get(&t).copied())
-                .collect()
-        });
+        let types = per_archetype.of(world, entity);
         let mut list = Vec::with_capacity(types.len());
         for entry in types.iter() {
             if let Some(value) = entry.copy(world, Some(entity)) {

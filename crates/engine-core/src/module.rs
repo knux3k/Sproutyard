@@ -318,8 +318,10 @@ impl BeforeExtract {
 /// Fluid reads and edits offered by the fluid module to code that must not depend on it
 /// (scripts' `engine.fluid*` calls, decision 0719). The module inserts it in its `init`; not
 /// simulation state. Points are world `x`, `z`; an area is `[x, z, radius]` (radius 0: the
-/// one cell under the point); volumes are cubic metres; a type name "" means every type. All
-/// act on the field with the lowest scene id.
+/// one cell under the point, so an exact volume goes to or comes from that cell alone: a fine
+/// cell where a fine tile is open); volumes are cubic metres; a type name "" means every type.
+/// All act on the field with the lowest scene id. On a round world `x`, `z` are the field's
+/// strip coordinates.
 #[derive(Resource, Clone, Copy)]
 pub struct FluidAccess {
     /// Total depth and surface height (world y) at a point; `None` outside every field.
@@ -335,6 +337,12 @@ pub struct FluidAccess {
     pub add_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
     /// [`FluidAccess::remove`] in whole cubic centimetres: what was taken.
     pub remove_cm3: fn(&mut World, &str, [f32; 3], u64) -> std::result::Result<u64, String>,
+    /// Velocity of the top layer at a point in m/s along X and Z (zero when dry); `None`
+    /// outside every field.
+    pub flow: fn(&World, f32, f32) -> Option<[f32; 2]>,
+    /// Cubic centimetres of a type ever added to the field and ever removed from it: what it
+    /// holds now is the first minus the second. `None` without a working field.
+    pub ledger: fn(&World, &str) -> Option<[u64; 2]>,
 }
 
 /// Crowd calls offered by the crowd module (navigation, package NAV-5, decision 0492) to code
@@ -364,7 +372,18 @@ pub struct CrowdAccess {
     /// Sends one row to a target of its own (package NAV-8, decision 0821): crowd, row,
     /// target.
     pub send: fn(&mut World, u64, u32, CrowdTarget) -> std::result::Result<(), String>,
+    /// Rows near each of some rows (package NAV-9, decision 0823): crowd, rows, radius in
+    /// metres, most per row. Nearest first.
+    pub near: CrowdNearFn,
+    /// A row's look (package ANI-12, decision 0824): crowd, row, look.
+    pub look: fn(&mut World, u64, u32, CrowdRowLook) -> std::result::Result<(), String>,
+    /// A row's body (package ANI-13, decision 0832): crowd, row, index in the `BodyTable` (0
+    /// none).
+    pub body: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
 }
+
+/// [`CrowdAccess::near`].
+pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;
 
 /// Where a crowd row with a destination of its own heads (package NAV-8, decision 0821),
 /// beside the crowd's shared goals. Such a row's goal reads as [`CROWD_OWN_GOAL`].
@@ -497,6 +516,35 @@ pub struct CrowdFilter {
     pub tag: Option<u32>,
     /// Within a sphere: world x, y, z and radius.
     pub near: Option<[f32; 4]>,
+}
+
+/// How a crowd row's drawn copy looks beside its kind's tint (package ANI-12, decision 0824):
+/// the values `CrowdCopy` carries, kept for the row by the crowd and given to its copy each
+/// frame. What they mean (which parts, which patches) is the drawing entity's `CrowdLooks`.
+/// The default is a row with no look of its own.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrowdRowLook {
+    /// Second colour, red, green, blue and strength, each 0 to 1.
+    pub second: [f32; 4],
+    /// How much of the copy shows, 0 to 1.
+    pub fade: f32,
+    /// Patch number (1 is the first; 0 none) and the place it goes, each at most 255.
+    pub patch: u32,
+    pub patch_place: u32,
+    /// Hide mask over `CrowdLooks::hide_parts`.
+    pub hide: u32,
+}
+
+impl Default for CrowdRowLook {
+    fn default() -> Self {
+        Self {
+            second: [1.0, 1.0, 1.0, 0.0],
+            fade: 1.0,
+            patch: 0,
+            patch_place: 0,
+            hide: 0,
+        }
+    }
 }
 
 /// A crowd row as games see it.
@@ -667,6 +715,12 @@ impl EventLog {
     }
 }
 
+/// The key in [`SimSnapshot::modules`] that is no module (decision 0888): the scene folder the
+/// state was taken in, relative to the folder the simulation started in, as UTF-8 words
+/// joined by `/` (`../b`). Present only when the two differ; without it a restore uses the
+/// start folder, as a fresh simulation always did.
+pub const SCENE_FOLDER: &str = "core.scene_folder";
+
 /// A complete, restorable copy of a simulation's state.
 #[derive(Debug, Clone)]
 #[deny(missing_docs)]
@@ -677,7 +731,8 @@ pub struct SimSnapshot {
     pub tick: u64,
     /// The random generator's state.
     pub rng: u64,
-    /// Per-module runtime state, keyed by module name.
+    /// Per-module runtime state, keyed by module name, and the scene folder under
+    /// [`SCENE_FOLDER`].
     pub modules: BTreeMap<&'static str, Vec<u8>>,
 }
 
