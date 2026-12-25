@@ -13,12 +13,28 @@ BRANCH=perf-history
 COMMIT=${GITHUB_SHA:-$(git rev-parse HEAD)}
 mkdir -p .sproutyard/perf
 
-# The history so far, if the branch exists.
-if git fetch --quiet --depth=1 origin "$BRANCH" 2>/dev/null; then
-  git show FETCH_HEAD:history.json >"$HIST"
-else
-  rm -f "$HIST"
-fi
+# The history so far, if the branch exists. Only a branch that is not there starts an empty
+# history: any other failure to read it (network, rights) stops here, so one failed fetch
+# cannot replace the history with a single point. `expect` is the commit the push replaces.
+set +e
+remote=$(git ls-remote --exit-code origin "refs/heads/$BRANCH")
+status=$?
+set -e
+case $status in
+  0)
+    expect=${remote%%[[:space:]]*}
+    git fetch --quiet --depth=1 origin "$BRANCH"
+    git show FETCH_HEAD:history.json >"$HIST"
+    ;;
+  2)
+    expect=""
+    rm -f "$HIST"
+    ;;
+  *)
+    echo "cannot read the $BRANCH branch of origin (git ls-remote exit $status); the history is left as it is" >&2
+    exit 1
+    ;;
+esac
 
 # Sim and startup cases only: the render cases take over ten minutes on a software GPU and
 # say nothing about a real one (their counts are held by `perf_proofs`).
@@ -60,7 +76,8 @@ if [ -n "${PERF_HISTORY_PUSH:-}" ]; then
     git add history.json
     git -c user.name="Marionette Contributors" -c user.email="$ident_mail" \
       commit --quiet -m "Performance history up to $COMMIT" -m "Co-Authored-By: Claude"
-    git push --quiet --force origin "HEAD:refs/heads/$BRANCH"
+    # Replaces only the commit read above: a history pushed meanwhile is not lost.
+    git push --quiet --force-with-lease="refs/heads/$BRANCH:$expect" origin "HEAD:refs/heads/$BRANCH"
   )
   git worktree remove --force "$dir"
   git branch --quiet -D "$BRANCH-$$"

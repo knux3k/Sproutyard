@@ -805,8 +805,13 @@ impl App<'_> {
         r.shots.collect(&r.gpu.device, &mut self.sim.world);
         let c = cam.camera.clear_color;
         let screen = (r.config.width, r.config.height);
-        r.shots
-            .plan(&r.gpu.device, &mut self.sim.world, [c.r, c.g, c.b, c.a], screen);
+        let room = r.cameras.shot_room(&frame, Some(&cam));
+        r.shots.plan(
+            &r.gpu.device,
+            &mut self.sim.world,
+            ([c.r, c.g, c.b, c.a], screen),
+            room,
+        );
         // Several cameras, camera images or render layers (decisions 0413 and 0414).
         let shot_count = r.shots.views().len();
         let layout = r

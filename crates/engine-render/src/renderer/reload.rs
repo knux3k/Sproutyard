@@ -38,6 +38,8 @@ impl Renderer {
         let mut touched = self.reload_models(&changes, &mut errors);
         touched |= self.reload_textures(&changes, &mut errors);
         touched |= self.reload_game_shading(&changes, &mut errors);
+        // Entity surface textures load again at their next draw (decision 0886).
+        touched |= self.surfaces.forget(|p| changes.touches(p));
         touched |= self.sky_dome.forget_file(&changes);
         if let Some(env) = &frame.environment
             && changes.touches(&env.image)

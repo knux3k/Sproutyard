@@ -208,9 +208,15 @@ export function onMessage(self: Entity, m: Message): boolean {
     const mode = typeof d.mode === "string" && MODES[d.mode] ? d.mode : c.mode;
     const seconds = typeof d.seconds === "number" ? d.seconds : 0;
     // The new mode's tuned numbers, under what the scene set for this camera.
+    // What the scene set is what differs from the old mode's own numbers: `init` filled in
+    // every default, so keeping all keys but the old mode's let the defaults of `follow`
+    // (which overrides none) win over the new mode's (decision 0881).
     const P: Params = self.state.camera;
-    const mine: Partial<Params> = { ...P };
-    for (const k of Object.keys(MODES[P.mode] ?? {})) delete (mine as any)[k];
+    const was: any = params({ mode: P.mode });
+    const mine: Partial<Params> = {};
+    for (const k of Object.keys(P)) {
+      if (k !== "mode" && JSON.stringify((P as any)[k]) !== JSON.stringify(was[k])) (mine as any)[k] = (P as any)[k];
+    }
     self.state.camera = { ...DEFAULTS, ...MODES[mode], ...mine, ...(d.params ?? {}), mode };
     // Start where the camera is now: angles from its current view, focus unchanged.
     const t = self.get("Transform")!.translation;

@@ -438,3 +438,37 @@ fn models_are_measured_and_rest_on_a_ramp() {
     let y = moved["first"][0]["to"][1].as_f64().unwrap();
     assert!((y - 0.65).abs() < 1e-2, "rests at {y}, want 0.65");
 }
+
+/// A dry run checks the scene with its game's own components (decision 0366), as a real edit does.
+#[test]
+fn a_dry_run_knows_the_games_own_components() {
+    let tmp = engine_host::temp_dir("blockout-game-components").unwrap();
+    let d = tmp.path();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"t","version":1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("components.json"),
+        r#"{ "version": 1, "components": { "Health": { "fields": { "hp": { "type": "integer", "default": 10 } } } } }"#,
+    )
+    .unwrap();
+    let mut agent = Agent::new(d, false);
+    call(
+        &mut agent,
+        "scene_create",
+        json!({ "scene": SCENE, "template": "empty" }),
+    );
+    call(
+        &mut agent,
+        "entity_create",
+        json!({ "scene": SCENE, "name": "slime", "components": { "Health": { "hp": 3 } } }),
+    );
+    let dry = call(
+        &mut agent,
+        "blockout_add",
+        json!({ "scene": SCENE, "kind": "Box", "position": [0, 0, 0], "size": [1, 1, 1], "dry_run": true }),
+    );
+    assert_eq!(dry["dry_run"], true);
+}

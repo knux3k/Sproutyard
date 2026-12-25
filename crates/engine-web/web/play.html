@@ -25,7 +25,7 @@
 <div id="status">Loading</div>
 <pre id="out">running</pre>
 <script type="module">
-import init, { mount_pack, Game, saves_restore, saves_changed, saves_get, saves_names } from "./engine_web.js";
+import init, { mount_pack, Game, saves_restore, saves_changed, saves_not_stored, saves_get, saves_names } from "./engine_web.js";
 const out = document.getElementById("out");
 const status = document.getElementById("status");
 const canvas = document.getElementById("screen");
@@ -78,7 +78,8 @@ try {
       bytes ? files.put(bytes, space + name) : files.delete(space + name);
     }
     tx.oncomplete = () => ok(names.length);
-    tx.onerror = tx.onabort = () => { console.warn(`saves not stored: ${tx.error}`); ok(0); };
+    // Not kept (storage full, private window): the names go back, so the next frame tries again.
+    tx.onerror = tx.onabort = () => { saves_not_stored(names); console.warn(`saves not stored: ${tx.error}`); ok(0); };
   });
   if (!check) {
     const fit = () => {
@@ -159,8 +160,10 @@ try {
     addEventListener("pagehide", () => keep());
     let stored = 0;
     const loop = (now) => {
-      try { game.frame(now); keep().then((n) => { stored += n; }); requestAnimationFrame(loop); }
+      try { game.frame(now); requestAnimationFrame(loop); }
       catch (e) { status.textContent = String(e); document.body.append(status); }
+      // Saves written before a failing frame are stored too.
+      finally { keep().then((n) => { stored += n; }); }
     };
     requestAnimationFrame(loop);
     canvas.focus();

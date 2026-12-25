@@ -47,6 +47,9 @@ pub mod codes {
 
 pub const BRIEF_FORMAT: &str = "marionette.brief/1";
 
+/// Most pickups a brief may ask for.
+pub const PICKUPS_MAX: u32 = 12;
+
 /// The genre template a game starts from: one entry of the template table
 /// ([`templates::ALL`]). In JSON it is the template's name (`"maze"`); the schema lists every
 /// registered name with its one-line description.
@@ -355,9 +358,9 @@ impl Brief {
                 &format!("remove them, or use a template that does: {}", with.join(", ")),
             ));
         }
-        if self.pickup_count.is_some_and(|n| !(1..=12).contains(&n)) {
+        if self.pickup_count.is_some_and(|n| !(1..=PICKUPS_MAX).contains(&n)) {
             problems.push(bad(
-                "pickup_count must be 1 to 12".into(),
+                format!("pickup_count must be 1 to {PICKUPS_MAX}"),
                 "for example \"pickup_count\": 3",
             ));
         }

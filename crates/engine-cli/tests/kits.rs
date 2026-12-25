@@ -462,7 +462,8 @@ fn camera_places(sim: &mut engine_core::Sim) -> Vec<(u64, [f32; 3], [f32; 3])> {
 
 /// Each camera of the kit's scene every 30 ticks (KIT-6 "a pinned path"): follow 40,
 /// side-scroll 41, top-down 42, orbit 43, first person 44, and 45 cut between modes with a
-/// shake. Metres, to 1 mm (the run is deterministic; the slack is for printing).
+/// shake (its orbit part, ticks 120 to 180, at the orbit numbers since decision 0881).
+/// Metres, to 1 mm (the run is deterministic; the slack is for printing).
 const CAMERA_PATHS: &[(u64, u64, [f32; 3], [f32; 3])] = &[
     (30, 40, [-3.693, 4.681, 6.250], [-3.693, 1.300, -1.000]),
     (30, 41, [-3.917, 6.251, 8.945], [-3.917, 5.206, -1.000]),
@@ -493,13 +494,13 @@ const CAMERA_PATHS: &[(u64, u64, [f32; 3], [f32; 3])] = &[
     (150, 42, [5.333, 15.427, 6.512], [5.333, 1.300, -1.000]),
     (150, 43, [2.954, 4.873, 2.004], [5.951, 1.300, -1.289]),
     (150, 44, [6.000, 1.400, -1.500], [12.373, -1.814, -8.504]),
-    (150, 45, [6.372, 2.755, 2.050], [6.375, 1.300, -1.071]),
+    (150, 45, [5.949, 2.133, 0.498], [5.951, 1.300, -1.289]),
     (180, 40, [6.375, 4.219, 2.334], [6.375, 1.300, -3.926]),
     (180, 41, [4.745, 6.251, 6.856], [4.745, 5.206, -3.089]),
     (180, 42, [5.410, 15.427, 4.605], [5.410, 1.300, -2.906]),
     (180, 43, [3.480, 5.295, -0.154], [6.000, 1.300, -3.740]),
     (180, 44, [6.000, 1.400, -4.000], [11.318, -2.403, -11.567]),
-    (180, 45, [7.129, 4.606, 2.092], [6.375, 1.300, -3.926]),
+    (180, 45, [6.550, 3.709, 0.647], [6.000, 1.300, -3.740]),
     (210, 40, [6.375, 4.570, 0.365], [6.375, 1.300, -6.649]),
     (210, 41, [4.745, 6.251, 4.400], [4.745, 5.206, -5.545]),
     (210, 42, [5.410, 15.427, 2.005], [5.410, 1.300, -5.507]),
@@ -1144,4 +1145,92 @@ fn translated_lines_type_to_one_fraction_in_every_language_and_hash_the_same() {
         );
     }
     let _ = std::fs::remove_dir_all(&root);
+}
+
+/// A spawner driven only by messages (`every_seconds` 0) whose things the game destroys keeps
+/// spawning (decision 0881). Before, destroyed things stayed in its list, so the cap was
+/// reached once and every later `spawn` was refused for good.
+#[test]
+fn a_message_only_spawner_spawns_again_after_the_game_destroys_its_things() {
+    let root = temp_dir("spawn-messages");
+    let scenes = root.join("scenes");
+    std::fs::create_dir_all(scenes.join("kits/spawners")).unwrap();
+    for f in ["spawner.ts", "spawner_body.ts", "shot.prefab.json"] {
+        std::fs::copy(
+            repo().join("kits/spawners/scenes/kits/spawners").join(f),
+            scenes.join("kits/spawners").join(f),
+        )
+        .unwrap();
+    }
+    // Every 5 ticks: destroy whatever was spawned, then ask for one more.
+    std::fs::write(
+        scenes.join("driver.ts"),
+        "export function update(self: Entity): void {\n\
+         \x20 if (engine.tick % 5 !== 0) return;\n\
+         \x20 for (const e of engine.tagged(\"spawned\")) e.destroy();\n\
+         \x20 const s = engine.entity(10);\n\
+         \x20 if (s !== null) engine.send(s, \"spawn\", { n: 1 });\n\
+         }\n",
+    )
+    .unwrap();
+    let init = json!({ "spawner": { "prefab": "kits/spawners/shot.prefab.json", "every_seconds": 0,
+        "cap": 2, "life_seconds": 0, "pool": false, "at": { "x": 0, "y": 1, "z": 0 },
+        "velocity": { "x": 0, "y": 0, "z": 0 } } });
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "PrefabSet": { "files": ["kits/spawners/shot.prefab.json"] } },
+        "entities": [
+        { "id": 10, "components": { "Script": { "path": "kits/spawners/spawner_body.ts" },
+            "ScriptInit": { "data": init.to_string() } } },
+        { "id": 20, "components": { "Script": { "path": "driver.ts" } } } ] });
+    std::fs::write(scenes.join("messages.scene.json"), scene.to_string()).unwrap();
+    let mut agent = Agent::new(&root, false);
+    let e = call(
+        &mut agent,
+        "observe_entity",
+        json!({ "scene": "scenes/messages.scene.json", "seed": 1, "ticks": 101, "id": 10 }),
+    );
+    let data: Value = serde_json::from_str(e["components"]["ScriptState"]["data"].as_str().unwrap()).unwrap();
+    let total = data["spawner"]["total"].clone();
+    assert_eq!(total, json!(20), "one spawn per message, twenty messages");
+}
+
+/// A cut from a default (`follow`) camera to `top` takes the top view's own numbers (decision
+/// 0881). Before, every `follow` default counted as set by the scene and won: distance 8 and
+/// pitch 25, not a view from above.
+#[test]
+fn a_cut_from_follow_takes_the_new_modes_numbers() {
+    let root = temp_dir("camera-cut");
+    let kit = root.join("scenes/kits/cameras");
+    std::fs::create_dir_all(&kit).unwrap();
+    for f in ["camera.ts", "runner.ts"] {
+        std::fs::copy(
+            repo().join("kits/cameras/scenes/kits/cameras").join(f),
+            kit.join(f),
+        )
+        .unwrap();
+    }
+    let at = json!({ "translation": { "x": 0, "y": 6, "z": 10 }, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+        "scale": { "x": 1, "y": 1, "z": 1 } });
+    let runner = json!({ "runner": { "cues": [ { "tick": 2, "to": "cam", "kind": "camera.cut",
+        "detail": { "mode": "top", "seconds": 0 } } ] } });
+    let scene = json!({ "format": "marionette.scene", "version": 1, "entities": [
+        { "id": 1, "name": "cam", "components": {
+            "Camera": { "clear_color": { "r": 0, "g": 0, "b": 0, "a": 1 },
+                "projection": { "Perspective": { "fov_y_degrees": 55.0, "near": 0.1, "far": 200.0 } } },
+            "LookAt": { "target": { "x": 0, "y": 0, "z": 0 }, "up": { "x": 0, "y": 1, "z": 0 } },
+            "Script": { "path": "kits/cameras/camera.ts" }, "Transform": at } },
+        { "id": 2, "name": "player", "components": { "Tags": { "tags": ["player"] },
+            "Script": { "path": "kits/cameras/runner.ts" }, "ScriptInit": { "data": runner.to_string() },
+            "Transform": at } } ] });
+    std::fs::write(root.join("scenes/cut.scene.json"), scene.to_string()).unwrap();
+    let mut agent = Agent::new(&root, false);
+    let e = call(
+        &mut agent,
+        "observe_entity",
+        json!({ "scene": "scenes/cut.scene.json", "seed": 1, "ticks": 10, "id": 1 }),
+    );
+    let data: Value = serde_json::from_str(e["components"]["ScriptState"]["data"].as_str().unwrap()).unwrap();
+    assert_eq!(data["camera"]["mode"], "top", "{data}");
+    assert_eq!(data["camera"]["pitch"], json!(62), "{data}");
+    assert_eq!(data["camera"]["distance"], json!(16), "{data}");
 }

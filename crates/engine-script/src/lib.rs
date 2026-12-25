@@ -2587,6 +2587,39 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_body",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, body: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    (access.body)(world, crowd as u64, row as u32, body.max(0.0) as u32)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
+        "body_set",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, index: f64, channels: Vec<f64>, stance: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let body = body_of(&channels, stance)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))?;
+                    world
+                        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+                        .set(index.max(0.0) as u32, body)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_near",
         Function::new(
             ctx.clone(),
@@ -4075,7 +4108,8 @@ fn contacts(
         return out;
     };
     let mut events = Vec::new();
-    for ev in world.resource::<EventLog>().of_tick(previous) {
+    // Through the snapshot's carry after a restore (decision 0886).
+    for ev in listen::events_of(world, previous) {
         let enter = match ev.kind.as_str() {
             "collision_started" => true,
             "collision_stopped" => false,
@@ -4495,6 +4529,7 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
         let events = listen::any(world, previous);
         let q = stage.turns.get(world);
         let mut work: Vec<Turn<'_, '_>> = Vec::with_capacity(q.iter(world).count());
+        let mut no_room: Vec<(u64, &str)> = Vec::new();
         for (pos, (e, id, s, state, timers, init, off, menu)) in q.iter(world).enumerate() {
             // Off entities get no turn (decision 0342); their timers wait (see `switch`).
             // While paused only `WhilePaused` entities do (decision 0340).
@@ -4505,13 +4540,21 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
             let Some(path) = scripts.get(s.path.as_str()) else {
                 continue;
             };
+            let state_js = js_text(&ctx, state.map(|s| s.data.as_str()));
+            let timers_js = js_text(&ctx, timers.map(|t| t.data.as_str()));
+            // A saved state or timer list the full heap could not take: the turn is skipped,
+            // as one without them would run `start` again and write over what was saved.
+            if (state.is_some() && state_js.is_none()) || (timers.is_some() && timers_js.is_none()) {
+                no_room.push((id.0, path.as_str()));
+                continue;
+            }
             work.push(Turn {
                 pos,
                 id: id.0,
                 entity: e,
                 path: path.as_str(),
-                state: js_text(&ctx, state.map(|s| s.data.as_str())),
-                timers: js_text(&ctx, timers.map(|t| t.data.as_str())),
+                state: state_js,
+                timers: timers_js,
                 init: js_text(&ctx, init.map(|i| i.data.as_str())),
                 slow: None,
                 heard: if events {
@@ -4595,6 +4638,13 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
                 }
             }
         }
+        for (id, path) in no_room {
+            let message = format!(
+                "out of memory: the script heap ({} MB) is full, so the saved state could not be handed to the script and this turn was skipped",
+                MEMORY_LIMIT >> 20
+            );
+            script_error(world, stage, store, tick, Some(id), path, &message);
+        }
     });
     host.restart_if_stuck(world, tick);
 }
@@ -4603,6 +4653,10 @@ fn turns(world: &mut World, host: &mut ScriptHost, tick: u64) {
 /// first. An `onDestroy` may mark more entities; they go in the next round, up to
 /// [`MAX_DESTROY_ROUNDS`] rounds per tick.
 fn destroy_marked(world: &mut World, mut host: Option<&mut ScriptHost>, tick: u64, game: u64) {
+    // Nothing is marked in most ticks of most scenes: skip building any query.
+    if !engine_core::present::any::<DestroyAt>(world) {
+        return;
+    }
     // A world without scripts has no host to keep the query in; it makes one per tick.
     let mut own = cost::Kept::<cost::DestroyData>::default();
     for _ in 0..MAX_DESTROY_ROUNDS {
@@ -4745,4 +4799,27 @@ fn destroy_calls(world: &mut World, host: &mut ScriptHost, tick: u64, due: &[(u6
         script_error(world, stage, store, tick, Some(id), path, &message);
     }
     host.restart_if_stuck(world, tick);
+}
+
+/// A body from a script's channel bytes (-1 leaves a channel unset) and stance 0 to 1.
+fn body_of(channels: &[f64], stance: f64) -> std::result::Result<engine_core::spatial::Body, String> {
+    let mut body = engine_core::spatial::Body::default();
+    if channels.len() > body.channels.len() {
+        return Err(format!("at most {} channels", body.channels.len()));
+    }
+    for (i, &v) in channels.iter().enumerate() {
+        if v < 0.0 {
+            continue;
+        }
+        if v.is_nan() || v > 255.0 {
+            return Err(format!("channel {i} is {v}; a channel is a byte, 0 to 255"));
+        }
+        body.channels[i] = v.round() as u8;
+        body.set |= 1 << i;
+    }
+    if !(0.0..=1.0).contains(&stance) {
+        return Err(format!("stance {stance} is outside 0 to 1"));
+    }
+    body.stance = (stance * 65535.0).round() as u16;
+    Ok(body)
 }

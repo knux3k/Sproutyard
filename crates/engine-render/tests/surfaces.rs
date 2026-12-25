@@ -264,3 +264,42 @@ fn a_missing_texture_is_reported_and_the_shape_still_draws() {
         "{text}"
     );
 }
+
+/// A `game:` image used by `MaterialTextures` (decision 0886): one stored after the first
+/// frame is drawn once it is there, and a new size of it replaces the old picture.
+#[test]
+fn a_game_image_surface_follows_store_and_resize() {
+    use engine_core::image::{GameImage, GameImages};
+    let Some(gpu) = gpu() else { return };
+    let mut sim = scene(
+        "primitive:cube",
+        [3.0; 3],
+        &textures("game:skin", "", "", 1.0),
+        [0.0; 3],
+        1.0,
+    );
+    let mut off = Offscreen::new(&gpu, W, H, 1, repo().join("examples"));
+    let mut draw = |sim: &Sim| {
+        let _ = off.render(&gpu, &extract(&sim.world), None);
+        px(&off.read_pixels(&gpu).unwrap(), W / 2, H / 2)
+    };
+    let solid = |w: u32, h: u32, c: [u8; 4]| GameImage {
+        width: w,
+        height: h,
+        rgba: c.repeat((w * h) as usize),
+        nearest: true,
+    };
+    draw(&sim); // not stored yet: the slot draws as if empty
+    let set = |sim: &mut Sim, img: GameImage| {
+        sim.world
+            .get_resource_or_insert_with(GameImages::default)
+            .set("skin", img)
+            .unwrap();
+    };
+    set(&mut sim, solid(8, 8, [255, 0, 0, 255]));
+    let [r, g, b] = draw(&sim);
+    assert!(r > g + 100 && r > b + 100, "stored later, red: {r} {g} {b}");
+    set(&mut sim, solid(3, 5, [0, 0, 255, 255]));
+    let [r, g, b] = draw(&sim);
+    assert!(b > r + 100 && b > g + 100, "resized, blue: {r} {g} {b}");
+}

@@ -88,6 +88,10 @@ function place(self: Entity, e: Entity, s: Spawner): void {
  *  script can reset itself (a new thing gets the same in its `start` state). */
 export function spawn(self: Entity): boolean {
   const s = get(self);
+  // A thing the game destroyed itself leaves the list when the cap is what stops a spawn;
+  // checked here, not only in the timed spawn, so a spawner driven by messages alone does
+  // not stop for good (decision 0881).
+  if (s.live.length >= s.cap) s.live = s.live.filter((l) => engine.entity(l.id) !== null);
   if (s.live.length >= s.cap || s.prefab === "") return false;
   let e: Entity | null = null;
   let reused = false;
@@ -165,8 +169,6 @@ export function update(self: Entity): void {
   }
   if (s.every_seconds <= 0 || now < s.next_tick) return;
   if (s.times > 0 && s.waves >= s.times) return;
-  // A thing the game destroyed itself leaves the list when the cap is what stops a spawn.
-  if (s.live.length >= s.cap) s.live = s.live.filter((l) => engine.entity(l.id) !== null);
   s.next_tick = now + Math.max(1, Math.round(s.every_seconds / engine.dt));
   s.waves += 1;
   for (let i = 0; i < s.wave_size; i++) if (!spawn(self)) break;

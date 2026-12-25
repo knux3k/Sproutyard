@@ -87,8 +87,9 @@ impl Renderer {
         }
         // A name that failed (not stored yet) is tried again once the game stores it.
         let images = &self.game_images;
-        let stored = |k: &String| k.strip_prefix(PREFIX).is_some_and(|n| images.contains_key(n));
+        let stored = |k: &str| k.strip_prefix(PREFIX).is_some_and(|n| images.contains_key(n));
         self.sprite_textures.retain(|k, v| v.is_ok() || !stored(k));
+        self.surfaces.retry_failed(stored);
         if let Some(g) = self.game.as_mut() {
             g.textures.retain(|k, v| v.is_ok() || !stored(k));
         }
@@ -98,6 +99,7 @@ impl Renderer {
         self.live_images.remove(name);
         let full = format!("{PREFIX}{name}");
         self.sprite_textures.remove(&full);
+        self.surfaces.forget(|p| p == full);
         if let Some(g) = self.game.as_mut() {
             g.textures.remove(&full);
             // Material keys end with `#tex|tex|`: drop the groups that bound this image.

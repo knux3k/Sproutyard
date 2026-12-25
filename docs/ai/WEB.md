@@ -50,7 +50,9 @@ same host functions, so results are bit-equal.
 Saves (decision 0755) go to the page's save folder in memory, `SaveStore::in_memory`. The
 page puts the stored files back with `saves_restore(name, bytes)` before `Game.start`, and
 after each frame stores what `saves_changed()` names (`saves_get(name)`, or a delete when it
-is `undefined`) in IndexedDB, one transaction per frame. `play.html` does both; keys are
+is `undefined`) in IndexedDB, one transaction per frame; a transaction that fails or is
+aborted hands its names to `saves_not_stored(names)`, so the next frame tries them again
+(decision 0883). `play.html` does both; keys are
 `<pack path>|<file>`. `Game.slots()` is the slot list as JSON. `check.html?...&saves=1` runs
 scenes saving into a fresh folder in memory.
 

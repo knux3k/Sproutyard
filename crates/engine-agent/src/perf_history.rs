@@ -203,6 +203,22 @@ fn noise_of(dev: &[f64], centre: f64) -> f64 {
     3.0 * 1.4826 * median(&abs) / centre.abs() * 100.0
 }
 
+/// Change from `b` to `a`, percent. From a base of 0 (no allocations, the state the
+/// zero-allocation work keeps) a rise to `ZERO_FLOOR` or more reads as +100 percent, so it
+/// is named instead of read as no change.
+pub(crate) fn change_pct(b: f64, a: f64) -> f64 {
+    if b > 0.0 {
+        (a - b) / b * 100.0
+    } else if a - b >= ZERO_FLOOR {
+        100.0
+    } else {
+        0.0
+    }
+}
+
+/// Smallest rise from a base of 0 that counts (one allocation per tick, one millisecond).
+const ZERO_FLOOR: f64 = 1.0;
+
 struct Limits {
     time_pct: f64,
     count_pct: f64,
@@ -249,7 +265,7 @@ fn step(s: &Series, lim: &Limits) -> Option<Moved> {
     let min_after = if is_time(metric) { TIME_AFTER } else { 1 };
     let mut best: Option<(usize, f64)> = None;
     for at in MIN_BEFORE..=vals.len().saturating_sub(min_after) {
-        if median(&vals[..at]) <= 0.0 {
+        if median(&vals[..at]) < 0.0 {
             continue;
         }
         let c = cost(&vals[..at]) + cost(&vals[at..]);
@@ -259,7 +275,7 @@ fn step(s: &Series, lim: &Limits) -> Option<Moved> {
     }
     let (at, _) = best?;
     let (b, a) = (median(&vals[..at]), median(&vals[at..]));
-    let pct = (a - b) / b * 100.0;
+    let pct = change_pct(b, a);
     // Noise from what is left of both pieces once the step is taken out.
     let resid: Vec<f64> = vals[..at]
         .iter()
@@ -290,10 +306,10 @@ fn drift(s: &Series, lim: &Limits) -> Option<Moved> {
     }
     let (case, metric) = s.key.rsplit_once(' ')?;
     let (b, a) = (median(&vals[..10]), median(&vals[vals.len() - 10..]));
-    if b <= 0.0 {
+    if b < 0.0 {
         return None;
     }
-    let pct = (a - b) / b * 100.0;
+    let pct = change_pct(b, a);
     let noise = if is_time(metric) {
         noise_pct(&vals[..10])
     } else {
@@ -507,6 +523,18 @@ mod tests {
         assert_eq!(out.moved.len(), 1, "{out:?}");
         assert_eq!(out.moved[0].metric, "allocs_per_tick");
         assert_eq!(out.moved[0].points_after, 5);
+    }
+
+    #[test]
+    fn allocations_rising_from_zero_are_flagged() {
+        let mut h = History::default();
+        for i in 0..20 {
+            add(&mut h, pt(i, "x", |i| (1.0, if i >= 15 { 500.0 } else { 0.0 })));
+        }
+        let out = analyse(&h, None, 40, lim());
+        assert_eq!(out.moved.len(), 1, "{out:?}");
+        assert_eq!(out.moved[0].metric, "allocs_per_tick");
+        assert_eq!(out.moved[0].after, 500.0);
     }
 
     #[test]

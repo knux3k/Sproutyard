@@ -67,8 +67,16 @@ impl OfflinePlatform {
         let dir = dir.into();
         let path = dir.join("achievements.json");
         let state = match std::fs::read(&path) {
-            Ok(b) => serde_json::from_slice(&b)
-                .map_err(|e| PlatformError::new(codes::IO, format!("{}: {e}", path.display())))?,
+            Ok(b) => match serde_json::from_slice(&b) {
+                Ok(state) => state,
+                // A file that does not parse (cut off by a power cut, edited by hand) would
+                // fail every start: it is set aside beside the new one, which starts empty.
+                Err(_) => {
+                    let aside = dir.join("achievements.json.damaged");
+                    std::fs::rename(&path, &aside).map_err(|e| io(&aside, e))?;
+                    State::default()
+                }
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
             Err(e) => return Err(io(&path, e)),
         };
