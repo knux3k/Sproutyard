@@ -7,6 +7,12 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Changed: fluid fields skip dry chunks next to water that can't reach them this step, with the
+  same results, so a pond in a large dry field costs less (#561).
+- Changed: fluid surfaces are built only round their wet cells, about a third of the time
+  before (#575), and a mesh that stops changing is no longer built a second time (#579).
+- Added: `FluidSurfaceHold { mm }` keeps a fluid surface's drawn mesh until its water moves
+  more than `mm`, so gusty water stops rebuilding every chunk each step; drawing only (#579).
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
 - Changed: every player of an online game needs this version; an older one gets no answer.
