@@ -1402,6 +1402,7 @@ error components.parse
 error components.shadows
 error components.shape
 error components.type
+error crowd.parts_unusable
 error docs.stale
 error docs.surface_break
 error file.missing

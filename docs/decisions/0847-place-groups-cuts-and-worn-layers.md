@@ -38,6 +38,11 @@ things (a sleeve, a coat) that fit every body plan and every shape the channels 
   next to it, so the channels move both alike, and `swell` is the one kind that can close the
   gap (by its stated depth), which the game sees in its own channel table.
 
+- `project_validate` (and `scene_validate`) warn `crowd.parts_unusable` on a `CrowdParts`
+  whose library is missing or not a library, was made for another bake, sits on a bake with no
+  body section, or holds a part skinned past the bake's joints (the bake was made again after
+  the library, so its parts no longer meet the surface).
+
 ## Consequences
 
 A picture test draws 30 bodies cut at the middle joint with a cap, 30 with a sleeve and 30

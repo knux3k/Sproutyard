@@ -143,7 +143,7 @@ cost within noise.
 
 ## ANI-14 A body of many parts, drawn as one
 
-- Status (ANI-14): open; part library, weld, one multi-draw, place groups, cuts, worn layers and reduced mid parts built 2026-12-24 (decisions 0833, 0834, 0835, 0847); GPU-written instances, library atlas and material slots, `project_validate` check next
+- Status (ANI-14): open; part library, weld, one multi-draw, place groups, cuts, worn layers and reduced mid parts built 2026-12-24 (decisions 0833, 0834, 0835, 0847); `project_validate` check built; GPU-written instances, library atlas and material slots next
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: ANI-13.
 - Decision numbers: 0833, 0834, 0835, 0847.
