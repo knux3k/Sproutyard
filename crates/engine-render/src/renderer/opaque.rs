@@ -149,6 +149,9 @@ pub(super) struct Instances {
     /// This frame's bulk draw parts' copies, measured in parallel, one list per part in
     /// frame order.
     bulk_parts: Vec<Vec<BulkCopy>>,
+    /// One draw's instances in view while they are put near to far (decision 0905): sort
+    /// key, instance name, sun shadow map bits.
+    near_first: Vec<(u64, u32, u8)>,
 }
 
 /// One copy of a bulk draw's part, measured on a job thread before it is grouped.
@@ -163,6 +166,10 @@ struct BulkCopy {
 /// Fewer bulk copies than this in a frame are measured on this thread: waking the pool
 /// costs more than they do.
 const BULK_PARALLEL_MIN: usize = 2048;
+
+/// A draw with more instances in view than this keeps them in frame order (decision 0905):
+/// sorting a meadow's tens of thousands of grass copies would cost milliseconds a frame.
+const NEAR_FIRST_MAX: u32 = 4096;
 
 impl Instances {
     /// This frame's instances by their place in the instance buffer, read on the CPU.
@@ -320,11 +327,13 @@ pub(super) fn prepare<'a>(
         used,
         class_of,
         bulk_parts,
+        near_first,
         ..
     } = inst;
     // Instances, grouped by (model, part, material source) so every group is one
-    // instanced draw. Groups are kept in a stable order (BTreeMap key) and instances
-    // within a group in entity order, so frames are reproducible.
+    // instanced draw. Groups are kept in a stable order (key order) and instances within
+    // a group in entity order, then those in view near to far (decision 0905, ties in
+    // entity order), so frames are reproducible.
     // Pass 1 writes every instance once, in frame order, with its group number; pass 2
     // scatters them into one buffer ordered by group key. The model lookup and the group
     // lookup are skipped while the key repeats (entities come sorted by id, so runs of
@@ -765,6 +774,7 @@ pub(super) fn prepare<'a>(
         maps_at[*slot as usize] = maps;
         *slot += 1;
     }
+    sort_near_first(&calls, (src_of, &mut maps_at), (&sources, near_first), views);
     // Sun shadow maps draw only the casters inside them (decision 0102): each map gets a copy
     // of those instances after the main ones, one range per draw. Without this every map drew
     // every caster, so four cascades cost about four times the scene's triangles. The test is
@@ -826,6 +836,59 @@ pub(super) fn prepare<'a>(
     }
     let first_blended = calls.len();
     Meshes { calls, first_blended }
+}
+
+/// Puts each opaque or cut-out draw's instances in view near to far (decision 0905), so the
+/// depth test drops more hidden pixels before the lit shader runs. Depth is along the views'
+/// mean forward axis (the centre of the eyes for a stereo pair), of each instance's bounding
+/// sphere centre; equal depths keep frame order. Draw order, ranges and batching stay as
+/// they are; see-through and blended game shader draws keep frame order (their own sort and
+/// ties depend on it), and so do shadow-only instances.
+fn sort_near_first(
+    calls: &[DrawCall],
+    (src_of, maps_at): (&mut [u32], &mut [u8]),
+    (sources, scratch): (&Sources, &mut Vec<(u64, u32, u8)>),
+    views: &[(View, &Target)],
+) {
+    let Some(((first, _), rest)) = views.split_first() else {
+        return;
+    };
+    let axis = rest.iter().fold(first.view.row(2), |a, (v, _)| a + v.view.row(2)) / views.len() as f32;
+    for call in calls {
+        let opaque = match call.game {
+            Some((g, _)) => g.options.blend == engine_core::shader::ShaderBlend::Opaque,
+            None => !call.look.blended(),
+        };
+        if !opaque || call.seen < 2 || call.seen > NEAR_FIRST_MAX {
+            continue;
+        }
+        let seen = call.instances.start as usize..(call.instances.start + call.seen) as usize;
+        let c = call.part.bounds.center.extend(1.0);
+        scratch.clear();
+        scratch.extend(seen.clone().map(|k| {
+            let tag = src_of[k];
+            let centre = Mat4::from_cols_array_2d(&sources.get(tag).model) * c;
+            // View space looks down -z: the depth grows away from the eyes.
+            let depth = -axis.dot(centre);
+            // Names grow in frame order, so they break ties as before.
+            (
+                (u64::from(sortable(depth)) << 32) | u64::from(tag),
+                tag,
+                maps_at[k],
+            )
+        }));
+        scratch.sort_unstable_by_key(|e| e.0);
+        for (k, &(_, tag, maps)) in seen.zip(scratch.iter()) {
+            src_of[k] = tag;
+            maps_at[k] = maps;
+        }
+    }
+}
+
+/// A float's bits as a number that sorts as the float does (a NaN goes to one end).
+fn sortable(d: f32) -> u32 {
+    let b = d.to_bits();
+    if b >> 31 == 1 { !b } else { b | 1 << 31 }
 }
 
 /// Level `level` in an instance's flag bits for the level of detail view (decision 0420):
@@ -922,5 +985,28 @@ mod tests {
         let backdrop = [true, false, true, false];
         assert_eq!(super::draw_order(&keys, &backdrop), vec![1, 3, 0, 2]);
         assert_eq!(super::draw_order(&keys, &[false; 4]), vec![0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn sortable_keeps_float_order() {
+        let v = [
+            f32::NEG_INFINITY,
+            -3.5,
+            -0.0,
+            0.0,
+            1e-30,
+            2.0,
+            1e30,
+            f32::INFINITY,
+        ];
+        for w in v.windows(2) {
+            assert!(
+                super::sortable(w[0]) <= super::sortable(w[1]),
+                "{} {}",
+                w[0],
+                w[1]
+            );
+        }
+        assert!(super::sortable(-1.0) < super::sortable(1.0));
     }
 }
