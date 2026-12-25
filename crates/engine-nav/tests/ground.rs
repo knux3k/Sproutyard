@@ -30,7 +30,7 @@ struct Boxes {
     paint: Vec<[i64; 4]>,
     numbers: [i64; 2],
     pending: Vec<GroundRect>,
-    /// Boxes put at the end of the tick, after navigation read the ground (decision 0877).
+    /// Boxes put at the end of the tick, after navigation read the ground (decision 0897).
     late: Vec<[i64; 5]>,
     /// The numbered changes, for [`Numbered`].
     log: GroundLog,
@@ -120,7 +120,7 @@ fn rect(q: [i64; 5]) -> GroundRect {
     }
 }
 
-/// Adds numbered changes to the test ground (decision 0877).
+/// Adds numbered changes to the test ground (decision 0897).
 struct Numbered;
 
 impl engine_core::Module for Numbered {
@@ -442,7 +442,7 @@ fn runs_repeat_on_one_and_four_threads_and_after_a_snapshot_with_changes_waiting
     }
 }
 
-/// Decision 0877: a pit dug at the end of a tick, after navigation read the ground, is lost
+/// Decision 0897: a pit dug at the end of a tick, after navigation read the ground, is lost
 /// to a reader of the per-tick list (cleared at that same end) and read at the next tick by
 /// one that holds the number of the next change.
 #[test]

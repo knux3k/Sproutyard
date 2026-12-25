@@ -1,4 +1,4 @@
-# 0877: Ground changes are numbered, so a reader never misses one made later in the tick
+# 0897: Ground changes are numbered, so a reader never misses one made later in the tick
 
 Date: 2026-12-25. Status: accepted. On decisions 0333, 0430 (the ground seam), 0482
 (fluid over terrain) and 0494 (navigation over changing ground). Focus 1 (modularity).

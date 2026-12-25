@@ -313,7 +313,7 @@ pub struct FluidWorld {
     fields: BTreeMap<u64, FieldRt>,
     /// Every `FluidBlock` as last applied, by scene id.
     blocks: Vec<fine::Block>,
-    /// The number of the next ground change to read (decision 0877); `None` until the first
+    /// The number of the next ground change to read (decision 0897); `None` until the first
     /// read after a build, which starts where the last tick ended.
     ground_seen: Option<u64>,
 }
@@ -963,7 +963,7 @@ impl Module for FluidModule {
     }
 
     // Everything else a field holds is in its components. Only the number of the next ground
-    // change to read is not, and it matters only while a change waits (decision 0877): eight
+    // change to read is not, and it matters only while a change waits (decision 0897): eight
     // bytes, saved then and only then, so other snapshots keep their bytes.
     fn save(&self, world: &World) -> Option<Vec<u8>> {
         let fw = world.get_resource::<FluidWorld>()?;

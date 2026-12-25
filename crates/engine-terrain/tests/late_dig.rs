@@ -1,4 +1,4 @@
-//! Ground changed late in a tick (decision 0877): game code that digs after the fluid step,
+//! Ground changed late in a tick (decision 0897): game code that digs after the fluid step,
 //! in the effects stage, used to be lost, since the per-tick list of changes is cleared at
 //! the end of the tick. Readers now hold the number of the next change and read it at their
 //! next step: the water follows a late dig as it follows one made between ticks, and a

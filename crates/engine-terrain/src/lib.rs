@@ -149,7 +149,7 @@ pub struct TerrainWorld {
     tiles: BTreeMap<u64, tiles::TileSet>,
     /// Reused list of loaded cells, so following cells allocates nothing per tick.
     scratch: Vec<(i32, i32)>,
-    /// Ground rectangles changed, numbered (decision 0877): readers of the per-tick list get
+    /// Ground rectangles changed, numbered (decision 0897): readers of the per-tick list get
     /// what came since the end of the last tick, numbered readers what came since they read.
     changed: engine_core::ground::GroundLog,
     last: Option<Tick>,
@@ -245,7 +245,7 @@ impl Module for TerrainModule {
     // On a restore `init` builds the grid from the component (whose edit strings are the
     // snapshot's) with the same body keys, and the physics snapshot then puts back the bodies
     // exactly as they were, contacts included. The snapshot data is only the numbered change
-    // log (decision 0877), and only while it keeps changes that readers may not have read:
+    // log (decision 0897), and only while it keeps changes that readers may not have read:
     // a change made after a reader's read is still owed to it after a restore.
     fn save(&self, world: &World) -> Option<Vec<u8>> {
         let tw = world.get_resource::<TerrainWorld>()?;

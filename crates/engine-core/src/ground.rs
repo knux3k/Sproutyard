@@ -72,7 +72,7 @@ impl GroundRect {
     }
 }
 
-/// Changes of the ground in the order they were made, each with a number (decision 0877).
+/// Changes of the ground in the order they were made, each with a number (decision 0897).
 ///
 /// [`GroundChangedFn`] lists what changed since the end of the last tick, so a reader that
 /// runs before a change in the same tick never sees it: the list is cleared at the end of the
@@ -307,7 +307,7 @@ pub type GroundEditFn = fn(&mut World, &GroundEdit) -> Result<usize, String>;
 /// returns the number to ask from next time: [`GroundLog::since`] on the ground module's log.
 pub type GroundChangesSinceFn = fn(&World, Option<u64>, &mut Vec<GroundRect>) -> u64;
 
-/// The numbered ground changes (decision 0877), filled by the ground module beside
+/// The numbered ground changes (decision 0897), filled by the ground module beside
 /// [`GroundAccess`]. A separate resource so ground modules written before it still build.
 #[derive(Resource, Clone, Copy)]
 pub struct GroundChanges {
