@@ -493,6 +493,18 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("WeatherWatch", "struct"),
     ("WorldWeather", "struct"),
     ("WorldWeatherState", "struct"),
+    ("ScatterAccess", "struct"),
+    ("ScatterPlant", "struct"),
+    ("ScatterFilter", "struct"),
+    ("ScatterRowView", "struct"),
+    ("Scatter", "struct"),
+    ("ScatterItem", "struct"),
+    ("ScatterSurface", "enum"),
+    ("ScatterClimate", "struct"),
+    ("ScatterState", "struct"),
+    ("ScatterStage", "struct"),
+    ("StageRule", "struct"),
+    ("ScatterPiece", "struct"),
 ];
 
 /// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).

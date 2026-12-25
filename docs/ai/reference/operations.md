@@ -6655,10 +6655,12 @@ Input:
 | `max_rollback` | integer \| null |  | Rollback: ticks a player may run past the last confirmed one (1 to 60). Default 12. |
 | `mode` | NetMode \| null |  | `lockstep` (default) or `rollback`. |
 | `players` | integer \| null |  | Players at the start, including the host when it plays (1 to 8). Default 2. |
+| `rate_kbit` | number \| null |  | Each peer's link in kbit/s each way, host included (0815). |
 | `rejoin_at` | integer \| null |  | The `drop_slot` player comes back at this host tick from a new address. |
 | `rejoin_grace_ms` | integer \| null |  | How long a dropped slot is kept (ms). Default 0, or 30000 with `rejoin_at`. |
 | `scene` | string | yes | Scene file, relative to the project root. |
 | `seed` | integer \| null |  | Seed of the sims, the inputs and the network. Default 1. |
+| `snapshot_rate` | integer \| null |  | Snapshot bytes a second per joiner (0815). |
 | `streams` | boolean \| null |  | Every player also streams two moving hand poses and two grips (decision 0812); the report then says how old a stream value was when stamped (`stream_age_ms`). Lockstep only. Default false. |
 | `ticks` | integer \| null |  | Ticks the host runs. Default 600. |
 | `watch_join_at` | integer \| null |  | Host tick at which the watchers join. Default 0. |
@@ -6678,12 +6680,17 @@ Output:
 | `hash_checks` | integer | yes | Hash comparisons made by the session protocol. |
 | `host_bytes_per_tick` | number | yes | Host bytes sent per tick, average. |
 | `host_hash` | string | yes |  |
+| `join_progress_gap_seconds` | number \| null |  |  |
+| `join_seconds` | number \| null |  | The `late_join_at` player: seconds from its hello to its welcome being complete, and the longest wait between two of its progress reports. |
 | `largest_datagram` | integer | yes | The largest datagram sent by any peer, transport header included. |
 | `migrations` | array of array of any | yes | Host migrations (`host_drop_at`): the new host's slot and the tick it took over at. `host_hash` is then the last host's, and a former host is listed in `peers` without a final hash. |
 | `peers` | array of PeerReport | yes |  |
+| `queue_drops` | integer | yes | Datagrams dropped by a full link queue (`rate_kbit`). |
 | `rejoined_slot` | integer \| null |  | The slot the player of `rejoin_at` was welcomed into (the dropped slot when the rejoin came within the grace time). |
 | `rollback` | RollbackReport \| null |  | With `mode: rollback`: rollback counts and costs. |
 | `seconds` | number | yes | Virtual seconds of play. |
+| `snapshot_bytes` | integer \| null |  | The largest snapshot sent, compressed, and its size unpacked (decision 0815). |
+| `snapshot_unpacked_bytes` | integer \| null |  |  |
 | `stream_age_ms` | integer \| null |  | With `streams`: the oldest a stream value was when the host stamped it into a frame, in milliseconds from its sample (the trip from client to host plus the wait for a tick). |
 
 ## `desync_compare`
