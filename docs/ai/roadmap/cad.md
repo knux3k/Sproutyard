@@ -62,7 +62,7 @@ normals and threads. The game's six files are checked by AST-23.
 
 - Status (AST-17): done 2026-12-23, PR 521, level usable
 - Proof (AST-17): `cargo test -p engine-step` (made fixture: every solid closed, volumes against OpenCASCADE, inch units, damaged copies cost one part or give a code; 10,000 hostile mutations); `cargo test -p engine-assets --lib step_file` (metres, Y up, stage and part pieces); one-time run on private real models: every solid read, no edge on three triangles, volumes within 2.5 %. Linux cloud container.
-- Unchecked (AST-17): pictures against glTF versions; mesh bytes on Windows; no cache yet (AST-18).
+- Unchecked (AST-17): mesh bytes on Windows (AST-18's pinned blob checks them).
 - Tier: Opus. Size: L. Wave: 2. Escalate any change to how glTF models load.
 - Needs: none.
 - Unlocks: AST-18 to AST-23.
@@ -105,7 +105,9 @@ runs without a crash; the drift hash and every reference image are unchanged.
 
 ## AST-18 Convert once, cache and reload
 
-- Status (AST-18): open
+- Status (AST-18): done 2026-12-24, PR 525, level usable
+- Proof (AST-18): step_cache tests (counter, pinned blob, pack without reader), asset_reload step test; a packaged test game draws a STEP model with no reader; made 146-solid building read 9.5 s, cached 0.037 s; pictures against glTF checked privately.
+- Unchecked (AST-18): Windows run of the pinned blob (next full run); a pack also holds the STEP file; hashing it is most of a cached load.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AST-17, AST-12, AST-1.
 - Decision numbers: 0793.
