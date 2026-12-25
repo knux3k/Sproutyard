@@ -476,3 +476,31 @@ fn a_sync_writes_its_base_after_the_cloud() {
     assert!(base.exists());
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// A damaged `achievements.json` (cut off by a power cut, edited by hand) is set aside as
+/// `achievements.json.damaged` and the platform opens empty, instead of failing at every
+/// start; a stat that is not a finite number is refused, as JSON would write it as `null`.
+#[test]
+fn a_damaged_platform_file_is_set_aside_and_bad_stats_are_refused() {
+    let dir = engine_host::temp_dir("platform-damaged").unwrap();
+    let file = dir.path().join("achievements.json");
+    std::fs::write(&file, b"{\"unlocked\": [\"FIRST").unwrap();
+    let p = OfflinePlatform::open(dir.path()).unwrap();
+    assert!(!p.is_unlocked("FIRST_BUILD").unwrap());
+    assert_eq!(
+        std::fs::read(dir.path().join("achievements.json.damaged")).unwrap(),
+        b"{\"unlocked\": [\"FIRST"
+    );
+    let defs = parse_definitions(DEFS).unwrap();
+    let mut t = Tracker::new(defs, p);
+    for v in [f32::NAN, f32::INFINITY] {
+        assert_eq!(
+            t.set_stat("distance", StatValue::Float(v)).unwrap_err().code,
+            codes::KIND
+        );
+    }
+    t.set_stat("distance", StatValue::Float(2.5)).unwrap();
+    t.store().unwrap();
+    t.backend.flush().unwrap();
+    assert!(OfflinePlatform::open(dir.path()).is_ok());
+}

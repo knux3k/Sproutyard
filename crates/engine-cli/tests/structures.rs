@@ -88,4 +88,19 @@ fn the_structure_operations_change_and_report_a_live_house() {
         .call("structure_info", json!({ "session": s, "entity": 1 }))
         .unwrap_err();
     assert_eq!(err.0[0].code, "agent.no_entity");
+    // A piece the house does not have is an error, not an unchanged answer.
+    for (op, input) in [
+        (
+            "structure_break",
+            json!({ "session": s, "entity": 4, "pieces": ["wal_3"] }),
+        ),
+        (
+            "structure_set_stage",
+            json!({ "session": s, "entity": 4, "add": ["wal_3"] }),
+        ),
+    ] {
+        let err = agent.call(op, input).unwrap_err();
+        assert_eq!(err.0[0].code, "structure.piece", "{op}");
+        assert!(err.0[0].message.contains("wal_3"), "{op}: {}", err.0[0].message);
+    }
 }

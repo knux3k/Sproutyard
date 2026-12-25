@@ -276,6 +276,45 @@ fn refresh_keeps_edits_outside_the_config_block() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+/// A refresh whose scene rebuild fails keeps the scenes it had: a bad step in
+/// custom.ops.json is refused and the last good scene is still there.
+#[test]
+fn a_failed_refresh_keeps_the_old_scenes() {
+    let tmp = engine_host::temp_dir("starter-refresh-fails").unwrap();
+    let root = tmp.path();
+    std::fs::write(
+        root.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"t","version":1}"#,
+    )
+    .unwrap();
+    let mut agent = Agent::new(root, false);
+    agent
+        .call(
+            "game_make",
+            json!({"path": "g", "prompt": PROMPTS[0].1, "answers": {"style": "soft watercolor"}}),
+        )
+        .unwrap();
+    // An edit made with the ordinary operations, which the rebuild would not make.
+    agent
+        .call(
+            "entity_create",
+            json!({"scene": "g/scenes/main.scene.json", "name": "my-own-lamp", "components": {}}),
+        )
+        .unwrap();
+    let scene = root.join("g/scenes/main.scene.json");
+    let before = std::fs::read(&scene).unwrap();
+    std::fs::write(
+        root.join("g/custom.ops.json"),
+        r#"{"format":"marionette.ops","version":1,"ops":[{"op":"no_such_operation","input":{}}]}"#,
+    )
+    .unwrap();
+    let e = agent
+        .call("game_make", json!({"path": "g", "refresh": true}))
+        .unwrap_err();
+    assert_eq!(e.0[0].code, "agent.unknown_operation", "{e:?}");
+    assert!(std::fs::read(&scene).unwrap() == before, "the old scene was lost");
+}
+
 #[test]
 fn bad_briefs_list_every_problem() {
     let mut agent = Agent::new(temp_root("bad"), false);

@@ -2001,6 +2001,13 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
     if radius < 1 {
         return Err("the radius must be at least 1 mm".into());
     }
+    // Refused before any stroke, so no face or tile is changed by half an edit.
+    if radius > crate::grid::MAX_RADIUS_MM {
+        return Err(format!(
+            "the radius must be at most {} km",
+            crate::grid::MAX_RADIUS_MM / 1_000_000
+        ));
+    }
     let strokes = strokes_of(&set.spec, cx, cz, radius);
     if strokes.is_empty() {
         return Ok(0);

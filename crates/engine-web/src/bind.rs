@@ -59,6 +59,13 @@ pub fn saves_changed() -> Vec<String> {
     crate::play::page_saves().take_changed()
 }
 
+/// Names from `saves_changed` that the storage transaction did not keep (it failed or was
+/// aborted): the next `saves_changed` lists them again.
+#[wasm_bindgen]
+pub fn saves_not_stored(names: Vec<String>) {
+    crate::play::page_saves().not_stored(names);
+}
+
 /// The bytes of a file in the page's save folder, or `undefined` when there is none.
 #[wasm_bindgen]
 pub fn saves_get(name: &str) -> Option<Vec<u8>> {

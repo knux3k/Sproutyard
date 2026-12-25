@@ -18,7 +18,7 @@
 use crate::observe::{CompareOp, Predicate, holds, lookup, matching, parse_size, render_pixels};
 use crate::project::{find_files, rel};
 use crate::{Agent, Op, codes, op, read_text};
-use engine_core::{Diagnostic, Errors};
+use engine_core::{Diagnostic, Errors, EventLog};
 use engine_render::assets::decode_png;
 use engine_render::compare::{REFERENCE_THRESHOLD, diff, within_reference_tolerance};
 use schemars::JsonSchema;
@@ -252,11 +252,67 @@ pub(crate) fn run_project_tests(agent: &mut Agent) -> (usize, usize) {
         },
     ) {
         Ok(out) => (out.passed, out.failed),
-        Err(_) => (0, 0),
+        // No test files at all is no test; any other error is a test that did not run.
+        Err(e) if e.0.iter().all(|d| d.code == codes::NOT_FOUND) => (0, 0),
+        Err(_) => (0, 1),
     }
 }
 
 type Outcome = (String, Vec<AssertionResult>, Option<ImageResult>);
+
+/// Matching events per `Event` assertion, counted from the log after each tick.
+struct Tally {
+    /// Absolute log position read up to.
+    read: u64,
+    /// Count per assertion index (zero for assertions that are not `Event`).
+    counts: Vec<usize>,
+    /// Events dropped from the log before they were read.
+    missed: u64,
+    /// The latest tick a missed event can have had.
+    missed_through: Option<u64>,
+}
+
+impl Tally {
+    /// Starts after what the log already holds: events from before the run (loading,
+    /// input) count as the old check counted them, so they are read on the first tick.
+    fn new(log: &EventLog, assertions: usize) -> Self {
+        Self {
+            read: log.dropped,
+            counts: vec![0; assertions],
+            missed: 0,
+            missed_through: None,
+        }
+    }
+
+    fn read(&mut self, log: &EventLog, assertions: &[Assertion]) {
+        // A restored save forgets events from the back; nothing past the end is re-read.
+        self.read = self.read.min(log.end());
+        if log.dropped > self.read {
+            self.missed += log.dropped - self.read;
+            let first_kept = log.events.front().map_or(u64::MAX, |e| e.tick);
+            self.missed_through = Some(self.missed_through.map_or(first_kept, |m| m.max(first_kept)));
+        }
+        for e in log.since(self.read) {
+            for (i, a) in assertions.iter().enumerate() {
+                if let Assertion::Event {
+                    kind,
+                    tick,
+                    entity,
+                    sound,
+                    ..
+                } = a
+                    && &e.kind == kind
+                    && tick.is_none_or(|t| e.tick == t)
+                    && entity.is_none_or(|id| e.entity == Some(id))
+                    && sound.as_ref().is_none_or(|s| e.detail["sound"] == s.as_str())
+                {
+                    self.counts[i] += 1;
+                }
+            }
+        }
+        self.read = log.end();
+    }
+}
 
 /// What the run sounds like, for `Audio` assertions.
 #[cfg(feature = "audio")]
@@ -317,8 +373,35 @@ fn audio_holds(
 }
 
 fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
+    if s.assertions.is_empty() && s.image.is_none() {
+        return Err(Diagnostic::error(
+            codes::BAD_INPUT,
+            "the scenario has no assertions and no image, so it cannot fail",
+        )
+        .fix("add an assertion, such as a `state_hash` or a `count`")
+        .into());
+    }
     let mut sim = crate::project::load_sim(agent, &s.scene, s.seed)?;
+    // The world's own registry, so a game's declared components count (as observe_query).
+    for a in &s.assertions {
+        if let Assertion::Count { with, .. } = a
+            && let Some(name) = with
+                .iter()
+                .find(|n| sim.registry().get(n).is_none() && sim.registry().game().get(n).is_none())
+        {
+            return Err(Diagnostic::error(
+                codes::NOT_FOUND,
+                format!("unknown component `{name}` in `count.with`"),
+            )
+            .component(name.clone())
+            .fix("list component names with project_schema")
+            .into());
+        }
+    }
     crate::engine::feed(agent, &mut sim, s.input.as_deref(), &[])?;
+    // Events are counted as they happen: the log keeps only the newest, so a long run that
+    // made many events could no longer show how many of one kind there were.
+    let mut tally = Tally::new(sim.events(), s.assertions.len());
     // With an audio assertion the ticks run inside the mixdown (the same steps, plus sound).
     let audio = s.assertions.iter().any(|a| matches!(a, Assertion::Audio { .. }));
     let heard = if let Some(dir) = &s.saves {
@@ -334,15 +417,21 @@ fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
         for _ in 0..s.ticks {
             sim.step();
             host.after_step(&mut sim)?;
+            tally.read(sim.events(), &s.assertions);
         }
         host.finish();
         Err(String::new())
     } else if audio {
         mixdown(&mut sim, s.ticks)
     } else {
-        sim.run(s.ticks);
+        for _ in 0..s.ticks {
+            sim.step();
+            tally.read(sim.events(), &s.assertions);
+        }
         Err(String::new())
     };
+    // The audio path runs its ticks inside the mixdown: what the log still holds is read now.
+    tally.read(sim.events(), &s.assertions);
     let hash = sim.state_hash();
     let scene = sim.snapshot();
     let mut results = Vec::new();
@@ -377,27 +466,33 @@ fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
             Assertion::Event {
                 kind,
                 tick,
-                entity,
-                sound,
                 at_least,
                 at_most,
+                ..
             } => {
-                let n = sim
-                    .events()
-                    .events
-                    .iter()
-                    .filter(|e| &e.kind == kind)
-                    .filter(|e| tick.is_none_or(|t| e.tick == t))
-                    .filter(|e| entity.is_none_or(|id| e.entity == Some(id)))
-                    .filter(|e| sound.as_ref().is_none_or(|s| e.detail["sound"] == s.as_str()))
-                    .count();
+                let n = tally.counts[index];
                 let min = at_least.unwrap_or(if at_most.is_some() { 0 } else { 1 });
-                let ok = n >= min && at_most.is_none_or(|m| n <= m);
+                // Events dropped before they were read may have matched: a count under
+                // `at_most` is then unknown, unless the tick asked for came after them.
+                let unsure =
+                    at_most.is_some() && tally.missed_through.is_some_and(|m| tick.is_none_or(|t| t <= m));
+                let ok = n >= min && at_most.is_none_or(|m| n <= m) && !unsure;
                 let range = match at_most {
                     Some(m) => format!("{min} to {m}"),
                     None => format!("at least {min}"),
                 };
-                (ok, format!("{n} matching `{kind}` events; expected {range}"))
+                let note = if unsure {
+                    format!(
+                        " (the event log dropped {} events before they were counted, so the count is unknown)",
+                        tally.missed
+                    )
+                } else {
+                    String::new()
+                };
+                (
+                    ok,
+                    format!("{n} matching `{kind}` events; expected {range}{note}"),
+                )
             }
             Assertion::StateHash(expected) => (
                 &hash == expected,

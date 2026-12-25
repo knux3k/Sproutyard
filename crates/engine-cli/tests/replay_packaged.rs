@@ -87,3 +87,28 @@ fn a_recorded_run_replays_to_the_same_hash_from_the_packaged_binary() {
     assert!(line(&out)["error"].as_str().unwrap().contains("replay.file"));
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `--replay` names the file as the player typed it, from the folder they are in: it is read
+/// from there, not from the game folder the packaged game moves into.
+#[test]
+fn a_replay_named_from_another_folder_is_found() {
+    let (dir, bin) = package("elsewhere");
+    let input = json!({ "scene": "playground2d.scene.json", "seed": 4, "ticks": 60,
+        "input": "playground2d.inputs.json", "path": "lap.replay.json" });
+    let rec = line(&run(
+        &bin,
+        &dir,
+        &["--json", "op", "replay_record", &input.to_string()],
+    ));
+    assert!(rec["result"]["state_hash"].is_string(), "{rec}");
+    let other = engine_host::temp_dir("replay-elsewhere").unwrap();
+    std::fs::rename(dir.join("lap.replay.json"), other.path().join("mine.replay.json")).unwrap();
+    let out = run(
+        &bin,
+        other.path(),
+        &["--replay", "mine.replay.json", "--headless"],
+    );
+    let v = line(&out);
+    assert_eq!(v["verified"], true, "{v}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

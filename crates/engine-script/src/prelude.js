@@ -60,6 +60,11 @@
   // enemies looking at the same four players parse each player's state once, not 200 times,
   // and a changed text is parsed again. Cleared when it grows past `SHARED_MAX` (ids of
   // removed entities would otherwise stay).
+  // Most messages waiting in one inbox (an off entity's, decision 0343): past it the
+  // oldest go. Each full inbox is logged once while the scripts run (`fullInboxes` is not
+  // saved; it only quiets the log, bounded like `shared`).
+  const INBOX_MAX = 256;
+  const fullInboxes = new Set();
   const SHARED_MAX = 4096;
   const shared = new Map();
   const stateOf = (id) => {
@@ -709,6 +714,14 @@
       if (!h.has(id, "Script")) throw new Error(`script.no_script: entity ${id} has no script to receive messages`);
       const inbox = parse(h.get(id, "ScriptInbox"));
       const list = inbox ? JSON.parse(inbox.data) : [];
+      if (list.length >= INBOX_MAX) {
+        list.splice(0, list.length - INBOX_MAX + 1);
+        if (!fullInboxes.has(id)) {
+          if (fullInboxes.size >= SHARED_MAX) fullInboxes.clear();
+          fullInboxes.add(id);
+          h.log(`script.inbox_full: entity ${id} has ${INBOX_MAX} messages waiting (switched off?); the oldest are dropped`);
+        }
+      }
       list.push({ from: turn.id, kind: String(kind), detail: detail === undefined ? null : JSON.parse(JSON.stringify(detail)) });
       h.set(id, "ScriptInbox", JSON.stringify({ data: JSON.stringify(list) }));
     },
@@ -784,8 +797,9 @@
     turn = now;
     let state = null;
     let error = null;
+    let self = null;
     try {
-      const self = new Entity(id);
+      self = new Entity(id);
       // Parsed on first use: a turn that never reads or sets `self.state` (a script that
       // thinks every few ticks, say) leaves its text as it was, with no parse and no
       // stringify. The first turn always goes through, so the saved text is the stringified one.
@@ -820,6 +834,15 @@
       state = now.touched ? JSON.stringify(self.state ?? {}) : stateText;
     } catch (e) {
       error = errorText(e);
+      // The first turn saves its state also when it threw, so `start` runs once (as in
+      // Unity): run again, it would repeat its spawns and other effects every tick.
+      if (isNew) {
+        try {
+          state = self === null ? stateText : JSON.stringify(self.state ?? {});
+        } catch {
+          state = stateText;
+        }
+      }
     }
     const timers = turn.used ? JSON.stringify(turn.timers) : null;
     turn = null;

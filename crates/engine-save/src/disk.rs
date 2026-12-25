@@ -62,6 +62,12 @@ impl MemoryFolder {
         std::mem::take(&mut self.lock().changed).into_iter().collect()
     }
 
+    /// Marks `names` as changed again: the page's storage did not keep them (a failed or
+    /// aborted transaction), so the next [`MemoryFolder::take_changed`] reports them again.
+    pub fn not_stored(&self, names: Vec<String>) {
+        self.lock().changed.extend(names);
+    }
+
     fn put(&self, name: String, bytes: Vec<u8>) {
         let mut t = self.lock();
         t.changed.insert(name.clone());

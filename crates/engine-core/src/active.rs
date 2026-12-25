@@ -92,27 +92,49 @@ fn forget(changes: Option<ResMut<OffChanges>>) {
     }
 }
 
-fn update(world: &mut World) {
-    refresh(world);
+/// The queries [`refresh`] reads, kept between ticks in `update`'s `Local`: building a query
+/// walks every archetype and allocates, which cost more than the rest of an idle tick. The
+/// schedule is rebuilt whenever the sim swaps its world, so these belong to the world they read.
+struct RefreshQueries {
+    roots: QueryState<Entity, With<Inactive>>,
+    marked: QueryState<Entity, With<Off>>,
+    kids: QueryState<(Entity, &'static ChildOf)>,
+}
+
+impl FromWorld for RefreshQueries {
+    fn from_world(world: &mut World) -> Self {
+        Self {
+            roots: world.query_filtered(),
+            marked: world.query_filtered(),
+            kids: world.query(),
+        }
+    }
+}
+
+fn update(world: &mut World, mut q: Local<RefreshQueries>) {
+    refresh_with(world, &mut q);
 }
 
 /// Brings `Off` up to date with `Inactive` and `ChildOf`, appends what switched to
 /// [`OffChanges`] and returns whether anything did. Called by the tick, on load, and by
 /// operations that edit `Inactive` or `ChildOf` between ticks.
 pub fn refresh(world: &mut World) -> bool {
-    let mut roots = world.query_filtered::<Entity, With<Inactive>>();
-    let mut marked = world.query_filtered::<Entity, With<Off>>();
-    let now: BTreeSet<Entity> = marked.iter(world).collect();
-    let mut want: BTreeSet<Entity> = roots.iter(world).collect();
+    let mut q = RefreshQueries::from_world(world);
+    refresh_with(world, &mut q)
+}
+
+/// [`refresh`] with queries kept by the caller.
+fn refresh_with(world: &mut World, q: &mut RefreshQueries) -> bool {
+    let now: BTreeSet<Entity> = q.marked.iter(world).collect();
+    let mut want: BTreeSet<Entity> = q.roots.iter(world).collect();
     if want.is_empty() && now.is_empty() {
         return false;
     }
     if !want.is_empty() {
         // Children by parent id, then everything under each inactive entity. The walk stops at
         // entities already reached, so a cycle (refused at load, possible after an edit) ends.
-        let mut kids = world.query::<(Entity, &ChildOf)>();
         let mut children: BTreeMap<u64, Vec<Entity>> = BTreeMap::new();
-        for (e, c) in kids.iter(world) {
+        for (e, c) in q.kids.iter(world) {
             children.entry(c.parent.0).or_default().push(e);
         }
         if !children.is_empty() {

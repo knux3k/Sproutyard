@@ -8,6 +8,7 @@
 //   export function start(self: Entity) { weapon.init(self); }
 //   export function onMessage(self: Entity, m: Message) { weapon.onMessage(self, m); }
 //   export function update(self: Entity) { weapon.update(self); }
+//   export function onDestroy(self: Entity) { weapon.dispose(self); }
 //
 // or use `weapon_body.ts` as the whole script. Fire with the message `fire` (detail `dir`:
 // a world direction, optional), with `weapon.fire(self)`, or with the input action named in
@@ -200,6 +201,17 @@ function strike(self: Entity, w: Weapon, target: Entity, point: V, dir: V): void
   if (!target.has("Script") || (w.hurts !== "" && !target.hasTag(w.hurts))) return;
   engine.send(target, "damage", { amount: w.damage, knock: k, weapon: self.id });
   engine.emit("weapon.hit", { target: target.id, kind: w.kind, amount: w.damage });
+}
+
+/** Removes the shot pool, shots in flight too. Call it from the holder's `onDestroy`: the
+ *  pool's entities are separate, so they would outlive the holder. */
+export function dispose(self: Entity): void {
+  const w = self.state.weapon as Weapon | undefined;
+  if (!w) return;
+  for (const id of w.free) engine.destroy(id);
+  for (const s of w.shots) engine.destroy(s.id);
+  w.free = [];
+  w.shots = [];
 }
 
 /** Starts a reload when it can. True when one started. */

@@ -247,8 +247,16 @@ impl SaveFile {
     pub fn from_bytes(bytes: &[u8]) -> Result<Self, Errors> {
         let (header, start) = parse_header(bytes)?;
         let body = &bytes[start..];
-        let state_bytes = header.scene_bytes + header.modules.iter().map(|m| m.bytes).sum::<u64>();
-        let expected = state_bytes + header.part_list_bytes;
+        // Checked sums: a crafted header whose lengths wrap around to the body's length passed
+        // this check and the slices below then panicked (decision 0881).
+        let state_bytes = header
+            .modules
+            .iter()
+            .try_fold(header.scene_bytes, |sum, m| sum.checked_add(m.bytes));
+        let expected = state_bytes.and_then(|s| s.checked_add(header.part_list_bytes));
+        let (Some(state_bytes), Some(expected)) = (state_bytes, expected) else {
+            return Err(corrupt("save header lengths are too large (damaged)"));
+        };
         if body.len() as u64 != expected {
             return Err(corrupt(format!(
                 "save body is {} bytes, header says {expected} (truncated or damaged)",

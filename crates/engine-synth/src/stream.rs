@@ -236,6 +236,9 @@ pub fn open_stream(
             let mut chunk: Vec<[f32; 2]> = Vec::with_capacity(8192);
             let mut resampler = Resampler::default();
             let mut converted: Vec<[f32; 2]> = Vec::with_capacity(16_384);
+            // Frames read since the file was last opened: a pass with none ends a looping
+            // stream, which would otherwise reopen the file without pause for ever.
+            let mut pass_frames = 0usize;
             loop {
                 if reader_shared.stop.load(Relaxed) {
                     return;
@@ -247,6 +250,7 @@ pub fn open_stream(
                 chunk.clear();
                 match decoder.next(&mut chunk) {
                     Ok(true) => {
+                        pass_frames += chunk.len();
                         let target = reader_stats.rate().max(8000);
                         resampler.run(&chunk, decoder.rate, target, &mut converted);
                         for f in converted.drain(..) {
@@ -262,7 +266,8 @@ pub fn open_stream(
                         }
                     }
                     Ok(false) => {
-                        if looping {
+                        if looping && pass_frames > 0 {
+                            pass_frames = 0;
                             match FileDecoder::open(&path) {
                                 Ok(d) => decoder = d,
                                 Err(e) => {
@@ -322,18 +327,23 @@ impl Resampler {
             return;
         }
         let step = f64::from(from) / f64::from(to);
-        // `pos` is relative to `last` (index -1) then input[0..].
-        while self.pos < input.len() as f64 {
+        // `pos` is relative to `last` (index -1) then input[0..]. Only steps whose both ends are
+        // known are made here; the step after the packet's last sample waits for the next
+        // packet's first (decision 0881: holding it clicked at every packet).
+        let Some(&tail) = input.last() else {
+            return;
+        };
+        while self.pos < input.len() as f64 - 1.0 {
             let i = self.pos.floor();
             let t = (self.pos - i) as f32;
             let a = if i < 0.0 { self.last } else { input[i as usize] };
-            let b = input.get((i + 1.0) as usize).copied().unwrap_or(a);
+            let b = input[(i + 1.0) as usize];
             out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
             self.pos += step;
         }
         self.pos -= input.len() as f64;
-        self.last = input.last().copied().unwrap_or(self.last);
-        // The next chunk's first sample is at index 0 and `pos` may sit before it (-1..0).
+        self.last = tail;
+        // The next chunk's first sample is at index 0 and `pos` sits before it (-1..0).
     }
 }
 
@@ -382,5 +392,43 @@ impl Generator for StreamSource {
 
     fn finished(&self) -> bool {
         self.shared.ended.load(Relaxed) && self.rx.is_empty()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Resampler;
+
+    fn ramp(n: usize) -> Vec<[f32; 2]> {
+        (0..n).map(|i| [i as f32, -(i as f32)]).collect()
+    }
+
+    /// Cut into packets, a ramp resamples to the same samples as in one piece (decision 0881).
+    /// Before, the last step of every packet held its sample instead of reaching the next
+    /// packet's first, a click at every packet on a 44.1 kHz file played at 48 kHz.
+    #[test]
+    fn packets_resample_like_one_piece() {
+        let input = ramp(4410);
+        let mut whole = Vec::new();
+        Resampler::default().run(&input, 44_100, 48_000, &mut whole);
+        let mut cut = Vec::new();
+        let mut r = Resampler::default();
+        for packet in input.chunks(1152) {
+            r.run(packet, 44_100, 48_000, &mut cut);
+        }
+        let n = cut.len().min(whole.len());
+        for i in 0..n {
+            assert!(
+                (cut[i][0] - whole[i][0]).abs() < 1e-3,
+                "sample {i}: {:?} vs {:?}",
+                cut[i],
+                whole[i]
+            );
+        }
+        // A ramp stays a ramp: every step is the same size.
+        let step = 44_100.0 / 48_000.0;
+        for w in cut.windows(2) {
+            assert!((w[1][0] - w[0][0] - step).abs() < 1e-3, "{w:?}");
+        }
     }
 }

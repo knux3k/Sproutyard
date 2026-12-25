@@ -416,6 +416,87 @@ mod tests {
     }
 
     #[test]
+    fn what_a_deleted_hand_held_is_let_go_or_passed_to_the_other_hand() {
+        use engine_core::scene::SceneId;
+        let held = |hand: u64| Held {
+            hand: SceneRef(hand),
+            offset_translation: Vec3::default(),
+            offset_rotation: Quat::default(),
+        };
+        let second = |hand: u64| HeldSecond {
+            hand: SceneRef(hand),
+            offset_translation: Vec3::default(),
+            offset_rotation: Quat::default(),
+        };
+        let mut w = World::new();
+        // Hand 11 is still there; hands 10 and 12 were deleted.
+        w.spawn(SceneId(11));
+        let alone = w.spawn((SceneId(3), held(10))).id();
+        let shared = w.spawn((SceneId(4), held(10), second(11))).id();
+        let both = w.spawn((SceneId(5), held(10), second(12))).id();
+        let kept = w.spawn((SceneId(6), held(11), second(12))).id();
+        systems::hands_tick(&mut w);
+        assert!(w.get::<Held>(alone).is_none(), "nobody holds it");
+        assert_eq!(
+            w.get::<Held>(shared).map(|h| h.hand.0),
+            Some(11),
+            "the other hand has it"
+        );
+        assert!(w.get::<HeldSecond>(shared).is_none());
+        assert!(w.get::<Held>(both).is_none() && w.get::<HeldSecond>(both).is_none());
+        assert_eq!(w.get::<Held>(kept).map(|h| h.hand.0), Some(11));
+        assert!(w.get::<HeldSecond>(kept).is_none());
+    }
+
+    #[test]
+    fn a_hand_on_a_scaled_viewer_keeps_what_trails_within_its_scaled_reach() {
+        use engine_core::scene::SceneId;
+        use engine_core::spatial::Transform;
+        let mut w = World::new();
+        w.spawn((
+            SceneId(20),
+            engine_core::frame::ViewScale { scale: 1000.0 },
+            Transform::default(),
+        ));
+        let hand = Hand {
+            source: HandSource::Tracked {
+                follow: SceneRef(20),
+                grip: String::new(),
+                trigger: String::new(),
+            },
+            reach: 1.0,
+            ..Default::default()
+        };
+        let state = HandState {
+            holding: 3,
+            ..Default::default()
+        };
+        let he = w.spawn((SceneId(10), hand, state)).id();
+        let at = Transform {
+            translation: Vec3::new(5.0, 0.0, 0.0),
+            ..Default::default()
+        };
+        let obj = w
+            .spawn((
+                SceneId(3),
+                at,
+                Held {
+                    hand: SceneRef(10),
+                    offset_translation: Vec3::default(),
+                    offset_rotation: Quat::default(),
+                },
+            ))
+            .id();
+        // 5 m behind a hand of 1 m reach on a viewer 1000 times bigger: 5 mm for the player.
+        systems::carry_all(&mut w, &[(10, he)], 1.0 / 60.0, 1, false);
+        assert!(w.get::<Held>(obj).is_some(), "still held");
+        assert!(
+            w.get::<HandState>(he).is_some_and(|s| !s.straining),
+            "and no strain"
+        );
+    }
+
+    #[test]
     fn zero_reach_and_strength_mean_the_defaults() {
         let h = Hand::default();
         assert_eq!((h.reach(), h.strength()), (DEFAULT_REACH, DEFAULT_STRENGTH));

@@ -34,6 +34,19 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   correctly, and cost less while the camera is still (#557).
 - Content: a STEP file is read once into a cached model that packages carry, so packaged games
   need no STEP reader (AST-18).
+- Faster: a tick of a game with nothing to animate, hold or schedule allocates almost nothing
+  (the proof games tick 13 to 30% faster), and the final state hashes of a run on a big scene
+  take about a third less time. Results are unchanged (#564).
+- Fixed: about 60 faults found in the engine review, each with a test. Among them: a browser
+  save whose write fails is tried again; packages leave out the project's private notes;
+  damaged settings files are kept as `.damaged` instead of overwritten; `game_make` refresh
+  keeps the old scenes if a step fails; NaN sounds, empty looping streams, huge script radii
+  and broken tile maps no longer hang or corrupt a game; checks that passed without looking
+  (empty scenario tests, perf rises from zero, script errors the event log dropped) now fail;
+  16-bit glTF textures keep their colours (#564).
+- Changed: packages no longer ship `brief.json`, `AGENTS.md`, `CLAUDE.md`, `docs/` or
+  `*.provenance.json` (notes for the people and agents making the game, not for playing it). The
+  spawners kit's test now expects one `spawner.done` per spawner (#564).
 
 Internal: #562.
 

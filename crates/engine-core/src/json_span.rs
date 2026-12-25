@@ -32,11 +32,20 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<str>,
 {
-    segments.into_iter().fold(String::new(), |mut acc, s| {
+    // Escaped while copying: two `replace` calls made two strings per segment, and scene
+    // checks build a pointer for every component of every entity.
+    let mut acc = String::new();
+    for s in segments {
         acc.push('/');
-        acc.push_str(&s.as_ref().replace('~', "~0").replace('/', "~1"));
-        acc
-    })
+        for c in s.as_ref().chars() {
+            match c {
+                '~' => acc.push_str("~0"),
+                '/' => acc.push_str("~1"),
+                c => acc.push(c),
+            }
+        }
+    }
+    acc
 }
 
 /// Value positions of `text` (which must already be valid JSON), found on first use.
@@ -192,6 +201,13 @@ mod tests {
         assert_eq!(s.get("/a/1"), Some((2, 12)));
         assert_eq!(s.get(&pointer(["a", "1", "b/c"])), Some((2, 13)));
         assert_eq!(s.get("/d"), Some((3, 3)));
+    }
+
+    #[test]
+    fn pointers_escape_tilde_before_slash() {
+        // RFC 6901: `~` becomes `~0` and `/` becomes `~1`, so `~1` in a key stays readable.
+        assert_eq!(pointer(["a~1b", "c/d", "", "é"]), "/a~01b/c~1d//é");
+        assert_eq!(pointer::<[&str; 0], &str>([]), "");
     }
 
     #[test]

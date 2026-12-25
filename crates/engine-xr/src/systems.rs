@@ -23,6 +23,10 @@ const TELEPORT_MIN_UP: f32 = 0.7;
 /// Entities with `C` that are not off (decision 0342: an off rig, hand or grabbable does
 /// nothing), in id order.
 fn ids_of<C: Component>(world: &mut World) -> Vec<(u64, Entity)> {
+    // Most scenes have no rig: skip building the query (it allocates) every tick.
+    if !engine_core::present::any::<C>(world) {
+        return Vec::new();
+    }
     let mut q = world.query_filtered::<(Entity, &SceneId), (With<C>, Without<Off>)>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_unstable_by_key(|(id, _)| *id);

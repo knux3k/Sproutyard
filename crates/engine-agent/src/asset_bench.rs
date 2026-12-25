@@ -178,6 +178,14 @@ pub struct Stats {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub verdict: Option<VerdictRow>,
     pub findings: Vec<Finding>,
+    /// Every material and every clip name, for `asset_compare`: the lists above stop at
+    /// `LIST` rows, and a change past them must still count.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) all_materials: Vec<MaterialRow>,
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub(crate) all_clips: Vec<String>,
 }
 
 /// The model file a project-relative path names, refused when it is not a glTF.
@@ -344,10 +352,9 @@ pub(crate) fn measure(agent: &Agent, rel: &str, path: &Path) -> Result<Stats, Er
     largest.sort_by(|a, b| b.triangles.cmp(&a.triangles).then_with(|| a.name.cmp(&b.name)));
     largest.truncate(LIST);
 
-    let material_list = d
+    let all_materials: Vec<MaterialRow> = d
         .materials
         .iter()
-        .take(LIST)
         .map(|m| MaterialRow {
             name: m.name.clone(),
             textures: m
@@ -364,6 +371,8 @@ pub(crate) fn measure(agent: &Agent, rel: &str, path: &Path) -> Result<Stats, Er
                 .collect(),
         })
         .collect();
+    // The shown rows are copies of the first few (at most `LIST` small rows).
+    let material_list = all_materials.iter().take(LIST).cloned().collect();
 
     // GPU bytes as the renderer would upload them.
     let level_indices: u64 = levels
@@ -400,6 +409,8 @@ pub(crate) fn measure(agent: &Agent, rel: &str, path: &Path) -> Result<Stats, Er
         memory_bytes: buffers + textures,
         verdict: asset_verdict::current(path),
         findings,
+        all_materials,
+        all_clips: d.clips,
     })
 }
 
@@ -526,14 +537,14 @@ pub(crate) fn changes(a: &Stats, b: &Stats) -> Vec<Change> {
     push(change::VERTICES, a.vertices.to_string(), b.vertices.to_string());
     push(change::PARTS, a.parts.to_string(), b.parts.to_string());
     let names = |s: &Stats| {
-        let mut v: Vec<&str> = s.material_list.iter().map(|m| m.name.as_str()).collect();
+        let mut v: Vec<&str> = s.all_materials.iter().map(|m| m.name.as_str()).collect();
         v.sort_unstable();
         format!("{} [{}]", s.materials, v.join(", "))
     };
     push(change::MATERIALS, names(a), names(b));
     let textures = |s: &Stats| {
         let mut v: Vec<String> = s
-            .material_list
+            .all_materials
             .iter()
             .flat_map(|m| m.textures.iter().cloned())
             .collect();
@@ -557,7 +568,7 @@ pub(crate) fn changes(a: &Stats, b: &Stats) -> Vec<Change> {
     };
     push(change::LEVELS, levels(a), levels(b));
     push(change::BONES, a.bones.to_string(), b.bones.to_string());
-    push(change::CLIPS, a.clip_names.join(", "), b.clip_names.join(", "));
+    push(change::CLIPS, a.all_clips.join(", "), b.all_clips.join(", "));
     let found = |s: &Stats| {
         let mut v: Vec<&str> = s.findings.iter().map(|f| f.code).collect();
         v.sort_unstable();
@@ -592,4 +603,56 @@ fn compare_op(agent: &mut Agent, input: CompareInput) -> Result<CompareOutput, E
         changes: list,
         shots,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stats(materials: &[&str], clips: &[&str]) -> Stats {
+        let rows: Vec<MaterialRow> = materials
+            .iter()
+            .map(|m| MaterialRow {
+                name: m.to_string(),
+                textures: Vec::new(),
+            })
+            .collect();
+        let clips: Vec<String> = clips.iter().map(|c| c.to_string()).collect();
+        Stats {
+            path: String::new(),
+            version: String::new(),
+            bytes: 0,
+            triangles: 0,
+            vertices: 0,
+            parts: 0,
+            largest: Vec::new(),
+            levels: Vec::new(),
+            materials: rows.len(),
+            material_list: rows.iter().take(LIST).cloned().collect(),
+            bounds: None,
+            vertex_colours: false,
+            bones: 0,
+            clips: clips.len(),
+            clip_names: clips.iter().take(LIST).cloned().collect(),
+            draws: 0,
+            memory_bytes: 0,
+            verdict: None,
+            findings: Vec::new(),
+            all_materials: rows,
+            all_clips: clips,
+        }
+    }
+
+    #[test]
+    fn a_change_past_the_listed_rows_still_counts() {
+        let six = ["a", "b", "c", "d", "e", "f"];
+        let changed = ["a", "b", "c", "d", "e", "g"];
+        let codes = |a: &Stats, b: &Stats| changes(a, b).iter().map(|c| c.code).collect::<Vec<_>>();
+        assert_eq!(
+            codes(&stats(&six, &[]), &stats(&changed, &[])),
+            [change::MATERIALS]
+        );
+        assert_eq!(codes(&stats(&[], &six), &stats(&[], &changed)), [change::CLIPS]);
+        assert!(changes(&stats(&six, &six), &stats(&six, &six)).is_empty());
+    }
 }

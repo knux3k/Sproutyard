@@ -408,3 +408,27 @@ fn a_scene_without_stores_gets_nothing_and_bad_stores_are_refused() {
             .any(|e| e.kind == "terrain_error" && e.detail["code"] == engine_terrain::codes::STORE)
     );
 }
+
+/// A radius from a script far larger than the ground costs only the ground's cells: the edit
+/// of the whole 80 m ground with a 1,000 km circle finishes at once and moves every cell.
+#[test]
+fn a_huge_radius_walks_only_the_ground() {
+    let text = scene(
+        plain(80, stores_of(vec![store("ore", 500, 0, 0, &[])])),
+        None,
+        Vec::new(),
+    );
+    let mut s = sim(&text);
+    s.run(1);
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let took = stores::edit(
+            &mut s.world,
+            Some(1),
+            &edit(StoreEditMode::Take, "ore", "", 40.0, 40.0, 1.0e6, 1),
+        );
+        let _ = tx.send(took);
+    });
+    let took = rx.recv_timeout(std::time::Duration::from_secs(20)).unwrap();
+    assert_eq!(took.unwrap(), 100);
+}
