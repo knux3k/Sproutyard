@@ -253,6 +253,8 @@ jobs:
           # enough to look for leaks, and the gate and the nightly run cover the rest.
           HOSTILE_CASES: "300"
           HOSTILE_CASE_SECS: "120"
+          # Tells the tests with a time limit to allow for valgrind's own slowness.
+          UNDER_VALGRIND: "1"
 
   # Decision 0910: the SteamVR stand-in driver, built as SteamVR loads it (MSVC on Windows,
   # where the C++ ABI must match), each copy checked in the fake vrserver to stay off without
