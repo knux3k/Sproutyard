@@ -1,0 +1,10 @@
+{
+  "time_scale": 600.0,
+  "wind": [6.0, 0.0],
+  "centres": 0,
+  "temperature": 30.0,
+  "humidity": 200.0,
+  "humidity_noise": 0.0,
+  "condense": 990.0,
+  "day_swing": 0.0
+}

@@ -1,5 +1,6 @@
 # Listing bytes of the `weather_*` tools per preset (decision 0725). A `#` line per raise says why.
 # PHY-15 (decision 0608): `world` and `face` on weather_read for a world's own weather.
 # WLD-22 (decision 0801): `warmth_shift`, `warmth`, `world`, `face` on weather_set for held warmth.
-all 5500
+# WLD-23 (decision 0802): `water` totals in weather_read for counted water.
+all 6000
 all_lean 4000
