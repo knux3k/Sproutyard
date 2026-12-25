@@ -526,10 +526,16 @@ fn play_vr(engine: &Engine, scene: &str, files: PlayerFiles) -> Option<Result<Va
     }
 }
 
-/// Built without OpenXR: a VR game opens in a window.
+/// Built without OpenXR: a VR game opens in a window, and says why (a game's own binary
+/// built without the engine's `xr` feature, decision 0911).
 #[cfg(not(feature = "xr"))]
 fn play_vr(_: &Engine, _: &str, files: PlayerFiles) -> Option<Result<Value, engine_core::Errors>> {
-    let _ = (files.saves, files.bindings, files.settings, files.crash);
+    let note = "this build has no headset support (engine-sdk's `xr` feature is off): playing in a window";
+    eprintln!("{note}");
+    if let Some(c) = files.crash.as_ref() {
+        c.reporter().log(note);
+    }
+    let _ = (files.saves, files.bindings, files.settings);
     None
 }
 

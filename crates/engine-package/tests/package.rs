@@ -228,3 +228,52 @@ fn a_demo_variant_ships_fewer_files_with_its_own_entry_and_constant() {
     assert_eq!(e.0[0].code, engine_package::codes::GAME);
     assert!(e.0[0].message.contains("beta") && e.0[0].fix.as_deref().unwrap_or("").contains("demo"));
 }
+
+/// Decision 0911: a game with its own binary still plays in a headset. Its engine features
+/// come from its Cargo.toml, so the headset is read from its scenes (an `XrRig`) or from
+/// `package.features`, and the VR notes (the loader on Windows, the binary's `xr` feature)
+/// are given.
+#[test]
+fn a_game_with_its_own_binary_is_vr_when_a_scene_has_a_headset_rig() {
+    let tmp = engine_host::temp_dir("package-own-vr").unwrap();
+    let d = tmp.path();
+    std::fs::create_dir_all(d.join("scenes")).unwrap();
+    std::fs::create_dir_all(d.join("src")).unwrap();
+    std::fs::write(
+        d.join("Cargo.toml"),
+        "[package]\nname = \"own-vr\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[workspace]\n",
+    )
+    .unwrap();
+    std::fs::write(d.join("src/main.rs"), "fn main() {}\n").unwrap();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"own-vr","version":1}"#,
+    )
+    .unwrap();
+    std::fs::write(d.join("scenes/main.scene.json"), r#"{"XrRig":{}}"#).unwrap();
+    let g = read_game(d).unwrap();
+    assert_eq!(g.rust_package.as_deref(), Some("own-vr"));
+    assert!(g.features.is_empty(), "{:?}", g.features);
+    assert!(engine_package::is_vr(&g));
+
+    // Settings win over the scenes either way.
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"own-vr","version":1,"package":{"features":["audio"]}}"#,
+    )
+    .unwrap();
+    assert!(!engine_package::is_vr(&read_game(d).unwrap()));
+    std::fs::write(d.join("scenes/main.scene.json"), r#"{"Camera":{}}"#).unwrap();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"own-vr","version":1,"package":{"features":["xr"]}}"#,
+    )
+    .unwrap();
+    assert!(engine_package::is_vr(&read_game(d).unwrap()));
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"own-vr","version":1}"#,
+    )
+    .unwrap();
+    assert!(!engine_package::is_vr(&read_game(d).unwrap()));
+}

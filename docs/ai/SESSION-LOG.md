@@ -84,5 +84,6 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-24 | Calm water in wind (0864): `FluidWindRest` lets water at rest sleep in a steady wind and wakes only where the held wind changed; `FluidNoWind` turns the wind off a field's water. Off by default. |  |
 | 2026-12-24 | Fixed Rust version for the checks (0783): Rust 1.101 turned every pull request red; its four clippy findings are fixed and the workflows name one version. |  |
 | 2026-12-24 | SteamVR stand-in headset (0910): `sproutyard standin` plays an input-events script (head, two controllers, buttons, worn) over local UDP into a stand-in driver; the C++ driver waits for review. |  |
+| 2026-12-25 | Own-binary VR games (0911): `package` now marks a game with its own binary as VR from its scenes or settings, so it starts in the headset; a binary without `xr` says why it opens a window. |  |
 | 2026-12-22 | Critical read, wrong results (0777): crowds beside moving obstacles, tile seams, shadow spots, sounds in later scenes and across cells, fluid saves, declared components in prefabs and cells, a start-up sweep that keeps to its own folders. |  |
 | 2026-12-22 | Critical read, importer fixes (0778): damaged files are refused instead of hanging, wrapped Unity strings, model scale on node placements, URP roughness, importing again renews changed assets. |  |
