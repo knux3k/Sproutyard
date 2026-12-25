@@ -50,6 +50,7 @@ fn frame(tick: u64) -> Frame {
         tick,
         roster: Vec::new(),
         inputs: Vec::new(),
+        streams: Vec::new(),
     }
 }
 
