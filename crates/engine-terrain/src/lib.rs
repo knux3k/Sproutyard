@@ -149,8 +149,9 @@ pub struct TerrainWorld {
     tiles: BTreeMap<u64, tiles::TileSet>,
     /// Reused list of loaded cells, so following cells allocates nothing per tick.
     scratch: Vec<(i32, i32)>,
-    /// Ground rectangles changed since the end of the last tick.
-    changed: Vec<GroundRect>,
+    /// Ground rectangles changed, numbered (decision 0877): readers of the per-tick list get
+    /// what came since the end of the last tick, numbered readers what came since they read.
+    changed: engine_core::ground::GroundLog,
     last: Option<Tick>,
     /// The first refresh after a load or a restore is done. The tiles that refresh loads are
     /// not a change of the ground: readers read it whole after a load and kept what they read
@@ -241,9 +242,28 @@ impl Module for TerrainModule {
         }
     }
 
-    // No `save` or `load`: on a restore `init` builds the grid from the component (whose
-    // edit strings are the snapshot's) with the same body keys, and the physics snapshot
-    // then puts back the bodies exactly as they were, contacts included.
+    // On a restore `init` builds the grid from the component (whose edit strings are the
+    // snapshot's) with the same body keys, and the physics snapshot then puts back the bodies
+    // exactly as they were, contacts included. The snapshot data is only the numbered change
+    // log (decision 0877), and only while it keeps changes that readers may not have read:
+    // a change made after a reader's read is still owed to it after a restore.
+    fn save(&self, world: &World) -> Option<Vec<u8>> {
+        let tw = world.get_resource::<TerrainWorld>()?;
+        tw.changed.has_kept().then(|| tw.changed.to_bytes())
+    }
+
+    fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {
+        let Some(log) = engine_core::ground::GroundLog::from_bytes(bytes) else {
+            return Err(Errors(vec![Diagnostic::error(
+                codes::TERRAIN,
+                "the terrain's saved change log is damaged",
+            )]));
+        };
+        if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>() {
+            tw.changed = log;
+        }
+        Ok(())
+    }
 
     fn reload_assets(&self, world: &mut World, changed: &engine_core::reload::AssetChanges) -> Result<()> {
         let touched = {
@@ -294,6 +314,9 @@ fn install(world: &mut World) {
     });
     world.insert_resource(engine_core::ground::GroundFaces {
         face_mm: seam_face_mm,
+    });
+    world.insert_resource(engine_core::ground::GroundChanges {
+        since: seam_changes_since,
     });
     world.insert_resource(engine_core::climate::ClimateAccess {
         at: tiles::climate_at,
@@ -374,10 +397,8 @@ fn terrain_tick(world: &mut World, present: &mut QueryState<(), AnyGround>, mut 
 }
 
 fn terrain_end(world: &mut World) {
-    if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>()
-        && !tw.changed.is_empty()
-    {
-        tw.changed.clear();
+    if let Some(mut tw) = world.get_resource_mut::<TerrainWorld>() {
+        tw.changed.end_tick();
     }
     stores::end(world);
 }
@@ -1121,9 +1142,15 @@ fn seam_version(world: &World, x_mm: i64, z_mm: i64) -> u64 {
     s.versions.get(cz * s.grid.chunks_x() + cx).copied().unwrap_or(0)
 }
 
+fn seam_changes_since(world: &World, from: Option<u64>, out: &mut Vec<GroundRect>) -> u64 {
+    world
+        .get_resource::<TerrainWorld>()
+        .map_or(0, |tw| tw.changed.since(from, out))
+}
+
 fn seam_changed(world: &World, out: &mut Vec<GroundRect>) {
     if let Some(tw) = world.get_resource::<TerrainWorld>() {
-        out.extend_from_slice(&tw.changed);
+        tw.changed.this_tick(out);
     }
 }
 

@@ -1159,10 +1159,10 @@ pub(crate) fn refresh(
             match made {
                 Ok((set, first)) => {
                     tw.tiles.insert(id, set);
-                    let before = tw.changed.len();
+                    let before = tw.changed.now();
                     load_unload(world, tw, id, &first, false, usize::MAX, report);
                     if !tw.started {
-                        tw.changed.truncate(before);
+                        tw.changed.truncate_to(before);
                     }
                 }
                 Err(msg) => {

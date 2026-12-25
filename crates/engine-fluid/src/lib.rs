@@ -313,6 +313,9 @@ pub struct FluidWorld {
     fields: BTreeMap<u64, FieldRt>,
     /// Every `FluidBlock` as last applied, by scene id.
     blocks: Vec<fine::Block>,
+    /// The number of the next ground change to read (decision 0877); `None` until the first
+    /// read after a build, which starts where the last tick ended.
+    ground_seen: Option<u64>,
 }
 
 struct FieldRt {
@@ -957,6 +960,27 @@ impl Module for FluidModule {
         } else {
             Err(Errors(errors))
         }
+    }
+
+    // Everything else a field holds is in its components. Only the number of the next ground
+    // change to read is not, and it matters only while a change waits (decision 0877): eight
+    // bytes, saved then and only then, so other snapshots keep their bytes.
+    fn save(&self, world: &World) -> Option<Vec<u8>> {
+        let fw = world.get_resource::<FluidWorld>()?;
+        engine_core::ground::GroundChanges::owed(world, fw.ground_seen).map(|n| n.to_le_bytes().to_vec())
+    }
+
+    fn load(&self, world: &mut World, bytes: &[u8]) -> Result<()> {
+        let Ok(b) = <[u8; 8]>::try_from(bytes) else {
+            return Err(Errors(vec![Diagnostic::error(
+                codes::STATE,
+                "the fluid's saved ground position is damaged",
+            )]));
+        };
+        if let Some(mut fw) = world.get_resource_mut::<FluidWorld>() {
+            fw.ground_seen = Some(u64::from_le_bytes(b));
+        }
+        Ok(())
     }
 }
 
@@ -1678,7 +1702,12 @@ fn fluid_tick(
     if let Some(a) = world.get_resource::<engine_core::ground::GroundAccess>()
         && fw.fields.values().any(|rt| rt.detail.is_some())
     {
-        (a.changed)(world, &mut changed);
+        // Numbered changes, so a dig made after this step in the same tick is read at the
+        // next one; ground without numbers gives what changed since the last tick ended.
+        match engine_core::ground::GroundChanges::since(world, fw.ground_seen, &mut changed) {
+            Some(next) => fw.ground_seen = Some(next),
+            None => (a.changed)(world, &mut changed),
+        }
     }
     let seam_changed = changed.len();
     // Blocks that appeared, moved or went: the ground under where they were and are.
@@ -1692,7 +1721,7 @@ fn fluid_tick(
         }
         std::mem::swap(&mut fw.blocks, &mut *blocks_now);
     }
-    let FluidWorld { fields, blocks } = &mut fw;
+    let FluidWorld { fields, blocks, .. } = &mut fw;
     for (&id, rt) in fields.iter_mut() {
         rt.stepped = 0;
         rt.fine_stepped = 0;
