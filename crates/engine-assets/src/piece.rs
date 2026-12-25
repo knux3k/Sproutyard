@@ -179,42 +179,93 @@ fn of_material(name: &str, material: &str) -> bool {
 
 /// Cuts a loaded model down to the parts of one material below `stage`, merged into one part
 /// in the stage's own space.
-/// Adds `p`'s mesh to `mesh`, its vertices placed by `m`. With `colour`, every vertex gets a
+/// Parts placed in one mesh: each part with its placement and, for every part or for none,
+/// the colour its vertices are multiplied by (see [`merge`]).
+pub(crate) type Placing<'a> = (&'a Part, Mat4, Option<[f32; 4]>);
+
+/// Parts smaller than this share of the merged mesh's size are left out of each coarser
+/// level (decision 0798): level 1 draws below a fifth of the view, where such a part covers
+/// about a pixel, and level 2 below a twentieth.
+pub(crate) const DROP_BELOW: [f32; 2] = [0.01, 0.04];
+
+/// One mesh of every part of `list`, and its coarser levels where every part has them: a
+/// level holds each part's own level of that rank, without the parts too small to see there
+/// ([`DROP_BELOW`]). Parts without levels give a mesh without levels, which the renderer
+/// reduces itself.
+pub(crate) fn merge(list: &[Placing]) -> MeshData {
+    let mut mesh = MeshData::default();
+    for &(p, m, colour) in list {
+        append(&mut mesh, &p.mesh, m, colour);
+    }
+    let ranks = list
+        .iter()
+        .map(|(p, _, _)| p.mesh.levels.len())
+        .min()
+        .unwrap_or(0);
+    if ranks == 0 {
+        return mesh;
+    }
+    let size = |positions: &[[f32; 3]], m: Mat4| {
+        let (lo, hi) = positions.iter().fold((Vec3::MAX, Vec3::MIN), |(lo, hi), v| {
+            let v = m.transform_point3(Vec3::from(*v));
+            (lo.min(v), hi.max(v))
+        });
+        if positions.is_empty() {
+            0.0
+        } else {
+            (hi - lo).length()
+        }
+    };
+    let whole = size(&mesh.positions, Mat4::IDENTITY);
+    for rank in 0..ranks {
+        let share = DROP_BELOW.get(rank).or(DROP_BELOW.last()).copied().unwrap_or(0.0);
+        let mut level = MeshData::default();
+        for &(p, m, colour) in list {
+            if size(&p.mesh.positions, m) >= share * whole
+                && let Some(l) = p.mesh.levels.get(rank)
+            {
+                append(&mut level, l, m, colour);
+            }
+        }
+        mesh.levels.push(level);
+    }
+    mesh
+}
+
+/// Adds `p` to `mesh`, its vertices placed by `m`. With `colour`, every vertex gets a
 /// colour: the part's own (white where it has none) times `colour`. A caller passes `Some`
 /// for every part of a mesh or for none, so colours stay one per vertex.
-pub(crate) fn append(mesh: &mut MeshData, p: &Part, m: Mat4, colour: Option<[f32; 4]>) {
+fn append(mesh: &mut MeshData, p: &MeshData, m: Mat4, colour: Option<[f32; 4]>) {
     // Normals take the inverse transpose, so a scaled part keeps them square to its faces.
     let n = Mat3::from_mat4(m).inverse().transpose();
     let base = mesh.positions.len() as u32;
     mesh.positions.extend(
-        p.mesh
-            .positions
+        p.positions
             .iter()
             .map(|v| m.transform_point3(Vec3::from(*v)).to_array()),
     );
     mesh.normals.extend(
-        p.mesh
-            .normals
+        p.normals
             .iter()
             .map(|v| (n * Vec3::from(*v)).normalize_or_zero().to_array()),
     );
-    let count = p.mesh.positions.len();
+    let count = p.positions.len();
     // Every vertex keeps one normal and one texture coordinate, whatever a part lacked.
     mesh.normals.resize(base as usize + count, [0.0, 1.0, 0.0]);
-    if p.mesh.uvs.len() == count {
-        mesh.uvs.extend_from_slice(&p.mesh.uvs);
+    if p.uvs.len() == count {
+        mesh.uvs.extend_from_slice(&p.uvs);
     } else {
         mesh.uvs.resize(mesh.uvs.len() + count, [0.0; 2]);
     }
     if let Some(c) = colour {
-        if p.mesh.colors.len() == count {
+        if p.colors.len() == count {
             mesh.colors
-                .extend(p.mesh.colors.iter().map(|v| [0, 1, 2, 3].map(|k| v[k] * c[k])));
+                .extend(p.colors.iter().map(|v| [0, 1, 2, 3].map(|k| v[k] * c[k])));
         } else {
             mesh.colors.resize(mesh.colors.len() + count, c);
         }
     }
-    mesh.indices.extend(p.mesh.indices.iter().map(|i| base + i));
+    mesh.indices.extend(p.indices.iter().map(|i| base + i));
 }
 
 fn pick_material(
@@ -248,16 +299,14 @@ fn pick_material(
         ));
     };
     let index = first.material;
-    let mut mesh = MeshData::default();
     let coloured = parts.iter().any(|p| !p.mesh.colors.is_empty());
-    let mut left = 0;
-    for p in &parts {
-        if p.material != index {
-            left += 1;
-            continue;
-        }
-        append(&mut mesh, p, inverse * p.transform, coloured.then_some([1.0; 4]));
-    }
+    let placing: Vec<Placing> = parts
+        .iter()
+        .filter(|p| p.material == index)
+        .map(|p| (p, inverse * p.transform, coloured.then_some([1.0; 4])))
+        .collect();
+    let left = parts.len() - placing.len();
+    let mesh = merge(&placing);
     if left > 0 {
         model.notes.push(format!(
             "{left} parts of `{material}` with another material left out"
@@ -323,6 +372,46 @@ fn bounds_checked(path: &Path, piece: Piece, file: &str) -> Result<(Vec3, Vec3),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A box from `lo` to `hi`, as a mesh with one coarser level like itself.
+    fn cube(lo: f32, hi: f32) -> Part {
+        let positions = vec![[lo, lo, lo], [hi, lo, lo], [hi, hi, lo], [lo, hi, hi]];
+        let mesh = MeshData {
+            normals: vec![[0.0, 1.0, 0.0]; 4],
+            uvs: vec![[0.0; 2]; 4],
+            indices: vec![0, 1, 2, 0, 2, 3],
+            positions,
+            ..MeshData::default()
+        };
+        Part {
+            mesh: MeshData {
+                levels: vec![mesh.clone(), mesh.clone()],
+                ..mesh
+            },
+            material: 0,
+            transform: Mat4::IDENTITY,
+            node: None,
+            skin: None,
+        }
+    }
+
+    /// Decision 0798: merged parts keep their levels, less the parts too small for each.
+    #[test]
+    fn merged_levels_leave_out_small_parts() {
+        let (big, small, tiny) = (cube(0.0, 1.0), cube(0.0, 0.02), cube(0.0, 0.005));
+        let list: Vec<Placing> = [&big, &small, &tiny].map(|p| (p, Mat4::IDENTITY, None)).to_vec();
+        let m = merge(&list);
+        assert_eq!(m.indices.len(), 18);
+        // Level 1 drops parts under 1 % of the size, level 2 under 4 %.
+        assert_eq!(m.levels.len(), 2);
+        assert_eq!(m.levels[0].indices.len(), 12);
+        assert_eq!(m.levels[1].indices.len(), 6);
+        // One part without levels: the whole merge has none.
+        let mut bare = cube(0.0, 1.0);
+        bare.mesh.levels.clear();
+        let list: Vec<Placing> = [&big, &bare].map(|p| (p, Mat4::IDENTITY, None)).to_vec();
+        assert!(merge(&list).levels.is_empty());
+    }
 
     #[test]
     fn split_reads_names_indices_and_only() {

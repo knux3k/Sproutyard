@@ -77,6 +77,10 @@ pub struct MeshData {
     pub weights: Vec<[f32; 4]>,
     /// Morph targets (blend shapes): per-vertex deltas added with the node's morph weights.
     pub morph_targets: Vec<MorphTarget>,
+    /// Coarser levels of detail made by the loader, finest first (a STEP model's surfaces
+    /// meshed again, decision 0798): each its own vertices and triangles. Empty: the renderer
+    /// makes reduced levels from this mesh itself.
+    pub levels: Vec<MeshData>,
 }
 
 /// One morph target: position and normal offsets per vertex (normals may be empty).
@@ -760,6 +764,7 @@ fn load_gltf_plain(path: &Path) -> Result<ModelData, String> {
                         joints,
                         weights,
                         morph_targets,
+                        levels: Vec::new(),
                     },
                     material: prim.material().index().unwrap_or(default_material),
                     transform: world,

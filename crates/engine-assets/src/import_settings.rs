@@ -34,6 +34,16 @@ pub enum Filter {
     Nearest,
 }
 
+/// How a CAD model's levels of detail are made (decision 0798).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Levels {
+    /// The surfaces meshed again, coarser, and small parts dropped where parts merge.
+    Surface,
+    /// The renderer's simplifier on the finest mesh, as for every other model.
+    Simplify,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Compression {
@@ -83,6 +93,8 @@ pub struct ImportSettings {
     pub grain_metres: Option<f32>,
     /// CAD models: bake wear into vertex colours (AST-21, decision 0797); off without it.
     pub wear: Option<Wear>,
+    /// CAD models: `surface` (default) or `simplify` levels of detail (AST-22, decision 0798).
+    pub levels: Option<Levels>,
 }
 
 /// What a STEP model's baked wear is given (decision 0797). Lengths in metres in the model

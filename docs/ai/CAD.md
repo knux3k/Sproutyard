@@ -93,6 +93,7 @@ A file `shed.step.import.json` beside the model (the same sidecar as every asset
 | `up_axis` | `z` for STEP | `z`: turn the CAD layout to the engine's; `y`: leave it. |
 | `scale` | 1 | Extra scale on the whole model. |
 | `grain_metres` | 1 | Metres of the model one texture repeat covers (0.001 to 1000). |
+| `levels` | `surface` | Levels of detail: `surface` meshes the surfaces again, `simplify` uses the renderer's simplifier. |
 | `wear` | off | Bake wear into vertex colours: `{"sources": [{"at": [x, y, z], "reach": r}], "ground": g}`. |
 
 The defaults suit a model 0.2 to 0.6 m tall seen from about 0.3 m. A model seen from
@@ -123,6 +124,20 @@ not a tint. The engine's own shading leaves it out; a game shader reads it as
 over the whole model at import (a tree of its triangles), is stored in the cache, and is the
 same bits on every machine. Colours are per vertex, so a large flat face holds its values
 only at its corners.
+
+## Levels of detail
+
+By default (`"levels": "surface"`, decision 0798) every solid is meshed twice more from its
+surfaces: level 1 at a chord of 1/150 of the solid's own size (never finer than `chord_mm`)
+and 1.5 times the curve angle, level 2 at 1/40 and 3 times (at most 70 degrees). The
+renderer picks a part's level by the part's own size on screen (`LevelOfDetail`), so the
+error stays about a pixel at the sizes it switches. Each level is closed like the finest,
+carries its own grain coordinates and wear, and is stored in the cache. Where parts merge (a
+material map, a `#stage.material` piece), level 1 leaves out parts under 1 % of the merged
+size and level 2 under 4 %. Against the simplifier on the fixtures they keep two to five
+times less error per triangle at level 2 and about the same at level 1; they add up to as
+much import time again as the finest mesh. `"levels": "simplify"` gives the levels every
+other model gets.
 
 ## Errors
 
@@ -155,6 +170,9 @@ that was caught: report it with the file.
 - `cargo test -p engine-assets --lib step_file`, `-p engine-render --test material_maps
   baked_wear`: grain along a plank, offsets per part, open air, tone, sources and ground,
   worn edges, the pinned bake (`wear.step`); the engine's shading leaves the bake out.
+- `cargo test -p engine-assets --lib levels`, `--lib piece`, `-p engine-render --test
+  step_levels`: closed levels, merged levels without small parts, both methods drawn; the
+  ignored `level_numbers` prints the comparison (run with `--release --ignored`).
 - `tools/cad/make_fixtures.py` remakes the fixture (needs cadquery). Fixtures are made for
   the purpose. A game's own models never go into this repository.
 - `cargo run -p engine-step --release --example step_report -- <file.step>` prints parts,
@@ -197,6 +215,6 @@ version (decision 0793), so a file is read once until it or its settings change:
   drops fins of no thickness and flips a triangle that faces against the surface. What can
   remain is a triangle far under 0.0001 mm² facing either way: no visible fault.
 - Textures: STEP has none; grain coordinates and baked wear stand in (above). Grain along a
-  bent part's middle line, and wear finer than the mesh's vertices, are not made. Levels of
-  detail are AST-22.
+  bent part's middle line, and wear finer than the mesh's vertices, are not made. A level is
+  not made per face: a solid whose coarser mesh fails repeats the finer one.
 - A freed structure piece's collider is one hull, not one per solid.

@@ -208,7 +208,9 @@ colour.
 
 ## AST-22 Detail levels from the surfaces
 
-- Status (AST-22): open
+- Status (AST-22): done 2026-12-25, PR 0, level usable
+- Proof (AST-22): `cargo test --release -p engine-render --test step_levels -- --ignored` (triangles, largest gap mm, silhouette px at the level's size on 1080 lines; surface / simplify): shed L1 4720 0.21 1 / 4258 0.35 1, L2 1680 0.44 0 / 2132 1.85 0; small L1 2760 0.13 3 / 2508 0.14 5, L2 830 0.29 3 / 1252 0.35 1; no open edges; import 0.07 / 0.06 s, 0.02 / 0.03 s. Surface is the default. Linux cloud container.
+- Unchecked (AST-22): Windows; levels mesh on one thread.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AST-17, AST-18.
 - Decision numbers: 0798.

@@ -20,7 +20,7 @@
 //! Ownership: [`load`] reads the file's bytes through the game file layer, hands them to
 //! `engine_step::read` by reference and turns its owned parts into the model's owned meshes.
 
-use crate::import_settings::{self, UpAxis};
+use crate::import_settings::{self, Levels, UpAxis};
 use crate::rig::{Rig, RigNode};
 use crate::{MaterialData, MeshData, ModelData, NOTES_LIMIT, Part};
 use glam::{Mat3, Mat4, Quat, Vec3};
@@ -43,8 +43,29 @@ fn settings(path: &Path) -> Result<engine_step::Settings, String> {
     if let Some(a) = s.smooth_deg {
         out.smooth_angle_rad = a.to_radians();
     }
+    if s.levels.unwrap_or(Levels::Surface) == Levels::Surface {
+        out.levels = LEVELS
+            .iter()
+            .map(|&(share, angle)| engine_step::Level {
+                chord_mm: out.chord_mm,
+                chord_share: share,
+                angle_rad: (out.angle_rad * angle).min(MAX_LEVEL_ANGLE),
+            })
+            .collect();
+    }
     Ok(out)
 }
+
+/// The coarser levels from the surfaces (decision 0798): the chord as a share of each solid's
+/// size, and the curve angle as a factor of the finest level's. The renderer draws level 1
+/// below a fifth of the view's height and level 2 below about a twentieth; a solid that
+/// spans 216 and 65 pixels there (on a 1080-line view) has about half a pixel of error at
+/// these shares.
+const LEVELS: [(f64, f64); 2] = [(1.0 / 150.0, 1.5), (1.0 / 40.0, 3.0)];
+
+/// The largest curve angle a level is meshed at, radians (about 70 degrees): a coarser round
+/// part would turn into a flat plate.
+const MAX_LEVEL_ANGLE: f64 = 1.2;
 
 /// The turn and scale the import settings put on the whole model.
 fn root(path: &Path) -> Result<Mat4, String> {
@@ -127,7 +148,25 @@ pub(crate) fn load(path: &Path) -> Result<ModelData, String> {
         let node = node_for(&mut model.rig, &mut nodes, &p.path, transform);
         // Grain coordinates (decision 0797): V along the frame's Z, offset by the part's path.
         let uvs = engine_step::grain::grain_uvs(&p, grain_mm);
-        let colors = wear.as_mut().and_then(Iterator::next).unwrap_or_default();
+        let mut colours = wear
+            .as_mut()
+            .and_then(Iterator::next)
+            .unwrap_or_default()
+            .into_iter();
+        let colors = colours.next().unwrap_or_default();
+        // Each level has its own vertices, grain and wear, like the finest.
+        let levels = p
+            .levels
+            .into_iter()
+            .map(|l| MeshData {
+                uvs: engine_step::grain::grain_uvs_of(&p.path, &l.positions, &l.normals, grain_mm),
+                positions: l.positions.iter().map(|v| v.map(|c| c * MM)).collect(),
+                colors: colours.next().unwrap_or_default(),
+                normals: l.normals,
+                indices: l.indices,
+                ..MeshData::default()
+            })
+            .collect();
         model.parts.push(Part {
             mesh: MeshData {
                 positions: p.positions.iter().map(|v| v.map(|c| c * MM)).collect(),
@@ -135,6 +174,7 @@ pub(crate) fn load(path: &Path) -> Result<ModelData, String> {
                 colors,
                 normals: p.normals,
                 indices: p.indices,
+                levels,
                 ..MeshData::default()
             },
             material,
@@ -473,5 +513,69 @@ mod tests {
             hex,
             "57bac94e3b7c60a1a3dabf784d9e26029e85790bd2c9f77121b06bdfa70651e9"
         );
+    }
+
+    /// AST-22: the levels from the surfaces are closed, coarser, in the same place; a
+    /// sidecar's `simplify` leaves them to the renderer; merged parts drop the small ones.
+    #[test]
+    fn levels_from_the_surfaces_are_closed_and_coarser() {
+        let m = load_model("shed.step", &dir()).unwrap();
+        let tris = |mesh: &crate::MeshData| mesh.indices.len() / 3;
+        let mut fewer = 0;
+        for p in &m.parts {
+            assert_eq!(p.mesh.levels.len(), 2, "two levels by default");
+            let mut last = tris(&p.mesh);
+            for l in &p.mesh.levels {
+                assert!(tris(l) <= last);
+                fewer += usize::from(tris(l) < last);
+                last = tris(l);
+                assert_eq!(l.normals.len(), l.positions.len());
+                assert_eq!(l.uvs.len(), l.positions.len());
+                // Closed: every edge used once each way, by position.
+                let key = |i: u32| l.positions[i as usize].map(f32::to_bits);
+                let mut edges = std::collections::HashMap::new();
+                for t in l.indices.as_chunks::<3>().0 {
+                    for (a, b) in [(t[0], t[1]), (t[1], t[2]), (t[2], t[0])] {
+                        *edges.entry((key(a), key(b))).or_insert(0i32) += 1;
+                        *edges.entry((key(b), key(a))).or_insert(0i32) -= 1;
+                    }
+                }
+                assert!(edges.values().all(|&v| v == 0), "a level is open");
+            }
+        }
+        assert!(fewer >= 10, "levels save triangles ({fewer})");
+        let (lo, hi) = bounds(&m);
+        let coarse = crate::ModelData {
+            parts: m
+                .parts
+                .iter()
+                .map(|p| crate::Part {
+                    mesh: p.mesh.levels[1].clone(),
+                    material: p.material,
+                    transform: p.transform,
+                    node: None,
+                    skin: None,
+                })
+                .collect(),
+            ..crate::ModelData::default()
+        };
+        let (clo, chi) = bounds(&coarse);
+        assert!((clo - lo).abs().max_element() < 1e-3 && (chi - hi).abs().max_element() < 1e-3);
+        // `simplify`: no levels from the loader.
+        let tmp = engine_host::temp_dir("step-levels-test").unwrap();
+        std::fs::copy(dir().join("shed.step"), tmp.path().join("shed.step")).unwrap();
+        std::fs::write(
+            tmp.path().join("shed.step.import.json"),
+            r#"{"levels": "simplify"}"#,
+        )
+        .unwrap();
+        let plain = load_model("shed.step", tmp.path()).unwrap();
+        assert!(plain.parts.iter().all(|p| p.mesh.levels.is_empty()));
+        assert_eq!(plain.parts[0].mesh.indices, m.parts[0].mesh.indices);
+        // A stage's material merged: one mesh with both levels.
+        let all = load_model("shed.step#2_frame.wood_oak", &dir()).unwrap();
+        let mesh = &all.parts[0].mesh;
+        assert_eq!(mesh.levels.len(), 2);
+        assert!(mesh.levels[1].indices.len() < mesh.indices.len());
     }
 }
