@@ -41,12 +41,12 @@ the `sproutyard` tool; a game adds it to its engine features).
 - Drawing: `FluidSurface` on the field's entity (`roughness`, `waves` 0 to 1, `fade_m`
   depth through which a type shows its colour's alpha, `min_depth_mm`, `chunks_per_tick`)
   draws see-through surfaces coloured by the top type.
-- Gases: types with `"phase": "gas"` (`diffusion` m2/s; `settle` m/s downhill: a heavy
-  gas) and `FluidAir` `{"gases": [], "chunks": []}` on the field: column totals the wind
-  (the weather's, else `Wind`) carries. Same sources, sinks, edits and ledger; `points`
-  list them after the layers (m3/m2). It pushes the top liquid: lakes
-  tilt; `FluidWindRest` lets calm water sleep, `FluidNoWind` stops it.
-- Cost: still water sleeps; moving 256 x 256 ~3 ms a tick (4 cores), surface and
-  gases +0.5 each. `FluidBands` `{}` (`every` > 1): a band of rows a tick, 1/3 the peak.
-- Errors: `fluid.field`, `fluid.types`, `fluid.ground`, `fluid.state`. At run time a
-  broken field does not step and an event of kind fluid_error says why.
+- Gases: types with `"phase": "gas"` (`diffusion` m2/s, `settle` m/s downhill) and
+  `FluidAir` `{"gases": [], "chunks": []}` on the field: column totals the wind (the
+  weather's, else `Wind`) carries. Same sources, sinks, edits and ledger; `points` list
+  them after the layers (m3/m2). It pushes the top liquid: lakes tilt; `FluidWindRest`
+  lets calm water sleep, `FluidWindSettle` tilts a sea at once, `FluidNoWind` stops it.
+- Cost: still water sleeps; moving 256 x 256 ~3 ms a tick (4 cores), surface, gases
+  +0.5. `FluidBands` `{}` (`every` > 1): a band of rows a tick, 1/3 the peak.
+- Errors: `fluid.field`, `fluid.types`, `fluid.ground`, `fluid.state`. A broken field
+  does not step; a fluid_error event says why.

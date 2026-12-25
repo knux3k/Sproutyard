@@ -773,6 +773,17 @@ Rust type: `engine_fluid::FluidWindRest`.
 | `calm_mps` | number | yes |  |
 | `step_mps` | number | yes |  |
 
+### `FluidWindSettle`
+
+On a field's entity, with `FluidWindRest` (decision 0878): the water takes the tilt of a changed held wind at once instead of sloshing into it, and the held wind is read again only once every `hold_ticks` ticks (0 or 1: at every step). On a wide sea a change of wind otherwise starts a slow swing across the whole sea that keeps it awake for minutes, and a gusty wind starts the next before it ends. The coarse water takes one wind for the whole field, the mean over it: gusts that vary every few tens of metres would drive currents that never rest. Fine tiles still take the wind where they are, every tick. Waves already on the water travel on; volumes stay exact. `held` is the held wind, kept by the engine with the scene so a loaded scene holds the same wind: "" in a new scene.
+
+Rust type: `engine_fluid::FluidWindSettle`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `held` | string | yes |  |
+| `hold_ticks` | integer | yes |  |
+
 ### `Follow`
 
 Accelerates toward `target` with acceleration `gain * offset`.
