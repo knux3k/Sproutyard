@@ -19,6 +19,11 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
   and `up_axis` move the parts of a model with it; importing again picks up added textures
   (#566).
+- Added: a game's own Rust systems can read and use the ground, bodies and the camera, water,
+  sky and weather, scattered plants and sounds through `engine-sdk` (#537, #538, #539, #540,
+  #542, #543, #544).
+- Fixed: far views no longer rebuild cells that were only visited, shade and hide their edges
+  correctly, and cost less while the camera is still (#557).
 
 Internal: #562.
 
