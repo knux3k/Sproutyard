@@ -122,7 +122,7 @@ same bits as a table of pinned values; buttons still never merge a press and rel
 
 ## NET-19 A server that keeps its world
 
-- Status (NET-19): done 2026-12-24, PR 0, level usable
+- Status (NET-19): done 2026-12-25, PR 578, level usable
 - Proof (NET-19): cloud Linux, 4 cores. `engine-cli --test serve_saves` (2): SIGTERM, then an hour of game time from the save ends on the unbroken run's hash; the same file opens in single player to the server's start hash; a player joins the kept world; five SIGKILLs while saving each leave a save that loads. `engine-cli --test long_ticks`: the hash set's scenes from ticks 2^32 and 145,152,000 match on 1 and 4 threads. Decision 0814.
 - Unchecked (NET-19): Windows (no SIGTERM in the test); shader time far out (NET-24).
 - Tier: Opus. Size: M. Wave: 3.
