@@ -221,7 +221,11 @@ impl Bodies {
         self.records_version = Some(*version);
     }
 
-    fn pipeline(&mut self, device: &wgpu::Device) -> &(wgpu::ComputePipeline, wgpu::BindGroupLayout) {
+    fn pipeline(
+        &mut self,
+        pipes: &crate::pipeline_maker::PipelineMaker,
+    ) -> &(wgpu::ComputePipeline, wgpu::BindGroupLayout) {
+        let device = &pipes.device;
         self.pipeline.get_or_insert_with(|| {
             let storage = |binding: u32, read_only: bool| wgpu::BindGroupLayoutEntry {
                 binding,
@@ -261,7 +265,7 @@ impl Bodies {
                 bind_group_layouts: &[Some(&layout)],
                 immediate_size: 0,
             });
-            let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            let pipeline = pipes.compute(&wgpu::ComputePipelineDescriptor {
                 label: Some("body shaping"),
                 layout: Some(&pl),
                 module: &module,
@@ -276,11 +280,12 @@ impl Bodies {
     /// Records the shaping pass for this frame's jobs (nothing when there are none).
     pub(crate) fn dispatch<'a>(
         &mut self,
-        device: &wgpu::Device,
+        pipes: &crate::pipeline_maker::PipelineMaker,
         queue: &wgpu::Queue,
         bakes: impl Fn(&str) -> Option<&'a GpuBody>,
         encoder: &mut wgpu::CommandEncoder,
     ) {
+        let device = &pipes.device;
         if self.jobs.is_empty() {
             return;
         }
@@ -305,7 +310,7 @@ impl Bodies {
         queue.write_buffer(jobs, 0, bytes);
         let runs = std::mem::take(&mut self.runs);
         let (jobs, records, palette) = (jobs.clone(), records.clone(), palette.clone()); // handles (reference counted), so the pipeline can be borrowed below
-        let (pipeline, layout) = self.pipeline(device);
+        let (pipeline, layout) = self.pipeline(pipes);
         let mut groups = Vec::with_capacity(runs.len());
         for (file, range) in &runs {
             let Some(body) = bakes(file) else {
@@ -502,7 +507,12 @@ mod tests {
         }
         bodies.runs.push(("arm".into(), 0..cases.len() as u32));
         let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-        bodies.dispatch(device, queue, |_| Some(&gbody), &mut encoder);
+        bodies.dispatch(
+            &crate::pipeline_maker::PipelineMaker::new(device),
+            queue,
+            |_| Some(&gbody),
+            &mut encoder,
+        );
         let bytes = u64::from(slots) * cases.len() as u64 * ENTRY_BYTES;
         let read = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
