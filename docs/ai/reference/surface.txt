@@ -452,6 +452,7 @@ component FluidFocus.radius: number
 component FluidFocus: fields
 component FluidIgnore: fields
 component FluidNoWind: fields
+component FluidRest: fields
 component FluidSink.field: integer
 component FluidSink.kind: string
 component FluidSink.radius: number
