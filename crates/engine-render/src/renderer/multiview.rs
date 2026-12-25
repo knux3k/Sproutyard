@@ -35,6 +35,15 @@ impl LazyModule {
         }
     }
 
+    /// A module from a source already in its multiview form.
+    pub fn from_source(source: String, label: &'static str) -> Self {
+        Self {
+            source,
+            label,
+            module: OnceLock::new(),
+        }
+    }
+
     pub fn get(&self, device: &wgpu::Device) -> &wgpu::ShaderModule {
         self.module.get_or_init(|| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {

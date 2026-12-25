@@ -468,6 +468,9 @@ component FluidSurface.min_depth_mm: integer
 component FluidSurface.roughness: number
 component FluidSurface.waves: number
 component FluidSurface: fields
+component FluidSurfaceEdge.depth_tint: boolean
+component FluidSurfaceEdge.fade_m: number
+component FluidSurfaceEdge: fields
 component FluidSurfaceHold.mm: number
 component FluidSurfaceHold: fields
 component FluidSwim.depth: number
@@ -1404,6 +1407,7 @@ error camera.none
 error camera.sees_nothing
 error cells.anchor
 error cells.cell_file
+error cells.local_anchor
 error cells.position_without_cells
 error cells.round
 error cells.settings

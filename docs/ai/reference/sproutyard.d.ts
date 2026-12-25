@@ -1825,6 +1825,14 @@ type FluidSurface = {
   waves: number;
 };
 
+/** Fades a drawn surface (with [`FluidSurface`], on the same entity) where it meets the ground or anything opaque behind it: the water's alpha falls to nothing over the last `fade_m` metres along the view, so the waterline is soft instead of a hard cut through the ground's slope (decision 0871). Drawing only. A frame that draws it keeps a depth copy of its opaque half (decision 0870); without it nothing changes. */
+type FluidSurfaceEdge = {
+  /** Tint by the water each pixel looks through (the gap along the view, light falling off as `FluidSurface::fade_m` says) instead of by each cell's mean depth: smooth across cells, and deeper where the view is shallow. Off by default. */
+  depth_tint: boolean;
+  /** Metres along the view over which the water fades in from where it meets the scene. */
+  fade_m: number;
+};
+
 /** Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step. */
 type FluidSurfaceHold = {
   /** The most a drawn corner may stand from the water's height, in millimetres. */
@@ -5786,6 +5794,7 @@ interface Components {
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
+  FluidSurfaceEdge: FluidSurfaceEdge;
   FluidSurfaceHold: FluidSurfaceHold;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;

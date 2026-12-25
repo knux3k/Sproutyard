@@ -274,6 +274,21 @@ fn light_at(at: Vec3, frame: &FrameData) -> Vec3 {
     sum
 }
 
+/// The particle shader with the soft depth as both eyes' two-layer copy, read at the layer of
+/// the eye drawn (`part_eye`, which the stereo form sets with the eye's view).
+fn eyes_source(src: &str) -> String {
+    src.replacen(
+        "var scene_depth: texture_depth_2d;",
+        "var scene_depth: texture_depth_2d_array;\nvar<private> part_eye: u32;",
+        1,
+    )
+    .replacen(
+        "textureLoad(scene_depth, px, 0)",
+        "textureLoad(scene_depth, px, part_eye, 0)",
+        1,
+    )
+}
+
 /// Makes the pipeline of (blend, target, soft).
 type Make = Box<dyn Fn(usize, usize, bool) -> wgpu::RenderPipeline + Send + Sync>;
 
@@ -282,12 +297,13 @@ pub struct Particles {
     layout: wgpu::BindGroupLayout,
     /// Group 3 of soft particles: the view's depth copy (REN-13), bound by the scene copies.
     depth_layout: wgpu::BindGroupLayout,
+    /// The same in one-pass stereo: both eyes' two-layer copy (decision 0872).
+    eyes_depth_layout: wgpu::BindGroupLayout,
     buffer: Option<(wgpu::Buffer, wgpu::BindGroup)>,
     /// Per blend (additive, alpha) and target (final, floating-point, both eyes at once):
     /// built on first use.
     pipelines: [[OnceLock<wgpu::RenderPipeline>; 3]; 2],
-    /// The same for soft particles (final and floating-point targets; the stereo slot stays
-    /// empty: a frame with the depth copy draws each eye on its own).
+    /// The same for soft particles; the stereo ones read both eyes' copy (decision 0872).
     soft_pipelines: [[OnceLock<wgpu::RenderPipeline>; 3]; 2],
     make: Make,
     /// This frame's draws.
@@ -322,29 +338,37 @@ impl Particles {
             bind_group_layouts: &[Some(view_layout), Some(&layout), Some(texture_layout)],
             immediate_size: 0,
         });
-        let depth_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("soft particle depth"),
-            entries: &[wgpu::BindGroupLayoutEntry {
-                binding: 0,
-                visibility: wgpu::ShaderStages::FRAGMENT,
-                ty: wgpu::BindingType::Texture {
-                    sample_type: wgpu::TextureSampleType::Depth,
-                    view_dimension: wgpu::TextureViewDimension::D2,
-                    multisampled: false,
-                },
-                count: None,
-            }],
-        });
-        let soft_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("soft particles"),
-            bind_group_layouts: &[
-                Some(view_layout),
-                Some(&layout),
-                Some(texture_layout),
-                Some(&depth_layout),
-            ],
-            immediate_size: 0,
-        });
+        let depth_of = |label, view_dimension| {
+            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+                label: Some(label),
+                entries: &[wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Depth,
+                        view_dimension,
+                        multisampled: false,
+                    },
+                    count: None,
+                }],
+            })
+        };
+        let depth_layout = depth_of("soft particle depth", wgpu::TextureViewDimension::D2);
+        let eyes_depth_layout = depth_of("soft particle eyes' depth", wgpu::TextureViewDimension::D2Array);
+        let soft_layout_of = |depth: &wgpu::BindGroupLayout| {
+            device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+                label: Some("soft particles"),
+                bind_group_layouts: &[
+                    Some(view_layout),
+                    Some(&layout),
+                    Some(texture_layout),
+                    Some(depth),
+                ],
+                immediate_size: 0,
+            })
+        };
+        let soft_layout = soft_layout_of(&depth_layout);
+        let eyes_soft_layout = soft_layout_of(&eyes_depth_layout);
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("particles"),
             source: wgpu::ShaderSource::Wgsl(include_str!("shaders/particles.wgsl").into()),
@@ -355,6 +379,14 @@ impl Particles {
         let stereo = crate::renderer::multiview::LazyModule::new(
             include_str!("shaders/particles.wgsl"),
             "particles (stereo)",
+        );
+        // Soft particles in one pass read their eye's layer of both eyes' copy.
+        let eyes_soft = crate::renderer::multiview::LazyModule::from_source(
+            crate::renderer::multiview::source(&eyes_source(include_str!("shaders/particles.wgsl"))).replace(
+                "view = views[mv_view_index];",
+                "view = views[mv_view_index];\n    part_eye = mv_view_index;",
+            ),
+            "soft particles (stereo)",
         );
         let make: Make = Box::new(move |blend, target, soft| {
             let add = wgpu::BlendComponent {
@@ -383,10 +415,11 @@ impl Particles {
                     alpha: over,
                 }
             };
-            let shader = if target == crate::renderer::variants::STEREO {
-                stereo.get(&dev.device)
-            } else {
-                &shader
+            let stereo_target = target == crate::renderer::variants::STEREO;
+            let shader = match (stereo_target, soft) {
+                (true, true) => eyes_soft.get(&dev.device),
+                (true, false) => stereo.get(&dev.device),
+                _ => &shader,
             };
             let hdr = target == crate::renderer::variants::HDR;
             let entry = match (hdr, soft) {
@@ -397,7 +430,11 @@ impl Particles {
             };
             dev.render(&wgpu::RenderPipelineDescriptor {
                 label: Some(if soft { "soft particles" } else { "particles" }),
-                layout: Some(if soft { &soft_layout } else { &pipeline_layout }),
+                layout: Some(match (soft, stereo_target) {
+                    (true, true) => &eyes_soft_layout,
+                    (true, false) => &soft_layout,
+                    _ => &pipeline_layout,
+                }),
                 vertex: wgpu::VertexState {
                     module: shader,
                     entry_point: Some("vs_main"),
@@ -430,6 +467,7 @@ impl Particles {
         Self {
             layout,
             depth_layout,
+            eyes_depth_layout,
             buffer: None,
             pipelines: Default::default(),
             soft_pipelines: Default::default(),
@@ -571,6 +609,11 @@ impl Particles {
         &self.depth_layout
     }
 
+    /// The same for one-pass stereo: both eyes' two-layer copy (decision 0872).
+    pub(crate) fn eyes_depth_layout(&self) -> &wgpu::BindGroupLayout {
+        &self.eyes_depth_layout
+    }
+
     /// Draws every emitter (after see-through models); returns the draw calls made. Soft
     /// emitters read `soft`, the view's depth copy; without one they draw hard, as before.
     pub(crate) fn draw<'t>(
@@ -591,7 +634,7 @@ impl Particles {
                 continue;
             };
             let blend = usize::from(d.blend == ParticleBlend::Alpha);
-            let depth = soft.filter(|_| d.soft && target != crate::renderer::variants::STEREO);
+            let depth = soft.filter(|_| d.soft);
             let pipeline = match depth {
                 Some(_) => self.soft_pipeline(blend, target),
                 None => self.pipeline(blend, target),
