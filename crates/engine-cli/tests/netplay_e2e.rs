@@ -360,7 +360,7 @@ fn desync_bundles_are_written_bounded_and_compared() {
     assert_eq!(c["same_inputs"], true);
     // Not a bundle: refused with a sentence, never a panic.
     let junk = tmp.path().join("junk.desync");
-    std::fs::write(&junk, b"SYDESYNC\x01\x00\x07").unwrap();
+    std::fs::write(&junk, b"SYDESYNC\x02\x00\x07").unwrap();
     let e = a
         .call("desync_compare", json!({"a": name(&junk), "b": name(&last[1])}))
         .unwrap_err();

@@ -237,6 +237,18 @@ lane; NAV-10 waits for NAV-8 and NAV-9 in their lane:
 | ANI-18 far bodies, NAV-10 rows in the air | Opus | after their needs | card memory; hashes in flight |
 | WLD-26 plants whose copies differ | Opus | any time; scatter only | the hash unchanged by looks |
 
+## Places built on water (decision 0920)
+
+Nine packages on [water-towns.md](water-towns.md), planned for later: none starts before a game
+asks. They come after the water-cycle, crowd and body packages in the lanes they share:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| PHY-21 waves that keep their height, then PHY-22 storm surge | Opus | the others prove themselves in these seas | the default step's hashes; a woken sea's cost |
+| PHY-23 floats, then PHY-24 ropes and PHY-25 structures that ride | Opus | floats first: a loaded one sinks too deep today | the same hash on Windows |
+| NAV-11 crowds over moving platforms, NAV-12 swimmers and boats | Opus | after PHY-23 | one thread in the navigation crate |
+| ANI-19 swimming, WLD-29 far views of things that move | Opus | last | hashes unchanged by drawing |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the

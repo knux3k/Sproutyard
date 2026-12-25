@@ -74,6 +74,7 @@ cli netplay host --latency-ms?: value
 cli netplay host --loss?: value
 cli netplay host --seed?: value
 cli netplay host --settings?: value
+cli netplay host --streams?: switch
 cli netplay host --tick-us?: value
 cli netplay host --ticks?: value
 cli netplay host --timeout-s?: value
@@ -93,6 +94,7 @@ cli netplay join --latency-ms?: value
 cli netplay join --loss?: value
 cli netplay join --seed?: value
 cli netplay join --settings?: value
+cli netplay join --streams?: switch
 cli netplay join --tick-us?: value
 cli netplay join --ticks?: value
 cli netplay join --timeout-s?: value
@@ -196,6 +198,13 @@ cli stability-join --summary?: value
 cli stability-join --title?: value
 cli stability-join: command
 cli stability: command
+cli standin --hold?: value
+cli standin --hz?: value
+cli standin --no-wait?: switch
+cli standin --port?: value
+cli standin --wait?: value
+cli standin <script>: value
+cli standin: command
 cli studio --dark?: switch
 cli studio --demo?: value
 cli studio --focus?: switch
@@ -1646,6 +1655,8 @@ error settings.game_key
 error settings.unknown_key
 error sprite.atlas
 error sprite.no_region
+error standin.no_driver
+error standin.setup
 error starter.bad_answer
 error starter.bad_brief
 error starter.config_edited
@@ -2945,10 +2956,13 @@ op net_simulate in.link?: LinkConditions | null
 op net_simulate in.max_rollback?: integer | null
 op net_simulate in.mode?: NetMode | null
 op net_simulate in.players?: integer | null
+op net_simulate in.rate_kbit?: number | null
 op net_simulate in.rejoin_at?: integer | null
 op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
+op net_simulate in.snapshot_rate?: integer | null
+op net_simulate in.streams?: boolean | null
 op net_simulate in.ticks?: integer | null
 op net_simulate in.watch_join_at?: integer | null
 op net_simulate in.watchers?: integer | null
@@ -2962,11 +2976,18 @@ op net_simulate out.final_tick: integer
 op net_simulate out.hash_checks: integer
 op net_simulate out.host_bytes_per_tick: number
 op net_simulate out.host_hash: string
+op net_simulate out.join_progress_gap_seconds: number | null
+op net_simulate out.join_seconds: number | null
+op net_simulate out.largest_datagram: integer
 op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
+op net_simulate out.queue_drops: integer
 op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.rollback: RollbackReport | null
 op net_simulate out.seconds: number
+op net_simulate out.snapshot_bytes: integer | null
+op net_simulate out.snapshot_unpacked_bytes: integer | null
+op net_simulate out.stream_age_ms: integer | null
 op net_simulate: read-only
 op observe_describe in.camera?: integer | null
 op observe_describe in.captions?: boolean
@@ -4943,6 +4964,7 @@ rust engine_sdk::BodyProbe: struct
 rust engine_sdk::BodyState: struct
 rust engine_sdk::Camera: struct
 rust engine_sdk::CellPoint: struct
+rust engine_sdk::Clouds: struct
 rust engine_sdk::Collider: struct
 rust engine_sdk::ColliderShape: enum
 rust engine_sdk::CollisionLayers: struct
@@ -5010,6 +5032,8 @@ rust engine_sdk::Part: struct
 rust engine_sdk::PartFns: struct
 rust engine_sdk::PartMigrate: struct
 rust engine_sdk::Position: struct
+rust engine_sdk::Precipitation: struct
+rust engine_sdk::PrecipitationKind: enum
 rust engine_sdk::Quat: struct
 rust engine_sdk::QueryHit: struct
 rust engine_sdk::QueryOptions: struct
@@ -5020,6 +5044,17 @@ rust engine_sdk::RigidBody: struct
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
+rust engine_sdk::Scatter: struct
+rust engine_sdk::ScatterAccess: struct
+rust engine_sdk::ScatterClimate: struct
+rust engine_sdk::ScatterFilter: struct
+rust engine_sdk::ScatterItem: struct
+rust engine_sdk::ScatterPiece: struct
+rust engine_sdk::ScatterPlant: struct
+rust engine_sdk::ScatterRowView: struct
+rust engine_sdk::ScatterStage: struct
+rust engine_sdk::ScatterState: struct
+rust engine_sdk::ScatterSurface: enum
 rust engine_sdk::Scene: struct
 rust engine_sdk::SceneDir: struct
 rust engine_sdk::SceneId: struct
@@ -5029,9 +5064,13 @@ rust engine_sdk::Sim: struct
 rust engine_sdk::SimClock: struct
 rust engine_sdk::SimRng: struct
 rust engine_sdk::SimSnapshot: struct
+rust engine_sdk::Sky: struct
+rust engine_sdk::SkyKind: enum
+rust engine_sdk::SkyLight: struct
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
+rust engine_sdk::StageRule: struct
 rust engine_sdk::StoreEdit: struct
 rust engine_sdk::StoreEditMode: enum
 rust engine_sdk::StreamAnchor: struct
@@ -5039,12 +5078,30 @@ rust engine_sdk::Target: enum
 rust engine_sdk::Terrain: struct
 rust engine_sdk::TerrainTiles: struct
 rust engine_sdk::TileCell: struct
+rust engine_sdk::TimeControl: struct
+rust engine_sdk::TimeLimits: struct
 rust engine_sdk::TimeOfDay: struct
+rust engine_sdk::TimeSpeed: struct
 rust engine_sdk::Transform: struct
 rust engine_sdk::Vec2: struct
 rust engine_sdk::Vec3: struct
 rust engine_sdk::Velocity: struct
 rust engine_sdk::ViewScale: struct
+rust engine_sdk::Weather: struct
+rust engine_sdk::WeatherAccess: struct
+rust engine_sdk::WeatherArea: enum
+rust engine_sdk::WeatherOrigin: struct
+rust engine_sdk::WeatherQuantity: enum
+rust engine_sdk::WeatherRect: struct
+rust engine_sdk::WeatherSample: struct
+rust engine_sdk::WeatherSize: struct
+rust engine_sdk::WeatherState: struct
+rust engine_sdk::WeatherValues: type
+rust engine_sdk::WeatherWatch: struct
+rust engine_sdk::WhilePaused: struct
+rust engine_sdk::WorldWeather: struct
+rust engine_sdk::WorldWeatherAccess: struct
+rust engine_sdk::WorldWeatherState: struct
 rust engine_sdk::XrHand: struct
 rust engine_sdk::XrRig: struct
 rust engine_sdk::XrTracked: struct
@@ -5073,6 +5130,7 @@ rust engine_sdk::shape_cast: fn
 rust engine_sdk::spawn_scene_entity: fn
 rust engine_sdk::take_ids: fn
 rust engine_sdk::view_scale: fn
+rust engine_sdk::weather_values: fn
 script AnimEvent.clip: clip: string
 script AnimEvent.entity: entity: number
 script AnimEvent.name: name: string

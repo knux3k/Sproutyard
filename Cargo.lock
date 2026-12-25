@@ -1924,6 +1924,7 @@ dependencies = [
  "engine-render",
  "engine-save",
  "engine-settings",
+ "engine-standin",
  "engine-studio",
  "engine-tilemap",
  "engine-timeline",
@@ -2160,6 +2161,7 @@ dependencies = [
  "engine-input",
  "getrandom 0.3.4",
  "hkdf",
+ "miniz_oxide 0.8.9",
  "schemars",
  "serde",
  "serde_json",
@@ -2381,7 +2383,9 @@ dependencies = [
  "engine-input",
  "engine-physics",
  "engine-save",
+ "engine-scatter",
  "engine-terrain",
+ "engine-weather",
  "engine-xr",
  "schemars",
  "serde",
@@ -2398,6 +2402,17 @@ dependencies = [
  "engine-host",
  "engine-input",
  "engine-l10n",
+ "serde_json",
+]
+
+[[package]]
+name = "engine-standin"
+version = "0.9.0"
+dependencies = [
+ "engine-core",
+ "engine-host",
+ "engine-input",
+ "engine-xr",
  "serde_json",
 ]
 
