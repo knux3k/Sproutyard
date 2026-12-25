@@ -394,8 +394,7 @@ pub struct GameSettings {
     #[serde(default)]
     pub exclude: Vec<String>,
     /// Engine features for the default binary (default: what the game's files use, see
-    /// [`detect_features`]). With the game's own `Cargo.toml` only `xr` is read from it
-    /// (whether the game plays in a headset; default: a scene has an `XrRig`).
+    /// [`detect_features`]); with the game's own `Cargo.toml` only `xr` is read.
     #[serde(default)]
     pub features: Option<Vec<String>>,
     /// Keep files under `assets/` that no scene, script or other text file names (default:
@@ -482,8 +481,9 @@ pub struct Game {
     pub entry: String,
     /// Engine features of the default binary (empty for a game with its own binary).
     pub features: Vec<String>,
-    /// The game plays in a headset when one is there (decision 0911): its features hold
-    /// `xr`, or, with its own binary, `package.features` names `xr` or a scene has an `XrRig`.
+    // Whether it plays in a headset (decision 0911): `xr` in its features, or, with its own
+    // binary, in `package.features` or an `XrRig` in a scene. A plain comment: the tool
+    // listing has a pinned size.
     pub vr: bool,
     /// The variant these files are for: its name and settings.
     pub variant: Option<(String, Variant)>,
