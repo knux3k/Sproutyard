@@ -104,6 +104,9 @@ Numbers (decision 0330):
 | 0867 | A fluid surface eases without a second build: the draw hook eases only meshes built on the latest tick | accepted |
 | 0868 | A fluid surface can hold while its water barely moves: `FluidSurfaceHold` rebuilds only past `mm` from what was drawn | accepted |
 | 0866 | A fluid surface mesh is built round its wet cells only (same triangles) | accepted |
+| 0870 | Blended game shaders read the opaque scene's depth with `// @scene_depth` and `scene_gap(p)`, in `tex3`'s place; a frame that draws one splits its world pass as soft particles do, one without costs nothing | accepted |
+| 0872 | When only game shaders and soft particles read the scene's depth, one-pass stereo stays one pass: three multiview passes with both eyes' depth copy in a two-layer array; glass is REN-21 | accepted |
+| 0871 | `FluidSurfaceEdge { fade_m, depth_tint }` fades a drawn fluid surface where it meets the ground through the scene-depth option, and may tint by the gap per pixel; surface ripples are an irregular set that fades with the pixel's footprint | accepted |
 | 0880 | Modules that have nothing to do skip building queries (`engine_core::present::any`); `Off` keeps its queries; animation and physics borrow `Rigs` and `ActionState` instead of copying them; joints are found by binary search. Same results | accepted |
 | 0881 | Nine small faults from the critic notes fixed, each with a failing test first: tick length check, sprite frames of off entities, char-safe report cut, render scale under the texture limit, checked save lengths, slots shown from their backup, resampler steps across packets, spawner and camera-cut kit fixes | accepted |
 | 0882 | State hashes write and hash the scene text once: no `json!` copy of every component, one SHA-256 pass shared by both hashes, `extract` asks only the types each archetype holds; 32x factory run 30% fewer instructions, same hashes | accepted |

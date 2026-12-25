@@ -56,6 +56,31 @@ pub(crate) fn depth_pipeline(
     multisample: wgpu::MultisampleState,
     (cull_mode, color): (Option<wgpu::Face>, Option<wgpu::TextureFormat>),
 ) -> wgpu::RenderPipeline {
+    depth_pipeline_in(
+        pipes,
+        shader,
+        view_layout,
+        entry,
+        depth,
+        multisample,
+        (cull_mode, color),
+        None,
+    )
+}
+
+/// [`depth_pipeline`] into `mask`'s layers.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn depth_pipeline_in(
+    pipes: &PipelineMaker,
+    shader: &wgpu::ShaderModule,
+    view_layout: &wgpu::BindGroupLayout,
+    entry: &str,
+    depth: wgpu::DepthStencilState,
+    multisample: wgpu::MultisampleState,
+    (cull_mode, color): (Option<wgpu::Face>, Option<wgpu::TextureFormat>),
+    // `Some` draws both eyes at once (single-pass stereo, decision 0285).
+    mask: Option<std::num::NonZeroU32>,
+) -> wgpu::RenderPipeline {
     let layout = pipes
         .device
         .create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
@@ -92,7 +117,7 @@ pub(crate) fn depth_pipeline(
         depth_stencil: Some(depth),
         multisample,
         fragment: color.map(|_| depth_fragment(shader, &targets)),
-        multiview_mask: None,
+        multiview_mask: mask,
         cache: None,
     })
 }

@@ -36,6 +36,10 @@ pub const LEVELS: usize = 3;
 pub const SHADER: &str = "engine/fluid_surface";
 /// Name of the shader for surfaces bent onto a round world (WLD-20).
 pub const SHADER_ROUND: &str = "engine/fluid_surface_round";
+/// The two shaders again with [`FluidSurfaceEdge`]'s fade, stored the first time a field
+/// asks for it (decision 0871).
+pub const SHADER_EDGE: &str = "engine/fluid_surface_edge";
+pub const SHADER_ROUND_EDGE: &str = "engine/fluid_surface_round_edge";
 
 /// Draws a field's surface (on the field's entity). Without it a field draws nothing.
 #[derive(Component, Reflect, Debug, Clone, PartialEq)]
@@ -83,6 +87,49 @@ impl Default for FluidSurfaceHold {
     fn default() -> Self {
         FluidSurfaceHold { mm: 2.0 }
     }
+}
+
+/// Fades a drawn surface (with [`FluidSurface`], on the same entity) where it meets the
+/// ground or anything opaque behind it: the water's alpha falls to nothing over the last
+/// `fade_m` metres along the view, so the waterline is soft instead of a hard cut through the
+/// ground's slope (decision 0871). Drawing only. A frame that draws it keeps a depth copy of
+/// its opaque half (decision 0870); without it nothing changes.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidSurfaceEdge {
+    /// Metres along the view over which the water fades in from where it meets the scene.
+    pub fade_m: f32,
+    /// Tint by the water each pixel looks through (the gap along the view, light falling
+    /// off as `FluidSurface::fade_m` says) instead of by each cell's mean depth: smooth
+    /// across cells, and deeper where the view is shallow. Off by default.
+    pub depth_tint: bool,
+}
+
+impl Default for FluidSurfaceEdge {
+    fn default() -> Self {
+        FluidSurfaceEdge {
+            fade_m: 0.5,
+            depth_tint: false,
+        }
+    }
+}
+
+/// `source` (one of the surface shaders) with the edge fade: it reads the scene's depth and
+/// takes its alpha down over `game.params[0].z` metres of gap. With `game.params[0].w` set
+/// the alpha is the type's own and falls off with the gap over `game.params[1].x` metres
+/// (Beer-Lambert along the view, the same read).
+pub fn edge_source(source: &str) -> String {
+    let fade = "    let gap = scene_gap(i.world_pos);
+    if (game.params[0].w > 0.5) {
+        let clear = clamp(1.0 - (*s).base_color.a, 0.0, 1.0);
+        (*s).base_color.a = 1.0 - pow(clear, min(gap, 1.0e4) / max(game.params[1].x, 0.001));
+    }
+    (*s).base_color.a = (*s).base_color.a * clamp(gap / max(game.params[0].z, 0.001), 0.0, 1.0);\n";
+    let body = source.replacen(
+        "    (*s).metallic = 0.0;\n",
+        &format!("    (*s).metallic = 0.0;\n{fade}"),
+        1,
+    );
+    format!("// @scene_depth\n{body}")
 }
 
 /// A corner's colour and flow and the patch's drawn cells, rounded to the steps a
@@ -146,6 +193,9 @@ pub(crate) struct Look<'a> {
     pub consts: &'a [Consts],
     pub min_um: i64,
     pub fade_m: f32,
+    /// The shader tints by the depth it sees ([`FluidSurfaceEdge::depth_tint`]): the colour's
+    /// alpha is the type's own (that of `fade_m` of it), not the cell's depth.
+    pub type_alpha: bool,
     /// Seconds per step of this grid (flows are cm3 per step).
     pub dt: f32,
 }
@@ -216,7 +266,11 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
     }
     // Light through a layer falls off with depth (Beer-Lambert): `fade_m` of it lets through
     // what the type's alpha says, deeper lets through less.
-    let metres = depth as f32 / 1e6;
+    let metres = if look.type_alpha {
+        look.fade_m
+    } else {
+        depth as f32 / 1e6
+    };
     let clear = (1.0 - color[3]).clamp(0.0, 1.0);
     color[3] = 1.0 - clear.powf(metres / look.fade_m.max(0.001));
     // Net flow through the top layer's cross-section, m/s.
@@ -728,6 +782,8 @@ pub(crate) struct Piece {
 #[derive(Default)]
 pub(crate) struct FieldDraw {
     pub look: Option<FluidSurface>,
+    /// The [`FluidSurfaceEdge`] drawn, if the field fades at its edge.
+    pub edge: Option<FluidSurfaceEdge>,
     pub shader: Option<ShaderMaterial>,
     pub chunks: Vec<Piece>,
     pub queue: std::collections::VecDeque<usize>,
@@ -751,10 +807,21 @@ pub(crate) fn tile_name(id: u64, key: (u32, u32)) -> String {
 
 /// The surface shader's material for a look: roughness, waves (`round`: the shader for
 /// meshes bent onto a sphere).
-pub(crate) fn shader_of(s: &FluidSurface, round: bool) -> ShaderMaterial {
+pub(crate) fn shader_of(s: &FluidSurface, round: bool, edge: Option<FluidSurfaceEdge>) -> ShaderMaterial {
+    let shader = match (round, edge.is_some()) {
+        (false, false) => SHADER,
+        (true, false) => SHADER_ROUND,
+        (false, true) => SHADER_EDGE,
+        (true, true) => SHADER_ROUND_EDGE,
+    };
+    let mut params = vec![s.roughness.clamp(0.0, 1.0), s.waves.clamp(0.0, 1.0)];
+    if let Some(e) = edge {
+        let tint = if e.depth_tint { 1.0 } else { 0.0 };
+        params.extend([e.fade_m.max(0.0), tint, s.fade_m.max(0.001)]);
+    }
     ShaderMaterial {
-        shader: if round { SHADER_ROUND } else { SHADER }.to_string(),
-        params: vec![s.roughness.clamp(0.0, 1.0), s.waves.clamp(0.0, 1.0)],
+        shader: shader.to_string(),
+        params,
         textures: Vec::new(),
     }
 }
@@ -923,7 +990,7 @@ pub(crate) fn level_for(dist: f32, side: f32) -> usize {
 }
 
 /// The surface shader: the vertex stage eases heights and turns the slope into a normal;
-/// the surface stage adds two ripple sets moving with the flow and a slow drift.
+/// the surface stage adds an irregular ripple set (decision 0871) moving with the flow.
 pub const SHADER_SOURCE: &str = r#"// @blend alpha
 // @double_sided
 // @no_shadows
@@ -933,18 +1000,42 @@ fn vertex(v: ptr<function, Vertex>) {
     (*v).normal = vec3<f32>(-n.x, 1.0, -n.z);
 }
 
-fn ripple(p: vec2<f32>, k: vec2<f32>, t: f32) -> vec2<f32> {
-    let ph = dot(p, k) - t;
-    return k * cos(ph);
+// One wave of the ripple set: slope of amplitude `a`, wave vector `k`, phase speed `w`. It
+// fades out from 16 down to 8 pixels a wave length (`foot`: metres a pixel spans there), so
+// far and grazing water does not shimmer or show lines.
+fn ripple(p: vec2<f32>, k: vec2<f32>, w: f32, a: f32, t: f32, foot: f32) -> vec2<f32> {
+    let px = 6.2832 / max(length(k) * foot, 1e-6);
+    let fade = clamp(px * 0.125 - 1.0, 0.0, 1.0);
+    return k * (cos(dot(p, k) - w * t) * a * fade);
+}
+
+// Five waves whose directions turn by the golden angle and whose lengths step by the golden
+// ratio, over a slow drifting warp, so no two crests line up into a grid; speeds follow deep
+// water (faster for longer waves). `foot` as in `ripple`.
+fn ripples(q: vec2<f32>, flow: vec2<f32>, t: f32, foot: f32) -> vec2<f32> {
+    let p0 = q - flow * t * 0.5;
+    let p = p0 + vec2<f32>(sin(p0.y * 0.23 + t * 0.13), sin(p0.x * 0.19 - t * 0.11)) * 1.7;
+    var d = ripple(p, vec2<f32>(1.62, 0.78), 1.9, 0.62, t, foot);
+    d = d + ripple(p, vec2<f32>(-1.94, 2.13), 2.4, 0.42, t, foot);
+    d = d + ripple(p, vec2<f32>(-2.83, -3.67), 3.1, 0.28, t, foot);
+    d = d + ripple(p, vec2<f32>(6.89, -2.38), 3.8, 0.18, t, foot);
+    d = d + ripple(p, vec2<f32>(3.10, 11.56), 4.9, 0.10, t, foot);
+    return d;
+}
+
+// Metres one pixel spans at `p` on a surface facing `n`, seen from the eye: longer where the
+// view grazes the surface.
+fn pixel_foot(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> f32 {
+    let to_eye = eye - p;
+    let dist = length(to_eye);
+    let facing = abs(dot(normalize(n), to_eye / max(dist, 1e-6)));
+    return dist * view.viewport.w * 1.2 / max(facing, 0.05);
 }
 
 fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     let flow = i.uv;
     let t = i.time;
-    let p = i.world_pos.xz - flow * t * 0.5;
-    var d = ripple(p, vec2<f32>(1.7, 0.6), t * 1.9);
-    d = d + ripple(p, vec2<f32>(-0.8, 2.3), t * 2.3) * 0.7;
-    d = d + ripple(p, vec2<f32>(4.1, -3.3), t * 3.7) * 0.3;
+    let d = ripples(i.world_pos.xz, flow, t, pixel_foot(i.world_pos, i.normal, i.eye));
     let speed = min(length(flow), 2.0);
     let k = game.params[0].y * (0.08 + 0.12 * speed);
     let n = normalize(i.normal + vec3<f32>(d.x * k, 0.0, d.y * k));
@@ -968,18 +1059,36 @@ fn vertex(v: ptr<function, Vertex>) {
     (*v).normal = u;
 }
 
-fn ripple(p: vec2<f32>, k: vec2<f32>, t: f32) -> vec2<f32> {
-    let ph = dot(p, k) - t;
-    return k * cos(ph);
+// One wave of the ripple set: slope of amplitude `a`, wave vector `k`, phase speed `w`. It
+// fades out from 16 down to 8 pixels a wave length (`foot`: metres a pixel spans there), so
+// far and grazing water does not shimmer or show lines.
+fn ripple(p: vec2<f32>, k: vec2<f32>, w: f32, a: f32, t: f32, foot: f32) -> vec2<f32> {
+    let px = 6.2832 / max(length(k) * foot, 1e-6);
+    let fade = clamp(px * 0.125 - 1.0, 0.0, 1.0);
+    return k * (cos(dot(p, k) - w * t) * a * fade);
 }
 
-// Ripples on one plane: a 2D slope in that plane's two axes.
-fn ripples(q: vec2<f32>, flow: vec2<f32>, t: f32) -> vec2<f32> {
-    let p = q - flow * t * 0.5;
-    var d = ripple(p, vec2<f32>(1.7, 0.6), t * 1.9);
-    d = d + ripple(p, vec2<f32>(-0.8, 2.3), t * 2.3) * 0.7;
-    d = d + ripple(p, vec2<f32>(4.1, -3.3), t * 3.7) * 0.3;
+// Five waves whose directions turn by the golden angle and whose lengths step by the golden
+// ratio, over a slow drifting warp, so no two crests line up into a grid; speeds follow deep
+// water (faster for longer waves). `foot` as in `ripple`.
+fn ripples(q: vec2<f32>, flow: vec2<f32>, t: f32, foot: f32) -> vec2<f32> {
+    let p0 = q - flow * t * 0.5;
+    let p = p0 + vec2<f32>(sin(p0.y * 0.23 + t * 0.13), sin(p0.x * 0.19 - t * 0.11)) * 1.7;
+    var d = ripple(p, vec2<f32>(1.62, 0.78), 1.9, 0.62, t, foot);
+    d = d + ripple(p, vec2<f32>(-1.94, 2.13), 2.4, 0.42, t, foot);
+    d = d + ripple(p, vec2<f32>(-2.83, -3.67), 3.1, 0.28, t, foot);
+    d = d + ripple(p, vec2<f32>(6.89, -2.38), 3.8, 0.18, t, foot);
+    d = d + ripple(p, vec2<f32>(3.10, 11.56), 4.9, 0.10, t, foot);
     return d;
+}
+
+// Metres one pixel spans at `p` on a surface facing `n`, seen from the eye: longer where the
+// view grazes the surface.
+fn pixel_foot(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> f32 {
+    let to_eye = eye - p;
+    let dist = length(to_eye);
+    let facing = abs(dot(normalize(n), to_eye / max(dist, 1e-6)));
+    return dist * view.viewport.w * 1.2 / max(facing, 0.05);
 }
 
 fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
@@ -992,9 +1101,10 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     w = w * w;
     w = w / max(w.x + w.y + w.z, 1e-6);
     let p = i.world_pos;
-    let dx = ripples(p.zy, flow, t) * w.x;
-    let dy = ripples(p.xz, flow, t) * w.y;
-    let dz = ripples(p.xy, flow, t) * w.z;
+    let foot = pixel_foot(p, i.normal, i.eye);
+    let dx = ripples(p.zy, flow, t, foot) * w.x;
+    let dy = ripples(p.xz, flow, t, foot) * w.y;
+    let dz = ripples(p.xy, flow, t, foot) * w.z;
     let tilt = vec3<f32>(dy.x + dz.x, dx.y + dz.y, dx.x + dy.y);
     let speed = min(length(flow), 2.0);
     let k = game.params[0].y * (0.08 + 0.12 * speed);
