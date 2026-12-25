@@ -123,6 +123,9 @@ pub struct MaterialData {
     pub name: String,
     /// A game shader a material map gave it (decision 0795); `None` draws the engine's own.
     pub shader: Option<material_map::ShaderLook>,
+    /// The meshes' vertex colours are data (a STEP model's baked wear, decision 0797) that game
+    /// shaders read as `color`, not a tint: the engine's own shading leaves them out.
+    pub vertex_data: bool,
 }
 
 /// A texture coordinate transform (`KHR_texture_transform`): scale first, then a rotation
@@ -178,6 +181,7 @@ impl Default for MaterialData {
             unlit: false,
             name: String::new(),
             shader: None,
+            vertex_data: false,
         }
     }
 }
@@ -885,6 +889,7 @@ fn gltf_material(mat: &gltf::Material, notes: &mut Notes) -> (MaterialData, u32)
         unlit: mat.unlit(),
         name: mat.name().unwrap_or("").to_string(),
         shader: None,
+        vertex_data: false,
     };
     (data, set)
 }

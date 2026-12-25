@@ -29,12 +29,14 @@ mod det;
 mod error;
 mod fxhash;
 mod geom;
+pub mod grain;
 mod mesh;
 mod model;
 mod p21;
 mod read;
 mod shade;
 mod style;
+pub mod wear;
 
 pub use error::Error;
 pub use read::{CadModel, CadPart, Failure, read};

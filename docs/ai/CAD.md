@@ -35,8 +35,8 @@ Anything that takes a model asset takes a STEP file: `Model`, bounds, pieces, `i
   the CAD layout (Z up, front facing -Y) to the engine's (Y up, front facing +Z). A file
   that is already Y up says so in its import settings: `"up_axis": "y"`.
 - **Frames.** A part's vertices are in its own frame and its transform is the frame's
-  placement, so a plank whose frame runs along its grain keeps that frame (grain coordinates,
-  AST-21, read it).
+  placement, so a plank whose frame runs along its grain keeps that frame; its texture
+  coordinates follow it (below).
 - **Materials.** One material per material name, the part name before its first `.`
   (`wood_oak.014` is `wood_oak`), coloured by the colour of the first such part in the file
   (presentation styles: styled and over-riding styled items, RGB and predefined colours).
@@ -92,11 +92,37 @@ A file `shed.step.import.json` beside the model (the same sidecar as every asset
 | `smooth_deg` | 15 | Faces meeting within this angle share smooth normals (0 to 90). |
 | `up_axis` | `z` for STEP | `z`: turn the CAD layout to the engine's; `y`: leave it. |
 | `scale` | 1 | Extra scale on the whole model. |
+| `grain_metres` | 1 | Metres of the model one texture repeat covers (0.001 to 1000). |
+| `wear` | off | Bake wear into vertex colours: `{"sources": [{"at": [x, y, z], "reach": r}], "ground": g}`. |
 
 The defaults suit a model 0.2 to 0.6 m tall seen from about 0.3 m. A model seen from
 further away can take a coarser chord. The angle limit holds on small round parts (a thread,
 a small fillet) down to triangles no longer than the chord, so they stay round; a model full
 of tiny fillets costs triangles for it, and `angle_deg` 30 or 40 trades that roundness back.
+
+## Grain and wear
+
+**Grain coordinates** (decision 0797). Every part gets texture coordinates in its own frame,
+at `grain_metres` per repeat: V runs along the frame's Z (a plank's grain), U across it; a
+face looking along Z (a plank's end) takes the frame's X and Y. Each part is moved by an
+offset in [0, 1) made from its path, so two equal planks show different grain and a
+re-import gives the same offsets. A part bent along a curve takes its frame's straight Z.
+
+**Baked wear**, only with `wear` in the import settings: one colour per vertex holding data,
+not a tint. The engine's own shading leaves it out; a game shader reads it as
+`SurfaceIn.color` (`SHADERS.md`), through a material map or `ShaderMaterial`.
+
+| Channel | Holds | 0 | 1 |
+| --- | --- | --- | --- |
+| red | Open air: the share of 64 fixed directions over the face's outer half (cosine weighted) in which nothing of the model stands. | shut in | open sky |
+| green | One tone per part, from its path. | | |
+| blue | Sources and ground: 1 at a source falling to 0 at its `reach`, 1 at the model's lowest point falling to 0 at `ground` above it; the larger counts. | far | at it |
+| alpha | Worn edges: on a hard edge that turns outward, by its sharpness (a right angle is 1), times open air. | | worn |
+
+`at` and the lengths are metres in the model as loaded (Y up, after `scale`). The bake runs
+over the whole model at import (a tree of its triangles), is stored in the cache, and is the
+same bits on every machine. Colours are per vertex, so a large flat face holds its values
+only at its corners.
 
 ## Errors
 
@@ -126,6 +152,9 @@ that was caught: report it with the file.
 - `cargo test -p engine-assets --lib material_map`, `-p engine-render --test material_maps`,
   `-p engine-cli --test asset_reload material_map`: codes, one draw per entry, fallback
   colour, live reload, no hash.
+- `cargo test -p engine-assets --lib step_file`, `-p engine-render --test material_maps
+  baked_wear`: grain along a plank, offsets per part, open air, tone, sources and ground,
+  worn edges, the pinned bake (`wear.step`); the engine's shading leaves the bake out.
 - `tools/cad/make_fixtures.py` remakes the fixture (needs cadquery). Fixtures are made for
   the purpose. A game's own models never go into this repository.
 - `cargo run -p engine-step --release --example step_report -- <file.step>` prints parts,
@@ -167,6 +196,7 @@ version (decision 0793), so a file is read once until it or its settings change:
   collapses, the mesher adds no point on top of one already there, joins points that meet,
   drops fins of no thickness and flips a triangle that faces against the surface. What can
   remain is a triangle far under 0.0001 mm² facing either way: no visible fault.
-- Textures: STEP has none. Grain coordinates and baked wear are AST-21; levels of detail
-  AST-22.
+- Textures: STEP has none; grain coordinates and baked wear stand in (above). Grain along a
+  bent part's middle line, and wear finer than the mesh's vertices, are not made. Levels of
+  detail are AST-22.
 - A freed structure piece's collider is one hull, not one per solid.

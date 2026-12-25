@@ -52,7 +52,7 @@ pub enum UpAxis {
 }
 
 /// What a sidecar may set. Every field is optional; `None` keeps the default.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ImportSettings {
     /// Images: `srgb` or `linear`.
@@ -78,7 +78,35 @@ pub struct ImportSettings {
     /// CAD models: faces meeting within this angle share smooth normals, sharper edges stay
     /// hard, in degrees (default 15).
     pub smooth_deg: Option<f64>,
+    /// CAD models: metres of the model one repeat of a texture covers along and across the
+    /// grain (AST-21, default 1).
+    pub grain_metres: Option<f32>,
+    /// CAD models: bake wear into vertex colours (AST-21, decision 0797); off without it.
+    pub wear: Option<Wear>,
 }
+
+/// What a STEP model's baked wear is given (decision 0797). Lengths in metres in the model
+/// as loaded (Y up, after `scale`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Wear {
+    /// Points that wear what is near them: blue is 1 there and 0 at `reach`.
+    #[serde(default)]
+    pub sources: Vec<WearSource>,
+    /// How far above the model's lowest point blue reaches; none without it.
+    pub ground: Option<f32>,
+}
+
+/// One wear source.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WearSource {
+    pub at: [f32; 3],
+    pub reach: f32,
+}
+
+/// Most wear sources a sidecar may list.
+pub const MAX_WEAR_SOURCES: usize = 64;
 
 impl ImportSettings {
     pub fn is_default(&self) -> bool {
@@ -112,6 +140,32 @@ impl ImportSettings {
             && !(a.is_finite() && (0.0..=90.0).contains(&a))
         {
             return Err(format!("smooth_deg {a} must be between 0 and 90"));
+        }
+        if let Some(g) = self.grain_metres
+            && !(g.is_finite() && (0.001..=1000.0).contains(&g))
+        {
+            return Err(format!("grain_metres {g} must be between 0.001 and 1000"));
+        }
+        if let Some(w) = &self.wear {
+            if w.sources.len() > MAX_WEAR_SOURCES {
+                return Err(format!(
+                    "wear has {} sources; at most {MAX_WEAR_SOURCES}",
+                    w.sources.len()
+                ));
+            }
+            let length = |v: f32| v.is_finite() && v > 0.0 && v <= 1.0e6;
+            for (i, s) in w.sources.iter().enumerate() {
+                if !s.at.iter().all(|v| v.is_finite()) || !length(s.reach) {
+                    return Err(format!(
+                        "wear source {i} needs a finite `at` and a `reach` above 0"
+                    ));
+                }
+            }
+            if let Some(g) = w.ground
+                && !length(g)
+            {
+                return Err(format!("wear ground {g} must be above 0"));
+            }
         }
         Ok(())
     }

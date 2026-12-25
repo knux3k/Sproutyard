@@ -708,7 +708,10 @@ impl Renderer {
                     transform: p.transform,
                     node: p.node,
                     deform: crate::skinning::Deform::upload(&self.shared.device, p, model.rig.skins.len()),
-                    colors: !p.mesh.colors.is_empty(),
+                    // Colours that are data (baked wear, decision 0797) reach game shaders
+                    // only: the engine's own shading does not tint by them.
+                    colors: !p.mesh.colors.is_empty()
+                        && !model.materials.get(p.material).is_some_and(|m| m.vertex_data),
                     bounds: crate::cull::Sphere::around(&p.mesh.positions),
                     extent: crate::occlusion::extent(&p.mesh.positions),
                     lods: lod_indices
