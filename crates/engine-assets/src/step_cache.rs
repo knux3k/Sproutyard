@@ -28,7 +28,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub const PREPARED: &str = "step";
 /// The blob layout and the reader's output. Bump it when either changes: the pinned blob test
 /// in this module fails when the reader's output does.
-pub const VERSION: u32 = 3;
+pub const VERSION: u32 = 4;
 const MAGIC: &[u8; 4] = b"SYCM";
 /// Default size limit of the model cache folder.
 pub const CACHE_LIMIT: u64 = 1 << 30;
@@ -160,17 +160,10 @@ pub fn to_bytes(m: &ModelData) -> Vec<u8> {
         put_len(&mut out, p.material);
         put_u32(&mut out, p.node.map_or(NONE, |n| n as u32));
         put_f32s(&mut out, &p.transform.to_cols_array());
-        put_len(&mut out, p.mesh.positions.len());
-        put_f32s(&mut out, p.mesh.positions.as_flattened());
-        put_len(&mut out, p.mesh.normals.len());
-        put_f32s(&mut out, p.mesh.normals.as_flattened());
-        put_len(&mut out, p.mesh.uvs.len());
-        put_f32s(&mut out, p.mesh.uvs.as_flattened());
-        put_len(&mut out, p.mesh.colors.len());
-        put_f32s(&mut out, p.mesh.colors.as_flattened());
-        put_len(&mut out, p.mesh.indices.len());
-        for i in &p.mesh.indices {
-            put_u32(&mut out, *i);
+        put_mesh(&mut out, &p.mesh);
+        put_len(&mut out, p.mesh.levels.len());
+        for l in &p.mesh.levels {
+            put_mesh(&mut out, l);
         }
     }
     put_len(&mut out, m.rig.nodes.len());
@@ -186,6 +179,55 @@ pub fn to_bytes(m: &ModelData) -> Vec<u8> {
         put_str(&mut out, n);
     }
     out
+}
+
+/// Positions, normals, texture coordinates, colours and indices, each a count and its items.
+fn put_mesh(out: &mut Vec<u8>, mesh: &MeshData) {
+    put_len(out, mesh.positions.len());
+    put_f32s(out, mesh.positions.as_flattened());
+    put_len(out, mesh.normals.len());
+    put_f32s(out, mesh.normals.as_flattened());
+    put_len(out, mesh.uvs.len());
+    put_f32s(out, mesh.uvs.as_flattened());
+    put_len(out, mesh.colors.len());
+    put_f32s(out, mesh.colors.as_flattened());
+    put_len(out, mesh.indices.len());
+    for i in &mesh.indices {
+        put_u32(out, *i);
+    }
+}
+
+/// Most levels a part's mesh may hold in a blob.
+const MAX_LEVELS: usize = engine_step::MAX_LEVELS;
+
+/// What [`put_mesh`] wrote, or `None` when it is cut short or does not hold together.
+fn get_mesh(r: &mut Cursor) -> Option<MeshData> {
+    let n = r.count(12)?;
+    let positions = (0..n).map(|_| r.f32s::<3>()).collect::<Option<Vec<_>>>()?;
+    let n = r.count(12)?;
+    let normals = (0..n).map(|_| r.f32s::<3>()).collect::<Option<Vec<_>>>()?;
+    let n = r.count(8)?;
+    let uvs = (0..n).map(|_| r.f32s::<2>()).collect::<Option<Vec<_>>>()?;
+    let n = r.count(16)?;
+    let colors = (0..n).map(|_| r.f32s::<4>()).collect::<Option<Vec<_>>>()?;
+    let n = r.count(4)?;
+    let indices = (0..n).map(|_| r.u32()).collect::<Option<Vec<_>>>()?;
+    // The renderer reads a normal and a coordinate for every position.
+    if normals.len() != positions.len()
+        || uvs.len() != positions.len()
+        || !(colors.is_empty() || colors.len() == positions.len())
+        || indices.iter().any(|&i| i as usize >= positions.len())
+    {
+        return None;
+    }
+    Some(MeshData {
+        positions,
+        normals,
+        uvs,
+        colors,
+        indices,
+        ..MeshData::default()
+    })
 }
 
 /// The model of a blob, or `None` when it is not a whole blob of this [`VERSION`] with every
@@ -217,41 +259,22 @@ pub fn from_bytes(bytes: &[u8]) -> Option<ModelData> {
             ..MaterialData::default()
         });
     }
-    let count = r.count(92)?;
+    let count = r.count(108)?;
     let mut part_nodes = Vec::with_capacity(count);
     for _ in 0..count {
         let material = r.u32()? as usize;
         let node = r.u32()?;
         let transform = Mat4::from_cols_array(&r.f32s::<16>()?);
-        let n = r.count(12)?;
-        let positions = (0..n).map(|_| r.f32s::<3>()).collect::<Option<Vec<_>>>()?;
-        let n = r.count(12)?;
-        let normals = (0..n).map(|_| r.f32s::<3>()).collect::<Option<Vec<_>>>()?;
-        let n = r.count(8)?;
-        let uvs = (0..n).map(|_| r.f32s::<2>()).collect::<Option<Vec<_>>>()?;
-        let n = r.count(16)?;
-        let colors = (0..n).map(|_| r.f32s::<4>()).collect::<Option<Vec<_>>>()?;
-        let n = r.count(4)?;
-        let indices = (0..n).map(|_| r.u32()).collect::<Option<Vec<_>>>()?;
-        // The renderer reads a normal and a coordinate for every position.
-        if material >= m.materials.len()
-            || normals.len() != positions.len()
-            || uvs.len() != positions.len()
-            || !(colors.is_empty() || colors.len() == positions.len())
-            || indices.iter().any(|&i| i as usize >= positions.len())
-        {
+        let mut mesh = get_mesh(&mut r)?;
+        // At most a handful of levels, each at least an empty mesh's 20 bytes.
+        let n = r.count(20)?;
+        mesh.levels = (0..n).map(|_| get_mesh(&mut r)).collect::<Option<Vec<_>>>()?;
+        if material >= m.materials.len() || mesh.levels.len() > MAX_LEVELS {
             return None;
         }
         part_nodes.push(node);
         m.parts.push(Part {
-            mesh: MeshData {
-                positions,
-                normals,
-                uvs,
-                colors,
-                indices,
-                ..MeshData::default()
-            },
+            mesh,
             material,
             transform,
             node: (node != NONE).then_some(node as usize),
@@ -374,7 +397,7 @@ mod tests {
         let blob = to_bytes(&m);
         assert_eq!(
             sha(&blob),
-            "f0ef5de8768c4078aa5d96c3f587f21679f23bbc9e5dcf64639dcf3db3d2a1a8",
+            "70f2fef25cbf33464aba07efa83fc3d771abe9cf1be6152147c85a0ae455e615",
             "{} bytes",
             blob.len()
         );

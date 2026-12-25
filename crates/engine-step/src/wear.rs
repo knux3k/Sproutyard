@@ -58,14 +58,35 @@ fn directions() -> [[f32; 3]; DIRECTIONS] {
     out
 }
 
+/// Colours of one part: its finest mesh's, then each coarser level's.
+pub type PartWear = Vec<Vec<[f32; 4]>>;
+
 /// The wear colours of every vertex of every part of `parts`, which are placed by their
-/// frames in one model.
-pub fn wear(parts: &[CadPart], settings: &WearSettings) -> Vec<Vec<[f32; 4]>> {
-    let placed: Vec<Placed> = parts.iter().map(Placed::of).collect();
-    let tree = Tree::new(&placed);
+/// frames in one model, for each part's finest mesh and its levels. Levels are baked against
+/// the finest meshes, so a far level wears as the near one does.
+pub fn wear(parts: &[CadPart], settings: &WearSettings) -> Vec<PartWear> {
+    let finest: Vec<Placed> = parts
+        .iter()
+        .map(|p| Placed::of(p, &p.positions, &p.normals, &p.indices))
+        .collect();
+    let tree = Tree::new(&finest);
+    // Every mesh to colour, part by part, finest first.
+    let placed: Vec<(usize, Placed)> = parts
+        .iter()
+        .enumerate()
+        .flat_map(|(k, p)| {
+            std::iter::once(Placed::of(p, &p.positions, &p.normals, &p.indices))
+                .chain(
+                    p.levels
+                        .iter()
+                        .map(|l| Placed::of(p, &l.positions, &l.normals, &l.indices)),
+                )
+                .map(move |m| (k, m))
+        })
+        .collect();
     let dirs = directions();
     let up = settings.up.map(|v| v as f32);
-    let ground = placed
+    let ground = finest
         .iter()
         .flat_map(|p| p.positions.iter())
         .map(|p| dot(*p, up))
@@ -74,46 +95,52 @@ pub fn wear(parts: &[CadPart], settings: &WearSettings) -> Vec<Vec<[f32; 4]>> {
     let lift = (tree.size * 1e-5).max(1e-3);
     let points: Vec<([f32; 3], [f32; 3])> = placed
         .iter()
-        .flat_map(|p| p.positions.iter().copied().zip(p.normals.iter().copied()))
+        .flat_map(|(_, p)| p.positions.iter().copied().zip(p.normals.iter().copied()))
         .collect();
     let mut air = open_air_all(&tree, &dirs, &points, lift).into_iter();
-    placed
+    let mut out: Vec<PartWear> = parts
         .iter()
-        .enumerate()
-        .map(|(k, part)| {
-            let tone = unit(path_hash(&parts[k].path));
-            let open: Vec<f32> = air.by_ref().take(part.positions.len()).collect();
-            let edges = worn_edges(part, &open);
-            part.positions
-                .iter()
-                .zip(open.iter().zip(edges))
-                .map(|(p, (&air, edge))| {
-                    let near = nearness(*p, settings, up, ground);
-                    [air, tone, near, edge]
-                })
-                .collect()
-        })
-        .collect()
+        .map(|p| Vec::with_capacity(1 + p.levels.len()))
+        .collect();
+    for (k, part) in &placed {
+        let tone = unit(path_hash(&parts[*k].path));
+        let open: Vec<f32> = air.by_ref().take(part.positions.len()).collect();
+        let edges = worn_edges(part, &open);
+        let colours = part
+            .positions
+            .iter()
+            .zip(open.iter().zip(edges))
+            .map(|(p, (&air, edge))| {
+                let near = nearness(*p, settings, up, ground);
+                [air, tone, near, edge]
+            })
+            .collect();
+        if let Some(slot) = out.get_mut(*k) {
+            slot.push(colours);
+        }
+    }
+    out
 }
 
 /// A part's vertices and normals in the model, millimetres.
-struct Placed {
+struct Placed<'a> {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
-    indices: Vec<u32>,
+    /// Borrowed from the part: the triangles are the same in the model's space.
+    indices: &'a [u32],
 }
 
-impl Placed {
-    fn of(part: &CadPart) -> Self {
+impl<'a> Placed<'a> {
+    fn of(part: &CadPart, positions: &[[f32; 3]], normals: &[[f32; 3]], indices: &'a [u32]) -> Self {
         let m = part.frame.map(|r| r.map(|v| v as f32));
         let at = |p: &[f32; 3]| [0, 1, 2].map(|i| m[i][0] * p[0] + m[i][1] * p[1] + m[i][2] * p[2] + m[i][3]);
         // A frame is a turn (and maybe a mirror) with no scale, so normals turn the same way.
         let turn =
             |n: &[f32; 3]| normalize([0, 1, 2].map(|i| m[i][0] * n[0] + m[i][1] * n[1] + m[i][2] * n[2]));
         Self {
-            positions: part.positions.iter().map(at).collect(),
-            normals: part.normals.iter().map(turn).collect(),
-            indices: part.indices.clone(),
+            positions: positions.iter().map(at).collect(),
+            normals: normals.iter().map(turn).collect(),
+            indices,
         }
     }
 }
@@ -448,7 +475,7 @@ mod tests {
         let placed = Placed {
             positions: tris.iter().flatten().copied().collect(),
             normals: vec![[0.0, 0.0, 1.0]; 12],
-            indices: (0..12).collect(),
+            indices: &(0..12).collect::<Vec<u32>>(),
         };
         let tree = Tree::new(std::slice::from_ref(&placed));
         let dirs = directions();

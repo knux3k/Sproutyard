@@ -12,15 +12,26 @@ use crate::CadPart;
 /// The texture coordinates of `part`'s vertices: lengths in millimetres divided by
 /// `mm_per_unit` (how long one repeat of a texture is), plus the part's own offset.
 pub fn grain_uvs(part: &CadPart, mm_per_unit: f32) -> Vec<[f32; 2]> {
+    grain_uvs_of(&part.path, &part.positions, &part.normals, mm_per_unit)
+}
+
+/// [`grain_uvs`] of one mesh of a part (its finest or a coarser level), so every level of a
+/// part shows the same grain.
+pub fn grain_uvs_of(
+    path: &str,
+    positions: &[[f32; 3]],
+    normals: &[[f32; 3]],
+    mm_per_unit: f32,
+) -> Vec<[f32; 2]> {
     let scale = if mm_per_unit.is_finite() && mm_per_unit > 0.0 {
         1.0 / mm_per_unit
     } else {
         1.0
     };
-    let [du, dv] = offset(&part.path);
-    part.positions
+    let [du, dv] = offset(path);
+    positions
         .iter()
-        .zip(part.normals.iter().chain(std::iter::repeat(&[0.0, 0.0, 1.0])))
+        .zip(normals.iter().chain(std::iter::repeat(&[0.0, 0.0, 1.0])))
         .map(|(p, n)| {
             let (ax, ay, az) = (n[0].abs(), n[1].abs(), n[2].abs());
             let (u, v) = if az >= ax && az >= ay {

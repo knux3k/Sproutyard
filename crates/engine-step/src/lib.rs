@@ -39,7 +39,7 @@ mod style;
 pub mod wear;
 
 pub use error::Error;
-pub use read::{CadModel, CadPart, Failure, read};
+pub use read::{CadLevel, CadModel, CadPart, Failure, read};
 
 /// How finely a file is meshed. Lengths are millimetres whatever the file's units.
 #[derive(Debug, Clone, PartialEq)]
@@ -51,8 +51,22 @@ pub struct Settings {
     /// Faces whose normals meet within this angle at a point share a smooth normal there;
     /// sharper edges are split into hard edges.
     pub smooth_angle_rad: f64,
-    /// Most triangles a file may make; past this the file is refused.
+    /// Most triangles a file may make, its levels' included; past this the file is refused.
     pub max_triangles: usize,
+    /// Coarser levels of detail meshed from the same surfaces (AST-22, decision 0798), finest
+    /// first; none by default.
+    pub levels: Vec<Level>,
+}
+
+/// The tolerances of one coarser level of detail. A solid is meshed at the larger of
+/// `chord_mm` and `chord_share` of its own size (its box's diagonal): the renderer picks a
+/// part's level by the part's size on screen, so its error in pixels stays the same for
+/// parts of every size, and a small part is never meshed coarser than it is.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Level {
+    pub chord_mm: f64,
+    pub chord_share: f64,
+    pub angle_rad: f64,
 }
 
 impl Default for Settings {
@@ -65,39 +79,64 @@ impl Default for Settings {
             angle_rad: 0.35,
             smooth_angle_rad: 0.26,
             max_triangles: 4_000_000,
+            levels: Vec::new(),
         }
     }
 }
 
 impl Settings {
-    fn options(&self) -> Result<Options, Error> {
+    /// The mesher's tolerances of the finest level, then of each coarser one.
+    fn options(&self) -> Result<Vec<Options>, Error> {
         let positive = |v: f64| v.is_finite() && v > 0.0;
-        if !positive(self.chord_mm) {
-            return Err(Error::InvalidOptions("chord_mm must be finite and positive"));
+        let finest = Level {
+            chord_mm: self.chord_mm,
+            chord_share: 0.0,
+            angle_rad: self.angle_rad,
+        };
+        for l in std::iter::once(&finest).chain(&self.levels) {
+            if !positive(l.chord_mm) {
+                return Err(Error::InvalidOptions("chord_mm must be finite and positive"));
+            }
+            if !(l.chord_share.is_finite() && (0.0..=1.0).contains(&l.chord_share)) {
+                return Err(Error::InvalidOptions("chord_share must be between 0 and 1"));
+            }
+            if !positive(l.angle_rad) || l.angle_rad > std::f64::consts::PI {
+                return Err(Error::InvalidOptions("angle_rad must be in (0, pi]"));
+            }
         }
-        if !positive(self.angle_rad) || self.angle_rad > std::f64::consts::PI {
-            return Err(Error::InvalidOptions("angle_rad must be in (0, pi]"));
+        if self.levels.len() > MAX_LEVELS {
+            return Err(Error::InvalidOptions("at most 4 coarser levels"));
         }
         if !(self.smooth_angle_rad.is_finite() && self.smooth_angle_rad >= 0.0) {
             return Err(Error::InvalidOptions(
                 "smooth_angle_rad must be finite and not negative",
             ));
         }
-        Ok(Options {
-            linear_deflection: self.chord_mm,
-            angular_deflection: self.angle_rad,
-            max_triangles: Some(self.max_triangles),
-            // CAD kernels keep edges within their modelling tolerance of the surfaces, which can
-            // pass the chord tolerance; such a face is meshed to the tolerance plus its gap.
-            max_boundary_gap: Some(0.05),
-        })
+        Ok(std::iter::once(&finest)
+            .chain(&self.levels)
+            .map(|l| Options {
+                chord_share: l.chord_share,
+                linear_deflection: l.chord_mm,
+                angular_deflection: l.angle_rad,
+                max_triangles: Some(self.max_triangles),
+                // CAD kernels keep edges within their modelling tolerance of the surfaces, which
+                // can pass the chord tolerance; such a face is meshed to the tolerance plus its
+                // gap.
+                max_boundary_gap: Some(0.05),
+            })
+            .collect())
     }
 }
+
+/// Most coarser levels a read makes.
+pub const MAX_LEVELS: usize = 4;
 
 /// The mesher's tolerances (the kernel's own names).
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Options {
     pub linear_deflection: f64,
+    /// For a coarser level: the share of the solid's size its chord may grow to (above).
+    pub chord_share: f64,
     pub angular_deflection: f64,
     pub max_triangles: Option<usize>,
     pub max_boundary_gap: Option<f64>,
@@ -109,6 +148,7 @@ impl Default for Options {
     fn default() -> Self {
         Options {
             linear_deflection: 0.003,
+            chord_share: 0.0,
             angular_deflection: 0.5,
             max_triangles: None,
             max_boundary_gap: None,

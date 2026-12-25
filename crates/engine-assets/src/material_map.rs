@@ -19,7 +19,7 @@
 //! and a name table (`BTreeMap` from name to entry index); [`apply`] takes the model by value
 //! and gives back a new one, moving meshes rather than copying where it can.
 
-use crate::{MaterialData, MeshData, ModelData, Part};
+use crate::{MaterialData, ModelData, Part};
 use glam::Mat4;
 use serde::Deserialize;
 use std::collections::BTreeMap;
@@ -363,15 +363,18 @@ pub fn apply(mut model: ModelData, map: &MaterialMap) -> ModelData {
         // several colours can share one entry and still look their own.
         let tinted = matches!(g, Group::Entry(e) if map.entries[e].base_color.is_none());
         let coloured = tinted || list.iter().any(|p| !p.mesh.colors.is_empty());
-        let mut mesh = MeshData::default();
-        for p in &list {
-            let tint = if tinted {
-                old.get(p.material).map_or([1.0; 4], |m| m.base_color)
-            } else {
-                [1.0; 4]
-            };
-            crate::piece::append(&mut mesh, p, p.transform, coloured.then_some(tint));
-        }
+        let placing: Vec<crate::piece::Placing> = list
+            .iter()
+            .map(|p| {
+                let tint = if tinted {
+                    old.get(p.material).map_or([1.0; 4], |m| m.base_color)
+                } else {
+                    [1.0; 4]
+                };
+                (p, p.transform, coloured.then_some(tint))
+            })
+            .collect();
+        let mesh = crate::piece::merge(&placing);
         model.parts.push(Part {
             mesh,
             material: slots.get(&g).copied().unwrap_or(0),
