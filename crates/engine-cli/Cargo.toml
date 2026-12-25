@@ -144,6 +144,7 @@ engine-audio = { path = "../engine-audio" }
 engine-cells = { path = "../engine-cells" }
 engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
+engine-save = { path = "../engine-save" }
 engine-line = { path = "../engine-line" }
 engine-path = { path = "../engine-path" }
 engine-tilemap = { path = "../engine-tilemap" }
