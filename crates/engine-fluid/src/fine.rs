@@ -99,8 +99,8 @@ pub struct FluidFocusKeep {
 }
 
 /// The world's ground seam, when a field's ground comes from it (PHY-10): the world to read
-/// and the ground module's heights function.
-pub(crate) type Seam<'a> = Option<(&'a World, engine_core::ground::GroundHeightsFn)>;
+/// and the ground module's functions (a table of function pointers, copied).
+pub(crate) type Seam<'a> = Option<(&'a World, engine_core::ground::GroundAccess)>;
 
 /// Where fine ground heights come from.
 pub(crate) enum GroundSrc {
@@ -473,7 +473,7 @@ impl Fine {
             self.corner.1 + i64::from(key.1) * span,
         );
         let mut out: Vec<i64> = Vec::new();
-        if let (GroundSrc::Seam, Some((world, heights))) = (&self.ground, seam) {
+        if let (GroundSrc::Seam, Some((world, access))) = (&self.ground, seam) {
             let read = engine_core::ground::GroundRead {
                 x_mm,
                 z_mm,
@@ -482,7 +482,7 @@ impl Fine {
                 rows: self.t,
             };
             out.resize(read.len(), 0);
-            heights(world, &read, &mut out);
+            (access.heights)(world, &read, &mut out);
         }
         for j in 0..self.t {
             for i in 0..self.t {

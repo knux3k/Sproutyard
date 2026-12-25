@@ -209,3 +209,33 @@ fn scenarios_that_cannot_fail_are_not_passed() {
     let v = agent.call("test_run", json!({ "scenario": once })).unwrap();
     assert_eq!(v["failed"], 0, "{v}");
 }
+
+/// Two processes claiming at once in one checkout: never both get the work, whether they
+/// name the same topic or overlapping areas.
+#[test]
+fn two_claims_at_once_do_not_both_succeed() {
+    for round in 0..30 {
+        let (dir, _) = project(&format!("claims-{round}"), false);
+        for topics in [("same", "same"), ("one", "two")] {
+            let _ = std::fs::remove_dir_all(dir.path().join("docs/ai/claims"));
+            let gate = std::sync::Arc::new(std::sync::Barrier::new(2));
+            let run = |topic: &'static str| {
+                let (root, gate) = (dir.path().to_path_buf(), std::sync::Arc::clone(&gate));
+                std::thread::spawn(move || {
+                    let mut agent = Agent::new(&root, false);
+                    gate.wait();
+                    agent
+                        .call(
+                            "handoff_claim",
+                            json!({ "topic": topic, "date": "2026-12-24", "summary": "work",
+                                    "areas": ["scenes"] }),
+                        )
+                        .is_ok()
+                })
+            };
+            let (a, b) = (run(topics.0), run(topics.1));
+            let (a, b) = (a.join().unwrap(), b.join().unwrap());
+            assert!(!(a && b), "round {round}, {topics:?}: both claims succeeded");
+        }
+    }
+}

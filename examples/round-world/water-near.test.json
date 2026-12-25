@@ -4,7 +4,7 @@
   "ticks": 60,
   "assertions": [
     { "count": { "with": ["FluidSurface"], "equals": 1 } },
-    { "state_hash": "79af0506cf6189a8c1445a0f1ee5ae2b55f969d936ee849e0078735fc71b56e5" }
+    { "state_hash": "687f5c958aeecbe1edab206660dac2c9e1a5c04bf1b7f73375da15153241fc2b" }
   ],
   "image": { "reference": "examples/reference/round-world-water-near.png", "camera": 3, "size": "480x270" }
 }

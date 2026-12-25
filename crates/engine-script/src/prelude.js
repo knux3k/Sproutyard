@@ -734,9 +734,34 @@
   define("engine", engine);
   define("console", Object.freeze({ log: engine.log, warn: engine.log, error: engine.log }));
   // One entity's turn: start (first time only), contact hooks, clip events, then update.
-  const each = (fn, self, others) => {
-    if (typeof fn === "function") for (const o of others) fn(self, new Entity(o));
+  // A hook must not be async: the work after its first `await` would run outside the turn,
+  // unsaved, and what it throws would reach nobody.
+  const sync = (r, fn) => {
+    if (r instanceof Promise) {
+      r.catch(() => {});
+      throw new Error(`script.async_hook: \`${fn.name}\` returned a Promise; hooks must be plain functions (no \`async\`)`);
+    }
   };
+  const each = (fn, self, others) => {
+    if (typeof fn === "function") for (const o of others) sync(fn(self, new Entity(o)), fn);
+  };
+  // Promises rejected with no handler yet (from the engine's rejection tracker), reported as
+  // the error of the call whose jobs were drained. A handler added later takes one back out.
+  const rejected = [];
+  define("__rejected", (reason, handled) => {
+    if (handled) {
+      const i = rejected.indexOf(reason);
+      if (i >= 0) rejected.splice(i, 1);
+    } else if (rejected.length < 16) {
+      rejected.push(reason);
+    }
+  });
+  define("__takeRejected", () => {
+    if (!rejected.length) return undefined;
+    const first = rejected[0];
+    rejected.length = 0;
+    return `script.unhandled_rejection: a promise was rejected and nothing handled it: ${errorText(first)}`;
+  });
   const errorText = (e) =>
     e instanceof Error ? (e.stack ? `${e.message}\n${e.stack.trimEnd()}` : e.message) : JSON.stringify(e) ?? String(e);
   // Timers due this tick, in (tick, id) order. A one-shot timer is removed before its
@@ -751,7 +776,7 @@
       else turn.timers.list = turn.timers.list.filter((x) => x !== t);
       const f = mod[t.call];
       if (typeof f !== "function") throw new Error(`script.timer_function: \`${t.call}\` is no longer exported; its timer was dropped`);
-      f(self, t.arg);
+      sync(f(self, t.arg), f);
     }
   };
   // Returns [state text | null, timers text | null, error text | null], each only when there
@@ -807,32 +832,32 @@
       // stringify. The first turn always goes through, so the saved text is the stringified one.
       turnOf.set(self, now);
       Object.defineProperty(self, "state", ownState);
-      if (isNew && typeof mod.start === "function") mod.start(self);
+      if (isNew && typeof mod.start === "function") sync(mod.start(self), mod.start);
       if (c) {
         each(mod.onCollisionEnter, self, c.collisionEnter);
         each(mod.onCollisionExit, self, c.collisionExit);
         each(mod.onTriggerEnter, self, c.triggerEnter);
         each(mod.onTriggerExit, self, c.triggerExit);
-        if (c.animEvents && typeof mod.onAnimEvent === "function") for (const ev of JSON.parse(c.animEvents)) mod.onAnimEvent(self, ev);
+        if (c.animEvents && typeof mod.onAnimEvent === "function") for (const ev of JSON.parse(c.animEvents)) sync(mod.onAnimEvent(self, ev), mod.onAnimEvent);
       }
       // Messages: taken out of the inbox first, so a throwing handler does not see them again.
       const mail = h.inbox(id);
       if (mail !== undefined && mail !== null && mail !== "[]") {
         h.set(id, "ScriptInbox", JSON.stringify({ data: "[]" }));
-        if (typeof mod.onMessage === "function") for (const m of JSON.parse(mail)) mod.onMessage(self, m);
+        if (typeof mod.onMessage === "function") for (const m of JSON.parse(mail)) sync(mod.onMessage(self, m), mod.onMessage);
       }
       // Events of the previous tick it listens to (decision 0367), in log order.
-      if (heard && typeof mod.onEvent === "function") for (const ev of JSON.parse(heard)) mod.onEvent(self, ev);
+      if (heard && typeof mod.onEvent === "function") for (const ev of JSON.parse(heard)) sync(mod.onEvent(self, ev), mod.onEvent);
       if (turn.timers && turn.timers.list.length) fire(mod, self);
       // This tick's slices of the entity's slow systems: [function, from, to] each.
       if (slow) for (const [call, from, to] of slow) {
         const f = mod[call];
         if (typeof f !== "function") throw new Error(`script.timer_function: \`${call}\` is no longer exported; its slice was dropped`);
         h.slow_begin();
-        f(self, from, to);
+        sync(f(self, from, to), f);
         h.slow_end(call);
       }
-      mod.update(self);
+      sync(mod.update(self), mod.update);
       state = now.touched ? JSON.stringify(self.state ?? {}) : stateText;
     } catch (e) {
       error = errorText(e);
@@ -872,7 +897,7 @@
       const self = new Entity(id);
       own(self, JSON.parse(stateText));
       const f = on ? mod.onEnable : mod.onDisable;
-      if (typeof f === "function") f(self);
+      if (typeof f === "function") sync(f(self), f);
       // After the hook, so timers it set wait too.
       const after = turn.timers;
       if (!on && after && after.list.length && typeof after.off !== "number") {
@@ -895,7 +920,7 @@
     try {
       const self = new Entity(id);
       own(self, JSON.parse(stateText));
-      if (typeof mod.onDestroy === "function") mod.onDestroy(self);
+      if (typeof mod.onDestroy === "function") sync(mod.onDestroy(self), mod.onDestroy);
     } catch (e) {
       error = errorText(e);
     }

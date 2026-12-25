@@ -61,3 +61,12 @@ In wind, each tick read the wind over the whole field and woke every wet chunk, 
 Now only the stepping band's rows read the wind, each at this tick, and only its chunks wake. Wind blocks still start every block from row 0, so a band reads the values a whole read gives. The bytes are the same as before (checked at 1.5, 2 and 3 m cells). A field with gases still reads the whole field on phase 0, when its gases step. Read this way, the same sea measured 1.0 / 1.7 ms (average / p99) at 8 m and 2.45 / 3.4 to 4.3 ms at 4 m, against 1.0 to 1.2 / 5.2 to 5.5 ms and 1.75 to 1.84 / 8 to 9.8 ms stepping the whole field every fourth tick.
 
 Test: `a_gusty_sea_in_bands_reads_the_wind_band_by_band_with_the_same_bytes`. It compares against stepping every chunk, on 1 and 4 threads and after a restore mid-cycle.
+
+## Bands across threads
+
+A band steps a quarter of the field each tick, so its jobs are small, and bands gained less from more threads than a whole step did (at 4 m cells on 4 threads, 2.47 ms a tick against 1.74 for the whole step; on one thread 3.11 against 3.00). Two causes were found and fixed:
+
+- The pool gives each worker a run of the pieces it is handed. Pieces with no chunk in the pass's set (dry land, rows outside the band) were handed out too, so some workers got only empty pieces. Each pass now hands out only the pieces with work.
+- The wind was read on one thread, a third of a step's time in a gusty wind. Each row of wind blocks is now read on the pool, then copied in row order, so the bytes do not change.
+
+The gusty sea at 4 m now measures 2.31 / 3.5 to 3.8 ms (average / p99). The rest is pass B: it settles the band's rows and the rows next to them, so a band of two chunk rows settles four. That is the price of bands and stays. Splitting pieces into 8, 16 or 32 along X changed little (16 kept). The bytes are the same at 1.5, 2 and 3 m cells, and the band, wind and fluid tests pass.

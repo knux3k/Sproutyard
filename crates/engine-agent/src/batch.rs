@@ -164,11 +164,23 @@ fn settle(
     Ok(())
 }
 
+/// The operation a step runs and its input: an `ops_call` step runs the one it names, so the
+/// batch's rules (no nesting, held session edits) see that one.
+fn target(step: &Step) -> (&str, &Value) {
+    if step.op == "ops_call"
+        && let Some(name) = step.input.get("name").and_then(Value::as_str)
+    {
+        return (name, step.input.get("input").unwrap_or(&Value::Null));
+    }
+    (step.op.as_str(), &step.input)
+}
+
 fn run_steps(agent: &mut Agent, steps: &[Step], shown: Option<&str>) -> Result<Vec<String>, Errors> {
     let mut ran = Vec::new();
     let mut held: Held = None;
     for (index, step) in steps.iter().enumerate() {
-        if step.op == "batch_run" {
+        let (op, input) = target(step);
+        if op == "batch_run" {
             settle(agent, steps, &mut held, index, shown)?;
             return Err(
                 Diagnostic::error(codes::BAD_INPUT, format!("step {index}: batches do not nest"))
@@ -177,8 +189,8 @@ fn run_steps(agent: &mut Agent, steps: &[Step], shown: Option<&str>) -> Result<V
             );
         }
         let session = edit::CACHED_EDITS
-            .contains(&step.op.as_str())
-            .then(|| step.input.get("session").and_then(Value::as_str))
+            .contains(&op)
+            .then(|| input.get("session").and_then(Value::as_str))
             .flatten();
         if held.as_ref().is_some_and(|(_, id)| Some(id.as_str()) != session) {
             settle(agent, steps, &mut held, index, shown)?;

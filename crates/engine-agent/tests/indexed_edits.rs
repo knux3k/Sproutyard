@@ -413,3 +413,37 @@ fn a_batch_on_a_session_matches_single_edits() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// A batch looks through `ops_call` to the operation it runs: an edit held for a session is
+/// applied with the batch, and a batch inside one is refused as nesting.
+#[test]
+fn a_batch_sees_through_ops_call() {
+    let (mut a, mut b, id, dirs) = session_pair("ops-call");
+    let wrap = |op: &str, input: Value| json!({ "op": "ops_call", "input": { "name": op, "input": input } });
+    let made = |name: &str| json!({ "session": id, "name": name, "components": { "Script": { "path": "missing.ts" } } });
+    let plain = |name: &str| json!({ "session": id, "name": name, "components": {} });
+    let batch = vec![
+        wrap("entity_create", plain("one")),
+        wrap("entity_create", plain("two")),
+    ];
+    a.call("batch_run", json!({ "ops": batch })).unwrap();
+    b.call("entity_create", plain("one")).unwrap();
+    b.call("entity_create", plain("two")).unwrap();
+    assert_eq!(seen(&mut a, &id), seen(&mut b, &id));
+    // A refusal from the script module comes back from the batch, as from a single call.
+    let r = a.call(
+        "batch_run",
+        json!({ "ops": [wrap("entity_create", made("bad"))] }),
+    );
+    let single = b.call("entity_create", made("bad"));
+    assert_eq!(r.is_err(), single.is_err(), "{r:?} vs {single:?}");
+    assert_eq!(seen(&mut a, &id), seen(&mut b, &id));
+    let inner = json!({ "ops": [{ "op": "entity_create", "input": plain("three") }] });
+    let err = a
+        .call("batch_run", json!({ "ops": [wrap("batch_run", inner)] }))
+        .unwrap_err();
+    assert!(format!("{err:?}").contains("do not nest"), "{err:?}");
+    for d in dirs {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

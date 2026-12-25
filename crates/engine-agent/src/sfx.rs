@@ -81,11 +81,12 @@ pub(crate) fn write_one(
     if name.is_empty() || name.contains(['/', '\\', '.']) {
         return Err(bad("sfx.bad_name", format!("`{name}` is not a plain file name")));
     }
+    let old = own_record(agent, dir)?;
     let frames: Vec<[f32; 2]> = samples.iter().map(|&s| [s, s]).collect();
     let report = analyze(&frames, RATE);
     let file = format!("{dir}/{name}.wav");
     agent.write_file(&file, &wav_stereo_bytes(&frames, RATE))?;
-    record(agent, dir, name, recipe, params)?;
+    record(agent, dir, old, (name, recipe, params))?;
     Ok(Made {
         file,
         recipe: recipe.into(),
@@ -96,18 +97,42 @@ pub(crate) fn write_one(
     })
 }
 
-/// Adds (or replaces) the file's entry in the folder's pool-format record (`origin: made`,
-/// CC0-1.0), keeping the entries of other files.
-fn record(agent: &Agent, dir: &str, name: &str, recipe: &str, p: &SfxParams) -> Result<(), Errors> {
+/// The folder's licence record, if it has one, when it is this tool's own: a record of other
+/// files (bought, found, made elsewhere) is refused, as writing ours over it would make their
+/// credits false.
+fn own_record(agent: &Agent, dir: &str) -> Result<Option<Value>, Errors> {
     let path = format!("{dir}/asset.json");
-    let old: Option<Value> = agent
-        .resolve(&path)
-        .ok()
-        .and_then(|p| std::fs::read(p).ok())
-        .and_then(|b| serde_json::from_slice(&b).ok());
+    let Some(bytes) = agent.resolve(&path).ok().and_then(|p| std::fs::read(p).ok()) else {
+        return Ok(None);
+    };
+    let old: Option<Value> = serde_json::from_slice(&bytes).ok();
+    let ours = old.as_ref().is_some_and(|v| {
+        v["format"] == "marionette.pool_asset/1"
+            && v["source"]["origin"] == "made"
+            && v["source"]["tool"] == "sfx_make"
+    });
+    if !ours {
+        return Err(Diagnostic::error(
+            "sfx.other_record",
+            format!("{path} is the licence record of other files; sound effects made here would replace their source and licence"),
+        )
+        .fix("give `dir` a folder of its own")
+        .into());
+    }
+    Ok(old)
+}
+
+/// Adds (or replaces) the file's entry in the folder's pool-format record (`origin: made`,
+/// CC0-1.0), keeping the entries of other files. `old` is the record [`own_record`] read.
+fn record(
+    agent: &Agent,
+    dir: &str,
+    old: Option<Value>,
+    (name, recipe, p): (&str, &str, &SfxParams),
+) -> Result<(), Errors> {
+    let path = format!("{dir}/asset.json");
     let mut files: Vec<Value> = old
         .as_ref()
-        .filter(|v| v["format"] == "marionette.pool_asset/1")
         .and_then(|v| v["files"].as_array().cloned())
         .unwrap_or_default();
     let entry = json!({

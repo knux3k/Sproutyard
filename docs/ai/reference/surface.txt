@@ -468,6 +468,8 @@ component FluidSurface.min_depth_mm: integer
 component FluidSurface.roughness: number
 component FluidSurface.waves: number
 component FluidSurface: fields
+component FluidSurfaceHold.mm: number
+component FluidSurfaceHold: fields
 component FluidSwim.depth: number
 component FluidSwim.swim_depth: number
 component FluidSwim.swimming: boolean
@@ -1542,6 +1544,7 @@ error physics.character_cuboid
 error physics.child_body
 error physics.layers_never_meet
 error physics.missing_collider
+error physics.not_finite
 error physics.position_conflict
 error physics.shape
 error physics.snapshot
@@ -1658,6 +1661,7 @@ error settings.bad_value
 error settings.file
 error settings.game_key
 error settings.unknown_key
+error sfx.other_record
 error sprite.atlas
 error sprite.no_region
 error standin.no_driver
@@ -1710,6 +1714,7 @@ error xr.no_runtime
 error xr.runtime_refused
 error xr.session
 error xr.vulkan
+format save.folder: 3
 format save.magic: MARIONETTE-SAVE
 format save.parts: 2
 format save: 1

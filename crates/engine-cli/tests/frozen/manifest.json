@@ -32,6 +32,12 @@
       "sha256": "994fbb57400928b70fbdf04f6ffef8de1b33a61a2b3262f47e1c745c3528991c"
     },
     {
+      "file": "save.v3.msave",
+      "format": "MARIONETTE-SAVE",
+      "version": 3,
+      "sha256": "b3a8794d9d54773c4c93907881fc98f16a0da57772a2c068a1d6e9a788f66b23"
+    },
+    {
       "file": "device-report.v1.json",
       "format": "sproutyard.device-report",
       "version": 1,

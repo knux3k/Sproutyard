@@ -776,7 +776,7 @@ fn create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, Errors>
         scene: Some(input.scene.clone()),
         session: None,
     };
-    let (shown, diff) = apply(agent, &target, |s, _| {
+    let linked = apply(agent, &target, |s, _| {
         for e in &mut s.entities {
             if let Some(k) = keys.get(&e.id) {
                 let link = PrefabLink {
@@ -789,7 +789,16 @@ fn create(agent: &mut Agent, input: CreateInput) -> Result<CreateOutput, Errors>
             }
         }
         Ok(())
-    })?;
+    });
+    let (shown, diff) = match linked {
+        Ok(done) => done,
+        Err(e) => {
+            // Written by this call; without the scene's links it is a file nobody asked for,
+            // and it would refuse the same call once the scene is fixed.
+            let _ = std::fs::remove_file(&path);
+            return Err(e);
+        }
+    };
     Ok(CreateOutput {
         scene: shown,
         file: input.file,
@@ -1177,6 +1186,8 @@ fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Error
     let file = PrefabFile { entities };
     pf::check(&file, &registry, None).map_err(|e| e.with_file(&c.file))?;
     drop(registry);
+    // The file as it was, put back if the scene edit below is refused.
+    let old = std::fs::read(&path).ok();
     write_atomic(&path, &c.file, pf::to_text(&file).as_bytes())?;
     let count = file.entities.len();
     let ids: Vec<u64> = c.members.clone();
@@ -1184,7 +1195,7 @@ fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Error
         scene: Some(input.scene.clone()),
         session: None,
     };
-    apply(agent, &target, |s, _| {
+    let cleared = apply(agent, &target, |s, _| {
         for e in &mut s.entities {
             if ids.contains(&e.id)
                 && let Some(mut l) = pf::link_of(e)
@@ -1194,7 +1205,16 @@ fn apply_copy(agent: &mut Agent, input: ApplyInput) -> Result<ApplyOutput, Error
             }
         }
         Ok(())
-    })?;
+    });
+    if let Err(e) = cleared {
+        match old {
+            Some(bytes) => write_atomic(&path, &c.file, &bytes)?,
+            None => {
+                let _ = std::fs::remove_file(&path);
+            }
+        }
+        return Err(e);
+    }
     // Count the other copies the new file leaves behind.
     let scene = load_scene(agent, &input.scene)?;
     let by_id = index(&scene);

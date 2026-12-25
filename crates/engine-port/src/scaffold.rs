@@ -172,8 +172,11 @@ pub fn skeleton(a: &Analysis, ci: usize, path_hint: &str) -> String {
     let c = &a.classes[ci];
     let t = table(c.raw.engine);
     let report = a.class_report(ci);
+    // Only the files this class's code is in: every use of the project per class made a
+    // project's skeletons cost classes times uses.
+    let own = |f: usize| f == c.raw.file || c.raw.methods.iter().any(|m| m.file == f);
     let mut by_line: BTreeMap<(usize, u32), Vec<&Occurrence>> = BTreeMap::new();
-    for o in &a.occurrences {
+    for o in a.occurrences.iter().filter(|o| own(o.file)) {
         by_line.entry((o.file, o.line)).or_default().push(o);
     }
     let mut out = String::new();
