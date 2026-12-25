@@ -50,6 +50,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 pub const MAX_RESIDENT: usize = 1024;
 /// Most cells with a rebuilt stand-in; past it, further changes keep the baked one.
 pub const MAX_REBUILT: usize = 4096;
+/// The walk between ticks reads ahead for eyes this fraction of a cell round the camera, so it
+/// runs again only once the camera has gone that far.
+const WALK_SLACK: f32 = 0.125;
 /// Prefix of the name of a rebuilt cell's stand-in.
 const REBUILT: &str = "far/r/";
 
@@ -163,8 +166,9 @@ struct Shared {
     stats: FarStats,
 }
 
-/// What the last walk between ticks chose from. While none of it changes, and the runtime has
-/// not changed either (that drops this), the walk would choose the same again and is skipped.
+/// What the last walk between ticks chose from. It read what any eye within [`WALK_SLACK`] of
+/// this one draws, so while the eye stays that near and nothing else here changes (a change in
+/// the runtime drops this), another walk would find nothing new and is skipped.
 struct Walked {
     eye: Option<[f32; 3]>,
     views: FarViews,
@@ -174,9 +178,18 @@ struct Walked {
 }
 
 impl Walked {
-    fn still_holds(&self, eye: Option<[f32; 3]>, views: &FarViews, view: Option<&CellView>) -> bool {
-        self.eye == eye
-            && self.views == *views
+    fn still_holds(
+        &self,
+        eye: Option<[f32; 3]>,
+        slack: f32,
+        views: &FarViews,
+        view: Option<&CellView>,
+    ) -> bool {
+        let near = match (self.eye, eye) {
+            (Some(a), Some(b)) => glam::Vec3::from(a).distance(glam::Vec3::from(b)) <= slack,
+            (a, b) => a == b,
+        };
+        near && self.views == *views
             && view.is_some_and(|v| v.live == self.live && v.arriving == self.arriving)
     }
 }
@@ -431,21 +444,24 @@ const ROUND_DIP: f64 = 0.02;
 /// round it (0 inside), and whether it is behind the horizon. The sphere's radius is 0.8 of
 /// the group's side: half its diagonal (0.71) times the most the equal-angle map stretches a
 /// length near a corner, about 1.1 for groups of 16 cells or fewer on a face of 16 or more.
-fn round_distance(f: &Faces, eye: [f64; 3], mid: [f64; 3], side: f64) -> (f64, bool) {
+/// Hidden means hidden from every eye within `slack` metres of this one.
+fn round_distance(f: &Faces, eye: [f64; 3], mid: [f64; 3], side: f64, slack: f64) -> (f64, bool) {
     let e = glam::DVec3::from(eye);
     let c = glam::DVec3::from(mid);
     let d = (e.distance(c) - 0.8 * side).max(0.0);
     let r = f.sphere.radius;
     let low = r * (1.0 - ROUND_DIP);
     let el = e.length();
-    if el <= low || c.length_squared() == 0.0 {
+    if el - slack <= low || c.length_squared() == 0.0 {
         return (d, false);
     }
     // The eye sees past the low sphere up to `acos(low / el)` round the centre, and a peak of
     // height `ROUND_PEAK` shows from `acos(low / peak)` further; the group covers its side
     // over the radius round its middle.
-    let reach = (low / el).acos() + (low / (r * (1.0 + ROUND_PEAK))).acos() + side / r;
-    let angle = e.angle_between(c);
+    // An eye within `slack` may be that much higher, and see the group at an angle up to
+    // `asin(slack / el)` (at most the fraction used here) nearer.
+    let reach = (low / (el + slack)).acos() + (low / (r * (1.0 + ROUND_PEAK))).acos() + side / r;
+    let angle = e.angle_between(c) - slack / (el - slack);
     (d, angle > reach)
 }
 
@@ -462,7 +478,8 @@ struct Pick {
 
 /// Picks the stand-ins a view from `eye` draws, and the ones it would draw but has not
 /// loaded (`wants`). Updates when cells went live, for the fade.
-/// `drawn` says the picks are drawn in a frame: only then do they count for the fade.
+/// `drawn` says the picks are drawn in a frame: only then do they count for the fade. Without
+/// it, this is the walk between ticks, and `wants` covers every eye within [`WALK_SLACK`].
 fn select(
     world: &World,
     rt: &FarRuntime,
@@ -511,6 +528,7 @@ fn select(
     let has = |name: &str| meshes.is_some_and(|m| m.get(name).is_some());
     let cell_m = rt.cell_m;
     let range = fv.range_m.max(0.0);
+    let slack = if drawn { 0.0 } else { cell_m * WALK_SLACK };
     let top = rt.top;
     let side_top = cell_m * SPAN[top] as f32;
     let eye64 = eye.map(f64::from);
@@ -520,8 +538,8 @@ fn select(
             .tops
             .iter()
             .filter(|(_, mid)| {
-                let (d, hidden) = round_distance(f, eye64, *mid, f64::from(side_top));
-                !hidden && d <= f64::from(range)
+                let (d, hidden) = round_distance(f, eye64, *mid, f64::from(side_top), f64::from(slack));
+                !hidden && d <= f64::from(range + slack)
             })
             .rev()
             .map(|(k, _)| (top, *k))
@@ -529,8 +547,8 @@ fn select(
         None => {
             let span_keys = |v: f32| {
                 (
-                    ((v - range) / side_top).floor() as i32,
-                    ((v + range) / side_top).floor() as i32,
+                    ((v - range - slack) / side_top).floor() as i32,
+                    ((v + range + slack) / side_top).floor() as i32,
                 )
             };
             let (kx0, kx1) = span_keys(eye[0]);
@@ -553,8 +571,8 @@ fn select(
             (Some(f), Place::Round { face, s, t, .. }) => {
                 let half = f64::from(side) / 2.0;
                 let mid = f.sphere.point_at(face, s + half, t + half, 0.0);
-                let (d, hidden) = round_distance(f, eye64, mid, f64::from(side));
-                if hidden || d > f64::from(range) {
+                let (d, hidden) = round_distance(f, eye64, mid, f64::from(side), f64::from(slack));
+                if hidden || d > f64::from(range + slack) {
                     continue;
                 }
                 d as f32
@@ -562,23 +580,30 @@ fn select(
             _ => {
                 let (x0, z0) = (key.0 as f32 * side, key.1 as f32 * side);
                 let (flat, d) = distance(eye, x0, z0, side);
-                if flat > range {
+                if flat > range + slack {
                     continue;
                 }
                 d
             }
         };
-        if level > 0 && (busy[level].contains(&key) || d < fv.detail * side) {
-            let sub = SPAN[level] / SPAN[level - 1];
-            for dz in (0..sub).rev() {
-                for dx in (0..sub).rev() {
-                    let k = (key.0 * sub + dx, key.1 * sub + dz);
-                    if rt.sets[level - 1].contains(&k) || (level == 1 && rt.rebuilt.contains(&k)) {
-                        stack.push((level - 1, k));
+        if level > 0 {
+            let split = busy[level].contains(&key);
+            let whole_from = fv.detail * side;
+            if split || d - slack < whole_from {
+                let sub = SPAN[level] / SPAN[level - 1];
+                for dz in (0..sub).rev() {
+                    for dx in (0..sub).rev() {
+                        let k = (key.0 * sub + dx, key.1 * sub + dz);
+                        if rt.sets[level - 1].contains(&k) || (level == 1 && rt.rebuilt.contains(&k)) {
+                            stack.push((level - 1, k));
+                        }
                     }
                 }
             }
-            continue;
+            // With slack, a group near its split distance is wanted whole as well as split.
+            if split || d + slack < whole_from {
+                continue;
+            }
         }
         let mut alpha = 1.0;
         let mut fades = false;
@@ -715,7 +740,11 @@ pub(crate) fn frame(world: &mut World) {
     // The camera's view is picked here too, so what the next frame draws is read before it.
     let eye = camera_eye(world, rt.cell_m);
     let view = world.get_resource::<CellView>();
-    let walk = !rt.walked.as_ref().is_some_and(|w| w.still_holds(eye, &fv, view));
+    let slack = rt.cell_m * WALK_SLACK;
+    let walk = !rt
+        .walked
+        .as_ref()
+        .is_some_and(|w| w.still_holds(eye, slack, &fv, view));
     if walk {
         rt.walks += 1;
         rt.walked = view.map(|v| Walked {
@@ -852,14 +881,15 @@ pub(crate) fn frame(world: &mut World) {
     // Borrowed only when something changes: a write marks the meshes changed for the renderer.
     let mut meshes = world.get_resource_or_insert_with(GameMeshes::default);
     for d in done {
-        // A stand-in arrived, changed or failed: the choice may differ now.
-        rt.walked = None;
         rt.pending.remove(&d.name);
         match (d.mesh, d.rebuild) {
             (Ok(Built::Mesh(mesh)), rebuild) => match meshes.set(&d.name, mesh) {
                 Ok(()) => match rebuild {
                     Some(c) => {
-                        rt.rebuilt.insert(c);
+                        // A newly rebuilt cell splits its groups: the choice differs now.
+                        if rt.rebuilt.insert(c) {
+                            rt.walked = None;
+                        }
                         rt.empty.remove(&c);
                         rt.counts.rebuilt += 1;
                     }
@@ -875,7 +905,9 @@ pub(crate) fn frame(world: &mut World) {
             },
             (Ok(Built::Empty), Some(c)) => {
                 meshes.remove(&d.name);
-                rt.rebuilt.insert(c);
+                if rt.rebuilt.insert(c) {
+                    rt.walked = None;
+                }
                 rt.empty.insert(c);
                 rt.counts.rebuilt += 1;
             }
