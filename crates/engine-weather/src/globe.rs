@@ -28,7 +28,8 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::builtin::FixedStep;
 use engine_core::noise;
-use engine_core::round::{FACES, RoundWorld, Sphere, across_cell};
+pub(crate) use engine_core::round::FACES;
+use engine_core::round::{RoundWorld, Sphere, across_cell};
 use engine_core::scene::SceneId;
 use engine_core::sky::TimeOfDay;
 use engine_core::slow::{SlowRegistry, SlowSystem};
@@ -106,6 +107,8 @@ pub struct Globe {
     /// ring round each face, the weather cell it reads, made on first read for that `n`. A
     /// mutex only because reads take `&World`; drawing state, never saved.
     grid_map: std::sync::Mutex<Option<(usize, Vec<u32>)>>,
+    /// Warmth the game holds over this world (WLD-22).
+    pub held: crate::warmth::Held,
 }
 
 /// Every world's weather, by the world entity's scene id. Runtime.
@@ -170,11 +173,11 @@ struct Air3 {
 }
 
 impl Globe {
-    fn strip(&self) -> usize {
+    pub(crate) fn strip(&self) -> usize {
         FACES * self.n
     }
 
-    fn cell_m(&self) -> f64 {
+    pub(crate) fn cell_m(&self) -> f64 {
         self.sphere.side / self.n as f64
     }
 
@@ -264,12 +267,14 @@ impl Globe {
             let from = unit(sub(turn(p, axis, back), scale(vc, self.dt / radius)));
             let carried = self.blend(from);
             let bg = f64::from(self.bg[z * w + x]);
+            // Warmth the game holds (WLD-22); none: as before.
+            let lift = self.held.lift(None, z * w + x);
             *cell = step::local(
                 r,
                 &k,
                 day,
                 (pressure, [dot(v, es), dot(v, et)]),
-                (bg, None),
+                (bg, lift),
                 carried,
             );
         }
@@ -306,6 +311,7 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
         Option<&RoundWorld>,
         Option<&Transform>,
         Option<&WorldWeatherState>,
+        Option<&crate::warmth::WorldWeatherWarmth>,
     )>() else {
         return Ok(());
     };
@@ -316,10 +322,11 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
         Option<RoundWorld>,
         [f64; 3],
         Option<WorldWeatherState>,
+        Option<crate::warmth::WorldWeatherWarmth>,
     );
     let mut found: Vec<Found> = q
         .iter(world)
-        .map(|(e, id, w, rw, t, st)| {
+        .map(|(e, id, w, rw, t, st, held)| {
             let c = t.map_or([0.0; 3], |t| {
                 [
                     f64::from(t.translation.x),
@@ -327,7 +334,7 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
                     f64::from(t.translation.z),
                 ]
             });
-            (e, id.0, w.clone(), rw.copied(), c, st.cloned())
+            (e, id.0, w.clone(), rw.copied(), c, st.cloned(), held.cloned())
         })
         .collect();
     if found.is_empty() {
@@ -349,7 +356,7 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
     let mut errors = Vec::new();
     let mut globes = Globes::default();
     let mut states: Vec<(Entity, WorldWeatherState)> = Vec::new();
-    for (entity, id, w, rw, _centre, st) in found {
+    for (entity, id, w, rw, _centre, st, held) in found {
         let mut v = w.clone();
         if let Err(m) = check(&mut v) {
             errors.push(bad(id, m));
@@ -403,8 +410,18 @@ pub(crate) fn init(world: &mut World) -> Result<()> {
             seed: w.seed,
             dirty: false,
             grid_map: std::sync::Mutex::new(None),
+            held: crate::warmth::Held::default(),
         };
         make_frames(&mut g);
+        if let Err(m) = crate::warmth::load_round(held.as_ref(), &mut g) {
+            errors.push(
+                Diagnostic::error(codes::WARMTH, format!("the held warmth cannot be read: {m}"))
+                    .entity(id)
+                    .component("WorldWeatherWarmth")
+                    .fix("remove WorldWeatherWarmth, or set it again with weather_set"),
+            );
+            continue;
+        }
         let state = match st {
             Some(s) if s.pass > 0 || !s.rows.is_empty() => {
                 if let Err(m) = restore(&mut g, &s) {
@@ -599,6 +616,7 @@ fn slice(world: &mut World, from: u64, to: u64) {
     };
     let day_hours = world.get_resource::<TimeOfDay>().map(|t| f64::from(t.hours));
     let mut start = 0u64;
+    let mut ended = false;
     for g in globes.list.values_mut() {
         let end = start + g.n as u64;
         let (a, b) = (from.max(start), to.min(end));
@@ -612,7 +630,12 @@ fn slice(world: &mut World, from: u64, to: u64) {
             s.row = rb as u32;
             if rb == g.n {
                 finish(g, s, day_hours);
+                ended = true;
             }
+        }
+        // The changes to the held warmth that waited for this pass to end (WLD-22).
+        if std::mem::take(&mut ended) {
+            crate::warmth::finish_round(world, g);
         }
         start = end;
     }
@@ -768,6 +791,69 @@ pub(crate) fn access_sample(world: &World, e: Entity, face: usize, u: f64, v: f6
     // A fraction of exactly 1 is the far edge's last cell.
     let (i, j) = ((u * n).min(n - 1.0) as usize, (v * n).min(n - 1.0) as usize);
     Some(cell_sample(g.cur[j * g.strip() + face * g.n + i]))
+}
+
+/// [`engine_core::weather::WorldWeatherAccess::paint`]: the same values and limits as the
+/// flat grid's paint. Before the first pass ends the paint waits in the state, since the grid
+/// is not saved until then.
+pub(crate) fn access_paint(
+    world: &mut World,
+    e: Entity,
+    face: usize,
+    at: [f64; 2],
+    radius: f64,
+    values: &[Option<i32>; 6],
+) -> std::result::Result<u64, String> {
+    let inside = |v: f64| (0.0..=1.0).contains(&v);
+    if face >= FACES || !inside(at[0]) || !inside(at[1]) || !radius.is_finite() {
+        return Err("a face is 0 to 5, its fractions 0 to 1 and the radius finite".into());
+    }
+    let (id, n, side) = world
+        .get_resource::<Globes>()
+        .and_then(|g| g.list.iter().find(|(_, g)| g.entity == e))
+        .map(|(id, g)| (*id, g.n, g.sphere.side))
+        .ok_or("that world has no weather")?;
+    let mut values = *values;
+    for q in [CLOUD, HUMID] {
+        values[q] = values[q].map(|v| v.clamp(0, 1000));
+    }
+    values[RAIN] = values[RAIN].map(|v| v.max(0));
+    let c = side / n as f64;
+    let (mut x, mut z) = (at[0] * side, at[1] * side);
+    let mut radius = radius.max(0.0);
+    if radius == 0.0 {
+        // The one cell under the point: aim at its centre, and reach nothing else.
+        let centre = |v: f64| ((v / c).floor().min(n as f64 - 1.0) + 0.5) * c;
+        (x, z, radius) = (centre(x), centre(z), c * 1e-3);
+    }
+    let first = world.get::<WorldWeatherState>(e).is_some_and(|s| s.pass == 0);
+    if !first {
+        return paint_face(world, Some(id), face, [x, z], radius, values);
+    }
+    let mut mask = 0;
+    let mut v = vec![0; 6];
+    for (q, value) in values.iter().enumerate() {
+        if let Some(value) = value {
+            mask |= 1 << q;
+            v[q] = *value;
+        }
+    }
+    let mut s = world
+        .get_mut::<WorldWeatherState>(e)
+        .ok_or("the world has no weather state")?;
+    if s.pending.len() >= crate::MAX_PENDING {
+        return Err(format!(
+            "{} paints already wait for the end of the pass",
+            crate::MAX_PENDING
+        ));
+    }
+    s.pending.push(WeatherPending {
+        shape: 0,
+        area: vec![face as f64 * side + x, z, radius],
+        values: v,
+        mask,
+    });
+    Ok(((std::f64::consts::PI * radius * radius) / (c * c)).ceil() as u64)
 }
 
 /// Round world `e`'s weather as a grid of `n` cells a face, each face with a ring of the cells

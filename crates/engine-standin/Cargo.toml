@@ -1,0 +1,21 @@
+[package]
+name = "engine-standin"
+description = "Sproutyard stand-in headset: plays scripted head and controller poses and buttons into a SteamVR stand-in driver over a local socket, so VR runs can be tested without anyone wearing a headset. Safe Rust; the driver is a separate small C++ library."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+engine-core.workspace = true
+engine-host = { path = "../engine-host" }
+engine-input = { path = "../engine-input" }
+serde_json.workspace = true
+
+[dev-dependencies]
+# Only to check that the pose and button names here are the engine's own; the player itself
+# stays light (no physics) so it builds and starts fast.
+engine-xr = { path = "../engine-xr" }
+
+[lints]
+workspace = true

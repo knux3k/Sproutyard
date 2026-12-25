@@ -69,7 +69,7 @@ package = ["engine-agent/package", "dep:engine-package"]
 save = ["engine-agent/save", "dep:engine-save"]
 # Headsets through OpenXR (`sproutyard xr`; decision 0190). The OpenXR loader is opened at
 # run time, so this adds no system dependency.
-xr = ["engine-agent/xr", "dep:engine-openxr"]
+xr = ["engine-agent/xr", "dep:engine-openxr", "dep:engine-standin"]
 # Controllers in windowed play (decision 0172; Linux builds need libudev).
 gamepad = ["dep:engine-gamepad"]
 # `dep:ctrlc` is for `sproutyard serve`: a signal ends the server cleanly (decision 0572).
@@ -125,6 +125,7 @@ winit = { version = "0.30.13", optional = true }
 engine-studio = { path = "../engine-studio", optional = true }
 engine-save = { workspace = true, optional = true }
 engine-openxr = { path = "../engine-openxr", optional = true }
+engine-standin = { path = "../engine-standin", optional = true }
 engine-gamepad = { path = "../engine-gamepad", optional = true }
 engine-net = { path = "../engine-net", optional = true }
 clap.workspace = true

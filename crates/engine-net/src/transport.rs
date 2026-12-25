@@ -103,6 +103,16 @@ pub trait Transport {
     /// it when a peer leaves or times out, so a long-running host does not keep resending to
     /// players who are gone.
     fn forget(&mut self, _peer: PeerId) {}
+    /// Drops what waits to be sent to `peer`, because the one now at that address is a new one:
+    /// the game there was started again. What came from it is kept. A transport whose
+    /// connections do that themselves needs nothing here.
+    fn restart(&mut self, _peer: PeerId) {}
+    /// Bytes of reliable messages to `peer` not acknowledged yet (queued or in flight), so a
+    /// sender can hold back bulk data while the link is behind. 0 when the transport cannot
+    /// tell.
+    fn waiting(&self, _peer: PeerId) -> usize {
+        0
+    }
     fn stats(&self) -> TransportStats {
         TransportStats::default()
     }

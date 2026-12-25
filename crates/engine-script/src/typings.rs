@@ -561,6 +561,23 @@ declare const engine: {
   /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
    *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
   crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sends one row to a place of its own beside the shared goals (NAV-8): a point, another
+   *  row of the crowd (`{ row }`) or an entity (`{ entity }`), the last two followed where they
+   *  go. The row waits in the crowd's route queue, then walks; its goal reads 65535. A shared
+   *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
+   *  entity or row, or a row that would follow itself. */
+  crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
+   *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
+   *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
+   *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
+  crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
+  /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
+   *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
+   *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
+   *  out. One lookup is shared by every call until the rows change, so ask for many rows in
+   *  one call. */
+  crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -622,6 +639,12 @@ declare const engine: {
    *  pass under way.
    *  Returns the cells covered. Wind and rain are worked out again each pass. */
   weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
+  /** Holds warmth over the weather (kept and added each pass, so the cells relax toward
+   *  it): `"shift"` adds `celsius` everywhere; an area (as `weatherSet`, or null for every
+   *  cell) sets the field there. `world`: a round world's entity, whose field takes a circle
+   *  `{x, z, radius}` on `face` (metres on it) or null. -50 to 50 C. Applies at the end of
+   *  the pass under way. Returns the cells covered. */
+  weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a

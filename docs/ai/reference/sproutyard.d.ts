@@ -474,6 +474,23 @@ declare const engine: {
   /** Sends one row to goal index `goal` without a scan; a row already heading there keeps
    *  walking. Returns 1. Throws `script.bad_value` for an empty slot or a goal out of range. */
   crowdGoalRow(crowd: Entity | number, row: number, goal: number): number;
+  /** Sends one row to a place of its own beside the shared goals (NAV-8): a point, another
+   *  row of the crowd (`{ row }`) or an entity (`{ entity }`), the last two followed where they
+   *  go. The row waits in the crowd's route queue, then walks; its goal reads 65535. A shared
+   *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
+   *  entity or row, or a row that would follow itself. */
+  crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
+   *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
+   *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
+   *  never in the state hash. `{}` gives the row its plain look back. Returns 1. */
+  crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number;
+  /** Who stands near whom (NAV-9): for each of `rows` (at most 4,096), up to `max` (at most
+   *  256) rows of the crowd within `radius` metres, straight through space, nearest first, the
+   *  lower row first at equal distance. The row itself, empty slots and taken-out rows are left
+   *  out. One lookup is shared by every call until the rows change, so ask for many rows in
+   *  one call. */
+  crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -535,6 +552,12 @@ declare const engine: {
    *  pass under way.
    *  Returns the cells covered. Wind and rain are worked out again each pass. */
   weatherSet(area: { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, values: { wind?: [number, number]; cloud?: number; rain?: number; temperature?: number; humidity?: number }): number;
+  /** Holds warmth over the weather (kept and added each pass, so the cells relax toward
+   *  it): `"shift"` adds `celsius` everywhere; an area (as `weatherSet`, or null for every
+   *  cell) sets the field there. `world`: a round world's entity, whose field takes a circle
+   *  `{x, z, radius}` on `face` (metres on it) or null. -50 to 50 C. Applies at the end of
+   *  the pass under way. Returns the cells covered. */
+  weatherWarmth(area: "shift" | { x: number; z: number; radius?: number } | { rect: [number, number, number, number] } | { line: [number, number, number, number]; width: number } | null, celsius: number, world?: number, face?: number): number;
   /** Adds an entity now, with a new id that is never reused (Unity `Instantiate`, Unreal
    *  `SpawnActor`). Throws `script.bad_value` and spawns nothing if a component does not
    *  fit. Its script's `start` and `update` first run on the next tick; physics gives it a
@@ -685,6 +708,76 @@ type AnimEvents = {
     weight: number;
   }>;
   tick: number;
+};
+
+/** Feet that step by themselves (decision 0836): see the module text. Do not also list the same legs as `Foot` chains in `AnimIk`; other chains (a look, a reach) run after it. */
+type AnimGait = {
+  /** Forward in the model's own axes. */
+  forward: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Bone moved for the body's height and turned for leaning (usually the hips). */
+  hips: string;
+  /** Up to [`MAX_LEGS`] legs. */
+  legs: Array<{
+    /** Upper, lower and end bone (hip, knee, foot; shoulder, elbow, hand), each a descendant of the one before. */
+    bones: Array<string>;
+    /** Pair number, 0 for the front pair. The highest number is the back pair, which always carries the body. */
+    pair: number;
+    /** Which side of its pair: a negative number for one, zero or positive for the other. */
+    side: number;
+  }>;
+  /** Metres above and below the body's ground the ray looks for ground. */
+  probe: number;
+  /** Bone turned to raise or lower the front of the body with `stance` (the first spine bone above the hips); empty: the body keeps the clip's pitch. */
+  spine: string;
+  /** 0: every pair of legs carries the body; 1: only the back pair does. */
+  stance: number;
+  /** 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. */
+  weight: number;
+};
+
+/** Where an [`AnimGait`] is (decision 0837): written by the engine every tick. */
+type AnimGaitState = {
+  /** Change of speed, m/s^2, smoothed. */
+  accel: number;
+  /** One per leg, in the order of `AnimGait::legs`. */
+  feet: Array<{
+    /** World point where the foot is planted, or where its swing began. */
+    at: {
+      x: number;
+      y: number;
+      z: number;
+    };
+    /** Seconds it has been planted. */
+    down: number;
+    /** On the ground (planted at `at`), or in the air (swinging from `at`). */
+    planted: boolean;
+    /** Share of its swing done, 0 to 1, while in the air. */
+    swing: number;
+  }>;
+  /** Which gait an [`AnimGaitState`] is in. */
+  gait: "Stand" | "Walk" | "Trot" | "Run";
+  /** A 3D vector (`x`, `y`, `z`). */
+  heading: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Where the entity was, and which way it faced, last tick. */
+  last: {
+    x: number;
+    y: number;
+    z: number;
+  };
+  /** Share of the stride cycle, 0 to 1. */
+  phase: number;
+  /** Speed over the ground, m/s, smoothed. */
+  speed: number;
+  /** Turn rate about up, rad/s, smoothed (positive: counter-clockwise seen from above). */
+  turn: number;
 };
 
 /** Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`. */
@@ -1359,11 +1452,41 @@ type CrowdDraw = {
 /** Put beside a [`CrowdDraw`] to draw its far copies with the far mesh instead of image cards (decision 0469). Without it, copies past `mid` are two-triangle cards from an atlas the renderer draws from the bake, cross-faded with the mid mesh just past `mid`. */
 type CrowdFarMesh = Record<string, never>;
 
+/** Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored. */
+type CrowdLooks = {
+  /** Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. */
+  hide_parts: Array<string>;
+  patch_count: number;
+  /** An image, relative to the scene file, of `patch_count` square patches side by side; empty for none. */
+  patches: string;
+  /** Up to 16 places a patch may go, as rectangles of the model's texture coordinates. */
+  places: Array<{
+    height: number;
+    u: number;
+    v: number;
+    width: number;
+  }>;
+  /** Parts whose base colour a copy's second colour multiplies. Far image cards keep it. */
+  second_parts: Array<string>;
+};
+
 /** On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row. */
 type CrowdMember = {
   /** A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. */
   crowd: number;
   row: number;
+};
+
+/** Tunables of own routes (optional resource; these defaults apply without it). */
+type CrowdRouteSettings = {
+  /** Cells one search expands at most; past it the route ends as near as it got. */
+  cells_per_search: number;
+  /** Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). */
+  graph_tiles_per_tick: number;
+  /** Metres a followed target may move from where the route ended before the row asks for a new route. */
+  reroute_distance: number;
+  /** Route searches each crowd runs a tick at most. */
+  searches_per_tick: number;
 };
 
 /** Crowd tunables (optional resource; these defaults apply without it). */
@@ -1556,6 +1679,9 @@ type FluidAir = {
   gases: Array<string>;
 };
 
+/** On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one band steps each tick, so a large moving field costs about the same every tick instead of all of it one tick in `every` (decision 0863). Each band still steps once every `every` ticks with the same step length. Water is counted exactly: across the edge between two bands only the band that steps sends, and the other side takes it. The water moves band by band, so results differ from a field without it. */
+type FluidBands = Record<string, never>;
+
 /** A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change. */
 type FluidBlock = {
   /** A 3D vector (`x`, `y`, `z`). */
@@ -1609,7 +1735,7 @@ type FluidFine = {
   keep_ticks: number;
   /** Radius in metres of a focus that gives none. */
   radius: number;
-  /** Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. */
+  /** Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. Water deeper than (0.5 x fine cell / step)^2 / g is pulled as if that deep, so its waves run slower than real but stay bounded (decision 0874): at 1/60 s, 1 m fine cells keep true waves to 92 m, 0.5 m to 23 m, 0.25 m to 5.7 m, 0.125 m to 1.4 m. */
   ratio: number;
   /** Fine cells per tile side, a multiple of `ratio` (8 to 256). A tile covers `tile_cells / ratio` coarse cells a side; the field's cell counts must divide by that. */
   tile_cells: number;
@@ -1639,6 +1765,9 @@ type FluidLedger = {
     }>;
   }>;
 };
+
+/** On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow. */
+type FluidNoWind = Record<string, never>;
 
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
@@ -1700,6 +1829,12 @@ type FluidVolume = {
     y: number;
     z: number;
   };
+};
+
+/** On a field's entity: water at rest stays asleep in a steady wind. The wind on the water is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's). Without it, every wet chunk steps every coarse step while any wind blows. */
+type FluidWindRest = {
+  calm_mps: number;
+  step_mps: number;
 };
 
 /** Turns on distance fog for models: surfaces fade toward `color` with distance from the camera (exponential squared). Set the camera's `clear_color` to the same color so the horizon matches. */
@@ -5188,6 +5323,20 @@ type WeatherState = {
   }>;
 };
 
+/** Warmth the game holds over the flat weather (`Weather`). Scene data, saved and hashed. */
+type WeatherWarmth = {
+  /** Changes waiting for the end of the pass under way, in order. */
+  pending: Array<{
+    area: Array<number>;
+    shape: number;
+    value: number;
+  }>;
+  /** The field, hundredths of a degree C per cell, one string per 16 rows; empty: none. */
+  rows: Array<string>;
+  /** Added to every cell, hundredths of a degree C (at most 5000 either way). */
+  shift_c: number;
+};
+
 /** Raises `weather_above` when the cell under the entity rises to `above` or past it at the end of a pass, and `weather_below` when it falls under it again. `quantity` is one of `wind_x`, `wind_z`, `cloud`, `rain`, `temperature`, `humidity`, in grid units. */
 type WeatherWatch = {
   above: number;
@@ -5339,6 +5488,17 @@ type WorldWeatherState = {
   spawned: number;
 };
 
+/** Warmth the game holds over a round world's own weather (`WorldWeather` on the same entity). The field runs over the six faces side by side, as the world's grid does. */
+type WorldWeatherWarmth = {
+  pending: Array<{
+    area: Array<number>;
+    shape: number;
+    value: number;
+  }>;
+  rows: Array<string>;
+  shift_c: number;
+};
+
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
 type XrCharacter = {
   /** The body entity. */
@@ -5472,6 +5632,8 @@ type XrTracked = {
 interface Components {
   AngularVelocity: AngularVelocity;
   AnimEvents: AnimEvents;
+  AnimGait: AnimGait;
+  AnimGaitState: AnimGaitState;
   AnimGraph: AnimGraph;
   AnimGraphState: AnimGraphState;
   AnimIk: AnimIk;
@@ -5504,6 +5666,7 @@ interface Components {
   Crowd: Crowd;
   CrowdDraw: CrowdDraw;
   CrowdFarMesh: CrowdFarMesh;
+  CrowdLooks: CrowdLooks;
   CrowdMember: CrowdMember;
   CrowdSpawn: CrowdSpawn;
   Decal: Decal;
@@ -5515,16 +5678,19 @@ interface Components {
   ExternalForce: ExternalForce;
   ExternalImpulse: ExternalImpulse;
   FluidAir: FluidAir;
+  FluidBands: FluidBands;
   FluidBlock: FluidBlock;
   FluidField: FluidField;
   FluidFine: FluidFine;
   FluidFocus: FluidFocus;
   FluidIgnore: FluidIgnore;
+  FluidNoWind: FluidNoWind;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
+  FluidWindRest: FluidWindRest;
   Follow: Follow;
   FromScene: FromScene;
   GhostTrack: GhostTrack;
@@ -5699,6 +5865,7 @@ interface Components {
   WorldTiling: WorldTiling;
   WorldWeather: WorldWeather;
   WorldWeatherState: WorldWeatherState;
+  WorldWeatherWarmth: WorldWeatherWarmth;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;
@@ -5726,6 +5893,7 @@ interface Resources {
   CloudQuality: CloudQuality;
   Clouds: Clouds;
   ColorGrading: ColorGrading;
+  CrowdRouteSettings: CrowdRouteSettings;
   CrowdSettings: CrowdSettings;
   Darkness2d: Darkness2d;
   DepthOfField: DepthOfField;
@@ -5795,6 +5963,7 @@ interface Resources {
   Vignette: Vignette;
   Weather: Weather;
   WeatherState: WeatherState;
+  WeatherWarmth: WeatherWarmth;
   Wind: Wind;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;

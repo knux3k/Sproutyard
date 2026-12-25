@@ -163,6 +163,24 @@ struct Shared {
     stats: FarStats,
 }
 
+/// What the last walk between ticks chose from. While none of it changes, and the runtime has
+/// not changed either (that drops this), the walk would choose the same again and is skipped.
+struct Walked {
+    eye: Option<[f32; 3]>,
+    views: FarViews,
+    // Copies: the view is replaced every tick, so there is nothing older to borrow.
+    live: BTreeSet<(i32, i32)>,
+    arriving: BTreeSet<(i32, i32)>,
+}
+
+impl Walked {
+    fn still_holds(&self, eye: Option<[f32; 3]>, views: &FarViews, view: Option<&CellView>) -> bool {
+        self.eye == eye
+            && self.views == *views
+            && view.is_some_and(|v| v.live == self.live && v.arriving == self.arriving)
+    }
+}
+
 /// The drawing side's state. Not simulation state: rebuilt by the module's `init`.
 #[derive(Resource)]
 pub struct FarRuntime {
@@ -198,6 +216,8 @@ pub struct FarRuntime {
     /// Kept cells as last seen (length of their entities), to notice a restore.
     kept_seen: BTreeMap<(i32, i32), usize>,
     frame: u64,
+    walked: Option<Walked>,
+    walks: u64,
     shared: Mutex<Shared>,
     worker: Option<Worker>,
     shapes: Shapes,
@@ -250,6 +270,8 @@ impl FarRuntime {
             ground: BTreeMap::new(),
             kept_seen: BTreeMap::new(),
             frame: 0,
+            walked: None,
+            walks: 0,
             shared: Mutex::new(Shared::default()),
             worker: None,
             shapes: Shapes::default(),
@@ -269,6 +291,12 @@ impl FarRuntime {
         s.stale = self.stale.len() + self.check.len();
         s.waiting = self.pending.len();
         s
+    }
+
+    /// How often the step between ticks has walked the stand-ins to choose what to read, since
+    /// the world was built.
+    pub fn walks(&self) -> u64 {
+        self.walks
     }
 
     /// Stand-ins that exist at `level`.
@@ -319,7 +347,7 @@ pub(crate) fn init(world: &mut World, cells: Option<&WorldCells>) {
 /// Marks cells stale between ticks: those the stream hook kept or added entities to now, and
 /// those that left now, whose ground is read while it is still loaded (a ground module lets go
 /// of a cell's ground in the tick after it left). A cell that left with ground the same as its
-/// baked stand-in's is dropped again by the rebuild, so unchanged cells cost one read.
+/// baked stand-in's is dropped again by the rebuild, so unchanged cells cost only the reads.
 /// Called by the stream hook.
 pub(crate) fn note(world: &mut World, touched: &[(i32, i32)], left: &[(i32, i32)]) {
     if !world.contains_resource::<FarRuntime>() {
@@ -332,27 +360,11 @@ pub(crate) fn note(world: &mut World, touched: &[(i32, i32)], left: &[(i32, i32)
         && let Some(access) = world.get_resource::<GroundAccess>().copied()
     {
         let cm = (f64::from(view.cell_m) * 1000.0).round() as i64;
-        let n = far::GROUND + 1;
-        let step = cm / far::GROUND as i64;
-        let mut out = vec![0i64; n * n];
         for c in left {
-            let read = GroundRead {
-                // Samples sit at the centres of cells: shift by half a step so they land on
-                // the stand-in's ground points.
-                x_mm: i64::from(c.0) * cm - step / 2,
-                z_mm: i64::from(c.1) * cm - step / 2,
-                cell_mm: step.max(1),
-                columns: n,
-                rows: n,
-            };
-            if (access.heights)(world, &read, &mut out) == 0 {
-                continue;
+            let low = [i64::from(c.0) * cm, i64::from(c.1) * cm];
+            if let Some(h) = leaving_ground(world, &access, low, cm) {
+                ground.push((*c, h));
             }
-            let h = out
-                .iter()
-                .map(|v| (*v != NO_GROUND).then(|| (*v as f64 / 1000.0) as f32))
-                .collect();
-            ground.push((*c, h));
         }
     }
     let Some(mut rt) = world.get_resource_mut::<FarRuntime>() else {
@@ -367,6 +379,38 @@ pub(crate) fn note(world: &mut World, touched: &[(i32, i32)], left: &[(i32, i32)
             rt.check.insert(c);
         }
     }
+}
+
+/// The heights of a leaving cell at its stand-in's ground points, as the loaded ground holds
+/// them now; `None` when the cell has no ground. `low` is the cell's low corner and `side` its
+/// side, in mm.
+///
+/// One read per point, each 1 mm wide. The ground seam answers reads as coarse as a tile's
+/// coarse step from coarse heights, which differ from the vertices the bake read, so a read at
+/// the points' spacing would make every cell look changed. The far edges are read 1 mm inside
+/// the cell, because the tile past them may be gone already.
+fn leaving_ground(world: &World, access: &GroundAccess, low: [i64; 2], side: i64) -> Option<Heights> {
+    let step = side / far::GROUND as i64;
+    let at = |low: i64, k: usize| low + (k as i64 * step).min(side - 1);
+    let n = far::GROUND + 1;
+    let mut out = [0i64; 1];
+    let mut on = 0;
+    let mut heights = Vec::with_capacity(n * n);
+    for j in 0..n {
+        for i in 0..n {
+            // A 1 mm cell is sampled at its corner (half of it rounds to 0).
+            let read = GroundRead {
+                x_mm: at(low[0], i),
+                z_mm: at(low[1], j),
+                cell_mm: 1,
+                columns: 1,
+                rows: 1,
+            };
+            on += (access.heights)(world, &read, &mut out);
+            heights.push((out[0] != NO_GROUND).then(|| (out[0] as f64 / 1000.0) as f32));
+        }
+    }
+    (on > 0).then_some(heights)
 }
 
 /// Distance on the ground plane from (x, z) to a square, and the eye's height, combined.
@@ -670,10 +714,21 @@ pub(crate) fn frame(world: &mut World) {
     rt.kept_seen = seen;
     // The camera's view is picked here too, so what the next frame draws is read before it.
     let eye = camera_eye(world, rt.cell_m);
+    let view = world.get_resource::<CellView>();
+    let walk = !rt.walked.as_ref().is_some_and(|w| w.still_holds(eye, &fv, view));
+    if walk {
+        rt.walks += 1;
+        rt.walked = view.map(|v| Walked {
+            eye,
+            views: fv.clone(),    // plain numbers
+            live: v.live.clone(), // kept past this tick, see `Walked`
+            arriving: v.arriving.clone(),
+        });
+    }
     let (wants, used) = match rt.shared.lock() {
         Ok(mut sh) => {
             let mut now_wanted = Vec::new();
-            if let Some(eye) = eye {
+            if let Some(eye) = eye.filter(|_| walk) {
                 let _ = select(world, &rt, &mut sh, eye, &mut now_wanted, false);
             }
             sh.wants.extend(now_wanted);
@@ -698,6 +753,8 @@ pub(crate) fn frame(world: &mut World) {
     let mut jobs: Vec<Job> = Vec::new();
     for (level, x, z) in wants {
         if jobs.len() >= load_cap {
+            // What is left over is only known to the next walk.
+            rt.walked = None;
             break;
         }
         let name = far::mesh_name(level, (x, z));
@@ -795,6 +852,8 @@ pub(crate) fn frame(world: &mut World) {
     // Borrowed only when something changes: a write marks the meshes changed for the renderer.
     let mut meshes = world.get_resource_or_insert_with(GameMeshes::default);
     for d in done {
+        // A stand-in arrived, changed or failed: the choice may differ now.
+        rt.walked = None;
         rt.pending.remove(&d.name);
         match (d.mesh, d.rebuild) {
             (Ok(Built::Mesh(mesh)), rebuild) => match meshes.set(&d.name, mesh) {
@@ -842,6 +901,7 @@ pub(crate) fn frame(world: &mut World) {
             }
             meshes.remove(&n);
             rt.resident.remove(&n);
+            rt.walked = None;
         }
     }
     world.insert_resource(rt);
@@ -961,7 +1021,8 @@ fn rebuild(r: &Rebuild, shapes: &mut Shapes) -> Result<Built, String> {
                 (Some((_, c)), Some(h)) => Some((*h, c)),
                 // Ground the bake had no colour for: a plain grey.
                 (None, Some(h)) => Some((*h, [0.5, 0.5, 0.5, 1.0])),
-                (_, None) => None,
+                // A point under a tile that is not loaded keeps its baked height.
+                (baked, None) => baked,
             };
         }
     }

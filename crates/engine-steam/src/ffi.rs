@@ -36,14 +36,14 @@ pub mod id {
     pub const SEND_RELIABLE: i32 = 8;
     pub const SEND_AUTO_RESTART: i32 = 32;
     pub const RESULT_OK: i32 = 1;
+    /// The send buffer for this peer is full.
+    pub const RESULT_LIMIT_EXCEEDED: i32 = 25;
     pub const CHAT_ENTER_SUCCESS: u32 = 1;
     pub const LOBBY_PRIVATE: i32 = 0;
     pub const LOBBY_FRIENDS_ONLY: i32 = 1;
     pub const LOBBY_PUBLIC: i32 = 2;
     pub const COMPARE_EQUAL: i32 = 0;
     pub const IDENTITY_SIZE: usize = 136;
-    /// Largest reliable message the library takes in one send.
-    pub const MAX_MESSAGE: usize = 512 * 1024;
 }
 
 /// `CallbackMsg_t`: packed to 4 bytes except on Windows (natural alignment).
@@ -167,9 +167,13 @@ pub const USER: &[&str] = &[
     "SteamAPI_SteamUser_v022",
     "SteamAPI_SteamUser_v021",
 ];
-pub const UTILS: &[&str] = &["SteamAPI_SteamUtils_v010", "SteamAPI_SteamUtils_v009"];
+pub const UTILS: &[&str] = &[
+    "SteamAPI_SteamUtils_v011",
+    "SteamAPI_SteamUtils_v010",
+    "SteamAPI_SteamUtils_v009",
+];
 pub const MATCHMAKING: &[&str] = &["SteamAPI_SteamMatchmaking_v009"];
-pub const FRIENDS: &[&str] = &["SteamAPI_SteamFriends_v017"];
+pub const FRIENDS: &[&str] = &["SteamAPI_SteamFriends_v018", "SteamAPI_SteamFriends_v017"];
 pub const USER_STATS: &[&str] = &["SteamAPI_SteamUserStats_v013", "SteamAPI_SteamUserStats_v012"];
 pub const REMOTE_STORAGE: &[&str] = &[
     "SteamAPI_SteamRemoteStorage_v016",

@@ -138,7 +138,7 @@ impl FileScene {
             let local = Mat4::from_cols_array_2d(&node.transform().matrix());
             let world = parent_world * local;
             let placed = match root {
-                Some(c) => c * local * c.inverse(),
+                Some(c) => crate::settled(c, local),
                 None => local,
             };
             let (translation, rotation, scale) = match root {

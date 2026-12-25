@@ -13,6 +13,9 @@
 /// Largest merged picture read, in pixels (16384 x 16384).
 const MAX_PIXELS: u64 = 1 << 28;
 
+/// Most channels the format allows.
+const MAX_CHANNELS: usize = 56;
+
 /// A decoded merged picture: RGBA, 8 bits per channel, rows from the top.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Image {
@@ -38,6 +41,13 @@ impl Reader<'_> {
         let s = &self.b[self.at..end];
         self.at = end;
         Ok(s)
+    }
+    /// An error unless `n` bytes are left: asked before memory is set aside for them.
+    fn need(&self, n: u64) -> Result<(), String> {
+        if n > (self.b.len() - self.at) as u64 {
+            return Err("the file ends early".into());
+        }
+        Ok(())
     }
     fn u16(&mut self) -> Result<u16, String> {
         let s = self.take(2)?;
@@ -117,7 +127,7 @@ pub fn decode(bytes: &[u8]) -> Result<Image, String> {
             ));
         }
     };
-    if channels < colour {
+    if channels < colour || channels > MAX_CHANNELS {
         return Err(format!("{channels} channels for colour mode {mode}"));
     }
     if depth != 8 && depth != 16 {
@@ -130,6 +140,12 @@ pub fn decode(bytes: &[u8]) -> Result<Image, String> {
     let (w, h) = (width as usize, height as usize);
     let row = w * usize::from(depth / 8);
     let used = channels.min(colour + 1);
+    // In 64 bits: at most 56 channels of 2^28 pixels.
+    r.need(match compression {
+        0 => (used * row) as u64 * u64::from(height),
+        1 => channels as u64 * u64::from(height) * if long { 4 } else { 2 },
+        _ => 0,
+    })?;
     let mut planes = vec![0u8; used * h * row];
     match compression {
         0 => {
@@ -241,6 +257,18 @@ mod tests {
             assert_eq!((img.width, img.height), (2, 1));
             assert_eq!(img.rgba, vec![255, 0, 0, 255, 0, 0, 255, 255]);
             assert!(!img.uniform);
+        }
+    }
+
+    /// Decision 0778: 40 bytes that ask for a row table of 35 TB.
+    #[test]
+    fn sizes_the_file_does_not_hold_are_refused_before_memory_is_asked_for() {
+        for (channels, compression) in [(0xffffu16, 1u16), (56, 1), (56, 0)] {
+            let mut b = tiny(compression);
+            b[12..14].copy_from_slice(&channels.to_be_bytes());
+            b[14..18].copy_from_slice(&(1u32 << 28).to_be_bytes());
+            b[18..22].copy_from_slice(&1u32.to_be_bytes());
+            assert!(decode(&b).is_err(), "{channels} {compression}");
         }
     }
 

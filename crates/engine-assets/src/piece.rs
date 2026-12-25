@@ -270,14 +270,15 @@ pub(crate) fn bounds(path: &Path, piece: Piece, file: &str) -> Result<(Vec3, Vec
 
 fn bounds_checked(path: &Path, piece: Piece, file: &str) -> Result<(Vec3, Vec3), String> {
     let (document, buffers) = crate::gltf_file::open(path)?;
-    let rig = crate::rig::rig_from(&document, &buffers)?;
+    let mut rig = crate::rig::rig_from(&document, &buffers)?;
+    let root = crate::import_root(path)?.unwrap_or(Mat4::IDENTITY);
+    rig.settle(root);
     let node = find(&rig, piece.node, file)?;
     let keep = members(&rig, node, piece.only);
     let rest = rig.rest_pose();
     let inverse = rest
         .get(node)
         .map_or(Mat4::IDENTITY, |m| Mat4::from_cols_array(m).inverse());
-    let root = crate::import_root(path)?.unwrap_or(Mat4::IDENTITY);
     let mut lo = Vec3::splat(f32::MAX);
     let mut hi = Vec3::splat(f32::MIN);
     for n in document.nodes() {

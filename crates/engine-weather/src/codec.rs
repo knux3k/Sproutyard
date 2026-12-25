@@ -127,6 +127,44 @@ pub fn decode(cells: &mut [Cell], nx: usize, text: &str) -> Result<usize, String
     Ok(b)
 }
 
+/// Block `b` of one value per cell (a grid `nx` cells wide), in the same form as [`encode`]:
+/// for the warmth a game holds (WLD-22, decision 0801).
+pub fn encode_one(values: &[i32], nx: usize, b: usize) -> String {
+    let from = (b * BLOCK * nx).min(values.len());
+    let to = ((b + 1) * BLOCK * nx).min(values.len());
+    let mut bytes = Vec::with_capacity(to - from);
+    let mut last = 0i64;
+    for v in &values[from..to] {
+        put(&mut bytes, i64::from(*v) - last);
+        last = i64::from(*v);
+    }
+    format!("{b}:{}", base64(&bytes))
+}
+
+/// Writes one block of [`encode_one`] into `values`. Returns the block number.
+pub fn decode_one(values: &mut [i32], nx: usize, text: &str) -> Result<usize, String> {
+    let (head, body) = text.split_once(':').ok_or("no `<block>:` in front")?;
+    let b: usize = head
+        .parse()
+        .map_err(|_| format!("`{head}` is not a block number"))?;
+    let from = b.saturating_mul(BLOCK).saturating_mul(nx);
+    if from >= values.len() {
+        return Err(format!("block {b} is outside the grid"));
+    }
+    let to = ((b + 1) * BLOCK * nx).min(values.len());
+    let bytes = unbase64(body)?;
+    let mut at = 0;
+    let mut last = 0i64;
+    for v in &mut values[from..to] {
+        last += get(&bytes, &mut at)?;
+        *v = i32::try_from(last).map_err(|_| "a value is outside 32 bits")?;
+    }
+    if at != bytes.len() {
+        return Err("extra bytes after the block".into());
+    }
+    Ok(b)
+}
+
 /// Blocks of a grid `nz` rows high.
 pub fn blocks(nz: usize) -> usize {
     nz.div_ceil(BLOCK)
@@ -153,5 +191,17 @@ mod tests {
         assert_eq!(back, cells);
         assert!(decode(&mut back, nx, "9:AAAA").is_err());
         assert!(decode(&mut back, nx, "0:!!").is_err());
+    }
+
+    #[test]
+    fn one_value_blocks_read_back_bit_for_bit() {
+        let (nx, nz) = (5, 33);
+        let values: Vec<i32> = (0..nx * nz).map(|i| (i as i32 - 80) * 37).collect();
+        let mut back = vec![0; nx * nz];
+        for b in 0..blocks(nz) {
+            assert_eq!(decode_one(&mut back, nx, &encode_one(&values, nx, b)).unwrap(), b);
+        }
+        assert_eq!(back, values);
+        assert!(decode_one(&mut back, nx, "7:AAAA").is_err());
     }
 }

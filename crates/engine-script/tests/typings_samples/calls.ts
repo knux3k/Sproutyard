@@ -81,6 +81,7 @@ export function update(self: Entity): void {
   const air = engine.weatherSample(1, 2);
   const rain: number[] = engine.weatherRead("rain", 0, 0, 1000, 2, 2, []);
   if (air !== null && air.snow) engine.weatherSet({ line: [0, 0, 9, 9], width: 4 }, { cloud: air.cloud, rain: rain[0] });
+  engine.weatherWarmth("shift", 3); engine.weatherWarmth({ rect: [0, 0, 9, 9] }, -1.5); engine.weatherWarmth(null, 2, 7, 1);
   const spawned: Entity = engine.spawn({ Transform: self.get("Transform") as Transform }, "copy", { n: 1 });
   const cloned: Entity = engine.clone(self, {}, "twin", { n: 2 });
   const prefab: Entity = engine.spawnPrefab("prefabs/crate.prefab.json", { at: self.get("Transform") as Transform, state: { n: 3 } }, "crate");
@@ -98,7 +99,11 @@ export function update(self: Entity): void {
   const crowdRow: CrowdRow | null = engine.crowdRow(5, row);
   const sent: number = engine.crowdGoal(5, 1, { goal: 0, kind: 1, near: [0, 0, 0, 10] }) + engine.crowdCount(5);
   const taken: Entity = engine.crowdTake(5, row);
-  engine.log(crowdRow, sent, engine.crowdGoalRow(5, row, 1) + engine.crowdSetData(5, row, 3, [1, 2]), engine.crowdPut(taken), engine.crowdRemove(5, row));
+  const close: number[][] = engine.crowdNear(5, [row, 2], 3.5, 8);
+  engine.log(close.length, close[0].length);
+  engine.crowdLook(5, row, { second: { r: 0.8, g: 0.1, b: 0.1, a: 1 }, fade: 0.5, patch: 2, place: 1, hide: 3 });
+  engine.crowdLook(5, row, {});
+  engine.log(crowdRow, sent, engine.crowdGoalRow(5, row, 1) + engine.crowdSetData(5, row, 3, [1, 2]) + engine.crowdSend(5, row, { x: 4, y: 0, z: 1 }) + engine.crowdSend(5, row, { row: 2 }) + engine.crowdSend(5, row, { entity: taken }), engine.crowdPut(taken), engine.crowdRemove(5, row));
   const copy: ScatterRow | null = engine.scatterRay({ x: 0, y: 9, z: 0 }, { x: 0, y: -1, z: 0 }, 20, 3);
   const nearRows: ScatterRow[] = engine.scatterNear(3, { x: 0, y: 0, z: 0 }, 5, 8, 0);
   const cut: Entity = engine.scatterTake(3, nearRows[0].row);
