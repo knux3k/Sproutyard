@@ -58,5 +58,5 @@ pub use extract::{EnvironmentData, FrameData, ProbeData, View, extract, extract_
 pub use gpu::{FrameTiming, Gpu, GpuObjects, Offscreen};
 pub use pace::{MotionHistory, Pacer};
 pub use problems::{MOST_TOLD, Problems};
-pub use renderer::{MAX_VIEWS, RenderStats, Renderer, TextureUse, ViewCost};
+pub use renderer::{MAX_VIEWS, RenderStats, Renderer, TextureUse, ViewCost, WarmProgress};
 pub use shots::ShotDraws;
