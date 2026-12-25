@@ -125,6 +125,20 @@ impl Rig {
         self.to_model_space(&local)
     }
 
+    /// Moves the nodes into the space the import settings' matrix `root` puts the vertices in
+    /// (decision 0778, see [`crate::settled`]). A rig with skins or clips stays as it is: its
+    /// model is refused with such settings.
+    pub(crate) fn settle(&mut self, root: glam::Mat4) {
+        if !self.skins.is_empty() || !self.clips.is_empty() {
+            return;
+        }
+        for n in &mut self.nodes {
+            let local = glam::Mat4::from_cols_array(&trs(n.translation, n.rotation, n.scale));
+            let (s, r, t) = crate::settled(root, local).to_scale_rotation_translation();
+            (n.scale, n.rotation, n.translation) = (s.to_array(), r.to_array(), t.to_array());
+        }
+    }
+
     /// Turns local node matrices into model-space ones (parent times child).
     pub fn to_model_space(&self, local: &[[f32; 16]]) -> Vec<[f32; 16]> {
         let mut out = local.to_vec();
@@ -198,6 +212,7 @@ pub fn rig_from_glb(bytes: &[u8]) -> Result<Rig, String> {
     let parsed = std::panic::catch_unwind(|| gltf::Gltf::from_slice(bytes))
         .map_err(|_| "the file names something that is not in it".to_string())?;
     let gltf::Gltf { document, mut blob } = parsed.map_err(|e| format!("not a valid glTF: {e}"))?;
+    crate::gltf_file::check_nodes(&document).map_err(|e| format!("not a valid glTF: {e}"))?;
     let mut buffers = Vec::with_capacity(document.buffers().len());
     for buffer in document.buffers() {
         match buffer.source() {
@@ -212,7 +227,11 @@ pub fn rig_from_glb(bytes: &[u8]) -> Result<Rig, String> {
 
 fn load_rig_checked(path: &Path) -> Result<Rig, String> {
     let (document, buffers) = crate::gltf_file::open(path)?;
-    rig_from(&document, &buffers)
+    let mut rig = rig_from(&document, &buffers)?;
+    if let Some(root) = crate::import_root(path)? {
+        rig.settle(root);
+    }
+    Ok(rig)
 }
 
 /// Builds the rig of a parsed glTF document.

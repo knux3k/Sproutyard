@@ -41,7 +41,9 @@ after NET-17. NET-21 last: it puts the API the others settle on into engine-sdk.
 
 ## NET-17 A host that holds no slot
 
-- Status (NET-17): open
+- Status (NET-17): done 2026-12-24, PR 560, level usable
+- Proof (NET-17): cloud Linux, 4 cores. `engine-net --test server_slots` (7): eight players beside a host with no slot, a full session refused, a player taking over from a silent server keeps its slot. `engine-cli --test serve_e2e`: nine processes (a server and eight players) for 36,000 ticks over a simulated bad link, equal hashes. Decision 0811.
+- Unchecked (NET-17): real routers (OWN-6); Windows.
 - Tier: Opus. Size: M. Wave: 3.
 - Needs: NET-5.
 - Decision numbers: 0811.
@@ -68,7 +70,9 @@ existing `netplay_e2e`, `session`, `migration` and `coming_back` tests keep thei
 
 ## NET-18 Streamed values and poses with stated rounding
 
-- Status (NET-18): open
+- Status (NET-18): done 2026-12-24, PR 569, level usable
+- Proof (NET-18): cloud Linux, 4 cores. `engine-net --test streams` (3): eight players, two poses and two grips each, 75 to 95 ms each way, 5% loss, 1% duplicates, 3,600 ticks: 37 kbit/s up and 307 down a player, stream age at most 101 ms, largest datagram 888 bytes; the decoded bits pinned; an older protocol refused. 16 changing actions without streams: 8 players at most 35 ticks behind (2,414 before). `serve_e2e` nine processes streaming; `netplay_e2e`. Decisions 0812, 0813.
+- Unchecked (NET-18): real headset hands over a real network; Windows.
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: NET-17.
 - Decision numbers: 0812, 0813.
