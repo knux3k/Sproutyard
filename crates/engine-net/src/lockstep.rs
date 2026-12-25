@@ -60,6 +60,7 @@ use crate::transport::{Delivery, MAX_UNRELIABLE, Micros, PeerId, Transport};
 use crate::wire::{Reader, Writer};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 const FRAMES: u8 = 1;
 const INPUTS: u8 = 2;
@@ -70,6 +71,8 @@ const BYE: u8 = 6;
 const DESYNC: u8 = 7;
 const RESUME: u8 = 8;
 const REFUSE: u8 = 9;
+/// A piece of a snapshot too large for its welcome (decision 0815).
+const SNAPSHOT_PART: u8 = 10;
 
 const CH_FAST: u8 = 0;
 const CH_CONTROL: u8 = 1;
@@ -100,6 +103,19 @@ const FRAME_REPEATS: usize = 3;
 /// Added to 1.25 round trips before frames a client lacks go again: a tick and the jitter
 /// of the link.
 const RESEND_MARGIN: Micros = 40_000;
+/// A snapshot up to this size goes in its welcome; a larger one in paced parts (decision
+/// 0815).
+const INLINE_SNAPSHOT: usize = 16 * 1024;
+/// Bytes of one snapshot part: four reliable fragments, so no part is a burst of more.
+const PART_BYTES: usize = 4096;
+/// A part goes only while less than this much, or two round trips at the snapshot rate if
+/// more, is waiting in the transport for the joiner: a link that cannot keep up slows the
+/// snapshot, never the frames.
+const PART_WAITING: usize = 2 * PART_BYTES;
+/// Largest snapshot a client takes in parts (the reliable layer's message limit).
+pub const MAX_SNAPSHOT_BYTES: usize = 64 << 20;
+/// Join progress is reported each time this many more bytes have come (and at the end).
+const PROGRESS_STEP: u64 = 64 * 1024;
 /// The round-trip guess before a client has confirmed anything.
 const SRTT_START: Micros = 200_000;
 /// Hashes kept from peers that the host has not reached yet, and the bytes of one.
@@ -146,6 +162,18 @@ pub struct LockstepConfig {
     /// are not in `actions`. Host and clients list the same streams in the same order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub streams: Vec<StreamSpec>,
+    /// Bytes a second of snapshot sent to each joining player (decision 0815), after the
+    /// frames of each flush. The default, 250,000 (2 Mbit/s), leaves room for the frames on a
+    /// 5 Mbit/s link; at 60 flushes a second at most 245,760 go (one part a flush).
+    #[serde(skip_serializing_if = "is_default_rate")]
+    pub snapshot_rate: u32,
+}
+
+/// The default [`LockstepConfig::snapshot_rate`].
+pub const SNAPSHOT_RATE: u32 = 250_000;
+
+fn is_default_rate(v: &u32) -> bool {
+    *v == SNAPSHOT_RATE
 }
 
 impl Default for LockstepConfig {
@@ -162,6 +190,7 @@ impl Default for LockstepConfig {
             build: String::new(),
             content: String::new(),
             streams: Vec::new(),
+            snapshot_rate: SNAPSHOT_RATE,
         }
     }
 }
@@ -228,6 +257,10 @@ pub enum SessionEvent {
     /// Host: a player who dropped took its slot back within the grace time (its `Join` is in
     /// the frame just made; it gets a snapshot).
     Rejoined { slot: u8, peer: PeerId },
+    /// A snapshot sent in parts (decision 0815). Client: `done` bytes of `total` have come
+    /// from the host `peer`; `Welcomed` follows the last. Host: `done` bytes of `total` went
+    /// to the transport for the joining `peer`. Reported every 64 KiB and at the end.
+    JoinProgress { peer: PeerId, done: u64, total: u64 },
 }
 
 /// Why a peer with other content is refused.
@@ -467,6 +500,46 @@ fn send_frames(
     (sent, from)
 }
 
+/// The next parts of a snapshot on its way to `r`, after its frames (decision 0815): as many
+/// as the rate allows since the last flush, one part's worth at most saved up, and none while
+/// two parts still wait in the transport.
+fn send_parts(
+    t: &mut dyn Transport,
+    peer: PeerId,
+    r: &mut Remote,
+    rate: u32,
+    now: Micros,
+    events: &mut VecDeque<SessionEvent>,
+) {
+    // Two round trips of bytes at the rate may be on their way unacknowledged.
+    let in_flight = (u64::from(rate).saturating_mul(r.srtt) / 500_000) as usize;
+    let limit = in_flight.max(PART_WAITING);
+    let Some(up) = r.upload.as_mut() else {
+        return;
+    };
+    let earned = u64::from(rate).saturating_mul(now.saturating_sub(up.since)) / 1_000_000;
+    up.budget = up.budget.saturating_add(earned).min(PART_BYTES as u64);
+    up.since = now;
+    while up.sent < up.data.len() && up.budget >= PART_BYTES as u64 && t.waiting(peer) < limit {
+        let end = (up.sent + PART_BYTES).min(up.data.len());
+        let mut w = Writer::with(SNAPSHOT_PART);
+        w.u32(up.epoch).u32(up.sent as u32).bytes(&up.data[up.sent..end]);
+        if t.send(peer, Delivery::Reliable, CH_CONTROL, &w.buf).is_err() {
+            break;
+        }
+        up.budget -= PART_BYTES as u64;
+        up.sent = end;
+        let (done, total) = (up.sent as u64, up.data.len() as u64);
+        if done >= up.reported + PROGRESS_STEP || done == total {
+            up.reported = done;
+            events.push_back(SessionEvent::JoinProgress { peer, done, total });
+        }
+    }
+    if up.sent >= up.data.len() {
+        r.upload = None;
+    }
+}
+
 /// Applies roster changes to a slot-to-peer map.
 fn apply_roster(roster: &mut BTreeMap<u8, PeerId>, events: &[RosterEvent]) {
     for e in events {
@@ -554,6 +627,21 @@ struct Remote {
     /// Frames went again since `needed` last moved: its next move is no round-trip sample
     /// (it may answer the first sending or the second).
     resent: bool,
+    /// A snapshot on its way in parts.
+    upload: Option<Upload>,
+}
+
+/// A snapshot sent to one client in parts, paced by [`LockstepConfig::snapshot_rate`].
+struct Upload {
+    /// Shared by every joiner of the same tick: a reference count, not a copy each.
+    data: Arc<[u8]>,
+    sent: usize,
+    /// The welcome it belongs to (parts of an older one are not read).
+    epoch: u32,
+    /// Bytes it may send now, and when that was last worked out.
+    budget: u64,
+    since: Micros,
+    reported: u64,
 }
 
 impl Remote {
@@ -581,6 +669,7 @@ impl Remote {
             gap_end: 0,
             fill: None,
             resent: false,
+            upload: None,
         }
     }
 }
@@ -629,6 +718,9 @@ pub struct Host {
     own_from: Option<u64>,
     tokens_made: u64,
     awaiting_snapshot: Vec<PeerId>,
+    /// Peers whose snapshot is being made off the tick, by the tick it shows
+    /// ([`Host::begin_snapshot`]).
+    making: Vec<(u64, Vec<PeerId>)>,
     own_hashes: BTreeMap<u64, Vec<u8>>,
     /// (tick, peer) to (slot, hash): a watcher's slot is [`WATCHER_SLOT`].
     their_hashes: BTreeMap<(u64, PeerId), (u8, Vec<u8>)>,
@@ -690,6 +782,7 @@ impl Host {
             own_from: None,
             tokens_made: 0,
             awaiting_snapshot: Vec::new(),
+            making: Vec::new(),
             own_hashes: BTreeMap::new(),
             their_hashes: BTreeMap::new(),
             events: VecDeque::new(),
@@ -727,21 +820,43 @@ impl Host {
             .insert(peer, Remote::new(slot, false, needed, None, token));
     }
 
-    /// Queues a welcome for `peer` at [`Host::next_tick`]. With a snapshot it carries the
-    /// roster, so a peer that joins late knows every player's address (it needs them if the
-    /// host leaves).
+    /// Queues a welcome for `peer` at [`Host::next_tick`] ([`Host::welcome_at`]).
     fn send_welcome(&mut self, peer: PeerId, snapshot: Option<&[u8]>) {
+        let start = self.next_tick;
+        // A copy only when it goes in parts; the caller keeps its bytes.
+        let shared = snapshot.filter(|s| s.len() > INLINE_SNAPSHOT).map(Arc::from);
+        self.welcome_at(peer, start, snapshot, shared.as_ref());
+    }
+
+    /// Queues a welcome for `peer` from tick `start`. With a snapshot it carries the roster,
+    /// so a peer that joins late knows every player's address (it needs them if the host
+    /// leaves). A snapshot over [`INLINE_SNAPSHOT`] goes after it in parts (`shared`, the same
+    /// bytes), at the session's snapshot rate; the welcome then says its size.
+    fn welcome_at(&mut self, peer: PeerId, start: u64, snapshot: Option<&[u8]>, shared: Option<&Arc<[u8]>>) {
+        let now = self.now;
         let Some(r) = self.remotes.get_mut(&peer) else {
             return;
         };
         r.epoch = r.epoch.wrapping_add(1);
+        r.upload = None;
         let mut w = Writer::with(WELCOME);
-        w.u8(r.slot).u64(self.next_tick);
-        match snapshot {
-            Some(s) => {
+        w.u8(r.slot).u64(start);
+        match (snapshot, shared) {
+            (Some(_), Some(data)) => {
+                w.u8(2).u32(data.len() as u32);
+                r.upload = Some(Upload {
+                    data: Arc::clone(data),
+                    sent: 0,
+                    epoch: r.epoch,
+                    budget: PART_BYTES as u64,
+                    since: now,
+                    reported: 0,
+                });
+            }
+            (Some(s), None) => {
                 w.u8(1).bytes(s);
             }
-            None => {
+            (None, _) => {
                 w.u8(0);
             }
         }
@@ -852,6 +967,9 @@ impl Host {
             self.gone.push(peer);
             self.outbox.retain(|(p, _)| *p != peer);
             self.awaiting_snapshot.retain(|p| *p != peer);
+            for (_, peers) in &mut self.making {
+                peers.retain(|p| *p != peer);
+            }
             if r.watching {
                 return; // nothing in the roster to undo
             }
@@ -1284,15 +1402,55 @@ impl Host {
     }
 
     /// Sends `snapshot` (the sim's state at [`Host::next_tick`]) to every peer that joined
-    /// in the last frame, or that a migration left ahead of this host.
+    /// in the last frame, or that a migration left ahead of this host. Made on the tick: a
+    /// big world uses [`Host::begin_snapshot`] and [`Host::finish_snapshot`] instead.
     pub fn provide_snapshot(&mut self, snapshot: &[u8]) {
-        for peer in std::mem::take(&mut self.awaiting_snapshot) {
-            let next = self.next_tick;
-            if let Some(r) = self.remotes.get_mut(&peer) {
-                r.needed = next;
-                r.resumed = true;
+        if let Some(tick) = self.begin_snapshot() {
+            self.finish_snapshot(tick, snapshot);
+        }
+    }
+
+    /// Off the tick (decision 0815): the peers waiting for a snapshot now wait for the one
+    /// of the returned tick, [`Host::next_tick`]. Copy the sim's state now (it is at that
+    /// tick, for example with `Sim::capture_state`), make the bytes on another thread
+    /// ([`crate::sim::pack_snapshot`]) and hand them to [`Host::finish_snapshot`]. The frames
+    /// from that tick are kept for them meanwhile. `None` when nobody waits.
+    pub fn begin_snapshot(&mut self) -> Option<u64> {
+        if self.awaiting_snapshot.is_empty() {
+            return None;
+        }
+        let tick = self.next_tick;
+        let peers = std::mem::take(&mut self.awaiting_snapshot);
+        for p in &peers {
+            if let Some(r) = self.remotes.get_mut(p) {
+                r.needed = tick;
             }
-            self.send_welcome(peer, Some(snapshot));
+        }
+        self.making.push((tick, peers));
+        Some(tick)
+    }
+
+    /// Ticks whose snapshot [`Host::begin_snapshot`] asked for and that are not finished.
+    pub fn snapshots_making(&self) -> Vec<u64> {
+        self.making.iter().map(|(t, _)| *t).collect()
+    }
+
+    /// The snapshot of `tick` asked for by [`Host::begin_snapshot`] is ready: every peer
+    /// waiting for it that is still here gets its welcome from that tick.
+    pub fn finish_snapshot(&mut self, tick: u64, snapshot: &[u8]) {
+        let Some(i) = self.making.iter().position(|(t, _)| *t == tick) else {
+            return;
+        };
+        let (_, peers) = self.making.remove(i);
+        // One copy for every joiner of this tick when it goes in parts.
+        let shared: Option<Arc<[u8]>> = (snapshot.len() > INLINE_SNAPSHOT).then(|| Arc::from(snapshot));
+        for peer in peers {
+            let Some(r) = self.remotes.get_mut(&peer) else {
+                continue;
+            };
+            r.needed = tick;
+            r.resumed = true;
+            self.welcome_at(peer, tick, Some(snapshot), shared.as_ref());
         }
     }
 
@@ -1350,6 +1508,7 @@ impl Host {
             r.sent_from[FRAME_REPEATS - 2] = r.next_send;
             let (_, next) = send_frames(t, *peer, r, &self.frames, from, u64::MAX, packets.max(1));
             r.next_send = r.next_send.max(next);
+            send_parts(t, *peer, r, self.cfg.snapshot_rate, now, &mut self.events);
         }
     }
 
@@ -1357,6 +1516,23 @@ impl Host {
     pub fn event(&mut self) -> Option<SessionEvent> {
         self.events.pop_front()
     }
+}
+
+/// A welcome as read, before it is taken.
+struct Welcome {
+    slot: u8,
+    start: u64,
+    /// Token, welcome number and roster (absent from a host of an older build).
+    extra: Option<(u64, u32, BTreeMap<u8, PeerId>)>,
+}
+
+/// A welcome whose snapshot is still coming in parts.
+struct Incoming {
+    welcome: Welcome,
+    epoch: u32,
+    total: usize,
+    bytes: Vec<u8>,
+    reported: u64,
 }
 
 /// The client side.
@@ -1395,6 +1571,8 @@ pub struct Client {
     /// packet's number (decision 0812).
     streams: Vec<Option<StreamValue>>,
     stream_seq: u32,
+    /// A welcome waiting for the rest of its snapshot (decision 0815).
+    incoming: Option<Incoming>,
 }
 
 impl Client {
@@ -1427,6 +1605,7 @@ impl Client {
             token: 0,
             streams: Vec::new(),
             stream_seq: 0,
+            incoming: None,
         }
     }
 
@@ -1563,6 +1742,7 @@ impl Client {
                 self.last_heard = Some(now);
                 // Frames of the old host not run yet may differ from the new host's.
                 self.frames.clear();
+                self.incoming = None;
                 self.unacked.clear();
                 self.next_seq = 0;
                 self.epoch = 0;
@@ -1615,18 +1795,21 @@ impl Client {
                 let (Some(slot), Some(start), Some(has)) = (r.u8(), r.u64(), r.u8()) else {
                     return;
                 };
-                let snapshot = if has == 1 {
-                    match r.bytes() {
-                        Some(b) => Some(b.to_vec()),
+                // 1: the snapshot is here; 2: its size, and the bytes follow in parts.
+                let (snapshot, parts) = match has {
+                    1 => match r.bytes() {
+                        Some(b) => (Some(b.to_vec()), None),
                         None => return,
-                    }
-                } else {
-                    None
+                    },
+                    2 => match r.u32().map(|n| n as usize) {
+                        Some(n) if n <= MAX_SNAPSHOT_BYTES => (None, Some(n)),
+                        _ => return,
+                    },
+                    _ => (None, None),
                 };
                 // Fields a host of an older build does not send.
+                let mut extra = None;
                 if let (Some(token), Some(epoch)) = (r.u64(), r.u32()) {
-                    self.token = token;
-                    self.epoch = epoch;
                     let mut roster = BTreeMap::new();
                     for _ in 0..r.u8().unwrap_or(0) {
                         let (Some(s), Some(p)) = (r.u8(), r.u64()) else {
@@ -1634,23 +1817,59 @@ impl Client {
                         };
                         roster.insert(s, PeerId(p));
                     }
-                    if snapshot.is_some() {
-                        self.roster = roster;
+                    extra = Some((token, epoch, roster));
+                }
+                let w = Welcome { slot, start, extra };
+                match parts {
+                    Some(total) => {
+                        let Some(epoch) = w.extra.as_ref().map(|e| e.1) else {
+                            return;
+                        };
+                        self.incoming = Some(Incoming {
+                            welcome: w,
+                            epoch,
+                            total,
+                            // Grows with the parts; never reserved from a size the wire gave.
+                            bytes: Vec::new(),
+                            reported: 0,
+                        });
+                    }
+                    None => {
+                        self.incoming = None;
+                        self.accept(w, snapshot);
                     }
                 }
-                if snapshot.is_some() {
-                    // Frames run before a snapshot do not lead up to it.
-                    self.ran.clear();
+            }
+            (CH_CONTROL, Some(SNAPSHOT_PART)) => {
+                let (Some(epoch), Some(offset), Some(part)) = (r.u32(), r.u32(), r.bytes()) else {
+                    return;
+                };
+                let Some(inc) = self.incoming.as_mut() else {
+                    return;
+                };
+                // Parts come in order on the reliable channel; one of an older welcome, out of
+                // place or past the size said is no honest host's.
+                if epoch != inc.epoch
+                    || offset as usize != inc.bytes.len()
+                    || inc.bytes.len() + part.len() > inc.total
+                {
+                    return;
                 }
-                self.slot = Some(slot);
-                self.start = Some(start);
-                self.next_tick = start;
-                self.frames = self.frames.split_off(&start);
-                self.events.push_back(SessionEvent::Welcomed {
-                    slot,
-                    start_tick: start,
-                    snapshot,
-                });
+                inc.bytes.extend_from_slice(part);
+                let (done, total) = (inc.bytes.len() as u64, inc.total as u64);
+                if done >= inc.reported + PROGRESS_STEP || done == total {
+                    inc.reported = done;
+                    self.events.push_back(SessionEvent::JoinProgress {
+                        peer: self.host,
+                        done,
+                        total,
+                    });
+                }
+                if done == total
+                    && let Some(inc) = self.incoming.take()
+                {
+                    self.accept(inc.welcome, Some(inc.bytes));
+                }
             }
             (CH_CONTROL, Some(DESYNC)) => {
                 if let Some(tick) = r.u64() {
@@ -1673,6 +1892,30 @@ impl Client {
             }
             _ => {}
         }
+    }
+
+    /// Takes a welcome whose snapshot (if any) is complete.
+    fn accept(&mut self, w: Welcome, snapshot: Option<Vec<u8>>) {
+        if let Some((token, epoch, roster)) = w.extra {
+            self.token = token;
+            self.epoch = epoch;
+            if snapshot.is_some() {
+                self.roster = roster;
+            }
+        }
+        if snapshot.is_some() {
+            // Frames run before a snapshot do not lead up to it.
+            self.ran.clear();
+        }
+        self.slot = Some(w.slot);
+        self.start = Some(w.start);
+        self.next_tick = w.start;
+        self.frames = self.frames.split_off(&w.start);
+        self.events.push_back(SessionEvent::Welcomed {
+            slot: w.slot,
+            start_tick: w.start,
+            snapshot,
+        });
     }
 
     /// The next frame to run, in order.

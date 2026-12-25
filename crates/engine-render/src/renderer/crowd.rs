@@ -140,7 +140,8 @@ pub(crate) struct CrowdInstance {
     /// The look block, lanes: 0 the second colour as 8-bit red, green, blue and strength;
     /// 1 the fade (bits 0 to 7, 255 all shown), the patch number (8 to 15, 0 none) and its
     /// place (16 to 23); 2 on meshes the model parts hidden (bit per part, the first 32), on
-    /// cards the parts the second colour takes; 3 the body index (reserved, 0).
+    /// cards the parts the second colour takes; 3 on meshes a shaped copy's first palette entry
+    /// plus one (0 not shaped, decision 0832), on cards the body index.
     pub(super) look: [u32; 4],
 }
 
@@ -275,6 +276,7 @@ fn pose_group(
     (poses, parts): (&wgpu::Buffer, &wgpu::Buffer),
     patches: &wgpu::TextureView,
     looks: &wgpu::Buffer,
+    palette: &wgpu::Buffer,
 ) -> wgpu::BindGroup {
     device.create_bind_group(&wgpu::BindGroupDescriptor {
         label: Some("crowd pose image"),
@@ -299,6 +301,11 @@ fn pose_group(
             wgpu::BindGroupEntry {
                 binding: 3,
                 resource: looks.as_entire_binding(),
+            },
+            // Shaped copies' palette (decision 0831); a blank one for bakes without a body.
+            wgpu::BindGroupEntry {
+                binding: 4,
+                resource: palette.as_entire_binding(),
             },
         ],
     })
@@ -348,6 +355,8 @@ pub(super) struct GpuBake {
     /// Why it has no card layout (said in a warning while a crowd that wants cards draws it).
     miss: Option<engine_assets::crowd::CardMiss>,
     pub(super) cards: Option<super::crowd_atlas::GpuCards>,
+    /// The body section on the GPU (`anim_bake_body`), whose copies may be shaped.
+    pub(super) body: Option<super::bodies::GpuBody>,
 }
 
 /// The pipelines, built on the first frame that has a crowd.
@@ -356,6 +365,8 @@ pub(super) struct CrowdPass {
     /// What a group without looks binds: a white texel and a looks uniform of zeros.
     blank_patches: wgpu::TextureView,
     plain_looks: wgpu::Buffer,
+    /// What bakes without a body bind as their palette (never read).
+    blank_palette: wgpu::Buffer,
     lit: variants::VariantPipelines,
     shadow: wgpu::RenderPipeline,
     /// The crowd shader (pbr.wgsl with crowd.wgsl), kept for the atlas pipeline.
@@ -389,6 +400,8 @@ pub(crate) struct Crowds {
     frame_looks: Vec<Option<u64>>,
     /// Crowds with `CrowdLooks`, by entity.
     looks: BTreeMap<u64, GpuLooks>,
+    /// Shaped copies (decision 0831): the palette, the records and this frame's jobs.
+    pub(super) bodies: super::bodies::Bodies,
     // Scratch kept between frames so a steady crowd allocates nothing.
     built: Vec<CrowdInstance>,
     levels: Levels,
@@ -437,11 +450,25 @@ fn reduced(_: &[u32], _: &[[f32; 3]], _: f32, _: f32) -> Option<Vec<u32>> {
 }
 
 impl Crowds {
+    /// Records the shaping pass for this frame's body copies (decision 0831).
+    pub(super) fn shape(&mut self, shared: &super::shared::Shared, encoder: &mut wgpu::CommandEncoder) {
+        let bakes = &self.bakes;
+        let lookup = |file: &str| {
+            bakes
+                .get(file)
+                .and_then(|b| b.as_ref().ok())
+                .and_then(|b| b.body.as_ref())
+        };
+        self.bodies
+            .dispatch(&shared.pipes, &shared.queue, lookup, encoder);
+    }
+
     /// Reads and uploads a bake and its reduced meshes (once per file); the error a bad file
     /// or a model that does not match it gives.
     fn load(
         device: &wgpu::Device,
         pass: &CrowdPass,
+        bodies: &mut super::bodies::Bodies,
         file: &str,
         base: &std::path::Path,
     ) -> Result<GpuBake, String> {
@@ -520,12 +547,19 @@ impl Crowds {
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
             mapped_at_creation: false,
         });
+        let body = bake.body.as_ref().map(|b| super::bodies::GpuBody::new(device, b));
+        let palette = if body.is_some() {
+            bodies.palette(device)
+        } else {
+            &pass.blank_palette
+        };
         let group = pose_group(
             device,
             &pass.layout,
             (&poses, &part_uniforms),
             &pass.blank_patches,
             &pass.plain_looks,
+            palette,
         );
         let part_names = data
             .parts
@@ -545,6 +579,9 @@ impl Crowds {
         };
         // The GPU has it now; the clip table is all the frames need.
         bake.poses = Vec::new();
+        if let Some(b) = bake.body.as_mut() {
+            b.local = Vec::new();
+        }
         Ok(GpuBake {
             bake,
             model,
@@ -556,6 +593,7 @@ impl Crowds {
             plan,
             miss,
             cards: None,
+            body,
         })
     }
 }
@@ -574,7 +612,13 @@ impl Renderer {
         };
         for c in &frame.crowds {
             if !self.crowds.bakes.contains_key(&c.bake) {
-                let loaded = Crowds::load(&self.shared.device, pass, &c.bake, &self.base_dir);
+                let loaded = Crowds::load(
+                    &self.shared.device,
+                    pass,
+                    &mut self.crowds.bodies,
+                    &c.bake,
+                    &self.base_dir,
+                );
                 self.crowds.bakes.insert(c.bake.clone(), loaded);
             }
         }
@@ -692,6 +736,17 @@ impl Renderer {
                     },
                     count: None,
                 },
+                // Shaped copies' palette (decision 0831).
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::VERTEX,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Storage { read_only: true },
+                        has_dynamic_offset: false,
+                        min_binding_size: std::num::NonZeroU64::new(super::bodies::ENTRY_BYTES),
+                    },
+                    count: None,
+                },
             ],
         });
         let blank_patches = super::create_texture_view(
@@ -727,10 +782,17 @@ impl Renderer {
             multisample,
         );
         let shadow = shadow_pipeline(&shared.pipes, &shader, [&shared.view_layout, &layout]);
+        let blank_palette = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("crowd blank palette"),
+            size: super::bodies::ENTRY_BYTES,
+            usage: wgpu::BufferUsages::STORAGE,
+            mapped_at_creation: false,
+        });
         self.crowds.pass = Some(CrowdPass {
             layout,
             blank_patches,
             plain_looks,
+            blank_palette,
             lit,
             shadow,
             shader,
@@ -847,12 +909,17 @@ impl Renderer {
             });
             // Without a patch image the blank texel; a view keeps its texture alive.
             let patches = patches.unwrap_or_else(|| pass.blank_patches.clone());
+            let palette = match (&bake.body, &self.crowds.bodies.palette) {
+                (Some(_), Some(p)) => p,
+                _ => &pass.blank_palette,
+            };
             let group = pose_group(
                 device,
                 &pass.layout,
                 (&bake.poses, &bake.part_uniforms),
                 &patches,
                 &uniform,
+                palette,
             );
             self.crowds.looks.insert(
                 c.entity,
@@ -931,9 +998,14 @@ pub(super) fn prepare(
     crowds.built.clear();
     crowds.frame_bakes.clear();
     crowds.frame_looks.clear();
+    crowds.bodies.begin();
     if frame.crowds.is_empty() {
         return;
     }
+    crowds
+        .bodies
+        .upload_records(&shared.device, &shared.queue, frame.bodies.as_ref());
+    let table = frame.bodies.as_ref().map(|(_, list)| list);
     let eye = frame.cameras.first().map(|c| c.world.w_axis.truncate());
     for (ci, c) in frame.crowds.iter().enumerate() {
         crowds.frame_bakes.push(c.bake.clone());
@@ -972,12 +1044,33 @@ pub(super) fn prepare(
                     card_instance(&crowds.clocks, plan, copy, frame.time_f64, shown, look)
                 })),
                 (3, None) => {}
-                _ => crowds.built.extend(list.iter().map(|&(i, shown)| {
-                    let copy = &c.copies[i as usize];
-                    let mut inst = instance(&crowds.clocks, slots, copy, frame.time_f64, level, shown);
-                    inst.look = look_lanes(copy, meaning, false);
-                    inst
-                })),
+                _ => {
+                    let shaped = bake.body.as_ref().map(|b| b.slots);
+                    let jobs_from = crowds.bodies.jobs.len() as u32;
+                    for &(i, shown) in list {
+                        let copy = &c.copies[i as usize];
+                        let mut inst = instance(&crowds.clocks, slots, copy, frame.time_f64, level, shown);
+                        inst.look = look_lanes(copy, meaning, false);
+                        // A copy with a body is shaped into palette entries of its own
+                        // (decision 0832); lane 3 then holds its first entry plus one.
+                        if let (Some(n), true) = (shaped, copy.body != 0)
+                            && let Some(first) = crowds.bodies.take(table, copy.body, n)
+                        {
+                            inst.look[3] = first + 1;
+                            let s = slots.max(1);
+                            crowds.bodies.jobs.push(super::bodies::Job {
+                                frames: inst.frames.map(|f| f / s),
+                                blends: [inst.motion[1], inst.motion[2], inst.motion[3], 0.0],
+                                body: [copy.body, first, 0, 0],
+                            });
+                        }
+                        crowds.built.push(inst);
+                    }
+                    let jobs_to = crowds.bodies.jobs.len() as u32;
+                    if jobs_to > jobs_from {
+                        crowds.bodies.runs.push((c.bake.clone(), jobs_from..jobs_to));
+                    }
+                }
             }
             ranges[level] = start..crowds.built.len() as u32;
         }

@@ -819,10 +819,76 @@ pub struct CrowdCopy {
     /// Bit `k` hides the parts named `CrowdLooks::hide_parts[k]`. Near and mid copies only.
     #[reflect(ignore)]
     pub hide: u32,
-    /// Reserved for a body index (0: none); the renderer passes it in its own lane and reads it
-    /// nowhere yet.
+    /// The copy's body in the [`BodyTable`] (0: none, the default): with a bake that has a body
+    /// section (`anim_bake_body`), near, mid and far mesh copies are shaped by it (decision
+    /// 0832). Set by crowd hooks, like `up`.
     #[reflect(ignore)]
     pub body: u32,
+}
+
+/// One body (package ANI-13, decision 0832): a byte per shape channel of the bake that draws
+/// it, a bit per channel saying it is set (a clear bit is the channel's neutral value, so a
+/// new body is the bake's own shape), and a stance (0 all legs carry, 65,535 only the back
+/// pair), which the stepping packages read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Body {
+    pub set: u32,
+    pub channels: [u8; 32],
+    pub stance: u16,
+}
+
+/// Every body by index (package ANI-13, decision 0832). Presentation, like the copies that
+/// name them: a runtime resource, never saved in scenes and never in the state hash; a game
+/// rebuilds it from its own numbers after a load. Index 0 is no body. The list is shared with
+/// the renderer by reference count, and a write copies it only while a frame still holds the
+/// previous one, so a frame always draws one consistent table.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct BodyTable {
+    bodies: std::sync::Arc<Vec<Body>>,
+    version: u64,
+}
+
+impl BodyTable {
+    /// Highest body index.
+    pub const MAX: u32 = 65_535;
+
+    /// Sets body `index` (1 to [`Self::MAX`]); the table grows to hold it.
+    pub fn set(&mut self, index: u32, body: Body) -> std::result::Result<(), String> {
+        if index == 0 || index > Self::MAX {
+            return Err(format!("body index {index} is outside 1 to {}", Self::MAX));
+        }
+        let list = std::sync::Arc::make_mut(&mut self.bodies);
+        if list.len() <= index as usize {
+            list.resize(index as usize + 1, Body::default());
+        }
+        list[index as usize] = body;
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Body `index`, when it was set.
+    pub fn get(&self, index: u32) -> Option<&Body> {
+        self.bodies.get(index as usize).filter(|_| index != 0)
+    }
+
+    /// Bodies held, index 0 included (unused).
+    pub fn len(&self) -> usize {
+        self.bodies.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bodies.len() <= 1
+    }
+
+    /// Changes on every write: the renderer sends the table again when it differs.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// The list, shared (no copy).
+    pub fn shared(&self) -> std::sync::Arc<Vec<Body>> {
+        std::sync::Arc::clone(&self.bodies)
+    }
 }
 
 /// The second colour a copy has when it has none: white at strength 0.

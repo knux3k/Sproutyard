@@ -1,0 +1,4 @@
+# Listing bytes of the `body_*` tools per preset (decision 0725). A `#` line per raise says why.
+# 2026-12-24 ANI-13: `body_set` (the body table, decision 0832).
+all 1500
+all_lean 1500

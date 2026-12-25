@@ -259,9 +259,8 @@ fn scatter<T: Copy>(dst: &mut [T], src: &[T], p: &Piece, nx: usize, nz: usize, l
 /// A step between its halves (see [`Grid::step_a`]).
 pub struct Pending {
     awake: Vec<bool>,
+    /// The chunks pass B goes through (in bands, only those in the band's rows).
     set_b: Vec<bool>,
-    /// In bands: the chunks pass B goes through (the band's own, set A).
-    set_band: Option<Vec<bool>>,
     report: StepReport,
     /// Some flow goes to a cell with no slot of its type yet.
     pub new_kind: bool,
@@ -766,17 +765,7 @@ impl Grid {
         } else {
             self.awake.clone()
         };
-        let mut set_a = self.spread(&awake, ncx, ncz);
-        if let Some([a, b]) = self.band {
-            // Only the band's chunk rows work out new outflows.
-            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
-            for (k, on) in set_a.iter_mut().enumerate() {
-                if !(r0..r1).contains(&(k / ncx)) {
-                    *on = false;
-                }
-            }
-        }
-        let set_b = self.spread(&set_a, ncx, ncz);
+        let (set_a, set_b) = self.step_sets(&awake, ncx, ncz);
         let mut report = StepReport {
             chunks: set_a.iter().filter(|a| **a).count(),
             ..StepReport::default()
@@ -821,9 +810,19 @@ impl Grid {
         if self.open {
             report.left = self.edge_losses(&set_a, consts);
         }
+        // In bands pass B goes through set B's chunks in the band's rows only: set A, and
+        // the dry chunks beside it in those rows that it sends to. The cells beyond the
+        // band's rows that a band cell sends to take what they get on their own in pass B:
+        // going through the neighbouring chunks whole cost nearly a whole step.
+        let mut set_b = set_b;
+        if let Some([a, b]) = self.band {
+            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+            for (k, on) in set_b.iter_mut().enumerate() {
+                *on &= (r0..r1).contains(&(k / ncx));
+            }
+        }
         Some(Pending {
             awake,
-            set_band: self.band.map(|_| set_a),
             set_b,
             report,
             new_kind,
@@ -834,16 +833,8 @@ impl Grid {
     /// adds what it receives.
     pub fn step_b(&mut self, pending: Pending, consts: &[Consts], jobs: &Jobs) -> StepReport {
         let Pending {
-            awake,
-            set_b,
-            set_band,
-            report,
-            ..
+            awake, set_b, report, ..
         } = pending;
-        // In bands pass B goes through the band's chunks only, and the cells just outside it
-        // that a band cell sends to take what they get on their own below: going through
-        // the neighbouring chunks whole cost nearly a whole step.
-        let set_b = set_band.unwrap_or(set_b);
         let takers = self.takers(&set_b, consts);
         let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
@@ -1244,6 +1235,85 @@ impl Grid {
             }
             _ => [0, 1, 2, 3].map(|d| self.nb(cell, x, z, d).map(|n| (n, BACK[d]))),
         }
+    }
+
+    /// The chunks a step visits: set A (new outflows) and set B (water taken off and added).
+    /// A is the awake chunks and their wet neighbours; B is A, its wet neighbours, and the dry
+    /// neighbours water can reach this step (a chunk of A has a wet cell on their shared
+    /// edge; across a round world's face edge, any wet cell). A dry chunk that is not awake
+    /// has no outflows and, with nothing flowing in, its cells stay as they are, so leaving
+    /// it out changes nothing; most chunks round a pond or a stream are dry land.
+    fn step_sets(&self, awake: &[bool], ncx: usize, ncz: usize) -> (Vec<bool>, Vec<bool>) {
+        // Per chunk, looked at once and only where needed: any wet cell, and a wet cell on
+        // its +X, -X, +Z, -Z edge.
+        let mut wet: Vec<Option<[bool; 5]>> = vec![None; awake.len()];
+        let mut look = |c: usize| *wet[c].get_or_insert_with(|| self.chunk_wet(c, ncx));
+        let near_a = self.spread(awake, ncx, ncz);
+        let mut set_a: Vec<bool> = (0..awake.len())
+            .map(|c| awake[c] || (near_a[c] && look(c)[0]))
+            .collect();
+        if let Some([a, b]) = self.band {
+            // Only the band's chunk rows work out new outflows.
+            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+            for (k, on) in set_a.iter_mut().enumerate() {
+                if !(r0..r1).contains(&(k / ncx)) {
+                    *on = false;
+                }
+            }
+        }
+        let near_b = self.spread(&set_a, ncx, ncz);
+        let mut set_b = set_a.clone(); // B holds A; the copy is extended below
+        for c in 0..awake.len() {
+            if set_b[c] || !near_b[c] {
+                continue;
+            }
+            if look(c)[0] {
+                set_b[c] = true;
+                continue;
+            }
+            let (cx, cz) = (c % ncx, c / ncx);
+            // Chunk `a` beside `c`, and the edge of `a` that faces `c`.
+            let beside = [
+                (cx > 0).then(|| (c - 1, 1usize)),
+                (cx + 1 < ncx).then(|| (c + 1, 2)),
+                (cz > 0).then(|| (c - ncx, 3)),
+                (cz + 1 < ncz).then(|| (c + ncx, 4)),
+            ];
+            set_b[c] = beside.into_iter().flatten().any(|(a, e)| set_a[a] && look(a)[e]);
+        }
+        if let Some(r) = &self.round {
+            for a in 0..awake.len() {
+                if set_a[a] && look(a)[0] {
+                    for &l in &r.links[a] {
+                        set_b[l] = true;
+                    }
+                }
+            }
+        }
+        (set_a, set_b)
+    }
+
+    /// Whether chunk `c` holds fluid anywhere, and on its +X, -X, +Z and -Z edges.
+    fn chunk_wet(&self, c: usize, ncx: usize) -> [bool; 5] {
+        let (x0, z0) = ((c % ncx) * CHUNK, (c / ncx) * CHUNK);
+        let (x1, z1) = ((x0 + CHUNK).min(self.nx), (z0 + CHUNK).min(self.nz));
+        let mut w = [false; 5];
+        for z in z0..z1 {
+            for x in x0..x1 {
+                if self
+                    .cell_slots(z * self.nx + x)
+                    .iter()
+                    .any(|s| s.kind != EMPTY && s.vol > 0)
+                {
+                    w[0] = true;
+                    w[1] |= x + 1 == x1;
+                    w[2] |= x == x0;
+                    w[3] |= z + 1 == z1;
+                    w[4] |= z == z0;
+                }
+            }
+        }
+        w
     }
 
     /// Chunks `set` and their neighbours: around each in the strip and, on a round world,

@@ -33,3 +33,12 @@ on every peer: `{"name": "xr.left_grip", "kind": "pose", "range_m": 2.0}` (the s
 reads the same bits. Their actions stay out of `actions`. `net_simulate` and `netplay` take
 `streams` / `--streams` as a test input: 8 players with two poses and two grips at 60 ticks a
 second use about 37 kbit/s up and 310 kbit/s down each over 150 ms with 5% loss.
+
+## Joining a big world (decision 0815)
+
+A late joiner's snapshot is copied on the tick and packed off it: when `needs_snapshot`, call
+`begin_snapshot` (the tick it starts from), take `Sim::capture_state`, pack it on a worker
+(`pack_snapshot`) and hand the bytes to `finish_snapshot`. `netplay` and `serve` do this.
+Over 16 KiB it goes in paced parts after the frames (`snapshot_rate`, default 250,000 bytes
+a second); the joiner sees `JoinProgress { done, total }` events for a bar. `net_simulate`
+takes `rate_kbit` and `snapshot_rate` and reports `join_seconds` and `snapshot_bytes`.
