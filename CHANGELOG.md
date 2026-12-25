@@ -7,6 +7,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Fixed: deep water next to ground that has not streamed in yet no longer crashes debug builds
+  of the fluid step (#577).
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
 - Changed: every player of an online game needs this version; an older one gets no answer.
