@@ -273,6 +273,24 @@ impl EyeImages {
                         depth_or_array_layers: 1,
                     },
                 );
+                // The runtime takes a released colour image back in the colour-attachment
+                // layout (XR_KHR_vulkan_enable); after the copy it is a transfer
+                // destination. A pass that loads and stores it puts it back.
+                if let Some(view) = self.final_view(e, index[e]) {
+                    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("xr eye back to attachment"),
+                        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                            view,
+                            depth_slice: None,
+                            resolve_target: None,
+                            ops: wgpu::Operations {
+                                load: wgpu::LoadOp::Load,
+                                store: wgpu::StoreOp::Store,
+                            },
+                        })],
+                        ..Default::default()
+                    });
+                }
             }
         }
         Some((stats, one_pass))
