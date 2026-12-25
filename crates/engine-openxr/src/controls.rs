@@ -8,7 +8,7 @@
 use crate::{XrError, codes};
 use engine_input::InputEvent;
 use engine_xr::pose::{self, Pose, XrSource};
-use engine_xr::{Hand, HapticPulse};
+use engine_xr::{Hand, HapticPulse, controller};
 use openxr as xr;
 use std::collections::BTreeMap;
 
@@ -29,6 +29,9 @@ pub struct Controls {
     haptic: xr::Action<xr::Haptic>,
     /// Controller families whose suggested bindings the runtime refused (reported).
     pub refused_profiles: Vec<String>,
+    /// The family number of the controller in each hand (`engine_xr::controller`), set from
+    /// the runtime's current interaction profile when it reports a change.
+    pub families: [u8; 2],
 }
 
 /// Per-session objects made after the session exists.
@@ -52,7 +55,7 @@ pub struct HandJoints {
 pub struct Reading {
     pub events: Vec<InputEvent>,
     pub joints: [Option<HandJoints>; 2],
-    /// The interaction profile in each hand, if any (`/interaction_profiles/...`).
+    /// How many of head, left grip and right grip are tracked.
     pub tracked_sources: usize,
 }
 
@@ -99,7 +102,9 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
         "/interaction_profiles/valve/index_controller",
         &[
             ("trigger", "*input/trigger/value"),
-            ("squeeze", "*input/squeeze/value"),
+            // How hard the grip is pressed, not `squeeze/value`, which follows how far the
+            // sensed fingers curl (decision 0912).
+            ("squeeze", "*input/squeeze/force"),
             ("stick", "*input/thumbstick"),
             ("stick_click", "*input/thumbstick/click"),
             ("primary", "*input/a/click"),
@@ -115,7 +120,8 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
             ("trigger", "*input/trigger/value"),
             ("squeeze", "*input/squeeze/click"),
             ("stick", "*input/trackpad"),
-            ("stick_click", "*input/trackpad/click"),
+            // No face buttons: the trackpad press is primary (decision 0912).
+            ("primary", "*input/trackpad/click"),
             ("menu", "*input/menu/click"),
             ("grip", "*input/grip/pose"),
             ("aim", "*input/aim/pose"),
@@ -129,6 +135,8 @@ const PROFILES: &[(&str, &[(&str, &str)])] = &[
             ("squeeze", "*input/squeeze/click"),
             ("stick", "*input/thumbstick"),
             ("stick_click", "*input/thumbstick/click"),
+            // No face buttons: the trackpad press is primary (decision 0912).
+            ("primary", "*input/trackpad/click"),
             ("menu", "*input/menu/click"),
             ("grip", "*input/grip/pose"),
             ("aim", "*input/aim/pose"),
@@ -197,6 +205,7 @@ impl Controls {
             set,
             hand_paths,
             refused_profiles: Vec::new(),
+            families: [0; 2],
         };
         Ok(c)
     }
@@ -244,6 +253,19 @@ impl Controls {
             }
         }
         Ok(())
+    }
+
+    /// Reads which controller is in each hand. Call when the runtime reports an
+    /// interaction profile change; a hand whose profile cannot be read counts as none.
+    pub fn profiles_changed<G: xr::Graphics>(&mut self, instance: &xr::Instance, session: &xr::Session<G>) {
+        for (i, hand) in self.hand_paths.iter().enumerate() {
+            let profile = session
+                .current_interaction_profile(*hand)
+                .ok()
+                .filter(|p| *p != xr::Path::NULL)
+                .and_then(|p| instance.path_to_string(p).ok());
+            self.families[i] = profile.map_or(0, |p| controller::number(&p));
+        }
     }
 
     pub fn attach<G: xr::Graphics>(
@@ -320,6 +342,12 @@ impl Controls {
             for (name, v) in values {
                 put(last, &mut out.events, input(tick, format!("xr:{hand}/{name}"), v));
             }
+            let h = if i == 0 { Hand::Left } else { Hand::Right };
+            put(
+                last,
+                &mut out.events,
+                direct(tick, controller::key(h), f32::from(self.families[i])),
+            );
 
             // Hand tracking: joints for drawing, pinch as an input, the palm as a fallback
             // grip and aim when no controller is tracked.
@@ -437,6 +465,16 @@ fn input(tick: u64, name: String, value: f32) -> InputEvent {
 }
 
 /// Queues `ev` unless its input or action already has this value.
+fn direct(tick: u64, action: &str, value: f32) -> InputEvent {
+    InputEvent {
+        tick,
+        input: None,
+        action: Some(action.to_string()),
+        value,
+        ..InputEvent::default()
+    }
+}
+
 fn put(last: &mut BTreeMap<String, f32>, events: &mut Vec<InputEvent>, ev: InputEvent) {
     // Every event names an input or an action; one with neither is dropped.
     let Some(name) = ev.input.as_ref().or(ev.action.as_ref()).cloned() else {
