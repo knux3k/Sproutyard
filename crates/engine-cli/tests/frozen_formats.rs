@@ -180,7 +180,7 @@ fn every_current_version_has_a_fixture_and_none_is_skipped() {
     for (format, current) in [
         ("marionette.scene", engine_core::scene::VERSION),
         ("marionette.prefab", engine_core::prefab::VERSION),
-        ("MARIONETTE-SAVE", u64::from(engine_save::format::FORMAT_PARTS)),
+        ("MARIONETTE-SAVE", u64::from(engine_save::format::FORMAT_FOLDER)),
         // Mod packs are written by one engine and read by later ones (decision 0629).
         ("SYPACK", u64::from(engine_host::pack::VERSION)),
     ] {
@@ -311,6 +311,12 @@ fn input_settings_save_and_asset_files_load() {
     // A save in parts (decision 0623): the manifest and its part list read.
     let parts = engine_save::format::SaveFile::from_bytes(&bytes("save.v2.msave")).unwrap();
     assert_eq!((parts.header.format, parts.parts.len()), (2, 1));
+    // A save that names its scene folder (decision 0888).
+    let folder = engine_save::format::SaveFile::from_bytes(&bytes("save.v3.msave")).unwrap();
+    assert_eq!(
+        (folder.header.format, folder.header.scene_folder.as_deref()),
+        (3, Some("../b"))
+    );
 
     let dir = project_dir("settings");
     std::fs::write(dir.join("settings.json"), bytes(&file_of("marionette.settings"))).unwrap();

@@ -13,6 +13,9 @@
 
 use bevy_ecs::prelude::*;
 
+use crate::round::Sphere;
+use crate::spatial::Transform;
+
 /// What one weather cell holds, in the grid's whole-number units.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct WeatherSample {
@@ -121,6 +124,26 @@ pub type WeatherPaintFn = fn(&mut World, WeatherArea, &WeatherValues) -> Result<
 /// [`WeatherAccess::wind`]: world, x, z. Wind in m/s; `None` outside the grid.
 pub type WeatherWindFn = fn(&World, f64, f64) -> Option<[f32; 2]>;
 
+impl WeatherAccess {
+    /// The cell under a point of the scene's flat weather; `None` outside the grid or
+    /// without the module.
+    pub fn sample_at(world: &World, x: f64, z: f64) -> Option<WeatherSample> {
+        let a = world.get_resource::<WeatherAccess>()?;
+        (a.sample)(world, x, z)
+    }
+
+    /// Writes values into the cells of an area (what `weather_set` does). Returns the cells
+    /// painted; `None` without the module.
+    pub fn paint_area(
+        world: &mut World,
+        area: WeatherArea,
+        values: &WeatherValues,
+    ) -> Option<Result<u64, String>> {
+        let a = *world.get_resource::<WeatherAccess>()?;
+        Some((a.paint)(world, area, values))
+    }
+}
+
 /// Weather reads and paints offered by the weather module (see the module text).
 #[derive(Resource, Clone, Copy)]
 pub struct WeatherAccess {
@@ -151,14 +174,63 @@ pub type WorldWeatherCellsFn = fn(&World, Entity) -> Option<u32>;
 /// when that world has no weather.
 pub type WorldWeatherGridFn = fn(&World, Entity, usize, &mut Vec<WeatherSample>) -> bool;
 
-/// Reads of each round world's own weather (`WorldWeather`, PHY-15) offered by the weather
-/// module, for crates that do not link it (the renderer's clouds, REN-20). Reads only, from the
-/// last finished pass: they change nothing.
+/// [`WorldWeatherAccess::paint`]: world, the round world's entity, face, the place as
+/// fractions of the face side, radius in metres, values. Returns the cells covered.
+pub type WorldWeatherPaintFn =
+    fn(&mut World, Entity, usize, [f64; 2], f64, &WeatherValues) -> Result<u64, String>;
+
+/// Each round world's own weather (`WorldWeather`, PHY-15) offered by the weather module, for
+/// crates that do not link it (the renderer's clouds, REN-20). Reads are from the last finished
+/// pass and change nothing.
 #[derive(Resource, Clone, Copy)]
 pub struct WorldWeatherAccess {
     pub sample: WorldWeatherSampleFn,
     pub cells: WorldWeatherCellsFn,
     pub grid: WorldWeatherGridFn,
+    /// Writes values into the cells whose centre is within `radius` metres of a place on one
+    /// face (radius 0: the one cell under it): at once between passes, else (and before the
+    /// first pass ends) when the pass that is under way ends.
+    pub paint: WorldWeatherPaintFn,
+}
+
+/// The face and the fractions of its side under `p`, as seen from the world's centre. The
+/// cube map's face and fractions do not depend on the planet's size.
+fn face_place(world: &World, planet: Entity, p: [f64; 3]) -> Option<(usize, [f64; 2])> {
+    let c = world.get::<Transform>(planet)?.translation;
+    let d = [
+        p[0] - f64::from(c.x),
+        p[1] - f64::from(c.y),
+        p[2] - f64::from(c.z),
+    ];
+    if d.iter().all(|v| *v == 0.0) || !d.iter().all(|v| v.is_finite()) {
+        return None;
+    }
+    let (face, u, v) = Sphere::new(1.0, 1.0).locate(d);
+    Some((face, [u, v]))
+}
+
+impl WorldWeatherAccess {
+    /// The weather of round world `planet` under a point in space; `None` when that world has
+    /// no weather or at its centre.
+    pub fn sample_at_point(world: &World, planet: Entity, p: [f64; 3]) -> Option<WeatherSample> {
+        let a = world.get_resource::<WorldWeatherAccess>()?;
+        let (face, [u, v]) = face_place(world, planet, p)?;
+        (a.sample)(world, planet, face, u, v)
+    }
+
+    /// [`WorldWeatherAccess::paint`] round the place under a point in space. `None` without
+    /// the module or at the world's centre.
+    pub fn paint_at_point(
+        world: &mut World,
+        planet: Entity,
+        p: [f64; 3],
+        radius: f64,
+        values: &WeatherValues,
+    ) -> Option<Result<u64, String>> {
+        let a = *world.get_resource::<WorldWeatherAccess>()?;
+        let (face, at) = face_place(world, planet, p)?;
+        Some((a.paint)(world, planet, face, at, radius, values))
+    }
 }
 
 /// Warmth a game holds (package WLD-22, decision 0801), most either way: 50 degrees C, in

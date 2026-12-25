@@ -11,7 +11,7 @@ use crate::bad_input as bad;
 use crate::{Agent, Op, codes, op};
 use engine_core::scene::SceneId;
 use engine_core::spatial::Vec3;
-use engine_core::{Diagnostic, Errors};
+use engine_core::{Diagnostic, Errors, EventLog};
 use engine_physics::structure::{self, StructureInfo};
 use engine_physics::{Structure, StructureRequest, StructureRequests};
 use schemars::JsonSchema;
@@ -146,6 +146,39 @@ fn one(world: &mut bevy_ecs::world::World, entity: u64) -> Result<InfoOutput, Er
     })
 }
 
+/// Absolute position after the last event of the world's log.
+fn log_end(world: &bevy_ecs::world::World) -> u64 {
+    world.get_resource::<EventLog>().map_or(0, EventLog::end)
+}
+
+/// The `structure_error` events of `entity` since `from` as an error: a request that named a
+/// piece the structure lacks did not do what was asked.
+fn refused(world: &bevy_ecs::world::World, from: u64, entity: u64) -> Result<(), Errors> {
+    let Some(log) = world.get_resource::<EventLog>() else {
+        return Ok(());
+    };
+    let found: Vec<Diagnostic> = log
+        .since(from)
+        .filter(|e| e.kind == structure::ERROR && e.entity == Some(entity))
+        .map(|e| {
+            let message = e.detail["message"].as_str().unwrap_or("the request was refused");
+            let code = e.detail["code"].as_str().unwrap_or("");
+            let code = if code == engine_physics::structure_plan::codes::PIECE {
+                engine_physics::structure_plan::codes::PIECE
+            } else {
+                codes::BAD_INPUT
+            };
+            Diagnostic::error(code, message)
+                .fix("the other names were applied; `structure_info` with `entity` lists the standing pieces")
+        })
+        .collect();
+    if found.is_empty() {
+        Ok(())
+    } else {
+        Err(Errors(found))
+    }
+}
+
 fn set_stage(agent: &mut Agent, input: SetStageInput) -> Result<InfoOutput, Errors> {
     if input.stage.is_none() && input.add.is_empty() && input.remove.is_empty() {
         return Err(bad("nothing to change", "give `stage`, `add` or `remove`"));
@@ -172,12 +205,15 @@ fn set_stage(agent: &mut Agent, input: SetStageInput) -> Result<InfoOutput, Erro
                 ..Default::default()
             });
     }
+    let from = log_end(world);
     structure::apply_requests(world);
+    let unknown = refused(world, from, input.entity);
     let out = one(world, input.entity)?;
     session.log(
         "edit",
         format!("structure {} stage {:?}", input.entity, input.stage),
     );
+    unknown?;
     Ok(out)
 }
 
@@ -213,9 +249,12 @@ fn break_pieces(agent: &mut Agent, input: BreakInput) -> Result<InfoOutput, Erro
             strength: input.strength,
             ..Default::default()
         });
+    let from = log_end(world);
     structure::apply_requests(world);
+    let unknown = refused(world, from, input.entity);
     let out = one(world, input.entity)?;
     session.log("edit", format!("structure {} break", input.entity));
+    unknown?;
     Ok(out)
 }
 

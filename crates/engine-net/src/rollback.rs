@@ -63,6 +63,9 @@ pub const MAX_INPUT_DELAY: u8 = 15;
 /// Action changes one player may make in one tick; more are cut (a hostile packet cannot
 /// make a frame grow without end).
 pub const MAX_CHANGES_PER_TICK: usize = 64;
+/// Ticks of input kept ahead of the next one to run. No honest player gets there: it waits
+/// for ours after [`MAX_ROLLBACK_LIMIT`].
+const MAX_AHEAD: u64 = 256;
 /// Ticks after a time-sync wait before another may happen.
 pub const SYNC_COOLDOWN: u64 = 20;
 /// Own state hashes kept for comparison, and remote ones waiting for ours.
@@ -378,14 +381,21 @@ impl RollbackSession {
     fn decide_local(&mut self) {
         let mut changes = Vec::new();
         for (i, name) in self.cfg.actions.iter().enumerate() {
-            let v = self.pending.get(name).copied().unwrap_or(0.0);
+            if changes.len() == MAX_CHANGES_PER_TICK {
+                break; // the rest is still a change at the next tick
+            }
+            let v = self
+                .pending
+                .get(name)
+                .copied()
+                .filter(|v| v.is_finite())
+                .unwrap_or(0.0);
             let old = self.decided.get(&(i as u16)).copied().unwrap_or(0.0);
             if v.to_bits() != old.to_bits() {
                 self.decided.insert(i as u16, v);
                 changes.push((i as u16, v));
             }
         }
-        changes.truncate(MAX_CHANGES_PER_TICK);
         self.local.push_back(changes);
         self.local_end += 1;
     }
@@ -571,12 +581,16 @@ impl RollbackSession {
                 let (Some(a), Some(v)) = (rd.u16(), rd.f32()) else {
                     return;
                 };
-                if usize::from(a) < self.cfg.actions.len() && changes.len() < MAX_CHANGES_PER_TICK {
+                // What no honest player sends: the input queue would refuse the whole tick.
+                if usize::from(a) < self.cfg.actions.len()
+                    && v.is_finite()
+                    && changes.len() < MAX_CHANGES_PER_TICK
+                {
                     changes.push((a, v));
                 }
             }
-            let at = first + k;
-            if at != r.known {
+            let at = first.saturating_add(k);
+            if at != r.known || at >= next + MAX_AHEAD {
                 // Already known, or after a gap (cannot happen while acks are honest): skip.
                 continue;
             }

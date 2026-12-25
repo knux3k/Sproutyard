@@ -6,10 +6,12 @@
 //! map and hands the values to the session; the sim only ever sees the stamped frames.
 
 use crate::lockstep::{Frame, LockstepConfig, RosterEvent};
+use crate::stream::StreamSpec;
 use crate::wire::{Reader, Writer};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::module::{Module, SimSnapshot};
+use engine_core::sim::StateCapture;
 use engine_core::{Registry, Sim};
 use engine_input::InputEvent;
 
@@ -60,8 +62,9 @@ pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine
             }
             RosterEvent::Leave { slot } => {
                 players.slots.retain(|s| *s != slot as u32);
-                // A player who leaves lets go of everything.
-                for a in &cfg.actions {
+                // A player who leaves lets go of everything, streams included.
+                let streamed: Vec<String> = cfg.streams.iter().flat_map(StreamSpec::actions).collect();
+                for a in cfg.actions.iter().chain(&streamed) {
                     events.push(InputEvent {
                         tick,
                         input: None,
@@ -85,6 +88,24 @@ pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine
             });
         }
     }
+    // A stream's new value sets each of its actions to the decoded bits (decision 0812).
+    for (slot, index, v) in &frame.streams {
+        let Some(spec) = cfg.streams.get(usize::from(*index)) else {
+            continue;
+        };
+        if !v.is(spec.kind) {
+            continue;
+        }
+        for (name, value) in spec.actions().iter().zip(v.decoded()) {
+            events.push(InputEvent {
+                tick,
+                input: None,
+                action: Some(player_action(*slot, name)),
+                value,
+                ..InputEvent::default()
+            });
+        }
+    }
     if !frame.roster.is_empty() {
         sim.world.insert_resource(players);
     }
@@ -94,9 +115,46 @@ pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine
     Ok(())
 }
 
-/// A snapshot of `sim` as bytes (for late joins and resyncs).
+/// A snapshot of `sim` as bytes (for late joins and resyncs), made on the calling thread and
+/// not compressed: for small worlds. A big one uses [`pack_snapshot`] off the tick.
 pub fn encode_snapshot(sim: &mut Sim) -> Vec<u8> {
-    let s = sim.save_state();
+    encode_state(&sim.save_state())
+}
+
+/// First bytes of a compressed snapshot ([`pack_snapshot`]), then the size unpacked (`u64`)
+/// and the deflate stream.
+pub const PACKED_MAGIC: &[u8; 8] = b"SYSNAPZ1";
+/// Largest snapshot unpacked: a packed one that says more, or inflates past it, is refused.
+pub const MAX_UNPACKED: usize = 512 << 20;
+
+/// A snapshot made from a copy taken on the tick (`Sim::capture_state`), compressed (decision
+/// 0815): the scene text and the deflate run here, on any thread, with the registry of the
+/// sim's modules (`engine_core::module::registry_with`). [`restore_snapshot`] reads it.
+pub fn pack_snapshot(capture: StateCapture, registry: &Registry) -> Vec<u8> {
+    let raw = encode_state(&capture.into_snapshot(registry));
+    // Level 1: a third of the time of level 6 for most of the gain on scene text.
+    let packed = miniz_oxide::deflate::compress_to_vec(&raw, 1);
+    let mut w = Writer::new();
+    w.raw(PACKED_MAGIC).u64(raw.len() as u64).raw(&packed);
+    w.buf
+}
+
+/// The unpacked bytes of a [`pack_snapshot`] snapshot; other bytes as they are. `None` when
+/// the stream is damaged or unpacks past [`MAX_UNPACKED`] or past the size it says.
+fn unpack(bytes: &[u8]) -> Option<std::borrow::Cow<'_, [u8]>> {
+    let Some(rest) = bytes.strip_prefix(PACKED_MAGIC.as_slice()) else {
+        return Some(std::borrow::Cow::Borrowed(bytes));
+    };
+    let mut r = Reader::new(rest);
+    let size = usize::try_from(r.u64()?).ok()?;
+    if size > MAX_UNPACKED {
+        return None;
+    }
+    let raw = miniz_oxide::inflate::decompress_to_vec_with_limit(rest.get(8..)?, size).ok()?;
+    (raw.len() == size).then_some(std::borrow::Cow::Owned(raw))
+}
+
+fn encode_state(s: &SimSnapshot) -> Vec<u8> {
     let mut w = Writer::new();
     w.u64(s.tick).u64(s.rng).bytes(s.scene.as_bytes());
     w.u32(s.modules.len() as u32);
@@ -110,7 +168,8 @@ pub fn encode_snapshot(sim: &mut Sim) -> Vec<u8> {
 /// `names` (module names are `&'static str`; state of a module not listed is dropped).
 /// `None` when the bytes cannot be read: they may come from the network or a file.
 pub fn decode_snapshot(bytes: &[u8], names: &[&'static str]) -> Option<SimSnapshot> {
-    let mut r = Reader::new(bytes);
+    let bytes = unpack(bytes)?;
+    let mut r = Reader::new(&bytes);
     let tick = r.u64()?;
     let rng = r.u64()?;
     let scene = String::from_utf8(r.bytes()?.to_vec()).ok()?;

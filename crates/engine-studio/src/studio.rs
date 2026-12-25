@@ -315,11 +315,24 @@ impl Studio {
             return;
         }
         let (Some(a), Some(b)) = (parse(&w.before), parse(&after)) else {
-            self.problem(
-                "The scene file is not valid JSON any more",
-                "Undo it or ask the AI to fix it.",
-                true,
-            );
+            const BROKEN: &str = "The scene file is not valid JSON any more";
+            self.problem(BROKEN, "Undo it or ask the AI to fix it.", true);
+            if parse(&w.before).is_some() {
+                // No rows to show, but the card keeps the last good text: its Undo puts it
+                // back whole.
+                let id = self.next_card;
+                self.next_card += 1;
+                self.push(Item::Card(Card {
+                    id,
+                    request: w.request,
+                    rows: Vec::new(),
+                    more: 0,
+                    check: Check::Broken(BROKEN.into()),
+                    state: CardState::Open,
+                    undo: Vec::new(),
+                    before: w.before,
+                }));
+            }
             return;
         };
         let mut d = diff::diff(&self.editor.scene, &a, &b);
@@ -375,7 +388,8 @@ impl Studio {
         for cid in ids {
             let Some(card) = self.card_mut(cid) else { continue };
             let calls = std::mem::take(&mut card.undo);
-            let mut failed = None;
+            // No calls (the change could not be read as a diff): the saved text goes back.
+            let mut failed = calls.is_empty().then(String::new);
             for (op, input) in calls {
                 if let Err(e) = host.call(&op, input) {
                     failed = Some(first_line(&e));
@@ -570,6 +584,32 @@ mod tests {
             serde_json::from_str::<Value>(&hero(2.4)).unwrap().to_string()
         );
         assert_eq!(s.cards().next().unwrap().state, CardState::Undone);
+    }
+
+    /// The agent left the scene file broken: a card still holds the text before, and its
+    /// Undo puts that text back whole.
+    #[test]
+    fn a_scene_left_broken_gets_a_card_whose_undo_restores_it() {
+        let mut host = Fake {
+            text: hero(2.4),
+            next: vec![AgentEvent::Done {
+                ok: true,
+                text: "Done.".into(),
+            }],
+            after: None,
+            calls: Vec::new(),
+            open: false,
+            loads: 0,
+        };
+        let mut s = Studio::new(Editor::new("s.scene.json", sim()), &host.text);
+        s.send(&mut host, "make the hero jump higher");
+        host.after = Some("{ \"format\": ".into());
+        s.poll(&mut host);
+        assert!(!s.busy());
+        assert_eq!(s.cards().count(), 1, "no card holds the scene before the change");
+        s.undo(&mut host, 1);
+        assert_eq!(host.text, hero(2.4));
+        assert_eq!(s.cards().next().map(|c| c.state), Some(CardState::Undone));
     }
 
     #[test]

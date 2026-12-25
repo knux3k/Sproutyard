@@ -98,6 +98,13 @@ impl EffectBuilder for FxBuilder {
     // kira's API takes effects as `Box<dyn Effect>` (its mixer holds many kinds per track);
     // this is the one heap object per track, made off the audio thread.
     fn build(self) -> (Box<dyn Effect>, FxHandle) {
+        let (fx, handle) = self.build_fx();
+        (Box::new(fx), handle)
+    }
+}
+
+impl FxBuilder {
+    fn build_fx(self) -> (Fx, FxHandle) {
         let gain = self.gain.max(0.0);
         let lp = self.cutoff.unwrap_or(OPEN);
         let hp = self.highpass.unwrap_or(0.0);
@@ -121,7 +128,7 @@ impl EffectBuilder for FxBuilder {
             rate: 0,
             glide_frames: 1.0,
         };
-        (Box::new(fx), FxHandle(targets))
+        (fx, FxHandle(targets))
     }
 }
 
@@ -295,26 +302,40 @@ impl Effect for Fx {
 
     fn process(&mut self, input: &mut [Frame], _dt: f64, _info: &Info) {
         for frame in input.iter_mut() {
-            let gain = self.gain.next();
-            let mut x = [frame.left, frame.right];
-            if let Some(f) = self.lowpass.as_mut()
-                && !(self.bypass_open && f.idle(false))
-            {
-                f.run(&mut x, false);
-            }
-            if let Some(f) = self.highpass.as_mut()
-                && !(self.bypass_open && f.idle(true))
-            {
-                f.run(&mut x, true);
-            }
-            x[0] *= gain;
-            x[1] *= gain;
-            if let Some(l) = self.limiter.as_mut() {
-                l.run(&mut x);
-            }
+            let x = self.frame([frame.left, frame.right]);
             frame.left = x[0];
             frame.right = x[1];
         }
+    }
+}
+
+impl Fx {
+    /// One frame through the stage: filters, gain, limiter.
+    fn frame(&mut self, mut x: [f32; 2]) -> [f32; 2] {
+        // A NaN or infinite sample (a damaged float WAV, a game generator) is silence here:
+        // kept, it would stay in the filters' state and past the limiter until a restart.
+        for v in &mut x {
+            if !v.is_finite() {
+                *v = 0.0;
+            }
+        }
+        let gain = self.gain.next();
+        if let Some(f) = self.lowpass.as_mut()
+            && !(self.bypass_open && f.idle(false))
+        {
+            f.run(&mut x, false);
+        }
+        if let Some(f) = self.highpass.as_mut()
+            && !(self.bypass_open && f.idle(true))
+        {
+            f.run(&mut x, true);
+        }
+        x[0] *= gain;
+        x[1] *= gain;
+        if let Some(l) = self.limiter.as_mut() {
+            l.run(&mut x);
+        }
+        x
     }
 }
 
@@ -349,6 +370,23 @@ mod tests {
             let mut x = [v, -v];
             l.run(&mut x);
             assert!(x[0].abs() <= LIMIT + 1e-6 && x[1].abs() <= LIMIT + 1e-6);
+        }
+    }
+
+    /// One NaN sample (a damaged float WAV, a game generator) is dropped at the stage: the
+    /// filters keep no NaN, so the bus plays on, and nothing past the limiter is NaN.
+    #[test]
+    fn a_nan_sample_leaves_the_filters_clean() {
+        let bus = crate::mixer::Bus {
+            lowpass_hz: 2000.0,
+            highpass_hz: 50.0,
+            ..crate::mixer::Bus::new("music", "master")
+        };
+        let (mut fx, _) = FxBuilder::bus(&bus, true).build_fx();
+        fx.on_change_sample_rate(48_000);
+        for v in [0.5, f32::NAN, f32::INFINITY, 0.5, 0.25] {
+            let x = fx.frame([v, -v]);
+            assert!(x.iter().all(|s| s.is_finite()), "{v}: {x:?}");
         }
     }
 

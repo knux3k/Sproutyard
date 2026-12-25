@@ -16,6 +16,7 @@
 pub mod blend;
 pub mod crowd;
 pub mod events;
+pub mod gait;
 pub mod graph;
 pub mod hand_pose;
 pub mod humanoid;
@@ -30,6 +31,7 @@ pub mod spring;
 
 pub use blend::{AnimOverlay, AnimOverlays, BlendPoint, BlendSpace, BlendSpaces};
 pub use events::{AnimEvent, AnimEvents, ClipMarks};
+pub use gait::{AnimGait, AnimGaitState, GaitFoot, GaitKind, GaitLeg};
 pub use graph::{AnimGraph, AnimGraphLayer, AnimGraphState, AnimParam, AnimParams, Graphs};
 pub use hand_pose::{HandFinger, HandGrip, HandPose, HandPoseState};
 pub use ik::{AnimIk, IkChain, IkKind};
@@ -73,6 +75,9 @@ pub mod codes {
     /// A `SpringBones` chain names a bone the model lacks, bones that are not parent and
     /// child, a last bone without a tip, or a value out of range.
     pub const SPRING_BONES: &str = "anim.spring_bones";
+    /// An `AnimGait` names a bone the model lacks, a leg without upper, lower and end bones
+    /// below one another, no legs or too many, or a value out of range.
+    pub const GAIT: &str = "anim.gait";
 }
 
 /// One clip playing on an `Animator`.
@@ -239,6 +244,8 @@ impl Module for AnimModule {
         r.register_component::<AnimParams>();
         r.register_component::<AnimGraphState>();
         r.register_component::<AnimIk>();
+        r.register_component::<AnimGait>();
+        r.register_component::<AnimGaitState>();
         r.register_component::<HandPose>();
         r.register_component::<HandPoseState>();
         r.register_component::<HandGrip>();
@@ -252,6 +259,8 @@ impl Module for AnimModule {
         r.register_component::<AnimEvents>();
         r.register_component::<engine_core::spatial::CrowdDraw>();
         r.register_component::<engine_core::spatial::CrowdFarMesh>();
+        r.register_component::<engine_core::spatial::CrowdLooks>();
+        r.register_component::<engine_core::spatial::CrowdParts>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -527,6 +536,17 @@ fn check(
             );
         }
     }
+    if let Some(gait) = world.get::<AnimGait>(entity)
+        && let Some((msg, field)) = gait::problem(rig, gait)
+    {
+        errors.push(
+            Diagnostic::error(codes::GAIT, format!("`{asset}`: {msg}"))
+                .entity(id)
+                .component("AnimGait")
+                .field(field)
+                .fix("anim_clips lists the model's bones; a leg lists upper, lower and end, the back pair has the highest number"),
+        );
+    }
     if let Some(hp) = world.get::<HandPose>(entity)
         && let Some((msg, field)) = hand_pose::problem(rig, hp)
     {
@@ -599,6 +619,10 @@ fn check(
 
 /// Entities with an `Animator`, sorted by scene id.
 fn animated(world: &mut World) -> Vec<(u64, Entity)> {
+    // Skip building the query (it allocates) in the many scenes without one.
+    if !engine_core::present::any::<Animator>(world) {
+        return Vec::new();
+    }
     let mut q = world.query_filtered::<(Entity, &SceneId), With<Animator>>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_by_key(|(id, _)| *id);
@@ -708,9 +732,13 @@ fn animate(world: &mut World) {
 
 /// Poses every animated entity; with `dt`, advances its layers first.
 fn write_poses(world: &mut World, dt: Option<f32>) {
-    let Some(rigs) = world.get_resource::<Rigs>().map(|r| r.0.clone()) else {
-        return;
-    };
+    // The rigs are lent out of the world for the step (nothing in it reads `Rigs`), instead of
+    // copying the map, which cost one allocation per loaded model every tick.
+    world.try_resource_scope(|world, rigs: Mut<Rigs>| write_poses_with(world, &rigs.0, dt));
+}
+
+/// [`write_poses`] with the rigs taken out of the world.
+fn write_poses_with(world: &mut World, rigs: &BTreeMap<String, Arc<Rig>>, dt: Option<f32>) {
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let mut finished: Vec<(u64, String)> = Vec::new();
     let mut fired_log: Vec<(u64, serde_json::Value)> = Vec::new();
@@ -873,6 +901,18 @@ fn write_poses(world: &mut World, dt: Option<f32>) {
         // Reacting layers on the blended pose, before IK so a reach still lands (decision 0467).
         if let Some(react) = world.get::<AnimReact>(entity).cloned() {
             react_step(world, entity, &rig, &react, &mut local, tick, dt);
+        }
+        // Stepping on the blended pose, before IK so a look or a reach still lands (decision 0836).
+        // Borrowed, not copied: the step reads the world and writes only `local`.
+        let stepped = world.get::<AnimGait>(entity).map(|gait| {
+            let before = world.get::<AnimGaitState>(entity);
+            let state = gait::apply(world, entity, &rig, gait, before, &mut local, dt.unwrap_or(0.0));
+            // Posing at load keeps a restored stride as it was.
+            let write = (dt.is_some() || before.is_none()) && before != Some(&state);
+            (state, write)
+        });
+        if let Some((state, true)) = stepped {
+            world.entity_mut(entity).insert(state);
         }
         // Inverse kinematics on the blended pose (decision 0456).
         let mut nodes = match world.get::<AnimIk>(entity) {

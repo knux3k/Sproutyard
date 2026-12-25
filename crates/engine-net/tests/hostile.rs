@@ -75,6 +75,7 @@ fn bundle() -> DesyncBundle {
             tick: 61,
             roster: vec![],
             inputs: vec![(0, 0, 1.0)],
+            streams: vec![],
         }],
         types: vec!["Position".into()],
         rows: vec![TickRow {

@@ -266,3 +266,27 @@ fn a_late_player_places_the_stems_by_the_bar_clock() {
     assert!(peak > 0.1);
     assert!(db < -60.0, "the late player is {db:.1} dB off");
 }
+
+/// A stem that fails to load is read once, not again every frame: a file written in its place
+/// afterwards is not picked up (a hot reload of that file would try again), and the problem is
+/// still reported.
+#[test]
+fn a_stem_that_fails_to_load_is_not_read_every_frame() {
+    let dir = engine_host::temp_dir("music-missing").unwrap();
+    let mut c = piece(1, &[], 0.0, true, false);
+    c["components"]["Music"]["layers"] = json!([layer("stem.wav", 0.0)]);
+    let mut sim = sim_in(dir.path(), &scene(vec![c]));
+    let mut p = Player::offline(dir.path().to_path_buf(), RATE).unwrap();
+    sim.step();
+    let first = p.frame(&mut sim.world, DT);
+    assert!(first.iter().any(|m| m.contains("stem.wav")), "{first:?}");
+    std::fs::write(
+        dir.path().join("stem.wav"),
+        engine_audio::wav_bytes(&[0.1; 4000], 44_100),
+    )
+    .unwrap();
+    for _ in 0..3 {
+        sim.step();
+        assert_eq!(p.frame(&mut sim.world, DT), first);
+    }
+}

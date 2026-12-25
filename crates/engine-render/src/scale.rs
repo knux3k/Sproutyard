@@ -38,9 +38,13 @@ impl ScaleSettings {
         ((s.scale - 1.0).abs() > 1e-3 || s.foveation > 0.0).then_some(s)
     }
 
-    /// Internal image size for an output of `size`.
+    /// Internal image size for an output of `size`. The scale is lowered, for both sides
+    /// alike, so neither side passes the device's texture limit (decision 0881): scale 2 on a
+    /// 5120 pixel wide window asked for a 10240 pixel image and wgpu panicked.
     pub fn internal(&self, size: (u32, u32)) -> (u32, u32) {
-        let f = |v: u32| ((v as f32 * self.scale).round() as u32).max(1);
+        let longest = size.0.max(size.1).max(1) as f32;
+        let scale = self.scale.min(engine_assets::MAX_TEXTURE_SIDE as f32 / longest);
+        let f = |v: u32| ((v as f32 * scale).round() as u32).clamp(1, engine_assets::MAX_TEXTURE_SIDE);
         (f(size.0), f(size.1))
     }
 }
@@ -384,5 +388,20 @@ mod tests {
         let clamped = ScaleSettings { scale: 0.1, ..s }.active().unwrap();
         assert_eq!(clamped.scale, MIN_SCALE);
         assert!(ScaleSettings { foveation: 0.6, ..s }.active().is_some());
+    }
+
+    #[test]
+    fn an_internal_image_stays_within_the_texture_limit() {
+        let s = ScaleSettings {
+            scale: MAX_SCALE,
+            sharpness: 0.0,
+            foveation: 0.0,
+        };
+        let max = engine_assets::MAX_TEXTURE_SIDE;
+        assert_eq!(s.internal((1920, 1080)), (3840, 2160));
+        let (w, h) = s.internal((5120, 1440));
+        assert!(w <= max && h <= max, "{w} x {h}");
+        // Both sides shrink alike, so the picture keeps its shape.
+        assert_eq!((w, h), (max, 2304));
     }
 }

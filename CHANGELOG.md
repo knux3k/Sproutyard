@@ -7,8 +7,48 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Added: a stand-in headset for SteamVR, so a VR game can be tested on a PC with no one wearing
+  a headset. `sproutyard standin <script>` plays head and controller moves and buttons from an
+  input file into a small SteamVR driver (`tools/steamvr-standin/`) that reads as a worn
+  headset at 90 Hz with two Index-style controllers. It stays off unless the player runs
+  (#568, #573).
+- Added: crowd copies can each have their own body shape (longer legs, a thicker neck, a
+  bigger head) from shape channels in the crowd bake, in the same draws as identical copies:
+  `anim_bake_crowd` `channels`, `body_set`, `engine.bodySet` and `engine.crowdBody` (#555).
 - Fixed: memory and save files no longer grow for as long as a game runs. A player's window
   records its input only with `--record`, a web page only after `Game.record()` (#522).
+- Changed: every player of an online game needs this version; an older one gets no answer.
+- Fixed: one bad client no longer stops an online game; a player who left can come back; large
+  Steam messages arrive whole; changes made without a network go up later (#547).
+- Fixed: crowds reach goals while obstacles move; `OnStart` sounds start in later scenes and on
+  spawned entities; a restored run stays the same with bodies floating in a fluid; cells and
+  prefabs take components from `components.json`; the start-up sweep deletes only folders the
+  engine made (#558).
+- Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
+  and `up_axis` move the parts of a model with it; importing again picks up added textures
+  (#566).
+- Added: a game's own Rust systems can read and use the ground, bodies and the camera, water,
+  sky and weather, scattered plants and sounds through `engine-sdk` (#537, #538, #539, #540,
+  #542, #543, #544).
+- Fixed: far views no longer rebuild cells that were only visited, shade and hide their edges
+  correctly, and cost less while the camera is still (#557).
+- Content: a STEP file is read once into a cached model that packages carry, so packaged games
+  need no STEP reader (AST-18).
+- Faster: a tick of a game with nothing to animate, hold or schedule allocates almost nothing
+  (the proof games tick 13 to 30% faster), and the final state hashes of a run on a big scene
+  take about a third less time. Results are unchanged (#564).
+- Fixed: about 60 faults found in the engine review, each with a test. Among them: a browser
+  save whose write fails is tried again; packages leave out the project's private notes;
+  damaged settings files are kept as `.damaged` instead of overwritten; `game_make` refresh
+  keeps the old scenes if a step fails; NaN sounds, empty looping streams, huge script radii
+  and broken tile maps no longer hang or corrupt a game; checks that passed without looking
+  (empty scenario tests, perf rises from zero, script errors the event log dropped) now fail;
+  16-bit glTF textures keep their colours (#564).
+- Changed: packages no longer ship `brief.json`, `AGENTS.md`, `CLAUDE.md`, `docs/` or
+  `*.provenance.json` (notes for the people and agents making the game, not for playing it). The
+  spawners kit's test now expects one `spawner.done` per spawner (#564).
+
+Internal: #562.
 
 ## [0.9.0] - 2026-12-24
 

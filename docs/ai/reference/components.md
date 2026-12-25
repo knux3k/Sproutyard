@@ -58,6 +58,39 @@ Rust type: `engine_anim::events::AnimEvents`.
 | `events` | array of object {clip, name, time, weight} | yes |  |
 | `tick` | integer | yes |  |
 
+### `AnimGait`
+
+Feet that step by themselves (decision 0836): see the module text. Do not also list the same legs as `Foot` chains in `AnimIk`; other chains (a look, a reach) run after it.
+
+Rust type: `engine_anim::gait::AnimGait`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `forward` | object {x, y, z} | yes | Forward in the model's own axes. |
+| `hips` | string | yes | Bone moved for the body's height and turned for leaning (usually the hips). |
+| `legs` | array of object {bones, pair, side} | yes | Up to [`MAX_LEGS`] legs. |
+| `probe` | number | yes | Metres above and below the body's ground the ray looks for ground. |
+| `spine` | string | yes | Bone turned to raise or lower the front of the body with `stance` (the first spine bone above the hips); empty: the body keeps the clip's pitch. |
+| `stance` | number | yes | 0: every pair of legs carries the body; 1: only the back pair does. |
+| `weight` | number | yes | 0 to 1, how heavy the body moves: longer contact, lower hips, lower steps. |
+
+### `AnimGaitState`
+
+Where an [`AnimGait`] is (decision 0837): written by the engine every tick.
+
+Rust type: `engine_anim::gait::AnimGaitState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `accel` | number | yes | Change of speed, m/s^2, smoothed. |
+| `feet` | array of object {at, down, planted, swing} | yes | One per leg, in the order of `AnimGait::legs`. |
+| `gait` | "Stand" \| "Walk" \| "Trot" \| "Run" | yes | Which gait an [`AnimGaitState`] is in. |
+| `heading` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+| `last` | object {x, y, z} | yes | Where the entity was, and which way it faced, last tick. |
+| `phase` | number | yes | Share of the stride cycle, 0 to 1. |
+| `speed` | number | yes | Speed over the ground, m/s, smoothed. |
+| `turn` | number | yes | Turn rate about up, rad/s, smoothed (positive: counter-clockwise seen from above). |
+
 ### `AnimGraph`
 
 Drives this entity's `Animator` (and `AnimOverlays`) from a graph file: states, blend spaces and transitions over named parameters. Set parameters with `AnimParams`, the `component_set` or a script's `setParam` / `trigger`.
@@ -421,6 +454,20 @@ Rust type: `engine_core::spatial::CrowdFarMesh`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `CrowdLooks`
+
+Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its fade; its second colour, patch and hide mask are ignored.
+
+Rust type: `engine_core::spatial::CrowdLooks`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `hide_parts` | array of string | yes | Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`. |
+| `patch_count` | integer | yes |  |
+| `patches` | string | yes | An image, relative to the scene file, of `patch_count` square patches side by side; empty for none. |
+| `places` | array of object {height, u, v, width} | yes | Up to 16 places a patch may go, as rectangles of the model's texture coordinates. |
+| `second_parts` | array of string | yes | Parts whose base colour a copy's second colour multiplies. Far image cards keep it. |
+
 ### `CrowdMember`
 
 On an entity that stands for a row taken out of a crowd (`crowd_take`): the row waits, undrawn, until `crowd_put` puts it back where the entity is. Destroying the entity removes the row.
@@ -431,6 +478,16 @@ Rust type: `engine_nav::crowd::CrowdMember`.
 | --- | --- | --- | --- |
 | `crowd` | integer | yes | A reference to another entity by its stable scene id. Serialized as a bare number. The validator reports a `scene.dangling_ref` error if the id does not exist. |
 | `row` | integer | yes |  |
+
+### `CrowdParts`
+
+Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake, relative to the scene), each place the variant its body names, all in a few draws. Far copies keep the bake's model.
+
+Rust type: `engine_core::spatial::CrowdParts`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `library` | string | yes |  |
 
 ### `CrowdSpawn`
 
@@ -551,6 +608,15 @@ Rust type: `engine_fluid::air::FluidAir`.
 | `chunks` | array of string | yes | Saved state: one string per chunk of 32 x 32 cells that holds any gas, `"<chunk>:<base64>"` (per cell of the chunk the amount of each gas, LEB128). |
 | `gases` | array of string | yes | Gas types it carries, by name, up to four (empty: every gas of the types file). |
 
+### `FluidBands`
+
+On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one band steps each tick, so a large moving field costs about the same every tick instead of all of it one tick in `every` (decision 0863). Each band still steps once every `every` ticks with the same step length. Water is counted exactly: across the edge between two bands only the band that steps sends, and the other side takes it. The water moves band by band, so results differ from a field without it.
+
+Rust type: `engine_fluid::FluidBands`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
 ### `FluidBlock`
 
 A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis- aligned, `size` metres (full sides) about the entity's translation (its turn is not used). Standing on the ground (its bottom at or below it), it raises the ground under it to its top in every field, at the cells' sample points, so a house smaller than a coarse cell takes its share of that cell and water fills the rest; held above the ground, fluid flows under it. Moving or removing it gives the ground back; fluid volumes never change.
@@ -588,7 +654,7 @@ Rust type: `engine_fluid::fine::FluidFine`.
 | --- | --- | --- | --- |
 | `keep_ticks` | integer | yes | Ticks a tile no focus wants stays open. |
 | `radius` | number | yes | Radius in metres of a focus that gives none. |
-| `ratio` | integer | yes | Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. |
+| `ratio` | integer | yes | Fine cells per coarse cell side (2 to 64); the coarse `cell_mm` must divide by it. Water deeper than (0.5 x fine cell / step)^2 / g is pulled as if that deep, so its waves run slower than real but stay bounded (decision 0874): at 1/60 s, 1 m fine cells keep true waves to 92 m, 0.5 m to 23 m, 0.25 m to 5.7 m, 0.125 m to 1.4 m. |
 | `tile_cells` | integer | yes | Fine cells per tile side, a multiple of `ratio` (8 to 256). A tile covers `tile_cells / ratio` coarse cells a side; the field's cell counts must divide by that. |
 | `tiles` | array of string | yes | The open tiles' state: `"<tx>,<tz>,<idle ticks>\|<chunk>;<chunk>"`. Written by the module; leave it empty. |
 
@@ -608,6 +674,15 @@ Rust type: `engine_fluid::fine::FluidFocus`.
 Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside.
 
 Rust type: `engine_fluid::bodies::FluidIgnore`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+
+### `FluidNoWind`
+
+On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow.
+
+Rust type: `engine_fluid::FluidNoWind`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
@@ -652,6 +727,16 @@ Rust type: `engine_fluid::draw::FluidSurface`.
 | `roughness` | number | yes | Surface roughness, 0 (mirror) to 1. |
 | `waves` | number | yes | Strength of the moving ripples in the normals, 0 (flat) to 1. |
 
+### `FluidSurfaceHold`
+
+Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step.
+
+Rust type: `engine_fluid::draw::FluidSurfaceHold`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `mm` | number | yes | The most a drawn corner may stand from the water's height, in millimetres. |
+
 ### `FluidSwim`
 
 How deep an entity is in fluid, written every tick (characters use it to swim). `depth` is how far the surface is above the entity's translation (0 out of fluid); `swimming` is `depth >= swim_depth`, with `swim_depth` set by the game (0: never swims).
@@ -676,6 +761,17 @@ Rust type: `engine_fluid::bodies::FluidVolume`.
 | `drag` | number | yes | Drag as `BODY_DRAG` is for fields. |
 | `flow` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
 | `size` | object {x, y, z} | yes | A 3D vector (`x`, `y`, `z`). |
+
+### `FluidWindRest`
+
+On a field's entity: water at rest stays asleep in a steady wind. The wind on the water is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's). Without it, every wet chunk steps every coarse step while any wind blows.
+
+Rust type: `engine_fluid::FluidWindRest`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `calm_mps` | number | yes |  |
+| `step_mps` | number | yes |  |
 
 ### `Follow`
 
@@ -3188,6 +3284,19 @@ Rust type: `engine_core::post::ColorGrading`.
 | `saturation` | number | yes | Colour strength (0 = grey, 1 = unchanged, 1.3 vivid). |
 | `temperature` | number | yes | White balance from -1 (cooler, blue) to 1 (warmer, orange); 0 = unchanged. |
 | `tint` | number | yes | From -1 (greener) to 1 (more magenta); 0 = unchanged. |
+
+### `CrowdRouteSettings`
+
+Tunables of own routes (optional resource; these defaults apply without it).
+
+Rust type: `engine_nav::crowd::route::CrowdRouteSettings`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cells_per_search` | integer | yes | Cells one search expands at most; past it the route ends as near as it got. |
+| `graph_tiles_per_tick` | integer | yes | Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). |
+| `reroute_distance` | number | yes | Metres a followed target may move from where the route ended before the row asks for a new route. |
+| `searches_per_tick` | integer | yes | Route searches each crowd runs a tick at most. |
 
 ### `CrowdSettings`
 

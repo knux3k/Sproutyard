@@ -53,9 +53,12 @@ Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabba
    exe, set `SPROUTYARD_OPENXR_LOADER`; SteamVR's default folder is also searched.
 2. `sproutyard xr <scene> --record vr.inputs.json`: plays until the player quits from the
    runtime's menu. Replay the recording headless to reproduce a bug exactly.
-3. Only a person wearing the headset can judge comfort, bindings and hand tracking; ask them,
-   with a short list of what to try.
-4. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
+3. No one to wear it: the SteamVR stand-in headset (0910, `tools/steamvr-standin/README.md`;
+   a PC install needs the owner's OK). `sproutyard standin <inputs.json>` (poses and `xr:`
+   inputs as above, plus `standin.worn`), then SteamVR, then the game.
+4. Only a person wearing the headset can judge comfort, display timing and hand tracking;
+   ask them, with a short list of what to try.
+5. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
    prompts (JSON list, up to 8) pressed with the trigger lasers sends one to the Studio agent;
    the world follows its edits live, with undo and stop. Needs an `XrRig`. Check without a
    person: `--create-pick 0` and `SPROUTYARD_STUDIO_AI` set to a stand-in command.

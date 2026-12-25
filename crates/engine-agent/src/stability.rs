@@ -685,7 +685,7 @@ fn run(agent: &mut Agent, input: RunInput) -> Result<RunOutput, Errors> {
                         cost += run_cost(m, input.length, input.ticks);
                     }
                 }
-                (cost > 0).then(|| secs / cost as f64)
+                (cost > 0).then_some(secs / cost as f64)
             };
             let by_rate = rate(true)
                 .or_else(|| rate(false))
@@ -1091,6 +1091,69 @@ struct Pass {
     snapshot: Option<SimSnapshot>,
 }
 
+/// Counts `script_error` events as they arrive, so a long run whose event log drops old
+/// events still sees an early error. A rollback rewinds the log; the ticks it plays again
+/// are not counted twice.
+#[derive(Default)]
+struct ScriptErrors {
+    /// Absolute log position read up to.
+    read: u64,
+    /// Highest tick read; events of it or earlier after a rewind are replays.
+    last_tick: Option<u64>,
+    replayed_through: Option<u64>,
+    count: usize,
+    first: Option<(u64, String)>,
+    /// Events dropped from the log before they were read.
+    missed: u64,
+}
+
+impl ScriptErrors {
+    fn read(&mut self, log: &EventLog) {
+        if log.end() < self.read {
+            self.read = log.end();
+            self.replayed_through = self.last_tick;
+        }
+        self.missed += log.dropped.saturating_sub(self.read);
+        for e in log.since(self.read) {
+            self.last_tick = Some(self.last_tick.map_or(e.tick, |t| t.max(e.tick)));
+            if e.kind != "script_error" || self.replayed_through.is_some_and(|t| e.tick <= t) {
+                continue;
+            }
+            self.count += 1;
+            if self.first.is_none() {
+                self.first = Some((e.tick, e.detail.to_string()));
+            }
+        }
+        self.read = log.end();
+    }
+
+    /// Writes the count, and a failure unless the mode allows script errors.
+    fn report(&self, allow: bool, r: &mut ModeResult) {
+        r.script_errors = self.count;
+        if allow {
+            return;
+        }
+        if let Some((tick, detail)) = &self.first {
+            r.failures.push(Failure {
+                kind: failure::SCRIPT_ERROR.into(),
+                tick: Some(*tick),
+                message: format!("{} script error(s); first: {detail}", self.count),
+                backtrace: None,
+            });
+        } else if self.missed > 0 {
+            r.failures.push(Failure {
+                kind: failure::SCRIPT_ERROR.into(),
+                tick: None,
+                message: format!(
+                    "{} events left the event log before they were read: script errors are unknown",
+                    self.missed
+                ),
+                backtrace: None,
+            });
+        }
+    }
+}
+
 fn fail(r: &Mutex<ModeResult>, kind: &str, tick: Option<u64>, message: String) {
     r.lock()
         .unwrap_or_else(|e| e.into_inner())
@@ -1350,6 +1413,7 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
         .rollback
         .filter(|r| r.every > 0 && (1..=60).contains(&r.depth));
     let mut ring: std::collections::VecDeque<engine_core::Checkpoint> = std::collections::VecDeque::new();
+    let mut script_errors = ScriptErrors::default();
     for t in 0..job.ticks {
         let start = Instant::now();
         inject_tick(job, t, progress, &mut meter);
@@ -1371,6 +1435,9 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
                 feed_tick(&mut sim, &by_tick)?;
                 sim.step();
             }
+        }
+        if let Some(log) = sim.world.get_resource::<EventLog>() {
+            script_errors.read(log);
         }
         meter.ticks.push(start.elapsed().as_secs_f64() * 1000.0);
         if let Some((gpu, off)) = render.as_mut() {
@@ -1400,20 +1467,7 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
         r.entities_end = entities(&mut sim);
         let log = sim.world.get_resource::<EventLog>();
         r.engine_events = log.map_or(0, |l| l.events.len());
-        let errors: Vec<_> = log
-            .into_iter()
-            .flat_map(|l| l.events.iter())
-            .filter(|e| e.kind == "script_error")
-            .collect();
-        r.script_errors = errors.len();
-        if let Some(first) = errors.first().filter(|_| !job.mode.allow_script_errors) {
-            r.failures.push(Failure {
-                kind: failure::SCRIPT_ERROR.into(),
-                tick: Some(first.tick),
-                message: format!("{} script error(s); first: {}", errors.len(), first.detail),
-                backtrace: None,
-            });
-        }
+        script_errors.report(job.mode.allow_script_errors, &mut r);
     }
     if let Some((_, off)) = &render {
         out.lock().unwrap_or_else(|e| e.into_inner()).late_pipelines = Some(off.late_pipelines());
@@ -1515,6 +1569,7 @@ fn agent_pass(
     let mut snapshotted = false;
     let mut no_gpu = false;
     let mut tick = 0;
+    let mut script_errors = ScriptErrors::default();
     let sample_every = (job.ticks / 50).max(1);
     while tick < job.ticks {
         let n = (1 + rng.next_u64() % 8).min(job.ticks - tick);
@@ -1528,6 +1583,7 @@ fn agent_pass(
             json!({ "session": session, "ticks": n, "events": batch }),
         )?;
         let ms = start.elapsed().as_secs_f64() * 1000.0 / n as f64;
+        script_errors.read(crate::session::get_mut(&mut agent, &session)?.sim.events());
         for t in tick..tick + n {
             if let Some(m) = meter.as_deref_mut() {
                 inject_tick(job, t, progress, m);
@@ -1604,6 +1660,7 @@ fn agent_pass(
         r.entities_end = ents;
         r.engine_events = s.sim.events().events.len();
         r.ticks_done = job.ticks;
+        script_errors.report(job.mode.allow_script_errors, &mut r);
     }
     if snapshotted {
         // Restoring must work after a long run too.
@@ -1663,4 +1720,41 @@ pub fn scene_files(root: &Path, dirs: &[&str]) -> Vec<String> {
     }
     out.sort();
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_early_script_error_is_seen_after_the_log_dropped_it() {
+        let mut log = EventLog::default();
+        let mut seen = ScriptErrors::default();
+        log.push(1, "script_error", None, None, json!("boom"));
+        seen.read(&log);
+        for t in 2..(EventLog::KEEP as u64 + 100) {
+            log.push(t, "sound", None, None, Value::Null);
+            seen.read(&log);
+        }
+        assert_eq!(log.events.iter().filter(|e| e.kind == "script_error").count(), 0);
+        let mut r = ModeResult::default();
+        seen.report(false, &mut r);
+        assert_eq!(r.script_errors, 1);
+        assert_eq!(r.failures.len(), 1);
+        assert_eq!(r.failures[0].tick, Some(1));
+    }
+
+    #[test]
+    fn ticks_played_again_after_a_rewind_are_not_counted_twice() {
+        let mut log = EventLog::default();
+        let mut seen = ScriptErrors::default();
+        log.push(1, "script_error", None, None, Value::Null);
+        log.push(2, "script_error", None, None, Value::Null);
+        seen.read(&log);
+        log.rewind(2);
+        log.push(2, "script_error", None, None, Value::Null);
+        log.push(3, "script_error", None, None, Value::Null);
+        seen.read(&log);
+        assert_eq!(seen.count, 3);
+    }
 }

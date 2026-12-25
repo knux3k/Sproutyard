@@ -197,6 +197,13 @@ fn scan(agent: &Agent) -> Scan {
             }
             out.files.insert(rel.clone());
             if let Some(kind) = AssetKind::of(&p) {
+                // A `.gltf` names its textures and buffers by `uri`.
+                if name.ends_with(".gltf")
+                    && meta.len() <= TEXT_BYTES
+                    && let Ok(text) = std::fs::read_to_string(&p)
+                {
+                    out.refs.push((rel.clone(), false, strings_of(&name, &text))); // the entry keeps `rel` too
+                }
                 out.entries.push(Entry {
                     rel,
                     path: p,
@@ -231,7 +238,7 @@ fn finish(mut s: Scan) -> Scan {
 /// The quoted strings of a JSON, script or text file that look like a file name.
 fn strings_of(name: &str, text: &str) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
-    if name.ends_with(".json")
+    if (name.ends_with(".json") || name.ends_with(".gltf"))
         && let Ok(v) = serde_json::from_str::<Value>(text)
     {
         let mut stack = vec![&v];
@@ -306,6 +313,8 @@ fn index(scan: &Scan) -> Index {
     for (file, scene_like, strings) in &scan.refs {
         let dir = parent_of(file);
         for s in strings {
+            // A model piece (`kit.gltf#Floor#only`) uses the file before the `#`.
+            let s = engine_assets::piece::file_of(s);
             if !is_asset_name(s) || s.contains(':') || s.contains(' ') || s.contains('{') {
                 continue;
             }
@@ -315,7 +324,7 @@ fn index(scan: &Scan) -> Index {
                 .find(|c| assets.contains(c.as_str()));
             match found {
                 Some(c) => users.entry(c).or_default().push(file.clone()),
-                None if *scene_like => missing.push((file.clone(), s.clone())),
+                None if *scene_like => missing.push((file.clone(), s.to_string())),
                 None => {}
             }
         }

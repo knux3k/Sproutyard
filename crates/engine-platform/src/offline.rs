@@ -67,8 +67,16 @@ impl OfflinePlatform {
         let dir = dir.into();
         let path = dir.join("achievements.json");
         let state = match std::fs::read(&path) {
-            Ok(b) => serde_json::from_slice(&b)
-                .map_err(|e| PlatformError::new(codes::IO, format!("{}: {e}", path.display())))?,
+            Ok(b) => match serde_json::from_slice(&b) {
+                Ok(state) => state,
+                // A file that does not parse (cut off by a power cut, edited by hand) would
+                // fail every start: it is set aside beside the new one, which starts empty.
+                Err(_) => {
+                    let aside = dir.join("achievements.json.damaged");
+                    std::fs::rename(&path, &aside).map_err(|e| io(&aside, e))?;
+                    State::default()
+                }
+            },
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => State::default(),
             Err(e) => return Err(io(&path, e)),
         };
@@ -125,6 +133,12 @@ impl OfflinePlatform {
         Ok(())
     }
 
+    /// Puts the platform's own note `file` in line, no later than an earlier version of it that
+    /// still waits: it is on disk before the files put in line after it.
+    pub(crate) fn note(&mut self, file: &str, data: &[u8]) {
+        self.files.put_in_place(self.dir.join(file), data);
+    }
+
     /// The first file that could not be written since the last call, once.
     pub(crate) fn file_error(&self) -> Result<()> {
         self.files.error()
@@ -145,7 +159,7 @@ impl OfflinePlatform {
         Ok(self.dir.join("cloud").join(name))
     }
 
-    fn need_cloud(&self) -> Result<()> {
+    pub(crate) fn need_cloud(&self) -> Result<()> {
         if self.cloud_enabled {
             Ok(())
         } else {

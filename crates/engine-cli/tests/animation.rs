@@ -644,9 +644,19 @@ fn crowd_shot(
     gpu: &Gpu,
     dir: &Path,
     distance: f64,
-    (near, mid): (f64, f64),
+    levels: (f64, f64),
     far_mesh: bool,
 ) -> (Vec<u8>, engine_render::RenderStats) {
+    render(
+        gpu,
+        &crowd_shot_scene(dir, distance, levels, far_mesh),
+        10,
+        (160, 160),
+    )
+}
+
+/// The scene file of [`crowd_shot`].
+fn crowd_shot_scene(dir: &Path, distance: f64, (near, mid): (f64, f64), far_mesh: bool) -> PathBuf {
     let fov = 2.0 * (1.4f64 / distance).atan().to_degrees();
     let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
     let place = |t: Value| {
@@ -675,7 +685,7 @@ fn crowd_shot(
     }
     let path = dir.join(format!("shot-{distance}-{near}-{far_mesh}.scene.json"));
     std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
-    render(gpu, &path, 10, (160, 160))
+    path
 }
 
 #[test]
@@ -1832,4 +1842,384 @@ fn a_round_world_crowd_draws_far_rows_as_cards_from_the_ground_and_from_above() 
             "round-crowd-cards-{name}.png: {d:?}"
         );
     }
+}
+
+// ---- Per-copy looks (package ANI-12, decisions 0824 and 0825) ----
+
+/// What the look tests give the knight crowd: the body and cape take the second colour, hide
+/// bit 0 hides the helmet and bit 1 the shield, and two patches may go on the half of the
+/// texture the model's coordinates use.
+fn knight_looks() -> Value {
+    json!({ "second_parts": ["Knight_Body", "Knight_Cape", "Knight_ArmLeft", "Knight_ArmRight"],
+        "hide_parts": ["Knight_Helmet", "Round_Shield"],
+        "patches": "assets/patches.png", "patch_count": 2,
+        "places": [{ "u": 0.0, "v": 0.0, "width": 1.0, "height": 0.5 }] })
+}
+
+/// [`knight_looks`] as the component.
+fn knight_looks_component() -> engine_core::spatial::CrowdLooks {
+    let names = |v: &[&str]| v.iter().map(|n| n.to_string()).collect();
+    engine_core::spatial::CrowdLooks {
+        second_parts: names(&["Knight_Body", "Knight_Cape", "Knight_ArmLeft", "Knight_ArmRight"]),
+        hide_parts: names(&["Knight_Helmet", "Round_Shield"]),
+        patches: "assets/patches.png".into(),
+        patch_count: 2,
+        places: vec![engine_core::spatial::CrowdPatchPlace {
+            u: 0.0,
+            v: 0.0,
+            width: 1.0,
+            height: 0.5,
+        }],
+    }
+}
+
+/// Writes a strip of two 8x8 patches into `dir/assets`: red and white stripes, then blue with
+/// a clear border.
+fn write_patches(dir: &Path) {
+    let (w, h) = (16u32, 8u32);
+    let mut rgba = Vec::with_capacity((w * h * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let px = if x < 8 {
+                if y % 2 == 0 {
+                    [230, 30, 30, 255]
+                } else {
+                    [255, 255, 255, 255]
+                }
+            } else if (1..7).contains(&(x - 8)) && (1..7).contains(&y) {
+                [30, 60, 230, 255]
+            } else {
+                [0, 0, 0, 0]
+            };
+            rgba.extend_from_slice(&px);
+        }
+    }
+    std::fs::write(dir.join("assets/patches.png"), encode_png(w, h, &rgba)).unwrap();
+}
+
+/// Copy `i`'s look: one of six second colours at full strength, every seventh half faded, a
+/// patch on two of three, the helmet off one in four and the shield off one in five.
+fn look_of(i: usize, copy: &mut engine_core::spatial::CrowdCopy) {
+    let colors = [
+        (0.9, 0.2, 0.2),
+        (0.2, 0.8, 0.3),
+        (0.2, 0.3, 0.9),
+        (0.9, 0.8, 0.2),
+        (0.7, 0.2, 0.8),
+        (0.2, 0.8, 0.8),
+    ];
+    let (r, g, b) = colors[i % colors.len()];
+    copy.second = engine_core::spatial::Color { r, g, b, a: 1.0 };
+    copy.faded = if i.is_multiple_of(7) { 0.5 } else { 0.0 };
+    copy.patch = (i % 3) as u32;
+    copy.patch_place = 0;
+    copy.hide = u32::from(i.is_multiple_of(4)) | u32::from(i.is_multiple_of(5)) << 1;
+}
+
+/// Renders `scene` after `ticks` with `edit` applied to the extracted frame.
+fn render_edited(
+    gpu: &Gpu,
+    scene: &Path,
+    ticks: u64,
+    size: (u32, u32),
+    edit: impl FnOnce(&mut engine_render::FrameData),
+) -> (Vec<u8>, engine_render::RenderStats) {
+    let mut sim = engine::load_file(scene, "animation", 1).unwrap();
+    sim.run(ticks);
+    let mut frame = extract(&sim.world);
+    edit(&mut frame);
+    let dir = scene.parent().unwrap().to_path_buf();
+    let mut off = Offscreen::new(gpu, size.0, size.1, 4, dir);
+    let stats = off.render(gpu, &frame, None).unwrap();
+    (off.read_pixels(gpu).unwrap(), stats)
+}
+
+/// 1,000 knights in 40 rows of 25 from 3 m to 120 m away, with `CrowdLooks` when `looks`.
+fn looks_crowd_scene(dir: &Path, looks: bool) -> PathBuf {
+    let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
+    let place = |t: Value| {
+        json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+        "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let mut copies = Vec::new();
+    for row in 0..40 {
+        for col in 0..25 {
+            let i = row * 25 + col;
+            copies.push(
+                json!({ "position": at(-18.0 + 1.5 * col as f64, 0.0, -3.0 - 3.0 * row as f64),
+                "yaw_degrees": (i * 47 % 360) as f64, "scale": 1.0, "clip": ([6, 7, 2][i % 3]),
+                "phase": (i * 13 % 100) as f64 / 100.0, "speed": 1.0,
+                "tint": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 }, "blend_clip": 0, "blend": 0.0 }),
+            );
+        }
+    }
+    let mut crowd = json!({ "CrowdDraw": { "bake": "assets/knight.crowd", "near": 8.0, "mid": 25.0,
+        "far": 0.0, "shadows": false, "copies": copies } });
+    if looks {
+        crowd["CrowdLooks"] = knight_looks();
+    }
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1.0 }, "intensity": 0.35 } },
+        "entities": [
+            { "id": 1, "name": "camera", "components": {
+                "Camera": { "clear_color": { "r": 0.55, "g": 0.68, "b": 0.85, "a": 1.0 },
+                    "projection": { "Perspective": { "far": 300.0, "fov_y_degrees": 50.0, "near": 0.1 } } },
+                "LookAt": { "target": at(0.0, 0.0, -30.0), "up": at(0.0, 1.0, 0.0) },
+                "Transform": place(at(0.0, 6.0, 4.0)) } },
+            { "id": 2, "name": "sun", "components": { "DirectionalLight": {
+                "color": { "r": 1.0, "g": 0.96, "b": 0.9, "a": 1.0 },
+                "direction": at(-0.5, -1.0, -0.6), "illuminance": 1.1 } } },
+            { "id": 3, "name": "crowd", "components": crowd }
+        ] });
+    let path = dir.join(format!("looks-{looks}.scene.json"));
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    path
+}
+
+/// Package ANI-12: 1,000 copies of one bake, each with its own second colour, fade, patch and
+/// hidden parts, draw in exactly the draws and instances of the same crowd without looks.
+#[test]
+fn a_thousand_copies_with_their_own_looks_draw_in_the_same_draws() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("looks");
+    write_patches(&dir);
+    let size = (480, 270);
+    let (plain, a) = render(&gpu, &looks_crowd_scene(&dir, false), 10, size);
+    // The looks component alone, with every copy plain: the same image.
+    let (unused, _) = render(&gpu, &looks_crowd_scene(&dir, true), 10, size);
+    let d = diff(&plain, &unused, REFERENCE_THRESHOLD);
+    assert!(d.over_threshold == 0.0, "looks with plain copies: {d:?}");
+    let scene = looks_crowd_scene(&dir, true);
+    let dress = |frame: &mut engine_render::FrameData| {
+        for (i, copy) in frame.crowds[0].copies.iter_mut().enumerate() {
+            look_of(i, copy);
+        }
+    };
+    let (looked, b) = render_edited(&gpu, &scene, 10, size, dress);
+    let (again, _) = render_edited(&gpu, &scene, 10, size, dress);
+    assert!(looked == again, "two renders differ");
+    println!("plain {a:?}\nwith looks {b:?}");
+    assert_eq!(
+        (a.instances, a.draw_calls),
+        (b.instances, b.draw_calls),
+        "looks add no draw or instance"
+    );
+    assert!(a.instances >= 1000, "{a:?}");
+    let d = diff(&plain, &looked, REFERENCE_THRESHOLD);
+    println!("looks against plain: {d:?}");
+    assert!(d.over_threshold > 0.05, "the looks show: {d:?}");
+    let reference = repo().join("examples/reference/knight-crowd-looks.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &looked)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&looked, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight-crowd-looks.png: {d:?}");
+}
+
+/// Package ANI-12: one copy with a red second colour, seen near, mid and far (as a card and as
+/// the far mesh). Each level changes the same parts the same way: the card with the look is as
+/// close to the far mesh with it as the plain card is to the plain far mesh.
+#[test]
+fn a_copy_look_agrees_at_near_mid_and_far() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("looks-levels");
+    write_patches(&dir);
+    let red = |frame: &mut engine_render::FrameData| {
+        frame.crowds[0].looks = Some(knight_looks_component());
+        let copy = &mut frame.crowds[0].copies[0];
+        copy.second = engine_core::spatial::Color {
+            r: 0.9,
+            g: 0.15,
+            b: 0.1,
+            a: 1.0,
+        };
+    };
+    let shot = |distance: f64, far_mesh: bool, look: bool| {
+        let path = crowd_shot_scene(&dir, distance, (8.0, 25.0), far_mesh);
+        if look {
+            render_edited(&gpu, &path, 10, (160, 160), red).0
+        } else {
+            render(&gpu, &path, 10, (160, 160)).0
+        }
+    };
+    for (name, distance) in [("near", 4.0), ("mid", 16.0), ("far", 60.0)] {
+        let plain = shot(distance, false, false);
+        let looked = shot(distance, false, true);
+        let d = diff(&plain, &looked, REFERENCE_THRESHOLD);
+        println!("{name}: look against plain {d:?}");
+        assert!(d.over_threshold > 0.02, "{name}: the look shows: {d:?}");
+        let reference = repo().join(format!("examples/reference/knight-crowd-looks-{name}.png"));
+        if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+            std::fs::write(&reference, encode_png(160, 160, &looked)).unwrap();
+        }
+        let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+        let d = diff(&looked, &expected.rgba, REFERENCE_THRESHOLD);
+        assert!(
+            within_reference_tolerance(&d),
+            "knight-crowd-looks-{name}.png: {d:?}"
+        );
+        if name == "near" {
+            // A patch on the same copy: near and mid copies wear it, cards leave it out.
+            let path = crowd_shot_scene(&dir, distance, (8.0, 25.0), false);
+            let patched = render_edited(&gpu, &path, 10, (160, 160), |frame| {
+                red(frame);
+                frame.crowds[0].copies[0].patch = 1;
+            })
+            .0;
+            let d = diff(&looked, &patched, REFERENCE_THRESHOLD);
+            println!("near: patch against none {d:?}");
+            assert!(d.over_threshold > 0.005, "the patch shows: {d:?}");
+        }
+        if name == "far" {
+            let plain_mesh = shot(distance, true, false);
+            let looked_mesh = shot(distance, true, true);
+            let p = diff(&plain, &plain_mesh, REFERENCE_THRESHOLD);
+            let l = diff(&looked, &looked_mesh, REFERENCE_THRESHOLD);
+            println!("card against far mesh: plain {p:?}, with the look {l:?}");
+            assert!(
+                l.over_threshold < p.over_threshold + 0.03 && l.mean < p.mean + 2.0,
+                "plain {p:?}, look {l:?}"
+            );
+        }
+    }
+}
+
+/// The knight baked with shape channels (package ANI-13, decision 0831), at `assets/body.crowd`.
+fn body_bake(dir: &Path) -> Value {
+    let mut a = Agent::new(dir.to_path_buf(), false);
+    call(
+        &mut a,
+        "anim_bake_crowd",
+        json!({ "asset": "assets/knight.glb", "out": "assets/body.crowd", "channels": [
+            { "name": "legs", "kind": "length", "bones": ["upperleg.l", "upperleg.r", "lowerleg.l", "lowerleg.r"], "min": 0.6, "max": 1.6 },
+            { "name": "arms", "kind": "length", "bones": ["upperarm.l", "upperarm.r", "lowerarm.l", "lowerarm.r"], "min": 0.6, "max": 1.6 },
+            { "name": "girth", "kind": "girth", "bones": ["hips", "spine", "chest"], "min": 0.7, "max": 1.6 },
+            { "name": "head", "kind": "size", "bones": ["head"], "min": 0.6, "max": 1.8 },
+            { "name": "swell", "kind": "swell", "bones": ["chest"], "min": -1.0, "max": 1.0, "depth": 0.03 },
+            { "name": "lean", "kind": "turn", "bones": ["spine"], "min": -30.0, "max": 30.0, "axis": [1.0, 0.0, 0.0] }
+        ] }),
+    )
+}
+
+/// 100 knights in rows from 3 m away, all near or mid copies of `assets/body.crowd`.
+fn body_crowd_scene(dir: &Path) -> PathBuf {
+    let at = |x: f64, y: f64, z: f64| json!({ "x": x, "y": y, "z": z });
+    let place = |t: Value| {
+        json!({ "translation": t, "rotation": { "x": 0, "y": 0, "z": 0, "w": 1 },
+        "scale": { "x": 1, "y": 1, "z": 1 } })
+    };
+    let copies: Vec<Value> = (0..100)
+        .map(|i| {
+            let clip = [6, 7, 2][i % 3];
+            json!({ "position": at(-6.75 + 1.5 * (i % 10) as f64, 0.0, -3.0 - 1.6 * (i / 10) as f64),
+            "yaw_degrees": (i * 37 % 360) as f64, "scale": 1.0, "clip": clip,
+            "phase": (i * 13 % 100) as f64 / 100.0, "speed": 1.0,
+            "tint": { "r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0 }, "blend_clip": 0, "blend": 0.0 })
+        })
+        .collect();
+    let scene = json!({ "format": "marionette.scene", "version": 1,
+        "resources": { "AmbientLight": { "color": { "r": 0.6, "g": 0.7, "b": 1.0, "a": 1.0 }, "intensity": 0.35 } },
+        "entities": [
+            { "id": 1, "name": "camera", "components": {
+                "Camera": { "clear_color": { "r": 0.55, "g": 0.68, "b": 0.85, "a": 1.0 },
+                    "projection": { "Perspective": { "far": 200.0, "fov_y_degrees": 50.0, "near": 0.1 } } },
+                "LookAt": { "target": at(0.0, 0.8, -8.0), "up": at(0.0, 1.0, 0.0) },
+                "Transform": place(at(0.0, 3.0, 4.0)) } },
+            { "id": 2, "name": "sun", "components": { "DirectionalLight": {
+                "color": { "r": 1.0, "g": 0.96, "b": 0.9, "a": 1.0 },
+                "direction": at(-0.5, -1.0, -0.6), "illuminance": 1.1 } } },
+            { "id": 3, "name": "crowd", "components": { "CrowdDraw": {
+                "bake": "assets/body.crowd", "near": 8.0, "mid": 40.0, "far": 0.0, "shadows": false,
+                "copies": copies } } }
+        ] });
+    let path = dir.join("bodies.scene.json");
+    std::fs::write(&path, serde_json::to_string_pretty(&scene).unwrap()).unwrap();
+    path
+}
+
+/// Renders the body crowd after 10 ticks; `shape` sets its bodies first.
+fn render_bodies(
+    gpu: &Gpu,
+    scene: &Path,
+    shape: impl Fn(&mut bevy_ecs::world::World),
+) -> (Vec<u8>, engine_render::RenderStats) {
+    let mut sim = engine::load_file(scene, "animation", 1).unwrap();
+    sim.run(10);
+    shape(&mut sim.world);
+    let mut off = Offscreen::new(gpu, 320, 180, 4, scene.parent().unwrap().to_path_buf());
+    let stats = off.render(gpu, &extract(&sim.world), None).unwrap();
+    (off.read_pixels(gpu).unwrap(), stats)
+}
+
+/// Gives copy `i` body `i + 1` and fills the table with `body(i)`.
+fn give_bodies(world: &mut bevy_ecs::world::World, body: impl Fn(usize) -> engine_core::spatial::Body) {
+    let mut table = engine_core::spatial::BodyTable::default();
+    let mut q = world.query::<&mut engine_core::spatial::CrowdDraw>();
+    for mut draw in q.iter_mut(world) {
+        for (i, c) in draw.copies.iter_mut().enumerate() {
+            c.body = i as u32 + 1;
+            table.set(i as u32 + 1, body(i)).unwrap();
+        }
+    }
+    world.insert_resource(table);
+}
+
+#[test]
+fn a_hundred_different_bodies_draw_in_the_draws_of_identical_copies() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("bodies");
+    let baked = body_bake(&dir);
+    assert_eq!(baked["body"]["channels"][5]["name"], "lean");
+    assert_eq!(baked["body"]["channels"][5]["kind"], "turn");
+    let scene = body_crowd_scene(&dir);
+    let (plain, plain_stats) = render_bodies(&gpu, &scene, |_| {});
+    // Every copy names a body that keeps the bake's own shape: the shaping pass draws them,
+    // and the image is the plain one within float rounding.
+    let (neutral, neutral_stats) = render_bodies(&gpu, &scene, |w| {
+        give_bodies(w, |_| engine_core::spatial::Body::default())
+    });
+    let d = diff(&plain, &neutral, REFERENCE_THRESHOLD);
+    println!("neutral bodies against no bodies: {d:?}");
+    assert!(d.over_threshold < 0.001, "{d:?}");
+    // A hundred different bodies: every channel set from the copy's number.
+    let (shaped, shaped_stats) = render_bodies(&gpu, &scene, |w| {
+        give_bodies(w, |i| {
+            let mut b = engine_core::spatial::Body {
+                set: 0b11_1111,
+                ..Default::default()
+            };
+            for (c, byte) in b.channels.iter_mut().take(6).enumerate() {
+                *byte = ((i * 53 + c * 97) % 256) as u8;
+            }
+            b
+        })
+    });
+    let d = diff(&plain, &shaped, REFERENCE_THRESHOLD);
+    println!("different bodies against no bodies: {d:?}");
+    assert!(d.over_threshold > 0.02, "the bodies change the image: {d:?}");
+    for s in [&neutral_stats, &shaped_stats] {
+        assert_eq!(s.draw_calls, plain_stats.draw_calls, "{s:?} {plain_stats:?}");
+        assert_eq!(s.instances, plain_stats.instances, "{s:?}");
+    }
+    let (again, _) = render_bodies(&gpu, &scene, |w| {
+        give_bodies(w, |i| {
+            let mut b = engine_core::spatial::Body {
+                set: 0b11_1111,
+                ..Default::default()
+            };
+            for (c, byte) in b.channels.iter_mut().take(6).enumerate() {
+                *byte = ((i * 53 + c * 97) % 256) as u8;
+            }
+            b
+        })
+    });
+    assert!(again == shaped, "two renders differ");
+    let reference = repo().join("examples/reference/knight-bodies.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(320, 180, &shaped)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&shaped, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight-bodies.png: {d:?}");
 }

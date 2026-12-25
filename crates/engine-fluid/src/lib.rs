@@ -89,6 +89,15 @@ pub struct FluidField {
     pub chunks: Vec<String>,
 }
 
+/// On a `FluidField` entity: the coarse step is cut into `every` bands of chunk rows, and one
+/// band steps each tick, so a large moving field costs about the same every tick instead of
+/// all of it one tick in `every` (decision 0863). Each band still steps once every `every`
+/// ticks with the same step length. Water is counted exactly: across the edge between two
+/// bands only the band that steps sends, and the other side takes it. The water moves band by
+/// band, so results differ from a field without it.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct FluidBands;
+
 #[derive(Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FluidCells {
     pub x: u32,
@@ -108,6 +117,43 @@ pub enum FluidGround {
     /// `detail` samples a side per cell (1 to 8): with more than one, a cell whose ground
     /// is uneven inside keeps a volume-to-level table and fills from its lowest part.
     Ground { detail: u32 },
+}
+
+/// On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off).
+/// Its gases still blow.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct FluidNoWind;
+
+/// On a field's entity: water at rest stays asleep in a steady wind. The wind on the water
+/// is held in steps of `step_mps` along each axis, and a wind under `calm_mps` leaves the
+/// water alone. A wind that drifts within a step then pushes the same, and a sleeping chunk
+/// wakes only where its held wind changed. Trickles too weak to move a cubic centimetre in
+/// 64 steps stop, so tilted water comes to rest (its tilt a little short of the textbook's).
+/// Without it, every wet chunk steps every coarse step while any wind blows.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidWindRest {
+    pub calm_mps: f32,
+    pub step_mps: f32,
+}
+
+impl Default for FluidWindRest {
+    fn default() -> Self {
+        FluidWindRest {
+            calm_mps: 3.0,
+            step_mps: 1.0,
+        }
+    }
+}
+
+impl FluidWindRest {
+    /// The wind the water takes for wind `w` (m/s along X and Z).
+    pub fn hold(&self, w: [f32; 2]) -> [f32; 2] {
+        if w[0].hypot(w[1]) < self.calm_mps {
+            return [0.0; 2];
+        }
+        let step = self.step_mps.max(0.01);
+        [(w[0] / step).round() * step, (w[1] / step).round() * step]
+    }
 }
 
 /// A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis-
@@ -277,6 +323,8 @@ struct FieldRt {
     consts: Vec<Consts>,
     origin: [f32; 3],
     every: u32,
+    /// `FluidBands`: one band of the coarse grid steps each tick.
+    bands: bool,
     /// Step length in seconds.
     dt: f32,
     /// Chunk strings as last written to the component.
@@ -305,6 +353,8 @@ struct FieldRt {
     air_consts: Vec<air::GasConsts>,
     /// Scratch for the gas step: wind (m/s, X and Z) and height (um) per cell, and what left.
     air_wind: Vec<[f32; 2]>,
+    /// Scratch for the water's last push, compared with this step's under `FluidWindRest`.
+    last_push: Vec<[i64; 2]>,
     air_height: Vec<i64>,
     air_left: Vec<u64>,
     /// The sphere, when the field is on a round world's faces (PHY-15, decision 0607).
@@ -682,10 +732,16 @@ impl FieldRt {
     /// block of cells about `WIND_BLOCK_M` wide (at its first cell): gusts and weather cells
     /// are far wider than a cell, and reading the wind at every cell cost more than a gas
     /// step. Returns false, with every cell still, when the world has no wind at all.
-    fn read_wind(&mut self, world: &World) -> bool {
+    fn read_wind(&mut self, world: &World, rows: [usize; 2], jobs: &Jobs) -> bool {
         let cells = self.grid.cells();
-        self.air_wind.clear();
-        self.air_wind.resize(cells, [0.0; 2]);
+        // Only rows `rows` are read and written; the rest keep what they held.
+        if self.air_wind.len() != cells {
+            self.air_wind.clear();
+            self.air_wind.resize(cells, [0.0; 2]);
+        }
+        let (nx, nz) = (self.grid.nx, self.grid.nz);
+        let [z0, z1] = [rows[0].min(nz), rows[1].min(nz)];
+        self.air_wind[z0 * nx..z1 * nx].fill([0.0; 2]);
         // Wind on a round world's water is not built (decision 0607): its weather and the
         // global wind are not in the faces' frames.
         if self.round.is_some() {
@@ -694,15 +750,28 @@ impl FieldRt {
         let Some(src) = WindSrc::of(world) else {
             return false;
         };
-        let (nx, nz) = (self.grid.nx, self.grid.nz);
         let b = self.wind_block();
+        // Blocks start every `b` rows from row 0 whatever rows are asked for, so a band reads
+        // the same values a whole read would. Each row of blocks is read on the job pool (a
+        // reading is a pure function of the world at this tick; a gusty wind's noise was a
+        // third of a step's time read in one thread), then copied in row order.
+        let first = z0 - z0 % b;
+        let block_rows: Vec<usize> = (first..z1).step_by(b).collect();
+        let me = &*self;
+        let read: Vec<Vec<[f32; 2]>> = jobs.map_chunks_heavy(block_rows.len(), 1, |r| {
+            let cz = block_rows[r.start];
+            (0..nx)
+                .step_by(b)
+                .map(|cx| me.wind_reading(world, &src, cx, cz))
+                .collect()
+        });
         let mut any = false;
-        for cz in (0..nz).step_by(b) {
-            for cx in (0..nx).step_by(b) {
-                let w = self.wind_reading(world, &src, cx, cz);
+        for (&cz, row) in block_rows.iter().zip(&read) {
+            for (i, &w) in row.iter().enumerate() {
+                let cx = i * b;
                 any |= w != [0.0; 2];
                 // The block's every cell takes its first cell's reading.
-                for z in cz..(cz + b).min(nz) {
+                for z in cz.max(z0)..(cz + b).min(z1) {
                     self.air_wind[z * nx + cx..z * nx + (cx + b).min(nx)].fill(w);
                 }
             }
@@ -763,23 +832,34 @@ impl FieldRt {
     /// Sets the wind's push on the water of every wet cell from `air_wind` (PHY-14,
     /// decision 0372) and wakes the chunks it blows over; clears it in still air, so a
     /// field without wind steps exactly as before.
-    fn set_water_wind(&mut self, windy: bool) {
+    fn set_water_wind(&mut self, windy: bool, rows: [usize; 2], rest: Option<FluidWindRest>) {
         let g = &mut self.grid;
+        g.wind_min_pull = if rest.is_some() { grid::WIND_MIN_PULL } else { 0 };
         if !windy {
             g.wind.clear();
             return;
         }
-        g.wind.resize(g.cells(), [0; 2]);
-        // The wind comes in blocks of equal readings: one push per reading. Dry cells take it
-        // too (only a cell's fluid reads it).
-        let mut last = ([f32::NAN; 2], [0i64; 2]);
-        for (p, w) in g.wind.iter_mut().zip(&self.air_wind) {
-            if *w != last.0 {
-                last = (*w, grid::water_push(*w, g.cell_mm));
-            }
-            *p = last.1;
+        let [z0, z1] = [rows[0].min(g.nz), rows[1].min(g.nz)];
+        let span = z0 * g.nx..z1 * g.nx;
+        // Without `FluidWindRest`, or with no push from the last step to compare (the first
+        // windy step, or after a load: a load wakes every wet chunk anyway), every wet chunk
+        // of the rows steps. In bands the rows are the stepping band's: only they read the
+        // wind this tick.
+        let fresh = rest.is_none() || g.wind.len() != g.cells();
+        if fresh {
+            g.wind.resize(g.cells(), [0; 2]);
+            fill_push(&mut g.wind[span.clone()], &self.air_wind[span], g.cell_mm, rest);
+            g.stir_wet_rows(z0, z1);
+            return;
         }
-        g.stir_wet();
+        // Held in steps, the push changes only where the wind crossed a step: those chunks
+        // wake, the rest of the water keeps sleeping (stepping it would change nothing, as
+        // it rests under the same push). The rows' last push goes to the scratch (no
+        // allocation once sized) before this step's is written over it.
+        self.last_push.clear();
+        self.last_push.extend_from_slice(&g.wind[span.clone()]);
+        fill_push(&mut g.wind[span.clone()], &self.air_wind[span], g.cell_mm, rest);
+        g.stir_changed_rows(&self.last_push, z0, z1);
     }
 
     /// One gas step: the wind and the height under every cell that holds gas, then
@@ -852,14 +932,18 @@ impl Module for FluidModule {
 
     fn register(&self, r: &mut Registry) {
         r.register_component::<FluidField>();
+        r.register_component::<FluidBands>();
         r.register_component::<FluidSource>();
         r.register_component::<FluidSink>();
         r.register_component::<fine::FluidFine>();
         r.register_component::<fine::FluidFocus>();
         r.register_component::<draw::FluidSurface>();
+        r.register_component::<draw::FluidSurfaceHold>();
         r.register_component::<bodies::FluidIgnore>();
         r.register_component::<bodies::FluidVolume>();
         r.register_component::<FluidBlock>();
+        r.register_component::<FluidNoWind>();
+        r.register_component::<FluidWindRest>();
         r.register_component::<air::FluidAir>();
         r.register_component::<bodies::FluidSwim>();
         r.register_resource::<FluidLedger>();
@@ -878,7 +962,7 @@ impl Module for FluidModule {
 
     /// The working arrays are built from the field at load.
     fn reload_on_edit(&self) -> &'static [&'static str] {
-        &["FluidField", "FluidFine"]
+        &["FluidField", "FluidFine", "FluidBands"]
     }
 
     fn init(&self, world: &mut World) -> Result<()> {
@@ -890,6 +974,8 @@ impl Module for FluidModule {
             remove: access_remove,
             add_cm3: access_add_cm3,
             remove_cm3: access_remove_cm3,
+            flow: access_flow,
+            ledger: access_ledger,
         });
         world.insert_resource(engine_core::module::FluidBulk {
             read: bulk_read,
@@ -978,6 +1064,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     consts,
                     origin,
                     every: field.every.max(1),
+                    bands: world.get::<FluidBands>(entity).is_some(),
                     dt: tick_dt * field.every.max(1) as f32,
                     encoded,
                     stepped: 0,
@@ -989,6 +1076,7 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                     base: Vec::new(),
                     air: None,
                     air_consts: Vec::new(),
+                    last_push: Vec::new(),
                     air_wind: Vec::new(),
                     air_height: Vec::new(),
                     air_left: Vec::new(),
@@ -1296,10 +1384,32 @@ fn make_fine(
 }
 
 /// The world's ground seam, when a ground module put one in.
-fn seam_of(world: &World) -> Option<(&World, engine_core::ground::GroundHeightsFn)> {
+fn seam_of(world: &World) -> fine::Seam<'_> {
     world
         .get_resource::<engine_core::ground::GroundAccess>()
-        .map(|a| (world, a.heights))
+        .map(|a| (world, *a))
+}
+
+/// The push of each cell's wind into `push` (one [`grid::water_push`] per run of equal
+/// readings), held by `rest` when given.
+fn fill_push(push: &mut [[i64; 2]], wind: &[[f32; 2]], cell_mm: u32, rest: Option<FluidWindRest>) {
+    // The wind comes in blocks of equal readings: one push per reading. Dry cells take it
+    // too (only a cell's fluid reads it).
+    let mut last = ([f32::NAN; 2], [0i64; 2]);
+    for (p, w) in push.iter_mut().zip(wind) {
+        if *w != last.0 {
+            last = (*w, grid::water_push(rest.map_or(*w, |r| r.hold(*w)), cell_mm));
+        }
+        *p = last.1;
+    }
+}
+
+/// Whether the field's entity turns the wind off its water, and its rest step if any.
+fn wind_mode(world: &World, e: Entity) -> (bool, Option<FluidWindRest>) {
+    (
+        world.get::<FluidNoWind>(e).is_some(),
+        world.get::<FluidWindRest>(e).copied(),
+    )
 }
 
 /// Where the wind is read, looked up once per field step.
@@ -1417,8 +1527,10 @@ fn reground_rect(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cel
     };
     // One buffer per changed rectangle (ground changes are rare: not a per-tick cost).
     let mut out = vec![0i64; if seam.is_some() { read.len() } else { 0 }];
-    if let Some((world, heights)) = seam {
-        heights(world, &read, &mut out);
+    // Read as cells of the field's own size (several samples a cell): streamed ground then
+    // gives every machine the same samples, whatever it has loaded (decision 0869).
+    if let Some((world, access)) = seam {
+        (access.coarse_heights)(world, &read, cell, &mut out);
     }
     let mut samples: Vec<i64> = Vec::with_capacity(d * d);
     let g = &mut rt.grid;
@@ -1654,16 +1766,20 @@ fn fluid_tick(
         }
         // The tiles take this tick's wind over their coarse cells (read afresh every tick, so
         // nothing about it has to be saved).
-        let windy = rt.fine.is_some() && rt.read_tile_wind(world);
+        let (no_wind, rest) = wind_mode(world, rt.entity);
+        let windy = !no_wind && rt.fine.is_some() && rt.read_tile_wind(world);
         if let Some(f) = rt.fine.as_mut() {
-            f.set_wind(if windy { &rt.air_wind } else { &[] });
+            f.set_wind(if windy { &rt.air_wind } else { &[] }, rest);
             rt.fine_stepped = f.step(&jobs);
             f.sync_all(&mut rt.grid, &rt.consts);
         }
-        if !tick.is_multiple_of(u64::from(rt.every)) {
+        // In bands (decision 0863) band `phase` steps this tick; else all of it once in
+        // `every` ticks. Sources and sinks keep their tick either way.
+        let phase = (tick % u64::from(rt.every)) as usize;
+        if phase != 0 && !rt.bands {
             continue;
         }
-        for s in sources.iter().filter(|s| s.field == id) {
+        for s in sources.iter().filter(|s| s.field == id && phase == 0) {
             let at = rt.plane(s.at3);
             let vol = libm::round(f64::from(s.rate.max(0.0)) * f64::from(rt.dt) * 1e6) as u64;
             if let Some(g) = rt.gas(&s.kind) {
@@ -1688,7 +1804,7 @@ fn fluid_tick(
             let put = rt.spread(&cells, kind, vol);
             ledger.entry(id, &s.kind).added += put;
         }
-        for s in sinks.iter().filter(|s| s.field == id) {
+        for s in sinks.iter().filter(|s| s.field == id && phase == 0) {
             let at = rt.plane(s.at3);
             if rt.air.is_some() {
                 let vol =
@@ -1731,8 +1847,19 @@ fn fluid_tick(
                 ledger.entry(id, &name).removed += got;
             }
         }
-        let windy = rt.read_wind(world);
-        rt.set_water_wind(windy);
+        rt.grid.band = rt.bands.then(|| rt.grid.band_cells(rt.every as usize, phase));
+        // In bands only the stepping band's rows read the wind (each at this tick, as a whole
+        // read would give them), and only its chunks wake: reading and waking the whole field
+        // every tick cost as much as the step. Gases step on phase 0 over the whole field, so
+        // a field with gases reads it all then.
+        let nx = rt.grid.nx.max(1);
+        let rows = match rt.grid.band {
+            Some(_) if phase == 0 && rt.air.is_some() => [0, rt.grid.nz],
+            Some([a, b]) => [a / nx, b / nx],
+            None => [0, rt.grid.nz],
+        };
+        let windy = !no_wind && rt.read_wind(world, rows, &jobs);
+        rt.set_water_wind(windy, rows, rest);
         let report = match rt.fine.as_mut() {
             Some(f) => {
                 // The seams of the coarse step go into the tiles' edge cells; what is dissolved
@@ -1751,12 +1878,15 @@ fn fluid_tick(
             }
             None => rt.grid.step(&rt.consts, &jobs),
         };
+        rt.grid.band = None;
         rt.stepped = report.chunks;
         for (k, got) in report.left {
             let name = rt.types.name(k).to_string();
             ledger.entry(id, &name).removed += got;
         }
-        rt.step_air(id, &mut ledger, &jobs);
+        if phase == 0 {
+            rt.step_air(id, &mut ledger, &jobs);
+        }
         // No chunk stepped: nothing changed, so no meeting began (still fields stay free).
         if !rt.meets.is_empty() && report.chunks > 0 {
             let now = rt.grid.meets(&rt.meets, &rt.consts, usize::MAX);
@@ -2798,6 +2928,22 @@ fn access_sample(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
     sample(world, None, x, z).map(|s| [s.depth, s.surface])
 }
 
+fn access_flow(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
+    sample(world, None, x, z).map(|s| s.flow)
+}
+
+fn access_ledger(world: &World, kind: &str) -> Option<[u64; 2]> {
+    let (id, _) = pick(world.get_resource::<FluidWorld>()?, None)?;
+    let ledger = world.get_resource::<FluidLedger>()?;
+    let lines = &ledger.fields.iter().find(|f| f.field == id)?.types;
+    Some(
+        lines
+            .iter()
+            .filter(|t| kind.is_empty() || t.kind == kind)
+            .fold([0, 0], |sum, t| [sum[0] + t.added, sum[1] + t.removed]),
+    )
+}
+
 fn access_volume(world: &World, kind: &str, a: [f32; 3]) -> f64 {
     volume(world, None, area(a), kind_opt(kind))
         .map_or(0.0, |v| v.iter().map(|x| x.1 as f64).sum::<f64>() / 1e6)
@@ -2829,15 +2975,23 @@ fn access_remove_cm3(
 /// Rebuilds the surface meshes of fields with `FluidSurface` whose cells changed (WLD-10,
 /// decision 0439). Presentation only: it reads the fields and writes `GameMeshes`, never
 /// the simulation. Meshes to store or drop are gathered first, then written in one go.
-fn surface_tick(world: &mut World, looks_q: &mut QueryState<(&SceneId, &draw::FluidSurface)>) {
+type LookQuery = (
+    &'static SceneId,
+    &'static draw::FluidSurface,
+    Option<&'static draw::FluidSurfaceHold>,
+);
+
+fn surface_tick(world: &mut World, looks_q: &mut QueryState<LookQuery>) {
     let Some(mut fw) = world.remove_resource::<FluidWorld>() else {
         return;
     };
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     let mut out: Vec<(String, Option<GameMesh>)> = Vec::new();
     for (&id, rt) in fw.fields.iter_mut() {
-        let look = looks_q.iter(world).find(|(s, _)| s.0 == id).map(|(_, l)| l);
-        surface_field(id, rt, look, &jobs, &mut out);
+        let found = looks_q.iter(world).find(|(s, _, _)| s.0 == id);
+        let look = found.map(|(_, l, _)| l);
+        let hold = found.and_then(|(_, _, h)| h).map(|h| h.mm.max(0.0) / 1000.0);
+        surface_field(id, rt, look, hold, &jobs, &mut out);
     }
     world.insert_resource(fw);
     if out.is_empty() {
@@ -2859,6 +3013,7 @@ fn surface_field(
     id: u64,
     rt: &mut FieldRt,
     look: Option<&draw::FluidSurface>,
+    hold: Option<f32>,
     jobs: &Jobs,
     out: &mut Vec<(String, Option<GameMesh>)>,
 ) {
@@ -2894,11 +3049,20 @@ fn surface_field(
         return;
     };
     let min_um = i64::from(l.min_depth_mm) * 1000;
+    fd.frame += 1;
+    let frame = fd.frame;
+    // A round chunk's frames (48 bytes a vertex) are kept only while it moves: a chunk that
+    // stood a whole tick unchanged drops them, and makes them again once if it wakes.
+    for p in &mut fd.chunks {
+        if !p.bends.is_empty() && p.eased_at.is_none_or(|t| t + 1 < frame) {
+            p.bends = Vec::new();
+        }
+    }
     let cell_m = rt.grid.cell_mm as f32 / 1000.0;
     // Chunks that changed, and those built with easing last tick, join the queue.
     for c in 0..rt.grid.redraw.len() {
         let p = &mut fd.chunks[c];
-        if (rt.grid.redraw[c] || p.settle) && !p.queued {
+        if rt.grid.redraw[c] && !p.queued {
             p.queued = true;
             fd.queue.push_back(c);
         }
@@ -2922,32 +3086,50 @@ fn surface_field(
     }
     let grid = &rt.grid;
     let pieces = &fd.chunks;
-    let built: Vec<Option<draw::BuiltChunk>> = jobs.map_chunks_heavy(take.len(), 1, |r| {
+    let built: Vec<draw::ChunkBuild> = jobs.map_chunks_heavy(take.len(), 1, |r| {
         let c = take[r.start];
         let old = &pieces[c].heights;
         if let Some(sphere) = round {
-            return draw::round_chunk(grid, c, sphere, &look_c, old, &pieces[c].bends, cell_m);
+            return draw::round_chunk(grid, c, sphere, &look_c, &pieces[c], cell_m, hold);
         }
-        let cs = draw::corners(&draw::chunk_patch(grid, c), &look_c)?;
+        let Some(cs) = draw::corners(&draw::chunk_patch(grid, c), &look_c) else {
+            return draw::ChunkBuild::Dry;
+        };
+        if let Some(m) = hold
+            && draw::near(old, &cs.height, m)
+            && draw::same_look(&cs, &pieces[c].key)
+        {
+            return draw::ChunkBuild::Held;
+        }
+        let key = if hold.is_some() {
+            draw::look_key(&cs)
+        } else {
+            Vec::new()
+        };
         let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
         let eased = prev.is_some_and(|h| h != cs.height.as_slice());
         let meshes = (0..draw::LEVELS)
             .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4], None))
             .collect();
-        Some((cs.height, eased, meshes, [0.0; 3], Vec::new()))
+        draw::ChunkBuild::Built((cs.height, eased, meshes, [0.0; 3], Vec::new()), key)
     });
     for (c, b) in take.into_iter().zip(built) {
         let p = &mut fd.chunks[c];
         p.queued = false;
-        p.settle = false;
-        let Some((heights, eased, meshes, at, bends)) = b else {
-            if p.live {
-                out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+        let ((heights, eased, meshes, at, bends), key) = match b {
+            draw::ChunkBuild::Built(b, key) => (b, key),
+            // The mesh drawn last stays, settled: its heights and key stay what it shows.
+            draw::ChunkBuild::Held => continue,
+            draw::ChunkBuild::Dry => {
+                if p.live {
+                    out.extend((0..draw::LEVELS).map(|l| (draw::chunk_name(id, c, l), None)));
+                }
+                p.live = false;
+                p.heights.clear();
+                p.key.clear();
+                p.bends = Vec::new();
+                continue;
             }
-            p.live = false;
-            p.heights.clear();
-            p.bends = Vec::new();
-            continue;
         };
         for (level, m) in meshes.into_iter().enumerate() {
             fd.vertices += m.as_ref().map_or(0, |m| m.positions.len());
@@ -2955,8 +3137,9 @@ fn surface_field(
             out.push((draw::chunk_name(id, c, level), m));
         }
         p.live = true;
-        p.settle = eased;
+        p.eased_at = eased.then_some(fd.frame);
         p.heights = heights;
+        p.key = key;
         p.at = at;
         // A round chunk's frames (48 bytes a vertex) are kept only while its levels move: a
         // still chunk drops them, so a world-wide sea holds frames for its moving water alone
@@ -2994,7 +3177,7 @@ fn surface_field(
         let p = fd.tiles.entry(*k).or_default();
         let changed = tile.grid.redraw.iter().any(|r| *r);
         tile.grid.redraw.fill(false);
-        if !changed && !p.settle {
+        if !changed {
             continue;
         }
         let patch = draw::Patch {
@@ -3005,9 +3188,8 @@ fn surface_field(
             d: t,
             lim: [1, t + 1, 1, t + 1],
         };
+        let mut kept = false;
         let built = draw::corners(&patch, &look_f).and_then(|cs| {
-            let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
-            p.settle = prev.is_some_and(|h| h != cs.height.as_slice());
             // Skirts only toward coarse cells: two tiles meet at one height.
             let neighbour = |dx: i64, dz: i64| {
                 let n = (i64::from(k.0) + dx, i64::from(k.1) + dz);
@@ -3015,6 +3197,27 @@ fn surface_field(
             };
             let mut skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
                 .map(|(dx, dz)| if neighbour(dx, dz) { 0.0 } else { cell_m * 0.5 });
+            // A held tile also rebuilds when a neighbour tile opens or closes (its skirts).
+            let skirt_key = skirt.map(|v| u64::from(v.to_bits()));
+            if let Some(m) = hold
+                && draw::near(&p.heights, &cs.height, m)
+                && p.key.len() >= 4
+                && p.key[p.key.len() - 4..] == skirt_key
+                && draw::same_look(&cs, &p.key[..p.key.len() - 4])
+            {
+                kept = true;
+                return None;
+            }
+            let key = match hold {
+                Some(_) => {
+                    let mut key = draw::look_key(&cs);
+                    key.extend(skirt_key);
+                    key
+                }
+                None => Vec::new(),
+            };
+            let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
+            p.eased_at = prev.is_some_and(|h| h != cs.height.as_slice()).then_some(frame);
             let on = round.map(|sphere| {
                 let (x0, z0) = (k.0 as usize * t, k.1 as usize * t);
                 let face = x0 / n_fine.max(1);
@@ -3048,8 +3251,12 @@ fn surface_field(
             }
             let m = draw::mesh(&cs, 0, fine_m, prev, skirt, p.bends.first())?;
             p.heights = cs.height;
+            p.key = key;
             Some(m)
         });
+        if kept {
+            continue;
+        }
         fd.built += 1;
         match built {
             Some(m) => {
@@ -3062,8 +3269,9 @@ fn surface_field(
                     out.push((draw::tile_name(id, *k), None));
                 }
                 p.live = false;
-                p.settle = false;
+                p.eased_at = None;
                 p.heights.clear();
+                p.key.clear();
             }
         }
     }
@@ -3088,14 +3296,23 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
         let side = cell_m * grid::CHUNK as f32;
         let ncx = rt.grid.chunks_x();
         let o = rt.origin;
-        let mut push = |asset: String, at: [f32; 3]| {
+        // A mesh built on the latest tick eases by the frame's place between ticks; an older
+        // one shows where it ended (1: nothing left to ease).
+        let ease = |p: &draw::Piece| {
+            if p.eased_at == Some(fd.frame) {
+                ctx.alpha
+            } else {
+                1.0
+            }
+        };
+        let mut push = |asset: String, at: [f32; 3], alpha: f32| {
             out.push(BulkDraw {
                 asset,
                 material: None,
                 transforms: vec![[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, at[0], at[1], at[2]]],
                 shader: Some(shader.clone()), // the frame owns its draws
                 palettes: Vec::new(),
-                values: vec![[ctx.alpha, 0.0, 0.0, 0.0]],
+                values: vec![[alpha, 0.0, 0.0, 0.0]],
                 no_shadows: false,
             });
         };
@@ -3112,7 +3329,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                     let far = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt() - side * 0.5;
                     draw::level_for(far.max(0.0), side)
                 });
-                push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
+                push(format!("mesh:{}", draw::chunk_name(id, c, level)), at, ease(p));
                 continue;
             }
             let at = [
@@ -3124,7 +3341,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 let (dx, dz) = (e[0] - (at[0] + side * 0.5), e[2] - (at[2] + side * 0.5));
                 draw::level_for((dx * dx + dz * dz).sqrt(), side)
             });
-            push(format!("mesh:{}", draw::chunk_name(id, c, level)), at);
+            push(format!("mesh:{}", draw::chunk_name(id, c, level)), at, ease(p));
         }
         let Some(f) = rt.fine.as_ref() else {
             continue;
@@ -3137,7 +3354,7 @@ fn draw_hook(world: &World, ctx: &BulkDrawContext, out: &mut Vec<BulkDraw>) {
                 } else {
                     [o[0] + k.0 as f32 * tile_m, o[1], o[2] + k.1 as f32 * tile_m]
                 };
-                push(format!("mesh:{}", draw::tile_name(id, *k)), at);
+                push(format!("mesh:{}", draw::tile_name(id, *k)), at, ease(p));
             }
         }
     }

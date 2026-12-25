@@ -23,6 +23,10 @@ const TELEPORT_MIN_UP: f32 = 0.7;
 /// Entities with `C` that are not off (decision 0342: an off rig, hand or grabbable does
 /// nothing), in id order.
 fn ids_of<C: Component>(world: &mut World) -> Vec<(u64, Entity)> {
+    // Most scenes have no rig: skip building the query (it allocates) every tick.
+    if !engine_core::present::any::<C>(world) {
+        return Vec::new();
+    }
     let mut q = world.query_filtered::<(Entity, &SceneId), (With<C>, Without<Off>)>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_unstable_by_key(|(id, _)| *id);
@@ -206,10 +210,9 @@ fn locomotion(world: &mut World, e: Entity, a: &ActionState, dt: f32) -> (f32, b
             let caster = world.get_resource::<RayCaster>().copied();
             state.teleport_valid = false;
             if let (true, Some(caster)) = (aim.tracked, caster) {
-                let local = add(aim.position, Vec3::new(0.0, rig.height_offset, 0.0));
-                let (origin, rot) = compose(&t, local, aim.rotation);
-                let dir = rotate(rot, Vec3::new(0.0, 0.0, -1.0));
-                if let Some(p) = teleport_point(world, caster.0, origin, dir, loc.teleport_range) {
+                let (origin, dir) = aim_ray(&t, &aim, &rig, rig_scale(world, e));
+                let flat = Vec3::new(0.0, 1.0, 0.0);
+                if let Some(p) = teleport_point(world, caster.0, (origin, dir), loc.teleport_range, flat) {
                     state.teleport_point = p;
                     state.teleport_valid = true;
                 }
@@ -236,14 +239,24 @@ fn locomotion(world: &mut World, e: Entity, a: &ActionState, dt: f32) -> (f32, b
     (vignette * loc.vignette, jumped)
 }
 
-/// Where an aim ray lands: the first hit if it faces up, else straight down from just before
-/// the hit (or from the end of the ray). `None` if there is no walkable ground.
+/// The teleport aim ray in the world: where it starts and where it points. The aim pose is
+/// placed in the play space as the hands are (scaled with the rig's `ViewScale`), so the ray
+/// leaves the hand that is drawn.
+fn aim_ray(t: &Transform, aim: &pose::Pose, rig: &XrRig, s: f32) -> (Vec3, Vec3) {
+    let local = scaled(add(aim.position, Vec3::new(0.0, rig.height_offset, 0.0)), s);
+    let (origin, rot) = compose(t, local, aim.rotation);
+    (origin, rotate(rot, Vec3::new(0.0, 0.0, -1.0)))
+}
+
+/// Where an aim ray lands: the first hit if it faces `up` (unit; world +Y on flat ground, away
+/// from a round world's centre), else straight down along `-up` from just before the hit (or
+/// from the end of the ray). `None` if there is no walkable ground.
 fn teleport_point(
     world: &World,
     ray: engine_core::module::RayFn,
-    origin: Vec3,
-    dir: Vec3,
+    (origin, dir): (Vec3, Vec3),
     range: f32,
+    up: Vec3,
 ) -> Option<Vec3> {
     let filter = RayFilter {
         exclude: None,
@@ -253,12 +266,19 @@ fn teleport_point(
     let from3 = |v: [f32; 3]| Vec3::new(v[0], v[1], v[2]);
     let hit = ray(world, to3(origin), to3(dir), range, filter);
     let drop_from = match hit {
-        Some(h) if h.normal[1] >= TELEPORT_MIN_UP => return Some(from3(h.point)),
+        Some(h) if dot(from3(h.normal), up) >= TELEPORT_MIN_UP => return Some(from3(h.point)),
         Some(h) => add(origin, scale(normalize(dir), (h.distance - 0.1).max(0.0))),
         None => add(origin, scale(normalize(dir), range)),
     };
-    let down = ray(world, to3(drop_from), [0.0, -1.0, 0.0], range * 2.0, filter)?;
-    (down.normal[1] >= TELEPORT_MIN_UP).then(|| from3(down.point))
+    // 0 - up: on flat ground exactly (0, -1, 0), as before.
+    let down = ray(
+        world,
+        to3(drop_from),
+        to3(sub(Vec3::default(), up)),
+        range * 2.0,
+        filter,
+    )?;
+    (dot(from3(down.normal), up) >= TELEPORT_MIN_UP).then(|| from3(down.point))
 }
 
 fn track(world: &mut World, rigs: &BTreeMap<u64, Entity>, a: &ActionState, live: LiveOnly) {
@@ -588,10 +608,8 @@ fn ride(world: &mut World, e: Entity, body: Entity, a: &ActionState, dt: f32) ->
             let caster = world.get_resource::<RayCaster>().copied();
             state.teleport_valid = false;
             if let (true, Some(caster)) = (aim.tracked, caster) {
-                let local = add(aim.position, Vec3::new(0.0, rig.height_offset, 0.0));
-                let (origin, rot) = compose(&t, local, aim.rotation);
-                let dir = rotate(rot, Vec3::new(0.0, 0.0, -1.0));
-                if let Some(p) = teleport_point(world, caster.0, origin, dir, loc.teleport_range) {
+                let (origin, dir) = aim_ray(&t, &aim, &rig, rig_s);
+                if let Some(p) = teleport_point(world, caster.0, (origin, dir), loc.teleport_range, up) {
                     state.teleport_point = p;
                     state.teleport_valid = true;
                 }
@@ -762,5 +780,70 @@ pub(crate) fn hand_haptics(world: &mut World) {
         for p in pulses {
             h.push(p);
         }
+    }
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use engine_core::module::RayHit;
+
+    fn hit(point: Vec3, normal: Vec3, distance: f32) -> RayHit {
+        RayHit {
+            entity: 1,
+            distance,
+            point: [point.x, point.y, point.z],
+            normal: [normal.x, normal.y, normal.z],
+            tile: None,
+        }
+    }
+
+    /// A ball of radius 20 around the origin.
+    fn ball(_: &World, o: [f32; 3], d: [f32; 3], range: f32, _: RayFilter) -> Option<RayHit> {
+        let (o, d) = (
+            Vec3::new(o[0], o[1], o[2]),
+            normalize(Vec3::new(d[0], d[1], d[2])),
+        );
+        let b = dot(o, d);
+        let c = dot(o, o) - 400.0;
+        let disc = b * b - c;
+        if disc < 0.0 {
+            return None;
+        }
+        let t = -b - disc.sqrt();
+        if !(0.0..=range).contains(&t) {
+            return None;
+        }
+        let p = add(o, scale(d, t));
+        Some(hit(p, normalize(p), t))
+    }
+
+    #[test]
+    fn teleport_lands_on_the_side_of_a_round_world() {
+        let world = World::new();
+        // Standing on the equator at +x, aiming down and ahead along the ground.
+        let up = Vec3::new(1.0, 0.0, 0.0);
+        let origin = Vec3::new(21.5, 0.0, 0.0);
+        let dir = normalize(Vec3::new(-1.0, 0.0, -1.0));
+        let p = teleport_point(&world, ball, (origin, dir), 10.0, up).unwrap();
+        assert!((length(p) - 20.0).abs() < 1e-3, "on the ground: {p:?}");
+        // On flat-ground terms (up = +Y) the same ground is a wall, as before.
+        assert!(teleport_point(&world, ball, (origin, dir), 10.0, Vec3::new(0.0, 1.0, 0.0)).is_none());
+    }
+
+    #[test]
+    fn the_teleport_ray_leaves_the_scaled_hand() {
+        let aim = pose::Pose {
+            position: Vec3::new(0.5, 1.2, -0.2),
+            rotation: Quat::default(),
+            tracked: true,
+        };
+        let rig = XrRig { height_offset: 0.0 };
+        let (origin, _) = aim_ray(&Transform::default(), &aim, &rig, 3.0);
+        assert!(
+            length(sub(origin, Vec3::new(1.5, 3.6, -0.6))) < 1e-5,
+            "{origin:?}"
+        );
     }
 }

@@ -1643,13 +1643,16 @@ pub(crate) fn numbers_at(tw: &TerrainWorld, x_mm: i64, z_mm: i64, layer: usize) 
 /// Height (metres) and normal at a world point in metres, on any tiled terrain.
 pub(crate) fn height_normal(tw: &TerrainWorld, x: f64, z: f64) -> Option<(f64, [f64; 3])> {
     tw.tiles.values().find_map(|set| {
-        let (tile, _, _) = tile_at(set, to_mm(x), to_mm(z))?;
+        let (tile, tile_px, tile_pz) = tile_at(set, to_mm(x), to_mm(z))?;
         let s = set.spec.tile_mm() as f64 / 1000.0;
         let o = set.origin_mm.map(|v| v as f64 / 1000.0);
-        let (px, pz) = (x - o[0], z - o[2]);
-        let tx = (px / s).floor().clamp(0.0, f64::from(set.spec.tiles_x - 1));
-        let tz = (pz / s).floor().clamp(0.0, f64::from(set.spec.tiles_z - 1));
-        let (h, n) = tile.grid.at(px - tx * s, pz - tz * s)?;
+        // Where that tile starts, from the same whole millimetres that chose it: a point less
+        // than half a millimetre before a border belongs to the tile after it, and must not be
+        // read at that tile's far side (decision 0777).
+        let start = |mm: i64, origin: i64, within: i64| (mm - origin - within) as f64 / 1000.0;
+        let px = x - o[0] - start(to_mm(x), set.origin_mm[0], tile_px);
+        let pz = z - o[2] - start(to_mm(z), set.origin_mm[2], tile_pz);
+        let (h, n) = tile.grid.at(px.clamp(0.0, s), pz.clamp(0.0, s))?;
         Some((h + o[1], n))
     })
 }
@@ -1997,6 +2000,13 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
     let radius = to_mm(e.radius);
     if radius < 1 {
         return Err("the radius must be at least 1 mm".into());
+    }
+    // Refused before any stroke, so no face or tile is changed by half an edit.
+    if radius > crate::grid::MAX_RADIUS_MM {
+        return Err(format!(
+            "the radius must be at most {} km",
+            crate::grid::MAX_RADIUS_MM / 1_000_000
+        ));
     }
     let strokes = strokes_of(&set.spec, cx, cz, radius);
     if strokes.is_empty() {

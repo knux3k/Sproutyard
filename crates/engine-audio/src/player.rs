@@ -7,7 +7,7 @@
 //! loud they are at the listener; the loudest up to the limit are real kira voices, the rest
 //! keep time silently and start mid-sound when they rank in (`voices.rs`).
 
-use crate::clip::{Clip, ClipHandle, Start};
+use crate::clip::{self, Clip, ClipHandle, Start};
 use crate::cues::MusicBar;
 use crate::fx::{FxBuilder, FxHandle};
 use crate::head::{Cues, HeadBuilder, HeadHandle, SoundDirection, SoundHead};
@@ -19,11 +19,12 @@ use crate::space::{
 use crate::synth_host::SynthHost;
 use crate::voices::{Candidate, FAR_EVERY, FAR_SHARE, Ranker, SoundCounts, SoundField, advance};
 use crate::{
-    AudioSource, Ear, Heard, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox, head_cues, hear,
-    listener_ear, load_clip, place,
+    AudioSource, Ear, Heard, HearingCell, OPEN_HZ, SoundBank, SoundPitch, SoundSpatial, SynthOutbox,
+    head_cues, hear, listener_ear, load_clip, place,
 };
 use bevy_ecs::prelude::*;
 use engine_core::builtin::Position;
+use engine_core::frame::{CellPoint, CellPosition};
 use engine_core::module::EventLog;
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
@@ -50,6 +51,8 @@ pub const MAX_PER_SOUND: usize = 12;
 const MAX_COUNTED_SOUNDS: usize = 32;
 /// Most `Music` entities playing at once (kira has 8 clocks).
 const MAX_MUSIC: usize = 4;
+/// Sound names whose failure is remembered; past it the list starts again.
+const MAX_FAILED: usize = 256;
 /// Parameter changes glide over this long, so per-frame updates do not crackle.
 const GLIDE: Duration = Duration::from_millis(30);
 /// Tracks the player may hold: one per voice and per music stem (decision 0495).
@@ -104,6 +107,7 @@ type FollowQuery = QueryState<(
     Option<&'static SoundSpatial>,
     Option<&'static SoundPitch>,
     Option<&'static SoundOcclusion>,
+    Option<&'static CellPosition>,
 )>;
 
 /// A followed entity as read this frame (owned copies of a few numbers).
@@ -127,15 +131,20 @@ fn follow(
 ) -> Option<Followed> {
     let id = v.id?;
     let mut read = |e: Entity| {
-        let (sid, off, source, t, p, spatial, pitch, occlusion) = q.get(world, e).ok()?;
+        let (sid, off, source, t, p, spatial, pitch, occlusion, cell) = q.get(world, e).ok()?;
         if sid.0 != id || off {
             return None;
         }
         let t = t.copied().unwrap_or_default();
         Some(Followed {
-            pos: p.map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
-                [p.x, p.y, p.z]
-            }),
+            // In the listener's cell, as `place` puts the first hearing (decision 0379).
+            pos: crate::in_hearing_cell(
+                world,
+                cell.map_or([0; 3], CellPosition::cell),
+                p.map_or([t.translation.x, t.translation.y, t.translation.z], |p| {
+                    [p.x, p.y, p.z]
+                }),
+            ),
             volume: source.filter(|s| s.sound == v.sound).map(|s| s.volume),
             spatial: spatial.copied(),
             rate: pitch.map_or(1.0, |p| p.rate),
@@ -423,7 +432,10 @@ struct MusicVoice {
 /// type parameter rather than two players, so the mixdown runs exactly the device's code.
 pub struct Player<B: Backend = DefaultBackend> {
     manager: AudioManager<B>,
-    cache: BTreeMap<String, Clip>,
+    cache: clip::Cache,
+    /// Sounds that failed to load, with the message: not read again every frame until a hot
+    /// reload touches the file, the language or the bank changes (at most [`MAX_FAILED`]).
+    failed: BTreeMap<String, String>,
     /// Sound files whose sidecar asks for it are decoded while they play (decision 0509).
     /// Off for the offline mixdown: kira decodes a streamed sound on a thread of its own,
     /// which a render faster than real time would outrun, so the output would vary.
@@ -436,6 +448,8 @@ pub struct Player<B: Backend = DefaultBackend> {
     music: BTreeMap<u64, MusicVoice>,
     head: Option<([f32; 3], [f32; 4])>,
     last_ear: Option<[f32; 3]>,
+    /// The listener's cell on the last frame: places are measured from it.
+    last_cell: Option<HearingCell>,
     /// The `SoundBank` buffers already converted (by `bank:` name), to convert each once.
     bank_seen: BTreeMap<String, Arc<[f32]>>,
     bank_version: Option<u64>,
@@ -585,7 +599,8 @@ impl<B: Backend> Player<B> {
     pub(crate) fn with_manager(manager: AudioManager<B>, base_dir: PathBuf) -> Self {
         Self {
             manager,
-            cache: BTreeMap::new(),
+            cache: clip::Cache::new(clip::CACHE_BYTES),
+            failed: BTreeMap::new(),
             stream_files: false,
             language_serial: engine_host::files::language_serial(),
             base_dir,
@@ -594,6 +609,7 @@ impl<B: Backend> Player<B> {
             music: BTreeMap::new(),
             head: None,
             last_ear: None,
+            last_cell: None,
             bank_seen: BTreeMap::new(),
             bank_version: None,
             synth: None,
@@ -782,6 +798,7 @@ impl<B: Backend> Player<B> {
         if on != self.stream_files {
             self.stream_files = on;
             self.cache.clear();
+            self.failed.clear();
         }
     }
 
@@ -800,12 +817,25 @@ impl<B: Backend> Player<B> {
         if serial != self.language_serial {
             self.language_serial = serial;
             self.cache
-                .retain(|k, _| !engine_host::files::per_language_kind(Path::new(k.as_str())));
+                .retain(|k| !engine_host::files::per_language_kind(Path::new(k)));
+            self.failed.clear();
         }
         if let Some(d) = self.cache.get(sound) {
             return Ok(d.clone());
         }
-        let d = load_clip(sound, &self.base_dir, self.stream_files)?;
+        if let Some(m) = self.failed.get(sound) {
+            return Err(m.clone()); // the caller reports it; the map keeps its own
+        }
+        let d = match load_clip(sound, &self.base_dir, self.stream_files) {
+            Ok(d) => d,
+            Err(m) => {
+                if self.failed.len() >= MAX_FAILED {
+                    self.failed.clear();
+                }
+                self.failed.insert(sound.to_string(), m.clone()); // kept and returned
+                return Err(m);
+            }
+        };
         // The cache and the caller each hold a reference to the same frames or bytes.
         self.cache.insert(sound.to_string(), d.clone());
         Ok(d)
@@ -1088,6 +1118,7 @@ impl<B: Backend> Player<B> {
                 scale,
             });
         }
+        self.follow_cell(world);
         if let Some(e) = ear.as_mut() {
             if let Some(last) = self.last_ear
                 && dt > 0.0
@@ -1202,6 +1233,7 @@ impl<B: Backend> Player<B> {
         self.stats.rays += rays.cast;
         self.stats.occluded = rays.occluded;
         self.update_fields(world, ear.as_ref(), &mut problems);
+        self.leave_stale_buses();
         self.rank(&mut problems);
         self.update_music(world, &mut problems);
         let sounding: Vec<usize> = self
@@ -1213,7 +1245,73 @@ impl<B: Backend> Player<B> {
             .collect();
         self.mixer
             .update(&sounding, dt, engine_core::time::paused_now(world));
+        self.drop_silent_buses(dt);
         problems
+    }
+
+    /// Voices on a bus the current mix no longer names (a scene change, decision 0888) go to
+    /// `master` of the new mix: a sounding one fades out on the old bus and the ranking starts
+    /// it again on the new one where its clock is. Music keeps its bus until it stops (its
+    /// stems share one clock and cannot start again mid-piece in step).
+    fn leave_stale_buses(&mut self) {
+        let mixer = &self.mixer;
+        for v in &mut self.voices {
+            if !mixer.stale(v.bus) {
+                continue;
+            }
+            v.bus = 0;
+            v.fresh = false;
+            if let Some(mut r) = v.real.take() {
+                stop_after_fade(&r.fx, &mut r.handle, 0.0);
+            }
+        }
+        self.spares.retain(|s| !mixer.stale(s.bus));
+    }
+
+    /// Drops the stale buses that fell silent, and renumbers what plays on the others.
+    fn drop_silent_buses(&mut self, dt: f32) {
+        let users: Vec<usize> = self
+            .voices
+            .iter()
+            .map(|v| v.bus)
+            .chain(self.music.values().map(|m| m.bus))
+            .collect();
+        let Some(map) = self.mixer.prune(&users, dt) else {
+            return;
+        };
+        let to = |i: usize| map.get(i).copied().flatten();
+        for v in &mut self.voices {
+            v.bus = to(v.bus).unwrap_or(0);
+        }
+        for m in self.music.values_mut() {
+            m.bus = to(m.bus).unwrap_or(0);
+        }
+        self.spares.retain_mut(|s| match to(s.bus) {
+            Some(j) => {
+                s.bus = j;
+                true
+            }
+            None => false,
+        });
+    }
+
+    /// When the listener went into another cell, moves what is remembered of the last frame
+    /// into it: measured from the old cell it would read as a jump of a whole cell, and be
+    /// heard as one (Doppler).
+    fn follow_cell(&mut self, world: &World) {
+        let now = world.get_resource::<HearingCell>().copied();
+        if let (Some(old), Some(new)) = (self.last_cell, now)
+            && old != new
+        {
+            let moved = |p: [f32; 3]| {
+                CellPoint::new(old.cell, p).minus(&CellPoint::new(new.cell, [0.0; 3]), new.cell_m)
+            };
+            self.last_ear = self.last_ear.map(moved);
+            for v in &mut self.voices {
+                v.last_position = v.last_position.map(moved);
+            }
+        }
+        self.last_cell = now;
     }
 
     /// Makes the space's reverb the first time the world has a `ReverbZone` and steers it to
@@ -1376,9 +1474,11 @@ impl<B: Backend> Player<B> {
         }
         self.reload_generation = Some(batch.generation);
         let changes = batch.changes();
+        // A file that failed is tried again when it changes.
+        self.failed.retain(|k, _| !changes.touches(k));
         let keys: Vec<String> = self
             .cache
-            .keys()
+            .names()
             .filter(|k| changes.touches(k))
             .cloned()
             .collect();
@@ -1404,6 +1504,7 @@ impl<B: Backend> Player<B> {
             return;
         }
         self.bank_version = Some(bank.version());
+        self.failed.retain(|k, _| !k.starts_with("bank:"));
         let gone: Vec<String> = self
             .bank_seen
             .keys()
@@ -1551,6 +1652,11 @@ impl<B: Backend> Player<B> {
 
     /// Starts the stems of `m` together, `at` seconds in (each stem wraps at its own length).
     fn start_music(&mut self, m: &Music, bus: Option<&str>, at: Option<f64>) -> Result<MusicVoice, String> {
+        // Every stem is loaded first: a stem that fails makes no clock and no tracks.
+        let mut clips = Vec::with_capacity(m.layers.len());
+        for l in &m.layers {
+            clips.push(self.data(&l.sound)?);
+        }
         let mut clock = self
             .manager
             .add_clock(ClockSpeed::TicksPerSecond(100.0))
@@ -1562,8 +1668,7 @@ impl<B: Backend> Player<B> {
         });
         let mut stems = Vec::new();
         let mut on_bus = 0;
-        for (i, l) in m.layers.iter().enumerate() {
-            let clip = self.data(&l.sound)?;
+        for (i, (l, clip)) in m.layers.iter().zip(clips).enumerate() {
             let length = clip.seconds();
             let how = Start {
                 panning: 0.0,
@@ -1642,6 +1747,94 @@ mod tests {
     }
 
     #[test]
+    fn a_scene_without_a_mix_does_not_keep_the_last_scenes_volumes() {
+        let dir = engine_host::temp_dir("mix-gone").unwrap();
+        let mut p = Player::offline(dir.path().to_path_buf(), 48_000).unwrap();
+        let mut music = crate::mixer::Bus::new("music", "");
+        music.volume = 0.25;
+        let mut master = crate::mixer::Bus::new("master", "");
+        master.mute = true;
+        let mut world = World::new();
+        world.insert_resource(AudioMix {
+            buses: vec![master, music],
+        });
+        p.frame(&mut world, 0.1);
+        let gains: Vec<f32> = p.buses().iter().map(|b| b.gain).collect();
+        assert_eq!(gains, vec![0.0, 0.25]);
+        // The next scene has no mix: every bus is open again, as without buses.
+        world.remove_resource::<AudioMix>();
+        p.frame(&mut world, 0.1);
+        let gains: Vec<f32> = p.buses().iter().map(|b| b.gain).collect();
+        assert_eq!(gains, vec![1.0, 1.0]);
+    }
+
+    fn mix_of(names: &[&str]) -> AudioMix {
+        AudioMix {
+            buses: names.iter().map(|n| crate::mixer::Bus::new(n, "")).collect(),
+        }
+    }
+
+    fn bus_names(p: &Player<MemoryBackend>) -> Vec<String> {
+        p.buses().into_iter().map(|b| b.name).collect()
+    }
+
+    /// The name of the bus voice `i` plays on, and whether it sounds.
+    fn voice_bus(p: &Player<MemoryBackend>, i: usize) -> (String, bool) {
+        let v = &p.voices[i];
+        (bus_names(p)[v.bus].clone(), v.real.is_some())
+    }
+
+    #[test]
+    fn scene_changes_with_other_mixes_keep_the_bus_count_bounded() {
+        let mut p = Player::offline(PathBuf::new(), 48_000).unwrap();
+        let mut world = World::new();
+        for level in 0..40 {
+            let a = format!("a{level}");
+            let b = format!("b{level}");
+            world.insert_resource(mix_of(&["master", &a, &b]));
+            for _ in 0..10 {
+                assert_eq!(p.frame(&mut world, 0.05), Vec::<String>::new(), "level {level}");
+            }
+            let names = bus_names(&p);
+            assert!(names.len() <= 5, "level {level}: {names:?}");
+            assert!(
+                names.contains(&a) && names.contains(&b),
+                "level {level}: {names:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_sound_playing_through_a_scene_change_keeps_playing_on_the_right_bus() {
+        let mut p = Player::offline(PathBuf::new(), 48_000).unwrap();
+        let mut world = World::new();
+        world.insert_resource(EventLog::default());
+        world.insert_resource(mix_of(&["master", "sfx", "music"]));
+        p.frame(&mut world, 0.01);
+        for bus in ["sfx", "music"] {
+            world.resource_mut::<EventLog>().push(
+                0,
+                "sound",
+                None,
+                None,
+                json!({ "sound": "builtin:beep", "gain": 1.0, "pan": 0.0, "looping": true, "bus": bus }),
+            );
+        }
+        p.frame(&mut world, 0.01);
+        assert_eq!(voice_bus(&p, 0), ("sfx".to_string(), true));
+        assert_eq!(voice_bus(&p, 1), ("music".to_string(), true));
+        // The next scene has `music` and `ui`, no `sfx`: the `sfx` sound moves to `master`.
+        world.insert_resource(mix_of(&["master", "ui", "music"]));
+        for _ in 0..20 {
+            p.frame(&mut world, 0.05);
+        }
+        assert_eq!(bus_names(&p), vec!["master", "music", "ui"]);
+        assert_eq!(voice_bus(&p, 0), ("master".to_string(), true));
+        assert_eq!(voice_bus(&p, 1), ("music".to_string(), true));
+        assert_eq!(p.voices.len(), 2);
+    }
+
+    #[test]
     fn a_marked_file_streams_when_the_player_streams_and_keeps_its_length() {
         let dir = streaming_project("stream-mark", Some(r#"{"streaming": true}"#));
         let log = log_of(&[("tone.ogg", 1.0)]);
@@ -1660,7 +1853,7 @@ mod tests {
             "{} vs {decoded}",
             p.voices[0].length
         );
-        assert!(p.cache["tone.ogg"].is_streamed());
+        assert!(p.cache.get("tone.ogg").is_some_and(Clip::is_streamed));
         // Without a sidecar the streaming player still decodes whole.
         let plain = streaming_project("stream-plain", None);
         let mut p = Player::offline(plain.path().to_path_buf(), 48_000).unwrap();
@@ -1810,5 +2003,58 @@ mod tests {
         p.play_new(&log);
         assert_eq!(p.voices(), 1);
         assert_eq!(p.voices[0].sound, "builtin:beep");
+    }
+
+    /// A source one metre from the listener across a cell border, and both of them carried on
+    /// into the next cell: it stays as loud as at the first hearing, with no Doppler jump.
+    #[test]
+    fn a_voice_across_a_cell_border_is_heard_from_where_it_is() {
+        use engine_core::frame::CellFrame;
+        let mut world = World::new();
+        world.insert_resource(CellFrame {
+            cell_m: 40.0,
+            ..CellFrame::default()
+        });
+        world.insert_resource(EventLog::default());
+        let at = |x: f32| Position { x, y: 0.0, z: 0.0 };
+        let cell = |x: i32| CellPosition { x, y: 0, z: 0 };
+        let ears = world
+            .spawn((
+                SceneId(1),
+                crate::AudioListener { volume: 1.0 },
+                at(39.5),
+                cell(0),
+            ))
+            .id();
+        let spatial = SoundSpatial {
+            max_distance: 20.0,
+            doppler: 1.0,
+            ..SoundSpatial::default()
+        };
+        let source = AudioSource {
+            sound: "builtin:beep".into(),
+            volume: 1.0,
+            looping: true,
+            trigger: crate::SoundTrigger::OnJump,
+        };
+        world.spawn((SceneId(2), source, spatial, at(0.5), cell(1)));
+        let mut p = Player::offline(PathBuf::new(), 48_000).unwrap();
+        world.resource_mut::<EventLog>().push(
+            0,
+            "sound",
+            Some(2),
+            None,
+            json!({ "sound": "builtin:beep", "gain": 1.0, "pan": 0.0, "looping": true, "lowpass_hz": 20000.0 }),
+        );
+        for frame in 0..4 {
+            assert_eq!(p.frame(&mut world, 1.0 / 60.0), Vec::<String>::new());
+            let v = &p.voices[0];
+            assert!(v.gain > 0.9, "frame {frame}: gain {}", v.gain);
+            assert!((v.rate - 1.0).abs() < 1e-3, "frame {frame}: rate {}", v.rate);
+            if frame == 1 {
+                // The same place, named from the next cell.
+                world.entity_mut(ears).insert((at(-0.5), cell(1)));
+            }
+        }
     }
 }

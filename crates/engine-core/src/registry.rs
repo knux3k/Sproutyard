@@ -368,6 +368,8 @@ impl Registry {
                 .map(|e| (e.name, e.get))
                 .collect(),
         ));
+        // Where each looked-up `<entity>` part was found (decision 0886); a cache only.
+        world.insert_resource(crate::fields::FoundEntities::default());
     }
 
     /// Looks a type up by scene name.

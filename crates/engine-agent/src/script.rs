@@ -301,9 +301,35 @@ fn run_tsc(agent: &Agent, files: &[String]) -> Result<Vec<Diagnostic>, String> {
             format!("cannot start tsc: {e}")
         }
     })?;
-    let text = String::from_utf8_lossy(&out.stdout);
-    // `path(line,col): error TS1234: message`; most 200 lines, so output stays bounded.
-    Ok(text.lines().filter_map(tsc_line).take(200).collect())
+    Ok(tsc_result(
+        out.status.success(),
+        &String::from_utf8_lossy(&out.stdout),
+        &String::from_utf8_lossy(&out.stderr),
+    ))
+}
+
+/// The diagnostics of one tsc run. `path(line,col): error TS1234: message`; at most 200
+/// lines, so output stays bounded. A failed run with no error that names a place (an option
+/// this tsc rejects, a crash) is still an error, carrying tsc's first line.
+fn tsc_result(succeeded: bool, stdout: &str, stderr: &str) -> Vec<Diagnostic> {
+    let mut found: Vec<Diagnostic> = stdout.lines().filter_map(tsc_line).take(200).collect();
+    if !succeeded
+        && !found
+            .iter()
+            .any(|d| d.severity == engine_core::error::Severity::Error)
+    {
+        let first = stdout
+            .lines()
+            .chain(stderr.lines())
+            .map(str::trim)
+            .find(|l| !l.is_empty())
+            .unwrap_or("no output");
+        found.push(
+            Diagnostic::error(engine_script::codes::TYPE, format!("tsc failed: {first}"))
+                .fix("check that the installed TypeScript is 5.0 or newer"),
+        );
+    }
+    found
 }
 
 fn tsc_line(line: &str) -> Option<Diagnostic> {
@@ -318,4 +344,20 @@ fn tsc_line(line: &str) -> Option<Diagnostic> {
         Diagnostic::warning(engine_script::codes::TYPE, message)
     };
     Some(d.file(file.replace('\\', "/")).at(l.parse().ok(), c.parse().ok()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_tsc_run_with_no_placed_error_is_an_error() {
+        let out = "error TS5023: Unknown compiler option '--allowImportingTsExtensions'.";
+        let found = tsc_result(false, out, "");
+        assert_eq!(found.len(), 1);
+        assert!(found[0].message.contains("TS5023"), "{}", found[0].message);
+        assert!(tsc_result(true, "", "").is_empty());
+        let placed = "a.ts(3,5): error TS2322: Type 'string' is not assignable to type 'number'.";
+        assert_eq!(tsc_result(false, placed, "").len(), 1);
+    }
 }

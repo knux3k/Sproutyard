@@ -6,7 +6,6 @@
 
 use crate::{Script, ScriptInbox};
 use bevy_ecs::prelude::*;
-use engine_core::module::EventLog;
 use engine_core::scene::SceneId;
 use serde_json::{Value, json};
 
@@ -17,11 +16,9 @@ pub(crate) fn deliver(world: &mut World, previous: Option<u64>) {
     let Some(previous) = previous else {
         return;
     };
-    let Some(log) = world.get_resource::<EventLog>() else {
-        return;
-    };
     let mut mail: Vec<(u64, Value)> = Vec::new();
-    for ev in log.of_tick(previous) {
+    // Through the snapshot's carry after a restore (decision 0886).
+    for ev in crate::listen::events_of(world, previous) {
         if !ev.kind.starts_with("hand_") || mail.len() >= MAX {
             continue;
         }

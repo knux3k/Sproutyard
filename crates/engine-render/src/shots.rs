@@ -141,9 +141,17 @@ impl ShotDraws {
 
     /// Takes this frame's requests from the world (none without a `Shots` resource) and
     /// makes their targets. `clear` is the main camera's background color and `screen` the
-    /// size of the frame's own view (for requests of size 0 by 0). Read-backs wait while
-    /// `done` plus those in flight would pass `Shots::LIMIT`.
-    pub fn plan(&mut self, device: &wgpu::Device, world: &mut World, clear: [f32; 4], screen: (u32, u32)) {
+    /// size of the frame's own view (for requests of size 0 by 0). At most `room` shots are
+    /// planned: the views left after the frame's own (see `CameraViews::shot_room`); the rest
+    /// wait for the next frame (decision 0886). Read-backs also wait while `done` plus those
+    /// in flight would pass `Shots::LIMIT`.
+    pub fn plan(
+        &mut self,
+        device: &wgpu::Device,
+        world: &mut World,
+        (clear, screen): ([f32; 4], (u32, u32)),
+        room: usize,
+    ) {
         self.planned.clear();
         self.frame += 1;
         let Some(mut shots) = world.get_resource_mut::<Shots>() else {
@@ -152,14 +160,13 @@ impl ShotDraws {
         if shots.requests.is_empty() {
             return;
         }
-        let room = Shots::LIMIT.saturating_sub(shots.done.len() + self.reading.len());
+        let read_room = Shots::LIMIT.saturating_sub(shots.done.len() + self.reading.len());
         let mut reads = 0;
         let mut kept = Vec::new();
-        // At most MAX_VIEWS - 2 shots a frame: the frame's own one or two views come first.
-        let max = crate::MAX_VIEWS - 2;
+        let max = room.min(crate::MAX_VIEWS);
         for r in shots.requests.drain(..) {
             let is_read = r.image.is_empty();
-            if self.planned.len() >= max || (is_read && reads >= room) {
+            if self.planned.len() >= max || (is_read && reads >= read_room) {
                 kept.push(r);
                 continue;
             }
@@ -431,7 +438,7 @@ pub fn take_now(
     (clear, screen): ([f32; 4], (u32, u32)),
 ) -> Result<usize, engine_core::Errors> {
     crate::problems::print(&crate::Problems::default().strict(renderer.prepare(frame))?);
-    draws.plan(&gpu.device, world, clear, screen);
+    draws.plan(&gpu.device, world, (clear, screen), crate::MAX_VIEWS);
     let n = draws.planned.len();
     if n > 0 {
         let mut encoder = gpu.device.create_command_encoder(&Default::default());

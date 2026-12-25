@@ -55,7 +55,8 @@ pub struct SlotInfo {
     pub bytes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub header: Option<SaveHeader>,
-    /// Set when the header cannot be read (loading would try the backup).
+    /// Set when the header cannot be read (loading tries the backup; `header` is then the
+    /// backup's when that one reads).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
     pub has_backup: bool,
@@ -303,9 +304,15 @@ impl SaveStore {
     pub fn info(&self, slot: &str) -> SlotInfo {
         let path = self.path(slot);
         let bytes = self.disk.len(&path).unwrap_or(0);
+        // A slot whose file is unreadable but whose backup reads shows the backup's header, as
+        // loading it would load the backup (decision 0881). Before, the menu showed it as
+        // damaged and "continue" skipped a save that loads.
         let (header, problem) = match read_header(&self.disk, &path) {
             Ok(h) => (Some(h), None),
-            Err(e) => (None, Some(e.message)),
+            Err(e) => match read_header(&self.disk, &self.backup_path(slot)) {
+                Ok(h) => (Some(h), Some(format!("{}; the backup loads", e.message))),
+                Err(_) => (None, Some(e.message)),
+            },
         };
         SlotInfo {
             slot: slot.to_string(),

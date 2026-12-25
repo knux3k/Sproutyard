@@ -12,6 +12,8 @@
 
 use bevy_ecs::prelude::*;
 
+use crate::round::{FACES, Sphere, round_world};
+
 /// A sample that lies on no ground.
 pub const NO_GROUND: i64 = i64::MIN;
 
@@ -91,6 +93,12 @@ pub type GroundChangedFn = fn(&World, &mut Vec<GroundRect>);
 pub type GroundNumbersFn = fn(&World, i64, i64, usize, &mut Vec<i64>);
 /// Height (metres) and unit normal at a world point, for game code placing things.
 pub type GroundHeightAtFn = fn(&World, f64, f64) -> Option<(f64, [f64; 3])>;
+/// Heights of a rectangle in mm for a reader whose own cells are the last argument wide, when
+/// it samples them finer than that (several samples a cell). Ground that streams in parts
+/// answers such a reader the way it answers cells that wide, whatever is loaded: from the
+/// same coarse heights, blended between their points. So machines with different parts
+/// loaded read the same samples. Otherwise as [`GroundHeightsFn`].
+pub type GroundCoarseHeightsFn = fn(&World, &GroundRead, i64, &mut [i64]) -> usize;
 /// Applies one stroke to the ground under its centre; returns the vertices changed. For
 /// game code and scripts: other simulation modules read the ground and never write it.
 pub type GroundEditFn = fn(&mut World, &GroundEdit) -> Result<usize, String>;
@@ -105,6 +113,7 @@ pub struct GroundAccess {
     pub numbers: GroundNumbersFn,
     pub height_at: GroundHeightAtFn,
     pub edit: GroundEditFn,
+    pub coarse_heights: GroundCoarseHeightsFn,
 }
 
 impl GroundAccess {
@@ -112,6 +121,127 @@ impl GroundAccess {
     pub fn read_heights(world: &World, read: &GroundRead, out: &mut [i64]) -> Option<usize> {
         let a = world.get_resource::<GroundAccess>()?;
         Some((a.heights)(world, read, out))
+    }
+
+    /// Height (metres) and unit normal of the ground at world `(x, z)`; `None` off the ground
+    /// or without a ground module. On round ground `x` and `z` are strip coordinates
+    /// ([`GroundStrip`]); [`GroundAccess::height_at_point`] takes a point in space instead.
+    pub fn height_at(world: &World, x: f64, z: f64) -> Option<(f64, [f64; 3])> {
+        let a = world.get_resource::<GroundAccess>()?;
+        (a.height_at)(world, x, z)
+    }
+
+    /// The ground under a point in space (metres): on flat ground straight below or above it,
+    /// on round ground on the line from the planet's centre. `None` off the ground, at the
+    /// planet's centre or without a ground module. On a round world this looks the planet up
+    /// in the scene; a system that asks for many points takes a [`GroundStrip`] once.
+    pub fn height_at_point(world: &World, p: [f64; 3]) -> Option<GroundPoint> {
+        match GroundStrip::of(world) {
+            Some(strip) => strip.height_at_point(world, p),
+            // Round ground whose planet is missing has no flat reading to give.
+            None if GroundFaces::face_mm(world).is_some() => None,
+            None => {
+                let (height, normal) = Self::height_at(world, p[0], p[2])?;
+                Some(GroundPoint {
+                    height,
+                    point: [p[0], height, p[2]],
+                    normal,
+                })
+            }
+        }
+    }
+
+    /// One stroke on the ground (what the `terrain_edit` operation does), seen by
+    /// [`GroundAccess::height_at`] at once. Returns the vertices changed; `None` without a
+    /// ground module.
+    pub fn edit(world: &mut World, e: &GroundEdit) -> Option<Result<usize, String>> {
+        let a = *world.get_resource::<GroundAccess>()?;
+        Some((a.edit)(world, e))
+    }
+}
+
+/// The ground under a point in space.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundPoint {
+    /// Metres: world Y on flat ground, above the sphere on round ground.
+    pub height: f64,
+    /// The point on the ground, in the same frame as the point asked about.
+    pub point: [f64; 3],
+    /// The unit normal of the ground there, out of it, in the same frame as `point`: what
+    /// something standing on a slope takes as its up.
+    pub normal: [f64; 3],
+}
+
+/// How points in space find a round world's ground strip: the planet's cube map and the face
+/// side. Plain data by value; it stays right for as long as the scene's planet does.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GroundStrip {
+    sphere: Sphere,
+    face_mm: i64,
+}
+
+impl GroundStrip {
+    /// The strip of this world's round ground; `None` when the ground is flat or missing.
+    /// Looks through the scene's entities for the planet.
+    pub fn of(world: &World) -> Option<Self> {
+        let face_mm = GroundFaces::face_mm(world).filter(|&m| m > 0)?;
+        let (_, rw, _) = round_world(world)?;
+        Some(Self {
+            sphere: Sphere::new(f64::from(rw.radius_m), face_mm as f64 / 1000.0),
+            face_mm,
+        })
+    }
+
+    /// The strip `(x, z)` in metres under a point from the planet's centre: what
+    /// [`GroundEdit`], [`StoreEdit`] and [`GroundAccess::height_at`] take on round ground.
+    pub fn xz(&self, p: [f64; 3]) -> (f64, f64) {
+        let (x, z) = self.sphere.strip_mm(p, self.face_mm);
+        (x as f64 / 1000.0, z as f64 / 1000.0)
+    }
+
+    /// [`GroundAccess::height_at_point`] without looking the planet up again.
+    pub fn height_at_point(&self, world: &World, p: [f64; 3]) -> Option<GroundPoint> {
+        let out = libm::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+        if !(out.is_finite() && out > 0.0) {
+            return None;
+        }
+        let (x, z) = self.xz(p);
+        let (height, flat) = GroundAccess::height_at(world, x, z)?;
+        let r = self.sphere.radius + height;
+        Some(GroundPoint {
+            height,
+            point: p.map(|v| v / out * r),
+            normal: self.bent_normal(x, z, r, flat),
+        })
+    }
+
+    /// The seam's normal at strip `(x, z)` is the one of the face laid flat. This is the one
+    /// of the same slopes on the sphere, at `r` metres from the centre: a face's cells are
+    /// not the same size everywhere, and its axes turn from place to place.
+    fn bent_normal(&self, x: f64, z: f64, r: f64, flat: [f64; 3]) -> [f64; 3] {
+        // Small against any cell, large against f64 rounding.
+        const STEP: f64 = 1e-4;
+        let side = self.sphere.side;
+        let face = ((x / side) as usize).min(FACES - 1);
+        let s = x - face as f64 * side;
+        let up = self.sphere.dir_at(face, s, z);
+        // The ground's tangent along one strip axis: how the direction from the centre
+        // turns, times the distance out, plus the rise along that direction.
+        let tangent = |ds: f64, dt: f64, slope: f64| -> [f64; 3] {
+            let a = self.sphere.dir_at(face, s - ds, z - dt);
+            let b = self.sphere.dir_at(face, s + ds, z + dt);
+            std::array::from_fn(|i| (b[i] - a[i]) / (2.0 * STEP) * r + up[i] * slope)
+        };
+        let ts = tangent(STEP, 0.0, -flat[0] / flat[1]);
+        let tt = tangent(0.0, STEP, -flat[2] / flat[1]);
+        // `t x s` points out on every face.
+        let n = [
+            tt[1] * ts[2] - tt[2] * ts[1],
+            tt[2] * ts[0] - tt[0] * ts[2],
+            tt[0] * ts[1] - tt[1] * ts[0],
+        ];
+        let len = libm::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+        n.map(|v| v / len)
     }
 }
 
@@ -227,6 +357,7 @@ mod tests {
             numbers: |_, _, _, _, _| {},
             height_at: |_, _, _| None,
             edit: |_, _| Ok(0),
+            coarse_heights: |_, _, _, _| 0,
         });
         let mut out = [0; 12];
         assert_eq!(GroundAccess::read_heights(&w, &r, &mut out), Some(12));

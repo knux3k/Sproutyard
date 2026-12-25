@@ -53,6 +53,7 @@ pub mod codes {
     pub const CHILD: &str = "physics.child_body";
     pub const SHAPE: &str = "physics.shape";
     pub const SNAPSHOT: &str = "physics.snapshot";
+    pub const NOT_FINITE: &str = "physics.not_finite";
 }
 
 /// The physics world of the scene (3D or 2D). Not a scene component: rebuilt from
@@ -267,6 +268,18 @@ impl Module for PhysicsModule {
         r.register_resource::<structure::StructureLimits>();
         r.register_resource::<structure::StructureRequests>();
         r.set_check("StructureRequests", structure::check_requests);
+        // Numbers the solver takes as they are: one that is not finite stops the body.
+        for name in [
+            "PhysicsSettings",
+            "Velocity",
+            "AngularVelocity",
+            "ExternalForce",
+            "ExternalImpulse",
+            "Joint",
+            "GravityWell",
+        ] {
+            r.set_check(name, components::check_finite);
+        }
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -295,6 +308,8 @@ impl Module for PhysicsModule {
         world.insert_resource(engine_core::module::RayAllQuery(game::script_ray_all));
         world.insert_resource(engine_core::module::RayFirstQuery(game::script_ray_first));
         world.insert_resource(engine_core::bodies::BodyAccess { probe: probe_bodies });
+        // There from the start, so a game's system can take it as a plain `ResMut`.
+        world.init_resource::<engine_core::bodies::BodyForces>();
         let Some(settings) = world.get_resource::<PhysicsSettings>().copied() else {
             world.remove_resource::<Physics>();
             world.remove_resource::<PhysicsPlane>();
@@ -449,7 +464,6 @@ pub(crate) struct StepInput {
     dt: f32,
     gravity: [f32; 3],
     tick: u64,
-    actions: ActionState,
     dir: std::path::PathBuf,
 }
 
@@ -461,8 +475,6 @@ impl StepInput {
                 .get_resource::<PhysicsSettings>()
                 .map_or([0.0, -9.81, 0.0], |s| [s.gravity.x, s.gravity.y, s.gravity.z]),
             tick: world.resource::<SimClock>().tick,
-            // Copied: the step borrows the world mutably while it reads the actions.
-            actions: world.get_resource::<ActionState>().cloned().unwrap_or_default(),
             dir: world
                 .get_resource::<SceneDir>()
                 .map(|d| d.0.clone())
@@ -520,9 +532,16 @@ pub(crate) fn run_step(
         Physics::D3(s) => dims::d3::follow_shapes(s, world, ids, &step.dir, track, tick),
         Physics::D2(s) => dims::d2::follow_shapes(s, world, ids, &step.dir, track, tick),
     }
-    match physics {
-        Physics::D3(s) => dims::d3::tick(s, world, ids, &step.actions, dt, g, tick),
-        Physics::D2(s) => dims::d2::tick(s, world, ids, &step.actions, dt, g, tick),
+    // The actions are lent out of the world for the step, which borrows the world mutably
+    // and reads no `ActionState` of its own; copying them cost an allocation per action name.
+    let mut run = |world: &mut World, actions: &ActionState| match physics {
+        Physics::D3(s) => dims::d3::tick(s, world, ids, actions, dt, g, tick),
+        Physics::D2(s) => dims::d2::tick(s, world, ids, actions, dt, g, tick),
+    };
+    if world.contains_resource::<ActionState>() {
+        world.resource_scope(|world, actions: Mut<ActionState>| run(world, &actions));
+    } else {
+        run(world, &ActionState::default());
     }
 }
 

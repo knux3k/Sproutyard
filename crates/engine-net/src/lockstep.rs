@@ -55,10 +55,12 @@
 //! [`SessionEvent::Refused`]. Empty content sends the `HELLO` of before, so games without
 //! mods talk exactly as they did.
 
+use crate::stream::{MAX_STREAMS, StreamKind, StreamSpec, StreamValue};
 use crate::transport::{Delivery, MAX_UNRELIABLE, Micros, PeerId, Transport};
 use crate::wire::{Reader, Writer};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::sync::Arc;
 
 const FRAMES: u8 = 1;
 const INPUTS: u8 = 2;
@@ -69,6 +71,8 @@ const BYE: u8 = 6;
 const DESYNC: u8 = 7;
 const RESUME: u8 = 8;
 const REFUSE: u8 = 9;
+/// A piece of a snapshot too large for its welcome (decision 0815).
+const SNAPSHOT_PART: u8 = 10;
 
 const CH_FAST: u8 = 0;
 const CH_CONTROL: u8 = 1;
@@ -85,6 +89,38 @@ pub const KEEP_RAN: usize = 600;
 /// Control messages a client keeps from peers other than its host while it may be about to
 /// become host (`RESUME` and `HELLO` that arrive before it has taken over).
 const MAX_EARLY_CONTROL: usize = 64;
+/// Most action changes one batch holds; a player who changes more at once sends more batches,
+/// which still run in one tick. The same bound holds for one player in one tick of rollback.
+const MAX_BATCH: usize = 64;
+/// How far ahead of the last read batch, and how many waiting for a tick, a host keeps from
+/// one player. A player past it sends the rest again.
+const MAX_WAITING: usize = 1_024;
+/// Datagrams of frames one flush sends to one peer.
+const MAX_FRAME_PACKETS: usize = 4;
+/// Each frame goes to a client in this many flushes in a row (decision 0812): at 5% loss one
+/// in 8,000 frames misses all three and waits for a resend.
+const FRAME_REPEATS: usize = 3;
+/// Added to 1.25 round trips before frames a client lacks go again: a tick and the jitter
+/// of the link.
+const RESEND_MARGIN: Micros = 40_000;
+/// A snapshot up to this size goes in its welcome; a larger one in paced parts (decision
+/// 0815).
+const INLINE_SNAPSHOT: usize = 16 * 1024;
+/// Bytes of one snapshot part: four reliable fragments, so no part is a burst of more.
+const PART_BYTES: usize = 4096;
+/// A part goes only while less than this much, or two round trips at the snapshot rate if
+/// more, is waiting in the transport for the joiner: a link that cannot keep up slows the
+/// snapshot, never the frames.
+const PART_WAITING: usize = 2 * PART_BYTES;
+/// Largest snapshot a client takes in parts (the reliable layer's message limit).
+pub const MAX_SNAPSHOT_BYTES: usize = 64 << 20;
+/// Join progress is reported each time this many more bytes have come (and at the end).
+const PROGRESS_STEP: u64 = 64 * 1024;
+/// The round-trip guess before a client has confirmed anything.
+const SRTT_START: Micros = 200_000;
+/// Hashes kept from peers that the host has not reached yet, and the bytes of one.
+const MAX_THEIR_HASHES: usize = 256;
+const MAX_HASH_LEN: usize = 64;
 
 /// Session settings. Host and clients must use the same `actions` list (same order).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -96,8 +132,14 @@ pub struct LockstepConfig {
     pub hash_interval: u64,
     /// A peer silent this long (microseconds) has left.
     pub timeout_us: Micros,
-    /// Players including the host.
+    /// Players including the host, when the host plays.
     pub max_players: u8,
+    /// The host is a player with a slot of its own (slot 0 at the start). False: a host that
+    /// only runs the session, such as a dedicated server (decision 0811). It takes no slot,
+    /// sends no input and is in no roster, so all `max_players` slots go to clients; a client
+    /// needs nothing new to join it. A host made by [`Client::into_host`] always plays.
+    #[serde(skip_serializing_if = "is_true")]
+    pub host_plays: bool,
     /// Let peers that were not in the starting list join a running session.
     pub late_join: bool,
     /// When the host falls silent, the player with the lowest slot takes over (decision
@@ -115,6 +157,23 @@ pub struct LockstepConfig {
     /// 0620). Peers whose content differs are refused. Empty: no mods.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub content: String,
+    /// Streamed values (decision 0812): groups of actions whose latest value is what counts,
+    /// rounded as [`crate::stream`] states and sent only as the newest value. Their actions
+    /// are not in `actions`. Host and clients list the same streams in the same order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub streams: Vec<StreamSpec>,
+    /// Bytes a second of snapshot sent to each joining player (decision 0815), after the
+    /// frames of each flush. The default, 250,000 (2 Mbit/s), leaves room for the frames on a
+    /// 5 Mbit/s link; at 60 flushes a second at most 245,760 go (one part a flush).
+    #[serde(skip_serializing_if = "is_default_rate")]
+    pub snapshot_rate: u32,
+}
+
+/// The default [`LockstepConfig::snapshot_rate`].
+pub const SNAPSHOT_RATE: u32 = 250_000;
+
+fn is_default_rate(v: &u32) -> bool {
+    *v == SNAPSHOT_RATE
 }
 
 impl Default for LockstepConfig {
@@ -124,16 +183,24 @@ impl Default for LockstepConfig {
             hash_interval: 60,
             timeout_us: 10_000_000,
             max_players: 8,
+            host_plays: true,
             late_join: true,
             host_migration: false,
             rejoin_grace_us: 0,
             build: String::new(),
             content: String::new(),
+            streams: Vec::new(),
+            snapshot_rate: SNAPSHOT_RATE,
         }
     }
 }
 
-/// Who joined or left at a frame. Slot 0 is the host.
+/// For `skip_serializing_if`: settings written before a field existed read back the same.
+fn is_true(v: &bool) -> bool {
+    *v
+}
+
+/// Who joined or left at a frame. Slot 0 is the host when it plays.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub enum RosterEvent {
     Join { slot: u8, peer: PeerId },
@@ -147,6 +214,9 @@ pub struct Frame {
     pub roster: Vec<RosterEvent>,
     /// (slot, action index, value), in stamping order.
     pub inputs: Vec<(u8, u16, f32)>,
+    /// (slot, stream index, rounded value): a stream's new value for that player (decision
+    /// 0812). A stream not listed for a player keeps the value it had.
+    pub streams: Vec<(u8, u8, StreamValue)>,
 }
 
 /// Something the game should know about.
@@ -187,30 +257,63 @@ pub enum SessionEvent {
     /// Host: a player who dropped took its slot back within the grace time (its `Join` is in
     /// the frame just made; it gets a snapshot).
     Rejoined { slot: u8, peer: PeerId },
+    /// A snapshot sent in parts (decision 0815). Client: `done` bytes of `total` have come
+    /// from the host `peer`; `Welcomed` follows the last. Host: `done` bytes of `total` went
+    /// to the transport for the joining `peer`. Reported every 64 KiB and at the end.
+    JoinProgress { peer: PeerId, done: u64, total: u64 },
 }
 
 /// Why a peer with other content is refused.
 pub const OTHER_CONTENT: &str = "another set of mods";
+/// Why a peer is refused when every slot is taken (decision 0811).
+pub const SESSION_FULL: &str = "the session is full";
+/// Why a peer is refused when it speaks another version of this protocol (decision 0812).
+pub const OTHER_VERSION: &str = "another version of the session protocol";
+/// The version of the frames, inputs and hellos below, sent at the end of every `HELLO`.
+/// 2: streams in frames and inputs, frames sent newest first (decision 0812). A hello without
+/// it comes from a build before that.
+pub const SESSION_VERSION: u8 = 2;
 
-/// A `HELLO`: `second` 0 joins, 1 watches, 2 rejoins with `token`; then the build tag and,
-/// after it, the content (the active mod set's id, decision 0620). Without a build tag and
-/// without content the bytes are what every earlier build sent; with content the tag is
-/// always written (it may be empty), so the two cannot be mistaken for each other.
+/// A `HELLO`: `second` 0 joins, 1 watches, 2 rejoins with `token`; then the build tag, the
+/// content (the active mod set's id, decision 0620, may be empty) and [`SESSION_VERSION`].
+/// Every field is always written since version 2, so a host tells an older peer by the
+/// missing version byte.
 fn hello(second: u8, token: Option<u64>, build: &str, content: &str) -> Vec<u8> {
     let mut w = Writer::with(HELLO);
-    if second != 0 || !build.is_empty() || !content.is_empty() {
-        w.u8(second);
-    }
+    w.u8(second);
     if let Some(t) = token {
         w.u64(t);
     }
-    if !build.is_empty() || !content.is_empty() {
-        w.bytes(build.as_bytes());
-    }
-    if !content.is_empty() {
-        w.bytes(content.as_bytes());
-    }
+    w.bytes(build.as_bytes())
+        .bytes(content.as_bytes())
+        .u8(SESSION_VERSION);
     w.buf
+}
+
+/// A stream value on the wire: one byte with the stream's index (bits 0 to 4) and its kind
+/// (bit 7: a pose), then the value. The kind byte makes frames readable without the session
+/// settings (desync bundles keep frames).
+fn encode_stream(w: &mut Writer, index: u8, v: &StreamValue) {
+    let kind = if matches!(v, StreamValue::Pose { .. }) {
+        0x80
+    } else {
+        0
+    };
+    w.u8(index | kind);
+    v.encode(w);
+}
+
+fn decode_stream(r: &mut Reader) -> Option<(u8, StreamValue)> {
+    let b = r.u8()?;
+    let kind = if b & 0x80 != 0 {
+        StreamKind::Pose { range_m: 1.0 } // the range does not change the bytes
+    } else {
+        StreamKind::Amount
+    };
+    if b & 0x60 != 0 {
+        return None;
+    }
+    Some((b & 0x1f, StreamValue::decode(r, kind)?))
 }
 
 pub(crate) fn encode_frame(w: &mut Writer, f: &Frame) {
@@ -228,6 +331,11 @@ pub(crate) fn encode_frame(w: &mut Writer, f: &Frame) {
     w.u16(f.inputs.len() as u16);
     for &(slot, a, v) in &f.inputs {
         w.u8(slot).u16(a).f32(v);
+    }
+    w.u16(f.streams.len() as u16);
+    for (slot, index, v) in &f.streams {
+        w.u8(*slot);
+        encode_stream(w, *index, v);
     }
 }
 
@@ -249,6 +357,11 @@ pub(crate) fn decode_frame(r: &mut Reader, tick: u64) -> Option<Frame> {
     for _ in 0..r.u16()? {
         f.inputs.push((r.u8()?, r.u16()?, r.f32()?));
     }
+    for _ in 0..r.u16()? {
+        let slot = r.u8()?;
+        let (index, v) = decode_stream(r)?;
+        f.streams.push((slot, index, v));
+    }
     Some(f)
 }
 
@@ -260,7 +373,8 @@ fn diff(
 ) -> Vec<(u16, f32)> {
     let mut out = Vec::new();
     for (i, name) in cfg.actions.iter().enumerate() {
-        let v = values.get(name).copied().unwrap_or(0.0);
+        // A value that is no number would be refused by every peer's input queue.
+        let v = values.get(name).copied().filter(|v| v.is_finite()).unwrap_or(0.0);
         let old = last.get(&(i as u16)).copied().unwrap_or(0.0);
         if v.to_bits() != old.to_bits() {
             last.insert(i as u16, v);
@@ -268,6 +382,34 @@ fn diff(
         }
     }
     out
+}
+
+/// Every stream's rounded value from the player's action values (decision 0812).
+fn round_streams(cfg: &LockstepConfig, values: &BTreeMap<String, f32>) -> Vec<Option<StreamValue>> {
+    let get = |name: &str| values.get(name).copied().unwrap_or(0.0);
+    // An index takes five bits on the wire: streams past the limit are not sent.
+    cfg.streams
+        .iter()
+        .take(MAX_STREAMS)
+        .map(|s| Some(s.round(&get)))
+        .collect()
+}
+
+/// Adds to `out` each stream of `slot` whose value differs from the one last stamped.
+fn stamp_streams(
+    stamped: &mut BTreeMap<(u8, u8), StreamValue>,
+    slot: u8,
+    values: &[Option<StreamValue>],
+    out: &mut Vec<(u8, u8, StreamValue)>,
+) {
+    for (i, v) in values.iter().enumerate() {
+        let Some(v) = v else { continue };
+        let key = (slot, i as u8);
+        if stamped.get(&key) != Some(v) {
+            stamped.insert(key, *v);
+            out.push((slot, i as u8, *v));
+        }
+    }
 }
 
 /// Moves whole batches into the frame until one would change an action already changed in
@@ -284,6 +426,117 @@ fn stamp(batches: &mut VecDeque<Vec<(u16, f32)>>, slot: u8, out: &mut Vec<(u8, u
             used.insert(a);
             out.push((slot, a, v));
         }
+    }
+}
+
+/// Bytes of a `FRAMES` message before its first frame.
+const FRAMES_HEADER: usize = 15;
+
+/// The start of a `FRAMES` message: the next input batch expected, then `count` frames from
+/// tick `first`.
+fn frames_header(next_seq: u32, first: u64, count: u16) -> Writer {
+    let mut w = Writer::with(FRAMES);
+    w.u32(next_seq).u64(first).u16(count);
+    w
+}
+
+/// As many frames from tick `first` (before `end`) as fit a datagram, and the tick after
+/// them.
+fn frames_packet(frames: &BTreeMap<u64, Vec<u8>>, first: u64, end: u64, next_seq: u32) -> (Vec<u8>, u64) {
+    let mut size = FRAMES_HEADER;
+    let mut count = 0u16;
+    for f in frames.range(first..end.max(first)).map(|(_, f)| f) {
+        if size + f.len() > MAX_UNRELIABLE || count == u16::MAX {
+            break;
+        }
+        size += f.len();
+        count += 1;
+    }
+    let mut w = frames_header(next_seq, first, count);
+    for f in frames.range(first..).map(|(_, f)| f).take(usize::from(count)) {
+        w.raw(f);
+    }
+    (w.buf, first + u64::from(count))
+}
+
+/// Sends `r` frames from tick `from` up to `end` (not included), in at most `packets`
+/// datagrams, and returns the datagrams sent and the first tick not sent. At least one
+/// datagram goes out, with no frames in it too: it says which inputs arrived. A frame too
+/// large for any datagram goes once, reliably; confirmed or not, a client keeps frames it has.
+fn send_frames(
+    t: &mut dyn Transport,
+    peer: PeerId,
+    r: &mut Remote,
+    frames: &BTreeMap<u64, Vec<u8>>,
+    mut from: u64,
+    end: u64,
+    packets: usize,
+) -> (usize, u64) {
+    let mut sent = 0;
+    while sent < packets {
+        let (packet, next) = frames_packet(frames, from, end, r.next_seq);
+        if next > from || sent == 0 {
+            let _ = t.send(peer, Delivery::Unreliable, CH_FAST, &packet);
+            sent += 1;
+        }
+        from = next;
+        if from >= end {
+            break;
+        }
+        match frames.get(&from) {
+            None => break,
+            Some(f) if FRAMES_HEADER + f.len() > MAX_UNRELIABLE => {
+                if from >= r.large_from {
+                    let mut w = frames_header(r.next_seq, from, 1);
+                    w.raw(f);
+                    let _ = t.send(peer, Delivery::Reliable, CH_FAST, &w.buf);
+                    r.large_from = from + 1;
+                }
+                from += 1;
+            }
+            Some(_) => {}
+        }
+    }
+    (sent, from)
+}
+
+/// The next parts of a snapshot on its way to `r`, after its frames (decision 0815): as many
+/// as the rate allows since the last flush, one part's worth at most saved up, and none while
+/// two parts still wait in the transport.
+fn send_parts(
+    t: &mut dyn Transport,
+    peer: PeerId,
+    r: &mut Remote,
+    rate: u32,
+    now: Micros,
+    events: &mut VecDeque<SessionEvent>,
+) {
+    // Two round trips of bytes at the rate may be on their way unacknowledged.
+    let in_flight = (u64::from(rate).saturating_mul(r.srtt) / 500_000) as usize;
+    let limit = in_flight.max(PART_WAITING);
+    let Some(up) = r.upload.as_mut() else {
+        return;
+    };
+    let earned = u64::from(rate).saturating_mul(now.saturating_sub(up.since)) / 1_000_000;
+    up.budget = up.budget.saturating_add(earned).min(PART_BYTES as u64);
+    up.since = now;
+    while up.sent < up.data.len() && up.budget >= PART_BYTES as u64 && t.waiting(peer) < limit {
+        let end = (up.sent + PART_BYTES).min(up.data.len());
+        let mut w = Writer::with(SNAPSHOT_PART);
+        w.u32(up.epoch).u32(up.sent as u32).bytes(&up.data[up.sent..end]);
+        if t.send(peer, Delivery::Reliable, CH_CONTROL, &w.buf).is_err() {
+            break;
+        }
+        up.budget -= PART_BYTES as u64;
+        up.sent = end;
+        let (done, total) = (up.sent as u64, up.data.len() as u64);
+        if done >= up.reported + PROGRESS_STEP || done == total {
+            up.reported = done;
+            events.push_back(SessionEvent::JoinProgress { peer, done, total });
+        }
+    }
+    if up.sent >= up.data.len() {
+        r.upload = None;
     }
 }
 
@@ -346,6 +599,49 @@ struct Remote {
     epoch: u32,
     /// The token its welcome carried (0: none known), to rejoin from another address.
     token: u64,
+    /// It said hello, or came over from the old host. A hello after that comes from a new run
+    /// of its game.
+    greeted: bool,
+    /// The first frame not sent reliably yet, of those too large for a datagram.
+    large_from: u64,
+    /// Its latest value of each stream (index as in the settings), and the number of the
+    /// input packet it came in: an older packet that arrives late changes nothing.
+    streams: Vec<Option<StreamValue>>,
+    stream_seq: Option<u32>,
+    /// Smoothed time from making a frame to hearing that this client has it (microseconds).
+    srtt: Micros,
+    /// When `needed` last moved, and when frames from it may be sent again.
+    needed_moved: Micros,
+    next_resend: Micros,
+    /// The first frame not sent yet (decision 0812). A flush sends what the last
+    /// [`FRAME_REPEATS`] flushes sent first and anything new; frames from `needed` go again
+    /// only when it has not moved for a resend time.
+    next_send: u64,
+    /// Where each of the last flushes started sending new frames, oldest first.
+    sent_from: [u64; FRAME_REPEATS - 1],
+    /// The first frame the client has after `needed` (0: none), from its `INPUTS`: the hole
+    /// to fill is `needed .. gap_end`.
+    gap_end: u64,
+    /// The frames still to send again, from the first to the end of the hole.
+    fill: Option<(u64, u64)>,
+    /// Frames went again since `needed` last moved: its next move is no round-trip sample
+    /// (it may answer the first sending or the second).
+    resent: bool,
+    /// A snapshot on its way in parts.
+    upload: Option<Upload>,
+}
+
+/// A snapshot sent to one client in parts, paced by [`LockstepConfig::snapshot_rate`].
+struct Upload {
+    /// Shared by every joiner of the same tick: a reference count, not a copy each.
+    data: Arc<[u8]>,
+    sent: usize,
+    /// The welcome it belongs to (parts of an older one are not read).
+    epoch: u32,
+    /// Bytes it may send now, and when that was last worked out.
+    budget: u64,
+    since: Micros,
+    reported: u64,
 }
 
 impl Remote {
@@ -361,6 +657,19 @@ impl Remote {
             resumed: true,
             epoch: 0,
             token,
+            greeted: false,
+            large_from: 0,
+            streams: Vec::new(),
+            stream_seq: None,
+            srtt: SRTT_START,
+            needed_moved: 0,
+            next_resend: 0,
+            next_send: needed,
+            sent_from: [needed; FRAME_REPEATS - 1],
+            gap_end: 0,
+            fill: None,
+            resent: false,
+            upload: None,
         }
     }
 }
@@ -381,9 +690,16 @@ pub struct Host {
     next_tick: u64,
     local_last: BTreeMap<u16, f32>,
     local_batches: VecDeque<Vec<(u16, f32)>>,
+    /// The host player's latest stream values (decision 0812).
+    local_streams: Vec<Option<StreamValue>>,
+    /// The last value stamped for each (slot, stream): a stream is stamped only when it
+    /// changes.
+    stamped: BTreeMap<(u8, u8), StreamValue>,
     remotes: BTreeMap<PeerId, Remote>,
     slots: BTreeMap<u8, PeerId>,
     frames: BTreeMap<u64, Vec<u8>>,
+    /// When each frame in `frames` was made, for the round-trip guess per client.
+    made: BTreeMap<u64, Micros>,
     joins: Vec<PeerId>,
     /// Watchers that said hello since the last frame.
     watch_joins: Vec<PeerId>,
@@ -402,6 +718,9 @@ pub struct Host {
     own_from: Option<u64>,
     tokens_made: u64,
     awaiting_snapshot: Vec<PeerId>,
+    /// Peers whose snapshot is being made off the tick, by the tick it shows
+    /// ([`Host::begin_snapshot`]).
+    making: Vec<(u64, Vec<PeerId>)>,
     own_hashes: BTreeMap<u64, Vec<u8>>,
     /// (tick, peer) to (slot, hash): a watcher's slot is [`WATCHER_SLOT`].
     their_hashes: BTreeMap<(u64, PeerId), (u8, Vec<u8>)>,
@@ -409,15 +728,21 @@ pub struct Host {
     outbox: Vec<(PeerId, Vec<u8>)>,
     now: Micros,
     pending_first: Option<Vec<RosterEvent>>,
+    /// Peers dropped, for [`Host::end_streams`].
+    gone: Vec<PeerId>,
 }
 
 impl Host {
     /// A session starting at `start_tick` with `clients` (for example the lobby members),
-    /// who all load the same scene and seed. They get slots 1, 2, ... in the order given.
+    /// who all load the same scene and seed. They get slots 1, 2, ... in the order given, or
+    /// 0, 1, ... when the host does not play ([`LockstepConfig::host_plays`]).
     pub fn new(cfg: LockstepConfig, local: PeerId, start_tick: u64, clients: &[PeerId]) -> Self {
-        let mut h = Self::empty(cfg, local, 0, start_tick);
+        let plays = cfg.host_plays;
+        let mut h = Self::empty(cfg, local, if plays { 0 } else { WATCHER_SLOT }, start_tick);
         let mut first = Vec::new();
-        first.push(RosterEvent::Join { slot: 0, peer: local });
+        if plays {
+            first.push(RosterEvent::Join { slot: 0, peer: local });
+        }
         for &c in clients {
             if c == local || h.remotes.contains_key(&c) {
                 continue;
@@ -440,7 +765,12 @@ impl Host {
             local_last: BTreeMap::new(),
             local_batches: VecDeque::new(),
             remotes: BTreeMap::new(),
-            slots: BTreeMap::from([(local_slot, local)]),
+            // A host that does not play holds no slot (its `local_slot` is WATCHER_SLOT).
+            slots: if local_slot == WATCHER_SLOT {
+                BTreeMap::new()
+            } else {
+                BTreeMap::from([(local_slot, local)])
+            },
             frames: BTreeMap::new(),
             joins: Vec::new(),
             watch_joins: Vec::new(),
@@ -452,12 +782,17 @@ impl Host {
             own_from: None,
             tokens_made: 0,
             awaiting_snapshot: Vec::new(),
+            making: Vec::new(),
             own_hashes: BTreeMap::new(),
             their_hashes: BTreeMap::new(),
             events: VecDeque::new(),
             outbox: Vec::new(),
             now: 0,
             pending_first: None,
+            gone: Vec::new(),
+            local_streams: Vec::new(),
+            stamped: BTreeMap::new(),
+            made: BTreeMap::new(),
         }
     }
 
@@ -485,21 +820,43 @@ impl Host {
             .insert(peer, Remote::new(slot, false, needed, None, token));
     }
 
-    /// Queues a welcome for `peer` at [`Host::next_tick`]. With a snapshot it carries the
-    /// roster, so a peer that joins late knows every player's address (it needs them if the
-    /// host leaves).
+    /// Queues a welcome for `peer` at [`Host::next_tick`] ([`Host::welcome_at`]).
     fn send_welcome(&mut self, peer: PeerId, snapshot: Option<&[u8]>) {
+        let start = self.next_tick;
+        // A copy only when it goes in parts; the caller keeps its bytes.
+        let shared = snapshot.filter(|s| s.len() > INLINE_SNAPSHOT).map(Arc::from);
+        self.welcome_at(peer, start, snapshot, shared.as_ref());
+    }
+
+    /// Queues a welcome for `peer` from tick `start`. With a snapshot it carries the roster,
+    /// so a peer that joins late knows every player's address (it needs them if the host
+    /// leaves). A snapshot over [`INLINE_SNAPSHOT`] goes after it in parts (`shared`, the same
+    /// bytes), at the session's snapshot rate; the welcome then says its size.
+    fn welcome_at(&mut self, peer: PeerId, start: u64, snapshot: Option<&[u8]>, shared: Option<&Arc<[u8]>>) {
+        let now = self.now;
         let Some(r) = self.remotes.get_mut(&peer) else {
             return;
         };
         r.epoch = r.epoch.wrapping_add(1);
+        r.upload = None;
         let mut w = Writer::with(WELCOME);
-        w.u8(r.slot).u64(self.next_tick);
-        match snapshot {
-            Some(s) => {
+        w.u8(r.slot).u64(start);
+        match (snapshot, shared) {
+            (Some(_), Some(data)) => {
+                w.u8(2).u32(data.len() as u32);
+                r.upload = Some(Upload {
+                    data: Arc::clone(data),
+                    sent: 0,
+                    epoch: r.epoch,
+                    budget: PART_BYTES as u64,
+                    since: now,
+                    reported: 0,
+                });
+            }
+            (Some(s), None) => {
                 w.u8(1).bytes(s);
             }
-            None => {
+            (None, _) => {
                 w.u8(0);
             }
         }
@@ -521,8 +878,19 @@ impl Host {
     }
 
     /// The host player's own slot: 0, or the slot it played in before a migration.
+    /// [`WATCHER_SLOT`] for a host that does not play.
     pub fn local_slot(&self) -> u8 {
         self.local_slot
+    }
+
+    /// Whether the host holds a slot of its own ([`LockstepConfig::host_plays`]).
+    pub fn plays(&self) -> bool {
+        self.local_slot != WATCHER_SLOT
+    }
+
+    /// Players in the session other than the host itself.
+    pub fn remote_players(&self) -> usize {
+        self.slots.values().filter(|p| **p != self.local).count()
     }
 
     /// Players who said hello and get a slot (with a snapshot) at the next frame. A host that
@@ -542,12 +910,15 @@ impl Host {
         &self.slots
     }
 
-    /// The host player's current action values; changes go into the next frame.
+    /// The host player's current action values; changes go into the next frame. Does
+    /// nothing for a host that does not play: it has no slot to stamp them under.
     pub fn set_local(&mut self, values: &BTreeMap<String, f32>) {
-        let d = diff(&self.cfg, &mut self.local_last, values);
-        if !d.is_empty() {
-            self.local_batches.push_back(d);
+        if !self.plays() {
+            return;
         }
+        self.local_streams = round_streams(&self.cfg, values);
+        let d = diff(&self.cfg, &mut self.local_last, values);
+        self.local_batches.extend(d.chunks(MAX_BATCH).map(<[_]>::to_vec));
     }
 
     /// Reads the network: client inputs, hellos, hashes, goodbyes; notices silent clients.
@@ -557,9 +928,11 @@ impl Host {
         for (from, data) in std::mem::take(&mut self.early_control) {
             self.handle(from, CH_CONTROL, &data);
         }
+        self.end_streams(t);
         t.poll(now);
         while let Some(p) = t.receive() {
             self.handle(p.from, p.channel, &p.data);
+            self.end_streams(t);
         }
         let timeout = self.cfg.timeout_us;
         let silent: Vec<PeerId> = self
@@ -581,9 +954,22 @@ impl Host {
         }
     }
 
+    /// Nothing still queued for a dropped peer may reach the next one at its address. What
+    /// came from there is kept, not forgotten: it may be the next one's hello.
+    fn end_streams(&mut self, t: &mut dyn Transport) {
+        for peer in self.gone.drain(..) {
+            t.restart(peer);
+        }
+    }
+
     fn drop_peer(&mut self, peer: PeerId) {
         if let Some(r) = self.remotes.remove(&peer) {
+            self.gone.push(peer);
+            self.outbox.retain(|(p, _)| *p != peer);
             self.awaiting_snapshot.retain(|p| *p != peer);
+            for (_, peers) in &mut self.making {
+                peers.retain(|p| *p != peer);
+            }
             if r.watching {
                 return; // nothing in the roster to undo
             }
@@ -636,18 +1022,32 @@ impl Host {
                     self.refuse(from, theirs, OTHER_CONTENT);
                     return;
                 }
+                // No version: a build from before streams; it could not read our frames. From
+                // a player already in the session it is no hello of a game at all (a damaged
+                // or forged packet) and changes nothing.
+                if r.u8() != Some(SESSION_VERSION) {
+                    if !self.remotes.contains_key(&from) {
+                        self.refuse(from, theirs, OTHER_VERSION);
+                    }
+                    return;
+                }
+                if let Some(rem) = self.remotes.get_mut(&from) {
+                    if !rem.greeted {
+                        rem.greeted = true; // it was in the starting list
+                        return;
+                    }
+                    // Its game was started again at the same address, before the host noticed
+                    // that the old one was gone.
+                    self.drop_peer(from);
+                }
                 if second == Some(1) {
                     let watchers =
                         self.remotes.values().filter(|r| r.watching).count() + self.watch_joins.len();
-                    if !self.remotes.contains_key(&from)
-                        && from != self.local
-                        && watchers < MAX_WATCHERS
-                        && !self.watch_joins.contains(&from)
-                    {
+                    if from != self.local && watchers < MAX_WATCHERS && !self.watch_joins.contains(&from) {
                         self.watch_joins.push(from);
                     }
                 } else {
-                    if self.remotes.contains_key(&from) || from == self.local {
+                    if from == self.local {
                         return;
                     }
                     if let Some(slot) = self.reserved_for(from, token) {
@@ -666,10 +1066,21 @@ impl Host {
                 let (Some(tick), Some(h)) = (r.u64(), r.bytes()) else {
                     return;
                 };
+                if h.len() > MAX_HASH_LEN {
+                    return;
+                }
                 self.their_hashes.insert((tick, from), (slot, h.to_vec()));
+                if self.their_hashes.len() > MAX_THEIR_HASHES {
+                    self.their_hashes.pop_last(); // the furthest ahead of the host
+                }
                 self.compare_hashes();
             }
-            (CH_CONTROL, Some(BYE)) => self.drop_peer(from),
+            (CH_CONTROL, Some(BYE)) => {
+                self.drop_peer(from);
+                self.joins.retain(|p| *p != from);
+                self.watch_joins.retain(|p| *p != from);
+                self.rejoins.retain(|(p, _)| *p != from);
+            }
             (CH_CONTROL, Some(RESUME)) => {
                 let (Some(slot), Some(tick), Some(token)) = (r.u8(), r.u64(), r.u64()) else {
                     return;
@@ -720,26 +1131,76 @@ impl Host {
                 let (Some(a), Some(v)) = (r.u16(), r.f32()) else {
                     return;
                 };
-                batch.push((a, v));
+                // What no honest client sends: every peer would refuse the frame it is in.
+                if usize::from(a) < self.cfg.actions.len()
+                    && v.is_finite()
+                    && batch.len() < MAX_BATCH
+                    && batch.iter().all(|&(b, _)| b != a)
+                {
+                    batch.push((a, v));
+                }
             }
             batches.push(batch);
         }
         // An older peer sends no welcome number: its progress is read as before.
         let epoch = r.u32();
+        let gap_end = r.u64().unwrap_or(0);
         if rem.resumed && epoch.is_none_or(|e| e == rem.epoch) {
             // No client can need a frame this host has not made.
-            rem.needed = rem.needed.max(needed.min(next_tick));
+            let now_needed = rem.needed.max(needed.min(next_tick));
+            if now_needed > rem.needed {
+                // The frame before it reached the client: a round-trip sample from when it
+                // was made (it includes the client's wait for its next send). Not after a
+                // resend: the frame may have come with it, long after it was made.
+                if !rem.resent
+                    && let Some(&at) = self.made.get(&(now_needed - 1))
+                {
+                    let sample = self.now.saturating_sub(at);
+                    rem.srtt = (rem.srtt * 7 + sample) / 8;
+                }
+                rem.needed = now_needed;
+                rem.needed_moved = self.now;
+                rem.resent = false;
+            }
+            if needed == rem.needed {
+                rem.gap_end = gap_end.min(next_tick);
+            }
         }
         if rem.watching {
             return; // a watcher only confirms frames; its input batches are not read
         }
+        // Streams (decision 0812): the packet's number, then (index and kind, value) pairs.
+        // Only a newer packet's values count; a value of another kind than the settings say
+        // is no honest client's and is dropped.
+        if let Some(seq) = r.u32() {
+            let newer = rem
+                .stream_seq
+                .is_none_or(|old| seq.wrapping_sub(old).wrapping_sub(1) < u32::MAX / 2);
+            let n = r.u8().unwrap_or(0);
+            if newer {
+                rem.stream_seq = Some(seq);
+                rem.streams.resize(self.cfg.streams.len(), None);
+                for _ in 0..n {
+                    let Some((i, v)) = decode_stream(r) else { break };
+                    if let (Some(spec), Some(slot)) = (
+                        self.cfg.streams.get(usize::from(i)),
+                        rem.streams.get_mut(usize::from(i)),
+                    ) && v.is(spec.kind)
+                    {
+                        *slot = Some(v);
+                    }
+                }
+            }
+        }
         for (i, batch) in batches.into_iter().enumerate() {
             let seq = first.wrapping_add(i as u32);
-            if seq.wrapping_sub(rem.next_seq) < u32::MAX / 2 {
+            if seq.wrapping_sub(rem.next_seq) < MAX_WAITING as u32 {
                 rem.early.entry(seq).or_insert(batch);
             }
         }
-        while let Some(b) = rem.early.remove(&rem.next_seq) {
+        while rem.ready.len() < MAX_WAITING
+            && let Some(b) = rem.early.remove(&rem.next_seq)
+        {
             rem.ready.push_back(b);
             rem.next_seq = rem.next_seq.wrapping_add(1);
         }
@@ -760,6 +1221,7 @@ impl Host {
                 }
                 if first <= tick && tick <= last {
                     rem.needed = tick;
+                    rem.next_send = tick;
                     rem.resumed = true;
                 } else if !self.awaiting_snapshot.contains(&from) {
                     self.awaiting_snapshot.push(from);
@@ -839,6 +1301,8 @@ impl Host {
         }
         for slot in std::mem::take(&mut self.leaves) {
             f.roster.push(RosterEvent::Leave { slot });
+            // The next player in this slot starts from no stream values (a `Leave` clears them).
+            self.stamped.retain(|&(s, _), _| s != slot);
         }
         for (peer, wanted) in std::mem::take(&mut self.rejoins) {
             let slot = if self.slots.contains_key(&wanted) {
@@ -853,6 +1317,7 @@ impl Host {
             self.add_remote(peer, slot, tick + 1, token);
             if let Some(r) = self.remotes.get_mut(&peer) {
                 r.last_heard = Some(self.now);
+                r.greeted = true;
             }
             f.roster.push(RosterEvent::Join { slot, peer });
             self.awaiting_snapshot.push(peer);
@@ -862,30 +1327,49 @@ impl Host {
             if self.remotes.contains_key(&peer) {
                 continue;
             }
-            if let Some(slot) = self.free_slot() {
-                self.add_remote(peer, slot, tick + 1, None);
-                if let Some(r) = self.remotes.get_mut(&peer) {
-                    r.last_heard = Some(self.now);
-                }
-                f.roster.push(RosterEvent::Join { slot, peer });
-                self.awaiting_snapshot.push(peer);
+            let Some(slot) = self.free_slot() else {
+                // Said once: the peer's game reports it instead of waiting for a welcome.
+                // A copy: `refuse` takes `&mut self`, so it cannot also borrow the settings.
+                let build = self.cfg.build.clone();
+                self.refuse(peer, build.as_bytes(), SESSION_FULL);
+                continue;
+            };
+            self.add_remote(peer, slot, tick + 1, None);
+            if let Some(r) = self.remotes.get_mut(&peer) {
+                r.last_heard = Some(self.now);
+                r.greeted = true;
             }
+            f.roster.push(RosterEvent::Join { slot, peer });
+            self.awaiting_snapshot.push(peer);
         }
         for peer in std::mem::take(&mut self.watch_joins) {
             if self.remotes.contains_key(&peer) {
                 continue;
             }
-            self.remotes
-                .insert(peer, Remote::new(WATCHER_SLOT, true, tick + 1, Some(self.now), 0));
+            let mut r = Remote::new(WATCHER_SLOT, true, tick + 1, Some(self.now), 0);
+            r.greeted = true;
+            self.remotes.insert(peer, r);
             self.awaiting_snapshot.push(peer);
         }
         stamp(&mut self.local_batches, self.local_slot, &mut f.inputs);
         for r in self.remotes.values_mut().filter(|r| !r.watching) {
             stamp(&mut r.ready, r.slot, &mut f.inputs);
         }
+        if self.plays() {
+            stamp_streams(
+                &mut self.stamped,
+                self.local_slot,
+                &self.local_streams,
+                &mut f.streams,
+            );
+        }
+        for r in self.remotes.values().filter(|r| !r.watching) {
+            stamp_streams(&mut self.stamped, r.slot, &r.streams, &mut f.streams);
+        }
         let mut w = Writer::new();
         encode_frame(&mut w, &f);
         self.frames.insert(tick, w.buf);
+        self.made.insert(tick, self.now);
         self.next_tick += 1;
         self.trim();
         f
@@ -908,7 +1392,9 @@ impl Host {
         for p in behind {
             self.drop_peer(p);
         }
-        self.frames = self.frames.split_off(&oldest.min(self.next_tick));
+        let keep = oldest.min(self.next_tick);
+        self.frames = self.frames.split_off(&keep);
+        self.made = self.made.split_off(&keep);
     }
 
     pub fn needs_snapshot(&self) -> bool {
@@ -916,15 +1402,55 @@ impl Host {
     }
 
     /// Sends `snapshot` (the sim's state at [`Host::next_tick`]) to every peer that joined
-    /// in the last frame, or that a migration left ahead of this host.
+    /// in the last frame, or that a migration left ahead of this host. Made on the tick: a
+    /// big world uses [`Host::begin_snapshot`] and [`Host::finish_snapshot`] instead.
     pub fn provide_snapshot(&mut self, snapshot: &[u8]) {
-        for peer in std::mem::take(&mut self.awaiting_snapshot) {
-            let next = self.next_tick;
-            if let Some(r) = self.remotes.get_mut(&peer) {
-                r.needed = next;
-                r.resumed = true;
+        if let Some(tick) = self.begin_snapshot() {
+            self.finish_snapshot(tick, snapshot);
+        }
+    }
+
+    /// Off the tick (decision 0815): the peers waiting for a snapshot now wait for the one
+    /// of the returned tick, [`Host::next_tick`]. Copy the sim's state now (it is at that
+    /// tick, for example with `Sim::capture_state`), make the bytes on another thread
+    /// ([`crate::sim::pack_snapshot`]) and hand them to [`Host::finish_snapshot`]. The frames
+    /// from that tick are kept for them meanwhile. `None` when nobody waits.
+    pub fn begin_snapshot(&mut self) -> Option<u64> {
+        if self.awaiting_snapshot.is_empty() {
+            return None;
+        }
+        let tick = self.next_tick;
+        let peers = std::mem::take(&mut self.awaiting_snapshot);
+        for p in &peers {
+            if let Some(r) = self.remotes.get_mut(p) {
+                r.needed = tick;
             }
-            self.send_welcome(peer, Some(snapshot));
+        }
+        self.making.push((tick, peers));
+        Some(tick)
+    }
+
+    /// Ticks whose snapshot [`Host::begin_snapshot`] asked for and that are not finished.
+    pub fn snapshots_making(&self) -> Vec<u64> {
+        self.making.iter().map(|(t, _)| *t).collect()
+    }
+
+    /// The snapshot of `tick` asked for by [`Host::begin_snapshot`] is ready: every peer
+    /// waiting for it that is still here gets its welcome from that tick.
+    pub fn finish_snapshot(&mut self, tick: u64, snapshot: &[u8]) {
+        let Some(i) = self.making.iter().position(|(t, _)| *t == tick) else {
+            return;
+        };
+        let (_, peers) = self.making.remove(i);
+        // One copy for every joiner of this tick when it goes in parts.
+        let shared: Option<Arc<[u8]>> = (snapshot.len() > INLINE_SNAPSHOT).then(|| Arc::from(snapshot));
+        for peer in peers {
+            let Some(r) = self.remotes.get_mut(&peer) else {
+                continue;
+            };
+            r.needed = tick;
+            r.resumed = true;
+            self.welcome_at(peer, tick, Some(snapshot), shared.as_ref());
         }
     }
 
@@ -947,21 +1473,42 @@ impl Host {
         for (peer, msg) in std::mem::take(&mut self.outbox) {
             let _ = t.send(peer, Delivery::Reliable, CH_CONTROL, &msg);
         }
-        for (peer, r) in self.remotes.iter().filter(|(_, r)| r.resumed) {
-            let mut w = Writer::with(FRAMES);
-            w.u32(r.next_seq).u64(r.needed);
-            let count_at = w.len();
-            w.u16(0);
-            let mut count = 0u16;
-            for (_, f) in self.frames.range(r.needed..) {
-                if w.len() + f.len() > MAX_UNRELIABLE || count == u16::MAX {
-                    break;
-                }
-                w.raw(f);
-                count += 1;
+        let now = self.now;
+        for (peer, r) in self.remotes.iter_mut().filter(|(_, r)| r.resumed) {
+            r.next_send = r.next_send.max(r.needed);
+            // Frames the client lacks go again only after a resend time without progress:
+            // until then they are on their way, or the repeats below bring them. Only the
+            // hole goes again when the client has frames after it; everything sent since
+            // `needed` when it has none.
+            let wait = r.srtt + r.srtt / 4 + RESEND_MARGIN;
+            if r.needed < r.next_send && now.saturating_sub(r.needed_moved) > wait && now >= r.next_resend {
+                let end = if r.gap_end > r.needed {
+                    r.gap_end
+                } else {
+                    r.next_send
+                };
+                r.fill = Some((r.needed, end));
+                r.next_resend = now.saturating_add(r.srtt);
+                r.resent = true;
             }
-            w.buf[count_at..count_at + 2].copy_from_slice(&count.to_le_bytes());
-            let _ = t.send(*peer, Delivery::Unreliable, CH_FAST, &w.buf);
+            let mut packets = MAX_FRAME_PACKETS;
+            if let Some((from, end)) = r.fill {
+                let from = from.max(r.needed);
+                r.fill = None;
+                if from < end {
+                    let (sent, next) = send_frames(t, *peer, r, &self.frames, from, end, packets);
+                    packets -= sent;
+                    r.fill = (next < end).then_some((next, end));
+                }
+            }
+            // What the last flushes sent first goes again, then anything new: each frame is
+            // in this many flushes in a row without waiting for a round trip.
+            let from = r.sent_from[0].max(r.needed).min(r.next_send);
+            r.sent_from.rotate_left(1);
+            r.sent_from[FRAME_REPEATS - 2] = r.next_send;
+            let (_, next) = send_frames(t, *peer, r, &self.frames, from, u64::MAX, packets.max(1));
+            r.next_send = r.next_send.max(next);
+            send_parts(t, *peer, r, self.cfg.snapshot_rate, now, &mut self.events);
         }
     }
 
@@ -969,6 +1516,23 @@ impl Host {
     pub fn event(&mut self) -> Option<SessionEvent> {
         self.events.pop_front()
     }
+}
+
+/// A welcome as read, before it is taken.
+struct Welcome {
+    slot: u8,
+    start: u64,
+    /// Token, welcome number and roster (absent from a host of an older build).
+    extra: Option<(u64, u32, BTreeMap<u8, PeerId>)>,
+}
+
+/// A welcome whose snapshot is still coming in parts.
+struct Incoming {
+    welcome: Welcome,
+    epoch: u32,
+    total: usize,
+    bytes: Vec<u8>,
+    reported: u64,
 }
 
 /// The client side.
@@ -1003,6 +1567,12 @@ pub struct Client {
     epoch: u32,
     /// The rejoin token of the last welcome (0: none).
     token: u64,
+    /// This player's latest rounded stream values, sent in every input packet with the
+    /// packet's number (decision 0812).
+    streams: Vec<Option<StreamValue>>,
+    stream_seq: u32,
+    /// A welcome waiting for the rest of its snapshot (decision 0815).
+    incoming: Option<Incoming>,
 }
 
 impl Client {
@@ -1033,6 +1603,9 @@ impl Client {
             early_control: Vec::new(),
             epoch: 0,
             token: 0,
+            streams: Vec::new(),
+            stream_seq: 0,
+            incoming: None,
         }
     }
 
@@ -1114,9 +1687,10 @@ impl Client {
         if self.slot.is_none() || self.watching {
             return;
         }
+        self.streams = round_streams(&self.cfg, values);
         let d = diff(&self.cfg, &mut self.last, values);
-        if !d.is_empty() {
-            self.unacked.insert(self.next_seq, d);
+        for batch in d.chunks(MAX_BATCH) {
+            self.unacked.insert(self.next_seq, batch.to_vec());
             self.next_seq = self.next_seq.wrapping_add(1);
         }
     }
@@ -1168,6 +1742,7 @@ impl Client {
                 self.last_heard = Some(now);
                 // Frames of the old host not run yet may differ from the new host's.
                 self.frames.clear();
+                self.incoming = None;
                 self.unacked.clear();
                 self.next_seq = 0;
                 self.epoch = 0;
@@ -1220,18 +1795,21 @@ impl Client {
                 let (Some(slot), Some(start), Some(has)) = (r.u8(), r.u64(), r.u8()) else {
                     return;
                 };
-                let snapshot = if has == 1 {
-                    match r.bytes() {
-                        Some(b) => Some(b.to_vec()),
+                // 1: the snapshot is here; 2: its size, and the bytes follow in parts.
+                let (snapshot, parts) = match has {
+                    1 => match r.bytes() {
+                        Some(b) => (Some(b.to_vec()), None),
                         None => return,
-                    }
-                } else {
-                    None
+                    },
+                    2 => match r.u32().map(|n| n as usize) {
+                        Some(n) if n <= MAX_SNAPSHOT_BYTES => (None, Some(n)),
+                        _ => return,
+                    },
+                    _ => (None, None),
                 };
                 // Fields a host of an older build does not send.
+                let mut extra = None;
                 if let (Some(token), Some(epoch)) = (r.u64(), r.u32()) {
-                    self.token = token;
-                    self.epoch = epoch;
                     let mut roster = BTreeMap::new();
                     for _ in 0..r.u8().unwrap_or(0) {
                         let (Some(s), Some(p)) = (r.u8(), r.u64()) else {
@@ -1239,23 +1817,59 @@ impl Client {
                         };
                         roster.insert(s, PeerId(p));
                     }
-                    if snapshot.is_some() {
-                        self.roster = roster;
+                    extra = Some((token, epoch, roster));
+                }
+                let w = Welcome { slot, start, extra };
+                match parts {
+                    Some(total) => {
+                        let Some(epoch) = w.extra.as_ref().map(|e| e.1) else {
+                            return;
+                        };
+                        self.incoming = Some(Incoming {
+                            welcome: w,
+                            epoch,
+                            total,
+                            // Grows with the parts; never reserved from a size the wire gave.
+                            bytes: Vec::new(),
+                            reported: 0,
+                        });
+                    }
+                    None => {
+                        self.incoming = None;
+                        self.accept(w, snapshot);
                     }
                 }
-                if snapshot.is_some() {
-                    // Frames run before a snapshot do not lead up to it.
-                    self.ran.clear();
+            }
+            (CH_CONTROL, Some(SNAPSHOT_PART)) => {
+                let (Some(epoch), Some(offset), Some(part)) = (r.u32(), r.u32(), r.bytes()) else {
+                    return;
+                };
+                let Some(inc) = self.incoming.as_mut() else {
+                    return;
+                };
+                // Parts come in order on the reliable channel; one of an older welcome, out of
+                // place or past the size said is no honest host's.
+                if epoch != inc.epoch
+                    || offset as usize != inc.bytes.len()
+                    || inc.bytes.len() + part.len() > inc.total
+                {
+                    return;
                 }
-                self.slot = Some(slot);
-                self.start = Some(start);
-                self.next_tick = start;
-                self.frames = self.frames.split_off(&start);
-                self.events.push_back(SessionEvent::Welcomed {
-                    slot,
-                    start_tick: start,
-                    snapshot,
-                });
+                inc.bytes.extend_from_slice(part);
+                let (done, total) = (inc.bytes.len() as u64, inc.total as u64);
+                if done >= inc.reported + PROGRESS_STEP || done == total {
+                    inc.reported = done;
+                    self.events.push_back(SessionEvent::JoinProgress {
+                        peer: self.host,
+                        done,
+                        total,
+                    });
+                }
+                if done == total
+                    && let Some(inc) = self.incoming.take()
+                {
+                    self.accept(inc.welcome, Some(inc.bytes));
+                }
             }
             (CH_CONTROL, Some(DESYNC)) => {
                 if let Some(tick) = r.u64() {
@@ -1278,6 +1892,30 @@ impl Client {
             }
             _ => {}
         }
+    }
+
+    /// Takes a welcome whose snapshot (if any) is complete.
+    fn accept(&mut self, w: Welcome, snapshot: Option<Vec<u8>>) {
+        if let Some((token, epoch, roster)) = w.extra {
+            self.token = token;
+            self.epoch = epoch;
+            if snapshot.is_some() {
+                self.roster = roster;
+            }
+        }
+        if snapshot.is_some() {
+            // Frames run before a snapshot do not lead up to it.
+            self.ran.clear();
+        }
+        self.slot = Some(w.slot);
+        self.start = Some(w.start);
+        self.next_tick = w.start;
+        self.frames = self.frames.split_off(&w.start);
+        self.events.push_back(SessionEvent::Welcomed {
+            slot: w.slot,
+            start_tick: w.start,
+            snapshot,
+        });
     }
 
     /// The next frame to run, in order.
@@ -1317,6 +1955,7 @@ impl Client {
             lost,
             early_control,
             watching,
+            streams,
             ..
         } = self;
         if watching {
@@ -1326,9 +1965,14 @@ impl Client {
         let local = *roster.get(&slot)?;
         let grace = cfg.rejoin_grace_us;
         let local_last = unknown_actions(&cfg);
+        let mut cfg = cfg;
+        // The player who takes over keeps its slot, so the new host plays whatever the
+        // settings said for the old one (a dedicated server hands over to a player).
+        cfg.host_plays = true;
         let mut h = Host::empty(cfg, local, slot, next_tick);
         h.now = now;
         h.local_last = local_last;
+        h.local_streams = streams;
         h.frames = ran.into_iter().collect();
         let mut roster = roster;
         let mut tick = next_tick;
@@ -1364,6 +2008,7 @@ impl Client {
             h.slots.insert(s, p);
             let mut r = Remote::new(s, false, first, None, 0);
             r.resumed = false;
+            r.greeted = true;
             h.remotes.insert(p, r);
         }
         h.early_control = early_control;
@@ -1395,6 +2040,18 @@ impl Client {
             let _ = t.send(self.host, Delivery::Reliable, CH_CONTROL, &msg);
         }
         let needed = self.next_tick + self.buffered() as u64;
+        // The stream block goes last and always fits: at most 32 streams of 14 bytes.
+        let mut tail = Writer::new();
+        if !self.streams.is_empty() && !self.watching {
+            tail.u32(self.stream_seq)
+                .u8(self.streams.iter().flatten().count() as u8);
+            for (i, v) in self.streams.iter().enumerate() {
+                if let Some(v) = v {
+                    encode_stream(&mut tail, i as u8, v);
+                }
+            }
+            self.stream_seq = self.stream_seq.wrapping_add(1);
+        }
         let mut w = Writer::with(INPUTS);
         w.u64(needed);
         let first = self.unacked.keys().next().copied().unwrap_or(self.next_seq);
@@ -1403,8 +2060,8 @@ impl Client {
         w.u16(0);
         let mut count = 0u16;
         for b in self.unacked.values() {
-            // 4 bytes stay free for the welcome number.
-            if w.len() + 2 + b.len() * 6 + 4 > MAX_UNRELIABLE {
+            // Room stays for the welcome number, the hole's end and the streams.
+            if w.len() + 2 + b.len() * 6 + 12 + tail.len() > MAX_UNRELIABLE {
                 break;
             }
             w.u16(b.len() as u16);
@@ -1414,7 +2071,9 @@ impl Client {
             count += 1;
         }
         w.buf[count_at..count_at + 2].copy_from_slice(&count.to_le_bytes());
-        w.u32(self.epoch);
+        // The first frame it has after the one it needs: the host fills only the hole.
+        let gap_end = self.frames.range(needed..).next().map_or(0, |(t, _)| *t);
+        w.u32(self.epoch).u64(gap_end).raw(&tail.buf);
         let _ = t.send(self.host, Delivery::Unreliable, CH_FAST, &w.buf);
     }
 

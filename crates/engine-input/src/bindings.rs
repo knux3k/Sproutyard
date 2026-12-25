@@ -114,7 +114,14 @@ pub fn write(path: &Path, shown: &str, file: &BindingsFile) -> Result<()> {
             )
         })?;
     }
-    engine_host::write_replacing(path, file.to_text().as_bytes(), None)
+    // A file this version cannot read (damaged, or from a newer build) is the player's only
+    // copy of their bindings: keep it beside the new one instead of replacing it.
+    let keep = read(path, shown).is_err().then(|| {
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(".damaged");
+        path.with_file_name(name)
+    });
+    engine_host::write_replacing(path, file.to_text().as_bytes(), keep.as_deref())
         .map(|_| ())
         .map_err(|e| {
             refuse(
@@ -572,6 +579,20 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(e.0[0].code, codes::BINDINGS);
+    }
+
+    /// A bindings file this build cannot read is kept beside the new one, not overwritten.
+    #[test]
+    fn a_damaged_file_is_kept_when_bindings_are_written() {
+        let tmp = engine_host::temp_dir("bindings-damaged").expect("temp dir");
+        let path = tmp.path().join("bindings.json");
+        let newer = r#"{"format":"marionette.input-bindings","version":2,"actions":{}}"#;
+        std::fs::write(&path, newer).expect("write");
+        assert!(read(&path, "bindings.json").is_err());
+        write(&path, "bindings.json", &BindingsFile::default()).expect("first write");
+        write(&path, "bindings.json", &BindingsFile::default()).expect("second write");
+        let kept = std::fs::read_to_string(tmp.path().join("bindings.json.damaged")).expect("copy kept");
+        assert_eq!(kept, newer);
     }
 
     #[test]

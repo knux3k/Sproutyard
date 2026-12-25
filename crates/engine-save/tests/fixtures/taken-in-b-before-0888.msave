@@ -1,0 +1,28 @@
+MARIONETTE-SAVE 1
+{"format":1,"game":"folders","version":1,"tick":2,"rng":7,"label":"","saved_unix":0,"engine":"0.9.0","scene_bytes":410,"modules":[],"sha256":"26fb5802ac53188f660ccc5058e05112152a894c4b1eefcf6b556d68b081e014"}
+{
+  "entities": [
+    {
+      "components": {
+        "Position": {
+          "x": 0.0,
+          "y": 0.0,
+          "z": 0.0
+        }
+      },
+      "id": 2,
+      "name": "e2"
+    }
+  ],
+  "format": "marionette.scene",
+  "resources": {
+    "SaveFormat": {
+      "autosave_every": 0,
+      "autosave_slots": 1,
+      "game": "folders",
+      "migrations": "",
+      "version": 1
+    }
+  },
+  "version": 1
+}

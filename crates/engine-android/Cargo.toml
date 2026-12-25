@@ -13,13 +13,14 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 engine-host.workspace = true
-engine-agent = { path = "../engine-agent", default-features = false }
-engine-cli = { path = "../engine-cli", default-features = false }
 serde_json.workspace = true
 
 # The activity glue (decision 0592): winit's NativeActivity backend, through the
 # android-activity crate, which owns the Java side and the native window.
+# Only that glue calls the player.
 [target.'cfg(target_os = "android")'.dependencies]
+engine-agent = { path = "../engine-agent", default-features = false }
+engine-cli = { path = "../engine-cli", default-features = false }
 winit = { version = "0.30.13", features = ["android-native-activity"] }
 
 [features]

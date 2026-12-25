@@ -205,20 +205,51 @@ impl Ctx<'_> {
         format!("{}-{}", slug(&p.name), &p.original_sha[..12])
     }
 
-    /// Writes the asset (files first, record last) unless it is already present.
+    /// Whether the asset `old` in the library is the one `p` would write: the same files, by
+    /// hash. A changed one is written again: its texture, buffer or nested prefab arrived or
+    /// changed since, or the converter did (decision 0778).
+    fn same_files(old: &AssetRecord, p: &Pending) -> bool {
+        old.main == p.main
+            && old.uses == p.uses
+            && old.files.len() == p.files.len()
+            && p.files.iter().all(|(name, bytes)| {
+                old.files.iter().any(|f| {
+                    f.path == *name && f.bytes == bytes.len() as u64 && f.sha256 == sha256_hex(bytes)
+                })
+            })
+    }
+
+    /// Writes the asset (files first, record last) unless it is already present and unchanged.
     fn put(&mut self, mut p: Pending, decl: &LoadedDeclaration) -> Result<String, Errors> {
         let id = Self::id_for(&p);
         let dir = self.library.asset_dir(&id);
+        let mut updated = None;
         if !self.dry_run && dir.join("record.json").is_file() {
             let existing = self.library.get(&id)?;
-            self.report.already_in_library.push(ImportedAsset {
-                id: id.clone(),
-                kind: existing.kind,
-                path: p.rel,
-                engine_ready: existing.engine_ready,
-                notes: Vec::new(),
-            });
-            return Ok(id);
+            let mut notes = Vec::new();
+            let same = Self::same_files(&existing, &p);
+            if !same && existing.source.path != p.rel {
+                // The id comes from the main file alone, so a copy of it elsewhere has the same.
+                notes.push(format!(
+                    "the same file is in the library from `{}` with other dependencies; that one was kept",
+                    existing.source.path
+                ));
+            } else if !same && existing.engine_ready && !p.engine_ready {
+                notes.push(
+                    "the copy in the library was kept: this import lacks something that one has".to_string(),
+                );
+            }
+            if same || !notes.is_empty() {
+                self.report.already_in_library.push(ImportedAsset {
+                    id: id.clone(),
+                    kind: existing.kind,
+                    path: p.rel,
+                    engine_ready: existing.engine_ready,
+                    notes,
+                });
+                return Ok(id);
+            }
+            updated = Some(existing);
         }
         let mut files = Vec::new();
         for (name, bytes) in &p.files {
@@ -272,6 +303,23 @@ impl Ctx<'_> {
         if !self.dry_run {
             let text = serde_json::to_string_pretty(&record).unwrap_or_default();
             self.library.write(&dir.join("record.json"), text.as_bytes())?;
+        }
+        // After the new record, so a run cut off in between leaves files too many, not too few.
+        if let Some(old) = updated {
+            for f in old
+                .files
+                .iter()
+                .filter(|f| !record.files.iter().any(|n| n.path == f.path))
+            {
+                let inside = Path::new(&f.path)
+                    .components()
+                    .all(|c| matches!(c, std::path::Component::Normal(_)));
+                if inside {
+                    let _ = std::fs::remove_file(dir.join(&f.path));
+                }
+            }
+            p.notes
+                .push("updated: its files changed since it was imported".into());
         }
         self.report.imported.push(ImportedAsset {
             id: id.clone(),
@@ -1655,6 +1703,12 @@ fn material_from(ctx: &Ctx, e: &SourceEntry, bytes: &[u8], spec: MaterialSpec) -
     notes.extend(spec.notes);
     if !unresolved.is_empty() {
         notes.push(format!("textures not in the library: {}", unresolved.join(", ")));
+    }
+    if map.smoothness_in_base_alpha {
+        notes.push(
+            "smoothness is in the base texture's alpha in Unity, which is not read; the roughness is the material's one value"
+                .into(),
+        );
     }
     if !map.unmapped_textures.is_empty() {
         notes.push(format!(

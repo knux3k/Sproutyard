@@ -117,6 +117,16 @@ pub(crate) struct Writer {
 impl Writer {
     /// Puts a file (`None`: its deletion) in line. Failures come back from [`Writer::error`].
     pub fn put(&mut self, path: PathBuf, data: Option<&[u8]>) {
+        self.add(path, data, false);
+    }
+
+    /// Like [`Writer::put`], but takes the place in line of a version that still waits. For a
+    /// note about files that must not reach the disk after them.
+    pub fn put_in_place(&mut self, path: PathBuf, data: &[u8]) {
+        self.add(path, Some(data), true);
+    }
+
+    fn add(&mut self, path: PathBuf, data: Option<&[u8]>, in_place: bool) {
         let job = Pending {
             path,
             data: data.map(Arc::from),
@@ -134,6 +144,10 @@ impl Writer {
             // No threads here (a web page): write now.
             let result = job.run();
             jobs.done(result);
+            return;
+        }
+        if in_place && let Some(w) = jobs.waiting.iter_mut().find(|w| w.path == job.path) {
+            *w = job;
             return;
         }
         jobs.waiting.retain(|w| w.path != job.path);

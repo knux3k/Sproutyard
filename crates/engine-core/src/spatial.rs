@@ -798,7 +798,157 @@ pub struct CrowdCopy {
     /// crowd hooks on round worlds; not part of scene files.
     #[reflect(ignore)]
     pub up: Vec3,
+    /// How this copy looks beside its tint (decision 0824), with its crowd's [`CrowdLooks`]
+    /// saying what the values mean. Set by crowd hooks, like `up`; not part of scene files.
+    /// The second colour multiplies the base colour of the parts `CrowdLooks::second_parts`
+    /// names; its alpha is how strongly (0: not at all, the default).
+    #[reflect(ignore)]
+    pub second: Color,
+    /// How much of the copy has faded away, 0 to 1 (0, the default: none; 1: gone); a fixed
+    /// screen pattern drops that share of its pixels, as the mid level does when it gives way
+    /// to cards. Zero is the plain value so copies built any way (a scene file, a hook) draw
+    /// as before.
+    #[reflect(ignore)]
+    pub faded: f32,
+    /// Patch `patch - 1` of `CrowdLooks::patches` laid over the base colour in place
+    /// `CrowdLooks::places[patch_place]`; 0 (the default) lays none. Near and mid copies only.
+    #[reflect(ignore)]
+    pub patch: u32,
+    #[reflect(ignore)]
+    pub patch_place: u32,
+    /// Bit `k` hides the parts named `CrowdLooks::hide_parts[k]`. Near and mid copies only.
+    #[reflect(ignore)]
+    pub hide: u32,
+    /// The copy's body in the [`BodyTable`] (0: none, the default): with a bake that has a body
+    /// section (`anim_bake_body`), near, mid and far mesh copies are shaped by it (decision
+    /// 0832). Set by crowd hooks, like `up`.
+    #[reflect(ignore)]
+    pub body: u32,
 }
+
+/// One body (package ANI-13, decision 0832): a byte per shape channel of the bake that draws
+/// it, a bit per channel saying it is set (a clear bit is the channel's neutral value, so a
+/// new body is the bake's own shape), and a stance (0 all legs carry, 65,535 only the back
+/// pair), which the stepping packages read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Body {
+    pub set: u32,
+    pub channels: [u8; 32],
+    pub stance: u16,
+}
+
+/// Every body by index (package ANI-13, decision 0832). Presentation, like the copies that
+/// name them: a runtime resource, never saved in scenes and never in the state hash; a game
+/// rebuilds it from its own numbers after a load. Index 0 is no body. The list is shared with
+/// the renderer by reference count, and a write copies it only while a frame still holds the
+/// previous one, so a frame always draws one consistent table.
+#[derive(Resource, Debug, Clone, Default)]
+pub struct BodyTable {
+    bodies: std::sync::Arc<Vec<Body>>,
+    /// Per body its variant byte per place of a part library (decision 0834): 0 the place's
+    /// own piece of the body surface, `k` its `k`-th variant in name order. Empty: every place
+    /// draws the surface.
+    parts: std::sync::Arc<Vec<Vec<u8>>>,
+    version: u64,
+}
+
+impl BodyTable {
+    /// Highest body index.
+    pub const MAX: u32 = 65_535;
+
+    /// Sets body `index` (1 to [`Self::MAX`]); the table grows to hold it.
+    pub fn set(&mut self, index: u32, body: Body) -> std::result::Result<(), String> {
+        if index == 0 || index > Self::MAX {
+            return Err(format!("body index {index} is outside 1 to {}", Self::MAX));
+        }
+        let list = std::sync::Arc::make_mut(&mut self.bodies);
+        if list.len() <= index as usize {
+            list.resize(index as usize + 1, Body::default());
+        }
+        list[index as usize] = body;
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Body `index`, when it was set.
+    pub fn get(&self, index: u32) -> Option<&Body> {
+        self.bodies.get(index as usize).filter(|_| index != 0)
+    }
+
+    /// Bodies held, index 0 included (unused).
+    pub fn len(&self) -> usize {
+        self.bodies.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.bodies.len() <= 1 && self.parts.len() <= 1
+    }
+
+    /// Changes on every write: the renderer sends the table again when it differs.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// The list, shared (no copy).
+    pub fn shared(&self) -> std::sync::Arc<Vec<Body>> {
+        std::sync::Arc::clone(&self.bodies)
+    }
+
+    /// Most places a body names a variant for (a part library's limit).
+    pub const MAX_PLACES: usize = 512;
+
+    /// Sets body `index`'s part bytes (1 to [`Self::MAX`]): a variant per place (0 the
+    /// surface, 255 nothing), then a byte per place for each of the two worn layers (0 none),
+    /// so at most three times [`Self::MAX_PLACES`] bytes (decision 0847). The body's shape is
+    /// set apart with [`Self::set`].
+    pub fn set_parts(&mut self, index: u32, variants: &[u8]) -> std::result::Result<(), String> {
+        if index == 0 || index > Self::MAX {
+            return Err(format!("body index {index} is outside 1 to {}", Self::MAX));
+        }
+        if variants.len() > 3 * Self::MAX_PLACES {
+            return Err(format!(
+                "{} bytes; a body names at most {} places on three layers",
+                variants.len(),
+                Self::MAX_PLACES
+            ));
+        }
+        let list = std::sync::Arc::make_mut(&mut self.parts);
+        if list.len() <= index as usize {
+            list.resize(index as usize + 1, Vec::new());
+        }
+        list[index as usize].clear();
+        list[index as usize].extend_from_slice(variants);
+        self.version += 1;
+        Ok(())
+    }
+
+    /// Body `index`'s variant bytes (empty when none were set).
+    pub fn parts(&self, index: u32) -> &[u8] {
+        self.parts.get(index as usize).map_or(&[], Vec::as_slice)
+    }
+
+    /// The variant lists, shared (no copy).
+    pub fn shared_parts(&self) -> std::sync::Arc<Vec<Vec<u8>>> {
+        std::sync::Arc::clone(&self.parts)
+    }
+}
+
+/// Put beside a [`CrowdDraw`] whose bake has a body (decision 0834): its near and mid copies
+/// draw as the parts of `library` (a `*.parts` file made by `anim_bake_parts` for that bake,
+/// relative to the scene), each place the variant its body names, all in a few draws. Far
+/// copies keep the bake's model.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct CrowdParts {
+    pub library: String,
+}
+
+/// The second colour a copy has when it has none: white at strength 0.
+pub const NO_SECOND_COLOR: Color = Color {
+    r: 1.0,
+    g: 1.0,
+    b: 1.0,
+    a: 0.0,
+};
 
 /// The turn that stands a crowd copy on `up` (decision 0763): where the model's +X and +Z go
 /// (its +Y goes to `up` normalized). It is the shortest turn from +Y, so +Y itself (and a zero
@@ -834,6 +984,12 @@ impl Default for CrowdCopy {
             blend_clip: 0,
             blend: 0.0,
             up: Vec3::default(),
+            second: NO_SECOND_COLOR,
+            faded: 0.0,
+            patch: 0,
+            patch_place: 0,
+            hide: 0,
+            body: 0,
         }
     }
 }
@@ -879,6 +1035,39 @@ impl Default for CrowdDraw {
 /// renderer draws from the bake, cross-faded with the mid mesh just past `mid`.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
 pub struct CrowdFarMesh;
+
+/// Put beside a [`CrowdDraw`] to say what its copies' look values mean (decision 0824): which
+/// of the model's parts (glTF node names) take a copy's second colour, the parts each bit of a
+/// copy's hide mask hides, and the patches a copy may wear. Without it, a copy draws only its
+/// fade; its second colour, patch and hide mask are ignored.
+#[derive(Component, Reflect, Debug, Clone, PartialEq, Default)]
+pub struct CrowdLooks {
+    /// Parts whose base colour a copy's second colour multiplies. Far image cards keep it.
+    pub second_parts: Vec<String>,
+    /// Up to 32 part names: bit `k` of a copy's `hide` hides the parts named here at `k`.
+    pub hide_parts: Vec<String>,
+    /// An image, relative to the scene file, of `patch_count` square patches side by side;
+    /// empty for none.
+    pub patches: String,
+    pub patch_count: u32,
+    /// Up to 16 places a patch may go, as rectangles of the model's texture coordinates.
+    pub places: Vec<CrowdPatchPlace>,
+}
+
+/// A rectangle of a model's texture coordinates (decision 0824): `u`, `v` its corner with the
+/// smaller numbers, `width` and `height` its size.
+#[derive(Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdPatchPlace {
+    pub u: f32,
+    pub v: f32,
+    pub width: f32,
+    pub height: f32,
+}
+
+/// Most names in [`CrowdLooks::hide_parts`] (bits of a copy's `hide`).
+pub const CROWD_HIDE_PARTS: usize = 32;
+/// Most places in [`CrowdLooks::places`].
+pub const CROWD_PATCH_PLACES: usize = 16;
 
 /// Copies a [`CrowdDrawHook`] adds to the `CrowdDraw` of the entity with scene id `entity`.
 #[derive(Debug, Clone, PartialEq, Default)]
