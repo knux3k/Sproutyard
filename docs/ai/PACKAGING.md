@@ -63,8 +63,9 @@ has the `adb` commands.
   the full CLI (`./cloudstep run scenes/main.scene.json --headless`). On Windows a
   double-clicked game drops its console window; start errors show in a message box.
 - The game's runtime files, same layout as the game folder. Left out: `tests/`,
-  `build.ops.json`, `providers.json`, `README.md`, `*.recipe.json`, `*.approval.json`, dot
-  files, a Rust game's `Cargo.toml`/`src/`, and any file under `assets/` whose name no scene,
+  `build.ops.json`, `providers.json`, `README.md`, `*.recipe.json`, `*.approval.json`,
+  `*.provenance.json` (CREDITS.txt credits the asset), the project's notes (`brief.json`,
+  `AGENTS.md`, `CLAUDE.md`, `docs/`), dot files, a Rust game's `Cargo.toml`/`src/`, and any file under `assets/` whose name no scene,
   map or script names (listed in `left_out`; `package.keep_unreferenced` keeps them).
 - `game.package.json`: entry, title, window, target, features, newest glibc needed, every
   file's size and SHA-256.

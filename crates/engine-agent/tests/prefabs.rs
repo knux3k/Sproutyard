@@ -421,3 +421,87 @@ fn copies_simulate_exactly_like_the_same_scene_without_markers() {
     assert_eq!(a, b);
     assert_ne!(ha, hb, "the markers themselves are state");
 }
+
+/// A game's own components (its `components.json`, decision 0366) go through the prefab
+/// operations like the engine's: create, instantiate, status, sync and apply keep them.
+#[test]
+fn a_games_own_components_go_through_prefabs() {
+    let tmp = engine_host::temp_dir("prefabs-game-components").unwrap();
+    let d = tmp.path();
+    std::fs::write(
+        d.join("marionette.json"),
+        r#"{"format":"marionette.project","name":"t","version":1}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        d.join("components.json"),
+        r#"{ "version": 1, "components": { "Health": { "fields": { "hp": { "type": "integer", "default": 10 } } } } }"#,
+    )
+    .unwrap();
+    let mut agent = Agent::new(d, false);
+    call(&mut agent, "scene_create", json!({ "scene": SCENE }));
+    call(
+        &mut agent,
+        "entity_create",
+        json!({ "scene": SCENE, "id": 10, "name": "slime", "components": {
+            "Transform": at(0.0, 0.0), "Health": { "hp": 3 } } }),
+    );
+    call(
+        &mut agent,
+        "prefab_create",
+        json!({ "scene": SCENE, "root": 10, "file": "slime.prefab.json" }),
+    );
+    let out = call(
+        &mut agent,
+        "prefab_instantiate",
+        json!({ "scene": SCENE, "file": "slime.prefab.json", "at": at(2.0, 0.0) }),
+    );
+    let copy = out["entities"][0]["id"].as_u64().unwrap();
+    assert_eq!(entity(&scene(d), copy)["components"]["Health"]["hp"], 3);
+    call(&mut agent, "prefab_status", json!({ "scene": SCENE }));
+    call(
+        &mut agent,
+        "component_set",
+        json!({ "scene": SCENE, "id": 10, "component": "Health", "value": { "hp": 5 } }),
+    );
+    call(&mut agent, "prefab_apply", json!({ "scene": SCENE, "root": 10 }));
+    call(&mut agent, "prefab_sync", json!({ "scene": SCENE }));
+    assert_eq!(entity(&scene(d), copy)["components"]["Health"]["hp"], 5);
+}
+
+/// A prefab file is not left behind when the scene edit after it is refused, so the same call
+/// works once the scene is fixed; `prefab_apply` puts the old file back the same way.
+#[test]
+fn a_refused_scene_edit_takes_the_prefab_file_back() {
+    let d = dir("refused");
+    let mut agent = Agent::new(&d, false);
+    build(&mut agent);
+    let good = std::fs::read_to_string(d.join(SCENE)).unwrap();
+    // Someone else's edit: a component no module knows, so every edit of the scene is refused.
+    let broken = |d: &Path| {
+        let mut s = scene(d);
+        s["entities"][0]["components"]["NoSuchThing"] = json!({});
+        std::fs::write(d.join(SCENE), serde_json::to_string_pretty(&s).unwrap()).unwrap();
+    };
+    broken(&d);
+    let make = json!({ "scene": SCENE, "root": 10, "file": "post.prefab.json" });
+    assert!(agent.call("prefab_create", make.clone()).is_err());
+    assert!(!d.join("scenes/post.prefab.json").exists(), "no file left behind");
+    std::fs::write(d.join(SCENE), &good).unwrap();
+    call(&mut agent, "prefab_create", make);
+    let before = std::fs::read_to_string(d.join("scenes/post.prefab.json")).unwrap();
+    call(
+        &mut agent,
+        "component_set",
+        json!({ "scene": SCENE, "id": 10, "component": "Material", "value": red(0.9) }),
+    );
+    broken(&d);
+    assert!(
+        agent
+            .call("prefab_apply", json!({ "scene": SCENE, "root": 10 }))
+            .is_err()
+    );
+    let after = std::fs::read_to_string(d.join("scenes/post.prefab.json")).unwrap();
+    assert_eq!(after, before, "the old file is back");
+    let _ = std::fs::remove_dir_all(d);
+}

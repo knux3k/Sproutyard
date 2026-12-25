@@ -21,6 +21,7 @@ use kira::sound::{EndPosition, Region};
 use kira::sound::{PlaybackPosition, PlaybackState};
 use kira::track::TrackHandle;
 use kira::{Panning, PlaybackRate, StartTime, Tween};
+use std::collections::BTreeMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::io::Cursor;
 use std::path::Path;
@@ -73,6 +74,15 @@ impl Clip {
             Clip::Decoded(d) => d.duration().as_secs_f64(),
             #[cfg(not(target_arch = "wasm32"))]
             Clip::Streamed { frames, rate, .. } => *frames as f64 / f64::from(*rate),
+        }
+    }
+
+    /// Bytes of memory its frames (decoded) or its file (streamed) take.
+    pub fn bytes(&self) -> u64 {
+        match self {
+            Clip::Decoded(d) => (d.frames.len() * std::mem::size_of::<kira::Frame>()) as u64,
+            #[cfg(not(target_arch = "wasm32"))]
+            Clip::Streamed { bytes, .. } => bytes.len() as u64,
         }
     }
 
@@ -130,6 +140,100 @@ impl Clip {
                 track.play(data).map(ClipHandle::Streamed).map_err(|e| cant(&e))
             }
         }
+    }
+}
+
+/// Bytes of sound files the player keeps loaded at most (decoded frames and streamed files).
+pub(crate) const CACHE_BYTES: u64 = 512 << 20;
+
+/// The sound files a player keeps, by name, within a byte budget: past it the file used
+/// longest ago goes first (a voice still playing it keeps its own reference). `bank:` sounds
+/// are bounded by the `SoundBank` itself and never go, as only the bank can bring them back.
+pub(crate) struct Cache {
+    clips: BTreeMap<String, (Clip, u64)>,
+    /// Bytes of the clips that can go (not `bank:`).
+    bytes: u64,
+    budget: u64,
+    /// Counts uses, for the order of going.
+    clock: u64,
+}
+
+impl Cache {
+    pub(crate) fn new(budget: u64) -> Self {
+        Self {
+            clips: BTreeMap::new(),
+            bytes: 0,
+            budget,
+            clock: 0,
+        }
+    }
+
+    fn counted(name: &str, clip: &Clip) -> u64 {
+        if name.starts_with("bank:") {
+            0
+        } else {
+            clip.bytes()
+        }
+    }
+
+    /// The clip of `name`, marked as just used.
+    pub(crate) fn get(&mut self, name: &str) -> Option<&Clip> {
+        self.clock += 1;
+        let entry = self.clips.get_mut(name)?;
+        entry.1 = self.clock;
+        Some(&entry.0)
+    }
+
+    #[cfg(test)]
+    fn contains(&self, name: &str) -> bool {
+        self.clips.contains_key(name)
+    }
+
+    pub(crate) fn insert(&mut self, name: String, clip: Clip) {
+        self.clock += 1;
+        let size = Self::counted(&name, &clip);
+        self.remove(&name);
+        // Room first; the clip just loaded stays, whatever its size.
+        while self.bytes + size > self.budget {
+            let oldest = self
+                .clips
+                .iter()
+                .filter(|(k, (c, _))| Self::counted(k, c) > 0)
+                .min_by_key(|(_, (_, used))| *used)
+                .map(|(k, _)| k.clone()); // the key outlives the borrow of the map
+            let Some(k) = oldest else { break };
+            self.remove(&k);
+        }
+        self.bytes += size;
+        self.clips.insert(name, (clip, self.clock));
+    }
+
+    pub(crate) fn remove(&mut self, name: &str) {
+        if let Some((c, _)) = self.clips.remove(name) {
+            self.bytes -= Self::counted(name, &c);
+        }
+    }
+
+    pub(crate) fn clear(&mut self) {
+        self.clips.clear();
+        self.bytes = 0;
+    }
+
+    pub(crate) fn retain(&mut self, mut keep: impl FnMut(&str) -> bool) {
+        let gone: Vec<String> = self.clips.keys().filter(|k| !keep(k)).cloned().collect();
+        for k in gone {
+            self.remove(&k);
+        }
+    }
+
+    pub(crate) fn names(&self) -> impl Iterator<Item = &String> {
+        self.clips.keys()
+    }
+
+    /// Bytes held by clips that can go.
+    #[cfg(test)]
+    fn bytes(&self) -> u64 {
+        self.bytes
     }
 }
 
@@ -232,6 +336,26 @@ pub(crate) fn playable(frames: usize, rate: u32) -> Result<(), String> {
     }
 }
 
+/// Most frames one file is decoded into (256 MiB of stereo `f32`, about 11.6 minutes at
+/// 48 kHz). A longer sound streams (`"streaming": true`); a small file that would expand past
+/// this (a long silence compresses to almost nothing) is refused before it is decoded.
+pub const MAX_DECODED_FRAMES: u64 = 1 << 25;
+
+/// Decodes `bytes` whole, after walking its packets to see that it holds at most
+/// `max_frames` frames.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn decoded(bytes: Vec<u8>, max_frames: u64) -> Result<StaticSoundData, String> {
+    let bytes: Arc<[u8]> = bytes.into();
+    let counted = count_frames(&bytes)?;
+    if counted.frames > max_frames {
+        return Err(format!(
+            "it would decode into {} frames, more than {max_frames}; mark it `\"streaming\": true` in its .import.json",
+            counted.frames
+        ));
+    }
+    StaticSoundData::from_cursor(Cursor::new(SharedBytes(bytes))).map_err(|e| e.to_string())
+}
+
 /// What [`count_frames`] finds in a file.
 #[cfg(not(target_arch = "wasm32"))]
 struct Counted {
@@ -301,6 +425,11 @@ pub fn streamed(bytes: Vec<u8>, name: &str) -> Result<Clip, String> {
     if late {
         // The streaming decoder would look for frame 0 for ever. Decoded whole, the frames
         // count from 0 whatever the file says.
+        if frames as u64 > MAX_DECODED_FRAMES {
+            return Err(cant(format!(
+                "it starts late and would decode into {frames} frames, more than {MAX_DECODED_FRAMES}"
+            )));
+        }
         let data = StaticSoundData::from_cursor(Cursor::new(SharedBytes(bytes)));
         return data
             .map(|d| Clip::Decoded(Box::new(d)))
@@ -432,5 +561,40 @@ mod tests {
                 .is_err()
         );
         assert!(playable(10, 0).is_err());
+    }
+
+    fn beep(seconds: f32) -> Vec<u8> {
+        let samples: Vec<f32> = (0..(44_100.0 * seconds) as usize)
+            .map(|i| (i % 50) as f32 / 100.0)
+            .collect();
+        crate::wav_bytes(&samples, 44_100)
+    }
+
+    #[test]
+    fn a_file_past_the_frame_limit_is_refused_before_it_is_decoded() {
+        let wav = beep(0.5);
+        let err = decoded(wav.clone(), 1_000).err().unwrap();
+        assert!(err.contains("streaming"), "{err}");
+        assert_eq!(decoded(wav, 1 << 20).unwrap().frames.len(), 22_050);
+    }
+
+    #[test]
+    fn the_cache_stays_in_its_budget_and_lets_the_oldest_go() {
+        let clip = |s: f32| Clip::Decoded(Box::new(decoded(beep(s), MAX_DECODED_FRAMES).unwrap()));
+        let one = clip(0.1).bytes();
+        let mut c = Cache::new(one * 2);
+        c.insert("bank:held".into(), clip(1.0));
+        c.insert("a.wav".into(), clip(0.1));
+        c.insert("b.wav".into(), clip(0.1));
+        assert!(c.get("a.wav").is_some());
+        c.insert("c.wav".into(), clip(0.1));
+        assert!(c.contains("a.wav") && c.contains("c.wav") && !c.contains("b.wav"));
+        assert!(c.contains("bank:held"), "bank sounds never go");
+        assert_eq!(c.bytes(), one * 2);
+        // One file bigger than the whole budget is still kept, alone.
+        c.insert("big.wav".into(), clip(1.0));
+        assert!(c.contains("big.wav") && !c.contains("a.wav") && !c.contains("c.wav"));
+        c.retain(|k| k != "big.wav");
+        assert_eq!(c.bytes(), 0);
     }
 }

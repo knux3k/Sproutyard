@@ -73,7 +73,8 @@ xr = ["engine-agent/xr", "dep:engine-openxr", "dep:engine-standin"]
 # Controllers in windowed play (decision 0172; Linux builds need libudev).
 gamepad = ["dep:engine-gamepad"]
 # `dep:ctrlc` is for `sproutyard serve`: a signal ends the server cleanly (decision 0572).
-netplay = ["engine-agent/netplay", "dep:engine-net", "dep:ctrlc"]
+# A server keeps its world in saves (decision 0814), so play over the network brings saves.
+netplay = ["engine-agent/netplay", "dep:engine-net", "dep:ctrlc", "save"]
 starter = ["engine-agent/starter"]
 # Widget panels on the screen and in the world (default since decision 0524).
 ui3d = ["engine-agent/ui3d"]
@@ -143,6 +144,7 @@ engine-audio = { path = "../engine-audio" }
 engine-cells = { path = "../engine-cells" }
 engine-xr = { path = "../engine-xr" }
 engine-net = { path = "../engine-net" }
+engine-save = { path = "../engine-save" }
 engine-line = { path = "../engine-line" }
 engine-path = { path = "../engine-path" }
 engine-tilemap = { path = "../engine-tilemap" }

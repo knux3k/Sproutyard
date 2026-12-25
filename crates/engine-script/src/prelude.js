@@ -60,6 +60,11 @@
   // enemies looking at the same four players parse each player's state once, not 200 times,
   // and a changed text is parsed again. Cleared when it grows past `SHARED_MAX` (ids of
   // removed entities would otherwise stay).
+  // Most messages waiting in one inbox (an off entity's, decision 0343): past it the
+  // oldest go. Each full inbox is logged once while the scripts run (`fullInboxes` is not
+  // saved; it only quiets the log, bounded like `shared`).
+  const INBOX_MAX = 256;
+  const fullInboxes = new Set();
   const SHARED_MAX = 4096;
   const shared = new Map();
   const stateOf = (id) => {
@@ -457,6 +462,13 @@
       const c = l.second ?? {};
       return h.crowd_look(idOf(crowd), row, [c.r ?? 1, c.g ?? 1, c.b ?? 1, c.a ?? 0, l.fade ?? 1, l.patch ?? 0, l.place ?? 0, l.hide ?? 0].map(Number));
     },
+    // A body's part per place (ANI-14): 0 the surface, k the place's k-th variant.
+    bodyParts: (index, parts) => h.body_parts(Number(index), (parts ?? []).map(Number)),
+    // A row's body (ANI-13): its index in the body table, 0 none.
+    crowdBody: (crowd, row, body) => h.crowd_body(idOf(crowd), row, Number(body ?? 0)),
+    // A body (ANI-13): a byte per shape channel (null or undefined leaves it at the bake's own
+    // value) and a stance 0 to 1.
+    bodySet: (index, channels, stance) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0)),
     // Who stands near whom (NAV-9): one list of rows per row asked.
     crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
@@ -704,6 +716,14 @@
       if (!h.has(id, "Script")) throw new Error(`script.no_script: entity ${id} has no script to receive messages`);
       const inbox = parse(h.get(id, "ScriptInbox"));
       const list = inbox ? JSON.parse(inbox.data) : [];
+      if (list.length >= INBOX_MAX) {
+        list.splice(0, list.length - INBOX_MAX + 1);
+        if (!fullInboxes.has(id)) {
+          if (fullInboxes.size >= SHARED_MAX) fullInboxes.clear();
+          fullInboxes.add(id);
+          h.log(`script.inbox_full: entity ${id} has ${INBOX_MAX} messages waiting (switched off?); the oldest are dropped`);
+        }
+      }
       list.push({ from: turn.id, kind: String(kind), detail: detail === undefined ? null : JSON.parse(JSON.stringify(detail)) });
       h.set(id, "ScriptInbox", JSON.stringify({ data: JSON.stringify(list) }));
     },
@@ -714,9 +734,34 @@
   define("engine", engine);
   define("console", Object.freeze({ log: engine.log, warn: engine.log, error: engine.log }));
   // One entity's turn: start (first time only), contact hooks, clip events, then update.
-  const each = (fn, self, others) => {
-    if (typeof fn === "function") for (const o of others) fn(self, new Entity(o));
+  // A hook must not be async: the work after its first `await` would run outside the turn,
+  // unsaved, and what it throws would reach nobody.
+  const sync = (r, fn) => {
+    if (r instanceof Promise) {
+      r.catch(() => {});
+      throw new Error(`script.async_hook: \`${fn.name}\` returned a Promise; hooks must be plain functions (no \`async\`)`);
+    }
   };
+  const each = (fn, self, others) => {
+    if (typeof fn === "function") for (const o of others) sync(fn(self, new Entity(o)), fn);
+  };
+  // Promises rejected with no handler yet (from the engine's rejection tracker), reported as
+  // the error of the call whose jobs were drained. A handler added later takes one back out.
+  const rejected = [];
+  define("__rejected", (reason, handled) => {
+    if (handled) {
+      const i = rejected.indexOf(reason);
+      if (i >= 0) rejected.splice(i, 1);
+    } else if (rejected.length < 16) {
+      rejected.push(reason);
+    }
+  });
+  define("__takeRejected", () => {
+    if (!rejected.length) return undefined;
+    const first = rejected[0];
+    rejected.length = 0;
+    return `script.unhandled_rejection: a promise was rejected and nothing handled it: ${errorText(first)}`;
+  });
   const errorText = (e) =>
     e instanceof Error ? (e.stack ? `${e.message}\n${e.stack.trimEnd()}` : e.message) : JSON.stringify(e) ?? String(e);
   // Timers due this tick, in (tick, id) order. A one-shot timer is removed before its
@@ -731,7 +776,7 @@
       else turn.timers.list = turn.timers.list.filter((x) => x !== t);
       const f = mod[t.call];
       if (typeof f !== "function") throw new Error(`script.timer_function: \`${t.call}\` is no longer exported; its timer was dropped`);
-      f(self, t.arg);
+      sync(f(self, t.arg), f);
     }
   };
   // Returns [state text | null, timers text | null, error text | null], each only when there
@@ -779,42 +824,52 @@
     turn = now;
     let state = null;
     let error = null;
+    let self = null;
     try {
-      const self = new Entity(id);
+      self = new Entity(id);
       // Parsed on first use: a turn that never reads or sets `self.state` (a script that
       // thinks every few ticks, say) leaves its text as it was, with no parse and no
       // stringify. The first turn always goes through, so the saved text is the stringified one.
       turnOf.set(self, now);
       Object.defineProperty(self, "state", ownState);
-      if (isNew && typeof mod.start === "function") mod.start(self);
+      if (isNew && typeof mod.start === "function") sync(mod.start(self), mod.start);
       if (c) {
         each(mod.onCollisionEnter, self, c.collisionEnter);
         each(mod.onCollisionExit, self, c.collisionExit);
         each(mod.onTriggerEnter, self, c.triggerEnter);
         each(mod.onTriggerExit, self, c.triggerExit);
-        if (c.animEvents && typeof mod.onAnimEvent === "function") for (const ev of JSON.parse(c.animEvents)) mod.onAnimEvent(self, ev);
+        if (c.animEvents && typeof mod.onAnimEvent === "function") for (const ev of JSON.parse(c.animEvents)) sync(mod.onAnimEvent(self, ev), mod.onAnimEvent);
       }
       // Messages: taken out of the inbox first, so a throwing handler does not see them again.
       const mail = h.inbox(id);
       if (mail !== undefined && mail !== null && mail !== "[]") {
         h.set(id, "ScriptInbox", JSON.stringify({ data: "[]" }));
-        if (typeof mod.onMessage === "function") for (const m of JSON.parse(mail)) mod.onMessage(self, m);
+        if (typeof mod.onMessage === "function") for (const m of JSON.parse(mail)) sync(mod.onMessage(self, m), mod.onMessage);
       }
       // Events of the previous tick it listens to (decision 0367), in log order.
-      if (heard && typeof mod.onEvent === "function") for (const ev of JSON.parse(heard)) mod.onEvent(self, ev);
+      if (heard && typeof mod.onEvent === "function") for (const ev of JSON.parse(heard)) sync(mod.onEvent(self, ev), mod.onEvent);
       if (turn.timers && turn.timers.list.length) fire(mod, self);
       // This tick's slices of the entity's slow systems: [function, from, to] each.
       if (slow) for (const [call, from, to] of slow) {
         const f = mod[call];
         if (typeof f !== "function") throw new Error(`script.timer_function: \`${call}\` is no longer exported; its slice was dropped`);
         h.slow_begin();
-        f(self, from, to);
+        sync(f(self, from, to), f);
         h.slow_end(call);
       }
-      mod.update(self);
+      sync(mod.update(self), mod.update);
       state = now.touched ? JSON.stringify(self.state ?? {}) : stateText;
     } catch (e) {
       error = errorText(e);
+      // The first turn saves its state also when it threw, so `start` runs once (as in
+      // Unity): run again, it would repeat its spawns and other effects every tick.
+      if (isNew) {
+        try {
+          state = self === null ? stateText : JSON.stringify(self.state ?? {});
+        } catch {
+          state = stateText;
+        }
+      }
     }
     const timers = turn.used ? JSON.stringify(turn.timers) : null;
     turn = null;
@@ -842,7 +897,7 @@
       const self = new Entity(id);
       own(self, JSON.parse(stateText));
       const f = on ? mod.onEnable : mod.onDisable;
-      if (typeof f === "function") f(self);
+      if (typeof f === "function") sync(f(self), f);
       // After the hook, so timers it set wait too.
       const after = turn.timers;
       if (!on && after && after.list.length && typeof after.off !== "number") {
@@ -865,7 +920,7 @@
     try {
       const self = new Entity(id);
       own(self, JSON.parse(stateText));
-      if (typeof mod.onDestroy === "function") mod.onDestroy(self);
+      if (typeof mod.onDestroy === "function") sync(mod.onDestroy(self), mod.onDestroy);
     } catch (e) {
       error = errorText(e);
     }

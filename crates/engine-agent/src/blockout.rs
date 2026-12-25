@@ -361,7 +361,17 @@ fn edit_scene(
     }
     let (shown, mut scene) = read_target(agent, target)?;
     change(&mut scene, &shown)?;
-    scene::format_text(&scene.to_text(), agent.registry()).map_err(|mut e| {
+    // A scene file's game may declare its own components (decision 0366), as a real edit reads.
+    let dir = match &target.scene {
+        Some(file) => agent
+            .resolve(file)?
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_default(),
+        None => PathBuf::new(),
+    };
+    let registry = agent.registry_for(&dir)?;
+    scene::format_text(&scene.to_text(), &registry).map_err(|mut e| {
         for d in &mut e.0 {
             d.line = None;
             d.column = None;

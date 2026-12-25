@@ -313,7 +313,20 @@ pub fn refresh(world: &mut World) -> Vec<Diagnostic> {
                     },
                 );
             }
-            Err(m) => errors.push(fail(m)),
+            Err(m) => {
+                errors.push(fail(m));
+                // Recorded as tried, so the same recipe is not swept and reported again every
+                // tick; a change to the path or the recipe tries again. Any older mesh of the
+                // name stays until then, and goes with the recipe.
+                pw.sweeps.insert(
+                    *e,
+                    Swept {
+                        path: *path_tick,
+                        recipe: *recipe_tick,
+                        mesh: recipe.mesh.clone(), // kept to drop the mesh when the name changes
+                    },
+                );
+            }
         }
     }
     let keep: Vec<Entity> = wanted.iter().map(|w| w.0).collect();
@@ -508,5 +521,47 @@ fn move_riders(world: &mut World, events: &mut Vec<(u64, &'static str, serde_jso
             p.y = position[1];
             p.z = position[2];
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A sweep that cannot be built is reported once, not again every tick, and tried again
+    /// when its recipe changes.
+    #[test]
+    fn a_failed_sweep_is_reported_once_until_it_changes() {
+        let mut w = World::new();
+        w.insert_resource(PathWorld::default());
+        let points = [0.0, 10.0].map(|x| Vec3 { x, y: 0.0, z: 0.0 }).to_vec();
+        let recipe = PathSweep {
+            mesh: "m".into(),
+            outline: [-1.0, 1.0].map(|x| Vec2 { x, y: 0.0 }).to_vec(),
+            u: vec![],
+            closed: false,
+            smooth: false,
+            caps: false,
+            banks: vec![],
+            step: 0.01,
+            uv_length: 1.0,
+        };
+        let path = Path {
+            points,
+            closed: false,
+            kind: PathKind::Smooth,
+        };
+        let e = w.spawn((path, recipe)).id();
+        assert_eq!(refresh(&mut w).len(), 1);
+        for _ in 0..3 {
+            w.increment_change_tick();
+            assert!(refresh(&mut w).is_empty());
+        }
+        if let Some(mut r) = w.get_mut::<PathSweep>(e) {
+            r.step = 1.0;
+        }
+        w.increment_change_tick();
+        assert!(refresh(&mut w).is_empty());
+        assert!(w.resource::<GameMeshes>().get("m").is_some());
     }
 }

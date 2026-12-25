@@ -118,6 +118,11 @@ pub struct Grid {
     /// Per chunk: changed since its surface was last drawn (WLD-10, decision 0439). Set with
     /// `dirty`, cleared by the drawing, so saves and drawing do not clear each other's marks.
     pub redraw: Vec<bool>,
+    /// Per chunk: something in it may have changed since the calm bodies (WLD-23) were last
+    /// brought up to date: a step changed an outflow or a cell in it (a step over water at
+    /// rest changes nothing and marks nothing), or a cell in it was woken, walled, copied or
+    /// given new ground. Cleared by the calm trade that rebuilds those chunks.
+    pub touched: Vec<bool>,
     /// Per cell, the index of its volume-to-level table in `hyps`, or [`NO_HYPS`]: a cell
     /// whose ground is uneven inside (a pond smaller than the cell) fills from its lowest
     /// part (PHY-10, decision 0482). Empty: no cell has one.
@@ -245,6 +250,13 @@ pub(crate) struct Piece {
     cx1: usize,
 }
 
+/// Marks the chunks of `set` touched.
+fn mark(touched: &mut [bool], set: &[bool]) {
+    for (t, s) in touched.iter_mut().zip(set) {
+        *t |= *s;
+    }
+}
+
 /// Puts a piece's copy (see [`Grid::gather`]) back into the grid's array, row after row.
 fn scatter<T: Copy>(dst: &mut [T], src: &[T], p: &Piece, nx: usize, nz: usize, layers: usize) {
     let (z0, z1) = (p.bz * CHUNK, ((p.bz + 1) * CHUNK).min(nz));
@@ -259,9 +271,8 @@ fn scatter<T: Copy>(dst: &mut [T], src: &[T], p: &Piece, nx: usize, nz: usize, l
 /// A step between its halves (see [`Grid::step_a`]).
 pub struct Pending {
     awake: Vec<bool>,
+    /// The chunks pass B goes through (in bands, only those in the band's rows).
     set_b: Vec<bool>,
-    /// In bands: the chunks pass B goes through (the band's own, set A).
-    set_band: Option<Vec<bool>>,
     report: StepReport,
     /// Some flow goes to a cell with no slot of its type yet.
     pub new_kind: bool,
@@ -339,6 +350,7 @@ impl Grid {
             awake: vec![false; chunks],
             dirty: vec![false; chunks],
             redraw: vec![true; chunks],
+            touched: vec![true; chunks],
             hyp_of: Vec::new(),
             hyps: Vec::new(),
             wind: Vec::new(),
@@ -493,6 +505,8 @@ impl Grid {
     /// Sets the ground of `cell` from `HYPS` or more samples inside it (any order): a table
     /// when they differ by more than `flat_um`, else their mean as flat ground.
     pub fn set_ground_samples(&mut self, cell: usize, samples: &mut [i64], flat_um: i64) {
+        let ch = self.chunk_of(cell);
+        self.touched[ch] = true;
         samples.sort_unstable();
         let (lo, hi) = (samples[0], samples[samples.len() - 1]);
         if samples.len() < HYPS || hi - lo <= flat_um {
@@ -548,8 +562,25 @@ impl Grid {
         }
     }
 
+    /// The four cells beside `cell` (fewer at a flat grid's edge), across face edges on a
+    /// round world.
+    pub fn cells_beside(&self, cell: usize) -> [Option<usize>; 4] {
+        let (x, z) = (cell % self.nx, cell / self.nx);
+        self.neighbours(cell, x, z).map(|n| n.map(|(c, _)| c))
+    }
+
+    /// Whether the cell at column `x`, row `z` has the plain neighbours `cell ± 1` and
+    /// `cell ± nx` (those inside the grid): false only for a round world's edge cells.
+    pub fn plain_at(&self, x: usize, z: usize) -> bool {
+        match &self.round {
+            Some(r) => !(r.edge_col[x] || z == 0 || z + 1 == self.nz),
+            None => true,
+        }
+    }
+
     pub fn wake_cell(&mut self, cell: usize) {
         let c = self.chunk_of(cell);
+        self.touched[c] = true;
         self.awake[c] = true;
         self.dirty[c] = true;
         self.redraw[c] = true;
@@ -766,17 +797,7 @@ impl Grid {
         } else {
             self.awake.clone()
         };
-        let mut set_a = self.spread(&awake, ncx, ncz);
-        if let Some([a, b]) = self.band {
-            // Only the band's chunk rows work out new outflows.
-            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
-            for (k, on) in set_a.iter_mut().enumerate() {
-                if !(r0..r1).contains(&(k / ncx)) {
-                    *on = false;
-                }
-            }
-        }
-        let set_b = self.spread(&set_a, ncx, ncz);
+        let (set_a, set_b) = self.step_sets(&awake, ncx, ncz);
         let mut report = StepReport {
             chunks: set_a.iter().filter(|a| **a).count(),
             ..StepReport::default()
@@ -786,24 +807,37 @@ impl Grid {
         }
         // Pass A: outflows of the cells of chunks in set A, piece by piece, from the old state.
         let me = &*self;
-        let pieces = self.pieces();
-        let parts_a: Vec<Option<(Vec<[u64; 4]>, bool)>> = self.run_pieces(jobs, &pieces, |p| {
+        let pieces = self.pieces_in(&set_a);
+        type PartA = (Vec<[u64; 4]>, bool, Vec<bool>);
+        let parts_a: Vec<Option<PartA>> = self.run_pieces(jobs, &pieces, |p| {
             if !(p.cx0..p.cx1).any(|cx| set_a[p.bz * ncx + cx]) {
                 return None;
             }
             let mut outs = me.gather(&me.out, p);
             let mut new_kind = false;
+            // Per chunk of the piece: whether any outflow changed (the calm bodies' marks).
+            let mut moved = vec![false; p.cx1 - p.cx0];
             me.each_cell(p, &set_a, |cell, x, z, local| {
-                let local = local * me.layers;
-                new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + me.layers]);
+                let (local, l) = (local * me.layers, me.layers);
+                let mut old = [[0u64; 4]; MAX_LAYERS];
+                old[..l].copy_from_slice(&outs[local..local + l]);
+                new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + l]);
+                if outs[local..local + l] != old[..l] {
+                    moved[x / CHUNK - p.cx0] = true;
+                }
             });
-            Some((outs, new_kind))
+            Some((outs, new_kind, moved))
         });
         let mut new_kind = false;
         for (p, part) in pieces.iter().zip(parts_a) {
-            if let Some((outs, nk)) = part {
+            if let Some((outs, nk, moved)) = part {
                 scatter(&mut self.out, &outs, p, self.nx, self.nz, self.layers);
                 new_kind |= nk;
+                for (i, m) in moved.into_iter().enumerate() {
+                    if m {
+                        self.touched[p.bz * ncx + p.cx0 + i] = true;
+                    }
+                }
             }
         }
         // A type that would enter a cell with no slot for it: the first free slots go to the
@@ -816,14 +850,26 @@ impl Grid {
         // time on a one-type sea whose shore keeps a chunk awake) is skipped.
         if new_kind && !self.halo && consts.len() > self.layers {
             self.refuse_new_kinds(&set_b);
+            mark(&mut self.touched, &set_b);
         }
         // Open edges: what leaves the field.
         if self.open {
             report.left = self.edge_losses(&set_a, consts);
+            mark(&mut self.touched, &set_a);
+        }
+        // In bands pass B goes through set B's chunks in the band's rows only: set A, and
+        // the dry chunks beside it in those rows that it sends to. The cells beyond the
+        // band's rows that a band cell sends to take what they get on their own in pass B:
+        // going through the neighbouring chunks whole cost nearly a whole step.
+        let mut set_b = set_b;
+        if let Some([a, b]) = self.band {
+            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+            for (k, on) in set_b.iter_mut().enumerate() {
+                *on &= (r0..r1).contains(&(k / ncx));
+            }
         }
         Some(Pending {
             awake,
-            set_band: self.band.map(|_| set_a),
             set_b,
             report,
             new_kind,
@@ -834,16 +880,8 @@ impl Grid {
     /// adds what it receives.
     pub fn step_b(&mut self, pending: Pending, consts: &[Consts], jobs: &Jobs) -> StepReport {
         let Pending {
-            awake,
-            set_b,
-            set_band,
-            report,
-            ..
+            awake, set_b, report, ..
         } = pending;
-        // In bands pass B goes through the band's chunks only, and the cells just outside it
-        // that a band cell sends to take what they get on their own below: going through
-        // the neighbouring chunks whole cost nearly a whole step.
-        let set_b = set_band.unwrap_or(set_b);
         let takers = self.takers(&set_b, consts);
         let mixing = consts.iter().any(|c| c.carries());
         let ncx = self.chunks_x();
@@ -855,8 +893,9 @@ impl Grid {
             Vec<[u64; MAX_SOLUTES]>,
             Vec<[u32; MAX_SOLUTES]>,
             Vec<bool>,
+            Vec<bool>,
         );
-        let pieces = self.pieces();
+        let pieces = self.pieces_in(&set_b);
         let parts_b: Vec<Option<Part>> = self.run_pieces(jobs, &pieces, |p| {
             if !(p.cx0..p.cx1).any(|cx| set_b[p.bz * ncx + cx]) {
                 return None;
@@ -871,21 +910,28 @@ impl Grid {
                 (Vec::new(), Vec::new())
             };
             let mut busy = vec![false; ncx];
+            // Per chunk: whether an outflow changed without the cell staying busy (it came
+            // to rest), which changes what is calm there.
+            let mut eased = vec![false; ncx];
             me.each_cell(p, &set_b, |cell, x, z, local| {
                 let r = local * me.layers..(local + 1) * me.layers;
                 let d = if mixing { r.clone() } else { 0..0 };
+                let mut old = [[0u64; 4]; MAX_LAYERS];
+                old[..me.layers].copy_from_slice(&outs[r.clone()]);
                 let mut c = CellMut {
                     cs: &mut slots[r.clone()],
                     os: &mut outs[r.clone()],
-                    rs: &mut cars[r],
+                    rs: &mut cars[r.clone()],
                     ds: &mut dis[d.clone()],
                     qs: &mut drem[d],
                 };
                 if me.settle(cell, (x, z), consts, &mut c) {
                     busy[x / CHUNK] = true;
+                } else if outs[r] != old[..me.layers] {
+                    eased[x / CHUNK] = true;
                 }
             });
-            Some((slots, outs, cars, dis, drem, busy))
+            Some((slots, outs, cars, dis, drem, busy, eased))
         });
         // In bands, a chunk outside this band keeps waking until its own band steps it.
         let mut next_awake = match self.band {
@@ -901,7 +947,7 @@ impl Grid {
         };
         let (nx, nz, layers) = (self.nx, self.nz, self.layers);
         for (p, part) in pieces.iter().zip(parts_b) {
-            if let Some((slots, outs, cars, dis, drem, busy)) = part {
+            if let Some((slots, outs, cars, dis, drem, busy, eased)) = part {
                 scatter(&mut self.slots, &slots, p, nx, nz, layers);
                 scatter(&mut self.out, &outs, p, nx, nz, layers);
                 scatter(&mut self.carry, &cars, p, nx, nz, layers);
@@ -909,10 +955,16 @@ impl Grid {
                     scatter(&mut self.dis, &dis, p, nx, nz, layers);
                     scatter(&mut self.drem, &drem, p, nx, nz, layers);
                 }
+                for (cx, e) in eased.iter().enumerate() {
+                    if *e {
+                        self.touched[p.bz * ncx + cx] = true;
+                    }
+                }
                 for (cx, b) in busy.into_iter().enumerate() {
                     if b {
                         let k = p.bz * ncx + cx;
                         next_awake[k] = true;
+                        self.touched[k] = true;
                         self.dirty[k] = true;
                         self.redraw[k] = true;
                     }
@@ -1059,8 +1111,10 @@ impl Grid {
     /// Whether `cell` can take `kind` this step: it holds it, or has a free slot (then `true`
     /// in the second place: a new type arrives).
     fn accepts(&self, cell: usize, kind: u8) -> (bool, bool) {
-        // A tile's wall takes nothing (and is no new type's front).
-        if self.halo && self.ground[cell] >= WALL_UM {
+        // A wall takes nothing and is no new type's front: a tile's halo wall, or a coarse
+        // cell whose ground is not there yet. Water already flowing into a cell that turns to
+        // wall stops here, not by a pull of its depth times the wall's head (past an i64).
+        if self.ground[cell] >= WALL_UM {
             return (false, false);
         }
         let s = self.cell_slots(cell);
@@ -1130,6 +1184,16 @@ impl Grid {
         out
     }
 
+    /// The pieces with a chunk in `set`. The pool hands each worker a run of the pieces it is
+    /// given, so pieces with nothing to do (dry land beside a sea, rows outside a band's set)
+    /// left some workers a run of empty pieces while others had all the work.
+    fn pieces_in(&self, set: &[bool]) -> Vec<Piece> {
+        let ncx = self.chunks_x();
+        let mut pieces = self.pieces();
+        pieces.retain(|p| (p.cx0..p.cx1).any(|cx| set[p.bz * ncx + cx]));
+        pieces
+    }
+
     /// Rows `z0..z1` and columns `x0..x1` of a piece.
     fn piece_cells(&self, p: &Piece) -> (usize, usize, usize, usize) {
         (
@@ -1176,6 +1240,8 @@ impl Grid {
     /// Copies every array of cell `from` of `src` into cell `to` (a halo cell): the state the
     /// neighbour steps from. Ground included, so heads agree on both sides.
     pub fn copy_cell(&mut self, to: usize, src: &Grid, from: usize) {
+        let ch = self.chunk_of(to);
+        self.touched[ch] = true;
         let (a, b, n) = (to * self.layers, from * src.layers, self.layers);
         self.ground[to] = src.ground[from];
         self.disp[to] = src.disp[from];
@@ -1189,6 +1255,8 @@ impl Grid {
     /// [`Grid::copy_cell`] from a cell across a round world's face edge, whose directions
     /// are turned: `turn[e]` is the direction here of the source's direction `e` (PHY-18).
     pub fn copy_cell_turned(&mut self, to: usize, src: &Grid, from: usize, turn: [usize; 4]) {
+        let ch = self.chunk_of(to);
+        self.touched[ch] = true;
         let (a, b, n) = (to * self.layers, from * src.layers, self.layers);
         self.ground[to] = src.ground[from];
         self.disp[to] = src.disp[from];
@@ -1204,6 +1272,8 @@ impl Grid {
     /// Makes `cell` a wall: dry, flowless and far above any head, so nothing flows into it.
     pub fn wall(&mut self, cell: usize) {
         let (a, n) = (cell * self.layers, self.layers);
+        let ch = self.chunk_of(cell);
+        self.touched[ch] = true;
         self.ground[cell] = WALL_UM;
         self.disp[cell] = 0;
         self.slots[a..a + n].fill(Slot::NONE);
@@ -1242,6 +1312,85 @@ impl Grid {
             }
             _ => [0, 1, 2, 3].map(|d| self.nb(cell, x, z, d).map(|n| (n, BACK[d]))),
         }
+    }
+
+    /// The chunks a step visits: set A (new outflows) and set B (water taken off and added).
+    /// A is the awake chunks and their wet neighbours; B is A, its wet neighbours, and the dry
+    /// neighbours water can reach this step (a chunk of A has a wet cell on their shared
+    /// edge; across a round world's face edge, any wet cell). A dry chunk that is not awake
+    /// has no outflows and, with nothing flowing in, its cells stay as they are, so leaving
+    /// it out changes nothing; most chunks round a pond or a stream are dry land.
+    fn step_sets(&self, awake: &[bool], ncx: usize, ncz: usize) -> (Vec<bool>, Vec<bool>) {
+        // Per chunk, looked at once and only where needed: any wet cell, and a wet cell on
+        // its +X, -X, +Z, -Z edge.
+        let mut wet: Vec<Option<[bool; 5]>> = vec![None; awake.len()];
+        let mut look = |c: usize| *wet[c].get_or_insert_with(|| self.chunk_wet(c, ncx));
+        let near_a = self.spread(awake, ncx, ncz);
+        let mut set_a: Vec<bool> = (0..awake.len())
+            .map(|c| awake[c] || (near_a[c] && look(c)[0]))
+            .collect();
+        if let Some([a, b]) = self.band {
+            // Only the band's chunk rows work out new outflows.
+            let (r0, r1) = (a / self.nx / CHUNK, (b / self.nx).div_ceil(CHUNK));
+            for (k, on) in set_a.iter_mut().enumerate() {
+                if !(r0..r1).contains(&(k / ncx)) {
+                    *on = false;
+                }
+            }
+        }
+        let near_b = self.spread(&set_a, ncx, ncz);
+        let mut set_b = set_a.clone(); // B holds A; the copy is extended below
+        for c in 0..awake.len() {
+            if set_b[c] || !near_b[c] {
+                continue;
+            }
+            if look(c)[0] {
+                set_b[c] = true;
+                continue;
+            }
+            let (cx, cz) = (c % ncx, c / ncx);
+            // Chunk `a` beside `c`, and the edge of `a` that faces `c`.
+            let beside = [
+                (cx > 0).then(|| (c - 1, 1usize)),
+                (cx + 1 < ncx).then(|| (c + 1, 2)),
+                (cz > 0).then(|| (c - ncx, 3)),
+                (cz + 1 < ncz).then(|| (c + ncx, 4)),
+            ];
+            set_b[c] = beside.into_iter().flatten().any(|(a, e)| set_a[a] && look(a)[e]);
+        }
+        if let Some(r) = &self.round {
+            for a in 0..awake.len() {
+                if set_a[a] && look(a)[0] {
+                    for &l in &r.links[a] {
+                        set_b[l] = true;
+                    }
+                }
+            }
+        }
+        (set_a, set_b)
+    }
+
+    /// Whether chunk `c` holds fluid anywhere, and on its +X, -X, +Z and -Z edges.
+    fn chunk_wet(&self, c: usize, ncx: usize) -> [bool; 5] {
+        let (x0, z0) = ((c % ncx) * CHUNK, (c / ncx) * CHUNK);
+        let (x1, z1) = ((x0 + CHUNK).min(self.nx), (z0 + CHUNK).min(self.nz));
+        let mut w = [false; 5];
+        for z in z0..z1 {
+            for x in x0..x1 {
+                if self
+                    .cell_slots(z * self.nx + x)
+                    .iter()
+                    .any(|s| s.kind != EMPTY && s.vol > 0)
+                {
+                    w[0] = true;
+                    w[1] |= x + 1 == x1;
+                    w[2] |= x == x0;
+                    w[3] |= z + 1 == z1;
+                    w[4] |= z == z0;
+                }
+            }
+        }
+        w
     }
 
     /// Chunks `set` and their neighbours: around each in the strip and, on a round world,
@@ -1778,7 +1927,11 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64,
     let pull = (i128::from(k_q40) * i128::from(depth) * i128::from(dh)) >> 40;
     let pull = pull.clamp(i128::from(i64::MIN), i128::from(i64::MAX)) as i64;
     let damped = ((u128::from(old) * u128::from(keep_q16)) >> 16) as i64;
-    if dh.abs() <= still_um || pull == 0 || (old < 1 << OUT_SHIFT && pull.abs() < min_pull) {
+    // `unsigned_abs`: the pull may sit at `i64::MIN`, whose `abs` overflows.
+    if dh.unsigned_abs() <= still_um.unsigned_abs()
+        || pull == 0
+        || (old < 1 << OUT_SHIFT && pull.unsigned_abs() < min_pull.unsigned_abs())
+    {
         return (damped / 2) as u64;
     }
     let kept = if old < 1 << OUT_SHIFT { old as i64 } else { damped };
@@ -1966,6 +2119,53 @@ mod tests {
             // The pour stands 3.84 m in its cell before the first step.
             assert!(worst < 3_000_000, "{depth} um deep: waves of {worst} um");
         }
+    }
+
+    /// A coarse cell whose ground is not there yet is a wall (`WALL_UM`). Water already
+    /// flowing into a cell that then turns into one was pulled back by its depth times a
+    /// thousand kilometres of head, past what an i64 holds, and taking that pull's size
+    /// panicked in a debug build. Here 8 m cells step every 4 ticks: 20 m of water runs onto
+    /// a dry row, the row turns into a wall, and the next steps must take nothing into it.
+    #[test]
+    fn water_flowing_into_a_cell_that_turns_to_wall_stops() {
+        let c = water();
+        let n = 32;
+        let mut g = Grid::new(n, n, 1, 8_000, 4.0 / 60.0, false);
+        let v = g.vol_of_um(20_000_000);
+        for i in 6 * n..n * n {
+            g.add(i, 0, v, &c);
+        }
+        let jobs = Jobs::inline();
+        for _ in 0..2 {
+            g.step(&c, &jobs);
+        }
+        for x in 0..n {
+            g.wall(5 * n + x);
+        }
+        let put = total(&g);
+        let held: u64 = (0..5 * n).map(|i| g.vol_in(i, 0)).sum();
+        for _ in 0..50 {
+            g.step(&c, &jobs);
+        }
+        assert_eq!(total(&g), put);
+        assert!(
+            (5 * n..6 * n).all(|i| g.vol_in(i, 0) == 0),
+            "water entered the wall"
+        );
+        let beyond: u64 = (0..5 * n).map(|i| g.vol_in(i, 0)).sum();
+        assert!(beyond <= held, "water crossed the wall");
+    }
+
+    /// A pull clamped to the i64 range: taking its size must not overflow there.
+    #[test]
+    fn a_pull_at_the_i64_limit_is_safe() {
+        // 8 m cells every 4 ticks pull 0.73 cm3/2^24 per um^2; 20 m against a wall's head.
+        let k = 803_000_000_000;
+        let old = 1 << 40;
+        assert_eq!(flow(old, 20_000_000, -WALL_UM, 1 << 16, k, 10, 0), 0);
+        assert_eq!(flow(old, 20_000_000, -WALL_UM, 1 << 16, k, 10, 5), 0);
+        assert_eq!(flow(0, 20_000_000, -WALL_UM, 1 << 16, k, 10, 5), 0);
+        assert_eq!(flow(0, 20_000_000, WALL_UM, 1 << 16, k, 10, 5), i64::MAX as u64);
     }
 
     #[test]

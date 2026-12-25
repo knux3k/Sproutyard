@@ -70,9 +70,9 @@ macro_rules! backend {
             /// Forces and impulses for the coming step, read from components just before it.
             #[serde(skip)]
             pub pushes: crate::Pushes,
-            /// The tuning last applied and the body count it was applied to (decision 0478).
+            /// The tuning last applied to the solver (decision 0478).
             #[serde(skip)]
-            pub tuned: (Option<PhysicsTuning>, usize),
+            pub tuned: Option<PhysicsTuning>,
         }
 
         /// A collider without `CollisionLayers` is on layer 1 and touches every layer
@@ -1179,26 +1179,33 @@ macro_rules! backend {
         }
 
         /// Puts the scene's `PhysicsTuning` (decision 0478) into Rapier: the solver numbers
-        /// at once, the sleep numbers on every dynamic body. Redone only when the tuning or
-        /// the number of bodies changed, so a still scene pays one comparison. A scene without
-        /// the resource is never touched; one that loses it goes back to Rapier's numbers.
+        /// when the tuning changed, the sleep numbers on every dynamic body that does not
+        /// have them yet. That is looked at every step, so a body that was added or turned
+        /// dynamic gets them whatever the body count did, and a restored world gets them at
+        /// the same step as the straight run. A scene without the resource is never touched;
+        /// one that loses it goes back to Rapier's numbers.
         fn tune(state: &mut State, world: &World) {
             let want = world.get_resource::<PhysicsTuning>().copied();
-            let key = (want, state.world.bodies.len());
-            if state.extra.tuned == key {
-                return;
-            }
-            let before = state.extra.tuned.0;
-            state.extra.tuned = key;
+            let before = state.extra.tuned;
             if want.is_none() && before.is_none() {
                 return;
             }
             let t = want.unwrap_or_default();
-            let p = &mut state.world.integration_parameters;
-            p.num_solver_iterations = t.substeps as usize;
-            p.num_internal_pgs_iterations = t.pgs_iterations as usize;
+            if want != before {
+                state.extra.tuned = want;
+                let p = &mut state.world.integration_parameters;
+                p.num_solver_iterations = t.substeps as usize;
+                p.num_internal_pgs_iterations = t.pgs_iterations as usize;
+            }
             for (_, body) in state.world.bodies.iter_mut() {
-                if body.is_dynamic() {
+                if !body.is_dynamic() {
+                    continue;
+                }
+                let a = body.activation();
+                let set = a.normalized_linear_threshold == t.sleep_speed
+                    && a.angular_threshold == t.sleep_spin
+                    && a.time_until_sleep == t.sleep_time;
+                if !set {
                     let a = body.activation_mut();
                     a.normalized_linear_threshold = t.sleep_speed;
                     a.angular_threshold = t.sleep_spin;
@@ -1322,11 +1329,17 @@ macro_rules! backend {
         /// Only bodies whose `RigidBody` says `Dynamic` change, so nothing else is visited
         /// but held bodies and kinematic ones.
         fn hold(state: &mut State, world: &mut World, ids: &BTreeMap<u64, Entity>) {
-            let mut held: Vec<u64> = world
-                .query_filtered::<&engine_core::scene::SceneId, bevy_ecs::query::With<engine_core::spatial::KinematicHold>>()
-                .iter(world)
-                .map(|id| id.0)
-                .collect();
+            // Without any `KinematicHold` the list is empty and building the query (it
+            // allocates) is skipped; the walk below still frees bodies that lost theirs.
+            let mut held: Vec<u64> = if engine_core::present::any::<engine_core::spatial::KinematicHold>(world) {
+                world
+                    .query_filtered::<&engine_core::scene::SceneId, bevy_ecs::query::With<engine_core::spatial::KinematicHold>>()
+                    .iter(world)
+                    .map(|id| id.0)
+                    .collect()
+            } else {
+                Vec::new()
+            };
             held.sort_unstable();
             let pw = &mut state.world;
             for (&id, h) in state.entities.iter_mut() {
@@ -1926,9 +1939,31 @@ macro_rules! backend {
                 }
             }
 
+            // Rapier stops a body whose state stopped being finite (a NaN or infinite
+            // velocity or force from game code) and lists it for this step only; nothing else
+            // would say why the body froze. Rare, so the search per body is fine.
+            let stopped: Vec<u64> = pw
+                .quarantine()
+                .bodies()
+                .iter()
+                .filter_map(|b| {
+                    state
+                        .entities
+                        .iter()
+                        .find(|(_, h)| h.body == *b && h.kind != PART)
+                        .map(|(&id, _)| id)
+                })
+                .collect();
             if let Some(mut events) = world.get_resource_mut::<EventLog>() {
                 for (kind, a, b) in log {
                     events.push(tick, kind, Some(a), b, serde_json::Value::Null);
+                }
+                for id in stopped {
+                    let detail = serde_json::json!({
+                        "code": crate::codes::NOT_FINITE,
+                        "message": "the body's position, velocity or force stopped being a finite number; physics stopped the body",
+                    });
+                    events.push(tick, "physics_error", Some(id), None, detail);
                 }
             }
         }
@@ -1975,7 +2010,11 @@ macro_rules! backend {
                 .joints
                 .keys()
                 .filter(|id| {
-                    let now = joints.iter().find(|(j, _)| j == *id).map(|(_, j)| j);
+                    // `joints` is sorted by id: a search, not a scan per built joint.
+                    let now = joints
+                        .binary_search_by_key(*id, |(j, _)| *j)
+                        .ok()
+                        .map(|i| &joints[i].1);
                     let alive = state.entities.contains_key(id)
                         && now.is_some_and(|j| j.other == 0 || state.entities.contains_key(&j.other));
                     !alive || now != track.joints.get(id)

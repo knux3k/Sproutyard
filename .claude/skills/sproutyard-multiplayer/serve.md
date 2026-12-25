@@ -42,3 +42,12 @@ A late joiner's snapshot is copied on the tick and packed off it: when `needs_sn
 Over 16 KiB it goes in paced parts after the frames (`snapshot_rate`, default 250,000 bytes
 a second); the joiner sees `JoinProgress { done, total }` events for a bar. `net_simulate`
 takes `rate_kbit` and `snapshot_rate` and reports `join_seconds` and `snapshot_bytes`.
+
+## Keeping the world (decision 0814)
+
+`"save_dir": "saves/server"` in `server.json` saves the world every 300 s
+(`"save_every_s": 300`) and on a clean stop, into the slot `"save_slot": "world"`;
+`"load": "world"` starts from it. A loaded
+world has no players: each joins by snapshot. Single player opens the same file with
+`engine_save::load` and then `engine_net::sim::forget_players`. `netplay host --load <slot>`
+does the same for a hosted session.

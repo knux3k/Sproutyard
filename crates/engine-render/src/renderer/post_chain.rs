@@ -67,6 +67,16 @@ impl PostPlan {
     }
 }
 
+/// True when `frame` draws its world into the floating-point target outside a probe
+/// capture, as [`PostPlan::hdr`] decides it (warm-up asks this, decision 0886). Post effects
+/// count when asked for, whether or not their shader is ready.
+pub(super) fn wants_hdr(frame: &FrameData) -> bool {
+    frame.bloom.is_some()
+        || frame.effects.any()
+        || frame.depth_of_field.is_some()
+        || (frame.exposure.is_some() && frame.tone_curve != engine_core::spatial::ToneCurveKind::Filmic)
+}
+
 /// Sizes the internal and HDR targets for the frame's views and sets the HDR flag. `window`
 /// is the window view of a frame of several cameras (decision 0413), which draws no world and
 /// needs neither.

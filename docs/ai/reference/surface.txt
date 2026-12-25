@@ -71,7 +71,9 @@ cli netplay host --hash-interval?: value
 cli netplay host --input-change?: value
 cli netplay host --jitter-ms?: value
 cli netplay host --latency-ms?: value
+cli netplay host --load?: value
 cli netplay host --loss?: value
+cli netplay host --save-dir?: value
 cli netplay host --seed?: value
 cli netplay host --settings?: value
 cli netplay host --streams?: switch
@@ -386,6 +388,8 @@ component CrowdLooks: fields
 component CrowdMember.crowd: integer
 component CrowdMember.row: integer
 component CrowdMember: fields
+component CrowdParts.library: string
+component CrowdParts: fields
 component CrowdSpawn.at: object {x, y, z}
 component CrowdSpawn.count: integer
 component CrowdSpawn.crowd: integer
@@ -464,6 +468,8 @@ component FluidSurface.min_depth_mm: integer
 component FluidSurface.roughness: number
 component FluidSurface.waves: number
 component FluidSurface: fields
+component FluidSurfaceHold.mm: number
+component FluidSurfaceHold: fields
 component FluidSwim.depth: number
 component FluidSwim.swim_depth: number
 component FluidSwim.swimming: boolean
@@ -1280,6 +1286,22 @@ component WorldWeatherWarmth.pending: array of object {area, shape, value}
 component WorldWeatherWarmth.rows: array of string
 component WorldWeatherWarmth.shift_c: integer
 component WorldWeatherWarmth: fields
+component WorldWeatherWater.calm: boolean
+component WorldWeatherWater.field: integer
+component WorldWeatherWater.hold_um: integer
+component WorldWeatherWater.kind: string
+component WorldWeatherWater: fields
+component WorldWeatherWaterState.cloud: array of string
+component WorldWeatherWaterState.evaporated_cm3: integer
+component WorldWeatherWaterState.held_rain: array of string
+component WorldWeatherWaterState.last_evaporated_cm3: integer
+component WorldWeatherWaterState.last_rained_cm3: integer
+component WorldWeatherWaterState.owed_vapour: array of string
+component WorldWeatherWaterState.rained_cm3: integer
+component WorldWeatherWaterState.started_cm3: integer
+component WorldWeatherWaterState.sub_steps: integer
+component WorldWeatherWaterState.vapour: array of string
+component WorldWeatherWaterState: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
@@ -1401,6 +1423,7 @@ error components.parse
 error components.shadows
 error components.shape
 error components.type
+error crowd.parts_unusable
 error docs.stale
 error docs.surface_break
 error file.missing
@@ -1538,6 +1561,7 @@ error physics.character_cuboid
 error physics.child_body
 error physics.layers_never_meet
 error physics.missing_collider
+error physics.not_finite
 error physics.position_conflict
 error physics.shape
 error physics.snapshot
@@ -1654,6 +1678,7 @@ error settings.bad_value
 error settings.file
 error settings.game_key
 error settings.unknown_key
+error sfx.other_record
 error sprite.atlas
 error sprite.no_region
 error standin.no_driver
@@ -1700,12 +1725,14 @@ error weather.settings
 error weather.state
 error weather.warmth
 error weather.watch
+error weather.water
 error xr.create
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
 error xr.session
 error xr.vulkan
+format save.folder: 3
 format save.magic: MARIONETTE-SAVE
 format save.parts: 2
 format save: 1
@@ -1760,11 +1787,13 @@ op agent_bench out.tasks: array of TaskLine
 op agent_bench out.total: integer
 op agent_bench: mutating
 op anim_bake_crowd in.asset: string
+op anim_bake_crowd in.channels?: array of ChannelInput
 op anim_bake_crowd in.clips?: array of string
 op anim_bake_crowd in.far?: number | null
 op anim_bake_crowd in.fps?: number | null
 op anim_bake_crowd in.mid?: number | null
 op anim_bake_crowd in.out?: string | null
+op anim_bake_crowd out.body: BodyInfo | null
 op anim_bake_crowd out.bytes: integer
 op anim_bake_crowd out.cards: CardAtlasInfo | null
 op anim_bake_crowd out.clips: array of BakedClipInfo
@@ -1776,6 +1805,20 @@ op anim_bake_crowd out.model: string
 op anim_bake_crowd out.more: integer
 op anim_bake_crowd out.no_cards: string | null
 op anim_bake_crowd: mutating
+op anim_bake_parts in.bake: string
+op anim_bake_parts in.band?: number | null
+op anim_bake_parts in.clearance?: number | null
+op anim_bake_parts in.covers?: array of string
+op anim_bake_parts in.groups?: object
+op anim_bake_parts in.large?: number | null
+op anim_bake_parts in.out?: string | null
+op anim_bake_parts in.parts: string
+op anim_bake_parts in.surface: string
+op anim_bake_parts in.tolerance?: number | null
+op anim_bake_parts out.bytes: integer
+op anim_bake_parts out.file: string
+op anim_bake_parts out.places: array of BakedPlace
+op anim_bake_parts: mutating
 op anim_blend in.clip: string
 op anim_blend in.fade?: number | null
 op anim_blend in.id: integer
@@ -2116,6 +2159,17 @@ op blockout_add out.first_id: integer
 op blockout_add out.last_id: integer
 op blockout_add out.target: string
 op blockout_add: mutating
+op body_set in.bake?: string | null
+op body_set in.bytes?: array of integer
+op body_set in.index: integer
+op body_set in.library?: string | null
+op body_set in.parts?: array | null
+op body_set in.session: string
+op body_set in.stance?: number | null
+op body_set in.values?: object
+op body_set out.bytes: array of integer
+op body_set out.index: integer
+op body_set: mutating
 op component_remove in.component: string
 op component_remove in.id: integer
 op component_remove in.scene?: string | null
@@ -2184,6 +2238,7 @@ op crowd_info out.crowd: any
 op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
+op crowd_look in.body?: integer | null
 op crowd_look in.crowd: integer
 op crowd_look in.fade?: number | null
 op crowd_look in.hide?: integer | null
@@ -4544,6 +4599,7 @@ op weather_read out.tick: integer
 op weather_read out.totals: array of number
 op weather_read out.values: array of integer
 op weather_read out.warmth_shift: number | null
+op weather_read out.water: array | null
 op weather_read: read-only
 op weather_set in.at?: array | null
 op weather_set in.cloud?: number | null
@@ -4927,6 +4983,22 @@ resource WeatherWarmth.pending: array of object {area, shape, value}
 resource WeatherWarmth.rows: array of string
 resource WeatherWarmth.shift_c: integer
 resource WeatherWarmth: fields
+resource WeatherWater.calm: boolean
+resource WeatherWater.field: integer
+resource WeatherWater.hold_um: integer
+resource WeatherWater.kind: string
+resource WeatherWater: fields
+resource WeatherWaterState.cloud: array of string
+resource WeatherWaterState.evaporated_cm3: integer
+resource WeatherWaterState.held_rain: array of string
+resource WeatherWaterState.last_evaporated_cm3: integer
+resource WeatherWaterState.last_rained_cm3: integer
+resource WeatherWaterState.owed_vapour: array of string
+resource WeatherWaterState.rained_cm3: integer
+resource WeatherWaterState.started_cm3: integer
+resource WeatherWaterState.sub_steps: integer
+resource WeatherWaterState.vapour: array of string
+resource WeatherWaterState: fields
 resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number
@@ -5030,6 +5102,7 @@ rust engine_sdk::RayFilter: struct
 rust engine_sdk::RayHit: struct
 rust engine_sdk::Registry: struct
 rust engine_sdk::RigidBody: struct
+rust engine_sdk::Rolloff: enum
 rust engine_sdk::RumbleRequest: struct
 rust engine_sdk::RustStep: type
 rust engine_sdk::SaveModule: struct
@@ -5056,6 +5129,13 @@ rust engine_sdk::SimSnapshot: struct
 rust engine_sdk::Sky: struct
 rust engine_sdk::SkyKind: enum
 rust engine_sdk::SkyLight: struct
+rust engine_sdk::SoundBus: struct
+rust engine_sdk::SoundCue: struct
+rust engine_sdk::SoundCues: struct
+rust engine_sdk::SoundRequest: struct
+rust engine_sdk::SoundSpatial: struct
+rust engine_sdk::SoundVariants: struct
+rust engine_sdk::SoundWhen: enum
 rust engine_sdk::SpawnIds: struct
 rust engine_sdk::SplitFn: type
 rust engine_sdk::Stage: enum
@@ -5104,6 +5184,7 @@ rust engine_sdk::file_origin: fn
 rust engine_sdk::max_scene_id: fn
 rust engine_sdk::op: fn
 rust engine_sdk::overlap: fn
+rust engine_sdk::play_sound: fn
 rust engine_sdk::point_of: fn
 rust engine_sdk::pointer: module
 rust engine_sdk::push_body: fn
@@ -5117,6 +5198,7 @@ rust engine_sdk::set_body_pose: fn
 rust engine_sdk::set_body_velocity: fn
 rust engine_sdk::shape_cast: fn
 rust engine_sdk::spawn_scene_entity: fn
+rust engine_sdk::stop_sound: fn
 rust engine_sdk::take_ids: fn
 rust engine_sdk::view_scale: fn
 rust engine_sdk::weather_values: fn
@@ -5231,6 +5313,8 @@ script engine.addScene: addScene(path: string, tag?: string): void
 script engine.after: after(seconds: number, fn: TimerCallback, arg?: unknown): number
 script engine.afterTicks: afterTicks(ticks: number, fn: TimerCallback, arg?: unknown): number
 script engine.blast: blast(at: Vec3, radius: number, impulse: number, options?: { falloff?: "linear" | "sharp" | "flat"; lift?: number }): void
+script engine.bodyParts: bodyParts(index: number, parts: number[]): number
+script engine.bodySet: bodySet(index: number, channels: (number | null)[], stance?: number): number
 script engine.cancel: cancel(which?: number | TimerCallback): number
 script engine.cancelSliced: cancelSliced(fn: SliceCallback): number
 script engine.caption: caption(key: string, options?: { text?: string; speaker?: string; importance?: number; seconds?: number; pan?: number }): void
@@ -5238,6 +5322,7 @@ script engine.cells: readonly cells: {
 script engine.clone: clone(source: Entity | number, overrides?: Partial<Components>, name?: string, state?: Record<string, any>): Entity
 script engine.command: command(name: string, help?: string): void
 script engine.crowdAdd: crowdAdd(crowd: Entity | number, at: Vec3, goal: number, kind?: number, tag?: number): number
+script engine.crowdBody: crowdBody(crowd: Entity | number, row: number, body: number): number
 script engine.crowdCount: crowdCount(crowd: Entity | number, filter?: CrowdFilter): number
 script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?: CrowdFilter): number
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number

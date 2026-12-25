@@ -389,3 +389,114 @@ fn job_arrays_work_without_job_typescript_and_running_says_why_not() {
     let boss = &scene_json(&mut s)["entities"][0]["components"]["JobData"];
     assert_eq!(boss["arrays"][0]["values"]["I32"], serde_json::json!([4, 5]));
 }
+
+/// A `start` that throws runs once, as in Unity: its spawn is not made again every tick, the
+/// error is reported once, and `update` goes on from the state the entity started with.
+#[test]
+fn a_start_that_throws_runs_once() {
+    let script = r#"
+export function start(self: Entity): void {
+  engine.spawn({ Position: { x: 0, y: 0, z: 0 } }, "made");
+  throw new Error("start went wrong");
+}
+export function update(self: Entity): void {
+  self.state.n = (self.state.n ?? 0) + 1;
+}
+"#;
+    let d = engine_host::temp_dir("life-start-throws").unwrap();
+    std::fs::write(d.path().join("t.ts"), script).unwrap();
+    let mut s = load(d.path(), "t.ts", 1).unwrap();
+    s.run(5);
+    assert_eq!(ids(&mut s), vec![1, 2, 3]);
+    let errs = events(&s, "script_error");
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    let boss = &scene_json(&mut s)["entities"][0];
+    let state = boss["components"]["ScriptState"]["data"].as_str().unwrap();
+    assert_eq!(state, r#"{"n":4}"#);
+}
+
+/// With the script heap full, an entity whose saved state cannot be handed to its script
+/// skips its turn with an error: it is not taken for new, so `start` does not run again and
+/// its saved state is not replaced.
+#[test]
+fn a_full_heap_keeps_the_saved_state() {
+    let a = r#"
+export function start(self: Entity): void {
+  self.state.starts = (self.state.starts ?? 0) + 1;
+}
+export function update(self: Entity): void {
+  if (engine.tick === 1) self.state.big = "x".repeat(4000000);
+  if (engine.tick === 2) self.state.big = "y".repeat(8000000);
+}
+"#;
+    let b = r#"
+const hog: string[] = [];
+export function start(self: Entity): void {}
+export function update(self: Entity): void {
+  if (engine.tick !== 2) return;
+  for (const size of [1 << 20, 1 << 16, 1 << 12, 1 << 8]) {
+    for (;;) {
+      try {
+        hog.push(String.fromCharCode(97 + (hog.length % 26)).repeat(size));
+      } catch {
+        break;
+      }
+    }
+  }
+}
+"#;
+    let d = engine_host::temp_dir("life-full-heap").unwrap();
+    std::fs::write(d.path().join("a.ts"), a).unwrap();
+    std::fs::write(d.path().join("b.ts"), b).unwrap();
+    let text = r#"{"format":"marionette.scene","version":1,"resources":{"FixedStep":{"dt":0.1}},"entities":[
+        {"id":1,"name":"keeper","components":{"Script":{"path":"a.ts"}}},
+        {"id":2,"name":"hog","components":{"Script":{"path":"b.ts"}}}]}"#;
+    let mut s = Sim::with_modules(text, Some("t.scene.json"), 1, modules(), d.path().to_path_buf()).unwrap();
+    s.run(5);
+    let scene = scene_json(&mut s);
+    let state = scene["entities"][0]["components"]["ScriptState"]["data"]
+        .as_str()
+        .unwrap();
+    assert!(
+        state.len() > 8_000_000,
+        "the state was replaced: {}",
+        &state[..state.len().min(80)]
+    );
+    let errs = events(&s, "script_error");
+    assert!(!errs.is_empty());
+}
+
+/// An async hook is refused with an error (its work after an `await` would run outside the
+/// turn, unsaved), and a promise rejected with nobody to handle it is reported, not lost.
+#[test]
+fn async_hooks_and_unhandled_rejections_are_reported() {
+    let a = r#"
+export async function update(self: Entity): Promise<void> {
+  await 0;
+  throw new Error("after the await");
+}
+"#;
+    let b = r#"
+export function update(self: Entity): void {
+  if (engine.tick === 1) Promise.reject(new Error("nobody waits"));
+  if (engine.tick === 2) Promise.reject(new Error("handled")).catch(() => {});
+}
+"#;
+    let d = engine_host::temp_dir("life-async").unwrap();
+    std::fs::write(d.path().join("a.ts"), a).unwrap();
+    std::fs::write(d.path().join("b.ts"), b).unwrap();
+    let mut s = load(d.path(), "a.ts", 1).unwrap();
+    s.run(2);
+    let errs = events(&s, "script_error");
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    assert!(errs[0].2.to_string().contains("script.async_hook"), "{errs:?}");
+    let mut s = load(d.path(), "b.ts", 1).unwrap();
+    s.run(4);
+    let errs = events(&s, "script_error");
+    assert_eq!(errs.len(), 1, "{errs:?}");
+    let text = errs[0].2.to_string();
+    assert!(
+        text.contains("script.unhandled_rejection") && text.contains("nobody waits"),
+        "{errs:?}"
+    );
+}

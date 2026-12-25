@@ -7,12 +7,14 @@ use crate::observe::{WorldTarget, with_world};
 use crate::{Agent, Op, codes, op};
 use engine_anim::{AnimOverlays, Animator, BlendPoint, BlendSpaces};
 use engine_assets::glam::{Mat4, Quat, Vec3};
+use engine_assets::parts::append;
 use engine_assets::rig::{Property, Rig, load_rig};
 use engine_core::Registry;
 use engine_core::scene::{Scene, SceneEntity};
 use engine_core::{Diagnostic, Errors};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -67,9 +69,28 @@ pub(crate) fn ops() -> Vec<Op> {
             "Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF \
              from the project root), `out` (default: the asset with `.crowd`), `clips` (order = \
              copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` \
-             (0.12). Lists clips by number, joints, frames, bytes and the card atlas.",
+             (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With \
+             `channels` (ANI-13) copies with a body are shaped: each {name, kind length|girth|\
+             size|swell|turn, bones, min, max, axis?, depth?}.",
             true,
             bake_crowd,
+        ),
+        op(
+            "anim_bake_parts",
+            "Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` \
+             (glTF, one skinned mesh node per place, named by place), `parts` (folder of \
+             `place/variant.glb`, variant `none` a cap), `out` (default: the folder with \
+             `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps.",
+            true,
+            bake_parts,
+        ),
+        op(
+            "body_set",
+            "Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies \
+             that name it: `values` by channel name of the body bake `bake`, or raw `bytes` \
+             (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed.",
+            true,
+            body_set,
         ),
         op(
             "anim_graph_check",
@@ -104,6 +125,8 @@ pub mod anim_codes {
     pub const UNKNOWN_NODE: &str = "anim.unknown_node";
     /// A crowd bake cannot be made: no skin, no clips, a missing clip or a setting out of range.
     pub const BAKE: &str = "anim.bake";
+    /// A part library cannot be made: a part off its place's edge, a missing place or joint.
+    pub const PARTS: &str = "anim.parts";
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -704,6 +727,42 @@ pub struct BakeCrowdInput {
     pub mid: Option<f32>,
     /// Share of triangles in the far mesh (default 0.12).
     pub far: Option<f32>,
+    /// Shape channels (package ANI-13): with any, the bake gets a body section.
+    #[serde(default)]
+    pub channels: Vec<ChannelInput>,
+}
+
+/// One shape channel of a body bake (decision 0831).
+#[derive(Deserialize, JsonSchema)]
+pub struct ChannelInput {
+    pub name: String,
+    pub kind: String,
+    pub bones: Vec<String>,
+    pub min: f32,
+    pub max: f32,
+    /// A one-axis girth or a turn's axis, in the bone's own space.
+    pub axis: Option<[f32; 3]>,
+    /// A swell's depth in model units (default 0.01).
+    pub depth: Option<f32>,
+}
+
+/// A bake's body section: nodes shaped, and per channel its byte for the neutral value.
+#[derive(Serialize, JsonSchema)]
+pub struct BodyInfo {
+    pub nodes: usize,
+    pub channels: Vec<ChannelInfo>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct ChannelInfo {
+    /// Its byte in a body record.
+    pub index: usize,
+    pub name: String,
+    pub kind: &'static str,
+    pub min: f32,
+    pub max: f32,
+    /// The byte that gives the neutral value.
+    pub neutral: u8,
 }
 
 #[derive(Serialize, JsonSchema)]
@@ -735,6 +794,9 @@ pub struct BakeCrowdOutput {
     /// Why there is no card atlas, and what to change.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub no_cards: Option<String>,
+    /// The body section, when `channels` were given.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<BodyInfo>,
 }
 
 /// A bake's card atlas (0469, 0763): level-sheet cells, cell and sheet pixels (the high sheet
@@ -779,7 +841,25 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
         mid_share: input.mid.unwrap_or(engine_anim::crowd::DEFAULT_MID_SHARE),
         far_share: input.far.unwrap_or(engine_anim::crowd::DEFAULT_FAR_SHARE),
     };
-    let bake = engine_anim::crowd::bake(&rig, &model, &settings).map_err(|m| {
+    let specs: Vec<engine_anim::crowd::ChannelSpec> = input
+        .channels
+        .iter()
+        .map(|c| engine_anim::crowd::ChannelSpec {
+            name: c.name.clone(),
+            kind: c.kind.clone(),
+            bones: c.bones.clone(),
+            min: c.min,
+            max: c.max,
+            axis: c.axis,
+            depth: c.depth,
+        })
+        .collect();
+    let made = if specs.is_empty() {
+        engine_anim::crowd::bake(&rig, &model, &settings)
+    } else {
+        engine_anim::crowd::bake_body(&rig, &model, &settings, &specs)
+    };
+    let bake = made.map_err(|m| {
         Errors::from(
             Diagnostic::error(anim_codes::BAKE, m)
                 .file(&input.asset)
@@ -824,6 +904,22 @@ fn bake_crowd(agent: &mut Agent, input: BakeCrowdInput) -> Result<BakeCrowdOutpu
         model: bake.model,
         cards,
         no_cards,
+        body: bake.body.as_ref().map(|b| BodyInfo {
+            nodes: b.nodes.len(),
+            channels: b
+                .channels
+                .iter()
+                .enumerate()
+                .map(|(index, c)| ChannelInfo {
+                    index,
+                    name: c.name.clone(),
+                    kind: c.kind.name(),
+                    min: c.min,
+                    max: c.max,
+                    neutral: c.neutral_byte(),
+                })
+                .collect(),
+        }),
     })
 }
 
@@ -1049,6 +1145,384 @@ fn graph_state(agent: &mut Agent, input: GraphStateInput) -> Result<GraphStateOu
             layers,
             params,
         })
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BodySetInput {
+    pub session: String,
+    pub index: u32,
+    /// The body bake whose channels `values` names (relative to the project root).
+    pub bake: Option<String>,
+    /// Channel name to value (in the channel's range).
+    #[serde(default)]
+    pub values: std::collections::BTreeMap<String, f32>,
+    /// Raw bytes in channel order; -1 leaves a channel at the bake's own value.
+    #[serde(default)]
+    pub bytes: Vec<i32>,
+    /// 0 (all legs carry) to 1 (only the back pair).
+    pub stance: Option<f32>,
+    /// Variant byte per place of a part library (decision 0834): 0 the surface, `k` the
+    /// place's `k`-th variant as `anim_bake_parts` lists them, 255 nothing (decision 0847).
+    /// Then one byte per place for the under layer and one for the over layer (0 none).
+    pub parts: Option<Vec<u8>>,
+    /// The part library (relative to the project root) to check `parts` against: a byte past
+    /// a place's list, or a hole where a limb ends with no cap, is refused.
+    pub library: Option<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BodySetOutput {
+    pub index: u32,
+    /// The bytes stored, in channel order (-1 unset).
+    pub bytes: Vec<i32>,
+}
+
+fn body_set(agent: &mut Agent, input: BodySetInput) -> Result<BodySetOutput, Errors> {
+    let bad = |m: String| {
+        Errors::from(
+            Diagnostic::error(codes::BAD_INPUT, m)
+                .fix("anim_bake_crowd with `channels` lists a body bake's channels"),
+        )
+    };
+    let mut body = engine_core::spatial::Body::default();
+    if input.bytes.len() > body.channels.len() {
+        return Err(bad(format!("at most {} bytes", body.channels.len())));
+    }
+    for (i, &b) in input.bytes.iter().enumerate() {
+        if b < 0 {
+            continue;
+        }
+        body.channels[i] = u8::try_from(b).map_err(|_| bad(format!("byte {i} is {b}, not 0 to 255")))?;
+        body.set |= 1 << i;
+    }
+    if !input.values.is_empty() {
+        let Some(file) = &input.bake else {
+            return Err(bad("`values` needs the `bake` whose channels they name".into()));
+        };
+        let root = agent.resolve(".")?;
+        let bake = engine_assets::crowd::load_crowd_bake(file, &root).map_err(bad)?;
+        let Some(b) = bake.body else {
+            return Err(bad(format!(
+                "`{file}` has no body section: bake it with `channels`"
+            )));
+        };
+        for (name, &v) in &input.values {
+            let Some(i) = b.channels.iter().position(|c| &c.name == name) else {
+                let names: Vec<&str> = b.channels.iter().map(|c| c.name.as_str()).collect();
+                return Err(bad(format!(
+                    "`{file}` has no channel `{name}`; it has {}",
+                    names.join(", ")
+                )));
+            };
+            if !v.is_finite() {
+                return Err(bad(format!("channel `{name}` is not a number")));
+            }
+            body.channels[i] = b.channels[i].byte(v);
+            body.set |= 1 << i;
+        }
+    }
+    let stance = input.stance.unwrap_or(0.0);
+    if !(0.0..=1.0).contains(&stance) {
+        return Err(bad(format!("stance {stance} is outside 0 to 1")));
+    }
+    body.stance = (stance * 65535.0).round() as u16;
+    if let (Some(parts), Some(file)) = (&input.parts, &input.library) {
+        let path = agent.resolve(file)?;
+        let bytes = std::fs::read(&path).map_err(|e| bad(format!("`{file}`: {e}")))?;
+        let lib = engine_assets::parts::PartLibrary::from_bytes(&bytes)
+            .map_err(|e| bad(format!("`{file}`: {e}")))?;
+        lib.check_body(parts).map_err(bad)?;
+    }
+    crate::edit::load_pending(agent, &input.session)?;
+    let s = crate::session::get_mut(agent, &input.session)?;
+    s.sim
+        .world
+        .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+        .set(input.index, body)
+        .map_err(bad)?;
+    if let Some(parts) = &input.parts {
+        s.sim
+            .world
+            .get_resource_or_insert_with(engine_core::spatial::BodyTable::default)
+            .set_parts(input.index, parts)
+            .map_err(bad)?;
+    }
+    s.log("edit", format!("body {}", input.index));
+    let bytes = (0..body.channels.len())
+        .map(|i| {
+            if body.set & (1 << i) != 0 {
+                i32::from(body.channels[i])
+            } else {
+                -1
+            }
+        })
+        .collect::<Vec<i32>>();
+    let last = bytes.iter().rposition(|&b| b >= 0).map_or(0, |i| i + 1);
+    Ok(BodySetOutput {
+        index: input.index,
+        bytes: bytes[..last].to_vec(),
+    })
+}
+
+#[derive(Deserialize, JsonSchema)]
+pub struct BakePartsInput {
+    /// The crowd bake whose skeleton every mesh is skinned to (relative to the project root).
+    pub bake: String,
+    /// The body surface: one skinned mesh node per place, named by the place.
+    pub surface: String,
+    /// The part folder: one folder per place, one glTF file per variant.
+    pub parts: String,
+    pub out: Option<String>,
+    /// Farthest a part's open edge may be from its place's edge, in metres.
+    pub tolerance: Option<f32>,
+    /// Distance from the join over which a part's skin weights blend into its own.
+    pub band: Option<f32>,
+    /// Place groups: a group's name and its two or four smaller places. Parts for the whole
+    /// group go in a folder named as the group.
+    #[serde(default)]
+    pub groups: BTreeMap<String, Vec<String>>,
+    /// Worn parts named `under/place/thing` or `over/place/thing` (files in the part folder's
+    /// `@under` and `@over` folders) that hide the surface of their place under them.
+    #[serde(default)]
+    pub covers: Vec<String>,
+    /// Least distance a worn part sits outside the surface, in metres (default 0.0005).
+    pub clearance: Option<f32>,
+    /// A part at least this long (metres, default 0.1) draws at mid; a smaller one leaves its
+    /// place's surface to stand for it there.
+    pub large: Option<f32>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BakedPlace {
+    pub place: String,
+    /// Variants in name order: a body's variant byte 1 is the first.
+    pub variants: Vec<String>,
+    /// The largest gap the weld closed on this place, in metres.
+    pub gap: f32,
+    /// A group's smaller places.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub group_of: Vec<String>,
+    /// Places further out on the chain: a body cut here writes 255 at each.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub past: Vec<String>,
+    /// Worn things on the under and over layers, in name order (byte 1 is the first).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub under: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub over: Vec<String>,
+}
+
+#[derive(Serialize, JsonSchema)]
+pub struct BakePartsOutput {
+    pub file: String,
+    pub bytes: usize,
+    pub places: Vec<BakedPlace>,
+}
+
+/// Most parts one library folder may hold (bounded reads).
+const MAX_PART_FILES: usize = 4096;
+
+fn bake_parts(agent: &mut Agent, input: BakePartsInput) -> Result<BakePartsOutput, Errors> {
+    let err = |m: String| {
+        Errors::from(Diagnostic::error(anim_codes::PARTS, m).fix("a part is skinned to the bake's skeleton and its open edge lies on its place's edge on the surface"))
+    };
+    let root = agent.resolve(".")?;
+    agent.resolve(&input.bake)?;
+    let bake = engine_assets::crowd::load_crowd_bake(&input.bake, &root).map_err(err)?;
+    let model_path = Path::new(parent_of(&input.bake)).join(&bake.model);
+    let model_path = model_path.to_string_lossy().replace('\\', "/");
+    let model = engine_assets::load_model(&model_path, &root).map_err(|m| rig_error(&model_path, m))?;
+    // The bake's slot of each joint, by node name: parts and surface are separate files, so
+    // their joints meet the bake's by name.
+    let mut slots: std::collections::BTreeMap<String, u16> = std::collections::BTreeMap::new();
+    for (k, skin) in model.rig.skins.iter().enumerate() {
+        let first = bake.skin_first.get(k).copied().unwrap_or(0);
+        for (j, &n) in skin.joints.iter().enumerate() {
+            if let Some(node) = model.rig.nodes.get(n) {
+                slots
+                    .entry(node.name.clone())
+                    .or_insert((first + j as u32) as u16);
+            }
+        }
+    }
+    // One file's skinned meshes, joints moved to the bake's slots; per node name.
+    let skinned = |file: &str| -> Result<Vec<(String, engine_assets::MeshData)>, Errors> {
+        agent.resolve(file)?;
+        let data = engine_assets::load_model(file, &root).map_err(|m| rig_error(file, m))?;
+        let mut out: Vec<(String, engine_assets::MeshData)> = Vec::new();
+        for part in &data.parts {
+            let Some(skin) = part.skin.and_then(|k| data.rig.skins.get(k)) else {
+                continue;
+            };
+            let name = part
+                .node
+                .and_then(|n| data.rig.nodes.get(n))
+                .map(|n| n.name.clone())
+                .unwrap_or_default();
+            let mut mesh = part.mesh.clone(); // joints are rewritten to the bake's slots
+            for js in &mut mesh.joints {
+                for j in js.iter_mut() {
+                    let joint = skin
+                        .joints
+                        .get(*j as usize)
+                        .and_then(|&n| data.rig.nodes.get(n))
+                        .map(|n| n.name.as_str())
+                        .unwrap_or("");
+                    *j = *slots.get(joint).ok_or_else(|| {
+                        err(format!("`{file}`: joint `{joint}` is not in the bake's skeleton"))
+                    })?;
+                }
+            }
+            match out.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, m)) => append(m, &mesh),
+                None => out.push((name, mesh)),
+            }
+        }
+        if out.is_empty() {
+            return Err(err(format!("`{file}` has no skinned mesh")));
+        }
+        Ok(out)
+    };
+    // Each slot's parent slot, for the places' chains.
+    let mut parents: Vec<Option<u16>> = vec![None; bake.joints as usize];
+    for (k, skin) in model.rig.skins.iter().enumerate() {
+        let first = bake.skin_first.get(k).copied().unwrap_or(0);
+        for (j, &n) in skin.joints.iter().enumerate() {
+            let parent = model
+                .rig
+                .nodes
+                .get(n)
+                .and_then(|node| node.parent)
+                .and_then(|p| model.rig.nodes.get(p))
+                .and_then(|p| slots.get(&p.name).copied());
+            if let Some(e) = parents.get_mut((first + j as u32) as usize) {
+                *e = parent;
+            }
+        }
+    }
+    let surface = skinned(&input.surface)?;
+    let mut parts = Vec::new();
+    let folder = agent.resolve(&input.parts)?;
+    let dirs = |at: &Path, shown: &str| -> Result<Vec<String>, Errors> {
+        let mut v: Vec<String> = std::fs::read_dir(at)
+            .map_err(|e| err(format!("`{shown}`: {e}")))?
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().is_dir())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        v.sort();
+        Ok(v)
+    };
+    let root_shown = input.parts.trim_end_matches('/');
+    // Every glTF file of one place folder, as (`place/name`, mesh), in name order.
+    let read_place = |at: &Path, shown: &str, place: &str, count: &mut usize| {
+        let mut files: Vec<String> = std::fs::read_dir(at)
+            .map_err(|e| err(format!("`{shown}`: {e}")))?
+            .filter_map(|e| e.ok())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|n| n.ends_with(".glb") || n.ends_with(".gltf"))
+            .collect();
+        files.sort();
+        let mut out = Vec::with_capacity(files.len());
+        for f in files {
+            *count += 1;
+            if *count > MAX_PART_FILES {
+                return Err(err(format!("more than {MAX_PART_FILES} parts")));
+            }
+            let mut mesh = engine_assets::MeshData::default();
+            for (_, m) in skinned(&format!("{shown}/{f}"))? {
+                append(&mut mesh, &m);
+            }
+            let name = f.rsplit_once('.').map_or(f.as_str(), |(a, _)| a);
+            out.push((format!("{place}/{name}"), mesh));
+        }
+        Ok::<_, Errors>(out)
+    };
+    let mut count = 0;
+    let mut worn = Vec::new();
+    for place in dirs(&folder, root_shown)? {
+        let layer = engine_assets::parts::LAYERS
+            .iter()
+            .position(|l| place.strip_prefix('@') == Some(l));
+        if let Some(layer) = layer {
+            let shown = format!("{root_shown}/{place}");
+            for p in dirs(&folder.join(&place), &shown)? {
+                let at = folder.join(&place).join(&p);
+                for (name, mesh) in read_place(&at, &format!("{shown}/{p}"), &p, &mut count)? {
+                    let key = format!("{}/{name}", engine_assets::parts::LAYERS[layer]);
+                    worn.push((layer, name, mesh, input.covers.contains(&key)));
+                }
+            }
+        } else if place.starts_with('@') {
+            return Err(err(format!(
+                "`{root_shown}/{place}`: a worn folder is `@under` or `@over`"
+            )));
+        } else {
+            let shown = format!("{root_shown}/{place}");
+            parts.extend(read_place(&folder.join(&place), &shown, &place, &mut count)?);
+        }
+    }
+    for c in &input.covers {
+        let found = worn
+            .iter()
+            .any(|(l, n, _, _)| format!("{}/{n}", engine_assets::parts::LAYERS[*l]) == *c);
+        if !found {
+            return Err(err(format!("`covers` names `{c}`, which is no worn part")));
+        }
+    }
+    let d = engine_assets::parts::WeldSettings::default();
+    let settings = engine_assets::parts::WeldSettings {
+        tolerance: input.tolerance.unwrap_or(d.tolerance),
+        band: input.band.unwrap_or(d.band),
+        clearance: input.clearance.unwrap_or(d.clearance),
+        large: input.large.unwrap_or(d.large),
+    };
+    let out = input
+        .out
+        .clone()
+        .unwrap_or_else(|| format!("{}.parts", input.parts.trim_end_matches('/')));
+    let out_path = agent.resolve(&out)?;
+    let lib = engine_assets::parts::PartLibrary::build(
+        &relative_to(parent_of(&out), &input.bake),
+        engine_assets::parts::Sources {
+            surface,
+            parts,
+            worn,
+            groups: input.groups.into_iter().collect(),
+            parents,
+        },
+        settings,
+    )
+    .map_err(err)?;
+    let bytes = lib.to_bytes();
+    crate::write_atomic(&out_path, &out, &bytes)?;
+    Ok(BakePartsOutput {
+        file: out,
+        bytes: bytes.len(),
+        places: lib
+            .places
+            .iter()
+            .map(|p| {
+                let names = |ids: &[u32]| {
+                    ids.iter()
+                        .filter_map(|&i| lib.places.get(i as usize))
+                        .map(|q| q.name.clone())
+                        .collect()
+                };
+                let list =
+                    |l: &[engine_assets::parts::PartVariant]| l.iter().map(|v| v.name.clone()).collect();
+                BakedPlace {
+                    place: p.name.clone(),
+                    variants: list(&p.variants),
+                    gap: p.variants.iter().map(|v| v.gap).fold(0.0, f32::max),
+                    group_of: names(&p.children),
+                    past: names(&p.past),
+                    under: list(&p.worn[0]),
+                    over: list(&p.worn[1]),
+                }
+            })
+            .collect(),
     })
 }
 

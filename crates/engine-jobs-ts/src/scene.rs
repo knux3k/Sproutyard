@@ -140,6 +140,10 @@ impl Module for JobsModule {
 
 /// Entities with a schedule, in scene-id order.
 fn scheduled(world: &mut World) -> Vec<(u64, Entity)> {
+    // Skip building the query (it allocates) in the many scenes without one.
+    if !engine_core::present::any::<JobSchedule>(world) {
+        return Vec::new();
+    }
     let mut q = world.query_filtered::<(Entity, &SceneId), With<JobSchedule>>();
     let mut v: Vec<(u64, Entity)> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
     v.sort_unstable();
@@ -247,12 +251,14 @@ fn check_step(data: Option<&JobData>, program: &JobProgram, step: &JobStep) -> R
     Ok(())
 }
 
-/// Runs every [`JobSchedule`] step of the world, entity by entity in scene-id order.
+/// Runs every [`JobSchedule`] step of the world, entity by entity in scene-id order. A
+/// switched-off entity's schedule waits (decisions 0342 and 0886).
 pub fn run_schedules(world: &mut World) {
-    let entities = scheduled(world);
+    let mut entities = scheduled(world);
     if entities.is_empty() {
         return;
     }
+    entities.retain(|(_, e)| world.get::<engine_core::active::Off>(*e).is_none());
     let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt) as f64;
     for (id, e) in entities {

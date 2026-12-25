@@ -13,6 +13,9 @@ sha2.workspace = true
 schemars = "1.2"
 ureq = { version = "3.5.1", optional = true, default-features = false, features = ["rustls"] }
 
+[dev-dependencies]
+engine-host.workspace = true
+
 [features]
 # The network transport (`Network`, HTTPS through ureq). Off by default, like the providers' one.
 net = ["dep:ureq"]

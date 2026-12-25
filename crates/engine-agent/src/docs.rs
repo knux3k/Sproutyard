@@ -505,6 +505,16 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("ScatterStage", "struct"),
     ("StageRule", "struct"),
     ("ScatterPiece", "struct"),
+    ("SoundRequest", "struct"),
+    ("play_sound", "fn"),
+    ("stop_sound", "fn"),
+    ("SoundCues", "struct"),
+    ("SoundCue", "struct"),
+    ("SoundWhen", "enum"),
+    ("SoundVariants", "struct"),
+    ("SoundSpatial", "struct"),
+    ("Rolloff", "enum"),
+    ("SoundBus", "struct"),
 ];
 
 /// Suffix of a line whose item is experimental (skipped by [`surface_breaks`]).
@@ -569,6 +579,12 @@ pub fn surface_entries(agent: &Agent) -> Vec<String> {
             "format save.parts",
             false,
             &engine_save::format::FORMAT_PARTS.to_string(),
+        );
+        surface_line(
+            &mut out,
+            "format save.folder",
+            false,
+            &engine_save::format::FORMAT_FOLDER.to_string(),
         );
     }
     let doc = schema::schema(agent.registry());

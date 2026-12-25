@@ -92,6 +92,8 @@ pub mod pointer;
 pub mod post;
 #[allow(missing_docs)]
 pub mod prefab;
+/// Whether any entity has a component, without building a query.
+pub mod present;
 #[allow(missing_docs)]
 pub mod profile;
 #[allow(missing_docs)]

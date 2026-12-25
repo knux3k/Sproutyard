@@ -22,6 +22,8 @@ use glam::Vec3;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+mod bodies;
+mod body_parts;
 pub(crate) mod crowd;
 mod crowd_atlas;
 pub(crate) mod game_shader;
@@ -1048,6 +1050,8 @@ impl Renderer {
         let skinned_game =
             meshes::skinned_game(&self.skinning, self.game.as_ref(), &self.shared, &skinned.calls);
         crowd::prepare(&mut self.crowds, &self.shared, &self.models, frame, &mut stats);
+        // Shape this frame's body copies before anything draws them (decision 0831).
+        self.crowds.shape(&self.shared, encoder);
         let sprites = sprites::prepare(
             &mut self.sprites,
             &self.shared,

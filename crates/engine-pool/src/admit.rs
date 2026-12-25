@@ -36,15 +36,25 @@ fn is_provenance_file_name(name: &str) -> bool {
     name.to_ascii_lowercase().ends_with(".provenance.json")
 }
 
-/// True for files that hold license text (`LICENSE`, `License.txt`, `licence.md`, `COPYING`).
+/// True for files that hold license text (`LICENSE`, `License.txt`, `licence.md`, `COPYING`,
+/// and the names other licenses ship under: `OFL.txt`, `EULA.txt`, `CC-BY-4.0.txt`).
 pub fn is_license_file_name(path: &str) -> bool {
     let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
     let stem = name.split('.').next().unwrap_or("");
     matches!(
         stem,
-        "license" | "licence" | "copying" | "license-cc0" | "licence-cc0"
+        "license" | "licence" | "copying" | "license-cc0" | "licence-cc0" | "ofl" | "eula"
     ) || name.starts_with("license_")
         || name.starts_with("license-")
+        || name.starts_with("cc-by")
+        || name.starts_with("cc_by")
+}
+
+/// True for text files that may state a license although their name does not say so (a
+/// readme): they are read, and one that names another license refuses the asset.
+pub(crate) fn is_note_file_name(path: &str) -> bool {
+    let name = path.to_ascii_lowercase();
+    name.ends_with(".txt") || name.ends_with(".md")
 }
 
 /// Phrases that say "CC0 / public domain".
@@ -207,7 +217,9 @@ pub fn add(
             ));
         }
         if is_provenance_file_name(&name) {
-            let v: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+            // A record that does not parse may still mark provider output: it counts as one.
+            let v: serde_json::Value = serde_json::from_slice(&bytes)
+                .unwrap_or_else(|_| serde_json::json!({ "format": GENERATED_FORMAT, "unreadable": true }));
             provenance.push((clean, v));
             continue;
         }
@@ -289,10 +301,20 @@ pub fn add(
 
     // License files.
     for (path, bytes) in &files {
+        let text = String::from_utf8_lossy(bytes);
         if !is_license_file_name(path) {
+            if is_note_file_name(path)
+                && let LicenseText::Other(m) = classify_license_text(&text)
+            {
+                return Err(err(
+                    codes::NOT_CC0,
+                    format!("`{path}` names a license other than CC0: {}", m.join(", ")),
+                    "the pool accepts CC0 assets only",
+                ));
+            }
             continue;
         }
-        match classify_license_text(&String::from_utf8_lossy(bytes)) {
+        match classify_license_text(&text) {
             LicenseText::Cc0 => proof.push(Proof {
                 kind: "license_file".into(),
                 detail: format!(

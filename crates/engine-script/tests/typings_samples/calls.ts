@@ -103,6 +103,9 @@ export function update(self: Entity): void {
   engine.log(close.length, close[0].length);
   engine.crowdLook(5, row, { second: { r: 0.8, g: 0.1, b: 0.1, a: 1 }, fade: 0.5, patch: 2, place: 1, hide: 3 });
   engine.crowdLook(5, row, {});
+  engine.crowdBody(5, row, 3);
+  engine.bodySet(3, [128, null, 200], 0.5);
+  engine.bodyParts(3, [1, 255, 0, 0, 1, 0]);
   engine.log(crowdRow, sent, engine.crowdGoalRow(5, row, 1) + engine.crowdSetData(5, row, 3, [1, 2]) + engine.crowdSend(5, row, { x: 4, y: 0, z: 1 }) + engine.crowdSend(5, row, { row: 2 }) + engine.crowdSend(5, row, { entity: taken }), engine.crowdPut(taken), engine.crowdRemove(5, row));
   const copy: ScatterRow | null = engine.scatterRay({ x: 0, y: 9, z: 0 }, { x: 0, y: -1, z: 0 }, 20, 3);
   const nearRows: ScatterRow[] = engine.scatterNear(3, { x: 0, y: 0, z: 0 }, 5, 8, 0);

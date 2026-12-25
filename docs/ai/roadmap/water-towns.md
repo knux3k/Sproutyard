@@ -18,6 +18,10 @@ are full. Decision numbers 0921 to 0929 are set aside for them and named on each
   is, what a rope is made of, when a storm comes and what a broken town does are the game's.
 - **Coarse water is the case that counts.** Every package proves itself on 4 m and 8 m cells
   stepped every 4 ticks in bands (`FluidBands`, 0863), flat and round, not only on fine tiles.
+- **Round worlds first.** The first use is a round world of about 1.3 km radius with one sea of
+  about 2 km for great waves, not waves over the whole world. The figures below come from flat
+  fields, so each fluid package measures its flat trial again on a round world, across a face
+  edge and a corner, before it builds on it.
 - **State cost beside the sea's own.** A moving sea is the largest cost here. Each package
   states its own cost on 4 cloud cores in a release build, and the sea's with it.
 
@@ -37,7 +41,8 @@ cores; the test is described in decision 0920.
 
 ## Order
 
-PHY-21, then PHY-22. PHY-23, then PHY-24 and PHY-25 (either first). NAV-11 after PHY-23, its
+PHY-21, then PHY-22. PHY-23, its round-world step first (it may land alone), then PHY-24 and
+PHY-25 (either first). NAV-11 after PHY-23, its
 rope part after PHY-24. NAV-12 after NAV-11 (same crate) and ANI-19 after ANI-16. WLD-29 last.
 One thread at a time in `crates/engine-fluid`, `crates/engine-nav` and the crowd renderer: the
 water-cycle, crowd and body packages come first in those lanes.
@@ -79,8 +84,9 @@ about six times that and does not fit a headset frame. A game keeps great waves 
 afford, by its size, by larger cells or by land between seas.
 
 **Done when.** On 4 and 8 m cells with `FluidLongWaves`, a wave 200 m long or longer keeps at
-least 80 % of its height and its speed within 20 % of sqrt(g h) over 1.5 km, in bands, flat and
-across a round world's face edges; it steepens and runs up a shelving shore and floods land
+least 80 % of its height and its speed within 20 % of sqrt(g h) over 1.5 km, in bands, flat
+and over a 2 km sea on a round world of 1.3 km radius that spans a face edge and a corner; it
+steepens and runs up a shelving shore and floods land
 beyond, every cm3 counted; the 30 m deep case does not grow (the trial's leading crest rose from
 1.5 to 2.1 m in 150 s: find out why first); waking a resting 2 km sea adds no tick over twice
 the moving mean, with even deposits (`calm`, WLD-23) on; the sea sleeps again within a stated
@@ -113,7 +119,8 @@ centimetres at the scale of a game's sea. A game wants metres, from the same loc
 1 km sea of 8 m cells in bands), plus finding the calm bodies again as the storm's edge moves:
 stated, target under 0.3 ms a tick mean and no tick over 1 ms of it.
 
-**Done when.** A storm crossing a 2 km sea raises the lee shore by `rise_per_km` within 15 %,
+**Done when.** A storm crossing a 2 km sea, flat and on a round world over a face edge, raises
+the lee shore by `rise_per_km` within 15 %,
 drops the windward one, floods low land and drains back, with the joint water total equal
 every pass and `calm` on; the still part of the sea stays asleep; the time to pile up is
 stated for 4, 10 and 30 m of water (the trial reached nine tenths in two minutes over 1 km of water 10 m deep);
@@ -136,14 +143,15 @@ hull: a 10 m raft with a light house floats 0.45 m too deep. Bodies ignore the f
 worlds. And nothing says how loaded a float is, or lets it fill and go down.
 
 **Build.**
-1. Component `FloatHull { boxes, load_kg, load_at, flooded }` on a body: up to four boxes in
+1. Round worlds, first and on its own if that helps: the body pass takes the face, cell and up
+   at the body (as `FluidSwim` must too), so floats, crates and swimmers work on a planet's sea.
+   Switched on by a marker beside the round field, so scenes without it keep their hashes.
+2. Component `FloatHull { boxes, load_kg, load_at, flooded }` on a body: up to four boxes in
    the body's space that hold out water, probed instead of its colliders; an extra load and
    where it sits (a crowd's weight, stores), as a force; and how much of the hull is full of
    water. With `leak` a hull whose deck is under water fills at a rate and sinks.
-2. State `FloatState { draught, freeboard, tilt, afloat }`, written each tick, and events
+3. State `FloatState { draught, freeboard, tilt, afloat }`, written each tick, and events
    when a float goes under or runs aground.
-3. Round worlds: the body pass takes the face, cell and up at the body (as `FluidSwim` must
-   too), so floats, crates and swimmers work on a planet's sea.
 4. The surface under a point is blended between the cells round it (behind the component), so
    a float smaller than a cell tilts with the wave and does not step as it crosses a cell edge.
 5. Pushing water aside stays off in cells over 1 m: a float is too small a part of one. The
@@ -152,7 +160,9 @@ worlds. And nothing says how loaded a float is, or lets it fill and go down.
 **Cost.** Measured without the package: 300 rafts on a moving 512 m sea, 0.62 ms mean and
 1.24 ms p99 for the whole tick, the sea included. Target with hulls: under 0.4 ms mean for 300.
 
-**Done when.** A raft with a tall light house floats at its weight's draught within 2 cm;
+**Done when.** A crate and a raft float at their weight's draught, drift and cross a face edge
+and a corner on a round world's sea as on a flat one; a raft with a tall light house
+floats at its weight's draught within 2 cm;
 loads move its trim as worked out by hand; one overloaded or flooded sinks and says so; 300
 floats ride a storm and a great wave on 4 and 8 m cells, flat and round, with one hash on
 1 and 4 threads, two builds (Linux and Windows) and after a save mid-wave; bodies without the

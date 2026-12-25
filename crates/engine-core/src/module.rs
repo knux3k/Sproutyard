@@ -361,6 +361,62 @@ pub struct FluidAccess {
     pub ledger: fn(&World, &str) -> Option<[u64; 2]>,
 }
 
+/// The grid a [`FluidBulk`] call works by (a weather grid). Each fluid place belongs to the
+/// cell its centre is in; places outside the grid are left alone.
+///
+/// With `faces` 0, whole-metre cells over the XZ plane: cell (0, 0) has its corner at
+/// `origin`, `n[0]` columns along +X, `n[1]` rows along +Z, and only a flat field matches.
+/// With `faces` above 0, a round world's face strip of six faces of `faces` cells a side
+/// (`n` is `[6 * faces, faces]`, `origin` and `cell_m` unused): a place belongs by its share
+/// of its face, so the two grids need not share a cell size or a face length, and only a
+/// round field matches.
+///
+/// With `calm`, a trade lays its share over water at rest as one even volume per cell of
+/// each connected body, pooled over the whole body, so the body stays asleep (see the fluid
+/// module's calm bodies); the rest of each cell trades as without it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BulkGrid {
+    pub origin: [i64; 2],
+    pub cell_m: u32,
+    pub n: [u32; 2],
+    pub faces: u32,
+    pub calm: bool,
+}
+
+/// [`FluidBulk::read`]: world, field (`None`: the lowest scene id), type ("" water), grid, the
+/// grid cells to read (a range in row order, so a caller may read a grid in slices), out
+/// (cleared, then per cell of the range `[wet, area, cm3]`: the area in cm2 of the places
+/// holding the type, the area of every place, and the type's volume).
+pub type FluidBulkReadFn = fn(
+    &mut World,
+    Option<u64>,
+    &str,
+    &BulkGrid,
+    std::ops::Range<usize>,
+    &mut Vec<[u64; 3]>,
+) -> std::result::Result<(), String>;
+/// [`FluidBulk::trade`]: world, field, type, grid, cm3 to take from each cell (in proportion
+/// to what its places hold), cm3 to give to each (spread by area), out (cleared, then per cell
+/// `[taken, given]`). Exact: the field's ledger books what moved, and only that.
+pub type FluidBulkTradeFn = fn(
+    &mut World,
+    Option<u64>,
+    &str,
+    &BulkGrid,
+    &[u64],
+    &[u64],
+    &mut Vec<[u64; 2]>,
+) -> std::result::Result<(), String>;
+
+/// Bulk water trades between a fluid field and a module that must not depend on it (the
+/// weather's counted water, package WLD-23, decision 0802): a whole grid in one call, one
+/// visit per fluid place. Inserted by the fluid module; not simulation state.
+#[derive(Resource, Clone, Copy)]
+pub struct FluidBulk {
+    pub read: FluidBulkReadFn,
+    pub trade: FluidBulkTradeFn,
+}
+
 /// Crowd calls offered by the crowd module (navigation, package NAV-5, decision 0492) to code
 /// that must not depend on it (scripts' `engine.crowd*` calls). The module inserts it in its
 /// `init`; not simulation state. Crowds and taken-out rows are named by scene entity id;
@@ -393,6 +449,9 @@ pub struct CrowdAccess {
     pub near: CrowdNearFn,
     /// A row's look (package ANI-12, decision 0824): crowd, row, look.
     pub look: fn(&mut World, u64, u32, CrowdRowLook) -> std::result::Result<(), String>,
+    /// A row's body (package ANI-13, decision 0832): crowd, row, index in the `BodyTable` (0
+    /// none).
+    pub body: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
 }
 
 /// [`CrowdAccess::near`].
@@ -728,6 +787,12 @@ impl EventLog {
     }
 }
 
+/// The key in [`SimSnapshot::modules`] that is no module (decision 0888): the scene folder the
+/// state was taken in, relative to the folder the simulation started in, as UTF-8 words
+/// joined by `/` (`../b`). Present only when the two differ; without it a restore uses the
+/// start folder, as a fresh simulation always did.
+pub const SCENE_FOLDER: &str = "core.scene_folder";
+
 /// A complete, restorable copy of a simulation's state.
 #[derive(Debug, Clone)]
 #[deny(missing_docs)]
@@ -738,7 +803,8 @@ pub struct SimSnapshot {
     pub tick: u64,
     /// The random generator's state.
     pub rng: u64,
-    /// Per-module runtime state, keyed by module name.
+    /// Per-module runtime state, keyed by module name, and the scene folder under
+    /// [`SCENE_FOLDER`].
     pub modules: BTreeMap<&'static str, Vec<u8>>,
 }
 

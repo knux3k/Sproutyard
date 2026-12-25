@@ -79,7 +79,7 @@ they wait for ANI-12 to be merged and then run one at a time.
 
 ## ANI-13 Shape per copy
 
-- Status (ANI-13): open
+- Status (ANI-13): open; built 2026-12-24 (decisions 0831, 0832), its pull request follows ANI-12's
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: ANI-8, ANI-12 (merged first: same files).
 - Decision numbers: 0831, 0832.
@@ -143,10 +143,10 @@ cost within noise.
 
 ## ANI-14 A body of many parts, drawn as one
 
-- Status (ANI-14): open
+- Status (ANI-14): open; part library, weld, one multi-draw, place groups, cuts, worn layers and reduced mid parts built 2026-12-24 (decisions 0833, 0834, 0835, 0847); `project_validate` check built; GPU-written instances, library atlas and material slots next
 - Tier: Opus. Size: L. Wave: 2.
 - Needs: ANI-13.
-- Decision numbers: 0833, 0834, 0835.
+- Decision numbers: 0833, 0834, 0835, 0847.
 - Touches: `anim_bake_body` and its file, `renderer/bodies.rs`, `shaders/body.wgsl`,
   `crates/engine-assets/src/crowd.rs`, `engine_budgets`, `project_validate`.
 

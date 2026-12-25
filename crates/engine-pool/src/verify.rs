@@ -3,7 +3,9 @@
 //! left in an asset, online assets from a known library's domain, and `index.json` current.
 //! The assets repository's CI runs this through the `pool_verify` operation.
 
-use crate::admit::{is_dedication_file_name, is_license_file_name};
+use crate::admit::{
+    LicenseText, classify_license_text, is_dedication_file_name, is_license_file_name, is_note_file_name,
+};
 use crate::{ASSET_FORMAT, Origin, POOL_FORMAT, Pool, PoolAsset, sha256_hex, sources, valid_id};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -56,6 +58,15 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
     }
 }
 
+/// A relative path with `/` separators and no empty, `.` or `..` part: it stays inside the
+/// asset folder.
+fn clean_relative(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains('\\')
+        && !path.contains(':')
+        && path.split('/').all(|p| !p.is_empty() && p != "." && p != "..")
+}
+
 fn check_asset(dir: &Path, folder: &str, out: &mut Vec<Problem>) -> usize {
     let rec: PoolAsset = match std::fs::read(dir.join("asset.json"))
         .map_err(|e| e.to_string())
@@ -99,37 +110,20 @@ fn check_asset(dir: &Path, folder: &str, out: &mut Vec<Problem>) -> usize {
     if rec.license.proof.is_empty() {
         problem(out, folder, "license", "no proof that the asset is CC0".into());
     }
-    match rec.source.origin {
-        Origin::Made => {
-            if rec.source.method.as_deref().is_none_or(|m| m.trim().is_empty()) {
-                problem(out, folder, "origin", "a made asset needs `source.method`".into());
-            }
-        }
-        Origin::Online => match rec.source.library.as_deref().and_then(sources::library) {
-            None => problem(
-                out,
-                folder,
-                "origin",
-                "an online asset needs a known CC0 library".into(),
-            ),
-            Some(lib) => {
-                for url in rec.source.downloads.iter().chain(rec.source.page.iter()) {
-                    if !lib.owns(url) {
-                        problem(
-                            out,
-                            folder,
-                            "origin",
-                            format!("`{url}` is not on {}'s domains", lib.name),
-                        );
-                    }
-                }
-            }
-        },
-    }
-
+    // The same rules as admission (`admit::add`): records here may be written by hand.
+    let mut cc0_license_file = false;
     let mut listed = BTreeSet::new();
     for f in &rec.files {
         listed.insert(f.path.clone());
+        if !clean_relative(&f.path) {
+            problem(
+                out,
+                folder,
+                "record",
+                format!("`{}` is not a plain path inside the asset folder", f.path),
+            );
+            continue;
+        }
         match std::fs::read(dir.join(&f.path)) {
             Err(_) => problem(
                 out,
@@ -146,8 +140,81 @@ fn check_asset(dir: &Path, folder: &str, out: &mut Vec<Problem>) -> usize {
                         format!("`{}` does not match its recorded hash", f.path),
                     );
                 }
+                let licence = is_license_file_name(&f.path);
+                if licence || is_note_file_name(&f.path) {
+                    match classify_license_text(&String::from_utf8_lossy(&bytes)) {
+                        LicenseText::Cc0 => cc0_license_file |= licence,
+                        LicenseText::Other(m) => problem(
+                            out,
+                            folder,
+                            "license",
+                            format!("`{}` names a license other than CC0: {}", f.path, m.join(", ")),
+                        ),
+                        LicenseText::Unclear if licence => problem(
+                            out,
+                            folder,
+                            "license",
+                            format!(
+                                "`{}` is a license file that does not say CC0 or public domain",
+                                f.path
+                            ),
+                        ),
+                        LicenseText::Unclear => {}
+                    }
+                }
             }
         }
+    }
+    match rec.source.origin {
+        Origin::Made => {
+            if rec.source.method.as_deref().is_none_or(|m| m.trim().is_empty()) {
+                problem(out, folder, "origin", "a made asset needs `source.method`".into());
+            }
+            if rec.source.library.is_some() || rec.source.page.is_some() {
+                problem(
+                    out,
+                    folder,
+                    "origin",
+                    "a made asset has no library or page".into(),
+                );
+            }
+        }
+        Origin::Online => match rec.source.library.as_deref().and_then(sources::library) {
+            None => problem(
+                out,
+                folder,
+                "origin",
+                "an online asset needs a known CC0 library".into(),
+            ),
+            Some(lib) => {
+                if rec.source.page.is_none() {
+                    problem(
+                        out,
+                        folder,
+                        "origin",
+                        format!("an online asset needs its page on {}", lib.name),
+                    );
+                }
+                for url in rec.source.downloads.iter().chain(rec.source.page.iter()) {
+                    if !lib.owns(url) {
+                        problem(
+                            out,
+                            folder,
+                            "origin",
+                            format!("`{url}` is not on {}'s domains", lib.name),
+                        );
+                    }
+                }
+                if lib.needs_license_file && !cc0_license_file {
+                    problem(
+                        out,
+                        folder,
+                        "license",
+                        format!("{} assets must carry the library's CC0 license file", lib.name),
+                    );
+                }
+            }
+        },
     }
     if let Some(main) = &rec.main
         && !listed.contains(main)

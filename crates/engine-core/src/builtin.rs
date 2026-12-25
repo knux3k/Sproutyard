@@ -84,6 +84,24 @@ pub struct FixedStep {
     pub dt: f32,
 }
 
+/// The longest tick a scene may ask for, in seconds.
+pub const MAX_DT: f32 = 1.0;
+
+/// `FixedStep.dt` must be a finite number above 0 and at most [`MAX_DT`]: at 0 a window's
+/// catch-up loop never ends, and below 0 a tick never comes.
+pub fn check_fixed_step(value: &mut dyn Reflect) -> Result<(), String> {
+    let Some(s) = value.downcast_mut::<FixedStep>() else {
+        return Err("a value of another type was given for `FixedStep`".to_string());
+    };
+    if !(s.dt.is_finite() && s.dt > 0.0 && s.dt <= MAX_DT) {
+        return Err(format!(
+            "dt is {}; give the seconds per tick, above 0 and at most {MAX_DT} (1/60 is 0.016666668)",
+            s.dt
+        ));
+    }
+    Ok(())
+}
+
 /// Number of ticks simulated so far. Internal; part of the state hash.
 #[derive(Resource, Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct SimClock {
@@ -101,6 +119,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<crate::jobdata::JobData>();
     registry.register_component::<crate::jobdata::JobDraw>();
     registry.register_resource::<FixedStep>();
+    registry.set_check("FixedStep", check_fixed_step);
     // Data read by renderers (see `spatial`).
     registry.register_component::<spatial::Transform>();
     registry.register_component::<crate::hierarchy::ChildOf>();

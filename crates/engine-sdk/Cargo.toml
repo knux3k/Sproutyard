@@ -15,6 +15,7 @@ engine-cli = { path = "../engine-cli", default-features = false }
 engine-input = { path = "../engine-input" }
 engine-xr = { path = "../engine-xr" }
 # Only with the feature that runs their module.
+engine-audio = { path = "../engine-audio", optional = true }
 engine-scatter = { path = "../engine-scatter", optional = true }
 engine-weather = { path = "../engine-weather", optional = true }
 engine-fluid = { path = "../engine-fluid", optional = true }
@@ -37,7 +38,7 @@ serde_json.workspace = true
 [features]
 default = []
 physics = ["engine-cli/physics", "dep:engine-physics"]
-audio = ["engine-cli/audio"]
+audio = ["engine-cli/audio", "dep:engine-audio"]
 anim = ["engine-cli/anim", "dep:engine-anim"]
 hands = ["engine-cli/hands", "dep:engine-hands"]
 script = ["engine-cli/script"]

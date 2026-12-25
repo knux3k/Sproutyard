@@ -42,6 +42,43 @@ pub fn player_action(slot: u8, action: &str) -> String {
     format!("p{slot}.{action}")
 }
 
+/// The slot of a networked player's action name (`p<slot>.<action>`, [`player_action`]).
+pub fn player_of(name: &str) -> Option<u8> {
+    let (digits, _) = name.strip_prefix('p')?.split_once('.')?;
+    if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse().ok()
+}
+
+/// Empties a world of its players (decision 0814): no slot in [`NetPlayers`], and no value,
+/// held press or queued event of any player's action (`p<slot>.<action>`). A server calls
+/// it after loading a save made while people played, so the world starts with nobody in it
+/// and each player joins by snapshot; single player calls it on the same file, so both start
+/// from the same state hash. Actions without a player prefix are the world's own and stay.
+pub fn forget_players(world: &mut World) {
+    let of_player = |k: &str| player_of(k).is_some();
+    if let Some(mut p) = world.get_resource_mut::<NetPlayers>() {
+        p.slots.clear();
+    }
+    if let Some(mut a) = world.get_resource_mut::<engine_core::actions::ActionState>() {
+        a.values.retain(|k, _| !of_player(k));
+        a.previous.retain(|k, _| !of_player(k));
+    }
+    if let Some(mut d) = world.get_resource_mut::<engine_input::DeviceState>() {
+        d.devices.retain(|k, _| !of_player(k));
+        d.direct.retain(|k, _| !of_player(k));
+        d.pressed_at.retain(|k, _| !of_player(k));
+        d.previous_press.retain(|k, _| !of_player(k));
+    }
+    if let Some(mut q) = world.get_resource_mut::<engine_input::InputQueue>() {
+        for events in q.events.values_mut() {
+            events.retain(|e| !e.action.as_deref().is_some_and(of_player));
+        }
+        q.events.retain(|_, events| !events.is_empty());
+    }
+}
+
 /// Queues `frame` on `sim` for its current tick. Call before [`Sim::step`]. The frame's tick
 /// must be the sim's tick.
 pub fn apply_frame(sim: &mut Sim, cfg: &LockstepConfig, frame: &Frame) -> engine_core::Result<()> {

@@ -5,7 +5,9 @@
 
 use crate::builtin::{SimClock, add_builtin_systems};
 use crate::error::{Errors, Result};
-use crate::module::{EventLog, Modules, SceneChange, SceneDir, SimSnapshot, Stage, registry_with};
+use crate::module::{
+    EventLog, Modules, SCENE_FOLDER, SceneChange, SceneDir, SimSnapshot, Stage, registry_with,
+};
 use crate::profile::{ProfileMarks, ProfileSettings, Profiler};
 use crate::registry::Registry;
 use crate::rng::SimRng;
@@ -50,6 +52,8 @@ pub struct Checkpoint {
     tick: u64,
     rng: u64,
     modules: std::collections::BTreeMap<&'static str, Vec<u8>>,
+    /// The scene folder it was taken in (decision 0888); the same run only, so as it is.
+    scene_dir: PathBuf,
 }
 
 impl Checkpoint {
@@ -95,6 +99,9 @@ pub struct Sim {
     pub(crate) registry: Registry,
     pub(crate) modules: Modules,
     scene_dir: PathBuf,
+    /// The folder the first scene was loaded from: snapshots name their scene folder relative
+    /// to it (decision 0888).
+    start_dir: PathBuf,
     /// The scene file's migration warnings, made once at load (decision 0696).
     load_warnings: Vec<crate::error::Diagnostic>,
     /// Shared with the run condition every system carries (decision 0633).
@@ -121,6 +128,7 @@ impl Sim {
             registry,
             modules: Arc::new(Vec::new()),
             scene_dir: PathBuf::new(),
+            start_dir: PathBuf::new(),
             load_warnings: Vec::new(),
             marks: Arc::new(ProfileMarks::new(0)),
             system_keys: Vec::new(),
@@ -155,6 +163,8 @@ impl Sim {
             schedule: Schedule::default(),
             registry,
             modules,
+            // Two copies of one short path: the running folder moves with scene changes.
+            start_dir: scene_dir.clone(),
             scene_dir,
             load_warnings: Vec::new(),
             marks: Arc::new(ProfileMarks::new(0)),
@@ -340,11 +350,12 @@ impl Sim {
 
     /// A complete copy of the current state (see [`Sim::restore`]).
     pub fn save_state(&mut self) -> SimSnapshot {
-        let modules = self
+        let mut modules: std::collections::BTreeMap<&'static str, Vec<u8>> = self
             .modules
             .iter()
             .filter_map(|m| m.save(&self.world).map(|b| (m.name(), b)))
             .collect();
+        self.note_folder(&mut modules);
         SimSnapshot {
             scene: self.snapshot().to_text(),
             tick: self.tick(),
@@ -355,7 +366,31 @@ impl Sim {
 
     /// Returns to a snapshot taken with [`Sim::save_state`]. Continuing from here gives the
     /// same results as continuing from the moment the snapshot was taken.
+    /// The scene folder is the one the snapshot names (decision 0888), else the start folder.
     pub fn restore(&mut self, snap: &SimSnapshot) -> Result<()> {
+        let dir = match snap.modules.get(SCENE_FOLDER) {
+            Some(rel) => {
+                engine_host::files::normalize(&self.start_dir.join(String::from_utf8_lossy(rel).as_ref()))
+            }
+            // Kept apart from the running folder, which a failed restore puts back.
+            None => self.start_dir.clone(),
+        };
+        let old_dir = std::mem::replace(&mut self.scene_dir, dir);
+        let world = self.restored_world(snap);
+        match world {
+            Ok(world) => self.world = world,
+            Err(e) => {
+                self.scene_dir = old_dir;
+                return Err(e);
+            }
+        }
+        self.rebuild_schedule();
+        Ok(())
+    }
+
+    /// The world of a snapshot, built in the current scene folder, with the events of the
+    /// ticks left behind gone (decision 0367).
+    fn restored_world(&self, snap: &SimSnapshot) -> Result<World> {
         let (mut world, _) = self.new_world(
             &snap.scene,
             None,
@@ -367,13 +402,34 @@ impl Sim {
                 m.load(&mut world, bytes)?;
             }
         }
-        // The events of the ticks left behind go (decision 0367).
         let mut log = self.world.resource::<EventLog>().clone();
         log.rewind(snap.tick);
         world.insert_resource(log);
-        self.world = world;
-        self.rebuild_schedule();
-        Ok(())
+        Ok(world)
+    }
+
+    /// Adds the scene folder to snapshot bytes when it is not the start folder (decision
+    /// 0888): its words relative to the start folder, joined by `/` so a save moves between
+    /// systems. A folder on another root is written whole.
+    fn note_folder(&self, modules: &mut std::collections::BTreeMap<&'static str, Vec<u8>>) {
+        let start = engine_host::files::normalize(&self.start_dir);
+        let dir = engine_host::files::normalize(&self.scene_dir);
+        if start == dir {
+            return;
+        }
+        let a: Vec<_> = start.components().collect();
+        let b: Vec<_> = dir.components().collect();
+        let same = a.iter().zip(&b).take_while(|(x, y)| x == y).count();
+        let rel = if same == 0 {
+            dir.to_string_lossy().into_owned()
+        } else {
+            let up = std::iter::repeat_n("..".to_string(), a.len() - same);
+            let down = b[same..]
+                .iter()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned());
+            up.chain(down).collect::<Vec<_>>().join("/")
+        };
+        modules.insert(SCENE_FOLDER, rel.into_bytes());
     }
 
     /// A rollback checkpoint of the current state (decision 0567): what [`Sim::capture_state`]
@@ -389,6 +445,8 @@ impl Sim {
             tick: self.tick(),
             rng: self.world.resource::<SimRng>().state(),
             modules,
+            // One short path per checkpoint: a rewind must find the folder it was taken in.
+            scene_dir: self.scene_dir.clone(),
         }
     }
 
@@ -401,13 +459,25 @@ impl Sim {
     /// from the log. When the checkpoint cannot be put back the current world is left as it
     /// was.
     pub fn rewind(&mut self, c: &Checkpoint) -> Result<()> {
+        // The folder it was taken in (decision 0888), the running one back if it fails.
+        let old_dir = std::mem::replace(&mut self.scene_dir, c.scene_dir.clone());
         let registry = &self.registry;
-        let mut world = self.world_from(None, SimRng::new(c.rng), SimClock { tick: c.tick }, |world| {
+        let built = self.world_from(None, SimRng::new(c.rng), SimClock { tick: c.tick }, |world| {
             c.capture.insert_into(world, registry)
-        })?;
+        });
+        let mut world = match built {
+            Ok(w) => w,
+            Err(e) => {
+                self.scene_dir = old_dir;
+                return Err(e);
+            }
+        };
         for m in self.modules.iter() {
-            if let Some(bytes) = c.modules.get(m.name()) {
-                m.rewind(&mut self.world, &mut world, bytes)?;
+            if let Some(bytes) = c.modules.get(m.name())
+                && let Err(e) = m.rewind(&mut self.world, &mut world, bytes)
+            {
+                self.scene_dir = old_dir;
+                return Err(e);
             }
         }
         // The old world is dropped next, so its log is moved, not copied (it may hold
@@ -694,11 +764,12 @@ impl Sim {
     /// and resource copies, tick, RNG, module bytes) so the slow part, scene text, can be
     /// built elsewhere with [`StateCapture::into_snapshot`]. Used by saves (decision 0076).
     pub fn capture_state(&mut self) -> StateCapture {
-        let modules = self
+        let mut modules: std::collections::BTreeMap<&'static str, Vec<u8>> = self
             .modules
             .iter()
             .filter_map(|m| m.save(&self.world).map(|b| (m.name(), b)))
             .collect();
+        self.note_folder(&mut modules);
         StateCapture {
             capture: self.capture(),
             tick: self.tick(),
@@ -726,7 +797,15 @@ impl Sim {
     /// an answer that reports both builds it once.
     pub fn hashes(&mut self) -> (String, String) {
         let text = self.snapshot().to_text();
-        (self.hash_text(&text, true), self.hash_text(&text, false))
+        let rng = self.world.resource::<SimRng>().state();
+        // Both hashes start with the same scene text, often megabytes: it goes through
+        // SHA-256 once and the hasher's state (about a hundred bytes) is copied for the
+        // second, which then only takes its short tail.
+        let body = text_hasher(&text);
+        (
+            finish_state_hash(body.clone(), Some(self.tick()), rng),
+            finish_state_hash(body, None, rng),
+        )
     }
 
     fn hash_text(&self, text: &str, with_tick: bool) -> String {
@@ -737,8 +816,18 @@ impl Sim {
 
 /// The state hash of scene text, tick (`None`: the content hash) and RNG state.
 fn hash_state_text(text: &str, tick: Option<u64>, rng: u64) -> String {
+    finish_state_hash(text_hasher(text), tick, rng)
+}
+
+/// A SHA-256 state that has taken the scene text, the shared start of every state hash.
+fn text_hasher(text: &str) -> Sha256 {
     let mut h = Sha256::new();
     h.update(text.as_bytes());
+    h
+}
+
+/// The state hash from a hasher that has taken the scene text: adds tick and RNG state.
+fn finish_state_hash(mut h: Sha256, tick: Option<u64>, rng: u64) -> String {
     // Fed in two pieces; SHA-256 sees the same bytes as the one "tick=..\nrng=..\n" piece it
     // was always given, so pinned state hashes do not move.
     if let Some(tick) = tick {

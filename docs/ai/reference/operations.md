@@ -122,7 +122,9 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `anim_stop` | yes | Fade out one clip, or every clip when `clip` is omitted, over `fade` seconds. |
 | `anim_space` | yes | Define or steer a blend space: clips mixed by parameter `x` (and `y`), e.g. idle at 0, walk at 1.5, run at 4 by speed. `points` (re)defines it; `x`/`y` set where it goes (gliding at `rate` units/s). Play it with anim_play using its `name` as clip. |
 | `anim_overlay` | yes | Play a clip on a named overlay over the base pose: limited to `mask` bones (with their children), replacing them or `additive`, at strength `weight` (fading over `fade`). E.g. a wave on the upper body while walking. `stop: true` fades it out. |
-| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. |
+| `anim_bake_crowd` | yes | Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}. |
+| `anim_bake_parts` | yes | Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` (glTF, one skinned mesh node per place, named by place), `parts` (folder of `place/variant.glb`, variant `none` a cap), `out` (default: the folder with `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps. |
+| `body_set` | yes | Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed. |
 | `anim_graph_check` | no | Check an animation graph (`*.animgraph.json`): `file` (from the project root; `asset`: a model whose clips it must name) or the AnimGraph of entity `id` in `scene`. Lists params and states; `problems`: missing clips, unreachable states, transitions that never fire (at most 20, `more` counts the rest). |
 | `anim_graph_state` | no | An entity's animation graph after `ticks` (scene) or now (session): per layer the state, `from` (while fading), seconds in it, fade progress; parameter values. |
 | `anim_pose` | no | World position and rotation of an animated entity's nodes (bones) after `ticks` (scene) or now (session). `nodes` limits the list. |
@@ -141,7 +143,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. |
-| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. |
 | `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
@@ -188,7 +190,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state. |
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins. |
 | `world_cells_far` | yes | Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing. |
-| `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
+| `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100); `water` m3 when counted. |
 | `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. Held warmth (kept, added each pass): `warmth_shift` C everywhere, `warmth` C in the area; on a round world (`world`, `face`) a circle or everywhere. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
@@ -2992,7 +2994,7 @@ Output:
 | --- | --- | --- | --- |
 | `changes` | array of Change | yes | Changes beyond the threshold (and outside the run-to-run range when several runs are given), largest first. |
 | `output_mismatches` | array of string | yes |  |
-| `outputs_identical` | boolean | yes | Every state hash equal, and every image hash equal when both ran on the same GPU. |
+| `outputs_identical` | boolean | yes | Every case in every report, run, and with every state hash equal (and every image hash when both ran on the same GPU). A skipped or unmatched case makes it false. |
 | `runs` | array of any | yes | Runs read per side. |
 | `same_gpu` | boolean | yes |  |
 | `same_machine` | boolean | yes |  |
@@ -3348,7 +3350,7 @@ Output:
 
 ## `anim_bake_crowd`
 
-Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas.
+Bake a skinned model's clips into a crowd pose image for CrowdDraw: `asset` (glTF from the project root), `out` (default: the asset with `.crowd`), `clips` (order = copy clip numbers; default all), `fps` (30), mesh shares `mid` (0.3) and `far` (0.12). Lists clips by number, joints, frames, bytes and the card atlas. With `channels` (ANI-13) copies with a body are shaped: each {name, kind length\|girth\|size\|swell\|turn, bones, min, max, axis?, depth?}.
 
 Mutating: yes.
 
@@ -3357,6 +3359,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `asset` | string | yes | glTF file relative to the project root. |
+| `channels` | array of ChannelInput |  | Shape channels (package ANI-13): with any, the bake gets a body section. |
 | `clips` | array of string |  | Clip names in the order copies number them (default: every clip in file order). |
 | `far` | number \| null |  | Share of triangles in the far mesh (default 0.12). |
 | `fps` | number \| null |  | Samples per second of each clip (1 to 120, default 30). |
@@ -3367,6 +3370,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `body` | BodyInfo \| null |  | The body section, when `channels` were given. |
 | `bytes` | integer | yes |  |
 | `cards` | CardAtlasInfo \| null |  | Far-copy card atlas (absent: far mesh kept, see `no_cards`). |
 | `clips` | array of BakedClipInfo | yes | At most 32 clips; `more` counts the rest. |
@@ -3377,6 +3381,61 @@ Output:
 | `model` | string | yes | The model as the bake names it, relative to the bake file. |
 | `more` | integer | yes |  |
 | `no_cards` | string \| null |  | Why there is no card atlas, and what to change. |
+
+## `anim_bake_parts`
+
+Weld a part library to a body surface (ANI-14): `bake` (a crowd bake), `surface` (glTF, one skinned mesh node per place, named by place), `parts` (folder of `place/variant.glb`, variant `none` a cap), `out` (default: the folder with `.parts`), `tolerance` (0.002), `band` (0.03). Lists places, variants and gaps.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bake` | string | yes | The crowd bake whose skeleton every mesh is skinned to (relative to the project root). |
+| `band` | number \| null |  | Distance from the join over which a part's skin weights blend into its own. |
+| `clearance` | number \| null |  | Least distance a worn part sits outside the surface, in metres (default 0.0005). |
+| `covers` | array of string |  | Worn parts named `under/place/thing` or `over/place/thing` (files in the part folder's `@under` and `@over` folders) that hide the surface of their place under them. |
+| `groups` | object |  | Place groups: a group's name and its two or four smaller places. Parts for the whole group go in a folder named as the group. |
+| `large` | number \| null |  | A part at least this long (metres, default 0.1) draws at mid; a smaller one leaves its place's surface to stand for it there. |
+| `out` | string \| null |  |  |
+| `parts` | string | yes | The part folder: one folder per place, one glTF file per variant. |
+| `surface` | string | yes | The body surface: one skinned mesh node per place, named by the place. |
+| `tolerance` | number \| null |  | Farthest a part's open edge may be from its place's edge, in metres. |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | integer | yes |  |
+| `file` | string | yes |  |
+| `places` | array of BakedPlace | yes |  |
+
+## `body_set`
+
+Set body `index` (1-65,535) of a session's body table (ANI-13), drawn by copies that name it: `values` by channel name of the body bake `bake`, or raw `bytes` (-1 unset), `stance` 0-1, `parts` (a variant byte per place, ANI-14). Never hashed.
+
+Mutating: yes.
+
+Input:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bake` | string \| null |  | The body bake whose channels `values` names (relative to the project root). |
+| `bytes` | array of integer |  | Raw bytes in channel order; -1 leaves a channel at the bake's own value. |
+| `index` | integer | yes |  |
+| `library` | string \| null |  | The part library (relative to the project root) to check `parts` against: a byte past a place's list, or a hole where a limb ends with no cap, is refused. |
+| `parts` | array \| null |  | Variant byte per place of a part library (decision 0834): 0 the surface, `k` the place's `k`-th variant as `anim_bake_parts` lists them, 255 nothing (decision 0847). Then one byte per place for the under layer and one for the over layer (0 none). |
+| `session` | string | yes |  |
+| `stance` | number \| null |  | 0 (all legs carry) to 1 (only the back pair). |
+| `values` | object |  | Channel name to value (in the channel's range). |
+
+Output:
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bytes` | array of integer | yes | The bytes stored, in channel order (-1 unset). |
+| `index` | integer | yes |  |
 
 ## `anim_graph_check`
 
@@ -3866,7 +3925,7 @@ Output:
 
 ## `crowd_look`
 
-Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain.
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept.
 
 Mutating: yes.
 
@@ -3874,6 +3933,7 @@ Input:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
+| `body` | integer \| null |  |  |
 | `crowd` | integer | yes |  |
 | `fade` | number \| null |  |  |
 | `hide` | integer \| null |  |  |
@@ -5169,7 +5229,7 @@ Output:
 
 ## `weather_read`
 
-Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100).
+Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100); `water` m3 when counted.
 
 Mutating: no.
 
@@ -5199,6 +5259,7 @@ Output:
 | `totals` | array of number | yes | Mean cloud 0-1; rain m3/s; raining cells; mean C. |
 | `values` | array of integer | yes |  |
 | `warmth_shift` | number \| null |  | Held warmth shift, C (WLD-22); absent when none is held. |
+| `water` | array \| null |  | Counted water (WLD-23), m3: vapour, cloud, started, evaporated, rained, rained last pass, rain held for its trade; absent without `WeatherWater`. |
 
 ## `weather_set`
 

@@ -419,7 +419,9 @@ pub fn prepare_with_parts(
     let mut scene = engine_core::scene::parse(&snap.scene)?;
     if from < current.version {
         migrations.apply(&mut scene, from, current.version)?;
-        snap.modules.clear();
+        // Module bytes are of the old version; the scene folder still holds (decision 0888).
+        snap.modules
+            .retain(|name, _| *name == engine_core::module::SCENE_FOLDER);
         exact = false;
     }
     join_parts(&mut scene, parts, current.version, migrations, part_fns)?;

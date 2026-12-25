@@ -73,6 +73,7 @@ struct Chain {
     facts: Vec<Fact>,
     cause: Option<&'static str>,
     fix: Option<String>,
+    unknown: Option<&'static str>,
 }
 
 impl Chain {
@@ -81,7 +82,22 @@ impl Chain {
             facts: Vec::new(),
             cause: None,
             fix: None,
+            unknown: None,
         }
+    }
+
+    /// Records a fact that could not be decided (a file past what this reads): the chain
+    /// stops with no cause and `answer` false, the last fact's value `{"unknown": why}`.
+    fn unknown(&mut self, fact: &'static str, why: &str) {
+        if self.cause.is_some() || self.unknown.is_some() {
+            return;
+        }
+        self.facts.push(Fact {
+            fact,
+            value: json!({ "unknown": why }),
+            ok: false,
+        });
+        self.unknown = Some(fact);
     }
 
     /// Records a fact; false when the chain has stopped (this or an earlier fact failed).
@@ -104,7 +120,7 @@ impl Chain {
     }
 
     fn done(&self) -> bool {
-        self.cause.is_some()
+        self.cause.is_some() || self.unknown.is_some()
     }
 }
 
@@ -151,7 +167,7 @@ fn explain(agent: &mut Agent, input: ExplainInput) -> Result<ExplainOutput, Erro
         Ok(ExplainOutput {
             tick: sim.tick(),
             id: input.id,
-            answer: c.cause.is_none(),
+            answer: c.cause.is_none() && c.unknown.is_none(),
             facts: c.facts,
             cause: c.cause,
             fix: c.fix,
@@ -777,6 +793,14 @@ impl Facts<'_> {
                     .iter()
                     .any(|a| a == name)
             });
+        // Only the scripts' own files are read, not what they import.
+        if !read && self.files.scripts.values().any(|t| t.contains("import ")) {
+            c.unknown(
+                "action_read",
+                "no script file reads it, and their imports are not read here",
+            );
+            return;
+        }
         c.check(
             "action_read",
             json!(name),
@@ -837,7 +861,13 @@ impl Facts<'_> {
         ) {
             return;
         }
-        let clips = file.as_deref().and_then(gltf_clips).unwrap_or_default();
+        let Some(clips) = file.as_deref().and_then(gltf_clips) else {
+            c.unknown(
+                "clips",
+                "the model file could not be read here (glTF JSON past 1 MiB, or damaged)",
+            );
+            return;
+        };
         if !c.check(
             "clips",
             json!(clips.len()),
