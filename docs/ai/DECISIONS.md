@@ -101,6 +101,8 @@ Numbers (decision 0330):
 | 0783 | GitHub's checks use one fixed Rust version, raised on purpose by one pull request; a hygiene test keeps every workflow on it | accepted |
 | 0860 | Fine fluid tiles step on the calling thread below 4,096 fine cells a tick, on the pool from there; the same bytes either way | accepted |
 | 0862 | Loaded fine fluid tiles keep the coarse flows saved under them, so the hash right after a load is the saved one | accepted |
+| 0890 | Shared play refuses a world-cell anchor on a camera: `Module::check_shared` and `Sim::begin_shared`, made on the first lockstep frame; one machine alone keeps it | accepted |
+| 0893 | The Linux test job removes unused preinstalled toolchains before building and prints free disk before and after the tests; line tables stay | accepted |
 | 0867 | A fluid surface eases without a second build: the draw hook eases only meshes built on the latest tick | accepted |
 | 0868 | A fluid surface can hold while its water barely moves: `FluidSurfaceHold` rebuilds only past `mm` from what was drawn | accepted |
 | 0866 | A fluid surface mesh is built round its wet cells only (same triangles) | accepted |

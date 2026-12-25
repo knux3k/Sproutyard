@@ -6567,7 +6567,7 @@ Input:
 | `archive` | boolean |  | Write a zip next to each folder (default true). |
 | `debug` | boolean |  | Debug build instead of release (faster to build, slow to play). |
 | `game` | string | yes | Game folder (holds marionette.json), relative to the project root. |
-| `loose` | boolean |  | Keep every runtime file loose, with no pack and nothing prepared (the layout before decision 0560). |
+| `loose` | boolean |  | Keep every runtime file loose, with no pack and nothing prepared (as before 0560). |
 | `out` | string |  | Output folder, relative to the project root. |
 | `smoke` | boolean |  | Run the packaged binary headless for a few ticks when this machine can (default true). |
 | `sysroots` | object |  | Link-time sysroots by architecture (`x86_64`, `aarch64`) for zigbuild builds (default: SPROUTYARD_SYSROOT_X86_64 / SPROUTYARD_SYSROOT_AARCH64; scripts/package-sysroots.sh makes them). |
