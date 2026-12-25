@@ -66,3 +66,12 @@ person wearing the headset.
 - Proof (player): `cargo test -p engine-standin` (wire layout at fixed offsets, script timeline,
   a run against a fake driver over a real socket, the marker coming and going, no driver as a
   clear `standin.no_driver`).
+
+## Fetching the header (2026-12-25)
+
+`fetch-openvr.sh` keeps a header that is already there when it has the pinned SHA-256, so no
+network is needed. Otherwise it downloads the header, retrying: curl retries 5xx and dropped
+connections, and the script tries three times, waiting 10 s and then 20 s. CI caches
+`third_party/` with a key taken from the script, so changing the pin changes the key.
+raw.githubusercontent.com had answered 503 and failed the stand-in job on main and on pull
+requests.

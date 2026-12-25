@@ -271,6 +271,11 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      # The pinned OpenVR header, kept between runs; fetch-openvr.sh checks its SHA-256 either way.
+      - uses: actions/cache@v4
+        with:
+          path: tools/steamvr-standin/third_party
+          key: openvr-${{ hashFiles('tools/steamvr-standin/fetch-openvr.sh') }}
       - name: Build and check the driver
         run: OFF_ONLY=1 tools/steamvr-standin/test.sh
       - name: Keep the Windows driver
@@ -320,6 +325,10 @@ jobs:
           SPROUTYARD_XR_RUNTIME: "1"
           SPROUTYARD_REQUIRE_GPU: "1"
           WGPU_BACKEND: vulkan
+      - uses: actions/cache@v4
+        with:
+          path: tools/steamvr-standin/third_party
+          key: openvr-${{ hashFiles('tools/steamvr-standin/fetch-openvr.sh') }}
       - name: Stand-in driver against the player (fake vrserver, then ASan and UBSan)
         run: |
           SPROUTYARD=target/debug/sproutyard tools/steamvr-standin/test.sh
