@@ -176,6 +176,7 @@ Work in progress is the list of open pull requests whose titles start with a pac
 | L10N, A11Y | [l10n-a11y.md](roadmap/l10n-a11y.md) | 0680-0694 | languages, captions, checks and filters, input options |
 | DOC | [docs-releases.md](roadmap/docs-releases.md) | 0695-0704 | compatibility promise, migrations, manuals, releases |
 | OWN | [owner.md](roadmap/owner.md) | - | what only the owner can do, grouped into sessions |
+| SAF | [game-safety.md](roadmap/game-safety.md) | 0931-0936 | games written by any model: a map of the game made by the engine, findings, approval by a person, confined reads and addresses, a build with no network or keys, a review pack |
 | several | [round-worlds.md](roadmap/round-worlds.md) | lent spares | round worlds that match flat lands: ground for crowds, fine water, ground everywhere, water and clouds drawn, far views, crowd cards, heap growth, the SDK's file layer |
 | - | [queue.md](roadmap/queue.md) | - | what to start first and which packages may run side by side |
 | - | [modules.md](roadmap/modules.md) | - | the optional world modules (terrain, large worlds, crowds, hands, time, weather, saves, mods, sound): rules, seams, order |

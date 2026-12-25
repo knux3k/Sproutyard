@@ -249,6 +249,18 @@ asks. They come after the water-cycle, crowd and body packages in the lanes they
 | NAV-11 crowds over moving platforms, NAV-12 swimmers and boats | Opus | after PHY-23 | one thread in the navigation crate |
 | ANI-19 swimming, WLD-29 far views of things that move | Opus | last | hashes unchanged by drawing |
 
+## Games written by any model (decision 0930)
+
+Six packages on [game-safety.md](game-safety.md). None starts before the owner has read the
+plan. SAF-1 to SAF-3 run in one lane (`engine-check`); SAF-4 may run beside them:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| SAF-1 the game map, then SAF-2 findings and the bad-game set | Opus | everything else reads the map | no finding on a clean game |
+| SAF-3 approval before building | Opus | after SAF-2 | nothing but a person at a terminal approves |
+| SAF-4 tighter limits at run time | Sonnet | any time | every pinned hash unchanged |
+| SAF-5 the locked-down build, SAF-6 a review pack | Opus, Sonnet | after SAF-3 and SAF-2 | the same binary bytes where builds reproduce |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
