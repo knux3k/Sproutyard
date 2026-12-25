@@ -58,7 +58,7 @@ impl GpuLibrary {
     /// Loads library `file` (relative to `base`, as scenes name files).
     pub(super) fn load(device: &wgpu::Device, file: &str, base: &std::path::Path) -> Result<Self, String> {
         let path = base.join(file);
-        let bytes = std::fs::read(&path).map_err(|e| format!("`{file}`: {e}"))?;
+        let bytes = engine_host::files::read(&path).map_err(|e| format!("`{file}`: {e}"))?;
         let lib = PartLibrary::from_bytes(&bytes).map_err(|e| format!("`{file}`: {e}"))?;
         // The library names its bake from its own folder; crowds name bakes from the scene.
         let bake = match file.rsplit_once('/') {
