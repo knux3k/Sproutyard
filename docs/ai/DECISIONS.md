@@ -77,6 +77,7 @@ Numbers (decision 0330):
 | 0836 | Feet step from speed, leg length and stance (`AnimGait`, ANI-15): gait from the Froude number with hysteresis, stride law quickened so no planted foot is left out of reach, front pairs carry less as stance rises and hang as arms past 0.8 | accepted |
 | 0837 | The gait's state (`AnimGaitState`: gait, phase, feet) is a saved, hashed component like `HandPoseState`, so a snapshot resumes the same stride | accepted |
 | 0810 | Eight players in large shared worlds planned as NET-17 to NET-24 (`roadmap/network-3.md`, numbers 0811 to 0819): a host with no slot, streamed poses with stated rounding, a server that keeps saves, big-world joins off the tick, sessions in a game, join codes for `serve`, one speed and slow peers, a big-world determinism run; what the code did, measured | accepted |
+| 0814 | A server keeps its world in saves (`save_dir`, `save_every_s`, `load`) and a loaded world starts with no players (`forget_players`) | accepted |
 | 0815 | A late joiner's snapshot is copied on the tick, packed off it (deflate, `SYSNAPZ1`) and sent in 4 KiB parts paced to the link, with progress events | accepted |
 | 0816 | The reliable layer resends a datagram at once when three later ones arrived, and says how many bytes wait for a peer | accepted |
 | 0812 | Streamed values and poses: newest value only, poses in 1/8192 m and smallest-three rotation, amounts in 1/255, rounded once by the sender; a protocol version in the hello | accepted |

@@ -19,8 +19,17 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: a damaged Unity, PSD or glTF file is refused instead of hanging the importer; `scale`
   and `up_axis` move the parts of a model with it; importing again picks up added textures
   (#566).
+- Added: a dedicated server holds no player slot, so eight players fit beside it; a ninth is
+  told the session is full (NET-17).
+- Added: online games can stream values that change every tick, such as tracked hand poses
+  and grips, with stated rounding; frames are repeated and only a reported gap is sent again,
+  so a bad network costs less (NET-18). Every player needs this version.
+- Added: joining a big running world no longer stalls the others: the world is copied on the
+  tick, packed off it and sent at the link's pace, with progress for the joiner (NET-20).
+- Added: a dedicated server keeps its world in saves, every few minutes and when stopped, and
+  starts again from them with nobody in it; the same save opens in single player (NET-19).
 
-Internal: #562.
+Internal: #562, #563.
 
 ## [0.9.0] - 2026-12-24
 
