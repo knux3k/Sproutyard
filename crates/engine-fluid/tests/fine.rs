@@ -349,7 +349,7 @@ fn a_restored_save_with_open_tiles_has_the_hash_it_was_saved_with() {
 /// A lake over sloping ground with a tile at its shore: fine cells hold whole cubic
 /// centimetres, so fine water at rest over a slope stands a few hundredths of a millimetre
 /// off level, and the coarse grid used to read that as a head across the seam and keep a
-/// current going round the tile for ever (decision 0876). Seam faces now count heads as
+/// current going round the tile for ever (decision 0896). Seam faces now count heads as
 /// level up to the fine tiles' own threshold, so the lake settles and both scales sleep.
 #[test]
 fn a_lake_over_a_slope_settles_and_its_tiles_sleep() {

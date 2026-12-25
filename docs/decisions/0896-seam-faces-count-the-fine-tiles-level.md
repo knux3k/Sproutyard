@@ -1,4 +1,4 @@
-# 0876: Faces at the seam of fine tiles count heads as level by the tiles' own threshold
+# 0896: Faces at the seam of fine tiles count heads as level by the tiles' own threshold
 
 Date: 2026-12-25. Status: accepted. On decisions 0481 (PHY-9) and 0477. Focus 3 (performance).
 
