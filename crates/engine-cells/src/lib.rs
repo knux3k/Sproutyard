@@ -69,6 +69,8 @@ pub mod codes {
     /// A `RoundWorld` with world cells cannot run: more than one, not at the origin, or a
     /// face side that is not a quarter great circle (decision 0605).
     pub const ROUND: &str = "cells.round";
+    /// A `StreamAnchor` sits on a camera in shared play (decision 0890).
+    pub const LOCAL_ANCHOR: &str = "cells.local_anchor";
 }
 
 /// Most cells one anchor may keep loaded (a square of 64 by 64). Memory is bounded by anchors,
@@ -430,15 +432,23 @@ impl Module for CellsModule {
         Ok(())
     }
 
-    /// Anchors and cell positions added by a live edit are checked like a loaded scene's.
+    /// Anchors and cell positions added by a live edit are checked like a loaded scene's
+    /// (and, in shared play, like [`Module::check_shared`]).
     fn edited(&self, world: &mut World, _ids: &[u64]) -> Result<()> {
         match world.get_resource::<WorldCells>().cloned() {
             Some(cells) => {
                 check_anchors(world, &cells)?;
+                if world.contains_resource::<engine_core::SharedPlay>() {
+                    check_shared_anchors(world)?;
+                }
                 round::check_round(world, &cells)
             }
             None => check_no_positions(world),
         }
+    }
+
+    fn check_shared(&self, world: &mut World) -> Result<()> {
+        check_shared_anchors(world)
     }
 }
 
@@ -535,6 +545,32 @@ pub fn check_anchors(world: &mut World, c: &WorldCells) -> Result<()> {
     } else {
         Err(Errors(problems))
     }
+}
+
+/// In shared play (decision 0890) a [`StreamAnchor`] may not sit on an entity with a
+/// `Camera`: a camera, a headset's head included, follows this machine's own view, so the
+/// cells, and the ground and digs under them, would differ between machines. A run on one
+/// machine never makes this check.
+pub fn check_shared_anchors(world: &mut World) -> Result<()> {
+    let mut q = world.query_filtered::<&SceneId, (With<StreamAnchor>, With<engine_core::spatial::Camera>)>();
+    let mut ids: Vec<u64> = q.iter(world).map(|id| id.0).collect();
+    ids.sort_unstable();
+    if ids.is_empty() {
+        return Ok(());
+    }
+    Err(Errors(
+        ids.into_iter()
+            .map(|id| {
+                Diagnostic::error(
+                    codes::LOCAL_ANCHOR,
+                    "a StreamAnchor on a camera loads what this machine sees, so in shared play the machines would load different cells".to_string(),
+                )
+                .entity(id)
+                .component("StreamAnchor")
+                .fix("put the StreamAnchor on a simulated entity every machine moves the same way (a player's body, or a focus entity moved by the player's actions), and let the camera follow it")
+            })
+            .collect(),
+    ))
 }
 
 /// A `CellPosition` without `WorldCells` has no cell size: refused at load.
