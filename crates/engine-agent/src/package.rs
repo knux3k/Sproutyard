@@ -247,7 +247,8 @@ pub fn codecs_for(targets: &[pkg::Target]) -> Vec<Codec> {
         .collect()
 }
 
-/// Results prepared from a game's files for its pack (decision 0559): for each model, its
+/// Results prepared from a game's files for its pack (decision 0559): for each STEP model, its
+/// converted blob (decision 0793); for each model, its
 /// meshes' vertex-cache order and reduced levels, its textures' mip chains and GPU blocks in
 /// each of `codecs`; for each script, its JavaScript. Made by the same functions the loaders
 /// call, so a packed game draws and runs exactly as a loose one.
@@ -259,7 +260,18 @@ pub fn prepare(
     let mut out = Vec::new();
     for f in files {
         let lower = f.to_ascii_lowercase();
-        if lower.ends_with(".glb") || lower.ends_with(".gltf") {
+        let step = engine_assets::step_cache::is_step(std::path::Path::new(&lower));
+        // A STEP model's converted blob (decision 0793): the packaged binary has no reader.
+        if step {
+            let (key, bytes) =
+                engine_assets::step_cache::prepare(&dir.join(f)).map_err(|e| pack_error(f, &e))?;
+            out.push(pkg::pack::Prepared {
+                what: engine_assets::step_cache::PREPARED.to_string(),
+                key,
+                bytes,
+            });
+        }
+        if step || lower.ends_with(".glb") || lower.ends_with(".gltf") {
             let made =
                 engine_render::prepared::prepare_model_for(f, dir, codecs).map_err(|e| pack_error(f, &e))?;
             out.extend(made.into_iter().map(|p| pkg::pack::Prepared {

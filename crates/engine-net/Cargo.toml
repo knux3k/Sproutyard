@@ -14,6 +14,8 @@ bevy_reflect.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 schemars = "1.2"
+# Compressed snapshots for joins (decision 0815): pure Rust, already in the tree.
+miniz_oxide = "0.8"
 # Connecting by code (feature `join-code`, decisions 0570 and 0571): audited pure-Rust
 # primitives from RustCrypto and dalek, every default feature off.
 chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc"], optional = true }

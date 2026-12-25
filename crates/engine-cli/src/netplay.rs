@@ -18,15 +18,19 @@
 
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors, Sim};
+use engine_core::{Registry, StateCapture};
 use engine_net::desync::{self, DesyncRecorder};
+use engine_net::sim::pack_snapshot;
+use engine_net::stream::{StreamSpec, test_stream_values, test_streams};
 use engine_net::{
     Client, Conditioned, Endpoint, Host, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
-    SessionEvent, Transport, UdpDatagram, apply_frame, encode_snapshot, restore_snapshot, udp,
+    SessionEvent, Transport, UdpDatagram, apply_frame, restore_snapshot, udp,
 };
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 use std::path::Path;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// Events kept for the report; later ones are counted, not listed (bounded output).
@@ -90,6 +94,10 @@ pub struct SessionFlags {
     /// over the game, and the host refuses a peer whose set differs (decision 0620).
     #[arg(long)]
     pub settings: Option<String>,
+    /// Every player also streams two moving hand poses and two grips (decision 0812), as
+    /// `net_simulate` does with `streams`: a test input. Every peer passes it, or none.
+    #[arg(long)]
+    pub streams: bool,
 }
 
 impl SessionFlags {
@@ -174,8 +182,76 @@ impl SessionFlags {
                 .get_resource::<engine_core::variant::BuildVariant>()
                 .map(|v| v.name.clone())
                 .unwrap_or_default(),
+            streams: if self.streams { test_streams() } else { Vec::new() },
             ..LockstepConfig::default()
         })
+    }
+}
+
+/// Packs join snapshots on a thread of its own (decision 0815): the host loop hands it a copy
+/// of the state taken on the tick and later takes the finished bytes. The loop owns the
+/// packer; the thread owns the registry (shared through an `Arc`, a reference count) and each
+/// capture it is given, and sends the bytes back by value.
+struct Packer {
+    to: Option<std::sync::mpsc::Sender<(u64, StateCapture)>>,
+    from: Option<std::sync::mpsc::Receiver<(u64, Vec<u8>)>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+    /// For packing on the loop's thread when no thread could start.
+    registry: Arc<Registry>,
+}
+
+impl Packer {
+    fn start(registry: Arc<Registry>) -> Self {
+        let (to, work) = std::sync::mpsc::channel::<(u64, StateCapture)>();
+        let (done, from) = std::sync::mpsc::channel();
+        let shared = Arc::clone(&registry);
+        let thread = std::thread::Builder::new()
+            .name("snapshot-packer".into())
+            .spawn(move || {
+                // Ends when the loop drops its sender.
+                while let Ok((tick, capture)) = work.recv() {
+                    if done.send((tick, pack_snapshot(capture, &shared))).is_err() {
+                        break;
+                    }
+                }
+            })
+            .ok();
+        let ok = thread.is_some();
+        Self {
+            to: ok.then_some(to),
+            from: ok.then_some(from),
+            thread,
+            registry,
+        }
+    }
+
+    /// Queues a capture; packs it at once and returns the bytes when there is no thread.
+    fn submit(&mut self, tick: u64, capture: StateCapture) -> Option<Vec<u8>> {
+        let capture = match self.to.as_ref() {
+            Some(to) => match to.send((tick, capture)) {
+                Ok(()) => return None,
+                // The thread is gone: the capture comes back in the error.
+                Err(std::sync::mpsc::SendError((_, c))) => c,
+            },
+            None => capture,
+        };
+        Some(pack_snapshot(capture, &self.registry))
+    }
+
+    /// Snapshots finished since the last call.
+    fn take(&mut self) -> Vec<(u64, Vec<u8>)> {
+        self.from
+            .as_ref()
+            .map_or_else(Vec::new, |f| f.try_iter().collect())
+    }
+}
+
+impl Drop for Packer {
+    fn drop(&mut self) {
+        self.to = None; // the thread's `recv` ends
+        if let Some(t) = self.thread.take() {
+            let _ = t.join();
+        }
     }
 }
 
@@ -267,6 +343,9 @@ pub struct HostRun<'a> {
     pub flags: &'a SessionFlags,
     /// Run as a dedicated server (`sproutyard serve`, decision 0572); `None` is the soak host.
     pub serve: Option<ServeRun<'a>>,
+    /// The host holds a slot and plays (`netplay host`); false for a dedicated server, whose
+    /// slots all go to clients (decision 0811).
+    pub plays: bool,
 }
 
 /// What a dedicated server adds to the host loop: it has no player of its own (no random
@@ -281,6 +360,8 @@ pub struct ServeRun<'a> {
     pub status_every_us: Micros,
     /// Receives each status line; the caller prints it, so nothing piles up here.
     pub log: &'a mut dyn FnMut(Value),
+    /// The session's streams (decision 0812), from `server.json`.
+    pub streams: Vec<StreamSpec>,
 }
 
 /// Runs the host until the last tick, then until every client left (or the time-out plus
@@ -291,6 +372,12 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut mods = flags.mods(agent, run.scene)?;
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
     let mut cfg = flags.config(&sim)?;
+    cfg.host_plays = run.plays;
+    if let Some(s) = serve.as_mut()
+        && !s.streams.is_empty()
+    {
+        cfg.streams = std::mem::take(&mut s.streams);
+    }
     if let Some(m) = mods.as_mut() {
         cfg.content = std::mem::take(&mut m.content);
     }
@@ -311,6 +398,9 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
             .is_some_and(|s| s.stop.load(std::sync::atomic::Ordering::Relaxed))
     };
     let mut host = Host::new(cfg.clone(), t.local(), start, &[]);
+    let mut packer = Packer::start(Arc::new(engine_core::module::registry_with(sim.modules())));
+    let (mut capture_ms, mut largest_snapshot) = (0.0f64, 0usize);
+    let host_peer = t.local();
     let clock = Instant::now();
 
     // Gather: answer hellos (they queue as joins) until enough players are waiting.
@@ -371,12 +461,15 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         while host.next_tick() < end && now >= next_due && stepped < MAX_CATCH_UP {
             if serve.is_none() {
                 rng.input(&cfg.actions, flags.input_change, &mut values);
+                if flags.streams {
+                    test_stream_values(&mut rng.0, now, &mut values);
+                }
             }
             host.set_local(&values);
             let frame = host.next_frame();
             for r in &frame.roster {
                 match *r {
-                    RosterEvent::Join { slot, .. } if slot != 0 => {
+                    RosterEvent::Join { slot, peer } if peer != host_peer => {
                         joined += 1;
                         events.push(json!({"tick": frame.tick, "join": slot}));
                     }
@@ -400,9 +493,17 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                     r.checkpoint(&mut sim, &h);
                 }
             }
-            if host.needs_snapshot() {
-                let s = encode_snapshot(&mut sim);
-                host.provide_snapshot(&s);
+            // Off the tick (decision 0815): the tick pays for the copy only; the packer
+            // thread makes the scene text and compresses it.
+            if let Some(tick) = host.begin_snapshot() {
+                let at = Instant::now();
+                let capture = sim.capture_state();
+                capture_ms = capture_ms.max(at.elapsed().as_secs_f64() * 1000.0);
+                if let Some(bytes) = packer.submit(tick, capture) {
+                    // No thread: made here, as before.
+                    largest_snapshot = largest_snapshot.max(bytes.len());
+                    host.finish_snapshot(tick, &bytes);
+                }
                 snapshots += 1;
             }
             next_due += flags.tick_us;
@@ -411,6 +512,10 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         if stepped == MAX_CATCH_UP {
             slow_wakes += 1;
             next_due = next_due.max(now); // run slower than asked rather than burst forever
+        }
+        for (tick, bytes) in packer.take() {
+            largest_snapshot = largest_snapshot.max(bytes.len());
+            host.finish_snapshot(tick, &bytes);
         }
         // Frames go out after new ticks, and at least once a tick while idle (resends and
         // keep-alives); flushing on every 1 ms wake-up would send each frame many times.
@@ -454,7 +559,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 "status": "serving",
                 "addr": local.to_string(),
                 "tick": host.next_tick(),
-                "players": host.slots().len() - 1,
+                "players": host.remote_players(),
                 "players_joined": joined,
                 "players_gone": gone,
                 "snapshots_sent": snapshots,
@@ -479,7 +584,7 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
                 last_slowest = slowest;
             }
             let at = progress_at.unwrap_or(now);
-            if host.slots().len() == 1 || now.saturating_sub(at) > grace {
+            if host.remote_players() == 0 || now.saturating_sub(at) > grace {
                 break;
             }
         }
@@ -494,8 +599,10 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         "final_hash": sim.state_hash(),
         "players_joined": joined,
         "players_gone": gone,
-        "players_left_at_end": host.slots().len() - 1,
+        "players_left_at_end": host.remote_players(),
         "snapshots_sent": snapshots,
+        "largest_snapshot_bytes": largest_snapshot,
+        "longest_capture_ms": capture_ms,
         "desyncs": desyncs,
         "events": events.kept,
         "events_not_listed": events.more,
@@ -621,6 +728,9 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
             for _ in 0..client.frames_due() {
                 let Some(f) = client.next_frame() else { break };
                 rng.input(&cfg.actions, flags.input_change, &mut values);
+                if flags.streams {
+                    test_stream_values(&mut rng.0, now, &mut values);
+                }
                 client.set_local(&values);
                 apply_frame(&mut sim, &cfg, &f).map_err(|e| err(e.to_string()))?;
                 engine_input::keep_recording(&mut sim.world, false);

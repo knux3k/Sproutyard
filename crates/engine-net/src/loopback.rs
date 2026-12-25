@@ -68,7 +68,16 @@ struct Hub {
     inbox: BTreeMap<PeerId, Vec<(PeerId, Vec<u8>)>>,
     down: BTreeSet<PeerId>,
     next_id: u64,
+    /// The largest datagram sent so far, in bytes.
+    largest: usize,
+    /// Peers on a slow link: bits a second, and when its way out and its way in are free.
+    rates: BTreeMap<PeerId, (f64, Micros, Micros)>,
+    /// Datagrams dropped because a slow link's queue was full.
+    queue_drops: u64,
 }
+
+/// A slow link holds at most this much waiting before it drops (a router's buffer).
+const QUEUE_LIMIT: Micros = 500_000;
 
 /// The shared network. Clone it to hand to each endpoint's creator.
 #[derive(Clone)]
@@ -86,6 +95,9 @@ impl LoopbackNet {
             inbox: BTreeMap::new(),
             down: BTreeSet::new(),
             next_id: 1,
+            largest: 0,
+            rates: BTreeMap::new(),
+            queue_drops: 0,
         })))
     }
 
@@ -114,6 +126,29 @@ impl LoopbackNet {
             net: self.clone(),
             id,
         }
+    }
+
+    /// Puts `peer` on a link of this many kilobits a second each way (0: as fast as
+    /// anything): each datagram out of it or into it waits for the ones before it on that
+    /// way, and one that would wait more than half a second is dropped, as a router's queue
+    /// does.
+    pub fn set_rate(&self, peer: PeerId, kbit: f64) {
+        let mut h = self.hub();
+        if kbit > 0.0 {
+            h.rates.insert(peer, (kbit * 1000.0, 0, 0));
+        } else {
+            h.rates.remove(&peer);
+        }
+    }
+
+    /// Datagrams dropped by a full queue of a link given a rate.
+    pub fn queue_drops(&self) -> u64 {
+        self.hub().queue_drops
+    }
+
+    /// The largest datagram any endpoint has sent, transport header included.
+    pub fn largest_datagram(&self) -> usize {
+        self.hub().largest
     }
 
     /// Current virtual time.
@@ -172,6 +207,7 @@ impl Datagram for LoopbackSocket {
         if h.down.contains(&self.id) {
             return Ok(());
         }
+        h.largest = h.largest.max(bytes.len());
         let c = h.links.get(&(self.id, to)).copied().unwrap_or(h.conditions);
         let copies = if h.rng.unit() < c.loss {
             0
@@ -183,7 +219,27 @@ impl Datagram for LoopbackSocket {
         for _ in 0..copies {
             let jitter = c.jitter_ms * h.rng.unit();
             let delay = ((c.latency_ms + jitter) * 1000.0).max(0.0) as Micros;
-            let at = h.now + delay;
+            // Out through the sender's link, the delay, then in through the receiver's.
+            let mut left = h.now;
+            if let Some((bits, out, inn)) = h.rates.get(&self.id).copied() {
+                let start = left.max(out);
+                if start - left > QUEUE_LIMIT {
+                    h.queue_drops += 1;
+                    continue;
+                }
+                left = start + (bytes.len() as f64 * 8.0 / bits * 1e6) as Micros;
+                h.rates.insert(self.id, (bits, left, inn));
+            }
+            let mut at = left + delay;
+            if let Some((bits, out, inn)) = h.rates.get(&to).copied() {
+                let start = at.max(inn);
+                if start - at > QUEUE_LIMIT {
+                    h.queue_drops += 1;
+                    continue;
+                }
+                at = start + (bytes.len() as f64 * 8.0 / bits * 1e6) as Micros;
+                h.rates.insert(to, (bits, out, at));
+            }
             let order = h.order;
             h.order += 1;
             h.flight.insert(

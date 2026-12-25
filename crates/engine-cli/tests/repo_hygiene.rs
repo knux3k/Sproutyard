@@ -594,6 +594,30 @@ fn every_focus_gap_names_what_closes_it() {
     assert!(problems.is_empty(), "FOCUSES.md gaps:\n{}", problems.join("\n"));
 }
 
+/// A new Rust release must not turn every pull request red at once (decision 0783): the
+/// workflows name one version, the one `ENVIRONMENT.md` tells people to check with.
+#[test]
+fn workflows_use_one_rust_version() {
+    let root = repo();
+    let env = std::fs::read_to_string(root.join("docs/ai/ENVIRONMENT.md")).unwrap();
+    let mut seen = 0;
+    for entry in std::fs::read_dir(root.join(".github/workflows")).unwrap() {
+        let path = entry.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        for rest in text.split("rust-toolchain@").skip(1) {
+            let version = rest.split_whitespace().next().unwrap_or_default();
+            assert!(
+                version.starts_with(|c: char| c.is_ascii_digit())
+                    && env.contains(&format!("rustup toolchain install {version} ")),
+                "{} uses Rust `{version}`, not the version in docs/ai/ENVIRONMENT.md",
+                path.display()
+            );
+            seen += 1;
+        }
+    }
+    assert!(seen > 0, "no workflow installs Rust");
+}
+
 /// Decision 0701: DECISIONS.md stays written by hand (its status column is not in the
 /// records), so this keeps it true: every number it lists has a record.
 #[test]

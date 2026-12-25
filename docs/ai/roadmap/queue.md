@@ -221,6 +221,34 @@ own life. In this order; one thread at a time in `crates/engine-nav/src/crowd.rs
 | NAV-9 who stands near whom | Sonnet | small; scripts cannot answer it today | answers equal a brute-force scan |
 | ANI-12 copies that look like individuals | Opus | people that differ at a glance | the renderer lane; no extra draw per copy |
 
+## Bodies from shared parts (decision 0830)
+
+Eight packages on [bodies.md](bodies.md), from a game whose people and animals are built from one
+library of parts. ANI-13, ANI-14 and ANI-18 wait for ANI-12 and then share the crowd renderer
+lane; NAV-10 waits for NAV-8 and NAV-9 in their lane:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| ANI-15 stepping for any stance | Opus | needs no renderer; may start now | poses the same on 1 and 4 threads |
+| ANI-13 shape per copy | Opus | every other body package shapes through it | `body` 0 copies cost and draw as today |
+| ANI-14 a body of many parts | Opus | the game's main need | welded edges meet exactly at any shape |
+| ANI-16 crowd movement, ANI-17 full bodies | Opus | after ANI-13, ANI-14, ANI-15 | the swap shows no change |
+| FRM-9 no hitch at first sight | Sonnet | after ANI-14 | zero late pipelines |
+| ANI-18 far bodies, NAV-10 rows in the air | Opus | after their needs | card memory; hashes in flight |
+| WLD-26 plants whose copies differ | Opus | any time; scatter only | the hash unchanged by looks |
+
+## Places built on water (decision 0920)
+
+Nine packages on [water-towns.md](water-towns.md), planned for later: none starts before a game
+asks. They come after the water-cycle, crowd and body packages in the lanes they share:
+
+| Package | Tier | Why now | Watch for |
+| --- | --- | --- | --- |
+| PHY-21 waves that keep their height, then PHY-22 storm surge | Opus | the others prove themselves in these seas | the default step's hashes; a woken sea's cost |
+| PHY-23 floats, then PHY-24 ropes and PHY-25 structures that ride | Opus | floats first: a loaded one sinks too deep today | the same hash on Windows |
+| NAV-11 crowds over moving platforms, NAV-12 swimmers and boats | Opus | after PHY-23 | one thread in the navigation crate |
+| ANI-19 swimming, WLD-29 far views of things that move | Opus | last | hashes unchanged by drawing |
+
 ## Lanes
 
 Packages in one lane touch the same files, so a lane runs one thread at a time, in the
@@ -301,6 +329,8 @@ needs nothing and may be taken now.
 CORE-12 (modules that rest by name, [core.md](core.md)) and then WLD-27 (big world changes
 without a hitch, [world-2.md](world-2.md)) came from the long-skip question of decision 0810;
 both wait until a game asks for them, and neither goes before work already started.
+WLD-28 (ground that changes far from every player, [world-2.md](world-2.md), decision 0891)
+also waits for a game's ask; it shares one ground write path with WLD-27 and PHY-19.
 A thread may still take one whose needs are on main when its lane above is empty.
 
 ## Owner asks to collect

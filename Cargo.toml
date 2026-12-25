@@ -43,6 +43,7 @@ members = [
     "crates/engine-script",
     "crates/engine-settings",
     "crates/engine-starter",
+    "crates/engine-standin",
     "crates/engine-steam",
     "crates/engine-step",
     "crates/engine-studio",

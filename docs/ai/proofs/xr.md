@@ -37,3 +37,13 @@ Riding a character body (decision 0191): `a_rig_riding_a_body_walks_by_physics_a
 `walking_in_the_room_moves_the_body_under_the_head`, `a_rig_riding_a_body_stands_upright_around_a_round_world`
 (1 rad round a radius-20 world: rig up within 0.999 of the body's, floor within 5 cm) and
 `riding_replays_bit_for_bit` in `crates/engine-cli/tests/xr.rs`.
+
+SteamVR stand-in headset (decision 0910): `cargo test -p engine-standin` checks the player of
+`sproutyard standin`: the datagram layout at fixed offsets, the script timeline (smooth poses,
+held buttons, ignored names counted and bounded), a run against a fake driver over a real
+local socket (frames in order, status and a haptic back, the marker written and removed) and
+`standin.no_driver` when nothing answers. The driver itself is not merged yet (owner review);
+in the cloud it ran in a fake vrserver against this player: off with no marker or a stale one,
+compositor paced at 90 Hz (interval p50 11.11 ms, p99 11.3 ms), final poses and inputs as
+scripted, haptic returned, devices disconnected within a second of the player stopping; also
+clean under AddressSanitizer and UndefinedBehaviorSanitizer. Never run under real SteamVR.
