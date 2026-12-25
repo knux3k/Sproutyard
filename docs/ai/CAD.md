@@ -135,9 +135,9 @@ error stays about a pixel at the sizes it switches. Each level is closed like th
 carries its own grain coordinates and wear, and is stored in the cache. Where parts merge (a
 material map, a `#stage.material` piece), level 1 leaves out parts under 1 % of the merged
 size and level 2 under 4 %. Against the simplifier on the fixtures they keep two to five
-times less error per triangle at level 2 and about the same at level 1; they add up to as
-much import time again as the finest mesh. `"levels": "simplify"` gives the levels every
-other model gets.
+times less error per triangle at level 2 and about the same at level 1, and add about a
+sixth to the shed fixture's import time. `"levels": "simplify"` gives the levels every other
+model gets.
 
 ## Errors
 
