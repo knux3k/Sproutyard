@@ -41,9 +41,9 @@ smooth normals from the true surface, and the same bytes on Windows and Linux.
   `.`), coloured by its first part. Failures go into the model's bounded notes.
 - Import settings gain `chord_mm` (0.25), `angle_deg` (20) and `smooth_deg` (15). 0.25 mm is
   under a pixel for a model seen from 0.3 m (1080 lines, 60° field: about 0.32 mm a pixel);
-  a finer chord adds triangles for no visible gain at that distance. The angle limit applies to every triangle longer than 1.5 chords (stepmesh
-  let triangles up to 10 chords skip it, which cost a 0.8 mm thread 18 % of its volume at
-  0.25 mm); only true creases, where it can never be met, stop there.
+  a finer chord adds triangles for no visible gain at that distance. The angle limit applies
+  to every triangle longer than 1.5 chords (stepmesh let triangles up to 10 chords skip it,
+  which flattened small threads); only true creases, where it can never be met, stop there.
 - Thin sheets: a refinement point within 2 % of the chord of a corner of its triangle is not
   added (a collapsed patch maps many parameters to one spot), then the solid's points within
   0.1 µm are joined, triangles that lost a corner and opposite pairs on the same three points
