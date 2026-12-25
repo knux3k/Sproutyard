@@ -19,8 +19,17 @@ Anything that takes a model asset takes a STEP file: `Model`, bounds, pieces, `i
   product: `stage/part`, for example `4_roof/felt_blue.002`. An unnamed product is `@<id>`; a
   second solid in one product adds `@<k>`. Two uses of one product take their own
   occurrence names.
-- **Pieces.** `shed.step#4_roof` is the stage alone, `shed.step#4_roof/felt_blue.002` one
-  part. A piece keeps its place in the model, so a roof lifted out sits where it sat.
+- **Pieces.** `shed.step#4_roof` is the stage alone; it keeps its place in the model, so a
+  roof lifted out sits where it sat. `shed.step#4_roof.felt_blue` is that stage's parts of one
+  material merged into one part: one draw. `shed.step#4_roof/felt_blue.002` is one part, at
+  its own frame's origin like a glTF node; a part name used in two stages is reached by its
+  path (decision 0794).
+- **Structures.** A structure file (`house.structure.json`, decision 0626) may name a STEP
+  model and list its stages or parts as pieces: `{ "name": "4_roof", "stage": 3, ... }`.
+  The standing collider is one convex hull per solid, so a stage of planks is as hollow as
+  its planks; a freed piece falls as one hull of all its points. Colliders are the only way a
+  STEP model reaches the state hash: a model with no collider, edited or swapped, changes
+  none, and the same file gives the same hash on Linux and Windows.
 - **Units and layout.** Lengths are read in the file's units (millimetre, inch, any SI or
   conversion-based unit, per representation) and loaded in metres. The model is turned from
   the CAD layout (Z up, front facing -Y) to the engine's (Y up, front facing +Z). A file
@@ -72,7 +81,10 @@ that was caught: report it with the file.
   covering planes, cylinders, cones, spheres, tori, B-splines, extrusions, revolutions, a
   face with a hole, an inner void, one product used twice) and damaged copies the tests
   make of it; `tests/hostile.rs` runs the shared hostile-input harness.
-- `cargo test -p engine-assets --lib step`: metres, Y up, materials, pieces; the blob's
+- `cargo test -p engine-physics --test structures_step`: `stages.step`'s roof stage as a
+  structure piece, hulls per solid, the pinned hash with colliders, no hash without.
+- `cargo test -p engine-assets --lib step`: metres, Y up, materials, pieces (`stages.step`
+  repeats a part name in two stages); the blob's
   pinned bytes (on Linux and Windows), damaged blobs, cache hits and misses, a pack without
   the reader. `--test step_cache`: the second load reads no file.
 - `cargo test -p engine-cli --test asset_reload step`: an edited file redraws after a reload.
@@ -118,4 +130,5 @@ version (decision 0793), so a file is read once until it or its settings change:
   drops fins of no thickness and flips a triangle that faces against the surface. What can
   remain is a triangle far under 0.0001 mm² facing either way: no visible fault.
 - Textures: STEP has none. Grain coordinates and baked wear are AST-21; levels of detail
-  AST-22; colliders per piece AST-19.
+  AST-22.
+- A freed structure piece's collider is one hull, not one per solid.

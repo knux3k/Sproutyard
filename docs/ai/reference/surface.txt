@@ -71,7 +71,9 @@ cli netplay host --hash-interval?: value
 cli netplay host --input-change?: value
 cli netplay host --jitter-ms?: value
 cli netplay host --latency-ms?: value
+cli netplay host --load?: value
 cli netplay host --loss?: value
+cli netplay host --save-dir?: value
 cli netplay host --seed?: value
 cli netplay host --settings?: value
 cli netplay host --streams?: switch
@@ -466,6 +468,9 @@ component FluidSurface.min_depth_mm: integer
 component FluidSurface.roughness: number
 component FluidSurface.waves: number
 component FluidSurface: fields
+component FluidSurfaceEdge.depth_tint: boolean
+component FluidSurfaceEdge.fade_m: number
+component FluidSurfaceEdge: fields
 component FluidSurfaceHold.mm: number
 component FluidSurfaceHold: fields
 component FluidSwim.depth: number
@@ -1284,6 +1289,22 @@ component WorldWeatherWarmth.pending: array of object {area, shape, value}
 component WorldWeatherWarmth.rows: array of string
 component WorldWeatherWarmth.shift_c: integer
 component WorldWeatherWarmth: fields
+component WorldWeatherWater.calm: boolean
+component WorldWeatherWater.field: integer
+component WorldWeatherWater.hold_um: integer
+component WorldWeatherWater.kind: string
+component WorldWeatherWater: fields
+component WorldWeatherWaterState.cloud: array of string
+component WorldWeatherWaterState.evaporated_cm3: integer
+component WorldWeatherWaterState.held_rain: array of string
+component WorldWeatherWaterState.last_evaporated_cm3: integer
+component WorldWeatherWaterState.last_rained_cm3: integer
+component WorldWeatherWaterState.owed_vapour: array of string
+component WorldWeatherWaterState.rained_cm3: integer
+component WorldWeatherWaterState.started_cm3: integer
+component WorldWeatherWaterState.sub_steps: integer
+component WorldWeatherWaterState.vapour: array of string
+component WorldWeatherWaterState: fields
 component XrCharacter.body: integer
 component XrCharacter.follow_head: boolean
 component XrCharacter: fields
@@ -1706,6 +1727,7 @@ error weather.settings
 error weather.state
 error weather.warmth
 error weather.watch
+error weather.water
 error xr.create
 error xr.no_headset
 error xr.no_runtime
@@ -4579,6 +4601,7 @@ op weather_read out.tick: integer
 op weather_read out.totals: array of number
 op weather_read out.values: array of integer
 op weather_read out.warmth_shift: number | null
+op weather_read out.water: array | null
 op weather_read: read-only
 op weather_set in.at?: array | null
 op weather_set in.cloud?: number | null
@@ -4962,6 +4985,22 @@ resource WeatherWarmth.pending: array of object {area, shape, value}
 resource WeatherWarmth.rows: array of string
 resource WeatherWarmth.shift_c: integer
 resource WeatherWarmth: fields
+resource WeatherWater.calm: boolean
+resource WeatherWater.field: integer
+resource WeatherWater.hold_um: integer
+resource WeatherWater.kind: string
+resource WeatherWater: fields
+resource WeatherWaterState.cloud: array of string
+resource WeatherWaterState.evaporated_cm3: integer
+resource WeatherWaterState.held_rain: array of string
+resource WeatherWaterState.last_evaporated_cm3: integer
+resource WeatherWaterState.last_rained_cm3: integer
+resource WeatherWaterState.owed_vapour: array of string
+resource WeatherWaterState.rained_cm3: integer
+resource WeatherWaterState.started_cm3: integer
+resource WeatherWaterState.sub_steps: integer
+resource WeatherWaterState.vapour: array of string
+resource WeatherWaterState: fields
 resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number

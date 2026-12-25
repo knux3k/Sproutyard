@@ -1825,6 +1825,14 @@ type FluidSurface = {
   waves: number;
 };
 
+/** Fades a drawn surface (with [`FluidSurface`], on the same entity) where it meets the ground or anything opaque behind it: the water's alpha falls to nothing over the last `fade_m` metres along the view, so the waterline is soft instead of a hard cut through the ground's slope (decision 0871). Drawing only. A frame that draws it keeps a depth copy of its opaque half (decision 0870); without it nothing changes. */
+type FluidSurfaceEdge = {
+  /** Tint by the water each pixel looks through (the gap along the view, light falling off as `FluidSurface::fade_m` says) instead of by each cell's mean depth: smooth across cells, and deeper where the view is shallow. Off by default. */
+  depth_tint: boolean;
+  /** Metres along the view over which the water fades in from where it meets the scene. */
+  fade_m: number;
+};
+
 /** Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step. */
 type FluidSurfaceHold = {
   /** The most a drawn corner may stand from the water's height, in millimetres. */
@@ -5370,6 +5378,41 @@ type WeatherWatch = {
   quantity: string;
 };
 
+/** Counting is on for the flat weather (`Weather`) and trades with one fluid field. */
+type WeatherWater = {
+  /** Rain onto water at rest and evaporation from it are laid down evenly over each whole calm lake or sea, which stays asleep (`BulkGrid::calm`); moving water and land trade as without it. Off: every place trades its own share and wakes. */
+  calm: boolean;
+  /** Scene id of the fluid field it trades with; 0: the field with the lowest id. */
+  field: number;
+  /** Depth a cell holds back, micrometres over its area: rain that fell and evaporation it is owed wait in the cell until either reaches this, then go in one trade. 0: every pass. */
+  hold_um: number;
+  /** Fluid type that evaporates and rains; "": water. */
+  kind: string;
+};
+
+/** The counted stores and their books. Scene data, saved and hashed; the text is written when the world is read as a scene. */
+type WeatherWaterState = {
+  /** Cloud water per cell, cm3, as `vapour`. */
+  cloud: Array<string>;
+  /** Taken from the field since the start, cm3. */
+  evaporated_cm3: number;
+  /** Rain that fell and waits for its trade (`hold_um`), cm3, as `vapour`; empty: none. */
+  held_rain: Array<string>;
+  /** The same two for the last pass. */
+  last_evaporated_cm3: number;
+  last_rained_cm3: number;
+  /** Evaporation the air is owed and waits for its trade, cm3, as `vapour`; empty: none. Still in the fluid field until it is taken. */
+  owed_vapour: Array<string>;
+  /** Given to the field since the start, cm3. */
+  rained_cm3: number;
+  /** Vapour the air started with, cm3. */
+  started_cm3: number;
+  /** Sub-steps the last pass's carry took. */
+  sub_steps: number;
+  /** Vapour per cell, cm3, one string per 16 rows ([`codec::encode_u64`]); empty: start from the cells' humidity. */
+  vapour: Array<string>;
+};
+
 /** Put on an entity that stays alive while the game is paused (a pause menu, a player's hands). Its script runs, and its `engine.tick` and timers count every tick (the tick counter), not game time. Its animation, particles, world panel, `Hand` and headset tracking keep going too (decision 0357). What it holds moves with it; forces it gives (a throw) wait until the world runs again. */
 type WhilePaused = Record<string, never>;
 
@@ -5524,6 +5567,41 @@ type WorldWeatherWarmth = {
   }>;
   rows: Array<string>;
   shift_c: number;
+};
+
+/** Counting is on for a round world's weather (`WorldWeather`, on the entity with `RoundWorld`) and trades with one fluid field over the same faces. */
+type WorldWeatherWater = {
+  /** As [`WeatherWater::calm`]. */
+  calm: boolean;
+  /** Scene id of the fluid field it trades with; 0: the field on this world's own entity. */
+  field: number;
+  /** As [`WeatherWater::hold_um`]. */
+  hold_um: number;
+  /** Fluid type that evaporates and rains; "": water. */
+  kind: string;
+};
+
+/** A round world's counted stores and books, as [`WeatherWaterState`] (one string per 16 strip rows of `6 * cells` cells). Scene data on the world's entity, saved and hashed. */
+type WorldWeatherWaterState = {
+  /** Cloud water per cell, cm3, as `vapour`. */
+  cloud: Array<string>;
+  /** Taken from the field since the start, cm3. */
+  evaporated_cm3: number;
+  /** Rain that fell and waits for its trade (`hold_um`), cm3, as `vapour`; empty: none. */
+  held_rain: Array<string>;
+  /** The same two for the last pass. */
+  last_evaporated_cm3: number;
+  last_rained_cm3: number;
+  /** Evaporation the air is owed and waits for its trade, cm3, as `vapour`; empty: none. Still in the fluid field until it is taken. */
+  owed_vapour: Array<string>;
+  /** Given to the field since the start, cm3. */
+  rained_cm3: number;
+  /** Vapour the air started with, cm3. */
+  started_cm3: number;
+  /** Sub-steps the last pass's carry took. */
+  sub_steps: number;
+  /** Vapour per cell, cm3, one string per 16 rows ([`codec::encode_u64`]); empty: start from the cells' humidity. */
+  vapour: Array<string>;
 };
 
 /** Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code). */
@@ -5716,6 +5794,7 @@ interface Components {
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
+  FluidSurfaceEdge: FluidSurfaceEdge;
   FluidSurfaceHold: FluidSurfaceHold;
   FluidSwim: FluidSwim;
   FluidVolume: FluidVolume;
@@ -5895,6 +5974,8 @@ interface Components {
   WorldWeather: WorldWeather;
   WorldWeatherState: WorldWeatherState;
   WorldWeatherWarmth: WorldWeatherWarmth;
+  WorldWeatherWater: WorldWeatherWater;
+  WorldWeatherWaterState: WorldWeatherWaterState;
   XrCharacter: XrCharacter;
   XrCharacterState: XrCharacterState;
   XrHand: XrHand;
@@ -5993,6 +6074,8 @@ interface Resources {
   Weather: Weather;
   WeatherState: WeatherState;
   WeatherWarmth: WeatherWarmth;
+  WeatherWater: WeatherWater;
+  WeatherWaterState: WeatherWaterState;
   Wind: Wind;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;

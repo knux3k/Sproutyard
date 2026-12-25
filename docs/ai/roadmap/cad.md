@@ -130,7 +130,9 @@ is measured next to the same mesh as `.glb`.
 
 ## AST-19 Pieces, stages and colliders from CAD
 
-- Status (AST-19): open
+- Status (AST-19): done 2026-12-24, PR 545, level usable
+- Proof (AST-19): `cargo test -p engine-physics --test structures_step` (roof stage removed and freed from the STEP file alone, hull per solid, pinned hash with colliders, none without); `cargo test -p engine-assets --lib step_file` (stage.material one part, repeated name by path). Linux cloud container.
+- Unchecked (AST-19): pinned hash on Windows (next full run); a freed piece is one hull.
 - Tier: Opus. Size: M. Wave: 2.
 - Needs: AST-17; AST-18 for the hash test across systems; PHY-16.
 - Decision numbers: 0794.

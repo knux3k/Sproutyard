@@ -1193,6 +1193,22 @@ impl Fine {
         v
     }
 
+    /// Every interior cell of every open tile, by tile then row, with its centre in world
+    /// metres (WLD-23's bulk seam groups them by weather cell in one visit).
+    pub fn each_cell(&self, mut f: impl FnMut((u32, u32), usize, f32, f32)) {
+        let (_, _, _, o) = self.coarse;
+        let l = self.cell_mm as f32 / 1000.0;
+        for key in self.tiles.keys() {
+            for j in 0..self.t {
+                let z = o[1] + ((key.1 as usize * self.t + j) as f32 + 0.5) * l;
+                for i in 0..self.t {
+                    let x = o[0] + ((key.0 as usize * self.t + i) as f32 + 0.5) * l;
+                    f(*key, self.at(i, j), x, z);
+                }
+            }
+        }
+    }
+
     /// The tile and tile grid cell at world (`x`, `z`), when a tile is open there.
     pub fn key_at(&self, x: f32, z: f32) -> Option<((u32, u32), usize)> {
         let (nx, nz, _, o) = self.coarse;

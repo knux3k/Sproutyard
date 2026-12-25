@@ -84,6 +84,7 @@ Numbers (decision 0330):
 | 0836 | Feet step from speed, leg length and stance (`AnimGait`, ANI-15): gait from the Froude number with hysteresis, stride law quickened so no planted foot is left out of reach, front pairs carry less as stance rises and hang as arms past 0.8 | accepted |
 | 0837 | The gait's state (`AnimGaitState`: gait, phase, feet) is a saved, hashed component like `HandPoseState`, so a snapshot resumes the same stride | accepted |
 | 0810 | Eight players in large shared worlds planned as NET-17 to NET-24 (`roadmap/network-3.md`, numbers 0811 to 0819): a host with no slot, streamed poses with stated rounding, a server that keeps saves, big-world joins off the tick, sessions in a game, join codes for `serve`, one speed and slow peers, a big-world determinism run; what the code did, measured | accepted |
+| 0814 | A server keeps its world in saves (`save_dir`, `save_every_s`, `load`) and a loaded world starts with no players (`forget_players`) | accepted |
 | 0815 | A late joiner's snapshot is copied on the tick, packed off it (deflate, `SYSNAPZ1`) and sent in 4 KiB parts paced to the link, with progress events | accepted |
 | 0816 | The reliable layer resends a datagram at once when three later ones arrived, and says how many bytes wait for a peer | accepted |
 | 0812 | Streamed values and poses: newest value only, poses in 1/8192 m and smallest-three rotation, amounts in 1/255, rounded once by the sender; a protocol version in the hello | accepted |
@@ -103,6 +104,9 @@ Numbers (decision 0330):
 | 0867 | A fluid surface eases without a second build: the draw hook eases only meshes built on the latest tick | accepted |
 | 0868 | A fluid surface can hold while its water barely moves: `FluidSurfaceHold` rebuilds only past `mm` from what was drawn | accepted |
 | 0866 | A fluid surface mesh is built round its wet cells only (same triangles) | accepted |
+| 0870 | Blended game shaders read the opaque scene's depth with `// @scene_depth` and `scene_gap(p)`, in `tex3`'s place; a frame that draws one splits its world pass as soft particles do, one without costs nothing | accepted |
+| 0872 | When only game shaders and soft particles read the scene's depth, one-pass stereo stays one pass: three multiview passes with both eyes' depth copy in a two-layer array; glass is REN-21 | accepted |
+| 0871 | `FluidSurfaceEdge { fade_m, depth_tint }` fades a drawn fluid surface where it meets the ground through the scene-depth option, and may tint by the gap per pixel; surface ripples are an irregular set that fades with the pixel's footprint | accepted |
 | 0880 | Modules that have nothing to do skip building queries (`engine_core::present::any`); `Off` keeps its queries; animation and physics borrow `Rigs` and `ActionState` instead of copying them; joints are found by binary search. Same results | accepted |
 | 0881 | Nine small faults from the critic notes fixed, each with a failing test first: tick length check, sprite frames of off entities, char-safe report cut, render scale under the texture limit, checked save lengths, slots shown from their backup, resampler steps across packets, spawner and camera-cut kit fixes | accepted |
 | 0882 | State hashes write and hash the scene text once: no `json!` copy of every component, one SHA-256 pass shared by both hashes, `extract` asks only the types each archetype holds; 32x factory run 30% fewer instructions, same hashes | accepted |

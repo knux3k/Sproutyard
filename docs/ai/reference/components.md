@@ -727,6 +727,17 @@ Rust type: `engine_fluid::draw::FluidSurface`.
 | `roughness` | number | yes | Surface roughness, 0 (mirror) to 1. |
 | `waves` | number | yes | Strength of the moving ripples in the normals, 0 (flat) to 1. |
 
+### `FluidSurfaceEdge`
+
+Fades a drawn surface (with [`FluidSurface`], on the same entity) where it meets the ground or anything opaque behind it: the water's alpha falls to nothing over the last `fade_m` metres along the view, so the waterline is soft instead of a hard cut through the ground's slope (decision 0871). Drawing only. A frame that draws it keeps a depth copy of its opaque half (decision 0870); without it nothing changes.
+
+Rust type: `engine_fluid::draw::FluidSurfaceEdge`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `depth_tint` | boolean | yes | Tint by the water each pixel looks through (the gap along the view, light falling off as `FluidSurface::fade_m` says) instead of by each cell's mean depth: smooth across cells, and deeper where the view is shallow. Off by default. |
+| `fade_m` | number | yes | Metres along the view over which the water fades in from where it meets the scene. |
+
 ### `FluidSurfaceHold`
 
 Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step.
@@ -2977,6 +2988,38 @@ Rust type: `engine_weather::warmth::WorldWeatherWarmth`.
 | `rows` | array of string | yes |  |
 | `shift_c` | integer | yes |  |
 
+### `WorldWeatherWater`
+
+Counting is on for a round world's weather (`WorldWeather`, on the entity with `RoundWorld`) and trades with one fluid field over the same faces.
+
+Rust type: `engine_weather::water::WorldWeatherWater`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `calm` | boolean | yes | As [`WeatherWater::calm`]. |
+| `field` | integer | yes | Scene id of the fluid field it trades with; 0: the field on this world's own entity. |
+| `hold_um` | integer | yes | As [`WeatherWater::hold_um`]. |
+| `kind` | string | yes | Fluid type that evaporates and rains; "": water. |
+
+### `WorldWeatherWaterState`
+
+A round world's counted stores and books, as [`WeatherWaterState`] (one string per 16 strip rows of `6 * cells` cells). Scene data on the world's entity, saved and hashed.
+
+Rust type: `engine_weather::water::WorldWeatherWaterState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cloud` | array of string | yes | Cloud water per cell, cm3, as `vapour`. |
+| `evaporated_cm3` | integer | yes | Taken from the field since the start, cm3. |
+| `held_rain` | array of string | yes | Rain that fell and waits for its trade (`hold_um`), cm3, as `vapour`; empty: none. |
+| `last_evaporated_cm3` | integer | yes | The same two for the last pass. |
+| `last_rained_cm3` | integer | yes |  |
+| `owed_vapour` | array of string | yes | Evaporation the air is owed and waits for its trade, cm3, as `vapour`; empty: none. Still in the fluid field until it is taken. |
+| `rained_cm3` | integer | yes | Given to the field since the start, cm3. |
+| `started_cm3` | integer | yes | Vapour the air started with, cm3. |
+| `sub_steps` | integer | yes | Sub-steps the last pass's carry took. |
+| `vapour` | array of string | yes | Vapour per cell, cm3, one string per 16 rows ([`codec::encode_u64`]); empty: start from the cells' humidity. |
+
 ### `XrCharacter`
 
 Put on a rig with [`XrLocomotion`] to ride a character body instead of moving the play space freely (decision 0191). The body is an entity with a `CharacterController` (flat worlds) or a `CharacterController` and `PlanetCharacter` (round worlds, up follows gravity): physics then decides where the player can go, so walls, slopes, stairs and gravity apply in VR as on a flat screen. Each tick the stick and the room-scale step (the head walking away from the body) become a `MoveIntent` on the body; turning turns the rig and the body about the body's up through the head; teleport moves the body. After physics the rig follows how the body moved and tilted, so the play space stays upright on the body's ground wherever up points. Jumping and jetpacks stay the body's own (its actions or the game's code).
@@ -4070,6 +4113,38 @@ Rust type: `engine_weather::warmth::WeatherWarmth`.
 | `pending` | array of object {area, shape, value} | yes | Changes waiting for the end of the pass under way, in order. |
 | `rows` | array of string | yes | The field, hundredths of a degree C per cell, one string per 16 rows; empty: none. |
 | `shift_c` | integer | yes | Added to every cell, hundredths of a degree C (at most 5000 either way). |
+
+### `WeatherWater`
+
+Counting is on for the flat weather (`Weather`) and trades with one fluid field.
+
+Rust type: `engine_weather::water::WeatherWater`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `calm` | boolean | yes | Rain onto water at rest and evaporation from it are laid down evenly over each whole calm lake or sea, which stays asleep (`BulkGrid::calm`); moving water and land trade as without it. Off: every place trades its own share and wakes. |
+| `field` | integer | yes | Scene id of the fluid field it trades with; 0: the field with the lowest id. |
+| `hold_um` | integer | yes | Depth a cell holds back, micrometres over its area: rain that fell and evaporation it is owed wait in the cell until either reaches this, then go in one trade. 0: every pass. |
+| `kind` | string | yes | Fluid type that evaporates and rains; "": water. |
+
+### `WeatherWaterState`
+
+The counted stores and their books. Scene data, saved and hashed; the text is written when the world is read as a scene.
+
+Rust type: `engine_weather::water::WeatherWaterState`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `cloud` | array of string | yes | Cloud water per cell, cm3, as `vapour`. |
+| `evaporated_cm3` | integer | yes | Taken from the field since the start, cm3. |
+| `held_rain` | array of string | yes | Rain that fell and waits for its trade (`hold_um`), cm3, as `vapour`; empty: none. |
+| `last_evaporated_cm3` | integer | yes | The same two for the last pass. |
+| `last_rained_cm3` | integer | yes |  |
+| `owed_vapour` | array of string | yes | Evaporation the air is owed and waits for its trade, cm3, as `vapour`; empty: none. Still in the fluid field until it is taken. |
+| `rained_cm3` | integer | yes | Given to the field since the start, cm3. |
+| `started_cm3` | integer | yes | Vapour the air started with, cm3. |
+| `sub_steps` | integer | yes | Sub-steps the last pass's carry took. |
+| `vapour` | array of string | yes | Vapour per cell, cm3, one string per 16 rows ([`codec::encode_u64`]); empty: start from the cells' humidity. |
 
 ### `Wind`
 
