@@ -2944,10 +2944,12 @@ op net_simulate in.link?: LinkConditions | null
 op net_simulate in.max_rollback?: integer | null
 op net_simulate in.mode?: NetMode | null
 op net_simulate in.players?: integer | null
+op net_simulate in.rate_kbit?: number | null
 op net_simulate in.rejoin_at?: integer | null
 op net_simulate in.rejoin_grace_ms?: integer | null
 op net_simulate in.scene: string
 op net_simulate in.seed?: integer | null
+op net_simulate in.snapshot_rate?: integer | null
 op net_simulate in.streams?: boolean | null
 op net_simulate in.ticks?: integer | null
 op net_simulate in.watch_join_at?: integer | null
@@ -2962,12 +2964,17 @@ op net_simulate out.final_tick: integer
 op net_simulate out.hash_checks: integer
 op net_simulate out.host_bytes_per_tick: number
 op net_simulate out.host_hash: string
+op net_simulate out.join_progress_gap_seconds: number | null
+op net_simulate out.join_seconds: number | null
 op net_simulate out.largest_datagram: integer
 op net_simulate out.migrations: array of array of any
 op net_simulate out.peers: array of PeerReport
+op net_simulate out.queue_drops: integer
 op net_simulate out.rejoined_slot: integer | null
 op net_simulate out.rollback: RollbackReport | null
 op net_simulate out.seconds: number
+op net_simulate out.snapshot_bytes: integer | null
+op net_simulate out.snapshot_unpacked_bytes: integer | null
 op net_simulate out.stream_age_ms: integer | null
 op net_simulate: read-only
 op observe_describe in.camera?: integer | null

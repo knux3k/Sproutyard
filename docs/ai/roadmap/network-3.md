@@ -160,7 +160,9 @@ single player and in a hosted session to the same hash; the long-tick runs above
 
 ## NET-20 Joining a big world
 
-- Status (NET-20): open
+- Status (NET-20): done 2026-12-24, PR 572, level usable
+- Proof (NET-20): cloud Linux, 4 cores. `engine-net --test big_join` (2): 5.68 MB world packed to 0.80 MB, joined in 5.0 s over 5 Mbit/s at 5% loss, progress at least every 0.63 s, the others no further behind; a packed bomb refused. Release: the tick's copy 17 ms for `nav-crowd-10k` (whole snapshot was 29 ms), 1.6 ms for `planet-crowd` (124 ms). Decisions 0815, 0816.
+- Unchecked (NET-20): copy-on-write capture under 1 ms (waits for NET-24's numbers); a real network.
 - Tier: Opus. Size: L. Wave: 3.
 - Needs: NET-18.
 - Decision numbers: 0815, 0816.
