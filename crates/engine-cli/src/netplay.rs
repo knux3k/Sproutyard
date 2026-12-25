@@ -19,6 +19,7 @@
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_net::desync::{self, DesyncRecorder};
+use engine_net::stream::{StreamSpec, test_stream_values, test_streams};
 use engine_net::{
     Client, Conditioned, Endpoint, Host, LinkConditions, LockstepConfig, Micros, PeerId, RosterEvent,
     SessionEvent, Transport, UdpDatagram, apply_frame, encode_snapshot, restore_snapshot, udp,
@@ -90,6 +91,10 @@ pub struct SessionFlags {
     /// over the game, and the host refuses a peer whose set differs (decision 0620).
     #[arg(long)]
     pub settings: Option<String>,
+    /// Every player also streams two moving hand poses and two grips (decision 0812), as
+    /// `net_simulate` does with `streams`: a test input. Every peer passes it, or none.
+    #[arg(long)]
+    pub streams: bool,
 }
 
 impl SessionFlags {
@@ -174,6 +179,7 @@ impl SessionFlags {
                 .get_resource::<engine_core::variant::BuildVariant>()
                 .map(|v| v.name.clone())
                 .unwrap_or_default(),
+            streams: if self.streams { test_streams() } else { Vec::new() },
             ..LockstepConfig::default()
         })
     }
@@ -284,6 +290,8 @@ pub struct ServeRun<'a> {
     pub status_every_us: Micros,
     /// Receives each status line; the caller prints it, so nothing piles up here.
     pub log: &'a mut dyn FnMut(Value),
+    /// The session's streams (decision 0812), from `server.json`.
+    pub streams: Vec<StreamSpec>,
 }
 
 /// Runs the host until the last tick, then until every client left (or the time-out plus
@@ -295,6 +303,11 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
     let mut sim = agent.load_sim(run.scene, flags.seed)?;
     let mut cfg = flags.config(&sim)?;
     cfg.host_plays = run.plays;
+    if let Some(s) = serve.as_mut()
+        && !s.streams.is_empty()
+    {
+        cfg.streams = std::mem::take(&mut s.streams);
+    }
     if let Some(m) = mods.as_mut() {
         cfg.content = std::mem::take(&mut m.content);
     }
@@ -376,6 +389,9 @@ pub fn host(agent: &Agent, run: HostRun) -> Result<Value, Errors> {
         while host.next_tick() < end && now >= next_due && stepped < MAX_CATCH_UP {
             if serve.is_none() {
                 rng.input(&cfg.actions, flags.input_change, &mut values);
+                if flags.streams {
+                    test_stream_values(&mut rng.0, now, &mut values);
+                }
             }
             host.set_local(&values);
             let frame = host.next_frame();
@@ -626,6 +642,9 @@ pub fn join(agent: &Agent, run: JoinRun) -> Result<Value, Errors> {
             for _ in 0..client.frames_due() {
                 let Some(f) = client.next_frame() else { break };
                 rng.input(&cfg.actions, flags.input_change, &mut values);
+                if flags.streams {
+                    test_stream_values(&mut rng.0, now, &mut values);
+                }
                 client.set_local(&values);
                 apply_frame(&mut sim, &cfg, &f).map_err(|e| err(e.to_string()))?;
                 engine_input::keep_recording(&mut sim.world, false);

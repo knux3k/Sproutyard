@@ -68,6 +68,8 @@ struct Hub {
     inbox: BTreeMap<PeerId, Vec<(PeerId, Vec<u8>)>>,
     down: BTreeSet<PeerId>,
     next_id: u64,
+    /// The largest datagram sent so far, in bytes.
+    largest: usize,
 }
 
 /// The shared network. Clone it to hand to each endpoint's creator.
@@ -86,6 +88,7 @@ impl LoopbackNet {
             inbox: BTreeMap::new(),
             down: BTreeSet::new(),
             next_id: 1,
+            largest: 0,
         })))
     }
 
@@ -114,6 +117,11 @@ impl LoopbackNet {
             net: self.clone(),
             id,
         }
+    }
+
+    /// The largest datagram any endpoint has sent, transport header included.
+    pub fn largest_datagram(&self) -> usize {
+        self.hub().largest
     }
 
     /// Current virtual time.
@@ -172,6 +180,7 @@ impl Datagram for LoopbackSocket {
         if h.down.contains(&self.id) {
             return Ok(());
         }
+        h.largest = h.largest.max(bytes.len());
         let c = h.links.get(&(self.id, to)).copied().unwrap_or(h.conditions);
         let copies = if h.rng.unit() < c.loss {
             0

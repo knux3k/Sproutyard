@@ -70,6 +70,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-24 | engine-sdk ground seam for game systems (0851): height under a point on flat and round ground, edits, stores. |  |
 | 2026-12-24 | engine-sdk bodies and view for game systems (0852): rays, body seam, game bodies and queries. |  |
 | 2026-12-24 | engine-sdk water for game systems (0853): the fluid seam with flow and ledger, fluid components. |  |
+| 2026-12-24 | engine-sdk sky and weather for game systems (0854), painting round worlds' weather too. |  |
 | 2026-12-22 | Critical read, memory fixes (0774): animated shader materials, many surface textures and input recordings no longer grow or reload for as long as a game runs. |  |
 | 2026-12-24 | Fluid in bands (0863): `FluidBands` steps one band of chunk rows a tick; a moving 512 x 512 sea peaks at 8.3 ms, was 26.8. |  |
 | 2026-12-22 | Critical read, online fixes (0775): bad or oversized inputs stop nobody, players can come back, large messages get through Steam, uploads made offline are repeated. |  |

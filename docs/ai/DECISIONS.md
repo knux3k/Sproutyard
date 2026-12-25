@@ -77,6 +77,8 @@ Numbers (decision 0330):
 | 0836 | Feet step from speed, leg length and stance (`AnimGait`, ANI-15): gait from the Froude number with hysteresis, stride law quickened so no planted foot is left out of reach, front pairs carry less as stance rises and hang as arms past 0.8 | accepted |
 | 0837 | The gait's state (`AnimGaitState`: gait, phase, feet) is a saved, hashed component like `HandPoseState`, so a snapshot resumes the same stride | accepted |
 | 0810 | Eight players in large shared worlds planned as NET-17 to NET-24 (`roadmap/network-3.md`, numbers 0811 to 0819): a host with no slot, streamed poses with stated rounding, a server that keeps saves, big-world joins off the tick, sessions in a game, join codes for `serve`, one speed and slow peers, a big-world determinism run; what the code did, measured | accepted |
+| 0812 | Streamed values and poses: newest value only, poses in 1/8192 m and smallest-three rotation, amounts in 1/255, rounded once by the sender; a protocol version in the hello | accepted |
+| 0813 | Frames go in three flushes in a row and only the hole a client reports is sent again; no round-trip sample after a resend | accepted |
 | 0811 | A host that holds no slot (`host_plays`), so a server's eight slots all go to players; a full session refuses a hello | accepted |
 | 0820 | Crowds of individuals planned as NAV-8, NAV-9 and ANI-12 (`roadmap/crowd-lives.md`, numbers 0821 to 0829): own targets by capped searches, a shared nearby lookup, per-copy looks; rows keep their index, and a game tells a reused slot by an id it writes into the row | accepted |
 | 0800 | A closed water cycle planned as WLD-22 to WLD-25, PHY-19 and PHY-20 (`roadmap/water-cycle.md`, numbers 0801 to 0809): warmth a game holds, counted water in the air with rain into fluid, high ground and snow, ground water, ground carried by running water; all in the engine, rates from the game | accepted |
@@ -89,6 +91,7 @@ Numbers (decision 0330):
 | 0860 | Fine fluid tiles step on the calling thread below 4,096 fine cells a tick, on the pool from there; the same bytes either way | accepted |
 | 0862 | Loaded fine fluid tiles keep the coarse flows saved under them, so the hash right after a load is the saved one | accepted |
 | 0865 | A fluid step leaves out dry neighbour chunks that water cannot reach this step (same bytes) | accepted |
+| 0874 | A fluid face pulls by its depth up to the depth whose waves cross half a cell a step, so small cells over deep water stay bounded; nothing changes below it | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
@@ -96,6 +99,7 @@ Numbers (decision 0330):
 | 0851 | A game's systems read and dig the ground through the core seam, exported by engine-sdk; `GroundAccess::height_at_point` takes a point in space on flat and round ground | accepted |
 | 0852 | engine-sdk exports the view and ray types, the body seam, and by `physics` the body components, game bodies and queries; physics makes `BodyForces` at start | accepted |
 | 0853 | engine-sdk exports the fluid seam, which gains `flow` and `ledger`; an area of radius 0 is one cell, so exact volumes need no new form | accepted |
+| 0854 | engine-sdk exports the sky and weather seams; `WorldWeatherAccess` gains `paint`, so a system writes a round world's weather | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
