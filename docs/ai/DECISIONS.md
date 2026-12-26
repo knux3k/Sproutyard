@@ -123,6 +123,8 @@ Numbers (decision 0330):
 | 0887 | More medium faults and agent tool faults from the critic notes, each with a failing test first: async hooks and unhandled rejections, decoded sound size and cache, buses without a mix, `no_shadows` copies in lamp maps, teleport on scaled rigs and round worlds, tuning of new bodies, non-finite solver numbers, port scan cost and enum guesses, `ops_call` in batches, prefab files on refusal, `sfx_make` records, `observe_explain` unknowns, exclusive claims | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
+| 0898 | Coarse ground under a wide field is read tile by tile, on the pool, heights only | accepted |
+| 0961 | A ground tile file is opened once, without asking first whether it is there | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
