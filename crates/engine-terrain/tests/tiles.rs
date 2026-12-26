@@ -422,6 +422,46 @@ fn tile_files_are_read_and_bad_fields_are_refused() {
     assert!(Sim::with_modules(&scene(many, &[], None), None, 1, modules(), std::env::temp_dir()).is_err());
 }
 
+/// Damaged tile files are named in (x, z) order whichever thread read them, and a name with no
+/// file behind it (missing, or a folder) is made from the noise (decision 0961).
+#[test]
+fn damaged_tiles_are_named_in_order_and_missing_ones_are_noise() {
+    let dir = engine_host::temp_dir("terrain-bad-tiles").unwrap();
+    let folder = dir.path().join("tiles");
+    std::fs::create_dir_all(tiles::tile_path(&folder, 2, 0)).unwrap();
+    let mut ground = tiled(3, false, [0.0, 0.0, 0.0]);
+    ground["TerrainTiles"]["folder"] = json!("tiles");
+    let text = scene(ground, &[], None);
+    let load = || Sim::with_modules(&text, None, 1, modules(), dir.path().to_path_buf());
+    let mut s = load().unwrap();
+    s.step();
+    let noise = sim(&scene(tiled(3, false, [0.0, 0.0, 0.0]), &[], None));
+    for (x, z) in [(0, 0), (2, 0), (2, 2)] {
+        assert_eq!(
+            tiles::tile_bytes(&s.world, 1, x, z),
+            tiles::tile_bytes(&noise.world, 1, x, z),
+            "{x} {z}"
+        );
+    }
+    let whole = tiles::encode_tile(65, &[0; 65 * 65], &vec![[255, 0, 0, 0]; 65 * 65]);
+    std::fs::write(tiles::tile_path(&folder, 1, 0), b"something else").unwrap();
+    std::fs::write(tiles::tile_path(&folder, 0, 1), &whole[..5000]).unwrap();
+    std::fs::write(tiles::tile_path(&folder, 2, 1), b"").unwrap();
+    let err = match load() {
+        Ok(_) => panic!("damaged tiles must be refused"),
+        Err(e) => e.to_string(),
+    };
+    let at: Vec<usize> = [
+        "0_1.tile: 5000 bytes",
+        "1_0.tile: not a tile",
+        "2_1.tile: not a tile",
+    ]
+    .iter()
+    .map(|t| err.find(t).unwrap_or_else(|| panic!("{t} not in {err}")))
+    .collect();
+    assert!(at.is_sorted(), "{err}");
+}
+
 /// Heights just before a tile border: a point less than half a millimetre from it belongs, in
 /// whole millimetres, to the next tile, and must read that tile's near edge, not its far side.
 #[test]
