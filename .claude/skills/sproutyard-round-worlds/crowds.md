@@ -2,8 +2,8 @@
 
 One `Crowd` component holds a crowd's agents as rows in arrays (decision 0492): position,
 velocity, goal, kind, a `tag` and two numbers the game owns. 10,000 rows on a 1 km area cost
-about 2 ms a tick on four cores with 2,000 near the player. Use `NavAgent` entities for a few
-dozen characters that need their own components; use a `Crowd` for townsfolk, armies, traffic.
+about 2 ms a tick on four cores, 2,000 near the player. Use `NavAgent` entities for a few
+dozen characters with components of their own; a `Crowd` for townsfolk, armies, traffic.
 
 ## Set it up
 
@@ -11,34 +11,36 @@ dozen characters that need their own components; use a `Crowd` for townsfolk, ar
 2. An entity with `Crowd`: `area` (that entity), `capacity` (up to 100,000), `kinds`
    (`name`, `speed` m/s, `radius`, `draw`: an entity with a `CrowdDraw`, or null;
    `walk_clip`, `idle_clip` in that bake), `goals` (world points, by index, up to 64),
-   `arrive_distance`. Leave `state` empty: the module writes the rows there.
+   `arrive_distance`. Leave `state` empty (the module writes rows there).
 3. Rows: `CrowdSpawn` entities (`crowd`, `count`, `per_tick`, `at`, `spread`, `goal`,
    `kind`, `tag`) add them over the first ticks; or `crowd_add`, `engine.crowdAdd`.
 4. Detail by distance: the scene resource `WorldCells` with `bands` (metres) and a
    `StreamAnchor` on the player (operations `world_cells_*`). Band 0 rows steer round
    each other; band 1 walk the field without avoidance; farther ones move a pass at a time
-   (every half second) and are counted per cell. Without `WorldCells` all rows are band 0,
-   which costs most: keep band 0 to the few hundred metres the player sees.
+   (every half second) and are counted per cell. Without `WorldCells` all rows are band 0
+   (dearest): keep band 0 to what the player sees.
 5. Drawing: give the kinds a `draw` entity with a `CrowdDraw` (skill
-   `sproutyard-animate-model`, `anim_bake_crowd`); rows are drawn walking or standing.
+   `sproutyard-animate-model`, `anim_bake_crowd`).
 
 ## How they route
 
 Rows with the same goal share one flow field, built over the whole area a slice a tick
-(`CrowdSettings.field_cells_per_tick`, default 32,768; a 1 km area at 2 m cells takes 8
-ticks). Rows wait (status `waiting`) until their goal's field exists. When cells change (an
-obstacle moves, a rebake) every field on the area is built again; rows follow the old one
-meanwhile, so a new wall reroutes within `cells / field_cells_per_tick + 1` ticks. A crowd
-keeps at most 16 fields; with more goals than that they take turns, so rows wait longer.
+(`CrowdSettings.field_cells_per_tick`, 32,768; 8 ticks for 1 km at 2 m). Rows wait (status
+`waiting`) until their goal's field exists. When cells change (an obstacle moves, a rebake)
+every field on the area is built again; rows follow the old one, so a new wall reroutes within
+`cells / field_cells_per_tick + 1` ticks. A crowd keeps at most 16 fields; more goals take
+turns, so rows wait longer.
 
 A row can head for a place of its own (0821): a point, a row or an entity it follows
-(`crowd_send`, `engine.crowdSend(crowd, row, {x, y, z} | {row} | {entity})`). Its goal
-reads `65535`; a shared goal ends it. Routes queue, `CrowdRouteSettings.searches_per_tick`
-(8) a tick. Send thousands over several ticks. Who stands near whom (0823): `crowd_near`,
-`engine.crowdNear(crowd, rows, radius, max)`, nearest first; many rows a call.
+(`crowd_send`, `engine.crowdSend(crowd, row, {x, y, z} | {row} | {entity})`). Its goal reads
+`65535`; a shared goal ends it. Routes queue, `CrowdRouteSettings.searches_per_tick` (8) a
+tick. Many rows, each to its own point, in one call: `engine.crowdSendMany(crowd, rows,
+points)`, `crowdAddMany(crowd, points, goal)`; ops take `to_points`, `points`. Who stands near
+whom (0823): `crowd_near`, `engine.crowdNear(crowd, rows, radius, max)`, nearest first; many
+rows a call.
 
 Statuses: `waiting`, `moving`, `arrived` (stands; others pass through), `blocked` (no way
-from where it stands; it tries again when the cells change), `out` (taken out).
+from where it stands; tries again when cells change), `out` (taken out).
 
 ## The game gives meaning
 
@@ -52,11 +54,11 @@ from where it stands; it tries again when the cells change), `out` (taken out).
   `crowdPut(entity)` (the row again, where it stands). Destroying it removes its row.
 - Events in the log: kinds "crowd_arrived" and "crowd_blocked" with `{row, goal}`, at most
   `CrowdSettings.events_per_tick` (64) per crowd and tick.
-- Rust: `engine_nav::crowd::{add_rows, remove_rows, set_goal, send_row(s), near_rows,
-  count, row_view, take, put, summary}`.
+- Rust: `engine_nav::crowd::{add_rows(_at), remove_rows, set_goal, send_row(s),
+  send_rows_each, near_rows, count, row_view, take, put, summary}`.
 
 ## Check it
 
-- `crowd_info` with `ticks`: arrived should reach the row count; `blocked` should stay 0.
-- `perf_sim` with a `warmup` that brings the crowd near the anchor.
+- `crowd_info` with `ticks`: arrived reaches the row count; `blocked` stays 0.
+- `perf_sim` with a `warmup` bringing the crowd near the anchor.
 - A stability mode for the scene (`sproutyard-test-game`).
