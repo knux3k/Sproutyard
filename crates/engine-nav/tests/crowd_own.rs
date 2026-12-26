@@ -371,3 +371,120 @@ fn rows_with_places_of_their_own_arrive_on_round_ground() {
     let one = planet(1);
     assert_eq!(one, planet(4));
 }
+
+/// A save made right after a load, before any tick, keeps the tick the loaded route graph is
+/// used from: a second restore runs on exactly as the first.
+#[test]
+fn a_save_right_after_a_load_keeps_the_route_graph() {
+    let mut a = yard(100);
+    a.world.insert_resource(Jobs::with_threads(1));
+    // Rows sent at tick 5 start the graph; saved at tick 8, before it is used.
+    for t in 0..8 {
+        if t == 5 {
+            for r in 0..100 {
+                crowd::send_row(&mut a.world, CROWD, r, CrowdTarget::Point(north(r, 0))).unwrap();
+            }
+        }
+        a.step();
+    }
+    let first = a.save_state();
+    let mut b = yard(100);
+    b.world.insert_resource(Jobs::with_threads(1));
+    b.restore(&first).unwrap();
+    // Saved again before b runs a tick: the graph b restored is still pending.
+    let second = b.save_state();
+    let mut c = yard(100);
+    c.world.insert_resource(Jobs::with_threads(1));
+    c.restore(&second).unwrap();
+    for _ in 0..600 {
+        a.step();
+        c.step();
+    }
+    assert_eq!(a.state_hash(), c.state_hash());
+}
+
+/// A wall post moved while rows walk: the graph is made again only round it, and a snapshot
+/// taken while that part is made runs on as the world it came from, on 1 and 4 threads (the
+/// restored world builds its graph whole, so the part made again must be the whole graph).
+#[test]
+fn a_graph_made_again_round_a_moved_post_matches_after_a_snapshot() {
+    let make = |threads: usize| {
+        let mut sim = yard(100);
+        sim.world.insert_resource(Jobs::with_threads(threads));
+        sim
+    };
+    let go = |sim: &mut Sim, from: u32, to: u32| {
+        for t in from..to {
+            if t == 5 {
+                for r in 0..100 {
+                    crowd::send_row(&mut sim.world, CROWD, r, CrowdTarget::Point(north(r, 0))).unwrap();
+                }
+            }
+            if t == 60 {
+                // Post 3 of the wall steps 3 m aside: a gap opens where it stood.
+                let e = sim
+                    .world
+                    .query::<(bevy_ecs::entity::Entity, &engine_core::scene::SceneId)>()
+                    .iter(&sim.world)
+                    .find(|(_, id)| id.0 == 23)
+                    .map(|(e, _)| e)
+                    .unwrap();
+                sim.world.get_mut::<Transform>(e).unwrap().translation = Vec3::new(-32.5, 0.0, 3.0);
+            }
+            sim.step();
+        }
+    };
+    let mut a = make(4);
+    go(&mut a, 0, 62);
+    let snap = a.save_state();
+    let mut b = make(1);
+    b.restore(&snap).unwrap();
+    go(&mut a, 62, 1500);
+    go(&mut b, 62, 1500);
+    assert_eq!(a.state_hash(), b.state_hash());
+    let s = crowd::summary(&a.world, CROWD, &CrowdFilter::default(), 0).unwrap();
+    assert!(status(&a, "arrived") > 90, "{:?}", s.status);
+}
+
+/// Posts of the wall moved while the graph is still being made again round another: a snapshot
+/// taken at any tick of that runs on as the world it came from, also when the next post moves
+/// before its first tick (decision 0952).
+#[test]
+fn posts_moved_one_after_another_match_after_a_snapshot() {
+    let go = |sim: &mut Sim, from: u32, to: u32| {
+        for t in from..to {
+            if t == 5 {
+                for r in 0..100 {
+                    crowd::send_row(&mut sim.world, CROWD, r, CrowdTarget::Point(north(r, 0))).unwrap();
+                }
+            }
+            if let Some(k) = [60, 62, 64].iter().position(|&at| at == t) {
+                let mut q = sim
+                    .world
+                    .query::<(&engine_core::scene::SceneId, &mut Transform)>();
+                let post = q
+                    .iter_mut(&mut sim.world)
+                    .find(|(id, _)| id.0 == 23 + 4 * k as u64);
+                post.unwrap().1.translation.z += 3.0;
+            }
+            sim.step();
+        }
+    };
+    let mut a = yard(100);
+    a.world.insert_resource(Jobs::with_threads(2));
+    let mut snaps = Vec::new();
+    for t in 0..70 {
+        go(&mut a, t, t + 1);
+        if t >= 60 {
+            snaps.push((t + 1, a.save_state()));
+        }
+    }
+    go(&mut a, 70, 300);
+    for (at, snap) in snaps {
+        let mut b = yard(100);
+        b.world.insert_resource(Jobs::with_threads(2));
+        b.restore(&snap).unwrap();
+        go(&mut b, at, 300);
+        assert_eq!(a.state_hash(), b.state_hash(), "from tick {at}");
+    }
+}

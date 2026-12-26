@@ -1412,6 +1412,19 @@ Rust type: `engine_nav::NavCrossing`.
 | `kind` | "Jump" \| "Drop" \| "Ladder" \| "Door" | yes | What a [`NavLink`] is (decision 0487). |
 | `link` | integer | yes | The entity with the `NavLink`. |
 
+### `NavDeck`
+
+A walkable deck over a flat 3D `NavArea` of one floor (decision 0951): a bridge, a pier, a ramp. It turns and tilts with the entity's `Transform` (scale is not used), so it can sit on the bridge itself. Cells whose centre is under it take its height in place of the ground's and are open, whatever lies below (steeper than the area's `max_grade`: closed); agents and crowd rows walk at that height, and `NavWater` measures from it. The way under it is not walkable (one height per cell). Obstacles and `NavCost` boxes on it count. Make it at least 1.5 cells wide, and let each end reach over the bank's edge onto walkable ground within the area's `step_height` of it. Where decks overlap, the higher one counts.
+
+Rust type: `engine_nav::decks::NavDeck`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `length` | number | yes | Metres along the entity's own Z, centred on it. |
+| `surface` | integer | yes | The entity with the `NavArea`. |
+| `top` | number | yes | Metres from the entity's origin up to the walking surface. |
+| `width` | number | yes | Metres along the entity's own X, centred on it. |
+
 ### `NavFloors`
 
 Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D.
@@ -1506,6 +1519,19 @@ Rust type: `engine_nav::NavSurface`.
 | `radius` | number | yes | Ground radius in metres where there is no terrain to probe. |
 | `resolution` | integer | yes | Cells per cube-face edge (6 × resolution² cells; 128 gives cells of about radius / 80 metres). 4 to 1024. |
 | `sea_level` | number | yes | Ground below this distance from the centre is water and not walkable (0 = none). |
+
+### `NavWater`
+
+Beside a flat 3D `NavArea` of one floor (decision 0951): cells under water cost more to walk or are closed, by how deep the water stands above the cell's own ground (a bridge over the water stays dry). Follows the water: the whole area is read in turn, `cells_per_tick` cells a tick, and what changed counts from the end of each round. Reads the fluid field the scripts' fluid calls read (the lowest scene id); cells off the field are dry. A `NavDeck` keeps the cells of a bridge out of the water under it. No effect on a round surface, a 2D area or one with `NavFloors`.
+
+Rust type: `engine_nav::water::NavWater`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `bands` | array of object {cost, depth} | yes | At most 4, each from a depth on: the deepest one reached counts. |
+| `cells_per_tick` | integer | yes | Cells read per tick at most (0: 4,096). |
+| `hysteresis` | number | yes | Metres the water must fall below a band's depth before a cell leaves the band, so waves at a band's edge change nothing. |
+| `settle` | number | yes | Seconds a cell must be found shallower before it leaves its band (0: at the next round). Longer than the time between two waves, or cells on a shore change with every wave and make routes again. A cell that comes back soon after waits four times as long the next time, up to 16 times as long. |
 
 ### `NotBaked`
 
@@ -3305,7 +3331,7 @@ Rust type: `engine_nav::crowd::route::CrowdRouteSettings`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cells_per_search` | integer | yes | Cells one search expands at most; past it the route ends as near as it got. |
-| `graph_tiles_per_tick` | integer | yes | Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). |
+| `graph_tiles_per_tick` | integer | yes | Paces the area's tile graph (built when an area with such rows is first baked, and again after its cells change): a whole build takes one tick per this many tiles, and one per 16,384 cells, its work spread evenly over them. |
 | `reroute_distance` | number | yes | Metres a followed target may move from where the route ended before the row asks for a new route. |
 | `searches_per_tick` | integer | yes | Route searches each crowd runs a tick at most. |
 

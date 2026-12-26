@@ -331,6 +331,9 @@ impl BeforeExtract {
     }
 }
 
+/// [`FluidAccess::depths`] and [`FluidAccess::surfaces`]: world, points `[x, z]`, out.
+pub type FluidDepths = fn(&World, &[[f32; 2]], &mut [Option<f32>]) -> usize;
+
 /// Fluid reads and edits offered by the fluid module to code that must not depend on it
 /// (scripts' `engine.fluid*` calls, decision 0719). The module inserts it in its `init`; not
 /// simulation state. Points are world `x`, `z`; an area is `[x, z, radius]` (radius 0: the
@@ -342,6 +345,13 @@ impl BeforeExtract {
 pub struct FluidAccess {
     /// Total depth and surface height (world y) at a point; `None` outside every field.
     pub sample: fn(&World, f32, f32) -> Option<[f32; 2]>,
+    /// Total depth at many points `[x, z]` at once: `out[i]` is what `sample` gives as the
+    /// depth at `points[i]` (`None` outside the field), without the surface, the flow or the
+    /// layers. Fills as many as both slices hold; returns how many points lie in the field.
+    pub depths: FluidDepths,
+    /// Surface height (world y) at many points at once, the same way: the bed's height where
+    /// the field is dry.
+    pub surfaces: FluidDepths,
     /// Volume of a type in an area.
     pub volume: fn(&World, &str, [f32; 3]) -> f64,
     /// Adds fluid of one type over an area; returns what fitted.
@@ -452,7 +462,23 @@ pub struct CrowdAccess {
     /// A row's body (package ANI-13, decision 0832): crowd, row, index in the `BodyTable` (0
     /// none).
     pub body: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
+    /// Adds one row at each point (decision 0827): crowd, points, goal, kind, tag. Returns the
+    /// rows in the points' order; all or nothing.
+    pub add_many: CrowdAddManyFn,
+    /// Sends each row to its own target (decision 0827): crowd, rows, targets (one each).
+    /// Returns how many; all or nothing.
+    pub send_many: CrowdSendManyFn,
+    /// How fast one row walks, times its kind's speed (decision 0950): crowd, row, pace from 0
+    /// to 10. Cheap enough to call for many rows a tick.
+    pub pace: fn(&mut World, u64, u32, f32) -> std::result::Result<(), String>,
 }
+
+/// [`CrowdAccess::add_many`].
+pub type CrowdAddManyFn =
+    fn(&mut World, u64, &[[f32; 3]], u32, u32, u32) -> std::result::Result<Vec<u32>, String>;
+
+/// [`CrowdAccess::send_many`].
+pub type CrowdSendManyFn = fn(&mut World, u64, &[u32], &[CrowdTarget]) -> std::result::Result<u32, String>;
 
 /// [`CrowdAccess::near`].
 pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;
@@ -631,6 +657,8 @@ pub struct CrowdRowView {
     pub tag: u32,
     pub data: [f32; 2],
     pub band: u32,
+    /// Times its kind's speed (decision 0950).
+    pub pace: f32,
 }
 
 /// [`TileAccess::get`]: world, map entity, layer, column, row.
