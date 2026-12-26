@@ -123,6 +123,7 @@ Numbers (decision 0330):
 | 0887 | More medium faults and agent tool faults from the critic notes, each with a failing test first: async hooks and unhandled rejections, decoded sound size and cache, buses without a mix, `no_shadows` copies in lamp maps, teleport on scaled rigs and round worlds, tuning of new bodies, non-finite solver numbers, port scan cost and enum guesses, `ops_call` in batches, prefab files on refusal, `sfx_make` records, `observe_explain` unknowns, exclusive claims | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
+| 0899 | Water depth at many points in one call (`FluidAccess::depths`), the same bits as `sample` | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
@@ -138,3 +139,5 @@ Numbers (decision 0330):
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
+| 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
+| 0951 | Walking areas read water depth in bands (`NavWater`), settling so waves change nothing; `NavDeck` stands in for the ground under a bridge | accepted |

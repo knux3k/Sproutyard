@@ -25,7 +25,14 @@ x, height y, z; 2D: x, y), `cost` (2 twice as dear, 0.5 a road; 0.1 to 50). Over
 larger entity id wins. Routes bend round dear boxes and along cheap ones; crowds' fields
 read them too. On round worlds the box is a ball of radius `size.x / 2`.
 
-## Storeys and bridges: `NavFloors`
+## Water and bridges: `NavWater`, `NavDeck`
+
+`NavWater` beside a flat 3D `NavArea`: `bands` (`depth` m, `cost` times normal, 0 closes),
+`settle` (seconds; longer than the time between waves). `NavDeck` on the bridge entity
+(`surface`, `width` x, `length` z, `top`): cells under it are open at its height. At least 1.5
+cells wide, ends on walkable ground.
+
+## Storeys: `NavFloors`
 
 Beside a 3D `NavArea`: `count` floors per cell (2 to 8), `headroom` (metres free above a
 floor, at least two steps). The area's `size.y` must reach above the highest roof. Floors

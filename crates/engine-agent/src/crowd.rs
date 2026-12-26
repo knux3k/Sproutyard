@@ -20,7 +20,7 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "crowd_add",
             "Add `count` rows to a Crowd in a session, scattered over `spread` m round `at`, \
-             heading for goal index `goal`, of kind `kind`.",
+             heading for goal index `goal`, of kind `kind`; or one row at each of `points`.",
             true,
             add,
         ),
@@ -41,7 +41,8 @@ pub(crate) fn ops() -> Vec<Op> {
         op(
             "crowd_send",
             "Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow \
-             row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter.",
+             row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. \
+             `to_points`: a point per row of `rows`.",
             true,
             send,
         ),
@@ -113,7 +114,11 @@ pub struct AddInput {
     pub crowd: u64,
     /// Default 1, at most 10,000 a call.
     pub count: Option<u32>,
+    /// Where `count` rows go (unused with `points`).
+    #[serde(default)]
     pub at: [f32; 3],
+    /// One row at each point instead (at most 10,000).
+    pub points: Option<Vec<[f32; 3]>>,
     /// Metres; default 0 (all at `at`, moved to the nearest open cell).
     pub spread: Option<f32>,
     pub goal: u32,
@@ -129,6 +134,21 @@ pub struct AddOutput {
 }
 
 fn add(agent: &mut Agent, input: AddInput) -> Result<AddOutput, Errors> {
+    if let Some(points) = &input.points {
+        let mut rows = in_session(agent, &input.session, "add", |sim| {
+            crowd::add_rows_at(
+                &mut sim.world,
+                input.crowd,
+                points,
+                input.goal,
+                input.kind.unwrap_or(0),
+                input.tag.unwrap_or(0),
+            )
+        })?;
+        let added = rows.len();
+        rows.truncate(32);
+        return Ok(AddOutput { added, rows });
+    }
     let count = input.count.unwrap_or(1);
     if count > 10_000 {
         return Err(bad("`count` is at most 10,000 a call"));
@@ -249,9 +269,26 @@ pub struct SendInput {
     pub to_point: Option<[f32; 3]>,
     pub to_row: Option<u32>,
     pub to_entity: Option<u64>,
+    /// Or one point per row of `rows`, in order (at most 10,000).
+    pub to_points: Option<Vec<[f32; 3]>>,
 }
 
 fn send(agent: &mut Agent, input: SendInput) -> Result<CountOutput, Errors> {
+    if let Some(points) = &input.to_points {
+        if input.to_point.is_some() || input.to_row.is_some() || input.to_entity.is_some() {
+            return Err(bad(
+                "give `to_points` alone, or one of `to_point`, `to_row` and `to_entity`",
+            ));
+        }
+        let Some(rows) = &input.rows else {
+            return Err(bad("`to_points` needs `rows`, one row per point"));
+        };
+        let targets: Vec<CrowdTarget> = points.iter().map(|&p| CrowdTarget::Point(p)).collect();
+        let rows = in_session(agent, &input.session, "send", |sim| {
+            crowd::send_rows_each(&mut sim.world, input.crowd, rows, &targets)
+        })?;
+        return Ok(CountOutput { rows });
+    }
     let target = match (input.to_point, input.to_row, input.to_entity) {
         (Some(p), None, None) => CrowdTarget::Point(p),
         (None, Some(r), None) => CrowdTarget::Row(r),
@@ -416,6 +453,7 @@ pub struct RowOutput {
     pub tag: u32,
     pub data: [f32; 2],
     pub band: u32,
+    pub pace: f32,
     /// A place of its own (goal 65535, NAV-8): a world point, a row or an entity it follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_point: Option<[f32; 3]>,
@@ -474,6 +512,7 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
                     tag: v.tag,
                     data: v.data,
                     band: v.band,
+                    pace: v.pace,
                 })
             }
             None => None,

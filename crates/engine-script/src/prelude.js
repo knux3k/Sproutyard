@@ -456,6 +456,11 @@
       const v = vec(to);
       return h.crowd_send(idOf(crowd), row, 0, Number(v[0]), Number(v[1]), Number(v[2]));
     },
+    // Many rows at once (decision 0827): points as [x, y, z] or { x, y, z }, sent flat.
+    crowdAddMany: (crowd, points, goal, kind, tag) =>
+      h.crowd_add_many(idOf(crowd), points.flatMap((p) => vec(p).map(Number)), goal, kind ?? 0, tag ?? 0),
+    crowdSendMany: (crowd, rows, to) =>
+      h.crowd_send_many(idOf(crowd), rows.map(Number), to.flatMap((p) => vec(p).map(Number))),
     // A row's look (ANI-12): { second: {r, g, b, a}, fade, patch, place, hide }; {} clears it.
     crowdLook: (crowd, row, look) => {
       const l = look ?? {};
@@ -471,6 +476,7 @@
     bodySet: (index, channels, stance) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0)),
     // Who stands near whom (NAV-9): one list of rows per row asked.
     crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
+    crowdPace: (crowd, row, pace) => h.crowd_pace(idOf(crowd), row, pace),
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
     crowdCount: (crowd, filter) => h.crowd_count(idOf(crowd), crowdFilter(filter)),
     crowdRow: (crowd, row) => {
@@ -479,7 +485,7 @@
       return {
         position: { x: v[0], y: v[1], z: v[2] }, velocity: { x: v[3], y: v[4], z: v[5] },
         status: ["free", "waiting", "moving", "arrived", "blocked", "out"][v[6]],
-        goal: v[7], kind: v[8], tag: v[9], data: [v[10], v[11]], band: v[12],
+        goal: v[7], kind: v[8], tag: v[9], data: [v[10], v[11]], band: v[12], pace: v[13],
       };
     },
     crowdTake: (crowd, row) => new Entity(h.crowd_take(idOf(crowd), row)),

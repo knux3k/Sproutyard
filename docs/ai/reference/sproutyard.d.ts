@@ -140,6 +140,8 @@ interface CrowdRow {
   tag: number;
   data: [number, number];
   band: number;
+  /** Times its kind's speed (`crowdPace`). */
+  pace: number;
 }
 /** Which scatter rows a call applies to: every condition given must hold. `near` is world
  *  x, z and a radius across the ground; `cells` is a range of cell indexes. */
@@ -480,6 +482,15 @@ declare const engine: {
    *  goal set again ends it. Returns 1. Throws `script.bad_value` for an empty slot, a missing
    *  entity or row, or a row that would follow itself. */
   crowdSend(crowd: Entity | number, row: number, to: Vec3 | { row: number } | { entity: Entity | number }): number;
+  /** Adds one row at each point (each moved to the nearest open cell), heading for goal
+   *  index `goal`; returns the rows in the points' order. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when they do not all fit, a point is not finite or an index is out of
+   *  range. One call for many rows: each script call costs a few microseconds. */
+  crowdAddMany(crowd: Entity | number, points: Vec3[], goal: number, kind?: number, tag?: number): number[];
+  /** Sends each row of `rows` to its own point, the one at the same place in `to`, as
+   *  `crowdSend` does for one. Returns how many. All or nothing, at most 10,000: throws
+   *  `script.bad_value` when the lists differ in length or a row or point is refused. */
+  crowdSendMany(crowd: Entity | number, rows: number[], to: Vec3[]): number;
   /** A row's look (ANI-12): a second colour (`a` its strength) on the parts the drawing
    *  entity's `CrowdLooks.second_parts` names, a fade (0 to 1), patch `patch` (1 is the first;
    *  0 none) in place `place`, and a hide mask over `CrowdLooks.hide_parts`. Presentation only:
@@ -506,6 +517,10 @@ declare const engine: {
    *  out. One lookup is shared by every call until the rows change, so ask for many rows in
    *  one call. */
   crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
+  /** How fast a row walks, times its kind's speed (decision 0950): 1 as its kind, 1.5 on a road,
+   *  0 stands still, at most 10. It lasts until set again or the row is removed, and the walk
+   *  clip plays faster or slower with it. Cheap: call it for the rows that change. Returns 1. */
+  crowdPace(crowd: Entity | number, row: number, pace: number): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */
@@ -1502,7 +1517,7 @@ type CrowdParts = {
 type CrowdRouteSettings = {
   /** Cells one search expands at most; past it the route ends as near as it got. */
   cells_per_search: number;
-  /** Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). */
+  /** Paces the area's tile graph (built when an area with such rows is first baked, and again after its cells change): a whole build takes one tick per this many tiles, and one per 16,384 cells, its work spread evenly over them. */
   graph_tiles_per_tick: number;
   /** Metres a followed target may move from where the route ended before the row asks for a new route. */
   reroute_distance: number;
@@ -2943,6 +2958,18 @@ type NavCrossing = {
   link: number;
 };
 
+/** A walkable deck over a flat 3D `NavArea` of one floor (decision 0951): a bridge, a pier, a ramp. It turns and tilts with the entity's `Transform` (scale is not used), so it can sit on the bridge itself. Cells whose centre is under it take its height in place of the ground's and are open, whatever lies below (steeper than the area's `max_grade`: closed); agents and crowd rows walk at that height, and `NavWater` measures from it. The way under it is not walkable (one height per cell). Obstacles and `NavCost` boxes on it count. Make it at least 1.5 cells wide, and let each end reach over the bank's edge onto walkable ground within the area's `step_height` of it. Where decks overlap, the higher one counts. */
+type NavDeck = {
+  /** Metres along the entity's own Z, centred on it. */
+  length: number;
+  /** The entity with the `NavArea`. */
+  surface: number;
+  /** Metres from the entity's origin up to the walking surface. */
+  top: number;
+  /** Metres along the entity's own X, centred on it. */
+  width: number;
+};
+
 /** Several floors per cell on a flat 3D area (decision 0488), beside its [`NavArea`]: the ground probe looks below each floor it finds for another, up to `count`, so agents walk on a bridge and under it, or on each storey of a building. Floors are joined where they meet within a step (ramps, stairs) or by a [`NavLink`] (ladders). Without it an area has one height per cell. Ignored in 2D. */
 type NavFloors = {
   /** Floors per cell at most, 1 to 8. */
@@ -3041,6 +3068,23 @@ type NavSurface = {
   resolution: number;
   /** Ground below this distance from the centre is water and not walkable (0 = none). */
   sea_level: number;
+};
+
+/** Beside a flat 3D `NavArea` of one floor (decision 0951): cells under water cost more to walk or are closed, by how deep the water stands above the cell's own ground (a bridge over the water stays dry). Follows the water: the whole area is read in turn, `cells_per_tick` cells a tick, and what changed counts from the end of each round. Reads the fluid field the scripts' fluid calls read (the lowest scene id); cells off the field are dry. A `NavDeck` keeps the cells of a bridge out of the water under it. No effect on a round surface, a 2D area or one with `NavFloors`. */
+type NavWater = {
+  /** At most 4, each from a depth on: the deepest one reached counts. */
+  bands: Array<{
+    /** Times what the cell costs without water (ground and `NavCost`), 0.1 to 50; 0 closes it. */
+    cost: number;
+    /** Metres of water from which the band counts (above 0). */
+    depth: number;
+  }>;
+  /** Cells read per tick at most (0: 4,096). */
+  cells_per_tick: number;
+  /** Metres the water must fall below a band's depth before a cell leaves the band, so waves at a band's edge change nothing. */
+  hysteresis: number;
+  /** Seconds a cell must be found shallower before it leaves its band (0: at the next round). Longer than the time between two waves, or cells on a shore change with every wave and make routes again. A cell that comes back soon after waits four times as long the next time, up to 16 times as long. */
+  settle: number;
 };
 
 /** The players in a networked session, by slot (0 is the host). Part of the state hash, so a peer that disagrees about who is playing is caught as a desync. */
@@ -5845,6 +5889,7 @@ interface Components {
   NavArea: NavArea;
   NavCost: NavCost;
   NavCrossing: NavCrossing;
+  NavDeck: NavDeck;
   NavFloors: NavFloors;
   NavGround: NavGround;
   NavGroundEdge: NavGroundEdge;
@@ -5853,6 +5898,7 @@ interface Components {
   NavPassing: NavPassing;
   NavSize: NavSize;
   NavSurface: NavSurface;
+  NavWater: NavWater;
   NotBaked: NotBaked;
   Occluder2d: Occluder2d;
   OnPath: OnPath;
