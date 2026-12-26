@@ -338,6 +338,9 @@ impl Live {
             replaying,
         } = setup;
         engine_input::keep_recording(&mut sim.world, record);
+        // Only a save host asks whether the run is live.
+        #[cfg(not(feature = "save"))]
+        let _ = replaying;
         #[cfg(not(feature = "save"))]
         if saves.is_some() {
             let _ = engine;
