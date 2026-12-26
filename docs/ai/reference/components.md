@@ -687,6 +687,17 @@ Rust type: `engine_fluid::FluidNoWind`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 
+### `FluidSettle`
+
+On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0919.
+
+Rust type: `engine_fluid::FluidSettle`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `level_mm` | number | yes | Millimetres from one coarse cell to the next; 0 turns the rule off. |
+| `speed_mm_s` | number | yes | Millimetres a second. |
+
 ### `FluidSink`
 
 Takes fluid each step from the cells within `radius` of the entity.

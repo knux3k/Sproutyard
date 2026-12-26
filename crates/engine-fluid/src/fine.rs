@@ -1225,6 +1225,12 @@ impl Fine {
             .then(|| (key, self.at(gx % self.t, gz % self.t)))
     }
 
+    /// How far off level fine water at rest may stand from one coarse cell to the next,
+    /// micrometres: its own threshold on each of the fine faces between them.
+    pub fn slack_um(&self) -> i64 {
+        crate::grid::still_um(self.cell_mm) * self.ratio as i64
+    }
+
     /// Fine cells per coarse cell.
     pub fn per_coarse(&self) -> u64 {
         (self.ratio * self.ratio) as u64

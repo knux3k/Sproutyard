@@ -151,6 +151,8 @@ pub struct Grid {
     /// at rest over uneven ground stands a few hundredths of a millimetre off level; the
     /// coarse grid saw that as a slope across the seam and kept a current going round it.
     pub seam_still_um: i64,
+    /// What counts as settled under `FluidSettle` (nothing without it).
+    pub settle: Settle,
     /// Deepest face, micrometres, the pull counts (see [`deep_um`]).
     pub deep_um: i64,
     /// Under `FluidWindRest`: on a face the wind leans, a trickle (under one cubic
@@ -367,6 +369,7 @@ impl Grid {
             k_q40: (libm::round(k) as i64).max(1),
             still_um: still_um(cell_mm),
             seam_still_um: 0,
+            settle: Settle::default(),
             deep_um: deep_um(cell_mm, dt),
             wind_min_pull: 0,
             round: None,
@@ -1513,6 +1516,12 @@ impl Grid {
                 } else {
                     self.still_um
                 };
+                // Under `FluidSettle` water this slow over a head this small only fades.
+                let dh = here + lean[d] - there;
+                if self.settle.fades(old, depth, dh, seam) {
+                    o[d] = if old < SETTLED { 0 } else { old / 2 };
+                    continue;
+                }
                 let face = match nbs[d].map(|(n, _)| n) {
                     Some(_) if here >= there || old > 0 => depth,
                     Some(n) => self.depth_um(self.vol_in(n, s.kind)),
@@ -1521,7 +1530,7 @@ impl Grid {
                 o[d] = flow(
                     old,
                     face.min(self.deep_um),
-                    here + lean[d] - there,
+                    dh,
                     c.keep_q16,
                     self.k_q40,
                     still,
@@ -1949,6 +1958,45 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64,
     }
     let kept = if old < 1 << OUT_SHIFT { old as i64 } else { damped };
     kept.saturating_add(pull).max(0) as u64
+}
+
+/// A fading flow under `FluidSettle` below this (1/16 cm3 a step) stops.
+const SETTLED: u64 = 1 << (OUT_SHIFT - 4);
+
+/// The coarse grid's settling rule under `FluidSettle` (decision 0919): a flow no faster than
+/// a set speed, over a head no larger than a set one, fades by half a step and takes no pull.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Settle {
+    /// Heads up to this, micrometres; 0 turns the rule off.
+    pub head_um: i64,
+    /// The same on a face of a cell that a fine tile owns.
+    pub seam_um: i64,
+    /// The speed, as outflow (1/16777216 cm3 a step) per micrometre of depth.
+    pub speed_q24: u64,
+}
+
+impl Settle {
+    /// Heads up to `head_mm` and speeds up to `speed_mm_s`, for cells `cell_mm` wide stepped
+    /// every `dt` seconds, beside tiles whose resting water may stand `slack_um` off level
+    /// over one coarse cell (0 without tiles).
+    pub fn new(head_mm: f32, speed_mm_s: f32, cell_mm: u32, dt: f32, slack_um: i64) -> Settle {
+        let whole = |v: f64| libm::round(v.clamp(0.0, 1e12)) as i64;
+        let head_um = whole(f64::from(head_mm) * 1e3);
+        // Metres a step, times the cell's width: the cm3 that pass per micrometre of depth.
+        let swept = f64::from(speed_mm_s) * 1e-3 * f64::from(dt) * f64::from(cell_mm) * 1e-3;
+        Settle {
+            head_um,
+            seam_um: if head_um > 0 { head_um.max(slack_um) } else { 0 },
+            speed_q24: whole(swept * (1u64 << OUT_SHIFT) as f64) as u64,
+        }
+    }
+
+    fn fades(&self, old: u64, depth: i64, dh: i64, seam: bool) -> bool {
+        let head = if seam { self.seam_um } else { self.head_um };
+        head > 0
+            && dh.unsigned_abs() <= head.unsigned_abs()
+            && old <= depth.unsigned_abs().saturating_mul(self.speed_q24)
+    }
 }
 
 /// [`Grid::still_um`] for cells `cell_mm` wide: [`STILL_UM`], or two depth steps of one cubic
