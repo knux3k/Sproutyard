@@ -422,8 +422,10 @@ impl FieldRt {
 
     fn cell_at(&self, x: f32, z: f32) -> Option<usize> {
         let l = self.grid.cell_mm as f32 / 1000.0;
-        let fx = ((x - self.origin[0]) / l).floor();
-        let fz = ((z - self.origin[2]) / l).floor();
+        // No `floor`: at 0 or more the cast cuts to the same cell, below 0 is refused either
+        // way, and without SSE4.1 it is a library call.
+        let fx = (x - self.origin[0]) / l;
+        let fz = (z - self.origin[2]) / l;
         (fx >= 0.0 && fz >= 0.0 && (fx as usize) < self.grid.nx && (fz as usize) < self.grid.nz)
             .then(|| fz as usize * self.grid.nx + fx as usize)
     }
@@ -970,6 +972,7 @@ impl Module for FluidModule {
         world.remove_resource::<FluidWorld>();
         world.insert_resource(FluidAccess {
             sample: access_sample,
+            depths: access_depths,
             volume: access_volume,
             add: access_add,
             remove: access_remove,
@@ -2088,6 +2091,38 @@ pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sampl
     })
 }
 
+/// Total depth in metres at each of `points` (`[x, z]`) in a field (`None`: the field with
+/// the lowest id): `out[i]` has the same bits as [`sample`]'s `depth` at `points[i]`, `None`
+/// outside the field. The field is looked up once and nothing is allocated, where `sample`
+/// makes the layers, their names, the flow and the gases of every point (decision 0899).
+/// Fills as many as both slices hold; returns how many points lie in the field.
+pub fn depths(world: &World, field: Option<u64>, points: &[[f32; 2]], out: &mut [Option<f32>]) -> usize {
+    let rt = world
+        .get_resource::<FluidWorld>()
+        .and_then(|fw| pick(fw, field))
+        .map(|(_, rt)| rt);
+    let mut inside = 0;
+    for (&[x, z], o) in points.iter().zip(out) {
+        // The finest grid there, as `sample` chooses it.
+        *o = rt.and_then(|rt| {
+            let (g, cell) = match rt.fine.as_ref().and_then(|f| f.cell_at(x, z)) {
+                Some(at) => at,
+                None => (&rt.grid, rt.cell_at(x, z)?),
+            };
+            // Summed layer by layer in metres, as `sample` does, so the bits agree.
+            Some(
+                g.cell_slots(cell)
+                    .iter()
+                    .filter(|s| s.kind != EMPTY)
+                    .map(|s| g.depth_um(s.vol) as f32 / 1e6)
+                    .sum(),
+            )
+        });
+        inside += usize::from(o.is_some());
+    }
+    inside
+}
+
 /// Cubic centimetres per type in a region of a field (`kind` `None`: every type that is
 /// there), by type name in file order.
 pub fn volume(
@@ -2927,6 +2962,10 @@ fn kind_opt(kind: &str) -> Option<&str> {
 
 fn access_sample(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
     sample(world, None, x, z).map(|s| [s.depth, s.surface])
+}
+
+fn access_depths(world: &World, points: &[[f32; 2]], out: &mut [Option<f32>]) -> usize {
+    depths(world, None, points, out)
 }
 
 fn access_flow(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {

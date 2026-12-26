@@ -24,6 +24,10 @@ fn a_cell_takes_an_exact_volume_and_the_ledger_counts_it() -> Result<(), Box<dyn
         "{depth}"
     );
     assert_eq!((water.sample)(&sim.world, 3.5, 2.5).map(|s| s[0]), Some(0.0));
+    // Many points at once: the same depths, `None` off the field.
+    let mut depths = [None; 3];
+    let inside = (water.depths)(&sim.world, &[[2.5, 2.5], [3.5, 2.5], [-1.0, 2.5]], &mut depths);
+    assert_eq!((inside, depths), (2, [Some(depth), Some(0.0), None]));
     assert_eq!((water.ledger)(&sim.world, "water"), Some([500_001, 0]));
 
     sim.run(5);
