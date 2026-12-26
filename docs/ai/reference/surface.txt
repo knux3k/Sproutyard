@@ -1407,6 +1407,7 @@ error camera.none
 error camera.sees_nothing
 error cells.anchor
 error cells.cell_file
+error cells.local_anchor
 error cells.position_without_cells
 error cells.round
 error cells.settings
