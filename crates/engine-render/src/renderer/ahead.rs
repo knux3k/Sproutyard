@@ -133,32 +133,30 @@ pub(super) struct Ahead {
 impl Ahead {
     /// Starts the worker; `None` where no thread can start (the web).
     fn start() -> Option<Self> {
-        #[cfg(target_arch = "wasm32")]
-        {
-            None
+        // A page has no threads to start. `cfg!`, not `#[cfg]`: the worker's code is then
+        // checked on the web as well.
+        if cfg!(target_arch = "wasm32") {
+            return None;
         }
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            let (ask, jobs) = mpsc::sync_channel::<Job>(1);
-            let (give, done) = mpsc::sync_channel::<Done>(1);
-            let thread = std::thread::Builder::new()
-                .name(AHEAD_THREAD.into())
-                .spawn(move || {
-                    crate::pipeline_maker::mark_ahead_thread();
-                    while let Ok(job) = jobs.recv() {
-                        if give.send(job.run()).is_err() {
-                            return;
-                        }
+        let (ask, jobs) = mpsc::sync_channel::<Job>(1);
+        let (give, done) = mpsc::sync_channel::<Done>(1);
+        let thread = std::thread::Builder::new()
+            .name(AHEAD_THREAD.into())
+            .spawn(move || {
+                crate::pipeline_maker::mark_ahead_thread();
+                while let Ok(job) = jobs.recv() {
+                    if give.send(job.run()).is_err() {
+                        return;
                     }
-                })
-                .ok()?;
-            Some(Self {
-                ask: Some(ask),
-                done,
-                thread: Some(thread),
-                out: false,
+                }
             })
-        }
+            .ok()?;
+        Some(Self {
+            ask: Some(ask),
+            done,
+            thread: Some(thread),
+            out: false,
+        })
     }
 }
 
