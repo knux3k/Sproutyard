@@ -119,6 +119,8 @@ enum PendingKind {
     Change { path: String, file: PathBuf },
     /// A restore into `dir` (the snapshot's scene folder).
     Restore { snap: Arc<SimSnapshot>, dir: PathBuf },
+    /// A restore of a snapshot the build thread reads first (decision 0919).
+    ReadRestore,
 }
 
 struct Pending {
@@ -368,13 +370,7 @@ impl Sim {
 
     /// The scene folder a snapshot names (decision 0888), else the start folder.
     fn snapshot_dir(&self, snap: &SimSnapshot) -> PathBuf {
-        match snap.modules.get(SCENE_FOLDER) {
-            Some(rel) => {
-                engine_host::files::normalize(&self.start_dir.join(String::from_utf8_lossy(rel).as_ref()))
-            }
-            // Kept apart from the running folder, which a failed restore leaves in place.
-            None => self.start_dir.clone(),
-        }
+        snapshot_dir(&self.start_dir, snap)
     }
 
     /// Puts a snapshot's built world in place: the events of the ticks left behind go
@@ -645,6 +641,22 @@ impl Sim {
         });
     }
 
+    /// [`Sim::begin_restore`] for a snapshot not read yet (decision 0919): `read` runs on the
+    /// build thread first (a save host reads and migrates its file there), then the world is
+    /// built as for [`Sim::begin_restore`]. A failed read is the restore's result
+    /// ([`Sim::take_restore_result`]) and leaves the world as it is. Run no tick until
+    /// [`Sim::poll_build`] has committed it.
+    pub fn begin_restore_read(&mut self, read: crate::build::ReadSnapshot) {
+        self.finish_build();
+        // One short path for the build: the snapshot's folder is found from it there.
+        let start = self.start_dir.clone(); // a folder path, for the build thread
+        let build = self.scene_build(start.clone(), crate::build::Source::Read { read, start }); // the same path twice
+        self.building = Some(Pending {
+            kind: PendingKind::ReadRestore,
+            thread: crate::build::BuildThread::start(build),
+        });
+    }
+
     /// The owned parts of a build into `dir` with this world's tick and random state.
     fn scene_build(&self, dir: PathBuf, source: crate::build::Source) -> crate::build::SceneBuild {
         crate::build::SceneBuild {
@@ -704,7 +716,7 @@ impl Sim {
             PendingKind::Change { path, file } => {
                 let dir = file.parent().map(Path::to_path_buf);
                 let result = match outcome {
-                    Outcome::Built(world) => Ok(*world),
+                    Outcome::Built(world) | Outcome::Restored { world, .. } => Ok(*world),
                     Outcome::ReadFailed(e) => Err(e),
                     Outcome::Failed(e) => Err(e.to_string()),
                     // Not asked for here; build it on this thread instead.
@@ -724,6 +736,10 @@ impl Sim {
                         self.commit_restore(*world, snap.tick, dir);
                         Ok(())
                     }
+                    Outcome::Restored { world, tick, dir } => {
+                        self.commit_restore(*world, tick, dir);
+                        Ok(())
+                    }
                     Outcome::Failed(e) => Err(e),
                     Outcome::ReadFailed(_) | Outcome::Cancelled => {
                         let parts = BuildParts {
@@ -736,6 +752,26 @@ impl Sim {
                 };
                 // A copy for the starter, who may not be the one that committed (a rare
                 // failure's few diagnostics).
+                self.restored = Some(result.clone());
+                BuildDone::Restore(result)
+            }
+            PendingKind::ReadRestore => {
+                let result = match outcome {
+                    Outcome::Restored { world, tick, dir } => {
+                        self.commit_restore(*world, tick, dir);
+                        Ok(())
+                    }
+                    Outcome::Failed(e) => Err(e),
+                    // Nothing was read that could be built here: the world stays.
+                    Outcome::Built(_) | Outcome::ReadFailed(_) | Outcome::Cancelled => Err(Errors::from(
+                        crate::Diagnostic::error(
+                            "sim.restore_stopped",
+                            "the restore was stopped before it finished",
+                        )
+                        .fix("ask again"),
+                    )),
+                };
+                // A copy for the starter, as above.
                 self.restored = Some(result.clone());
                 BuildDone::Restore(result)
             }
@@ -1057,6 +1093,16 @@ pub(crate) fn world_from(
 
 /// The world of a snapshot before its event log: the scene, every init, then each module's
 /// saved bytes (decision 0909: all of it may run off the ticking thread).
+/// The scene folder `snap` names (decision 0888) against the start folder `start`, else
+/// `start` itself.
+pub(crate) fn snapshot_dir(start: &Path, snap: &SimSnapshot) -> PathBuf {
+    match snap.modules.get(SCENE_FOLDER) {
+        Some(rel) => engine_host::files::normalize(&start.join(String::from_utf8_lossy(rel).as_ref())),
+        // Kept apart from the running folder, which a failed restore leaves in place.
+        None => start.to_path_buf(),
+    }
+}
+
 pub(crate) fn snapshot_world(parts: &BuildParts<'_>, snap: &SimSnapshot) -> Result<World> {
     let rng = SimRng::new(snap.rng);
     let clock = SimClock { tick: snap.tick };

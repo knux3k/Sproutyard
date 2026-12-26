@@ -799,16 +799,18 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             let mut shown = false;
             if fs.should_render && !exit_requested {
                 if loading.uploading() {
-                    // The new world's models stream in behind the card.
+                    // The new world's meshes, textures and pipelines come in behind the card a
+                    // few milliseconds a frame, and its models stream in (decision 0919).
                     let frame: FrameData = pace.extract(&sim.world);
-                    match undrawn.sift(renderer.prepare(&frame)) {
+                    let (found, left) = renderer.prepare_step(&frame);
+                    match undrawn.sift(found) {
                         Ok(found) => found.iter().for_each(|d| hooks.problem(d)),
                         Err(e) => {
                             result = Err(e);
                             break;
                         }
                     }
-                    loading.prepared();
+                    loading.prepared(left);
                 }
                 if load_layer.as_ref().is_none_or(|l| l.loading != loading.count()) {
                     // A new loading's card: the old one's images go first, after the GPU.

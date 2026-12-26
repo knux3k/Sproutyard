@@ -142,7 +142,44 @@ pub(crate) struct GameShaderGpu {
     coverage: Option<CoverageRecipe>,
 }
 
+/// A form of a game shader made on first use: the one-pass stereo form (`true`: of its
+/// skinned variant), or the coverage form (`true`: into the floating-point target).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Form {
+    Stereo(bool),
+    Coverage(bool),
+}
+
 impl GameShaderGpu {
+    /// Whether `form` is made, or there is none to make.
+    pub(super) fn form_made(&self, form: Form) -> bool {
+        match form {
+            Form::Stereo(skinned) => match &self.stereo {
+                Some(r) if !skinned || self.skinned.is_some() => r.made[usize::from(skinned)].get().is_some(),
+                _ => true,
+            },
+            Form::Coverage(hdr) => self
+                .coverage
+                .as_ref()
+                .is_none_or(|r| r.made[usize::from(hdr)].get().is_some()),
+        }
+    }
+
+    /// Makes `form` (nothing when it is made).
+    pub(super) fn make_form(&self, form: Form) {
+        match form {
+            Form::Stereo(false) => {
+                let _ = self.stereo();
+            }
+            Form::Stereo(true) => {
+                let _ = self.skinned_stereo();
+            }
+            Form::Coverage(hdr) => {
+                let _ = self.coverage(hdr);
+            }
+        }
+    }
+
     /// The lit pipeline that draws both eyes in one pass (decision 0710), made on first use;
     /// `None` when the device cannot or the stereo form does not compile (the frame then
     /// draws each eye in its own pass).
@@ -393,6 +430,10 @@ struct SlotLayouts {
     cut_shadow: wgpu::PipelineLayout,
 }
 
+/// A shader a loading step began: the source and stamp it is built from, and its steps,
+/// `None` while the loading worker has them (decision 0919, `ahead.rs`).
+type Building = (Arc<str>, Stamp, Option<Box<ShaderSteps>>);
+
 pub(crate) struct GameShading {
     /// Per kind of texture slots: the layouts. Key 0 (every slot a filtered 2D image) is
     /// made with the shading; the others when a shader first declares them (decision 0596).
@@ -421,6 +462,9 @@ pub(crate) struct GameShading {
     /// Per shader name: its source, what was built from it, and the `game:` snippets it
     /// included as they were (decision 0751), so a changed snippet rebuilds it.
     pub(super) shaders: BTreeMap<String, BuiltShader>,
+    /// Shaders a loading frame's step began and a later one goes on with (decision 0919).
+    /// At most [`MAX_BUILDING`].
+    building: BTreeMap<String, Building>,
     /// Group 3 per distinct material (key: shader, params bits, textures).
     pub(super) groups: BTreeMap<String, wgpu::BindGroup>,
     /// Per material key: the `now` it was last drawn at.
@@ -602,6 +646,7 @@ impl GameShading {
             white,
             white_array,
             shaders: BTreeMap::new(),
+            building: BTreeMap::new(),
             groups: BTreeMap::new(),
             used: BTreeMap::new(),
             now: 0,
@@ -834,6 +879,255 @@ fn material_key(m: &ShaderMaterial) -> String {
     key
 }
 
+/// Where a [`ShaderSteps`] is: each step makes one module or pipeline, in the order a build
+/// in one go makes them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    Module,
+    /// The lit pipeline into the final target, then the HDR one.
+    Lit(u8),
+    Shadow,
+    CutShadow,
+    SkinnedModule,
+    /// The skinned lit pipeline into the final target, then the HDR one.
+    Skinned(u8),
+    Done,
+}
+
+/// A game shader being built one module or pipeline at a time (decision 0919), so a loading
+/// frame's step budget can stop between them. Built in one go ([`Renderer::build_game_shader`])
+/// it makes the same module and pipelines in the same order, with the same errors: a rigid
+/// part that does not compile fails the shader; a skinned part that does not leaves it without
+/// a skinned form. Each step has its own error scope, so nothing made between steps (another
+/// frame's work) is taken for its error.
+///
+/// Ownership: the game shading keeps at most [`MAX_BUILDING`] of these, one per shader name,
+/// while they are built over several frames; the handles inside are wgpu reference counts.
+pub(super) struct ShaderSteps {
+    options: ShaderOptions,
+    blend: Option<wgpu::BlendState>,
+    samples: u32,
+    format: wgpu::TextureFormat,
+    wgsl: String,
+    skinned_wgsl: String,
+    /// The snippets the source includes, to name the one a compile error is in.
+    included: shader_lib::Included,
+    /// Lines of the composed shader where the game source and the snippets start.
+    lines: (usize, usize),
+    /// Lit, skinned lit, shadow and cut-shadow layouts.
+    layouts: [wgpu::PipelineLayout; 4],
+    stereo_layout: wgpu::PipelineLayout,
+    next: Step,
+    module: Option<wgpu::ShaderModule>,
+    lit: Vec<wgpu::RenderPipeline>,
+    shadow: Option<wgpu::RenderPipeline>,
+    cut_shadow: Option<wgpu::RenderPipeline>,
+    skinned_module: Option<wgpu::ShaderModule>,
+    skinned: Vec<wgpu::RenderPipeline>,
+    /// A rigid step that did not compile: the shader fails with this.
+    error: Option<String>,
+}
+
+/// Most game shaders built over several loading frames at once; past it a shader is built in
+/// one go.
+const MAX_BUILDING: usize = 64;
+
+impl ShaderSteps {
+    pub(super) fn done(&self) -> bool {
+        self.next == Step::Done
+    }
+
+    /// Makes the next module or pipeline.
+    pub(super) fn step(&mut self, device: &wgpu::Device, pipes: &crate::pipeline_maker::PipelineMaker) {
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let step = self.next;
+        let rigid = rigid_buffers();
+        let skinned_buffers = skinned_buffers();
+        match step {
+            Step::Module => {
+                self.module = Some(device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("game shader"),
+                    source: wgpu::ShaderSource::Wgsl(self.wgsl.as_str().into()),
+                }));
+            }
+            Step::Lit(i) => {
+                if let Some(module) = &self.module {
+                    let spec = self.spec(&self.layouts[0]);
+                    let format = if i == 0 {
+                        self.format
+                    } else {
+                        crate::post::HDR_FORMAT
+                    };
+                    self.lit
+                        .push(spec.pipeline(pipes, module, "vs_hooked", &rigid, format, None));
+                }
+            }
+            Step::Shadow => {
+                if let Some(module) = &self.module {
+                    self.shadow = Some(pipes.render(&wgpu::RenderPipelineDescriptor {
+                        label: Some("game shader depth"),
+                        layout: Some(&self.layouts[2]),
+                        vertex: wgpu::VertexState {
+                            module,
+                            entry_point: Some("vs_shadow_hooked"),
+                            compilation_options: Default::default(),
+                            buffers: &rigid,
+                        },
+                        primitive: wgpu::PrimitiveState::default(),
+                        depth_stencil: Some(super::shadow_depth_state()),
+                        multisample: wgpu::MultisampleState::default(),
+                        fragment: None,
+                        multiview_mask: None,
+                        cache: None,
+                    }));
+                }
+            }
+            // Cut shadows (decision 0596): the lit vertex stage (it moves vertices and passes
+            // what `surface` reads), then a fragment stage that keeps what the surface keeps.
+            // Both faces cast, as in the plain shadow pass.
+            Step::CutShadow => {
+                if let Some(module) = &self.module {
+                    self.cut_shadow = Some(pipes.render(&wgpu::RenderPipelineDescriptor {
+                        label: Some("game shader cut shadow"),
+                        layout: Some(&self.layouts[3]),
+                        vertex: wgpu::VertexState {
+                            module,
+                            entry_point: Some("vs_hooked"),
+                            compilation_options: Default::default(),
+                            buffers: &rigid,
+                        },
+                        primitive: wgpu::PrimitiveState::default(),
+                        depth_stencil: Some(super::shadow_depth_state()),
+                        multisample: wgpu::MultisampleState::default(),
+                        fragment: Some(wgpu::FragmentState {
+                            module,
+                            entry_point: Some("fs_shadow_cut"),
+                            compilation_options: Default::default(),
+                            targets: &[],
+                        }),
+                        multiview_mask: None,
+                        cache: None,
+                    }));
+                }
+            }
+            Step::SkinnedModule => {
+                self.skinned_module = Some(device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some("skinned game shader"),
+                    source: wgpu::ShaderSource::Wgsl(self.skinned_wgsl.as_str().into()),
+                }));
+            }
+            Step::Skinned(i) => {
+                if let Some(module) = &self.skinned_module {
+                    let spec = self.spec(&self.layouts[1]);
+                    let format = if i == 0 {
+                        self.format
+                    } else {
+                        crate::post::HDR_FORMAT
+                    };
+                    let entry = "vs_skinned_hooked";
+                    self.skinned
+                        .push(spec.pipeline(pipes, module, entry, &skinned_buffers, format, None));
+                }
+            }
+            Step::Done => {}
+        }
+        let failed = crate::gpu::scope_error(scope);
+        self.next = self.after(step, failed);
+    }
+
+    /// The step after `step`, given the error it made.
+    fn after(&mut self, step: Step, failed: Option<wgpu::Error>) -> Step {
+        let skinned_part = matches!(step, Step::SkinnedModule | Step::Skinned(_));
+        if let Some(err) = failed {
+            if skinned_part {
+                // The rigid form still draws; skinned draws use the standard skinned shader.
+                self.skinned_module = None;
+                self.skinned.clear();
+                return Step::Done;
+            }
+            let (line, block_line) = self.lines;
+            self.error = Some(self.included.explain(
+                &format!("{err} (the game source starts at line {line} of the composed shader)"),
+                block_line,
+            ));
+            return Step::Done;
+        }
+        let o = &self.options;
+        let shadow = o.has_vertex && o.casts_shadows();
+        // Skinned draws of a shader that reads the scene's depth use the standard skinned
+        // shader: their per-frame groups do not carry the depth copy.
+        let skinned = !o.scene_depth;
+        match step {
+            Step::Module => Step::Lit(0),
+            Step::Lit(0) => Step::Lit(1),
+            Step::Lit(_) if shadow => Step::Shadow,
+            Step::Lit(_) | Step::Shadow if o.cut_shadows => Step::CutShadow,
+            Step::Lit(_) | Step::Shadow | Step::CutShadow if skinned => Step::SkinnedModule,
+            Step::SkinnedModule => Step::Skinned(0),
+            Step::Skinned(0) => Step::Skinned(1),
+            _ => Step::Done,
+        }
+    }
+
+    fn spec<'a>(&'a self, layout: &'a wgpu::PipelineLayout) -> LitSpec<'a> {
+        LitSpec {
+            layout,
+            options: &self.options,
+            blend: self.blend,
+            samples: self.samples,
+            coverage: false,
+        }
+    }
+
+    /// The built shader, once [`ShaderSteps::done`].
+    pub(super) fn finish(self, shared: &super::shared::Shared) -> Result<GameShaderGpu, String> {
+        if let Some(e) = self.error {
+            return Err(e);
+        }
+        let mut lit = self.lit.into_iter();
+        let (Some(module), Some(final_lit), Some(hdr_lit)) = (self.module, lit.next(), lit.next()) else {
+            return Err("the game shader was not built".into());
+        };
+        let mut skinned = self.skinned.into_iter();
+        let skinned = match (skinned.next(), skinned.next()) {
+            (Some(a), Some(b)) => Some([a, b]),
+            _ => None,
+        };
+        let [lit_layout, skinned_lit_layout, _, _] = self.layouts;
+        let stereo = shared.multiview.then(|| StereoRecipe {
+            device: shared.device.clone(), // a handle
+            pipes: shared.pipes.clone(),   // a handle and the shared counter
+            rigid: (self.stereo_layout, stereo_source(&self.wgsl, &self.options)),
+            skinned: skinned
+                .is_some()
+                .then(|| (skinned_lit_layout, super::multiview::source(&self.skinned_wgsl))),
+            blend: self.blend,
+            samples: self.samples,
+            format: self.format,
+            made: Default::default(),
+        });
+        // Cut-out parts under multisampling get coverage pipelines when a frame asks (REN-2).
+        let coverage =
+            (self.options.blend == ShaderBlend::Opaque && self.samples > 1).then(|| CoverageRecipe {
+                pipes: shared.pipes.clone(), // a handle and the shared counter
+                module,
+                layout: lit_layout,
+                samples: self.samples,
+                format: self.format,
+                made: Default::default(),
+            });
+        Ok(GameShaderGpu {
+            options: self.options,
+            cut_shadow: self.cut_shadow,
+            lit: [final_lit, hdr_lit],
+            shadow: self.shadow,
+            skinned,
+            stereo,
+            coverage,
+        })
+    }
+}
+
 impl Renderer {
     /// Compiles new or changed game shaders and builds material groups for the frame.
     /// Returns (shader or material, message) for each problem.
@@ -888,7 +1182,7 @@ impl Renderer {
                 ));
             }
             let ok = match self.ensure_game_shader(&m.shader, frame) {
-                Ok(()) => true,
+                Ok(built) => built,
                 Err(msg) => {
                     problems.push((m.shader.clone(), msg));
                     false
@@ -921,35 +1215,54 @@ impl Renderer {
     /// forms for the targets in `coverage` ([final, HDR]). So a shader first drawn in play
     /// compiles nothing then (decision 0722). A shader that does not compile is reported
     /// where it is drawn, as before.
-    pub(super) fn warm_game_shaders(&mut self, frame: &FrameData, stereo: bool, coverage: [bool; 2]) {
+    pub(super) fn warm_game_shaders(&mut self, frame: &FrameData, stereo: bool, coverage: [bool; 2]) -> bool {
         if frame.game_shaders.is_empty() {
-            return;
+            return true;
         }
         if self.game.is_none() {
             self.game = Some(GameShading::new(self));
         }
+        // A loading frame's step may leave some for later (decision 0919): false then.
+        let mut complete = true;
         for name in frame.game_shaders.keys() {
             // An error is kept with the shader and reported by the frame that draws it.
-            let _ = self.ensure_game_shader(name, frame);
+            if let Ok(false) = self.ensure_game_shader(name, frame) {
+                complete = false;
+            }
         }
-        let Some(game) = self.game.as_ref() else {
-            return;
-        };
-        for shader in game
-            .shaders
-            .values()
-            .filter_map(|(_, built, _)| built.as_ref().ok())
-        {
-            if stereo {
-                let _ = shader.stereo();
-                if shader.skinned.is_some() {
-                    let _ = shader.skinned_stereo();
+        // The forms not made yet, in name order, each a step's unit.
+        let mut forms: Vec<(String, Form)> = Vec::new();
+        if let Some(game) = self.game.as_ref() {
+            for (name, (_, built, _)) in &game.shaders {
+                let Ok(shader) = built.as_ref() else { continue };
+                let wanted = [
+                    (stereo, Form::Stereo(false)),
+                    (stereo, Form::Stereo(true)),
+                    (coverage[0], Form::Coverage(false)),
+                    (coverage[1], Form::Coverage(true)),
+                ];
+                for (want, form) in wanted {
+                    if want && !shader.form_made(form) {
+                        forms.push((name.clone(), form)); // a short name per form left
+                    }
                 }
             }
-            for hdr in [false, true].into_iter().filter(|&h| coverage[usize::from(h)]) {
-                let _ = shader.coverage(hdr);
+        }
+        for (name, form) in forms {
+            if self.step_spent() {
+                complete = false;
+                break;
+            }
+            let shader = self
+                .game
+                .as_ref()
+                .and_then(|g| g.shaders.get(&name))
+                .and_then(|(_, b, _)| b.as_ref().ok());
+            if let Some(shader) = shader {
+                shader.make_form(form);
             }
         }
+        complete
     }
 
     pub(super) fn shader_source(&self, name: &str, frame: &FrameData) -> Result<Arc<str>, String> {
@@ -967,7 +1280,9 @@ impl Renderer {
         ))
     }
 
-    fn ensure_game_shader(&mut self, name: &str, frame: &FrameData) -> Result<(), String> {
+    /// Builds shader `name` if it is new or changed: `Ok(true)` once it is built, `Ok(false)`
+    /// while a loading frame's step left some of it for later (decision 0919).
+    fn ensure_game_shader(&mut self, name: &str, frame: &FrameData) -> Result<bool, String> {
         let cached = self.game.as_ref().and_then(|g| g.shaders.get(name));
         let stored = &frame.game_shaders;
         // Stored sources are compared every frame (a pointer check, rarely a text compare);
@@ -985,202 +1300,169 @@ impl Renderer {
         };
         if let Some(source) = source {
             let stamp = shader_lib::stamp(&source, stored);
-            let built = self.build_game_shader(&source, stored);
-            if let Some(game) = self.game.as_mut() {
-                game.replace_shader(name, source, built, stamp);
+            // A build an earlier step began goes on when it is of the same source.
+            let begun = self
+                .game
+                .as_mut()
+                .and_then(|g| g.building.remove(name))
+                .filter(|(src, st, _)| (Arc::ptr_eq(src, &source) || **src == *source) && *st == stamp);
+            let mut steps = match begun {
+                // On the loading worker: it comes back in a later step (a prepare outside a
+                // step waited for it at its start).
+                Some((src, st, None)) => {
+                    if let Some(g) = self.game.as_mut() {
+                        g.building.insert(name.to_string(), (src, st, None));
+                    }
+                    self.step_wait();
+                    return Ok(false);
+                }
+                Some((_, _, Some(steps))) => Ok(steps),
+                None => self.plan_game_shader(&source, stored).map(Box::new),
+            };
+            let room = self
+                .game
+                .as_ref()
+                .is_some_and(|g| g.building.len() < MAX_BUILDING);
+            if let Ok(s) = steps.as_mut() {
+                while !s.done() {
+                    if !room || !self.step_spent_or_ahead() {
+                        s.step(&self.shared.device, &self.shared.pipes);
+                        continue;
+                    }
+                    break;
+                }
+            }
+            match steps {
+                Ok(s) if !s.done() => {
+                    self.shader_later(name, source, stamp, s);
+                    return Ok(false);
+                }
+                steps => {
+                    let built = steps.and_then(|s| s.finish(&self.shared));
+                    if let Some(game) = self.game.as_mut() {
+                        game.replace_shader(name, source, built, stamp);
+                    }
+                }
             }
         }
         match self.game.as_ref().and_then(|g| g.shaders.get(name)) {
-            Some((_, Ok(_), _)) => Ok(()),
+            Some((_, Ok(_), _)) => Ok(true),
             Some((_, Err(msg), _)) => Err(msg.clone()),
             None => Err(format!("no game shader named `{name}`")),
         }
     }
 
-    /// `stored` is the frame's `GameShaders`, for `// @include game:` snippets.
+    /// During a step, whether the next module or pipeline of a game shader waits: true when
+    /// the loading worker takes it (it is handed over by `shader_later`) or the budget is spent.
+    fn step_spent_or_ahead(&mut self) -> bool {
+        if self.ahead_usable() {
+            return true;
+        }
+        self.step_spent()
+    }
+
+    /// Keeps a shader whose build goes on in a later step: handed to the loading worker for its
+    /// next module or pipeline when the worker is free, else kept here (decision 0919).
+    fn shader_later(&mut self, name: &str, source: Arc<str>, stamp: Stamp, steps: Box<ShaderSteps>) {
+        let job = super::ahead::Job::Shader {
+            name: name.to_string(),
+            source: Arc::clone(&source), // a reference count, for the entry kept here
+            stamp: stamp.clone(),        // empty unless the source includes snippets
+            steps,
+            device: self.shared.device.clone(), // a handle
+            pipes: self.shared.pipes.clone(),   // a handle and the shared counters
+        };
+        let kept = match self.hand_off(job) {
+            Ok(()) => None,
+            Err(super::ahead::Job::Shader { steps, .. }) => {
+                self.step_wait();
+                Some(steps)
+            }
+            // Never another kind: the job comes back as it went. Planned again next look.
+            Err(_) => return,
+        };
+        if let Some(g) = self.game.as_mut() {
+            g.building.insert(name.to_string(), (source, stamp, kept));
+        }
+    }
+
+    /// A shader's step back from the loading worker: kept for the next look.
+    pub(super) fn shader_back(
+        &mut self,
+        name: String,
+        source: Arc<str>,
+        stamp: Stamp,
+        steps: Box<ShaderSteps>,
+    ) {
+        if let Some(g) = self.game.as_mut() {
+            g.building.insert(name, (source, stamp, Some(steps)));
+        }
+    }
+
+    /// `stored` is the frame's `GameShaders`, for `// @include game:` snippets. Builds the
+    /// whole shader now: every step of [`ShaderSteps`] in turn.
     pub(super) fn build_game_shader(
         &mut self,
         source: &str,
         stored: &BTreeMap<String, Arc<str>>,
     ) -> Result<GameShaderGpu, String> {
+        let mut steps = self.plan_game_shader(source, stored)?;
+        while !steps.done() {
+            steps.step(&self.shared.device, &self.shared.pipes);
+        }
+        steps.finish(&self.shared)
+    }
+
+    /// What building `source` takes, made on this thread (options, the composed source, the
+    /// layouts); the module and pipelines are made by [`ShaderSteps::step`].
+    fn plan_game_shader(
+        &mut self,
+        source: &str,
+        stored: &BTreeMap<String, Arc<str>>,
+    ) -> Result<ShaderSteps, String> {
         let options = ShaderOptions::parse(source)?;
         let included = shader_lib::resolve(source, stored, &self.base_dir)?;
         let (wgsl, line, block_line) = compose(source, &included.block, &options)?;
         let shared = &self.shared;
-        let layouts = self
-            .game
-            .as_mut()
-            .ok_or(NOT_SET_UP)?
-            .layouts(shared, layout_key(&options));
+        let game = self.game.as_mut().ok_or(NOT_SET_UP)?;
+        let key = layout_key(&options);
+        let l = game.layouts(shared, key);
         // Handles (reference counted): the layouts stay with the shading.
-        let (lit_layout, skinned_lit_layout, shadow_layout, cut_layout) = (
-            layouts.lit.clone(),
-            layouts.skinned_lit.clone(),
-            layouts.shadow.clone(),
-            layouts.cut_shadow.clone(),
+        let (lit, skinned_lit, shadow, cut) = (
+            l.lit.clone(),
+            l.skinned_lit.clone(),
+            l.shadow.clone(),
+            l.cut_shadow.clone(),
         );
-        let (device, pipes) = (&self.shared.device, &self.shared.pipes);
-        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("game shader"),
-            source: wgpu::ShaderSource::Wgsl(wgsl.as_str().into()),
-        });
-        let buffers = rigid_buffers();
-        let blend = blend_state(options.blend);
-        let spec = LitSpec {
-            layout: &lit_layout,
-            options: &options,
-            blend,
-            samples: self.sample_count,
-            coverage: false,
-        };
-        let lit = [
-            spec.pipeline(pipes, &module, "vs_hooked", &buffers, self.color_format, None),
-            spec.pipeline(
-                pipes,
-                &module,
-                "vs_hooked",
-                &buffers,
-                crate::post::HDR_FORMAT,
-                None,
-            ),
-        ];
-        let shadow = (options.has_vertex && options.casts_shadows()).then(|| {
-            pipes.render(&wgpu::RenderPipelineDescriptor {
-                label: Some("game shader depth"),
-                layout: Some(&shadow_layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_shadow_hooked"),
-                    compilation_options: Default::default(),
-                    buffers: &buffers,
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: Some(super::shadow_depth_state()),
-                multisample: wgpu::MultisampleState::default(),
-                fragment: None,
-                multiview_mask: None,
-                cache: None,
-            })
-        });
-        // Cut shadows (decision 0596): the lit vertex stage (it moves vertices and passes what
-        // `surface` reads), then a fragment stage that keeps what the surface keeps. Both
-        // faces cast, as in the plain shadow pass.
-        let cut_shadow = options.cut_shadows.then(|| {
-            pipes.render(&wgpu::RenderPipelineDescriptor {
-                label: Some("game shader cut shadow"),
-                layout: Some(&cut_layout),
-                vertex: wgpu::VertexState {
-                    module: &module,
-                    entry_point: Some("vs_hooked"),
-                    compilation_options: Default::default(),
-                    buffers: &buffers,
-                },
-                primitive: wgpu::PrimitiveState::default(),
-                depth_stencil: Some(super::shadow_depth_state()),
-                multisample: wgpu::MultisampleState::default(),
-                fragment: Some(wgpu::FragmentState {
-                    module: &module,
-                    entry_point: Some("fs_shadow_cut"),
-                    compilation_options: Default::default(),
-                    targets: &[],
-                }),
-                multiview_mask: None,
-                cache: None,
-            })
-        });
-        if let Some(err) = crate::gpu::scope_error(scope) {
-            return Err(included.explain(
-                &format!("{err} (the game source starts at line {line} of the composed shader)"),
-                block_line,
-            ));
-        }
-        let skinned_wgsl = crate::skinning::skinned_game_source(&wgsl);
-        // Skinned draws of a shader that reads the scene's depth use the standard skinned
-        // shader: their per-frame groups do not carry the depth copy.
-        let skinned = if options.scene_depth {
-            None
-        } else {
-            self.build_skinned_game_shader(&options, &skinned_wgsl, blend, &skinned_lit_layout)
-        };
         // Only devices that can draw both eyes in one pass keep what the stereo form needs
-        // (decision 0710); the stereo pipelines are made the first time a stereo frame asks.
-        // A shader that reads the scene's depth reads both eyes' copy in its stereo form.
-        let stereo_layout = match (self.shared.multiview && options.scene_depth, self.game.as_mut()) {
-            (true, Some(game)) => game
-                .layouts(shared, layout_key(&options) | SCENE_DEPTH_EYES_KEY)
-                .lit
-                .clone(),
-            _ => lit_layout.clone(),
+        // (decision 0710). A shader that reads the scene's depth reads both eyes' copy in its
+        // stereo form.
+        let stereo_layout = if shared.multiview && options.scene_depth {
+            game.layouts(shared, key | SCENE_DEPTH_EYES_KEY).lit.clone() // a handle
+        } else {
+            lit.clone() // a handle
         };
-        let stereo = self.shared.multiview.then(|| StereoRecipe {
-            device: device.clone(),
-            pipes: pipes.clone(),
-            rigid: (stereo_layout, stereo_source(&wgsl, &options)),
-            skinned: skinned.is_some().then(|| {
-                (
-                    skinned_lit_layout.clone(),
-                    super::multiview::source(&skinned_wgsl),
-                )
-            }),
-            blend,
+        let skinned_wgsl = crate::skinning::skinned_game_source(&wgsl);
+        Ok(ShaderSteps {
+            options,
+            blend: blend_state(options.blend),
             samples: self.sample_count,
             format: self.color_format,
-            made: Default::default(),
-        });
-        // Cut-out parts under multisampling get coverage pipelines when a frame asks (REN-2).
-        let coverage =
-            (options.blend == ShaderBlend::Opaque && self.sample_count > 1).then(|| CoverageRecipe {
-                pipes: pipes.clone(),
-                module: module.clone(),
-                layout: lit_layout.clone(),
-                samples: self.sample_count,
-                format: self.color_format,
-                made: Default::default(),
-            });
-        Ok(GameShaderGpu {
-            options,
-            cut_shadow,
-            lit,
-            shadow,
-            skinned,
-            stereo,
-            coverage,
+            wgsl,
+            skinned_wgsl,
+            included,
+            lines: (line, block_line),
+            layouts: [lit, skinned_lit, shadow, cut],
+            stereo_layout,
+            next: Step::Module,
+            module: None,
+            lit: Vec::new(),
+            shadow: None,
+            cut_shadow: None,
+            skinned_module: None,
+            skinned: Vec::new(),
+            error: None,
         })
-    }
-
-    /// The skinned variant of a game shader that compiled (decision 0185); `None` if it
-    /// does not compile (the rigid variant still draws).
-    fn build_skinned_game_shader(
-        &self,
-        options: &ShaderOptions,
-        skinned_wgsl: &str,
-        blend: Option<wgpu::BlendState>,
-        layout: &wgpu::PipelineLayout,
-    ) -> Option<[wgpu::RenderPipeline; 2]> {
-        let (device, pipes) = (&self.shared.device, &self.shared.pipes);
-        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
-        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("skinned game shader"),
-            source: wgpu::ShaderSource::Wgsl(skinned_wgsl.into()),
-        });
-        let buffers = skinned_buffers();
-        let spec = LitSpec {
-            layout,
-            options,
-            blend,
-            samples: self.sample_count,
-            coverage: false,
-        };
-        let entry = "vs_skinned_hooked";
-        let lit = [
-            spec.pipeline(pipes, &module, entry, &buffers, self.color_format, None),
-            spec.pipeline(pipes, &module, entry, &buffers, crate::post::HDR_FORMAT, None),
-        ];
-        match crate::gpu::scope_error(scope) {
-            Some(_) => None,
-            None => Some(lit),
-        }
     }
 
     fn ensure_game_group(&mut self, key: &str, m: &ShaderMaterial) -> Result<(), String> {

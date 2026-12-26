@@ -25,6 +25,7 @@
 //! State is a few bit masks: bit `v` of a mask is variant `v`, bit `t` of `targets` target `t`.
 
 use super::Renderer;
+use super::ahead::{Job, Set};
 use super::variants::{self, BLENDED, DOUBLE_SIDED, VARIANTS};
 use crate::extract::FrameData;
 use engine_core::spatial::ParticleBlend;
@@ -69,6 +70,14 @@ impl Warm {
         self.particles_made = 0;
         self.targets_made = 0;
     }
+}
+
+/// One warm-up pipeline: a lit or skinned variant into a target, or a particle blend mode
+/// into a target.
+#[derive(Debug, Clone, Copy)]
+enum WarmItem {
+    Variant(Set, usize, usize),
+    Particle(usize, usize),
 }
 
 /// The variants a part of sidedness `double_sided` and own variant `own` can be drawn with.
@@ -131,26 +140,92 @@ impl Renderer {
             return;
         }
         let targets = w.targets;
-        w.made = w.wanted;
-        w.particles_made = w.particles_wanted;
-        w.targets_made = targets;
-        let rt = self.rt.as_ref();
+        // The list, in the order they were always made: per target the lit, skinned and
+        // particle variants. Each is a unit of a loading frame's step (decision 0919); the
+        // seam where several threads can build a step's share (decision 0904).
+        let mut list = Vec::new();
+        let traced = self.rt.is_some();
         for t in (0..variants::TARGETS).filter(|t| targets & (1 << t) != 0) {
             for v in (0..VARIANTS).filter(|v| lit[0] & (1 << v) != 0) {
-                self.lit.pbr.get(v, t);
-                if let Some(rt) = rt {
-                    rt.lit.pbr.get(v, t);
+                list.push(WarmItem::Variant(Set::Lit, v, t));
+                if traced {
+                    list.push(WarmItem::Variant(Set::TracedLit, v, t));
                 }
             }
             for v in (0..VARIANTS).filter(|v| lit[1] & (1 << v) != 0) {
-                self.skinning.lit.get(v, t);
-                if let Some(rt) = rt {
-                    rt.skinned.get(v, t);
+                list.push(WarmItem::Variant(Set::Skinned, v, t));
+                if traced {
+                    list.push(WarmItem::Variant(Set::TracedSkinned, v, t));
                 }
             }
             for b in (0..2).filter(|b| particles & (1 << b) != 0) {
+                list.push(WarmItem::Particle(b, t));
+            }
+        }
+        for item in list {
+            if self.warm_made(item) {
+                continue;
+            }
+            // During a step the loading worker makes it, one at a time (decision 0919); else
+            // it is made here, while the step's budget lasts. The rest wait for a later step:
+            // the masks stay, so the next look lists them again (what was made is skipped).
+            if self.ahead_usable() {
+                if self.hand_off(self.warm_job(item)).is_err() && self.ahead_usable() {
+                    self.step_wait();
+                }
+                if self.ahead_usable() {
+                    return;
+                }
+            }
+            if self.step_spent() {
+                return;
+            }
+            self.warm_make(item);
+        }
+        let w = &mut self.warm;
+        w.made = w.wanted;
+        w.particles_made = w.particles_wanted;
+        w.targets_made = targets;
+    }
+
+    /// Whether `item` is made (or has nothing to make: ray tracing went off).
+    fn warm_made(&self, item: WarmItem) -> bool {
+        match item {
+            WarmItem::Variant(set, v, t) => self.variant_set(set).is_none_or(|p| p.made(v, t)),
+            WarmItem::Particle(b, t) => self.particles.pipeline_made(b, t),
+        }
+    }
+
+    /// Makes `item` here.
+    fn warm_make(&self, item: WarmItem) {
+        match item {
+            WarmItem::Variant(set, v, t) => {
+                if let Some(p) = self.variant_set(set) {
+                    p.get(v, t);
+                }
+            }
+            WarmItem::Particle(b, t) => {
                 self.particles.pipeline(b, t);
             }
+        }
+    }
+
+    /// The loading worker's job that makes `item`.
+    fn warm_job(&self, item: WarmItem) -> Job {
+        match item {
+            WarmItem::Variant(set, variant, target) => Job::Variant {
+                set,
+                variant,
+                target,
+                make: self
+                    .variant_set(set)
+                    .map_or_else(|| self.lit.pbr.maker(), |p| p.maker()),
+            },
+            WarmItem::Particle(blend, target) => Job::Particle {
+                blend,
+                target,
+                make: self.particles.maker(),
+            },
         }
     }
 
@@ -167,8 +242,10 @@ impl Renderer {
         if same {
             return;
         }
-        self.warm.game_seen = Some((std::sync::Arc::clone(&frame.game_shaders), stereo, coverage));
-        self.warm_game_shaders(frame, stereo, coverage);
+        // A loading frame's step that left some for later looks again next frame (decision 0919).
+        if self.warm_game_shaders(frame, stereo, coverage) {
+            self.warm.game_seen = Some((std::sync::Arc::clone(&frame.game_shaders), stereo, coverage));
+        }
     }
 
     /// Ends the first frame's warm-up (called at the end of every recording).
@@ -196,6 +273,19 @@ impl Renderer {
         errors
     }
 
+    /// Pipelines made from here to [`Renderer::end_warm_work`] are warm-up, not late (a
+    /// loading frame's step, decision 0919). Returns the count so far.
+    pub(super) fn begin_warm_work(&self) -> u32 {
+        self.shared.pipes.set_late(false);
+        self.shared.pipes.made()
+    }
+
+    /// Ends what [`Renderer::begin_warm_work`] began (`before` is what it returned).
+    pub(super) fn end_warm_work(&mut self, before: u32) {
+        self.shared.pipes.set_late(self.warm.first_frame_done);
+        self.warm.warm += self.shared.pipes.made() - before;
+    }
+
     /// Fonts loaded and glyph blocks baked after the first frame that no `UiFontsReady` asked
     /// for ahead (decision 0713): each one paused the frame that first drew that text.
     pub fn late_fonts(&self) -> u32 {
@@ -208,7 +298,7 @@ impl Renderer {
 
     /// Pipelines made since this renderer was created.
     pub fn pipelines_made(&self) -> u32 {
-        self.shared.pipes.made()
+        self.shared.pipes.made() + self.shared.pipes.made_ahead()
     }
 
     /// Pipelines made after warm-up: outside the first frame and [`Renderer::warm_up`]. Each

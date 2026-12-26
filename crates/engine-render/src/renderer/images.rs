@@ -69,6 +69,11 @@ impl Renderer {
             });
         }
         if !self.sprite_textures.contains_key(image) {
+            // A loading frame's budget is spent: this image loads in a later step (decision
+            // 0919).
+            if self.step_spent() {
+                return None;
+            }
             // A new run-time image: GPU copies of generated images the registry has dropped go
             // too, so the cache stays within the registry's bound (decision 0286).
             if image.starts_with(GENERATED) {

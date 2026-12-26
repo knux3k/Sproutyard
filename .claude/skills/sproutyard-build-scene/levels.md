@@ -20,7 +20,8 @@ Answers are short on purpose: counts, ids and bounds, never one row per entity.
   built-in shape; a glTF model counts as a point.
 
 Going from one level to the next: a script sets the `SceneChange` resource. A window then
-loads the next scene off the frame, runs no tick until its models are on the GPU, and shows
+loads the next scene off the frame, runs no tick until its models, meshes, textures and
+pipelines are on the GPU (a few milliseconds of uploads a frame, 0919), and shows
 the asking scene's `LoadingCard` resource meanwhile (`background`, `image` or "", `bar`,
 `tips`). Give a scene with large models a card; the ticks are the same with or without one.
 

@@ -396,3 +396,61 @@ fn a_restore_built_on_another_thread_is_the_same_restore() {
     b.step();
     assert!(matches!(b.take_restore_result(), Some(Ok(()))));
 }
+
+/// Decision 0919: a restore whose snapshot is read on the build thread (a save host reads and
+/// migrates its file there) is the same restore; a read that fails is the restore's error and
+/// leaves the world as it was.
+#[test]
+fn a_restore_read_on_the_build_thread_is_the_same_restore() {
+    let d = Dir::new("read-restore");
+    let g = game(0);
+    let mut a = sim(&g, 5, &d.0);
+    a.run(3);
+    let snap = a.save_state();
+    let saved = a.state_hash();
+    a.run(4);
+    let mut b = sim(&g, 5, &d.0);
+    b.run(7);
+    a.restore(&snap).unwrap();
+    let on = Arc::new(Mutex::new(None::<String>));
+    let seen = Arc::clone(&on); // the build thread's half
+    let read = snap.clone();
+    b.begin_restore_read(Box::new(move || {
+        *seen.lock().unwrap() = std::thread::current().name().map(str::to_string);
+        Ok(read)
+    }));
+    assert!(b.building());
+    let (done, _) = poll_until_done(&mut b);
+    assert!(matches!(done, BuildDone::Restore(Ok(()))));
+    assert_eq!(
+        on.lock().unwrap().as_deref(),
+        Some(BUILD_THREAD),
+        "read on the build thread"
+    );
+    assert!(matches!(b.take_restore_result(), Some(Ok(()))));
+    assert_eq!(b.state_hash(), saved);
+    assert_eq!(a.state_hash(), b.state_hash());
+    a.run(5);
+    b.run(5);
+    assert_eq!(a.state_hash(), b.state_hash());
+    assert_eq!(
+        serde_json::to_string(&a.events().events).unwrap(),
+        serde_json::to_string(&b.events().events).unwrap()
+    );
+    // A read that fails: its error, and the world is unchanged.
+    let before = b.state_hash();
+    b.begin_restore_read(Box::new(|| {
+        Err(engine_core::Diagnostic::error("test.read", "cannot read").into())
+    }));
+    let (done, _) = poll_until_done(&mut b);
+    match done {
+        BuildDone::Restore(Err(e)) => assert_eq!(e.0[0].code, "test.read"),
+        _ => panic!("the read's error"),
+    }
+    assert_eq!(b.state_hash(), before);
+    // A step over it commits it, as for any restore.
+    let now = b.save_state();
+    b.begin_restore_read(Box::new(move || Ok(now)));
+    b.step();
+    assert!(matches!(b.take_restore_result(), Some(Ok(()))));
+}

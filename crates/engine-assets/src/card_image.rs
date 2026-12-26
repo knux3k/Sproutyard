@@ -77,12 +77,10 @@ pub fn paint(width: u32, height: u32, name: &str) -> Result<Image, String> {
     for bar in &bars {
         fill_bar(&mut img, bar);
     }
-    let bytes = crate::text::builtin_font(crate::text::BUILTIN_SANS).ok_or("the built-in font is missing")?;
-    let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
-        .map_err(|e| format!("cannot read the built-in font: {e}"))?;
+    let font = sans()?;
     text(
         &mut img,
-        &font,
+        font,
         "Made with",
         28.0 * k,
         (cx, at(0.0, 47.0).1),
@@ -91,11 +89,11 @@ pub fn paint(width: u32, height: u32, name: &str) -> Result<Image, String> {
     // A long name gets smaller rather than running off the card.
     let mut size = 72.0 * k;
     let most = w as f32 * MOST_WIDTH;
-    let wide = text_width(&font, name, size);
+    let wide = text_width(font, name, size);
     if wide > most {
         size *= most / wide;
     }
-    text(&mut img, &font, name, size, (cx, at(0.0, 125.0).1), NAME_TEXT);
+    text(&mut img, font, name, size, (cx, at(0.0, 125.0).1), NAME_TEXT);
     Ok(img)
 }
 
@@ -138,20 +136,17 @@ pub fn paint_loading(width: u32, height: u32, look: &LoadingLook) -> Result<Imag
         stretch_over(&mut img, pic);
     }
     if let Some(tip) = look.tip.filter(|t| !t.is_empty()) {
-        let bytes =
-            crate::text::builtin_font(crate::text::BUILTIN_SANS).ok_or("the built-in font is missing")?;
-        let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
-            .map_err(|e| format!("cannot read the built-in font: {e}"))?;
+        let font = sans()?;
         let (_, y0, _, _) = loading_bar_rect(w, h);
         let mut size = 28.0 * h as f32 / DESIGN_H;
         let most = w as f32 * MOST_WIDTH;
-        let wide = text_width(&font, tip, size);
+        let wide = text_width(font, tip, size);
         if wide > most {
             size *= most / wide;
         }
         text(
             &mut img,
-            &font,
+            font,
             tip,
             size,
             (w as f32 / 2.0, y0 as f32 - size),
@@ -160,6 +155,21 @@ pub fn paint_loading(width: u32, height: u32, look: &LoadingLook) -> Result<Imag
     }
     paint_loading_bar(&mut img, 0.0, look);
     Ok(img)
+}
+
+/// The built-in sans font, read once per process (decision 0919): reading it took most of
+/// the time a loading picture took to paint, in the first frame of a loading. One font, kept
+/// for the process.
+fn sans() -> Result<&'static fontdue::Font, String> {
+    static SANS: std::sync::OnceLock<Result<fontdue::Font, String>> = std::sync::OnceLock::new();
+    SANS.get_or_init(|| {
+        let bytes =
+            crate::text::builtin_font(crate::text::BUILTIN_SANS).ok_or("the built-in font is missing")?;
+        fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
+            .map_err(|e| format!("cannot read the built-in font: {e}"))
+    })
+    .as_ref()
+    .map_err(String::clone)
 }
 
 /// Paints the bar of a loading picture at `progress` (0 to 1) and returns the first row and
