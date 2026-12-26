@@ -592,6 +592,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut frames: u64 = 0;
     let mut rendered: u64 = 0;
     let mut exit_requested = false;
+    // Whether the game closed itself after hearing the runtime end the session (0917).
+    let mut closed_by_game: Option<bool> = None;
     let mut cpu_ms = Vec::new();
     let mut loop_ms = Vec::new();
     // Late frames as the runtime saw them (decision 0707): its predicted display time skips
@@ -623,6 +625,16 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                             running = true;
                         }
                         xr::SessionState::STOPPING => {
+                            // The runtime ends the session (the player quit from its menu):
+                            // a game that asked hears it first (decision 0917). After the
+                            // game's own `WindowControl.close` it already knows.
+                            if !exit_requested
+                                && let Some(wait) = engine_core::ui::CloseNotice::wait(
+                                    sim.world.get_resource::<engine_core::ui::CloseNotice>(),
+                                )
+                            {
+                                closed_by_game = Some(hear_close(&mut sim, &mut pace, hooks, wait)?);
+                            }
                             session.end().map_err(session_err("end session"))?;
                             running = false;
                         }
@@ -836,12 +848,59 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "problems": problems,
     });
     let mut report = report;
+    if let Some(closed) = closed_by_game {
+        report["closed_by_game"] = json!(closed);
+    }
     if opts.frame_list {
         report["frame_list_columns"] = json!(["interval_ms", "render_cpu_ms", "display_periods"]);
         report["frame_list"] = Value::Array(frame_list);
         report["frames_unlisted"] = json!(frames_unlisted);
     }
     Ok((sim, report))
+}
+
+/// The runtime is ending the session and the game asked to hear it (decision 0917): sets the
+/// recorded action `window.close` to 1, then runs ticks without frames, as fast as they run,
+/// until the game sets `WindowControl.close` or `wait` passes, in wall time or in game time,
+/// whichever comes first. The hooks see every tick, so a save the game asks for is written.
+/// Returns whether the game closed itself.
+pub fn hear_close(
+    sim: &mut Sim,
+    pace: &mut Pacer,
+    hooks: &mut dyn XrHooks,
+    wait: Duration,
+) -> Result<bool, Errors> {
+    let event = engine_input::InputEvent {
+        tick: sim.tick(),
+        input: None,
+        action: Some(engine_core::ui::CLOSE_ACTION.to_string()),
+        value: 1.0,
+        ..engine_input::InputEvent::default()
+    };
+    hooks.inputs(sim, &[event])?;
+    let dt = sim
+        .world
+        .get_resource::<engine_core::builtin::FixedStep>()
+        .map_or(engine_core::builtin::DEFAULT_DT, |s| s.dt);
+    // At least one tick, so the action is seen even with a very long tick.
+    let ticks = ((wait.as_secs_f64() / f64::from(dt.max(1e-6))).ceil() as u64).max(1);
+    let end = Instant::now() + wait;
+    for _ in 0..ticks {
+        pace.step(sim);
+        hooks.tick(sim);
+        hooks.after_ticks(sim);
+        if sim
+            .world
+            .get_resource::<engine_core::ui::WindowControl>()
+            .is_some_and(|w| w.close)
+        {
+            return Ok(true);
+        }
+        if Instant::now() >= end {
+            break;
+        }
+    }
+    Ok(false)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -961,6 +1020,69 @@ fn render_eyes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Hooks standing in for a game: they keep what they were fed and set
+    /// `WindowControl.close` on the tick after `close_after` ticks, if given.
+    struct Game {
+        fed: Vec<engine_input::InputEvent>,
+        ticks: u64,
+        close_after: Option<u64>,
+    }
+
+    impl XrHooks for Game {
+        fn inputs(&mut self, _sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
+            self.fed.extend_from_slice(events);
+            Ok(())
+        }
+        fn tick(&mut self, sim: &mut Sim) {
+            self.ticks += 1;
+            if self.close_after.is_some_and(|n| self.ticks >= n)
+                && let Some(mut w) = sim.world.get_resource_mut::<engine_core::ui::WindowControl>()
+            {
+                w.close = true;
+            }
+        }
+    }
+
+    fn closing_sim() -> Sim {
+        let scene = r#"{"format":"marionette.scene","version":1,"entities":[],
+            "resources":{"WindowControl":{"lock_cursor":false,"close":false}}}"#;
+        Sim::with_modules(scene, None, 1, Default::default(), ".".into()).unwrap()
+    }
+
+    #[test]
+    fn a_game_told_of_the_session_ending_closes_itself_after_its_save() {
+        let mut sim = closing_sim();
+        let mut pace = Pacer::new();
+        let mut game = Game {
+            fed: Vec::new(),
+            ticks: 0,
+            close_after: Some(3),
+        };
+        let closed = hear_close(&mut sim, &mut pace, &mut game, Duration::from_secs(2)).unwrap();
+        assert!(closed);
+        assert_eq!(game.ticks, 3, "it stops on the tick the game closed");
+        assert_eq!(sim.tick(), 3);
+        assert_eq!(game.fed.len(), 1);
+        assert_eq!(game.fed[0].action.as_deref(), Some("window.close"));
+        assert_eq!(game.fed[0].value, 1.0);
+        assert_eq!(game.fed[0].tick, 0, "fed for the first tick it runs");
+    }
+
+    #[test]
+    fn a_stuck_game_is_ended_once_its_wait_has_passed_in_game_time() {
+        let mut sim = closing_sim();
+        let mut pace = Pacer::new();
+        let mut game = Game {
+            fed: Vec::new(),
+            ticks: 0,
+            close_after: None,
+        };
+        // 100 ms at the default 60 ticks a second: at most 6 ticks.
+        let closed = hear_close(&mut sim, &mut pace, &mut game, Duration::from_millis(100)).unwrap();
+        assert!(!closed);
+        assert!((1..=6).contains(&game.ticks), "{}", game.ticks);
+    }
 
     #[test]
     fn a_skipped_display_slot_counts_as_a_late_frame() {
