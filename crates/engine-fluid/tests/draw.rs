@@ -361,3 +361,42 @@ fn a_held_surface_rebuilds_when_a_cell_turns_wet_and_its_seams_stay_within_the_h
         }
     }
 }
+
+/// Decision 0871: an edge fade draws the surface with the fading shader and its length, and
+/// stores that shader only once a field fades; a surface without it keeps the plain one.
+#[test]
+fn an_edge_fade_draws_with_the_fading_shader_and_stores_it_only_when_used() {
+    let stored = |s: &Sim| {
+        s.world
+            .get_resource::<engine_core::shader::GameShaders>()
+            .and_then(|g| g.get(engine_fluid::draw::SHADER_EDGE).cloned())
+    };
+    let mut plain = pool(1.0);
+    plain.step();
+    assert!(stored(&plain).is_none(), "no field fades: not stored");
+    let mut s = pool_with(1.0, r#","FluidSurfaceEdge":{"fade_m":0.75,"depth_tint":false}"#);
+    s.step();
+    let near = draws(&s, Some([8.0, 2.0, 8.0]));
+    assert_eq!(near.len(), 4);
+    assert!(near.iter().all(|d| {
+        d.shader
+            .as_ref()
+            .is_some_and(|m| m.shader == engine_fluid::draw::SHADER_EDGE && m.params.get(2) == Some(&0.75))
+    }));
+    // The per-pixel tint is off by default; on, the shader gets its flag and the depth fade.
+    let mut t = pool_with(1.0, r#","FluidSurfaceEdge":{"fade_m":0.75,"depth_tint":true}"#);
+    t.step();
+    let tinted = draws(&t, Some([8.0, 2.0, 8.0]));
+    assert!(tinted.iter().all(|d| {
+        d.shader
+            .as_ref()
+            .is_some_and(|m| m.params[2..] == [0.75, 1.0, 1.0])
+    }));
+    assert!(
+        near.iter()
+            .all(|d| d.shader.as_ref().is_some_and(|m| m.params[3] == 0.0))
+    );
+    let src = stored(&s).expect("stored once a field fades");
+    assert!(src.starts_with("// @scene_depth") && src.contains("scene_gap(i.world_pos)"));
+    assert!(engine_core::shader::ShaderOptions::parse(&src).is_ok_and(|o| o.scene_depth));
+}

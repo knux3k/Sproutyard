@@ -165,6 +165,44 @@ pub fn decode_one(values: &mut [i32], nx: usize, text: &str) -> Result<usize, St
     Ok(b)
 }
 
+/// Block `b` of one `u64` per cell (counted water, WLD-23, decision 0802), in the same form as
+/// [`encode_one`]; differences wrap, so every `u64` reads back.
+pub fn encode_u64(values: &[u64], nx: usize, b: usize) -> String {
+    let from = (b * BLOCK * nx).min(values.len());
+    let to = ((b + 1) * BLOCK * nx).min(values.len());
+    let mut bytes = Vec::with_capacity((to - from) * 2);
+    let mut last = 0u64;
+    for v in &values[from..to] {
+        put(&mut bytes, v.wrapping_sub(last) as i64);
+        last = *v;
+    }
+    format!("{b}:{}", base64(&bytes))
+}
+
+/// Writes one block of [`encode_u64`] into `values`. Returns the block number.
+pub fn decode_u64(values: &mut [u64], nx: usize, text: &str) -> Result<usize, String> {
+    let (head, body) = text.split_once(':').ok_or("no `<block>:` in front")?;
+    let b: usize = head
+        .parse()
+        .map_err(|_| format!("`{head}` is not a block number"))?;
+    let from = b.saturating_mul(BLOCK).saturating_mul(nx);
+    if from >= values.len() {
+        return Err(format!("block {b} is outside the grid"));
+    }
+    let to = ((b + 1) * BLOCK * nx).min(values.len());
+    let bytes = unbase64(body)?;
+    let mut at = 0;
+    let mut last = 0u64;
+    for v in &mut values[from..to] {
+        last = last.wrapping_add(get(&bytes, &mut at)? as u64);
+        *v = last;
+    }
+    if at != bytes.len() {
+        return Err("extra bytes after the block".into());
+    }
+    Ok(b)
+}
+
 /// Blocks of a grid `nz` rows high.
 pub fn blocks(nz: usize) -> usize {
     nz.div_ceil(BLOCK)
@@ -203,5 +241,24 @@ mod tests {
         }
         assert_eq!(back, values);
         assert!(decode_one(&mut back, nx, "7:AAAA").is_err());
+    }
+
+    #[test]
+    fn counted_blocks_read_back_bit_for_bit() {
+        let nx = 5;
+        let v: Vec<u64> = (0..nx * 20)
+            .map(|i| {
+                if i % 7 == 0 {
+                    u64::MAX - i as u64
+                } else {
+                    (i * i * 1_000_003) as u64
+                }
+            })
+            .collect();
+        let mut back = vec![0u64; v.len()];
+        for b in 0..blocks(20) {
+            assert_eq!(decode_u64(&mut back, nx, &encode_u64(&v, nx, b)).unwrap(), b);
+        }
+        assert_eq!(back, v);
     }
 }

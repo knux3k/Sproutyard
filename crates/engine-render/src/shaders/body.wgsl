@@ -196,28 +196,32 @@ fn shaped_offset(t: vec3<f32>, axis: vec3<f32>, p: Shape) -> vec3<f32> {
     return par * p.f.x + perp;
 }
 
-// A node's own scale (`own_scale`).
+// A node's own scale (`own_scale`). Built column by column: a write to one dynamically
+// indexed matrix element makes FXC (Direct3D) unroll the loop around it, and the shaping loop
+// that calls this cannot be unrolled.
 fn own_scale(axis: vec3<f32>, s: Shape) -> mat4x4<f32> {
-    var m = mat4x4<f32>(
-        vec4<f32>(1.0, 0.0, 0.0, 0.0),
-        vec4<f32>(0.0, 1.0, 0.0, 0.0),
-        vec4<f32>(0.0, 0.0, 1.0, 0.0),
-        vec4<f32>(0.0, 0.0, 0.0, 1.0),
-    );
     let g = s.girth_axis;
     let both = all(g == vec3<f32>(0.0));
-    for (var c = 0u; c < 3u; c = c + 1u) {
-        for (var r = 0u; r < 3u; r = r + 1u) {
-            let id = select(0.0, 1.0, r == c);
-            let aa = axis[r] * axis[c];
-            var across = (s.f.y - 1.0) * g[r] * g[c];
-            if (both) {
-                across = (s.f.y - 1.0) * (id - aa);
-            }
-            m[c][r] = id + (s.f.x - 1.0) * aa + across;
-        }
+    let c0 = scale_column(vec3<f32>(1.0, 0.0, 0.0), axis, axis.x, g, g.x, both, s);
+    let c1 = scale_column(vec3<f32>(0.0, 1.0, 0.0), axis, axis.y, g, g.y, both, s);
+    let c2 = scale_column(vec3<f32>(0.0, 0.0, 1.0), axis, axis.z, g, g.z, both, s);
+    return mat4x4<f32>(
+        vec4<f32>(c0, 0.0),
+        vec4<f32>(c1, 0.0),
+        vec4<f32>(c2, 0.0),
+        vec4<f32>(0.0, 0.0, 0.0, 1.0),
+    );
+}
+
+// Column `c` of [`own_scale`]: `id` its unit vector, `ac` and `gc` the axis's and the girth
+// axis's component `c`. Each row is the same sum as before, in the same order.
+fn scale_column(id: vec3<f32>, axis: vec3<f32>, ac: f32, g: vec3<f32>, gc: f32, both: bool, s: Shape) -> vec3<f32> {
+    let aa = axis * ac;
+    var across = (s.f.y - 1.0) * g * gc;
+    if (both) {
+        across = (s.f.y - 1.0) * (id - aa);
     }
-    return m;
+    return id + (s.f.x - 1.0) * aa + across;
 }
 
 @compute @workgroup_size(64)

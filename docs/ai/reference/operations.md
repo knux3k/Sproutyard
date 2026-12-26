@@ -190,7 +190,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `world_cells_info` | no | Cells around the anchors after `ticks`: settings, live and arriving counts, live per band and face, members, kept cells, counters; `x`,`z` (`face`) adds one cell's state. |
 | `world_cells_bake` | yes | Cut a scene into `<folder>/<x>_<z>.cell.json` by position; linked entities stay together, anchors and unplaced groups stay in `out`. `far`: also bake far stand-ins. |
 | `world_cells_far` | yes | Bake far stand-ins of a cut world (per cell, 4x4 and 16x16 cells: models as boxes, tiled ground) into `<folder>/far`; adds `FarViews` to the scene if missing. |
-| `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100). |
+| `weather_read` | no | Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100); `water` m3 when counted. |
 | `weather_set` | yes | Paint weather into a circle (`at`, `radius`), a `rect`, a front (`line`, `width`) or everywhere: `wind` [x, z] m/s, `cloud` 0-1, `rain` mm/h, `temperature` C, `humidity` 0-1. Held warmth (kept, added each pass): `warmth_shift` C everywhere, `warmth` C in the area; on a round world (`world`, `face`) a circle or everywhere. |
 | `synth_render` | no | Render a synth score offline; report level, clipping, clicks, pitch, timing as numbers. |
 | `synth_patches` | no | Synth preset names and every Patch field with its default; `preset` or `all` adds presets in full. |
@@ -5229,7 +5229,7 @@ Output:
 
 ## `weather_read`
 
-Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100).
+Weather after `ticks`: size, passes, totals; at `points` wind m/s, cloud, rain mm/h, C, humidity, snow; `rect` cells of one `quantity` in grid units (rain mm3/s summed, others means: mm/s, thousandths, C/100); `water` m3 when counted.
 
 Mutating: no.
 
@@ -5259,6 +5259,7 @@ Output:
 | `totals` | array of number | yes | Mean cloud 0-1; rain m3/s; raining cells; mean C. |
 | `values` | array of integer | yes |  |
 | `warmth_shift` | number \| null |  | Held warmth shift, C (WLD-22); absent when none is held. |
+| `water` | array \| null |  | Counted water (WLD-23), m3: vapour, cloud, started, evaporated, rained, rained last pass, rain held for its trade; absent without `WeatherWater`. |
 
 ## `weather_set`
 

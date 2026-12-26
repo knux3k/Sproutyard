@@ -306,6 +306,18 @@ fn every_part_draws_and_repeats() {
 /// with `samples`; `wall` puts a black wall whose face is at z = 0 just behind it, `soft`
 /// adds `ParticleSoft` with that distance; `resources` is the scene's resources object.
 fn soft_scene(gpu: &Gpu, (wall, soft): (bool, Option<f32>), samples: u32, resources: &str) -> Vec<u8> {
+    soft_scene_in(gpu, (wall, soft), samples, resources, None).0
+}
+
+/// [`soft_scene`], drawn for both eyes of a headset when `stereo` says whether in one pass;
+/// also the views the frame drew.
+fn soft_scene_in(
+    gpu: &Gpu,
+    (wall, soft): (bool, Option<f32>),
+    samples: u32,
+    resources: &str,
+    stereo: Option<bool>,
+) -> (Vec<u8>, u32) {
     let wall = if wall {
         r#", {"id": 3, "name": "wall", "components": {
             "Material": {"base_color": {"r": 0, "g": 0, "b": 0, "a": 1}, "metallic": 0.0, "roughness": 1.0},
@@ -335,8 +347,15 @@ fn soft_scene(gpu: &Gpu, (wall, soft): (bool, Option<f32>), samples: u32, resour
     let mut sim = Sim::from_text(&text, None, default_registry(), 1).unwrap();
     sim.run(60);
     let mut off = Offscreen::new(gpu, W, H, samples, repo().join("examples"));
+    if let Some(single) = stereo {
+        off.set_single_pass_stereo(gpu, single);
+        let frame = extract(&sim.world);
+        off.render_eyes(gpu, &frame, None, 2, 0.064).unwrap();
+        let stats = off.render_eyes(gpu, &frame, None, 2, 0.064).unwrap();
+        return (off.read_pixels(gpu).unwrap(), stats.views);
+    }
     off.render(gpu, &extract(&sim.world), None).unwrap();
-    off.read_pixels(gpu).unwrap()
+    (off.read_pixels(gpu).unwrap(), 1)
 }
 
 /// Soft particles (REN-13): a cloud 0.1 m in front of a wall fades more the longer its soft
@@ -388,6 +407,33 @@ fn soft_particles_fade_before_surfaces() {
             soft * 10 < hard * 8 && soft > 0,
             "{resources}: fades ({soft} vs {hard})"
         );
+    }
+}
+
+/// Decision 0872: in a headset that draws both eyes in one pass, soft particles keep the one
+/// pass and read their eye's layer of both eyes' depth copy: the same eye as a pass per eye,
+/// faded.
+#[test]
+fn soft_particles_keep_one_pass_for_both_eyes() {
+    let Some(gpu) = gpu() else { return };
+    let mid = |p: &[u8]| band(p, W / 3, 2 * W / 3);
+    for samples in [4, 1] {
+        let (two, views) = soft_scene_in(&gpu, (true, Some(1.0)), samples, "{}", Some(false));
+        assert_eq!(views, 2);
+        let (one, views) = soft_scene_in(&gpu, (true, Some(1.0)), samples, "{}", Some(true));
+        if views == 1 {
+            let most = one
+                .iter()
+                .zip(&two)
+                .map(|(a, b)| a.abs_diff(*b))
+                .max()
+                .unwrap_or(0);
+            assert!(most <= 2, "{samples}x: the same eye either way (off by {most})");
+        } else {
+            eprintln!("no one-pass stereo on {}", gpu.describe());
+        }
+        let (hard, _) = soft_scene_in(&gpu, (true, None), samples, "{}", Some(true));
+        assert!(mid(&one) * 10 < mid(&hard) * 8, "{samples}x: fades");
     }
 }
 

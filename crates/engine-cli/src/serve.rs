@@ -10,7 +10,7 @@
 //! Bounds: one status line per `status_every_s` (at least one second), written to stdout and
 //! kept nowhere; the report's event list is capped (see `netplay::MAX_EVENTS`); no log file.
 
-use crate::netplay::{self, HostRun, ServeRun, SessionFlags};
+use crate::netplay::{self, HostRun, SaveSpot, ServeRun, ServeSaves, SessionFlags};
 use engine_agent::Agent;
 use engine_core::{Diagnostic, Errors};
 use engine_net::stream::StreamSpec;
@@ -79,6 +79,20 @@ pub struct Config {
     /// as the game's session settings.
     #[serde(default)]
     pub streams: Vec<StreamSpec>,
+    /// The folder the world is kept in, relative to the project (decision 0814). Absent: no
+    /// saves.
+    #[serde(default)]
+    pub save_dir: Option<String>,
+    /// The slot the server writes in `save_dir`.
+    #[serde(default = "default_save_slot")]
+    pub save_slot: String,
+    /// Seconds between saves while it runs, besides the one on stopping (0: only that one).
+    #[serde(default = "default_save_every_s")]
+    pub save_every_s: f64,
+    /// A slot in `save_dir` to start from instead of the scene's start (usually `save_slot`,
+    /// to go on with the world the server kept). The world starts with no players.
+    #[serde(default)]
+    pub load: Option<String>,
 }
 
 /// [`Config::simulate_link`]: milliseconds and fractions from 0 to 1.
@@ -112,6 +126,12 @@ fn default_timeout_s() -> f64 {
 fn default_status_s() -> f64 {
     10.0
 }
+fn default_save_slot() -> String {
+    "world".into()
+}
+fn default_save_every_s() -> f64 {
+    300.0
+}
 
 /// Reads and checks a config file.
 pub fn read_config(path: &Path) -> Result<Config, Errors> {
@@ -132,6 +152,16 @@ pub fn read_config(path: &Path) -> Result<Config, Errors> {
         return Err(err("`status_every_s` is 0 or more"));
     }
     StreamSpec::check_all(&c.streams).map_err(|e| err(format!("`streams`: {e}")))?;
+    if !c.save_every_s.is_finite() || c.save_every_s < 0.0 {
+        return Err(err("`save_every_s` is 0 or more"));
+    }
+    if c.save_dir.is_none() && c.load.is_some() {
+        return Err(err("`load` names a slot in `save_dir`, which is missing"));
+    }
+    engine_save::store::check_slot(&c.save_slot).map_err(|e| err(format!("`save_slot`: {e}")))?;
+    if let Some(slot) = &c.load {
+        engine_save::store::check_slot(slot).map_err(|e| err(format!("`load`: {e}")))?;
+    }
     Ok(c)
 }
 
@@ -166,6 +196,24 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
         let _ = writeln!(out, "{v}");
         let _ = out.flush();
     };
+    let dir = match &c.save_dir {
+        Some(d) => Some(agent.resolve(d)?),
+        None => None,
+    };
+    let load = match (&dir, c.load.take()) {
+        (Some(dir), Some(slot)) => Some(SaveSpot {
+            dir: dir.clone(),
+            slot,
+        }), // the spot owns its path
+        _ => None,
+    };
+    let saves = dir.map(|dir| ServeSaves {
+        to: SaveSpot {
+            dir,
+            slot: std::mem::take(&mut c.save_slot),
+        },
+        every_us: (c.save_every_s * 1e6) as u64,
+    });
     let every = if c.status_every_s == 0.0 {
         0
     } else {
@@ -186,8 +234,10 @@ pub fn run(agent: &Agent, config: &Path) -> Result<Value, Errors> {
                 status_every_us: every,
                 log: &mut print,
                 streams: std::mem::take(&mut c.streams),
+                saves,
             }),
             plays: false,
+            load: load.as_ref(),
         },
     )
 }

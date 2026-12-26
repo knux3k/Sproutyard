@@ -105,6 +105,16 @@ window exists and before the scene loads. The manifest records the three keys. A
 splash file is refused when the game is read (`package.game`); a file that fails to decode at run
 time is logged and the default look stays.
 
+Escape (decision 0915): a packaged game's window closes on Escape unless `"keep_escape": true`
+is under `package`. Then the game sees `key:Escape` (a pause or start menu) and quits by setting
+`WindowControl.close`, as `run --keep-escape` does in development. A packaged game that uses its
+own `Cargo.toml` reads the same key. In a headset, `WindowControl.close` ends the session.
+
+Saving on close (decision 0917): with resource `CloseNotice { wait_ms }` in the scene, the
+window's close button and SteamVR's quit don't end the game at once. The game sees action
+`window.close` at 1, asks for a save, then sets `WindowControl.close`. After `wait_ms` (100 ms
+to 10 s), or a second click on close, the window closes anyway.
+
 Build variants (SHP-6, decision 0618): `"variants": {"demo": {"entry": "scenes/demo.scene.json",
 "exclude": ["levels/**"], "constant": 3}}` under `package`; `sproutyard package --variant demo`
 builds `<game>-<target>-demo` with that entry, the extra excludes and `variant` in the manifest.

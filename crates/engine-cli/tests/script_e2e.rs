@@ -1228,6 +1228,65 @@ fn a_slot_menu_recording_replays_to_the_same_hash_on_a_machine_with_other_slots(
     assert_eq!(replay["state_hash"], live["state_hash"], "{replay}");
 }
 
+/// Decision 0916: `delete_request` removes that slot's own files and nothing else, refuses a
+/// name that is not a slot and a request without one, and a run fed a recording deletes nothing.
+#[cfg(feature = "save")]
+const DELETE_SCRIPT: &str = r#"export function update(self: Entity): void {
+  if (engine.tick === 1) { engine.save("slot-1", "A"); engine.save("slot-2", "B"); }
+  if (engine.tick === 5) engine.deleteSave("slot-1");
+  if (engine.tick === 6) { engine.deleteSave("../outside"); engine.deleteSave("slot-2/../../outside"); engine.emit("delete_request"); }
+  self.patch("Transform", { translation: { x: engine.saveSlot("slot-1"), y: engine.saveSlot("slot-2"), z: engine.action("save.slots") } });
+}
+"#;
+
+#[cfg(feature = "save")]
+#[test]
+fn a_delete_request_removes_only_its_own_slot_and_a_replay_deletes_nothing() {
+    let d = save_project("savedelete", DELETE_SCRIPT);
+    // Files a bad name could reach if it were used as a path.
+    std::fs::write(d.join("outside.msave"), "keep").unwrap();
+    std::fs::create_dir_all(d.join("saves")).unwrap();
+    std::fs::write(d.join("saves/keep.txt"), "keep").unwrap();
+    let mut a = Agent::new(&d, false);
+    let t = call(
+        &mut a,
+        "test_run",
+        json!({ "scenario": { "scene": "probe.scene.json", "seed": 1, "ticks": 12, "saves": "saves",
+            "assertions": [ { "field": { "entity": 10, "path": "Transform.translation.x", "op": "eq", "value": 0 } },
+                            { "field": { "entity": 10, "path": "Transform.translation.y", "op": "eq", "value": 1 } },
+                            { "field": { "entity": 10, "path": "Transform.translation.z", "op": "eq", "value": 1 } },
+                            { "event": { "kind": "save_deleted", "at_least": 1, "at_most": 1 } },
+                            { "event": { "kind": "save_delete_failed", "at_least": 3, "at_most": 3 } } ] } }),
+    );
+    assert_eq!(t["passed"], 1, "{t}");
+    assert!(!d.join("saves/slot-1.msave").exists());
+    assert!(!d.join("saves/slot-1.msave.bak").exists());
+    assert!(d.join("saves/slot-2.msave").exists());
+    assert!(d.join("saves/keep.txt").exists());
+    assert!(d.join("outside.msave").exists());
+    // A recording of a session that deleted: fed back with a save folder, nothing goes.
+    let live = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 12, "saves": "rec", "record": "delete.inputs.json" }),
+    );
+    assert_eq!(live["saves"]["deleted"], 1, "{live}");
+    std::fs::create_dir_all(d.join("mine")).unwrap();
+    std::fs::copy(d.join("saves/slot-2.msave"), d.join("mine/slot-1.msave")).unwrap();
+    let replay = call(
+        &mut a,
+        "scene_run",
+        json!({ "scene": "probe.scene.json", "seed": 1, "ticks": 12, "saves": "mine", "input": "delete.inputs.json" }),
+    );
+    assert_eq!(replay["saves"]["deleted"], 0, "{replay}");
+    assert!(
+        d.join("mine/slot-1.msave").exists(),
+        "a replay deleted a save: {replay}"
+    );
+    let problems = replay["saves"]["problems"].to_string();
+    assert!(problems.contains("not live play"), "{replay}");
+}
+
 #[cfg(feature = "save")]
 #[test]
 fn without_a_save_host_a_load_request_is_only_an_event_headless_and_in_lockstep() {

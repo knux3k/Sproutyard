@@ -743,7 +743,8 @@ fn rebuild(
     };
     let parts: Vec<(Pose, SharedShape)> = standing
         .iter()
-        .filter_map(|&i| hulls.get(i as usize).and_then(Option::as_ref))
+        .filter_map(|&i| hulls.get(i as usize))
+        .flatten()
         .map(|h| (Pose::IDENTITY, SharedShape::clone(h)))
         .collect();
     if parts.is_empty() {
