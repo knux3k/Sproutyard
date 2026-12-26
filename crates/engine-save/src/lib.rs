@@ -357,32 +357,62 @@ pub fn restore(sim: &mut Sim, file: SaveFile) -> Result<Loaded, Errors> {
 /// done; nothing in `sim` changes. A host then restores it, on the ticking thread
 /// ([`Sim::restore`]) or on the build thread ([`Sim::begin_restore`], decision 0918).
 pub fn read_for_load(sim: &Sim, store: &SaveStore, slot: &str) -> Result<(SimSnapshot, Loaded), Errors> {
-    let (file, recovered) = store.read(slot)?;
-    let (snap, mut loaded) = prepare_restore(sim, file)?;
-    loaded.recovered = recovered;
-    Ok((snap, loaded))
+    RestoreFor::of(sim).read(store, slot)
 }
 
 /// A decoded save checked and migrated for `sim`: the snapshot to restore and the [`Loaded`]
 /// a restore of it reports.
 pub fn prepare_restore(sim: &Sim, file: SaveFile) -> Result<(SimSnapshot, Loaded), Errors> {
-    let current = format_of(&sim.world);
-    let migrations = sim
-        .world
-        .get_resource::<SaveMigrations>()
-        .map(|m| Arc::clone(&m.0)) // a refcount bump, not a copy of the steps
-        .unwrap_or_default();
-    let names: Vec<&'static str> = sim.modules().iter().map(|m| m.name()).collect();
-    let (snap, from, exact) =
-        prepare_with_parts(file, &current, &migrations, &names, sim.registry().parts())?;
-    let loaded = Loaded {
-        tick: snap.tick,
-        from_version: from,
-        to_version: current.version,
-        exact,
-        recovered: None,
-    };
-    Ok((snap, loaded))
+    RestoreFor::of(sim).prepare(file)
+}
+
+/// What checking and migrating a save for a running world reads of it, owned (decision
+/// 0919): taken on the world's thread, used where the file is read, which may be the build
+/// thread. The world's save format, its migration steps (shared), its module names and its
+/// modules' part functions.
+pub struct RestoreFor {
+    current: SaveFormat,
+    migrations: Arc<Migrations>,
+    names: Vec<&'static str>,
+    parts: Vec<PartFns>,
+}
+
+impl RestoreFor {
+    pub fn of(sim: &Sim) -> Self {
+        Self {
+            current: format_of(&sim.world),
+            migrations: sim
+                .world
+                .get_resource::<SaveMigrations>()
+                .map(|m| Arc::clone(&m.0)) // a refcount bump, not a copy of the steps
+                .unwrap_or_default(),
+            names: sim.modules().iter().map(|m| m.name()).collect(),
+            parts: sim.registry().parts().to_vec(),
+        }
+    }
+
+    /// The snapshot to restore from `file` and the [`Loaded`] a restore of it reports.
+    pub fn prepare(&self, file: SaveFile) -> Result<(SimSnapshot, Loaded), Errors> {
+        let (snap, from, exact) =
+            prepare_with_parts(file, &self.current, &self.migrations, &self.names, &self.parts)?;
+        let loaded = Loaded {
+            tick: snap.tick,
+            from_version: from,
+            to_version: self.current.version,
+            exact,
+            recovered: None,
+        };
+        Ok((snap, loaded))
+    }
+
+    /// Reads `slot` from `store` and prepares it: what [`read_for_load`] does, with nothing
+    /// borrowed from the world, so it can run on the build thread.
+    pub fn read(&self, store: &SaveStore, slot: &str) -> Result<(SimSnapshot, Loaded), Errors> {
+        let (file, recovered) = store.read(slot)?;
+        let (snap, mut loaded) = self.prepare(file)?;
+        loaded.recovered = recovered;
+        Ok((snap, loaded))
+    }
 }
 
 /// Checks game and version, migrates, and gives the snapshot to restore, the version the

@@ -290,7 +290,7 @@ fn eyes_source(src: &str) -> String {
 }
 
 /// Makes the pipeline of (blend, target, soft).
-type Make = Box<dyn Fn(usize, usize, bool) -> wgpu::RenderPipeline + Send + Sync>;
+pub(crate) type Make = std::sync::Arc<dyn Fn(usize, usize, bool) -> wgpu::RenderPipeline + Send + Sync>;
 
 /// GPU side of particles: emitter uniforms and pipelines.
 pub struct Particles {
@@ -388,7 +388,7 @@ impl Particles {
             ),
             "soft particles (stereo)",
         );
-        let make: Make = Box::new(move |blend, target, soft| {
+        let make: Make = std::sync::Arc::new(move |blend, target, soft| {
             let add = wgpu::BlendComponent {
                 src_factor: wgpu::BlendFactor::One,
                 dst_factor: wgpu::BlendFactor::One,
@@ -594,6 +594,22 @@ impl Particles {
     pub(crate) fn pipeline(&self, blend: usize, target: usize) -> &wgpu::RenderPipeline {
         let (b, t) = (blend.min(1), target.min(2));
         self.pipelines[b][t].get_or_init(|| (self.make)(b, t, false))
+    }
+
+    /// The builder, for a loading worker (decision 0919): `make(blend, target, false)` makes
+    /// what [`Particles::pipeline`] would; the result goes in with [`Particles::put`].
+    pub(crate) fn maker(&self) -> Make {
+        std::sync::Arc::clone(&self.make)
+    }
+
+    /// Keeps `pipeline` as `blend` into `target`, unless one was made meanwhile.
+    pub(crate) fn put(&self, blend: usize, target: usize, pipeline: wgpu::RenderPipeline) {
+        let _ = self.pipelines[blend.min(1)][target.min(2)].set(pipeline);
+    }
+
+    /// Whether the pipeline of `blend` into `target` is made.
+    pub(crate) fn pipeline_made(&self, blend: usize, target: usize) -> bool {
+        self.pipelines[blend.min(1)][target.min(2)].get().is_some()
     }
 
     /// The soft particle pipeline of `blend` into `target` (REN-13), made on first use: only

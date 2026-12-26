@@ -126,8 +126,8 @@ fn folder(name: &str, heavy: usize) -> Folder {
     Folder(dir)
 }
 
-/// The window loop's order for one frame: a tick unless loading, the loading step, the
-/// frame with the card while loading, render. Returns how long the frame took.
+/// The window loop's order for one frame: a tick unless loading, the loading step, a
+/// prepare step while loading (the world drawn under the card on its last frame), render. Returns how long the frame took.
 fn frame(gpu: &Gpu, off: &mut Offscreen, sim: &mut Sim, loading: &mut SceneLoading, tick: bool) -> Duration {
     let start = Instant::now();
     if tick && !loading.busy() {
@@ -138,11 +138,22 @@ fn frame(gpu: &Gpu, off: &mut Offscreen, sim: &mut Sim, loading: &mut SceneLoadi
     if step == LoadStep::Done {
         off.trim(&f);
     }
+    // A loading frame prepares a step at a time and draws the world only on its last frame,
+    // under the card (decision 0919).
     if loading.busy() {
-        f.ui.extend(loading.draws(SIZE.0 as f32, SIZE.1 as f32));
+        let (_, left) = off.renderer.prepare_step(&f);
+        loading.prepared(left);
+        if loading.draw_world() {
+            f.ui.extend(loading.draws(SIZE.0 as f32, SIZE.1 as f32));
+            off.render(gpu, &f, None).unwrap();
+        } else {
+            // The card's frame: a loop submits it, and with it the step's uploads.
+            gpu.queue.submit([]);
+        }
+    } else {
+        off.render(gpu, &f, None).unwrap();
+        loading.prepared(0);
     }
-    off.render(gpu, &f, None).unwrap();
-    loading.prepared();
     start.elapsed()
 }
 

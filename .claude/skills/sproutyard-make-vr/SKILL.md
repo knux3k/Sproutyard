@@ -56,7 +56,7 @@ Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabba
 3. No one to wear it: the SteamVR stand-in headset (0910, `tools/steamvr-standin/README.md`;
    a PC install needs the owner's OK). `sproutyard standin <inputs.json>` (poses and `xr:`
    inputs as above, plus `standin.worn`), then SteamVR, then the game.
-4. Scene changes and save loads show the `LoadingCard` in the world (0918).
+4. Scene changes and save loads show the `LoadingCard` in the world (0918, 0919).
 5. Only a person wearing the headset can judge comfort, display timing and hand tracking;
    ask them, with a list of what to try.
 6. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset

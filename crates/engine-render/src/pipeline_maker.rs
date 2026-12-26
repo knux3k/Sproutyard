@@ -28,6 +28,20 @@ pub(crate) struct PipelineMaker {
     /// warm-up); such pipelines are named in `late`, the first [`LATE_NAMED`] of them.
     late_now: Arc<AtomicBool>,
     late: Arc<Mutex<Vec<String>>>,
+    /// Pipelines made on a loading worker (decision 0919): counted apart, never late, since no
+    /// frame a player sees waits for them.
+    made_ahead: Arc<AtomicU32>,
+}
+
+std::thread_local! {
+    /// Set on a loading worker's thread (decision 0919).
+    static AHEAD: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// Marks this thread as a loading worker: pipelines made on it count in
+/// [`PipelineMaker::made_ahead`] and are never late.
+pub(crate) fn mark_ahead_thread() {
+    AHEAD.with(|a| a.set(true));
 }
 
 impl PipelineMaker {
@@ -37,11 +51,21 @@ impl PipelineMaker {
             made: Arc::default(),
             late_now: Arc::default(),
             late: Arc::default(),
+            made_ahead: Arc::default(),
         }
+    }
+
+    /// Pipelines made ahead by loading workers.
+    pub fn made_ahead(&self) -> u32 {
+        self.made_ahead.load(Ordering::Relaxed)
     }
 
     /// Makes one render pipeline and counts it.
     pub fn render(&self, desc: &wgpu::RenderPipelineDescriptor<'_>) -> wgpu::RenderPipeline {
+        if AHEAD.with(std::cell::Cell::get) {
+            self.made_ahead.fetch_add(1, Ordering::Relaxed);
+            return self.device.create_render_pipeline(desc);
+        }
         self.made.fetch_add(1, Ordering::Relaxed);
         if self.late_now.load(Ordering::Relaxed)
             && let Ok(mut late) = self.late.lock()

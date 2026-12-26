@@ -1,12 +1,15 @@
 //! Loading the next scene without freezing the window or the headset (AST-8, decisions 0552,
-//! 0909 and 0918).
+//! 0909, 0918 and 0919).
 //!
 //! A loop holds scene changes ([`Sim::hold_scene_changes`]). When a tick asks for one,
 //! [`SceneLoading`] has the simulation build the new world on its build thread
 //! ([`Sim::begin_scene_change`]: the file is read and every module's init runs there), puts
 //! it in place on the loop's thread once it is built ([`Sim::poll_build`]), then waits while
-//! the renderer streams the new scene's models in under its per-frame upload budget. A save
-//! load built the same way ([`Sim::begin_restore`]) shows the same card. No tick runs
+//! the renderer brings the new world's meshes, textures and pipelines in a few milliseconds a
+//! frame ([`crate::renderer::Renderer::prepare_step`], pipelines on a worker thread) and
+//! streams its models in under the per-frame upload budget. One frame then draws the world
+//! under the card, so its first picture is complete when the card goes. A save load built the
+//! same way ([`Sim::begin_restore`], [`Sim::begin_restore_read`]) shows the same card. No tick runs
 //! meanwhile; every frame shows the scene's [`LoadingCard`] (over the picture in a window, as
 //! a card placed in the world in a headset). The change still happens after the tick that
 //! asked, so the ticks are the same whether loading took one frame or a hundred.
@@ -36,11 +39,15 @@ enum Phase {
     /// The new world is being built on the simulation's build thread; it is committed here
     /// (a save host that began a restore takes its result from the `Sim`).
     Building,
-    /// The new world is in place; its models stream in. `prepared` says a frame of the new
-    /// world was prepared, so every model it draws was asked for.
+    /// The new world is in place; its meshes, textures and pipelines come in a step at a time
+    /// ([`crate::renderer::Renderer::prepare_step`], decision 0919) and its models stream in.
+    /// `complete` says the last prepared frame left nothing for later.
     Uploading {
-        prepared: bool,
+        complete: bool,
     },
+    /// Everything the new world draws is on the GPU: one frame draws it under the card, so
+    /// what a first drawing makes is made before a player sees it. Then loading ends.
+    Ready,
 }
 
 /// What [`SceneLoading::update`] tells the loop.
@@ -67,6 +74,8 @@ pub struct SceneLoading {
     frames: u32,
     /// Loadings started so far, so a headset knows when to paint and place a new card.
     count: u32,
+    /// Units the last prepared frame left for later (decision 0919), for the bar.
+    left: u32,
 }
 
 impl Default for SceneLoading {
@@ -85,6 +94,7 @@ impl SceneLoading {
             progress: 0.0,
             frames: 0,
             count: 0,
+            left: 0,
         }
     }
 
@@ -93,9 +103,17 @@ impl SceneLoading {
         !matches!(self.phase, Phase::Idle)
     }
 
-    /// Whether the new world is in place and its models stream in: prepare its frames.
+    /// Whether the new world is in place and its parts come in: prepare its frames, with
+    /// [`crate::renderer::Renderer::prepare_step`] while [`SceneLoading::busy`].
     pub fn uploading(&self) -> bool {
-        matches!(self.phase, Phase::Uploading { .. })
+        matches!(self.phase, Phase::Uploading { .. } | Phase::Ready)
+    }
+
+    /// Whether this frame may draw the world (decision 0919): when nothing loads, and on the
+    /// loading's last frame, under the card, once everything the new world draws is on the
+    /// GPU. Other loading frames show only the card.
+    pub fn draw_world(&self) -> bool {
+        matches!(self.phase, Phase::Idle | Phase::Ready)
     }
 
     /// Frames the current (or last) loading took.
@@ -130,6 +148,7 @@ impl SceneLoading {
             let tips = &self.card.tips;
             self.tip = (!tips.is_empty()).then(|| tips[(sim.tick() % tips.len() as u64) as usize].clone());
             self.most = 0;
+            self.left = 0;
             self.progress = 0.0;
             self.frames = 0;
             self.count += 1;
@@ -146,29 +165,39 @@ impl SceneLoading {
                 self.progress = BUILDING * (1.0 - 1.0 / (1.0 + self.frames as f32 / 30.0));
                 return LoadStep::Busy;
             }
-            self.phase = Phase::Uploading { prepared: false };
+            self.phase = Phase::Uploading { complete: false };
             self.progress = BUILDING;
         }
-        if let Phase::Uploading { prepared } = self.phase {
-            self.most = self.most.max(models_loading);
-            if prepared && models_loading == 0 {
-                self.phase = Phase::Idle;
+        if let Phase::Ready = self.phase {
+            self.phase = Phase::Idle;
+            self.progress = 1.0;
+            return LoadStep::Done;
+        }
+        if let Phase::Uploading { complete } = self.phase {
+            let waiting = models_loading + self.left as usize;
+            self.most = self.most.max(waiting);
+            if complete && models_loading == 0 {
+                self.phase = Phase::Ready;
                 self.progress = 1.0;
-                return LoadStep::Done;
+                return LoadStep::Busy;
             }
             if self.most > 0 {
-                let done = (self.most - models_loading) as f32 / self.most as f32;
+                let done = (self.most - waiting.min(self.most)) as f32 / self.most as f32;
                 self.progress = BUILDING + (1.0 - BUILDING) * done;
             }
         }
         LoadStep::Busy
     }
 
-    /// Call after the renderer prepared a frame of the world: once the new world was
-    /// prepared, every model it draws is loaded or asked for.
-    pub fn prepared(&mut self) {
-        if let Phase::Uploading { prepared } = &mut self.phase {
-            *prepared = true;
+    /// Call after the renderer prepared a frame of the world, with the units its
+    /// [`prepare_step`](crate::renderer::Renderer::prepare_step) left (0 for a whole
+    /// [`prepare`](crate::renderer::Renderer::prepare)). Once a frame of the new world left
+    /// none, every model it draws is loaded or asked for, and every mesh, texture and
+    /// pipeline it draws with is on the GPU.
+    pub fn prepared(&mut self, left: u32) {
+        if let Phase::Uploading { complete } = &mut self.phase {
+            *complete = left == 0;
+            self.left = left;
         }
     }
 

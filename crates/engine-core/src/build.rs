@@ -89,7 +89,15 @@ pub(crate) enum Source {
     /// A save or snapshot to restore. Shared, so a step that must finish the restore itself
     /// still has it.
     Snapshot(Arc<SimSnapshot>),
+    /// A snapshot still to be read (a save file read and migrated, decision 0919), then
+    /// restored; its scene folder is found from it against `start`, the start folder.
+    Read { read: ReadSnapshot, start: PathBuf },
 }
+
+/// Reads the snapshot a restore builds from, on the build thread (decision 0919): a save
+/// host reads and migrates its file here. Owned and `Send`; it reads nothing of the running
+/// world.
+pub type ReadSnapshot = Box<dyn FnOnce() -> crate::error::Result<SimSnapshot> + Send>;
 
 /// Everything a world build reads, owned; see the module docs. `Send`.
 pub struct SceneBuild {
@@ -113,12 +121,22 @@ pub(crate) enum Outcome {
     Failed(Errors),
     /// Told to stop; the half-built world was dropped.
     Cancelled,
+    /// A world restored from a snapshot read on the build thread, with the snapshot's tick and
+    /// scene folder, which the commit needs.
+    Restored {
+        world: Box<World>,
+        tick: u64,
+        dir: PathBuf,
+    },
 }
 
 impl SceneBuild {
     /// Builds the world: the scene, then every module's init in registration order (and, for
     /// a snapshot, each module's saved bytes). Runs on whatever thread calls it.
     pub(crate) fn run(self) -> Outcome {
+        if let Source::Read { .. } = &self.source {
+            return self.run_read();
+        }
         let cancel = Some(self.cancel.as_ref());
         let parts = crate::sim::BuildParts {
             registry: &self.registry,
@@ -137,6 +155,7 @@ impl SceneBuild {
                 let built = crate::sim::snapshot_world(&parts, snap);
                 return self.outcome(built);
             }
+            Source::Read { .. } => return Outcome::Cancelled,
         };
         let built = match text {
             // A copy of a failed read's short message (rare).
@@ -146,6 +165,39 @@ impl SceneBuild {
             }),
         };
         self.outcome(built)
+    }
+
+    /// Reads the snapshot, then builds its world in its own scene folder.
+    fn run_read(self) -> Outcome {
+        let Source::Read { read, start } = self.source else {
+            return Outcome::Cancelled;
+        };
+        let snap = match read() {
+            Ok(snap) => snap,
+            Err(e) => return Outcome::Failed(e),
+        };
+        if self.cancel.load(Ordering::Relaxed) {
+            return Outcome::Cancelled;
+        }
+        let dir = crate::sim::snapshot_dir(&start, &snap);
+        let parts = crate::sim::BuildParts {
+            registry: &self.registry,
+            modules: &self.modules,
+            dir: &dir,
+            cancel: Some(self.cancel.as_ref()),
+        };
+        let built = crate::sim::snapshot_world(&parts, &snap);
+        if self.cancel.load(Ordering::Relaxed) {
+            return Outcome::Cancelled;
+        }
+        match built {
+            Ok(world) => Outcome::Restored {
+                world: Box::new(world),
+                tick: snap.tick,
+                dir,
+            },
+            Err(e) => Outcome::Failed(e),
+        }
     }
 
     fn outcome(&self, built: crate::error::Result<World>) -> Outcome {

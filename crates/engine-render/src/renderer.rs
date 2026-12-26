@@ -30,6 +30,7 @@ pub(crate) mod game_shader;
 pub(crate) mod multiview;
 pub(crate) mod variants;
 // Caches and what every pass shares.
+mod ahead;
 mod bundles;
 mod debug_pass;
 mod decals;
@@ -46,6 +47,7 @@ mod pipelines;
 mod reload;
 pub(crate) mod shared;
 mod staging;
+mod steps;
 // Passes, in the order the pass list runs them.
 mod ambient_occlusion;
 mod cloud_shell;
@@ -96,6 +98,12 @@ pub const MAX_CASCADES: usize = 4;
 /// Default time a frame spends uploading models decoded in the background (decision 0412):
 /// a fifth of a 90 Hz frame. A model larger than this still uploads, one per frame.
 pub const UPLOAD_BUDGET: std::time::Duration = std::time::Duration::from_millis(2);
+
+/// Default time a loading frame's [`Renderer::prepare_step`] starts new uploads and pipeline
+/// builds for (decision 0919): over a third of a 90 Hz frame, leaving the rest for the card
+/// and the runtime. One piece of work always goes, so a single pipeline longer than this still
+/// gets built, one per frame.
+pub const STEP_BUDGET: std::time::Duration = std::time::Duration::from_millis(4);
 
 /// Default most bytes the model cache keeps on the GPU (decision 0553): past it, models no
 /// frame drew for the longest are dropped (never one the current frame draws).
@@ -239,6 +247,15 @@ pub struct Renderer {
     upload_budget: std::time::Duration,
     /// At least one frame was prepared (the first frame always loads everything at once).
     prepared_once: bool,
+    /// A loading frame's step (decision 0919): set only inside [`Renderer::prepare_step`].
+    step: Option<steps::StepClock>,
+    /// Time a loading frame's [`Renderer::prepare_step`] starts new work for
+    /// ([`STEP_BUDGET`] by default).
+    step_budget: std::time::Duration,
+    /// The loading worker that builds pipelines during steps (decision 0919), started on
+    /// first use; `ahead_failed` once it could not start or ended.
+    ahead: Option<ahead::Ahead>,
+    ahead_failed: bool,
     /// Frames prepared so far, and the last one that drew each cached model (decision 0553).
     prepared_frames: u64,
     model_used: BTreeMap<String, u64>,
@@ -528,6 +545,10 @@ impl Renderer {
             streaming: false,
             upload_budget: UPLOAD_BUDGET,
             prepared_once: false,
+            step: None,
+            step_budget: STEP_BUDGET,
+            ahead: None,
+            ahead_failed: false,
             prepared_frames: 0,
             model_used: BTreeMap::new(),
             model_cap: MODEL_CACHE_CAP,
@@ -677,6 +698,9 @@ impl Renderer {
 
     /// Loads (once) every asset the frame needs. Returns a diagnostic per asset that failed.
     pub fn prepare(&mut self, frame: &FrameData) -> Vec<Diagnostic> {
+        // A pipeline the loading worker made goes in; a prepare outside a step waits for one
+        // that is still out (decision 0919).
+        self.take_ahead(self.step.is_none());
         self.receive_models();
         self.ui.fonts_ready(&frame.fonts_ready, &self.base_dir);
         for image in &frame.render_ready.images {

@@ -44,6 +44,10 @@ impl Renderer {
                     if self.game_mesh_versions.get(asset) == Some(&entry.version) {
                         continue;
                     }
+                    // Uploaded in a later step of a loading frame (decision 0919).
+                    if self.step_spent() {
+                        continue;
+                    }
                     let previous = match self.models.remove(asset) {
                         Some(Ok(m)) => Some(m),
                         _ => None,

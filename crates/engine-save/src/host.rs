@@ -146,7 +146,9 @@ struct HeldLoad {
     slot: String,
     /// The tick that asked.
     asked: u64,
-    loaded: Loaded,
+    /// What the read on the build thread found (decision 0919): filled there before the world
+    /// is built, read here once it is in place.
+    loaded: Arc<std::sync::Mutex<Option<Loaded>>>,
 }
 
 impl SaveHost {
@@ -187,11 +189,11 @@ impl SaveHost {
     }
 
     /// Lets a loop that keeps drawing build a requested load's world off its thread
-    /// (decision 0918): [`SaveHost::after_step`] starts the build ([`Sim::begin_restore`]) and
-    /// answers on a later call, once the world is in place. The loop runs no tick while
-    /// [`Sim::building`]; the answer is the same input at the same tick as a load in place.
-    /// Off by default (headless runs and agents load in place). F9's [`SaveHost::load`]
-    /// still loads in place.
+    /// (decisions 0918 and 0919): [`SaveHost::after_step`] and [`SaveHost::load`] (F9) start
+    /// the build ([`Sim::begin_restore_read`]: the slot is read, migrated and built on the
+    /// build thread) and answer on a later `after_step`, once the world is in place. The loop
+    /// runs no tick while [`Sim::building`]; the answer is the same input at the same tick as
+    /// a load in place. Off by default (headless runs and agents load in place).
     pub fn hold_loads(&mut self, on: bool) {
         self.hold_loads = on;
     }
@@ -340,6 +342,12 @@ impl SaveHost {
 
     /// Saves `slot` now (F5 quick save): queued like a requested save.
     pub fn save(&mut self, sim: &mut Sim, slot: &str, label: &str) -> Result<(), Errors> {
+        // The world being replaced is not the one the player sees once the load is in place.
+        if self.holding.is_some() {
+            return Err(engine_core::Diagnostic::error(codes::IO, "a load is being built")
+                .fix("save once the load is in place")
+                .into());
+        }
         let info = SaveInfo {
             label: label.to_string(),
             meta: serde_json::Value::Null,
@@ -353,30 +361,43 @@ impl SaveHost {
 
     /// Loads `slot` (`None`: the newest that would load) into `sim`, records the event and
     /// returns the input events to queue: the answer for one tick and the slot actions. A
-    /// failed load leaves `sim` as it was.
+    /// failed load leaves `sim` as it was. With [`SaveHost::hold_loads`] the world is read and
+    /// built on the build thread and the answer comes from a later [`SaveHost::after_step`]
+    /// (nothing now unless the slot cannot be asked for at all).
     pub fn load(&mut self, sim: &mut Sim, slot: Option<&str>) -> Vec<InputEvent> {
+        if self.hold_loads {
+            return self.begin_load(sim, slot);
+        }
         let (slot_name, asked, read) = self.read_slot(sim, slot);
         let result = read.and_then(|(snap, loaded)| sim.restore(&snap).map(|()| loaded));
         self.answer(sim, slot_name, asked, result)
     }
 
-    /// [`SaveHost::load`] with the world built on the build thread (decision 0918): a slot
-    /// that cannot be read is answered now; else the build starts and the answer comes from
-    /// a later [`SaveHost::after_step`].
+    /// [`SaveHost::load`] with the slot read, migrated and its world built on the build
+    /// thread (decisions 0918 and 0919): a slot that cannot be asked for (no slot would load,
+    /// a bad name) is answered now; else the build starts and the answer comes from a later
+    /// [`SaveHost::after_step`], also when the file cannot be read.
     fn begin_load(&mut self, sim: &mut Sim, slot: Option<&str>) -> Vec<InputEvent> {
-        let (slot_name, asked, read) = self.read_slot(sim, slot);
-        match read {
-            Ok((snap, loaded)) => {
-                sim.begin_restore(Arc::new(snap));
-                self.holding = Some(HeldLoad {
-                    slot: slot_name,
-                    asked,
-                    loaded,
-                });
-                Vec::new()
-            }
-            Err(e) => self.answer(sim, slot_name, asked, Err(e)),
+        let (slot_name, asked, picked) = self.pick_slot(sim, slot);
+        if let Err(e) = picked {
+            return self.answer(sim, slot_name, asked, Err(e));
         }
+        let plan = crate::RestoreFor::of(sim);
+        let store = self.writer.store().clone(); // a folder path, or a handle to a memory folder
+        let name = slot_name.clone(); // the build thread's copy of a short name
+        let loaded = Arc::new(std::sync::Mutex::new(None));
+        let found = Arc::clone(&loaded); // the build thread's half
+        sim.begin_restore_read(Box::new(move || {
+            let (snap, l) = plan.read(&store, &name)?;
+            *found.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(l);
+            Ok(snap)
+        }));
+        self.holding = Some(HeldLoad {
+            slot: slot_name,
+            asked,
+            loaded,
+        });
+        Vec::new()
     }
 
     /// The answer of the load being built once its world is in place (whoever committed it);
@@ -389,14 +410,21 @@ impl SaveHost {
         let Some(held) = self.holding.take() else {
             return Vec::new();
         };
-        let result = match sim.take_restore_result() {
-            Some(r) => r.map(|()| held.loaded),
+        let loaded = held
+            .loaded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        let result = match (sim.take_restore_result(), loaded) {
+            (Some(Ok(())), Some(loaded)) => Ok(loaded),
+            (Some(Err(e)), _) => Err(e),
             // Stopped before it was in place: the world is unchanged.
-            None => Err(
-                engine_core::Diagnostic::error(codes::IO, "the load was stopped before it finished")
-                    .fix("ask again")
-                    .into(),
-            ),
+            (None | Some(Ok(())), _) => Err(engine_core::Diagnostic::error(
+                codes::IO,
+                "the load was stopped before it finished",
+            )
+            .fix("ask again")
+            .into()),
         };
         self.answer(sim, held.slot, held.asked, result)
     }
@@ -408,6 +436,15 @@ impl SaveHost {
         sim: &mut Sim,
         slot: Option<&str>,
     ) -> (String, u64, Result<(engine_core::SimSnapshot, Loaded), Errors>) {
+        let (name, asked, picked) = self.pick_slot(sim, slot);
+        let read = picked.and_then(|()| crate::read_for_load(sim, self.writer.store(), &name));
+        (name, asked, read)
+    }
+
+    /// The slot a load asks for (`None`: the newest that would load) and the tick that asked,
+    /// with every write on disk first and fresh headers; an error when no slot is named that
+    /// could be read.
+    fn pick_slot(&mut self, sim: &mut Sim, slot: Option<&str>) -> (String, u64, Result<(), Errors>) {
         self.writer.flush();
         self.collect();
         // Fresh headers, so "newest" sees a save written this tick.
@@ -417,15 +454,15 @@ impl SaveHost {
             None => newest(sim.world.get_resource::<SaveSlots>()),
         };
         let asked = sim.tick();
-        let read = match &chosen {
-            Some(s) => check_slot(s).and_then(|()| crate::read_for_load(sim, self.writer.store(), s)),
+        let picked = match &chosen {
+            Some(s) => check_slot(s),
             None => Err(
                 engine_core::Diagnostic::error(codes::NOT_FOUND, "no slot would load")
                     .fix("save first; `save.slots` is 0 while no slot would load")
                     .into(),
             ),
         };
-        (chosen.unwrap_or_default(), asked, read)
+        (chosen.unwrap_or_default(), asked, picked)
     }
 
     /// Records a load's event and returns its answer for one tick and the slot actions.
