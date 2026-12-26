@@ -128,9 +128,14 @@ pub(crate) struct WaterRt {
     costly: u32,
 }
 
+type SavedSpec = (Vec<(f32, f32)>, f32, f32, u32);
+
 /// [`WaterRt`] in a snapshot: the bands in force as runs (band, cells).
 #[derive(Serialize, Deserialize)]
 pub(crate) struct SavedWater {
+    /// The component's numbers the rest was read by: bands (depth, cost), hysteresis, settling
+    /// time and cells a tick. `None`: not taken up yet.
+    spec: Option<SavedSpec>,
     now: Vec<(u8, u32)>,
     calm: Vec<(Calm, u32)>,
     again: Vec<u32>,
@@ -159,7 +164,12 @@ impl WaterRt {
 
     pub fn save(&self) -> SavedWater {
         // Copies: the snapshot keeps the pass as it stands while the world runs on.
+        let spec = self.spec.as_ref().map(|w| {
+            let bands = w.bands.iter().map(|b| (b.depth, b.cost)).collect();
+            (bands, w.hysteresis, w.settle, w.cells_per_tick)
+        });
         SavedWater {
+            spec,
             now: runs(&self.now),
             calm: runs(&self.calm),
             again: self.again.clone(),
@@ -178,7 +188,20 @@ impl WaterRt {
             if !cell.all(known) {
                 return None;
             }
+            let spec = s
+                .spec
+                .map(|(bands, hysteresis, settle, cells_per_tick)| NavWater {
+                    bands: bands
+                        .into_iter()
+                        .map(|(depth, cost)| NavWaterBand { depth, cost })
+                        .collect(),
+                    hysteresis,
+                    settle,
+                    cells_per_tick,
+                });
             Some(Self {
+                bands: spec.as_ref().map(bands_of).unwrap_or_default(),
+                spec,
                 now: unrun(s.now, cells)?,
                 calm: unrun(s.calm, cells)?,
                 again: s.again,
@@ -275,8 +298,20 @@ fn takes_water(s: &Surface) -> bool {
     matches!(s.kind, Kind::Flat { two_d: false, .. }) && s.grid.layers() == 1
 }
 
-/// First in the navigation step: areas take up, change or drop their [`NavWater`]. What a restored
-/// area had in force goes back into its grid here, which is no change.
+/// Puts what a restored area had in force back into its grid.
+pub(crate) fn restamp(s: &mut Surface) {
+    let Some(rt) = s.water.as_mut() else {
+        return;
+    };
+    for (c, &b) in rt.now.iter().enumerate() {
+        if rt.pct(b) == 0 {
+            s.grid.blocks[c] = s.grid.blocks[c].saturating_add(1);
+        }
+    }
+    rt.costly = rt.now.iter().filter(|&&b| rt.is_costly(b)).count() as u32;
+}
+
+/// First in the navigation step: areas take up, change or drop their [`NavWater`].
 pub(crate) fn take_up(world: &World, nav: &mut NavWorld, q: &mut NavQueries) {
     let specs: BTreeMap<u64, &NavWater> = q.water.iter(world).map(|(id, w)| (id.0, w)).collect();
     if specs.is_empty() && nav.surfaces.values().all(|s| s.water.is_none()) {
@@ -301,13 +336,6 @@ pub(crate) fn take_up(world: &World, nav: &mut NavWorld, q: &mut NavQueries) {
             rt.bands = bands_of(spec);
             // A copy, to see an edit of the component by.
             rt.spec = Some(spec.clone());
-            for c in 0..cells {
-                let b = rt.now[c];
-                if rt.pct(b) == 0 {
-                    s.grid.blocks[c] = s.grid.blocks[c].saturating_add(1);
-                }
-                rt.costly += u32::from(rt.is_costly(b));
-            }
         }
         s.water = Some(rt);
     }

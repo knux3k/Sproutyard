@@ -12,7 +12,7 @@
 //! table is painted) and, in its grid, the table.
 
 use crate::ground::CellRect;
-use crate::{NavCost, NavQueries, NavWorld, Surface, grid};
+use crate::{CostQuery, NavCost, NavWorld, Surface, grid};
 use bevy_ecs::prelude::World;
 
 /// Rectangles that wait on a surface at most.
@@ -21,10 +21,10 @@ const MAX_RECTS: usize = 4_096;
 /// A box as last painted.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct CostBox {
-    id: u64,
-    surface: u64,
+    pub id: u64,
+    pub surface: u64,
     /// The bits of its values: a box whose key stays is the same box.
-    key: [u32; 7],
+    pub key: [u32; 7],
     size: [f32; 3],
     world: [f32; 3],
     /// Percent of the normal cost.
@@ -86,7 +86,7 @@ impl Repaint {
     }
 }
 
-fn key_of(c: &NavCost, p: [f32; 3]) -> [u32; 7] {
+pub(crate) fn key_of(c: &NavCost, p: [f32; 3]) -> [u32; 7] {
     [
         p[0].to_bits(),
         p[1].to_bits(),
@@ -132,12 +132,12 @@ fn overlap(a: CellRect, b: CellRect) -> Option<CellRect> {
     (r[0] <= r[2] && r[1] <= r[3]).then_some(r)
 }
 
-/// Brings every surface's cost table up to date with the boxes and the ground. Cells whose cost
-/// changed are told to routes, flow fields and tile graphs, unless `quiet` (after a restore).
-/// A surface without boxes, costly ground or costly water has no table.
-pub(crate) fn sync(world: &World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
-    let mut found: Vec<(u64, NavCost, [f32; 3])> = q
-        .costs
+/// A box with its world point.
+pub(crate) type Found = (u64, NavCost, [f32; 3]);
+
+/// The boxes there are, in id order.
+pub(crate) fn boxes_of(world: &World, q: &mut CostQuery) -> Vec<Found> {
+    let mut found: Vec<Found> = q
         .iter(world)
         .map(|(id, c, t)| {
             let t = t.copied().unwrap_or_default().translation;
@@ -145,13 +145,20 @@ pub(crate) fn sync(world: &World, nav: &mut NavWorld, q: &mut NavQueries, quiet:
         })
         .collect();
     found.sort_by_key(|f| f.0);
+    found
+}
+
+/// Brings every surface's cost table up to date with the boxes and the ground. Cells whose cost
+/// changed are told to routes, flow fields and tile graphs, unless `quiet` (after a restore).
+/// A surface without boxes, costly ground or costly water has no table.
+pub(crate) fn sync(nav: &mut NavWorld, found: &[Found], quiet: bool) {
     let same = found.len() == nav.costs.len()
         && found
             .iter()
             .zip(&nav.costs)
             .all(|((id, c, p), old)| *id == old.id && c.surface.0 == old.surface && key_of(c, *p) == old.key);
     if !same {
-        note_boxes(nav, &found);
+        note_boxes(nav, found);
     }
     let boxes = &mut nav.costs;
     for (sid, s) in nav.surfaces.iter_mut() {
@@ -179,7 +186,7 @@ pub(crate) fn sync(world: &World, nav: &mut NavWorld, q: &mut NavQueries, quiet:
 
 /// Takes the boxes as they are now into `nav.costs`, and asks for the cells under every box that
 /// came, went or changed. Both lists are in id order.
-fn note_boxes(nav: &mut NavWorld, found: &[(u64, NavCost, [f32; 3])]) {
+fn note_boxes(nav: &mut NavWorld, found: &[Found]) {
     fn ask(nav: &mut NavWorld, b: &CostBox) {
         let Some(s) = nav.surfaces.get_mut(&b.surface) else {
             return;

@@ -141,3 +141,4 @@ Numbers (decision 0330):
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
 | 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
 | 0951 | Walking areas read water depth in bands (`NavWater`), settling so waves change nothing; `NavDeck` stands in for the ground under a bridge | accepted |
+| 0952 | A navigation save notes the obstacles, cost boxes, links and marks that changed since the last step, so a loaded world tells routes of them as the one that ran on | accepted |

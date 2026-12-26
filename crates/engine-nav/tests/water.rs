@@ -487,6 +487,11 @@ fn threads_and_snapshots_change_nothing() {
             let z = if t % 100 == 99 { 0.5 } else { 4.5 };
             s.world.get_mut::<Transform>(e).unwrap().translation.z = z;
         }
+        if t == 200 {
+            // Other bands, which the world loaded from that tick's save must see as new.
+            let e = entity(s, AREA);
+            s.world.get_mut::<NavWater>(e).unwrap().bands = bands(&[(0.4, 2.0), (2.5, 0.0)]);
+        }
     };
     let mut a = build(1);
     let mut hashes = Vec::new();

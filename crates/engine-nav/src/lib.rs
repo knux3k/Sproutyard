@@ -33,6 +33,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+mod changed;
 mod costs;
 pub mod crowd;
 mod debug;
@@ -502,8 +503,6 @@ pub struct NavWorld {
     obstacles: BTreeMap<u64, ObstacleRt>,
     /// Agents waiting for a search, oldest first.
     queue: VecDeque<u64>,
-    /// After a restore, obstacles are stamped again without counting as a change.
-    quiet_restamp: bool,
     /// Links as last applied: id and the bits of their values (decision 0487).
     links: Vec<(u64, [u32; 12])>,
     /// Cost boxes as last painted, in id order (decision 0828).
@@ -632,11 +631,17 @@ impl Module for NavModule {
             .filter(|(_, s)| s.water.is_some() || !s.decks.is_empty())
             .map(|(id, s)| (*id, (s.water.as_ref().map(water::WaterRt::save), s.decks.save())))
             .collect();
-        if !ground.is_empty() || !wet.is_empty() {
+        // Then what changed since the last step (decision 0952), only when something did.
+        let since = changed::Since::of(world, nav);
+        let some = !since.is_empty();
+        if !ground.is_empty() || !wet.is_empty() || some {
             bytes.extend(postcard::to_allocvec(&ground).ok()?);
         }
-        if !wet.is_empty() {
+        if !wet.is_empty() || some {
             bytes.extend(postcard::to_allocvec(&wet).ok()?);
+        }
+        if some {
+            bytes.extend(postcard::to_allocvec(&since).ok()?);
         }
         Some(bytes)
     }
@@ -654,8 +659,13 @@ impl Module for NavModule {
         } else {
             postcard::take_from_bytes(rest).map_err(bad)?
         };
-        let mut wet: BTreeMap<u64, SavedWet> = if rest.is_empty() {
-            BTreeMap::new()
+        let (mut wet, rest): (BTreeMap<u64, SavedWet>, &[u8]) = if rest.is_empty() {
+            (BTreeMap::new(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let since: changed::Since = if rest.is_empty() {
+            changed::Since::default()
         } else {
             postcard::from_bytes(rest).map_err(bad)?
         };
@@ -672,7 +682,6 @@ impl Module for NavModule {
                 surf.pending = false;
                 let (water, decks) = wet.remove(&id).unwrap_or_default();
                 surf.decks = decks::DeckRt::restored(decks, surf.grid.cells());
-                // Its closed cells are stamped again at the next step.
                 surf.water = (water.is_some() || surf.water.is_some())
                     .then(|| water::WaterRt::restored(water, surf.grid.cells()));
                 if let Some(g) = surf.ground.as_mut() {
@@ -689,22 +698,29 @@ impl Module for NavModule {
                 }
             }
         }
-        // A snapshot is taken between ticks, when nothing is marked changed but ground read
-        // in the effects stage (decision 0494), which the next tick's routes check.
-        for surf in nav.surfaces.values_mut() {
-            surf.dirty = surf.ground.as_ref().is_some_and(|g| g.read);
-            surf.dirty_cells.clear();
-            surf.repaint.whole();
-        }
-        nav.obstacles.clear();
-        // Links, doors and cost boxes are placed again from their components, quietly.
-        nav.links.clear();
-        nav.doors.clear();
-        nav.stale = true;
         nav.ids = saved.agents.keys().copied().collect();
         nav.rts = saved.agents.into_values().collect();
         nav.queue = saved.queue;
-        nav.quiet_restamp = true;
+        // Obstacles, links, doors, closed water and costs go back as the last step left them;
+        // what differs from the components now is a change for the next step, as in the world
+        // the snapshot was taken of.
+        nav.obstacles.clear();
+        nav.links.clear();
+        nav.doors.clear();
+        nav.costs.clear();
+        for s in nav.surfaces.values_mut() {
+            water::restamp(s);
+            s.repaint.whole();
+        }
+        nav.stale = true;
+        let mut q = NavQueries::new(world);
+        let list = since.obstacles_then(obstacles_of(world, &mut q.obstacles));
+        sync_obstacles(&mut nav, list, true);
+        let list = since.links_then(links_of(world, &mut q.links));
+        sync_links(&mut nav, &list, true);
+        let list = since.costs_then(costs::boxes_of(world, &mut q.costs));
+        costs::sync(&mut nav, &list, true);
+        since.mark(&mut nav);
         world.insert_resource(nav);
         Ok(())
     }
@@ -1246,8 +1262,8 @@ fn nav_bake(world: &mut World) {
     if nav.stale {
         // Rare (a surface was baked or its ground read): queries made for this call.
         let mut q = NavQueries::new(world);
-        sync_links(world, &mut nav, &mut q, false);
-        costs::sync(world, &mut nav, &mut q, false);
+        sync_links(&mut nav, &links_of(world, &mut q.links), false);
+        costs::sync(&mut nav, &costs::boxes_of(world, &mut q.costs), false);
         nav.stale = false;
     }
     world.insert_resource(nav);
@@ -1695,41 +1711,39 @@ fn script_path(
         .map(|(corners, complete)| engine_core::module::NavRoute { corners, complete }))
 }
 
+/// The bits of a link's values, its surface's id in the last two that are used.
+type LinkKey = [u32; 12];
+
+fn link_key(l: &NavLink) -> LinkKey {
+    let (f, t, surface) = (l.from, l.to, l.surface.0);
+    [
+        f.x.to_bits(),
+        f.y.to_bits(),
+        f.z.to_bits(),
+        t.x.to_bits(),
+        t.y.to_bits(),
+        t.z.to_bits(),
+        l.kind as u32,
+        l.cost.to_bits(),
+        u32::from(l.both_ways) | u32::from(l.open) << 1,
+        surface as u32,
+        (surface >> 32) as u32,
+        0,
+    ]
+}
+
+/// The links there are, in id order. An off link is not there (decision 0342).
+fn links_of(world: &World, q: &mut LinkQuery) -> Vec<(u64, NavLink)> {
+    let mut found: Vec<(u64, NavLink)> = q.iter(world).map(|(id, l)| (id.0, *l)).collect();
+    found.sort_by_key(|f| f.0);
+    found
+}
+
 /// Places links (decision 0487) on their surfaces: link edges and their ends, and the cells
 /// each closed door blocks. Done again when any link changed or a surface was probed; a link
 /// whose surface is not built yet waits.
-fn sync_links(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
-    // An off link is not there (decision 0342).
-    let mut found: Vec<(u64, NavLink)> = q.links.iter(world).map(|(id, l)| (id.0, *l)).collect();
-    found.sort_by_key(|f| f.0);
-    let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
-    let keys: Vec<(u64, [u32; 12])> = found
-        .iter()
-        .map(|(id, l)| {
-            let [a, b, c] = bits(l.from);
-            let [d, e, f] = bits(l.to);
-            let kind = l.kind as u32;
-            let flags = u32::from(l.both_ways) | u32::from(l.open) << 1;
-            let sf = l.surface.0;
-            (
-                *id,
-                [
-                    a,
-                    b,
-                    c,
-                    d,
-                    e,
-                    f,
-                    kind,
-                    l.cost.to_bits(),
-                    flags,
-                    sf as u32,
-                    (sf >> 32) as u32,
-                    0,
-                ],
-            )
-        })
-        .collect();
+fn sync_links(nav: &mut NavWorld, found: &[(u64, NavLink)], quiet: bool) {
+    let keys: Vec<(u64, LinkKey)> = found.iter().map(|(id, l)| (*id, link_key(l))).collect();
     if keys == nav.links && !nav.stale {
         return;
     }
@@ -1759,7 +1773,7 @@ fn sync_links(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: 
         edges.entry(id).or_default();
     }
     let mut all_placed = true;
-    for (id, l) in &found {
+    for (id, l) in found {
         let Some(s) = nav.surfaces.get_mut(&l.surface.0) else {
             continue;
         };
@@ -1852,11 +1866,23 @@ fn no_surface(id: u64) -> Errors {
     .into()
 }
 
-/// Updates obstacle stamps; returns nothing, marks surfaces dirty.
-fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
-    // An off obstacle stops blocking (decision 0342).
-    let mut found: Vec<(u64, NavObstacle, [f32; 3])> = q
-        .obstacles
+/// An obstacle with its world point.
+type Placed = (u64, NavObstacle, [f32; 3]);
+
+/// The bits of an obstacle's values, its surface aside.
+fn obstacle_key(o: &NavObstacle, p: [f32; 3]) -> [u32; 5] {
+    [
+        p[0].to_bits(),
+        p[1].to_bits(),
+        p[2].to_bits(),
+        o.radius.to_bits(),
+        0,
+    ]
+}
+
+/// The obstacles there are, in id order. An off obstacle stops blocking (decision 0342).
+fn obstacles_of(world: &World, q: &mut ObstacleQuery) -> Vec<Placed> {
+    let mut found: Vec<Placed> = q
         .iter(world)
         .map(|(id, o, t)| {
             let t = t.copied().unwrap_or_default().translation;
@@ -1864,6 +1890,11 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, qui
         })
         .collect();
     found.sort_by_key(|f| f.0);
+    found
+}
+
+/// Updates obstacle stamps; tells the cells that changed, unless `quiet`.
+fn sync_obstacles(nav: &mut NavWorld, found: Vec<Placed>, quiet: bool) {
     let ids: BTreeSet<u64> = found.iter().map(|f| f.0).collect();
     let gone: Vec<u64> = nav
         .obstacles
@@ -1877,13 +1908,7 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, qui
         }
     }
     for (id, ob, p) in found {
-        let key = [
-            p[0].to_bits(),
-            p[1].to_bits(),
-            p[2].to_bits(),
-            ob.radius.to_bits(),
-            0,
-        ];
+        let key = obstacle_key(&ob, p);
         if let Some(old) = nav.obstacles.get(&id)
             && old.key == key
             && old.surface == ob.surface.0
@@ -2081,17 +2106,12 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
     let dt = world.get_resource::<FixedStep>().map_or(DEFAULT_DT, |s| s.dt);
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     sync_surfaces(world, &mut nav, &mut q);
-    let quiet = std::mem::take(&mut nav.quiet_restamp);
     water::take_up(world, &mut nav, &mut q);
-    if quiet {
-        // A restored area has its costs back before anything new counts as a change.
-        costs::sync(world, &mut nav, &mut q, true);
-    }
     decks::sync(world, &mut nav, &mut q);
     water::advance(&mut nav);
-    sync_obstacles(world, &mut nav, &mut q, quiet);
-    sync_links(world, &mut nav, &mut q, quiet);
-    costs::sync(world, &mut nav, &mut q, false);
+    sync_obstacles(&mut nav, obstacles_of(world, &mut q.obstacles), false);
+    sync_links(&mut nav, &links_of(world, &mut q.links), false);
+    costs::sync(&mut nav, &costs::boxes_of(world, &mut q.costs), false);
     nav.stale = false;
     // Distances to walls (size classes) are measured again where cells changed.
     for s in nav.surfaces.values_mut() {

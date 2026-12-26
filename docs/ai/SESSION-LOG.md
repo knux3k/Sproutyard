@@ -109,3 +109,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Crowd rows heed cost boxes (0829): shortcuts must be no dearer than the way they replace, and a road over a tile's edge is a doorway. Before, rows cut through mud and off roads. |  |
 | 2026-12-26 | Pace of a crowd row (0950): `set_row_pace`, `engine.crowdPace`, times its kind's speed, saved and hashed only where it is not 1; the walk clip follows. |  |
 | 2026-12-26 | Water and bridges on walking areas (0951): `NavWater` closes or dears cells by depth bands, `NavDeck` carries the way over them, `FluidAccess::surfaces`; still water costs its reads (0.2 ms a tick), waves change nothing once settled. |  |
+| 2026-12-26 | Navigation saves note what changed since the last step (0952): an obstacle, cost box or link moved just before a save is told to routes on the loaded world's first tick too. |  |
