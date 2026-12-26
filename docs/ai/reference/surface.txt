@@ -745,6 +745,11 @@ component NavCost: fields
 component NavCrossing.kind: "Jump" | "Drop" | "Ladder" | "Door"
 component NavCrossing.link: integer
 component NavCrossing: fields
+component NavDeck.length: number
+component NavDeck.surface: integer
+component NavDeck.top: number
+component NavDeck.width: number
+component NavDeck: fields
 component NavFloors.count: integer
 component NavFloors.headroom: number
 component NavFloors: fields
@@ -776,6 +781,11 @@ component NavSurface.radius: number
 component NavSurface.resolution: integer
 component NavSurface.sea_level: number
 component NavSurface: fields
+component NavWater.bands: array of object {cost, depth}
+component NavWater.cells_per_tick: integer
+component NavWater.hysteresis: number
+component NavWater.settle: number
+component NavWater: fields
 component NotBaked: fields
 component Occluder2d.closed: boolean
 component Occluder2d.points: array of object {x, y}

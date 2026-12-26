@@ -331,7 +331,7 @@ impl BeforeExtract {
     }
 }
 
-/// [`FluidAccess::depths`]: world, points `[x, z]`, out.
+/// [`FluidAccess::depths`] and [`FluidAccess::surfaces`]: world, points `[x, z]`, out.
 pub type FluidDepths = fn(&World, &[[f32; 2]], &mut [Option<f32>]) -> usize;
 
 /// Fluid reads and edits offered by the fluid module to code that must not depend on it
@@ -349,6 +349,9 @@ pub struct FluidAccess {
     /// depth at `points[i]` (`None` outside the field), without the surface, the flow or the
     /// layers. Fills as many as both slices hold; returns how many points lie in the field.
     pub depths: FluidDepths,
+    /// Surface height (world y) at many points at once, the same way: the bed's height where
+    /// the field is dry.
+    pub surfaces: FluidDepths,
     /// Volume of a type in an area.
     pub volume: fn(&World, &str, [f32; 3]) -> f64,
     /// Adds fluid of one type over an area; returns what fitted.

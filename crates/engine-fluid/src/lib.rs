@@ -973,6 +973,7 @@ impl Module for FluidModule {
         world.insert_resource(FluidAccess {
             sample: access_sample,
             depths: access_depths,
+            surfaces: access_surfaces,
             volume: access_volume,
             add: access_add,
             remove: access_remove,
@@ -2097,6 +2098,32 @@ pub fn sample(world: &World, field: Option<u64>, x: f32, z: f32) -> Option<Sampl
 /// makes the layers, their names, the flow and the gases of every point (decision 0899).
 /// Fills as many as both slices hold; returns how many points lie in the field.
 pub fn depths(world: &World, field: Option<u64>, points: &[[f32; 2]], out: &mut [Option<f32>]) -> usize {
+    // Summed layer by layer in metres, as `sample` does, so the bits agree.
+    at_points(world, field, points, out, |_, g, cell| {
+        g.cell_slots(cell)
+            .iter()
+            .filter(|s| s.kind != EMPTY)
+            .map(|s| g.depth_um(s.vol) as f32 / 1e6)
+            .sum()
+    })
+}
+
+/// Height of the surface (world y, the bed's where it is dry) at each of `points`, with the bits of
+/// [`sample`]'s `surface`; otherwise as [`depths`] (decision 0951).
+pub fn surfaces(world: &World, field: Option<u64>, points: &[[f32; 2]], out: &mut [Option<f32>]) -> usize {
+    at_points(world, field, points, out, |rt, g, cell| {
+        rt.origin[1] + g.surface_um(cell) as f32 / 1e6
+    })
+}
+
+/// `read` of the finest cell under each of `points`; `None` outside the field.
+fn at_points(
+    world: &World,
+    field: Option<u64>,
+    points: &[[f32; 2]],
+    out: &mut [Option<f32>],
+    read: impl Fn(&FieldRt, &Grid, usize) -> f32,
+) -> usize {
     let rt = world
         .get_resource::<FluidWorld>()
         .and_then(|fw| pick(fw, field))
@@ -2109,14 +2136,7 @@ pub fn depths(world: &World, field: Option<u64>, points: &[[f32; 2]], out: &mut 
                 Some(at) => at,
                 None => (&rt.grid, rt.cell_at(x, z)?),
             };
-            // Summed layer by layer in metres, as `sample` does, so the bits agree.
-            Some(
-                g.cell_slots(cell)
-                    .iter()
-                    .filter(|s| s.kind != EMPTY)
-                    .map(|s| g.depth_um(s.vol) as f32 / 1e6)
-                    .sum(),
-            )
+            Some(read(rt, g, cell))
         });
         inside += usize::from(o.is_some());
     }
@@ -2966,6 +2986,10 @@ fn access_sample(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {
 
 fn access_depths(world: &World, points: &[[f32; 2]], out: &mut [Option<f32>]) -> usize {
     depths(world, None, points, out)
+}
+
+fn access_surfaces(world: &World, points: &[[f32; 2]], out: &mut [Option<f32>]) -> usize {
+    surfaces(world, None, points, out)
 }
 
 fn access_flow(world: &World, x: f32, z: f32) -> Option<[f32; 2]> {

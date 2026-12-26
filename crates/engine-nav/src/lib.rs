@@ -36,13 +36,16 @@
 mod costs;
 pub mod crowd;
 mod debug;
+pub mod decks;
 pub mod grid;
 pub mod ground;
 pub mod search;
 pub mod steer;
+pub mod water;
 
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
+pub use decks::NavDeck;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, SceneRef};
 use engine_core::module::{
@@ -57,6 +60,7 @@ use grid::Grid;
 pub use ground::{NavGround, NavGroundEdge};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+pub use water::{NavWater, NavWaterBand};
 
 /// Stable error codes.
 pub mod codes {
@@ -376,6 +380,10 @@ struct Surface {
     link_ends: BTreeMap<(u32, u32), LinkEnds>,
     /// An area that follows the ground (decision 0494): its waiting changes and costs.
     ground: Option<ground::GroundRt>,
+    /// An area that follows the water on it (decision 0951).
+    water: Option<water::WaterRt>,
+    /// Bridges over it (decision 0951).
+    decks: decks::DeckRt,
     /// A round surface on the ground seam (decision 0359): how its cells find the strip,
     /// worked out on first read.
     round: Option<ground::RoundMap>,
@@ -481,6 +489,9 @@ struct Saved {
     surfaces: BTreeMap<u64, SavedSurface>,
 }
 
+/// An area's water and decks in a snapshot (decision 0951).
+type SavedWet = (Option<water::SavedWater>, decks::SavedDecks);
+
 /// Navigation's runtime: grids, obstacle stamps, routes. Not a scene resource.
 #[derive(Resource, Default)]
 pub struct NavWorld {
@@ -544,6 +555,8 @@ impl Module for NavModule {
         r.register_component::<NavCrossing>();
         r.register_component::<NavGround>();
         r.register_component::<NavGroundEdge>();
+        r.register_component::<NavWater>();
+        r.register_component::<NavDeck>();
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
@@ -612,8 +625,18 @@ impl Module for NavModule {
             .iter()
             .filter_map(|(id, s)| s.ground.as_ref().map(|g| (*id, g)))
             .collect();
-        if !ground.is_empty() {
+        // Areas under water or with decks (decision 0951) come after those, in the same way.
+        let wet: BTreeMap<u64, SavedWet> = nav
+            .surfaces
+            .iter()
+            .filter(|(_, s)| s.water.is_some() || !s.decks.is_empty())
+            .map(|(id, s)| (*id, (s.water.as_ref().map(water::WaterRt::save), s.decks.save())))
+            .collect();
+        if !ground.is_empty() || !wet.is_empty() {
             bytes.extend(postcard::to_allocvec(&ground).ok()?);
+        }
+        if !wet.is_empty() {
+            bytes.extend(postcard::to_allocvec(&wet).ok()?);
         }
         Some(bytes)
     }
@@ -626,7 +649,12 @@ impl Module for NavModule {
             ))
         };
         let (saved, rest): (Saved, &[u8]) = postcard::take_from_bytes(bytes).map_err(bad)?;
-        let mut grounds: BTreeMap<u64, ground::GroundRt> = if rest.is_empty() {
+        let (mut grounds, rest): (BTreeMap<u64, ground::GroundRt>, &[u8]) = if rest.is_empty() {
+            (BTreeMap::new(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let mut wet: BTreeMap<u64, SavedWet> = if rest.is_empty() {
             BTreeMap::new()
         } else {
             postcard::from_bytes(rest).map_err(bad)?
@@ -642,6 +670,11 @@ impl Module for NavModule {
                 surf.grid.wall_mm.clear();
                 surf.grid.relink_floors(None);
                 surf.pending = false;
+                let (water, decks) = wet.remove(&id).unwrap_or_default();
+                surf.decks = decks::DeckRt::restored(decks, surf.grid.cells());
+                // Its closed cells are stamped again at the next step.
+                surf.water = (water.is_some() || surf.water.is_some())
+                    .then(|| water::WaterRt::restored(water, surf.grid.cells()));
                 if let Some(g) = surf.ground.as_mut() {
                     match grounds.remove(&id) {
                         Some(saved) if saved.pct.len() == g.pct.len() => *g = saved,
@@ -694,6 +727,8 @@ type ObstacleQuery =
     QueryState<(&'static SceneId, &'static NavObstacle, Option<&'static Transform>), Without<Off>>;
 type LinkQuery = QueryState<(&'static SceneId, &'static NavLink), Without<Off>>;
 type CostQuery = QueryState<(&'static SceneId, &'static NavCost, Option<&'static Transform>), Without<Off>>;
+type WaterQuery = QueryState<(&'static SceneId, &'static NavWater), Without<Off>>;
+type DeckQuery = QueryState<(&'static SceneId, &'static NavDeck, Option<&'static Transform>), Without<Off>>;
 type AgentQuery = QueryState<
     (
         Entity,
@@ -717,6 +752,8 @@ struct NavQueries {
     obstacles: ObstacleQuery,
     links: LinkQuery,
     costs: CostQuery,
+    water: WaterQuery,
+    decks: DeckQuery,
     agents: AgentQuery,
 }
 
@@ -728,6 +765,8 @@ impl NavQueries {
             obstacles: world.query_filtered(),
             links: world.query_filtered(),
             costs: world.query_filtered(),
+            water: world.query_filtered(),
+            decks: world.query_filtered(),
             agents: world.query_filtered(),
         }
     }
@@ -831,6 +870,8 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries) {
             pending: false,
             link_ends: BTreeMap::new(),
             ground: None,
+            water: None,
+            decks: decks::DeckRt::default(),
             round: None,
         };
         match kind {
@@ -991,8 +1032,8 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
     );
     let (Some(_), Some(cast), Some(overlap)) = queries else {
         for &c in cells {
-            s.grid.height[c as usize] = 0.0;
-            s.grid.base[c as usize] = 1;
+            let (h, w) = s.decks.ground_of(&mut s.grid, c as usize);
+            (*h, *w) = (0.0, 1);
         }
         return;
     };
@@ -1047,9 +1088,9 @@ fn probe_flat(world: &World, s: &mut Surface, cells: &[u32]) {
             })
             .collect()
     });
-    for (&c, (h, w)) in cells.iter().zip(results.into_iter().flatten()) {
-        s.grid.height[c as usize] = h;
-        s.grid.base[c as usize] = w;
+    for (&c, now) in cells.iter().zip(results.into_iter().flatten()) {
+        let (h, w) = s.decks.ground_of(&mut s.grid, c as usize);
+        (*h, *w) = now;
     }
 }
 
@@ -1199,6 +1240,7 @@ fn nav_bake(world: &mut World) {
         nav.stale = true;
     }
     follow_ground(world, &mut nav, &mut scratch);
+    water::read(world, &mut nav);
     // Placed now, so the first routes planned next tick (and scripts' queries before them)
     // already have them.
     if nav.stale {
@@ -1279,29 +1321,33 @@ fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
     let mut changes: Vec<(u32, bool)> = Vec::new();
     for j in j0..=j1.min(h - 1) {
         for i in i0..=i1.min(w - 1) {
-            let mut near = false;
-            'scan: for dj in -k..=k {
-                for di in -k..=k {
-                    let (ni, nj) = (i as i64 + di, j as i64 + dj);
-                    if ni < 0 || nj < 0 || ni >= w as i64 || nj >= h as i64 {
-                        continue;
-                    }
-                    let d2 = ((di * di + dj * dj) as f32) * cell * cell;
-                    if (di != 0 || dj != 0) && d2 > r2 {
-                        continue;
-                    }
-                    if is_ledge(nj as u32 * w + ni as u32) {
-                        near = true;
-                        break 'scan;
-                    }
-                }
-            }
             let c = j * w + i;
+            let near = if s.decks.covers(c) {
+                // Under a deck only what stands higher counts (decision 0951).
+                decks::beside_wall(s, c, step, area.clearance)
+            } else {
+                (-k..=k).any(|dj| {
+                    (-k..=k).any(|di| {
+                        let (ni, nj) = (i as i64 + di, j as i64 + dj);
+                        if ni < 0 || nj < 0 || ni >= w as i64 || nj >= h as i64 {
+                            return false;
+                        }
+                        let d2 = ((di * di + dj * dj) as f32) * cell * cell;
+                        if (di != 0 || dj != 0) && d2 > r2 {
+                            return false;
+                        }
+                        is_ledge(nj as u32 * w + ni as u32)
+                    })
+                })
+            };
             if near != s.ledge[c as usize] {
                 changes.push((c, near));
             }
         }
     }
+    // Told cell by cell: a deck that moves makes a crowd's graph again only round it.
+    let cells: Vec<u32> = changes.iter().map(|c| c.0).collect();
+    s.mark_cells(&cells);
     for (c, near) in changes {
         let b = &mut s.grid.blocks[c as usize];
         *b = if near {
@@ -1310,7 +1356,6 @@ fn update_ledges(s: &mut Surface, rect: Option<[u32; 4]>) {
             b.saturating_sub(1)
         };
         s.ledge[c as usize] = near;
-        s.dirty = true;
     }
 }
 
@@ -1495,9 +1540,9 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
                 })
                 .collect()
             });
-            for (c, (h, w)) in vals.into_iter().flatten().enumerate() {
-                s.grid.height[c] = h;
-                s.grid.base[c] = w;
+            for (c, now) in vals.into_iter().flatten().enumerate() {
+                let (h, w) = s.decks.ground_of(&mut s.grid, c);
+                (*h, *w) = now;
             }
             for c in one..s.grid.cells() {
                 s.grid.height[c] = grid::ABSENT;
@@ -2037,9 +2082,16 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
     let jobs = world.get_resource::<Jobs>().cloned().unwrap_or_default();
     sync_surfaces(world, &mut nav, &mut q);
     let quiet = std::mem::take(&mut nav.quiet_restamp);
+    water::take_up(world, &mut nav, &mut q);
+    if quiet {
+        // A restored area has its costs back before anything new counts as a change.
+        costs::sync(world, &mut nav, &mut q, true);
+    }
+    decks::sync(world, &mut nav, &mut q);
+    water::advance(&mut nav);
     sync_obstacles(world, &mut nav, &mut q, quiet);
     sync_links(world, &mut nav, &mut q, quiet);
-    costs::sync(world, &mut nav, &mut q, quiet);
+    costs::sync(world, &mut nav, &mut q, false);
     nav.stale = false;
     // Distances to walls (size classes) are measured again where cells changed.
     for s in nav.surfaces.values_mut() {

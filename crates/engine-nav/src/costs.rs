@@ -2,9 +2,9 @@
 //! something changed (decision 0828).
 //!
 //! A cell's cost is the ground's own (decision 0494; 100 without), or the one of the box with
-//! the largest entity id that covers it. That is a function of the boxes and the ground alone, so
-//! painting the cells under what changed again gives the table a whole paint gives. A box that
-//! changed asks for the rectangle it covered and the one it covers now; ground read again asks
+//! the largest entity id that covers it, times its water's (decision 0951). That is a function of
+//! the boxes, the ground and the water alone, so painting the cells under what changed again
+//! gives the table a whole paint gives. A box that changed asks for the rectangle it covered and the one it covers now; ground read again asks
 //! for the rectangle read. Round surfaces are painted whole when one of their boxes changed.
 //!
 //! Memory: `NavWorld` owns the boxes as last painted, one [`CostBox`] of plain numbers each, in
@@ -134,7 +134,7 @@ fn overlap(a: CellRect, b: CellRect) -> Option<CellRect> {
 
 /// Brings every surface's cost table up to date with the boxes and the ground. Cells whose cost
 /// changed are told to routes, flow fields and tile graphs, unless `quiet` (after a restore).
-/// A surface without boxes or costly ground has no table.
+/// A surface without boxes, costly ground or costly water has no table.
 pub(crate) fn sync(world: &World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
     let mut found: Vec<(u64, NavCost, [f32; 3])> = q
         .costs
@@ -235,7 +235,8 @@ fn paint(s: &mut Surface, boxes: &[&CostBox]) -> Vec<u32> {
     let all = std::mem::replace(&mut s.repaint.all, false);
     let rects = std::mem::take(&mut s.repaint.rects);
     let costly = s.ground.as_ref().is_some_and(|g| g.costly);
-    if boxes.is_empty() && !costly {
+    let wet = s.water.as_ref().is_some_and(|w| w.costs());
+    if boxes.is_empty() && !costly && !wet {
         let gone = changed_from_plain(&s.grid.cost_pct);
         s.grid.set_cost_pct(Vec::new());
         return gone;
@@ -285,12 +286,20 @@ fn changed_from_plain(pct: &[u16]) -> Vec<u32> {
 }
 
 /// The ground's own costs of some cells (cells over no ground count 100: they are blocked
-/// anyway).
+/// anyway, or under a deck, which has no mud of its own).
 fn under(s: &Surface, cells: std::ops::Range<usize>) -> Vec<u16> {
+    let decks = !s.decks.is_empty();
     match s.ground.as_ref().filter(|g| g.costly) {
-        Some(g) => g.pct[cells]
+        Some(g) => g.pct[cells.clone()]
             .iter()
-            .map(|&p| if p == 0 { 100 } else { p })
+            .zip(cells)
+            .map(|(&p, c)| {
+                if p == 0 || (decks && s.decks.covers(c as u32)) {
+                    100
+                } else {
+                    p
+                }
+            })
             .collect(),
         None => vec![100; cells.len()],
     }
@@ -331,6 +340,12 @@ fn paint_rect(s: &Surface, boxes: &[&CostBox], r: CellRect, pct: &mut [u16], cha
                         now[(j - j0) * wide + i - i0] = b.value;
                     }
                 }
+            }
+        }
+        // Water stands on what lies under it (decision 0951).
+        if let Some(water) = s.water.as_ref().filter(|w| w.costs()) {
+            for (k, v) in now.iter_mut().enumerate() {
+                *v = water.over(floor * wh + (j0 + k / wide) * w + i0 + k % wide, *v);
             }
         }
         for (k, new) in now.chunks_exact(wide).enumerate() {
