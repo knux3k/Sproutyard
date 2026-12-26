@@ -350,6 +350,52 @@ fn layer_numbers_become_step_costs() {
     );
 }
 
+/// A cost box over layers that cost, on ground that is raised and painted again under it
+/// (decision 0828): after each change the table is the box over the ground's own costs, where
+/// the box still reaches the ground's height.
+#[test]
+fn a_cost_box_lies_over_ground_painted_again_under_it() {
+    let text = scene(r#"{"cells_per_tick":0,"cost_number":1}"#, &[], (0.0, 0.0, 0.0));
+    let boxed = format!(
+        r#"{{"id":20,"components":{{"NavCost":{{"surface":10,"size":{{"x":8.0,"y":1.0,"z":8.0}},"cost":3.0}},{}}}}},"#,
+        at(0.0, 0.0, 0.0)
+    );
+    let mut s = sim(&text.replace("\"entities\":[", &format!("\"entities\":[{boxed}")));
+    s.world.resource_mut::<Boxes>().numbers = [100, 250];
+    let cost = |s: &Sim, x: f32| {
+        let g = s.world.resource::<NavWorld>().grid(10).unwrap();
+        let v = g.cost_pct.get(g.cell_of([x, 0.0, 0.25]) as usize);
+        v.copied().unwrap_or(100)
+    };
+    for _ in 0..3 {
+        s.step();
+    }
+    assert_eq!([cost(&s, 0.25), cost(&s, 6.25)], [300, 100]);
+    // Mud painted half under the box, half beside it: the box still wins under it.
+    let mud = [2_000i64, 8_000, -6_000, 6_000];
+    let rect = GroundRect {
+        x_mm: mud[0],
+        z_mm: mud[2],
+        width_mm: mud[1] - mud[0],
+        depth_mm: mud[3] - mud[2],
+    };
+    {
+        let mut b = s.world.resource_mut::<Boxes>();
+        b.paint.push(mud);
+        b.pending.push(rect);
+    }
+    for _ in 0..4 {
+        s.step();
+    }
+    assert_eq!([cost(&s, 0.25), cost(&s, 3.25), cost(&s, 6.25)], [300, 300, 250]);
+    // The ground raised out of the box's height: its own cost shows again there only.
+    put(&mut s, [2_000, 8_000, -6_000, 6_000, 2_000]);
+    for _ in 0..4 {
+        s.step();
+    }
+    assert_eq!([cost(&s, 0.25), cost(&s, 3.25), cost(&s, 6.25)], [300, 250, 250]);
+}
+
 #[test]
 fn cells_over_no_ground_are_closed_and_the_route_ends_at_the_edge() {
     // The ground ends at x = 10 (a tile not loaded beyond it); the goal is past it.

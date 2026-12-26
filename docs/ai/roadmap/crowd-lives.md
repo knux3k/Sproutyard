@@ -106,6 +106,9 @@ Later (decision 0827, no package): many rows, each to its own point, in one call
 operations' `crowd_add` `points` and `crowd_send` `to_points`. A batch is checked whole first.
 Proof: `cargo test -p engine-agent --test crowd_many`.
 
+Later (decision 0828, no package): cost boxes are painted again only where they changed, and tell
+their changed cells to the tile graph. Proof: `cargo test -p engine-nav --test cost_boxes`.
+
 ## NAV-9 Who stands near whom
 
 - Status (NAV-9): done 2026-12-24, PR 548, level usable, 0.5 ms on uncontended cores pending

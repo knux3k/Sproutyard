@@ -33,6 +33,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
+mod costs;
 pub mod crowd;
 mod debug;
 pub mod grid;
@@ -357,7 +358,9 @@ struct Surface {
     /// Cells changed this tick in a way only a whole look can tell (any change makes agents
     /// check their routes; see [`Surface::changed`]).
     dirty: bool,
-    /// Cells changed this tick by obstacle stamps, each told: a crowd's tile graph is made
+    /// What of the grid's cost table is painted again at the next look (decision 0828).
+    repaint: costs::Repaint,
+    /// Cells changed this tick by obstacle stamps and cost boxes, each told: a crowd's tile graph is made
     /// again only round them when nothing else changed. Bounded by [`DIRTY_CELLS`]: past it
     /// the change counts as one of the whole area.
     dirty_cells: Vec<u32>,
@@ -396,7 +399,7 @@ impl Surface {
         self.dirty || !self.dirty_cells.is_empty()
     }
 
-    /// Notes cells an obstacle stamp changed; past [`DIRTY_CELLS`] the change counts as one
+    /// Notes cells an obstacle stamp or a cost box changed; past [`DIRTY_CELLS`] the change counts as one
     /// of the whole area.
     fn mark_cells(&mut self, cells: &[u32]) {
         if self.dirty {
@@ -490,9 +493,10 @@ pub struct NavWorld {
     queue: VecDeque<u64>,
     /// After a restore, obstacles are stamped again without counting as a change.
     quiet_restamp: bool,
-    /// Links and cost boxes as last applied: id and the bits of their values (decision 0487).
+    /// Links as last applied: id and the bits of their values (decision 0487).
     links: Vec<(u64, [u32; 12])>,
-    costs: Vec<(u64, [u32; 9])>,
+    /// Cost boxes as last painted, in id order (decision 0828).
+    costs: Vec<costs::CostBox>,
     /// Cells each closed door blocks, by link id.
     doors: BTreeMap<u64, (u64, Vec<u32>)>,
     /// A surface was (re)probed: links and costs are placed again next tick.
@@ -657,11 +661,11 @@ impl Module for NavModule {
         for surf in nav.surfaces.values_mut() {
             surf.dirty = surf.ground.as_ref().is_some_and(|g| g.read);
             surf.dirty_cells.clear();
+            surf.repaint.whole();
         }
         nav.obstacles.clear();
         // Links, doors and cost boxes are placed again from their components, quietly.
         nav.links.clear();
-        nav.costs.clear();
         nav.doors.clear();
         nav.stale = true;
         nav.ids = saved.agents.keys().copied().collect();
@@ -822,6 +826,7 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries) {
             own_rot,
             dirty: true,
             dirty_cells: Vec::new(),
+            repaint: costs::Repaint::default(),
             ledge,
             pending: false,
             link_ends: BTreeMap::new(),
@@ -869,7 +874,6 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries) {
         nav.obstacles.retain(|_, o| o.surface != id);
         nav.doors.retain(|_, d| d.0 != id);
         nav.links.clear();
-        nav.costs.clear();
         nav.surfaces.insert(id, s);
     }
 }
@@ -1190,6 +1194,7 @@ fn nav_bake(world: &mut World) {
         update_walls(s, None);
         s.grid.wall_mm.clear();
         s.pending = false;
+        s.repaint.whole();
         // Link ends and cost boxes depend on the probed floors.
         nav.stale = true;
     }
@@ -1200,7 +1205,7 @@ fn nav_bake(world: &mut World) {
         // Rare (a surface was baked or its ground read): queries made for this call.
         let mut q = NavQueries::new(world);
         sync_links(world, &mut nav, &mut q, false);
-        sync_costs(world, &mut nav, &mut q, false);
+        costs::sync(world, &mut nav, &mut q, false);
         nav.stale = false;
     }
     world.insert_resource(nav);
@@ -1461,6 +1466,7 @@ fn rebake_flat(world: &World, s: &mut Surface, p: [f32; 3], radius: f32) {
         .flat_map(|l| (j0..=j1).flat_map(move |j| (i0..=i1).map(move |i| l * w * h + j * w + i)))
         .collect();
     probe_flat(world, s, &cells);
+    s.repaint.rect([i0, j0, i1, j1]);
     let k = (s.clearance() / cell).ceil() as u32 + 1;
     update_ledges(
         s,
@@ -1499,6 +1505,7 @@ pub fn bake_with(world: &mut World, surface: u64, f: impl Fn([f32; 3]) -> (f32, 
             }
             s.grid.relink_floors(None);
             s.grid.wall_mm.clear();
+            s.repaint.whole();
             s.dirty = true;
             // The game's own terrain wins over a probe still waiting for the physics step.
             s.pending = false;
@@ -1790,96 +1797,6 @@ fn sync_links(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: 
     nav.links = if all_placed { keys } else { Vec::new() };
 }
 
-/// Paints cost boxes (decision 0487) on their surfaces' cells; again when any box changed or
-/// a surface was probed. A surface without boxes has no cost table.
-fn sync_costs(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, quiet: bool) {
-    let mut found: Vec<(u64, NavCost, [f32; 3])> = q
-        .costs
-        .iter(world)
-        .map(|(id, c, t)| {
-            let t = t.copied().unwrap_or_default().translation;
-            (id.0, *c, [t.x, t.y, t.z])
-        })
-        .collect();
-    found.sort_by_key(|f| f.0);
-    let keys: Vec<(u64, [u32; 9])> = found
-        .iter()
-        .map(|(id, c, p)| {
-            let sf = c.surface.0;
-            (
-                *id,
-                [
-                    p[0].to_bits(),
-                    p[1].to_bits(),
-                    p[2].to_bits(),
-                    c.size.x.to_bits(),
-                    c.size.y.to_bits(),
-                    c.size.z.to_bits(),
-                    c.cost.to_bits(),
-                    sf as u32,
-                    (sf >> 32) as u32,
-                ],
-            )
-        })
-        .collect();
-    if keys == nav.costs && !nav.stale {
-        return;
-    }
-    let mut all_placed = true;
-    for (sid, s) in nav.surfaces.iter_mut() {
-        let mine: Vec<&(u64, NavCost, [f32; 3])> = found.iter().filter(|f| f.1.surface.0 == *sid).collect();
-        // Costs of the ground's layers (decision 0494) lie under the boxes.
-        let under = ground::grid_costs(s);
-        if mine.is_empty() && under.is_some() {
-            if let Some(pct) = under {
-                s.grid.set_cost_pct(pct);
-            }
-            s.dirty |= !quiet;
-            continue;
-        }
-        if mine.is_empty() {
-            if !s.grid.cost_pct.is_empty() {
-                s.grid.set_cost_pct(Vec::new());
-                s.dirty |= !quiet;
-            }
-            continue;
-        }
-        if s.pending {
-            all_placed = false;
-            continue;
-        }
-        let mut pct = under.unwrap_or_else(|| vec![100u16; s.grid.cells()]);
-        for (_, c, p) in mine {
-            let value = (c.cost.clamp(0.1, 50.0) * 100.0).round() as u16;
-            let local = s.to_local(*p);
-            if !s.grid.is_flat() {
-                for cell in s.grid.cells_within(local, 0.5 * c.size.x) {
-                    pct[cell as usize] = value;
-                }
-                continue;
-            }
-            // Local half extents: across (x), up (y) and along (z); a 2D area's z is world y.
-            let half = if s.two_d() {
-                [0.5 * c.size.x, f32::MAX, 0.5 * c.size.y]
-            } else {
-                [0.5 * c.size.x, 0.5 * c.size.y, 0.5 * c.size.z]
-            };
-            for (k, centre) in s.grid.centre.iter().enumerate() {
-                let y = s.grid.height[k];
-                if (centre[0] - local[0]).abs() <= half[0]
-                    && (centre[2] - local[2]).abs() <= half[2]
-                    && (s.two_d() || (y - local[1]).abs() <= half[1])
-                {
-                    pct[k] = value;
-                }
-            }
-        }
-        s.grid.set_cost_pct(pct);
-        s.dirty |= !quiet;
-    }
-    nav.costs = if all_placed { keys } else { Vec::new() };
-}
-
 fn no_surface(id: u64) -> Errors {
     Diagnostic::error(
         codes::NO_SURFACE,
@@ -2122,7 +2039,7 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
     let quiet = std::mem::take(&mut nav.quiet_restamp);
     sync_obstacles(world, &mut nav, &mut q, quiet);
     sync_links(world, &mut nav, &mut q, quiet);
-    sync_costs(world, &mut nav, &mut q, quiet);
+    costs::sync(world, &mut nav, &mut q, quiet);
     nav.stale = false;
     // Distances to walls (size classes) are measured again where cells changed.
     for s in nav.surfaces.values_mut() {

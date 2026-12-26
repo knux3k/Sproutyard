@@ -1176,4 +1176,56 @@ mod tests {
             }
         }
     }
+
+    /// Cells painted dearer and cheaper (cost boxes, decision 0828) told by their tiles: the
+    /// part made again is the whole graph, on ground that was plain and on ground that was not.
+    #[test]
+    fn a_graph_made_again_round_painted_cells_is_the_whole_graph() {
+        let mut g = Grid::flat(160, 128, 1.0, 0.5);
+        for i in 0..90u32 {
+            let c = g.index(0, i, 40);
+            g.blocks[c as usize] = 1;
+        }
+        let jobs = Jobs::with_threads(2);
+        let whole = |g: &Grid| {
+            let mut w = TileGraph::start(g, 0, 4);
+            w.step(g, &jobs, true);
+            w
+        };
+        let mut graph = whole(&g);
+        let cells = g.cells();
+        // A road over tile borders, a part of it made mud, and all of it gone (table and all).
+        for (k, (rect, pct)) in [
+            ([10u32, 30, 60, 33], 50u16),
+            ([30, 28, 40, 36], 400),
+            ([10, 28, 60, 36], 100),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut table = std::mem::take(&mut g.cost_pct);
+            table.resize(cells, 100);
+            let mut tiles = BTreeSet::new();
+            for j in rect[1]..=rect[3] {
+                for i in rect[0]..=rect[2] {
+                    let c = g.index(0, i, j);
+                    table[c as usize] = pct;
+                    tiles.insert(g.tile_of(c));
+                }
+            }
+            g.set_cost_pct(if k == 2 { Vec::new() } else { table });
+            graph.again(&g, 0, 4, &tiles);
+            assert!(graph.rejoin.len() < g.tiles(), "a part: {}", graph.rejoin.len());
+            while !graph.complete() {
+                graph.step(&g, &jobs, false);
+            }
+            let fresh = whole(&g);
+            assert!(graph.canon() == fresh.canon(), "change {k}");
+            for (a, b) in [((2, 2), (90, 70)), ((5, 31), (70, 31)), ((35, 20), (35, 38))] {
+                let (a, b) = (g.index(0, a.0, a.1), g.index(0, b.0, b.1));
+                let (x, y) = (graph.route(&g, a, b), fresh.route(&g, a, b));
+                assert_eq!(x.map(|f| (f.cells, f.complete)), y.map(|f| (f.cells, f.complete)));
+            }
+        }
+    }
 }
