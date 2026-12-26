@@ -415,3 +415,93 @@ fn skipping_dry_neighbour_chunks_gives_the_same_bytes_as_stepping_every_chunk() 
     assert!(depth(70.0, 48.0) > 0.0 && depth(94.0, 48.0) > 0.0);
     assert!(conserved(&a));
 }
+
+/// The field's entity (scene id 1).
+fn field_entity(s: &mut Sim) -> bevy_ecs::entity::Entity {
+    let mut q = s
+        .world
+        .query::<(bevy_ecs::entity::Entity, &engine_core::scene::SceneId)>();
+    q.iter(&s.world)
+        .find(|(_, id)| id.0 == 1)
+        .map(|(e, _)| e)
+        .unwrap()
+}
+
+fn depth_at(s: &Sim, x: f32, z: f32) -> f32 {
+    engine_fluid::sample(&s.world, None, x, z).map_or(0.0, |p| p.depth)
+}
+
+/// Decision 0894: under `FluidRest` water poured in stays where it was put and edits and
+/// samples work; once the marker is off what changed steps, as if poured then.
+#[test]
+fn a_resting_field_holds_its_water_and_steps_what_changed_once_lifted() {
+    let base = field("water.fluids.json", 64, 64, 1000, 1, flat(), "Closed");
+    let pour = Region::Circle {
+        x: 32.0,
+        z: 32.0,
+        r: 3.0,
+    };
+    let mut a = sim(&scene(
+        &base.replace("\"chunks\":[]", "\"chunks\":[]},\"FluidRest\":{"),
+        "",
+    ));
+    engine_fluid::add(&mut a.world, None, "water", pour, 30_000_000).unwrap();
+    let held = depth_at(&a, 32.0, 32.0);
+    for _ in 0..200 {
+        a.step();
+    }
+    assert!(held > 0.5);
+    assert_eq!(depth_at(&a, 32.0, 32.0), held, "the water did not move");
+    assert_eq!(depth_at(&a, 40.0, 32.0), 0.0);
+    assert!(conserved(&a));
+    // An edit while resting: taken in, and still held.
+    engine_fluid::add(
+        &mut a.world,
+        None,
+        "water",
+        Region::Circle {
+            x: 10.0,
+            z: 10.0,
+            r: 2.0,
+        },
+        5_000_000,
+    )
+    .unwrap();
+    a.step();
+    assert!(depth_at(&a, 10.0, 10.0) > 0.2);
+    // A scene saved while resting loads resting, with the same bytes.
+    let text = a.snapshot().to_text();
+    assert!(text.contains("FluidRest"));
+    let mut c = sim(&text);
+    for _ in 0..50 {
+        a.step();
+        c.step();
+    }
+    assert_eq!(a.snapshot().to_text(), c.snapshot().to_text());
+    // Lifted: the pools spread, the same as pools poured into a field that never rested.
+    let e = field_entity(&mut a);
+    a.world.entity_mut(e).remove::<engine_fluid::FluidRest>();
+    let mut b = sim(&scene(&base, ""));
+    engine_fluid::add(&mut b.world, None, "water", pour, 30_000_000).unwrap();
+    engine_fluid::add(
+        &mut b.world,
+        None,
+        "water",
+        Region::Circle {
+            x: 10.0,
+            z: 10.0,
+            r: 2.0,
+        },
+        5_000_000,
+    )
+    .unwrap();
+    for _ in 0..300 {
+        a.step();
+        b.step();
+    }
+    assert!(depth_at(&a, 40.0, 32.0) > 0.0, "the pool spread once lifted");
+    assert!(conserved(&a));
+    let (sa, sb) = (a.snapshot().to_text(), b.snapshot().to_text());
+    let chunks = |t: &str| t[t.find("\"chunks\"").unwrap()..t.find("\"edges\"").unwrap()].to_string();
+    assert_eq!(chunks(&sa), chunks(&sb));
+}
