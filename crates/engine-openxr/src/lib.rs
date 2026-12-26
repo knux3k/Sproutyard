@@ -595,6 +595,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         }
     }
 
+    // Scene changes and save loads build their world off this thread while frames go on
+    // (decisions 0909 and 0918): the loading card shows meanwhile, placed in the world.
+    sim.hold_scene_changes(true);
+    let mut loading = engine_render::loading::SceneLoading::new();
+    let mut load_layer: Option<card::LoadingLayer> = None;
+    let mut loading_frames: u64 = 0;
+
     // Tick accumulator and the placements of the tick before (decision 0410).
     // A headset's ticks may use 4 ms of a frame while fast forward is asked (0357).
     let mut pace = Pacer::with_share(engine_core::time::SHARE_HEADSET);
@@ -734,7 +741,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                     if let Ok((_, views)) =
                         session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, &space)
                     {
-                        c.place(&views);
+                        c.quad.place(&views);
                     }
                     match c.draw(&gpu, look) {
                         Ok(()) => shown = true,
@@ -742,7 +749,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                     }
                 }
             }
-            let layer = card.as_ref().filter(|_| shown).and_then(|c| c.layer(&space));
+            let layer = card.as_ref().filter(|_| shown).and_then(|c| c.quad.layer(&space));
             match &layer {
                 Some(l) => frame_stream.end(t, blend, &[l]),
                 None => frame_stream.end(t, blend, &[]),
@@ -752,24 +759,107 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             card_frames += 1;
             continue;
         }
-        if let Err(e) = hooks.inputs(&mut sim, &reading.events) {
-            result = Err(e);
-            break;
-        }
-        hooks.hands(&mut sim, &reading.joints);
+        // While a scene loads nothing read reaches the game and no tick runs (decision 0918).
+        if !loading.busy() {
+            if let Err(e) = hooks.inputs(&mut sim, &reading.events) {
+                result = Err(e);
+                break;
+            }
+            hooks.hands(&mut sim, &reading.joints);
 
-        // Catch the simulation up with display time, in fixed ticks.
-        if let Some(prev) = last_display {
-            // Scaled by `TimeControl.scale` (decision 0340); capped at 8 ticks.
-            let elapsed = (t.as_nanos() - prev) as f64 * 1e-9;
-            pace.add(elapsed, &sim.world);
+            // Catch the simulation up with display time, in fixed ticks.
+            if let Some(prev) = last_display {
+                // Scaled by `TimeControl.scale` (decision 0340); capped at 8 ticks.
+                let elapsed = (t.as_nanos() - prev) as f64 * 1e-9;
+                pace.add(elapsed, &sim.world);
+            }
+            last_display = Some(t.as_nanos());
+            while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
+                // A tick asked for a scene change, or a save load builds its world: no tick
+                // runs until it is in place.
+                if sim.held_scene_change().is_some() || sim.building() {
+                    break;
+                }
+                pace.step(&mut sim);
+                hooks.tick(&mut sim);
+            }
         }
-        last_display = Some(t.as_nanos());
-        while pace.due(&sim.world) && !opts.max_ticks.is_some_and(|m| sim.tick() >= m) {
-            pace.step(&mut sim);
-            hooks.tick(&mut sim);
+        // The next world is built off this thread and put in place here (decision 0918).
+        let step = loading.update(&mut sim, renderer.models_loading());
+        if step == engine_render::loading::LoadStep::Done {
+            // As the window does: the loading's time is not owed to the simulation, and what
+            // the old scene drew and the new one does not goes.
+            pace.reset();
+            last_display = None;
+            renderer.trim(&pace.extract(&sim.world));
         }
         hooks.after_ticks(&mut sim);
+        if loading.busy() {
+            last_display = None;
+            let mut shown = false;
+            if fs.should_render && !exit_requested {
+                if loading.uploading() {
+                    // The new world's models stream in behind the card.
+                    let frame: FrameData = pace.extract(&sim.world);
+                    match undrawn.sift(renderer.prepare(&frame)) {
+                        Ok(found) => found.iter().for_each(|d| hooks.problem(d)),
+                        Err(e) => {
+                            result = Err(e);
+                            break;
+                        }
+                    }
+                    loading.prepared();
+                }
+                if load_layer.as_ref().is_none_or(|l| l.loading != loading.count()) {
+                    // A new loading's card: the old one's images go first, after the GPU.
+                    if load_layer.is_some() {
+                        let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                        load_layer = None;
+                    }
+                    match card::LoadingLayer::new(&session, &gpu, format, &loading, &opts.base_dir) {
+                        Ok(l) => load_layer = Some(l),
+                        Err(e) => problems.push(e.message),
+                    }
+                }
+                if let Some(l) = load_layer.as_mut() {
+                    if let Ok((_, views)) =
+                        session.locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, &space)
+                    {
+                        l.quad.place(&views);
+                    }
+                    match l.draw(&gpu, loading.card().2) {
+                        Ok(()) => shown = true,
+                        Err(e) => problems.push(e.message),
+                    }
+                }
+            }
+            let layer = load_layer
+                .as_ref()
+                .filter(|_| shown)
+                .and_then(|l| l.quad.layer(&space));
+            match &layer {
+                Some(l) => frame_stream.end(t, blend, &[l]),
+                None => frame_stream.end(t, blend, &[]),
+            }
+            .map_err(session_err("end frame"))?;
+            // Listed like any frame, with no eye drawing time.
+            if opts.frame_list && !exit_requested {
+                if frame_list.len() < FRAME_LIST_MAX {
+                    let r3 = |v: f64| (v * 1000.0).round() / 1000.0;
+                    frame_list.push(json!([interval.map(r3), Value::Null, periods]));
+                } else {
+                    frames_unlisted += 1;
+                }
+            }
+            frames += 1;
+            loading_frames += 1;
+            continue;
+        }
+        if load_layer.is_some() {
+            // The loading is over: its card's images go with its swapchain, after the GPU.
+            let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+            load_layer = None;
+        }
         // A game quits from the headset as from a window (decision 0915): `WindowControl.close`
         // asks the runtime to end the session, which then stops the loop.
         if !exit_requested
@@ -864,6 +954,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         frames += 1;
     }
 
+    // A change still loading when the session ended ends here, as it would have headless
+    // (decision 0918): its thread ends. Its card goes first, after the GPU.
+    let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
+    drop(load_layer);
+    loading.finish(&mut sim);
+    sim.hold_scene_changes(false);
+
     // Tear down in order: GPU work done, wgpu views of runtime images gone, then the
     // swapchains and session, then the GPU (which owns the Vulkan device and instance).
     let _ = gpu.device.poll(wgpu::PollType::wait_indefinitely());
@@ -908,6 +1005,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "display_periods_missed": periods_missed,
         "problems": problems,
         "title_card_frames": card_frames,
+        "loading_frames": loading_frames,
     });
     let mut report = report;
     if opts.frame_list {

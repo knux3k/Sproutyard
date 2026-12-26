@@ -99,6 +99,118 @@ pub fn paint(width: u32, height: u32, name: &str) -> Result<Image, String> {
     Ok(img)
 }
 
+/// What a scene's loading card shows in a headset (decision 0918), in sRGB bytes: the same
+/// parts a window draws (`engine_render::loading`), painted into one picture.
+pub struct LoadingLook<'a> {
+    /// The card's ground.
+    pub background: [u8; 3],
+    /// The bar's colour; its track is the same colour a quarter over the ground.
+    pub bar: [u8; 3],
+    /// The scene's picture, stretched over the whole card as a window stretches it.
+    pub image: Option<&'a Image>,
+    /// The tip line under the picture, over the bar.
+    pub tip: Option<&'a str>,
+}
+
+/// The bar's rows and columns on a `width` x `height` loading picture: a quarter of the
+/// width, centred, an eighth of the height above the bottom.
+pub fn loading_bar_rect(width: u32, height: u32) -> (u32, u32, u32, u32) {
+    let (w, h) = (width.max(1), height.max(1));
+    let bar_w = (w / 4).max(1);
+    let bar_h = (h / 120).max(2);
+    let x0 = (w - bar_w) / 2;
+    let y0 = h - h / 8 - bar_h;
+    (x0, y0, x0 + bar_w, y0 + bar_h)
+}
+
+/// Paints a loading picture for a `width` x `height` target; the bar starts empty
+/// ([`paint_loading_bar`] fills it).
+pub fn paint_loading(width: u32, height: u32, look: &LoadingLook) -> Result<Image, String> {
+    let (w, h) = (width.max(1), height.max(1));
+    let g = look.background;
+    let mut img = Image {
+        width: w,
+        height: h,
+        rgba: [g[0], g[1], g[2], 255].repeat(w as usize * h as usize),
+        srgb: true,
+    };
+    if let Some(pic) = look.image.filter(|p| p.width > 0 && p.height > 0) {
+        stretch_over(&mut img, pic);
+    }
+    if let Some(tip) = look.tip.filter(|t| !t.is_empty()) {
+        let bytes =
+            crate::text::builtin_font(crate::text::BUILTIN_SANS).ok_or("the built-in font is missing")?;
+        let font = fontdue::Font::from_bytes(bytes, fontdue::FontSettings::default())
+            .map_err(|e| format!("cannot read the built-in font: {e}"))?;
+        let (_, y0, _, _) = loading_bar_rect(w, h);
+        let mut size = 28.0 * h as f32 / DESIGN_H;
+        let most = w as f32 * MOST_WIDTH;
+        let wide = text_width(&font, tip, size);
+        if wide > most {
+            size *= most / wide;
+        }
+        text(
+            &mut img,
+            &font,
+            tip,
+            size,
+            (w as f32 / 2.0, y0 as f32 - size),
+            look.bar,
+        );
+    }
+    paint_loading_bar(&mut img, 0.0, look);
+    Ok(img)
+}
+
+/// Paints the bar of a loading picture at `progress` (0 to 1) and returns the first row and
+/// the number of rows it covers, so only they are uploaded again.
+pub fn paint_loading_bar(img: &mut Image, progress: f32, look: &LoadingLook) -> (u32, u32) {
+    let (x0, y0, x1, y1) = loading_bar_rect(img.width, img.height);
+    let fill_to = x0 + ((x1 - x0) as f32 * progress.clamp(0.0, 1.0)).round() as u32;
+    let mut track = look.background;
+    for (t, b) in track.iter_mut().zip(look.bar) {
+        *t = (f32::from(*t) + (f32::from(b) - f32::from(*t)) * 0.25).round() as u8;
+    }
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let c = if x < fill_to { look.bar } else { track };
+            let i = (y as usize * img.width as usize + x as usize) * 4;
+            img.rgba[i..i + 3].copy_from_slice(&c);
+            img.rgba[i + 3] = 255;
+        }
+    }
+    (y0, y1 - y0)
+}
+
+/// `pic` stretched over the whole of `img` (nearest texel), blended by its alpha.
+fn stretch_over(img: &mut Image, pic: &Image) {
+    let (w, h) = (img.width as usize, img.height as usize);
+    let (pw, ph) = (pic.width as usize, pic.height as usize);
+    if pic.rgba.len() < pw * ph * 4 {
+        return;
+    }
+    for y in 0..h {
+        let py = (y * ph / h).min(ph - 1);
+        for x in 0..w {
+            let px = (x * pw / w).min(pw - 1);
+            let s = (py * pw + px) * 4;
+            let src = [pic.rgba[s], pic.rgba[s + 1], pic.rgba[s + 2]];
+            blend(img, (y * w + x) * 4, src, f32::from(pic.rgba[s + 3]) / 255.0);
+        }
+    }
+}
+
+/// A linear-light colour channel (0 to 1) as an sRGB byte.
+pub fn srgb_byte(linear: f32) -> u8 {
+    let c = linear.clamp(0.0, 1.0);
+    let s = if c <= 0.003_130_8 {
+        c * 12.92
+    } else {
+        1.055 * c.powf(1.0 / 2.4) - 0.055
+    };
+    (s * 255.0).round() as u8
+}
+
 /// Blends `color` at `cover` (0 to 1) over the pixel at `i` (sRGB bytes: the card is flat
 /// colours, so blending in sRGB is close enough and keeps this integer-cheap).
 fn blend(img: &mut Image, i: usize, color: [u8; 3], cover: f32) {
@@ -206,6 +318,46 @@ mod tests {
         (0..img.height)
             .filter(|&y| (0..img.width).any(|x| px(img, x, y)[1] > GROUND[1] + 40))
             .collect()
+    }
+
+    #[test]
+    fn the_loading_picture_has_its_ground_picture_tip_and_a_bar_that_fills() {
+        let look = LoadingLook {
+            background: [10, 20, 30],
+            bar: [250, 250, 250],
+            image: None,
+            tip: Some("Press the trigger to jump"),
+        };
+        let mut img = paint_loading(1280, 720, &look).unwrap();
+        assert_eq!(px(&img, 0, 0), [10, 20, 30]);
+        let (x0, y0, x1, y1) = loading_bar_rect(1280, 720);
+        assert_eq!((x0, x1), (480, 800));
+        assert!(y1 > y0 && y1 < 720 - 80);
+        // Empty: all track; the tip's ink is above the bar.
+        assert_eq!(px(&img, x0 + 2, y0), [70, 78, 85]);
+        assert!((0..1280).any(|x| px(&img, x, y0 - 30)[0] > 128));
+        let (first, rows) = paint_loading_bar(&mut img, 0.5, &look);
+        assert_eq!((first, rows), (y0, y1 - y0));
+        assert_eq!(px(&img, x0 + 2, y0), [250, 250, 250]);
+        assert_eq!(px(&img, x1 - 2, y0), [70, 78, 85]);
+        // A picture is stretched over the whole card, its alpha blended.
+        let pic = Image {
+            width: 2,
+            height: 1,
+            rgba: vec![255, 0, 0, 255, 0, 0, 255, 0],
+            srgb: true,
+        };
+        let with = LoadingLook {
+            image: Some(&pic),
+            tip: None,
+            ..look
+        };
+        let img = paint_loading(64, 36, &with).unwrap();
+        assert_eq!(px(&img, 1, 1), [255, 0, 0]);
+        assert_eq!(px(&img, 60, 1), [10, 20, 30], "a clear texel shows the ground");
+        assert_eq!(srgb_byte(1.0), 255);
+        assert_eq!(srgb_byte(0.0), 0);
+        assert_eq!(srgb_byte(0.2158), 128);
     }
 
     #[test]

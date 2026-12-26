@@ -492,8 +492,9 @@ pub fn run_windowed_on(
     event_loop
         .run_app(&mut app)
         .map_err(|e| surface_err(format!("event loop failed: {e}")))?;
-    // A change still loading when the window closed ends here, as it would have headless.
-    app.sim.finish_scene_change(None);
+    // A change still loading when the window closed ends here, as it would have headless
+    // (decision 0918): its thread ends.
+    app.loading.finish(&mut app.sim);
     app.sim.hold_scene_changes(false);
     match app.error {
         Some(e) => Err(e),
@@ -700,8 +701,9 @@ impl App<'_> {
         let mut ran = 0;
         let mut moved = false;
         while self.pace.due(&self.sim.world) {
-            // A tick asked for a scene change: no tick runs until it is loaded.
-            if self.sim.held_scene_change().is_some() {
+            // A tick asked for a scene change, or a world is being built (a save load): no
+            // tick runs until it is in place (decisions 0552 and 0918).
+            if self.sim.held_scene_change().is_some() || self.sim.building() {
                 break;
             }
             if self.opts.max_ticks.is_some_and(|m| self.sim.tick() >= m) {

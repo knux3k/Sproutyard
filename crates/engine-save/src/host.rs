@@ -135,6 +135,18 @@ pub struct SaveHost {
     pub last_load: Option<LoadAnswer>,
     /// Write and request problems (at most [`SaveHost::PROBLEMS`]).
     pub problems: Vec<String>,
+    /// Requested loads build their world on the simulation's build thread (decision 0918).
+    hold_loads: bool,
+    /// The load whose world is being built: answered when it is in place.
+    holding: Option<HeldLoad>,
+}
+
+/// What the answer of a load being built needs (decision 0918).
+struct HeldLoad {
+    slot: String,
+    /// The tick that asked.
+    asked: u64,
+    loaded: Loaded,
 }
 
 impl SaveHost {
@@ -169,7 +181,24 @@ impl SaveHost {
             last_write: None,
             last_load: None,
             problems: Vec::new(),
+            hold_loads: false,
+            holding: None,
         })
+    }
+
+    /// Lets a loop that keeps drawing build a requested load's world off its thread
+    /// (decision 0918): [`SaveHost::after_step`] starts the build ([`Sim::begin_restore`]) and
+    /// answers on a later call, once the world is in place. The loop runs no tick while
+    /// [`Sim::building`]; the answer is the same input at the same tick as a load in place.
+    /// Off by default (headless runs and agents load in place). F9's [`SaveHost::load`]
+    /// still loads in place.
+    pub fn hold_loads(&mut self, on: bool) {
+        self.hold_loads = on;
+    }
+
+    /// Whether a load's world is being built.
+    pub fn loading(&self) -> bool {
+        self.holding.is_some()
     }
 
     pub fn store(&self) -> &SaveStore {
@@ -250,6 +279,10 @@ impl SaveHost {
     /// last load request, collects finished writes and refreshes the slot list when anything
     /// changed. Returns the input events to queue (slot actions and the load answer).
     pub fn after_step(&mut self, sim: &mut Sim) -> Vec<InputEvent> {
+        // A load being built: nothing else until it is answered (no tick ran meanwhile).
+        if self.holding.is_some() {
+            return self.finish_held_load(sim);
+        }
         let mut events = Vec::new();
         // A scene change drops the unregistered resources: lay them over again.
         if !sim.world.contains_resource::<SaveLabels>() {
@@ -263,7 +296,11 @@ impl SaveHost {
             self.writer.flush();
         }
         if let Some(slot) = load {
-            events.extend(self.load(sim, slot.as_deref()));
+            if self.hold_loads {
+                events.extend(self.begin_load(sim, slot.as_deref()));
+            } else {
+                events.extend(self.load(sim, slot.as_deref()));
+            }
             return events;
         }
         if self.collect() > 0 {
@@ -318,6 +355,59 @@ impl SaveHost {
     /// returns the input events to queue: the answer for one tick and the slot actions. A
     /// failed load leaves `sim` as it was.
     pub fn load(&mut self, sim: &mut Sim, slot: Option<&str>) -> Vec<InputEvent> {
+        let (slot_name, asked, read) = self.read_slot(sim, slot);
+        let result = read.and_then(|(snap, loaded)| sim.restore(&snap).map(|()| loaded));
+        self.answer(sim, slot_name, asked, result)
+    }
+
+    /// [`SaveHost::load`] with the world built on the build thread (decision 0918): a slot
+    /// that cannot be read is answered now; else the build starts and the answer comes from
+    /// a later [`SaveHost::after_step`].
+    fn begin_load(&mut self, sim: &mut Sim, slot: Option<&str>) -> Vec<InputEvent> {
+        let (slot_name, asked, read) = self.read_slot(sim, slot);
+        match read {
+            Ok((snap, loaded)) => {
+                sim.begin_restore(Arc::new(snap));
+                self.holding = Some(HeldLoad {
+                    slot: slot_name,
+                    asked,
+                    loaded,
+                });
+                Vec::new()
+            }
+            Err(e) => self.answer(sim, slot_name, asked, Err(e)),
+        }
+    }
+
+    /// The answer of the load being built once its world is in place (whoever committed it);
+    /// nothing while it is still built.
+    fn finish_held_load(&mut self, sim: &mut Sim) -> Vec<InputEvent> {
+        sim.poll_build();
+        if sim.building() {
+            return Vec::new();
+        }
+        let Some(held) = self.holding.take() else {
+            return Vec::new();
+        };
+        let result = match sim.take_restore_result() {
+            Some(r) => r.map(|()| held.loaded),
+            // Stopped before it was in place: the world is unchanged.
+            None => Err(
+                engine_core::Diagnostic::error(codes::IO, "the load was stopped before it finished")
+                    .fix("ask again")
+                    .into(),
+            ),
+        };
+        self.answer(sim, held.slot, held.asked, result)
+    }
+
+    /// The slot a load asks for (`None`: the newest that would load), the tick that asked,
+    /// and the slot's snapshot read and migrated for `sim`, which is unchanged.
+    fn read_slot(
+        &mut self,
+        sim: &mut Sim,
+        slot: Option<&str>,
+    ) -> (String, u64, Result<(engine_core::SimSnapshot, Loaded), Errors>) {
         self.writer.flush();
         self.collect();
         // Fresh headers, so "newest" sees a save written this tick.
@@ -327,15 +417,25 @@ impl SaveHost {
             None => newest(sim.world.get_resource::<SaveSlots>()),
         };
         let asked = sim.tick();
-        let result = match &chosen {
-            Some(s) => check_slot(s).and_then(|()| crate::load(sim, self.writer.store(), s)),
+        let read = match &chosen {
+            Some(s) => check_slot(s).and_then(|()| crate::read_for_load(sim, self.writer.store(), s)),
             None => Err(
                 engine_core::Diagnostic::error(codes::NOT_FOUND, "no slot would load")
                     .fix("save first; `save.slots` is 0 while no slot would load")
                     .into(),
             ),
         };
-        let slot_name = chosen.unwrap_or_default();
+        (chosen.unwrap_or_default(), asked, read)
+    }
+
+    /// Records a load's event and returns its answer for one tick and the slot actions.
+    fn answer(
+        &mut self,
+        sim: &mut Sim,
+        slot_name: String,
+        asked: u64,
+        result: Result<Loaded, Errors>,
+    ) -> Vec<InputEvent> {
         let at = sim.tick();
         let answer = match result {
             Ok(loaded) => {
