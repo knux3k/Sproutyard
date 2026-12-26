@@ -463,6 +463,7 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("FluidLedgerType", "struct"),
     ("FluidFine", "struct"),
     ("FluidFocus", "struct"),
+    ("FluidFocusKeep", "struct"),
     ("FluidAir", "struct"),
     ("FluidVolume", "struct"),
     ("FluidSwim", "struct"),

@@ -1,15 +1,15 @@
 # Water, lava, oil: fluid fields
 
-Fluid that flows, fills holes, floods and keeps its volume is one entity with a
+Fluid that flows, fills holes and keeps its volume is one entity with a
 `FluidField`: a grid of columns in the XZ plane. It needs the engine part `fluid` (on in
 the `sproutyard` tool; a game adds it to its engine features).
 
 - Make one with `fluid_create`: `position` (corner of cell 0, 0), `cells` [x, z],
-  `cell_mm` (500 is a good start; at most 4096 x 4096 cells), `layers` (types one cell holds
+  `cell_mm` (500 is good; at most 4096 x 4096 cells), `layers` (types one cell holds
   at once, up to 4), ground flat (`height`), from an image (`image`, `low`, `high`: red 0
   is `low` metres, 255 `high`) or from the terrain (`ground_detail` 1-8 samples a cell
   side: dug holes fill, raised ground lifts water, a pond smaller than a cell keeps its
-  level), `open` (fluid leaves at the edges), `every` (ticks per step).
+  level), `open` (fluid leaves at edges), `every` (ticks per step).
 - `FluidBlock` (`size`) on a house or wall standing on the ground: fluid flows round it.
 - Types come from a `*.fluids.json` beside the scene: `{"format": 1, "types": [...]}`, each
   `name`, `density` (kg/m3; lighter types float on heavier ones), `viscosity` (0 to 1: flow
@@ -36,8 +36,9 @@ the `sproutyard` tool; a game adds it to its engine features).
   `depth` and `swimming` each tick.
 - Two scales: a big coarse field (`every` 4) plus `FluidFine` on its entity (`ratio`,
   `tile_cells`, `radius`, `keep_ticks`, `tiles` []) opens fine tiles around entities with
-  `FluidFocus` (`field`, `radius`): a player or dig site, not the camera. Edits, reads and
-  bodies use the finest cells there; `fluid_read` lists `tiles`. 16 busy tiles: ~2 ms.
+  `FluidFocus` (`field`, `radius`; `FluidFocusKeep` `m`: keep tiles only `m` past it): a
+  player or dig, not the camera. Edits, reads, bodies use the finest cells; `fluid_read`
+  lists `tiles`.
 - Drawing: `FluidSurface` on the field's entity (`roughness`, `waves` 0 to 1, `fade_m`
   depth through which a type shows its colour's alpha, `min_depth_mm`, `chunks_per_tick`)
   draws see-through surfaces coloured by the top type.
