@@ -511,3 +511,41 @@ fn spacing_counts_rows_planted_earlier_in_the_same_call() {
     let twice = (a.plant_many)(&mut s.world, 2, &[spot, spot], 0.3).unwrap();
     assert!(twice[0].is_some() && twice[1].is_none(), "{twice:?}");
 }
+
+/// Computed and planted rows with colliders, one listed twice and one that was never there.
+#[test]
+fn taking_many_at_once_ends_as_taking_one_by_one() {
+    let text = scene(48.0, 8.0, Some(state_of(json!([]), 0)));
+    let build = || {
+        let mut s = sim(&text);
+        s.run(1);
+        let a = access(&s);
+        (a.plant_many)(&mut s.world, 2, &bed(), 0.0).unwrap();
+        s.run(1);
+        s
+    };
+    let (mut one, mut many) = (build(), build());
+    let a = access(&one);
+    let mut rows: Vec<u64> = (a.near)(&one.world, 2, [0.0; 3], 6.0, 64, 0)
+        .iter()
+        .step_by(2)
+        .map(|v| v.row)
+        .collect();
+    rows.insert(3, rows[0]);
+    rows.insert(5, 999_999_999_999);
+    assert!(rows.iter().any(|r| *r >= 1 << 32) && rows.iter().any(|r| *r < 1 << 32));
+    let singles: Vec<_> = rows
+        .iter()
+        .map(|r| (a.take)(&mut one.world, None, 2, *r))
+        .collect();
+    let batch = (a.take_many)(&mut many.world, None, 2, &rows).unwrap();
+    assert_eq!(batch, singles);
+    assert!(batch[3].is_err() && batch[5].is_err() && batch[4].is_ok());
+    one.run(3);
+    many.run(3);
+    assert_eq!(one.state_hash(), many.state_hash());
+    for asset in ["primitive:capsule", "primitive:cylinder", "primitive:cone"] {
+        assert_eq!(drawn(&one, asset), drawn(&many, asset), "{asset}");
+    }
+    assert!((a.take_many)(&mut many.world, None, 77, &rows).is_err());
+}

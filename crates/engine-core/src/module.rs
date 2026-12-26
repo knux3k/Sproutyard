@@ -482,6 +482,8 @@ pub struct ScatterAccess {
     /// Takes a row out as an entity (the stage's prefab when it names one, which needs the
     /// registry). Returns the entity's id.
     pub take: fn(&mut World, Option<&Registry>, u64, u64) -> std::result::Result<u64, String>,
+    /// Takes many rows of one scatter out at once, updating each touched cell once.
+    pub take_many: ScatterTakeManyFn,
     /// Makes the copy an entity stands for a row again where the entity is. Returns the row.
     pub put: fn(&mut World, u64) -> std::result::Result<u64, String>,
     /// Plants a new row. Returns its id.
@@ -510,6 +512,16 @@ pub struct ScatterAccess {
     pub ray: ScatterRayFn,
 }
 
+/// [`ScatterAccess::take_many`]: world, registry, scatter, rows. The result has one entry per
+/// row, in order: the entity's id, or why that row was not taken (it is not there, or `take`
+/// would have refused it). The other rows are taken all the same. A row listed again is not
+/// there the second time. Rows, entity ids and state end as with that many `take` calls.
+pub type ScatterTakeManyFn = fn(
+    &mut World,
+    Option<&Registry>,
+    u64,
+    &[u64],
+) -> std::result::Result<Vec<std::result::Result<u64, String>>, String>;
 /// [`ScatterAccess::plant_many`]: world, scatter, rows, spacing. The result has one entry per
 /// row, in order: its id, or `None` when `spacing` is above 0 and a row of this scatter,
 /// one planted earlier in the same call included, stands within that many metres across the
