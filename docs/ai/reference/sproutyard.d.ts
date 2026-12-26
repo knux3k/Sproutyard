@@ -5450,7 +5450,7 @@ type WindZone = {
 
 /** What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes. */
 type WindowControl = {
-  /** Close the window after this frame (a menu's Quit). */
+  /** Close the window after this frame (a menu's Quit); in a headset, end the session (decision 0915). */
   close: boolean;
   /** Hide and lock the cursor while the window has focus (mouse look). False frees it, for example while a pause menu is open. */
   lock_cursor: boolean;
