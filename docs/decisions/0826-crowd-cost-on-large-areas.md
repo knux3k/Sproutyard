@@ -42,6 +42,10 @@ cell), and any change of the area's cells (one obstacle moved 3 m rebuilt the wh
   the cloud container, more than 500 rows' steering saves.
 - A save made after a load and before a tick keeps the restored graphs' ready ticks
   (`graphs_restored`); it dropped them before, so a second restore used its graph later.
+- A save made while a part of a graph is being made keeps that part's tiles, after the rest of
+  the crowd's bytes: a further change folds them in, so a restored world that built its graph
+  whole at once waits as long for the next graph as the world it came from. A build counts as
+  under way until its `ready_at`, which both know.
 
 Results: the routes' tie-breaking changed, and rows sent where they stand arrive sooner, so
 hashes of scenes with own targets move once. Thread count and snapshots still never change
