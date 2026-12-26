@@ -90,3 +90,41 @@ meadow's 18,274 bulk copies in view 0.62 ms. About 33 ns per instance in view.
 
 Measure the pass on a headset's own GPU; if group order still costs there, a heuristic that
 puts large occluders first (and ground last) needs a scene set with towns and open land.
+
+## Review: pieces on one plane (same day)
+
+A review asked what happens to instances of one draw whose surfaces coincide. The depth test
+is `LessEqual`, so at equal depth the last drawn wins: frame order picked the same piece in
+every frame; near to far lets the camera pick.
+
+Measured with `tests/coplanar_order.rs` (GPU): four overlapping floor tiles, a quad on a
+wall and a box flush inside another, each with its own `Tint`, 40 camera steps. Frame order:
+the winner of an overlap never swaps. Near to far as decided above: it swaps in 30 of the 40
+frames, and every frame differs from frame order (up to 2706 pixels at 256x192). Pieces that
+only touch tie too: in grid-dungeon, near to far changed 79 pixels (up to 48 of 255) along
+the edges where a block's side meets the next floor tile's top.
+
+Changed:
+
+- Two instances whose world boxes meet, touching included, each grown by four steps of the
+  depth buffer at its far side, keep frame order between them; the rest stays near to far as
+  far as those pairs allow (`renderer/near_first.rs`: boxes on a grid as coarse as the
+  largest, 13 neighbour cells each, then Kahn's order taking the nearest ready instance). A
+  draw that needs more than 32 box tests per instance keeps frame order. Fragments can only
+  have equal depth where two surfaces share a point, so the pictures are frame order's: the
+  test above gives 0 swaps and 0 changed pixels, and the six scenes below match frame order
+  byte for byte.
+- That leaves little: lit layers per pixel (same method as above) key / first sort / now:
+  town 1.630 / 1.539 / 1.603, scatter-forest 1.781 / 1.712 / 1.720, grid-dungeon 3.296 /
+  1.054 / 3.127, vehicle-race 1.302 / 1.108 / 1.302, fog-valley 1.432 / 1.409 / 1.409,
+  terrain-valley 1.130 / 1.130 / 1.130. Kit pieces and touching props chain every instance
+  to its neighbours. `main (stereo)` p50, one round (1440x1440 a eye, MSAA 4, lavapipe):
+  grid-dungeon 481 ms off, 436 first sort, 468 now; town 906, 912, 909. CPU per frame, p50:
+  grid-dungeon 0.05 ms first sort, 0.94 ms now; town 0.23 and 2.4 ms.
+- So the sort is a setting, off by default: `Renderer::set_near_first` (and `Offscreen`'s),
+  or `SPROUTYARD_NEAR_FIRST=1`. On, it never changes a pixel; it is there for scenes of
+  free-standing instances and for a headset measurement.
+
+Rejected: depth quantised to a coarse step (an instance on a step's border still swaps with
+its neighbour); the first sort as an option (it trades pixels that change with the camera for
+speed).

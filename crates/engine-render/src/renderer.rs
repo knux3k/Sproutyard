@@ -42,6 +42,7 @@ mod light_lists;
 mod lights;
 mod meshes;
 mod models;
+mod near_first;
 mod pipelines;
 mod reload;
 pub(crate) mod shared;
@@ -512,7 +513,7 @@ impl Renderer {
             dof: depth_of_field::DepthOfField::new(),
             see_through: see_through::SceneCopies::default(),
             scale,
-            instances: Default::default(),
+            instances: opaque::Instances::new(std::env::var("SPROUTYARD_NEAR_FIRST").is_ok_and(|v| v == "1")),
             bundles: Default::default(),
             bundles_on: bundles_allowed(device),
             material_sampler,
@@ -610,6 +611,13 @@ impl Renderer {
 
     pub fn set_culling(&mut self, on: bool) {
         self.culling = on;
+    }
+
+    /// Opaque and cut-out draws put their instances in view near to far where that cannot
+    /// change a pixel (decision 0905). Off by default unless `SPROUTYARD_NEAR_FIRST=1`: kept
+    /// exact, it saves little shading on the scenes measured. Pictures are the same either way.
+    pub fn set_near_first(&mut self, on: bool) {
+        self.instances.sort_near_first = on;
     }
 
     /// Keeps shadow maps' model draws as bundles replayed from frame to frame (decision 0417),

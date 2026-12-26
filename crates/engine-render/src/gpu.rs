@@ -431,6 +431,11 @@ impl Offscreen {
         self.renderer.set_culling(on);
     }
 
+    /// See [`Renderer::set_near_first`].
+    pub fn set_near_first(&mut self, on: bool) {
+        self.renderer.set_near_first(on);
+    }
+
     /// See [`Renderer::set_draw_bundles`].
     pub fn set_draw_bundles(&mut self, on: bool) -> bool {
         self.renderer.set_draw_bundles(on)

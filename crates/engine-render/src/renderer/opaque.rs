@@ -17,7 +17,7 @@ use super::surfaces::gives_normal_map;
 use super::{At, FramePlan, MAX_CASCADES, RenderStats, Renderer, Target, game_shader, variants};
 use crate::extract::{FrameData, View};
 use engine_core::spatial::RenderLayers;
-use glam::Mat4;
+use glam::{Mat4, Vec3};
 use std::collections::HashMap;
 
 /// Mesh draws are split into about this many chunks, shared out over the thread pool.
@@ -150,9 +150,16 @@ pub(super) struct Instances {
     /// frame order.
     bulk_parts: Vec<Vec<BulkCopy>>,
     /// One draw's instances in view while they are put near to far (decision 0905): sort
-    /// key, instance name, sun shadow map bits.
-    near_first: Vec<(u64, u32, u8)>,
+    /// key, instance name, sun shadow map bits; and the arrays that keep tied ones in frame
+    /// order.
+    near_first: NearFirst,
+    /// Opaque draws put their instances near to far (decision 0905; off by default).
+    pub sort_near_first: bool,
 }
+
+/// A draw's instances while they are put near to far (sort key, instance name, sun shadow
+/// map bits) and the arrays that keep tied ones in frame order (decision 0905).
+type NearFirst = (Vec<(u64, u32, u8)>, super::near_first::Ties);
 
 /// One copy of a bulk draw's part, measured on a job thread before it is grouped.
 #[derive(Clone, Copy)]
@@ -172,6 +179,14 @@ const BULK_PARALLEL_MIN: usize = 2048;
 const NEAR_FIRST_MAX: u32 = 4096;
 
 impl Instances {
+    /// Empty arrays; `near_first` puts opaque draws' instances near to far (decision 0905).
+    pub fn new(near_first: bool) -> Self {
+        Self {
+            sort_near_first: near_first,
+            ..Default::default()
+        }
+    }
+
     /// This frame's instances by their place in the instance buffer, read on the CPU.
     pub fn placed(&self) -> Placed<'_> {
         Placed {
@@ -328,12 +343,13 @@ pub(super) fn prepare<'a>(
         class_of,
         bulk_parts,
         near_first,
+        sort_near_first: sorted,
         ..
     } = inst;
     // Instances, grouped by (model, part, material source) so every group is one
     // instanced draw. Groups are kept in a stable order (key order) and instances within
-    // a group in entity order, then those in view near to far (decision 0905, ties in
-    // entity order), so frames are reproducible.
+    // a group in entity order (with `sort_near_first`, those in view near to far where
+    // that cannot change a pixel, decision 0905), so frames are reproducible.
     // Pass 1 writes every instance once, in frame order, with its group number; pass 2
     // scatters them into one buffer ordered by group key. The model lookup and the group
     // lookup are skipped while the key repeats (entities come sorted by id, so runs of
@@ -774,7 +790,9 @@ pub(super) fn prepare<'a>(
         maps_at[*slot as usize] = maps;
         *slot += 1;
     }
-    sort_near_first(&calls, (src_of, &mut maps_at), (&sources, near_first), views);
+    if *sorted {
+        sort_near_first(&calls, (src_of, &mut maps_at), (&sources, near_first), views);
+    }
     // Sun shadow maps draw only the casters inside them (decision 0102): each map gets a copy
     // of those instances after the main ones, one range per draw. Without this every map drew
     // every caster, so four cascades cost about four times the scene's triangles. The test is
@@ -842,13 +860,14 @@ pub(super) fn prepare<'a>(
 /// depth test drops more hidden pixels before the lit shader runs. Depth is along the mean
 /// forward axis of the views that look the first one's way (the centre of the eyes for a
 /// stereo pair; camera shots after the eyes do not count), of each instance's bounding
-/// sphere centre; equal depths keep frame order. Draw order, ranges and batching stay as
+/// sphere centre; equal depths keep frame order, and so do instances whose boxes can meet
+/// (`near_first::Ties`), so pictures are the ones frame order draws. Draw order, ranges and batching stay as
 /// they are; see-through and blended game shader draws keep frame order (their own sort and
 /// ties depend on it), and so do shadow-only instances.
 fn sort_near_first(
     calls: &[DrawCall],
     (src_of, maps_at): (&mut [u32], &mut [u8]),
-    (sources, scratch): (&Sources, &mut Vec<(u64, u32, u8)>),
+    (sources, (scratch, ties)): (&Sources, &mut NearFirst),
     views: &[(View, &Target)],
 ) {
     let Some(((first, _), rest)) = views.split_first() else {
@@ -865,6 +884,18 @@ fn sort_near_first(
             (a + v.view.row(2), n + 1.0)
         });
     let axis = sum / n;
+    // How far apart along the view two surfaces at depth `d` can be and still get the same
+    // depth value (a few steps of `Depth32Float`, decision 0905): `d * d / near` per unit of
+    // the buffer in perspective, the depth range in orthographic views.
+    let p = first.proj;
+    let steps = 4.0 * f32::EPSILON;
+    let depth_step = |d: f32| {
+        if p.z_axis.w != 0.0 {
+            steps * d * d * (p.z_axis.z / p.w_axis.z).abs()
+        } else {
+            steps / p.z_axis.z.abs().max(f32::MIN_POSITIVE)
+        }
+    };
     for call in calls {
         let opaque = match call.game {
             Some((g, _)) => g.options.blend == engine_core::shader::ShaderBlend::Opaque,
@@ -883,23 +914,28 @@ fn sort_near_first(
             let depth = -axis.dot(centre);
             // Names grow in frame order, so they break ties as before.
             (
-                (u64::from(sortable(depth)) << 32) | u64::from(tag),
+                (u64::from(super::near_first::sortable(depth)) << 32) | u64::from(tag),
                 tag,
                 maps_at[k],
             )
         }));
         scratch.sort_unstable_by_key(|e| e.0);
+        // Instances whose surfaces can meet keep frame order between them, so the depth test
+        // keeps the same one where they share a depth. Each box grows by a few steps of the
+        // depth buffer at its far side, so surfaces too close to tell apart there count.
+        let extent = call.part.extent;
+        ties.keep(scratch, |tag| {
+            let m = Mat4::from_cols_array_2d(&sources.get(tag).model);
+            let (lo, hi) = super::near_first::world_box(extent, &m);
+            let far = -axis.dot(((lo + hi) * 0.5).extend(1.0)) + (hi - lo).length() * 0.5;
+            let grow = Vec3::splat(depth_step(far));
+            (lo - grow, hi + grow)
+        });
         for (k, &(_, tag, maps)) in seen.zip(scratch.iter()) {
             src_of[k] = tag;
             maps_at[k] = maps;
         }
     }
-}
-
-/// A float's bits as a number that sorts as the float does (a NaN goes to one end).
-fn sortable(d: f32) -> u32 {
-    let b = d.to_bits();
-    if b >> 31 == 1 { !b } else { b | 1 << 31 }
 }
 
 /// Level `level` in an instance's flag bits for the level of detail view (decision 0420):
@@ -996,28 +1032,5 @@ mod tests {
         let backdrop = [true, false, true, false];
         assert_eq!(super::draw_order(&keys, &backdrop), vec![1, 3, 0, 2]);
         assert_eq!(super::draw_order(&keys, &[false; 4]), vec![0, 1, 2, 3]);
-    }
-
-    #[test]
-    fn sortable_keeps_float_order() {
-        let v = [
-            f32::NEG_INFINITY,
-            -3.5,
-            -0.0,
-            0.0,
-            1e-30,
-            2.0,
-            1e30,
-            f32::INFINITY,
-        ];
-        for w in v.windows(2) {
-            assert!(
-                super::sortable(w[0]) <= super::sortable(w[1]),
-                "{} {}",
-                w[0],
-                w[1]
-            );
-        }
-        assert!(super::sortable(-1.0) < super::sortable(1.0));
     }
 }
