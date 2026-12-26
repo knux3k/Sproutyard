@@ -485,6 +485,9 @@ component FluidVolume: fields
 component FluidWindRest.calm_mps: number
 component FluidWindRest.step_mps: number
 component FluidWindRest: fields
+component FluidWindSettle.held: string
+component FluidWindSettle.hold_ticks: integer
+component FluidWindSettle: fields
 component Follow.gain: number
 component Follow.target: integer
 component Follow: fields

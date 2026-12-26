@@ -644,6 +644,199 @@ impl Grid {
         }
     }
 
+    /// The wind's lean (micrometres across the cell, along X and Z) on the water of `cell`
+    /// under push `push`, as [`Grid::outflow`] works it out; `None` when the cell is not
+    /// plain water the tilt may move: one layer of a type the wind takes, deep enough to flow,
+    /// nothing dissolved, no fine tile over it, no volume-to-level table.
+    fn tilt_lean(&self, cell: usize, push: [i64; 2], consts: &[Consts]) -> Option<[i64; 2]> {
+        let slots = self.cell_slots(cell);
+        let s = slots[0];
+        if s.kind == EMPTY || s.vol == 0 || slots[1..].iter().any(|o| o.kind != EMPTY) {
+            return None;
+        }
+        if self.owned.get(cell).copied().unwrap_or(false)
+            || self.hyp_of.get(cell).is_some_and(|&h| h != NO_HYPS)
+            || self.dis[cell * self.layers].iter().any(|&d| d != 0)
+        {
+            return None;
+        }
+        let c = consts[s.kind as usize];
+        let depth = self.depth_um(s.vol);
+        if c.wind_k == 0 || depth <= c.rest_um {
+            return None;
+        }
+        let d = depth.max(10_000);
+        let w = |v: i64| (((v * c.wind_k) >> 16) / d).clamp(-depth / 4, depth / 4);
+        Some([w(push[0]), w(push[1])])
+    }
+
+    /// Moves the water straight to the tilt of a changed wind (decision 0878): `old` is the
+    /// push the water last stood under (one per cell, like [`Grid::wind`]), `self.wind` the
+    /// new one. Each connected body of plain water ([`Grid::tilt_lean`]) gets the plane
+    /// whose slope is the body's mean change of lean, about the body's middle, so its
+    /// surface leans as far as the new wind holds it and no slosh across the body starts.
+    /// Whatever already moves on it (waves, a pour, a thrown thing's splash) is kept: the
+    /// plane is added to the water there. Volumes stay exact: what rounding and dry cells
+    /// leave over is taken from or given to the body's cells in cell order. Changed cells'
+    /// chunks wake. Returns the cells changed.
+    pub fn settle_tilt(&mut self, old: &[[i64; 2]], consts: &[Consts]) -> usize {
+        let n = self.cells();
+        if old.len() != n || self.wind.len() != n {
+            return 0;
+        }
+        // Bodies: 4-connected plain water, labelled in cell order so every machine agrees.
+        const NONE: u32 = u32::MAX;
+        let mut label = vec![NONE; n];
+        let mut dl: Vec<[i64; 2]> = vec![[0; 2]; n];
+        for c in 0..n {
+            if let (Some(a), Some(b)) = (
+                self.tilt_lean(c, self.wind[c], consts),
+                self.tilt_lean(c, old[c], consts),
+            ) {
+                dl[c] = [a[0] - b[0], a[1] - b[1]];
+                label[c] = NONE - 1;
+            }
+        }
+        // Per body: cells, the sums of their columns and rows, and of the change of lean.
+        struct Body {
+            n: i128,
+            si: i128,
+            sj: i128,
+            sdx: i128,
+            sdz: i128,
+        }
+        let mut bodies: Vec<Body> = Vec::new();
+        let mut stack = Vec::new();
+        // Each body's cells in the order found, one after another; body `b` is
+        // `members[starts[b]..starts[b + 1]]`.
+        let (mut members, mut starts) = (Vec::new(), vec![0usize]);
+        for start in 0..n {
+            if label[start] != NONE - 1 {
+                continue;
+            }
+            let id = bodies.len() as u32;
+            let mut b = Body {
+                n: 0,
+                si: 0,
+                sj: 0,
+                sdx: 0,
+                sdz: 0,
+            };
+            label[start] = id;
+            stack.push(start);
+            while let Some(c) = stack.pop() {
+                let (i, j) = (c % self.nx, c / self.nx);
+                members.push(c);
+                b.n += 1;
+                b.si += i as i128;
+                b.sj += j as i128;
+                b.sdx += i128::from(dl[c][0]);
+                b.sdz += i128::from(dl[c][1]);
+                let mut visit = |m: usize| {
+                    if label[m] == NONE - 1 {
+                        label[m] = id;
+                        stack.push(m);
+                    }
+                };
+                if i + 1 < self.nx {
+                    visit(c + 1);
+                }
+                if i > 0 {
+                    visit(c - 1);
+                }
+                if j + 1 < self.nz {
+                    visit(c + self.nx);
+                }
+                if j > 0 {
+                    visit(c - self.nx);
+                }
+            }
+            bodies.push(b);
+            starts.push(members.len());
+        }
+        if bodies.iter().all(|b| b.sdx == 0 && b.sdz == 0) {
+            return 0;
+        }
+        // The plane: a cell `i - mean` columns downwind of the middle stands `slope * (i -
+        // mean)` higher, slope = sdx / n; in whole micrometres, as cubic centimetres of the
+        // cell. `left` is what each body still owes (positive: water added too much).
+        let area = i128::from(self.cell_mm) * i128::from(self.cell_mm);
+        let mut left = vec![0i128; bodies.len()];
+        let mut changed = 0usize;
+        for c in 0..n {
+            let id = label[c];
+            if id >= NONE - 1 {
+                continue;
+            }
+            let b = &bodies[id as usize];
+            if b.sdx == 0 && b.sdz == 0 {
+                continue;
+            }
+            let (i, j) = ((c % self.nx) as i128, (c / self.nx) as i128);
+            let um = (b.sdx * (i * b.n - b.si) + b.sdz * (j * b.n - b.sj)).div_euclid(b.n * b.n);
+            let dv = (um * area).div_euclid(1_000_000);
+            let slot = &mut self.slots[c * self.layers];
+            let vol = i128::from(slot.vol);
+            let new = (vol + dv).max(0);
+            if new != vol {
+                slot.vol = new as u64;
+                left[id as usize] += new - vol;
+                changed += 1;
+                let ch = self.chunk_of(c);
+                self.awake[ch] = true;
+                self.dirty[ch] = true;
+                self.redraw[ch] = true;
+            }
+        }
+        // Give back what the plane's rounding and clamped cells left over, over the body's
+        // cells in the order the body was found: evenly, the remainder a cubic centimetre
+        // each from the first. Adding always fits; taking may meet empty cells, so it goes
+        // round again with the cells still holding water (the water it takes was just put
+        // in, so there is enough). A round either pays all it owes or empties a cell, so it
+        // ends within as many rounds as the body has cells.
+        for (id, owed) in left.iter_mut().enumerate() {
+            let cells = &members[starts[id]..starts[id + 1]];
+            while *owed != 0 {
+                let take = *owed > 0;
+                let k = if take {
+                    cells
+                        .iter()
+                        .filter(|&&c| self.slots[c * self.layers].vol > 0)
+                        .count() as i128
+                } else {
+                    cells.len() as i128
+                };
+                if k == 0 {
+                    break;
+                }
+                let (share, mut extra) = (owed.abs() / k, owed.abs() % k);
+                for &c in cells {
+                    let slot = &mut self.slots[c * self.layers];
+                    if take && slot.vol == 0 {
+                        continue;
+                    }
+                    let mut amt = share + i128::from(extra > 0);
+                    extra -= i128::from(extra > 0);
+                    if take {
+                        amt = amt.min(i128::from(slot.vol));
+                        slot.vol -= amt as u64;
+                        *owed -= amt;
+                    } else {
+                        slot.vol += amt as u64;
+                        *owed += amt;
+                    }
+                    if amt != 0 {
+                        let ch = self.chunk_of(c);
+                        self.awake[ch] = true;
+                        self.dirty[ch] = true;
+                        self.redraw[ch] = true;
+                    }
+                }
+            }
+        }
+        changed
+    }
+
     /// Wakes and marks every chunk (after its ground changed under it).
     pub fn wake_all(&mut self) {
         self.awake.fill(true);
