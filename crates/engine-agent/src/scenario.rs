@@ -413,7 +413,7 @@ fn run_one(agent: &mut Agent, s: &Scenario) -> Result<Outcome, Errors> {
             .fix("check the sound in a scenario without `saves`")
             .into());
         }
-        let mut host = crate::save_host::Saves::open(agent, dir, &mut sim)?;
+        let mut host = crate::save_host::Saves::open(agent, dir, &mut sim, s.input.is_none())?;
         for _ in 0..s.ticks {
             sim.step();
             host.after_step(&mut sim)?;

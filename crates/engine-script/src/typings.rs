@@ -392,6 +392,9 @@ declare const engine: {
    *  that would load. Answer: action `save.load` for one tick (1 loaded, -1 not found,
    *  -2 damaged, -3 newer, -4 other game, -5 bad name, -6 migration, -7 other). */
   load(slot?: string): void;
+  /** Asks the host to delete a slot after this tick (`delete_request`): its file, backup
+   *  and parts only. Answer: `save.slot.<slot>` becomes 0. A replay never deletes. */
+  deleteSave(slot: string): void;
   /** Action `save.slot.<slot>`: 1 would load, -1 would not, 0 empty (`save.slots` counts
    *  the ones that load). Text shows a slot with `{save:<slot>}`. */
   saveSlot(slot: string): number;
