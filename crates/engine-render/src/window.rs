@@ -26,7 +26,9 @@ use crate::renderer::{self, DEPTH_FORMAT, RenderStats, Renderer, Target};
 use engine_core::builtin::{DEFAULT_DT, FixedStep};
 use engine_core::console::ConsoleLayers;
 use engine_core::scene::SceneId;
-use engine_core::ui::{UiButton, UiClip, UiNode, UiOnCanvas, UiRotate, WindowControl, hit_turned};
+use engine_core::ui::{
+    CLOSE_ACTION, CloseNotice, UiButton, UiClip, UiNode, UiOnCanvas, UiRotate, WindowControl, hit_turned,
+};
 use engine_core::{Diagnostic, Errors, Sim};
 use engine_host::time::Instant;
 use std::collections::BTreeSet;
@@ -360,6 +362,8 @@ struct App<'h> {
     pending_input: Option<Instant>,
     /// Earliest start of the next frame under `fps_cap`.
     next_frame: Option<Instant>,
+    /// The game was told of a close and has until then to close itself (decision 0917).
+    close_by: Option<Instant>,
     /// The frame cap, the automatic render scale and the late-frame count (decision 0421).
     pacing: crate::frame_pacing::FramePacing,
     /// New GPU devices opened after a lost one.
@@ -445,6 +449,7 @@ pub fn run_windowed_on(
         last_present: None,
         pending_input: None,
         next_frame: None,
+        close_by: None,
         pacing,
         rebuilds: 0,
         presented: 0,
@@ -1084,6 +1089,23 @@ impl App<'_> {
         self.sync_cursor();
     }
 
+    /// The close button or the system asked to close (decision 0917). A scene with a
+    /// `CloseNotice` hears it as the recorded action `window.close` and closes itself with
+    /// `WindowControl.close`; the window closes anyway when the wait passes or on a second
+    /// ask. Any other scene closes at once.
+    fn close_requested(&mut self, event_loop: &ActiveEventLoop) {
+        let wait = CloseNotice::wait(self.sim.world.get_resource::<CloseNotice>());
+        match (wait, self.close_by) {
+            (Some(wait), None) => {
+                self.close_by = Some(Instant::now() + wait);
+                let tick = self.sim.tick();
+                self.hooks.action(&mut self.sim, tick, CLOSE_ACTION, 1.0);
+                self.input_now();
+            }
+            _ => event_loop.exit(),
+        }
+    }
+
     /// Applies the scene's `WindowControl`: the cursor lock it asks for, and a close request.
     /// Returns true when the window is closing.
     fn apply_control(&mut self, event_loop: &ActiveEventLoop) -> bool {
@@ -1196,7 +1218,8 @@ impl ApplicationHandler for App<'_> {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, _id: WindowId, event: WindowEvent) {
         match event {
-            WindowEvent::CloseRequested | WindowEvent::Destroyed => event_loop.exit(),
+            WindowEvent::CloseRequested => self.close_requested(event_loop),
+            WindowEvent::Destroyed => event_loop.exit(),
             WindowEvent::ModifiersChanged(m) => self.modifiers = m.state(),
             WindowEvent::Resized(size) => {
                 self.zero_size = size.width == 0 || size.height == 0;
@@ -1335,7 +1358,7 @@ impl ApplicationHandler for App<'_> {
         if self.running.is_none() {
             return;
         }
-        if self.timed_out() {
+        if self.timed_out() || self.close_by.is_some_and(|t| Instant::now() >= t) {
             return event_loop.exit();
         }
         // Windows reports minimizing neither as a zero size nor as `Occluded`: ask the window.
@@ -1346,8 +1369,9 @@ impl ApplicationHandler for App<'_> {
             .unwrap_or(false);
         self.set_hidden(minimized || self.occluded || self.zero_size);
         if self.hidden {
-            // Nothing to draw: sleep. Keep ticking at the tick rate if asked to.
-            if self.opts.run_in_background {
+            // Nothing to draw: sleep. Keep ticking at the tick rate if asked to, or while the
+            // game has a close to answer (it may be saving).
+            if self.opts.run_in_background || self.close_by.is_some() {
                 self.hooks.before_ticks(&mut self.sim);
                 if self.advance(Instant::now()).is_none() {
                     return event_loop.exit();

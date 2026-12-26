@@ -125,6 +125,9 @@ Numbers (decision 0330):
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
 | 0916 | Game code deletes a save slot with `delete_request` (`engine.deleteSave`): only that slot's file, backup and parts in the save folder, the name checked first; no slot deletes nothing; a run fed a recording or input file refuses (`save.not_live`); answer is `save.slot.<slot>` going to 0 | accepted |
+| 0911 | A game with its own binary plays in the headset: `Game.vr` comes from `package.features` or an `XrRig` in its scenes; a binary built without `xr` opens a window and says why | accepted |
+| 0915 | `package.keep_escape` keeps Escape for a packaged game (manifest key only when set; own-binary packages too); the headset loop ends the session on `WindowControl.close` | accepted |
+| 0917 | `CloseNotice { wait_ms }`: a scene that has it hears the window's close (and a headset runtime ending the session) as the recorded action `window.close`, saves and closes itself with `WindowControl.close`; the window closes anyway after the wait (100 ms to 10 s) or a second ask; without it, closing is at once as before | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
 | 0920 | Places built on water planned as PHY-21 to PHY-25, NAV-11, NAV-12, ANI-19 and WLD-29 (`roadmap/water-towns.md`, numbers 0921 to 0929), later: long waves through one signed flow a face, a surge lean given by the game, hulls apart from colliders, ropes with strain, routes over platforms joined by bridges; what today's step does, measured | accepted |
@@ -135,6 +138,7 @@ Numbers (decision 0330):
 | 0854 | engine-sdk exports the sky and weather seams; `WorldWeatherAccess` gains `paint`, so a system writes a round world's weather | accepted |
 | 0855 | engine-sdk exports the scatter seam as it is, and by `scatter` the scatter components | accepted |
 | 0856 | engine-sdk exports, by `audio`, the sound request, play and stop calls and the sound components | accepted |
+| 0857 | Scatter: many copies planted in one call with a spacing check, a cheap "is this spot taken", and searches that follow their radius | accepted |
 | 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
 | 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |

@@ -53,9 +53,9 @@ Many edits: `*.ops.json` run by `batch_run`.
 | Platforms, steps, ledges | `CharacterOptions` (reports `CharacterGround`), `OneWay`, `OneWayDrop` |
 | Controls | resource `InputConfig` naming an action map (`*.actions.json`); scripts read actions, never keys; pads, rebinding, prompts: `controls.md` |
 | Sound | `AudioSource` (heard by an `AudioListener`) |
-| Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`, `UiClip`; fonts, `ui_layout`: `fonts.md`; `settings.md`, `languages.md`, `access.md` (captions) |
+| Screen UI | `UiNode` with `UiRect`, `UiText`, `UiImage`, `UiButton`, `UiClip`; fonts, `ui_layout`: `fonts.md`; `settings.md`, `languages.md`, `access.md` |
 | Split screen, minimap, monitor | `CameraView`, `CameraTarget`, `RenderLayers`: `cameras.md` |
-| Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor`, `close`); bind `window:Focus` to pause on focus loss |
+| Mouse look, pause menu, Quit | resource `WindowControl` (`lock_cursor`, `close`); bind `window:Focus` to pause; `CloseNotice` saves on close |
 | Behaviour | `Script` (`sproutyard-write-script`) |
 
 Asset paths are relative to the scene.

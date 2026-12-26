@@ -4722,6 +4722,8 @@ resource BuildVariant.name: string
 resource BuildVariant: fields
 resource ChromaticAberration.intensity: number
 resource ChromaticAberration: fields
+resource CloseNotice.wait_ms: integer
+resource CloseNotice: fields
 resource CloudQuality.half_resolution: boolean
 resource CloudQuality: fields
 resource Clouds.cover: number
