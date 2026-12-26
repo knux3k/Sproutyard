@@ -23,8 +23,9 @@ pub(super) fn draw(
             && !plan.traced
             // Each eye needs its own occlusion image first (REN-4): two passes.
             && !plan.occlusion
-            // Reading the scene copies splits each eye's world pass (REN-9): two passes.
-            && !plan.see_through.active
+            // Reading the scene copies splits each eye's world pass (REN-9): two passes,
+            // unless only game shaders read the depth and both eyes' copy is ready (0872).
+            && (!plan.see_through.active || plan.see_through.stereo_games)
             // Rain and snow fill a box round each eye (REN-14): two passes.
             && plan.frame.precipitation.is_none()
             // Each eye needs its own half-size cloud image first (REN-16): two passes.
@@ -46,6 +47,22 @@ pub(super) fn draw(
     };
     stats.views = 1;
     let c = views[0].0.clear;
+    if plan.see_through.stereo_games {
+        let at = At {
+            group: &r.shared.stereo_group,
+            offset: (STEREO_SLOT * VIEW_STRIDE) as u32,
+            target: variants::STEREO,
+            foveate: None,
+            layers: plan.layers(0),
+        };
+        let clear = wgpu::Color {
+            r: c[0] as f64,
+            g: c[1] as f64,
+            b: c[2] as f64,
+            a: c[3] as f64,
+        };
+        return super::see_through::stereo_split(r, plan, encoder, (target, clear), &at, stats);
+    }
     let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
         label: Some("main (stereo)"),
         color_attachments: &[Some(wgpu::RenderPassColorAttachment {

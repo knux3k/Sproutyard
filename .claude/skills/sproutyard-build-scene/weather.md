@@ -34,7 +34,13 @@ in the `sproutyard` tool; a game adds it to its engine features). It is not draw
   events of kind weather_above and weather_below when its cell crosses the line.
 - Scripts: `engine.weatherSample(x, z)`, `engine.weatherRead(quantity, x, z, cellM, nx, nz,
   out?)`, `engine.weatherSet(area, values)`.
-- What rain does is the game's: the module adds no water and harms nothing.
+- What rain does is the game's: the module adds no water and harms nothing, unless counted.
+- Counted water (decision 0802): resource `WeatherWater` {`field` (0: lowest), `kind` ("":
+  water)} beside `Weather` and a fluid field under it. Cells then hold vapour and cloud in
+  cm3; the field's open water evaporates, rain falls into it, nothing is made or lost, and
+  humidity, cloud and rain come from the stores (paints of them are overwritten). Recipe keys
+  `air_depth_m`, `evaporate_mm_day`, `evaporate_wind`, `cloud_full_mm`. `weather_read` gives
+  `water` m3. Error: `weather.water`.
 - Errors: `weather.settings`, `weather.recipe` (unknown keys refused), `weather.state`,
   `weather.watch`.
 - Weather driving the wind: add a `Wind` resource (decision 0479). After each pass its direction

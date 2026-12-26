@@ -127,6 +127,12 @@ pub struct ShaderOptions {
     /// distance from the view, one copy at a time, together with the standard see-through
     /// draws. Without it they follow those in group order (one draw per group, cheaper).
     pub sorted: bool,
+    /// `// @scene_depth`: a blended shader that reads the depth of the opaque scene behind
+    /// it through `scene_gap(i.world_pos)` (meters along the eye ray from the surface to
+    /// what is behind it), to fade where it meets the ground. A frame that draws one keeps a
+    /// depth copy of its opaque half, as soft particles do; one without costs nothing more.
+    /// The depth takes the place of `tex3`, so such a shader has three texture slots.
+    pub scene_depth: bool,
     /// `// @texture texN data` (decision 0596): slot N is read as numbers with `textureLoad`
     /// (any image, 32-bit floats included); `game_samp` may not sample it.
     pub data: [bool; MAX_SHADER_TEXTURES],
@@ -160,6 +166,7 @@ impl ShaderOptions {
                 (Some("cull"), Some("back")) => o.cull_front = false,
                 (Some("cut_shadows"), None) => o.cut_shadows = true,
                 (Some("sorted"), None) => o.sorted = true,
+                (Some("scene_depth"), None) => o.scene_depth = true,
                 // Snippets (decision 0751): the renderer pastes them; nothing to set here.
                 (Some("include"), _) => continue,
                 (Some("texture"), Some(slot)) => {
@@ -193,7 +200,7 @@ impl ShaderOptions {
                 }
                 _ => {
                     return Err(format!(
-                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, texture texN data|layers, include <snippet>)",
+                        "line {}: unknown option `// @{rest}` (use blend opaque|alpha|additive, double_sided, cull front|back, no_shadows, no_fog, backdrop, cut_shadows, sorted, scene_depth, texture texN data|layers, include <snippet>)",
                         n + 1
                     ));
                 }
@@ -207,6 +214,14 @@ impl ShaderOptions {
                 "`// @sorted` sorts blended draws: add `// @blend alpha` or `// @blend additive`".into(),
             );
         }
+        if o.scene_depth && o.blend == ShaderBlend::Opaque {
+            return Err(
+                "`// @scene_depth` reads the opaque scene behind a blended draw: add `// @blend alpha` or `// @blend additive`".into(),
+            );
+        }
+        if o.scene_depth && (o.data[3] || o.layers[3]) {
+            return Err("`// @scene_depth` takes the place of tex3: use tex0 to tex2".into());
+        }
         if o.cull_front && o.double_sided {
             return Err(
                 "`// @cull front` and `// @double_sided` together draw nothing useful: pick one".into(),
@@ -218,6 +233,12 @@ impl ShaderOptions {
             return Err("a game shader needs `fn surface(s: ptr<function, Surface>, i: SurfaceIn)` or `fn vertex(v: ptr<function, Vertex>)`".into());
         }
         Ok(o)
+    }
+
+    /// How many texture slots the shader has: `MAX_SHADER_TEXTURES`, one fewer with
+    /// `scene_depth` (the depth takes the last slot's place).
+    pub fn texture_slots(&self) -> usize {
+        MAX_SHADER_TEXTURES - usize::from(self.scene_depth)
     }
 
     /// Whether the shader draws into shadow maps.
@@ -296,6 +317,15 @@ mod tests {
         assert!(ShaderOptions::parse("// @texture tex0 floats\nfn surface() {}").is_err());
         assert!(ShaderOptions::parse("// @cut_shadows\n// @no_shadows\nfn surface() {}").is_err());
         assert!(ShaderOptions::parse("// @sorted\nfn surface() {}").is_err());
+        // A blended shader may read the scene's depth; an opaque one draws before the copy.
+        let d = ShaderOptions::parse("// @blend alpha\n// @scene_depth\nfn surface() {}").unwrap();
+        assert!(d.scene_depth && !d.sorted);
+        assert!(ShaderOptions::parse("// @scene_depth\nfn surface() {}").is_err());
+        assert_eq!((d.texture_slots(), t.texture_slots()), (3, 4));
+        assert!(
+            ShaderOptions::parse("// @blend alpha\n// @scene_depth\n// @texture tex3 data\nfn surface() {}")
+                .is_err()
+        );
         assert!(
             ShaderOptions::parse("// @sorted\n// @blend alpha\nfn surface() {}")
                 .unwrap()

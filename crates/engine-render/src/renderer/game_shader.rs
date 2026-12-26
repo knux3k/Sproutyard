@@ -24,6 +24,13 @@ use wgpu::util::DeviceExt;
 const PBR: &str = include_str!("../shaders/pbr.wgsl");
 /// Binding of `game_frame` in group 3 (6 to 8 are the skin buffers of skinned variants).
 const FRAME_BINDING: u32 = 9;
+/// Binding of `game_scene_depth` in group 3, in shaders with `// @scene_depth` only.
+const SCENE_DEPTH_BINDING: u32 = 10;
+/// Layout key bit of `// @scene_depth` (above the eight slot bits, decision 0596).
+const SCENE_DEPTH_KEY: u16 = 1 << 8;
+/// With [`SCENE_DEPTH_KEY`]: the depth is a two-layer array, one per eye (the one-pass stereo
+/// form, decision 0872).
+const SCENE_DEPTH_EYES_KEY: u16 = 1 << 9;
 const HOOKS_BEGIN: &str = "// @hooks-begin";
 const HOOKS_END: &str = "// @hooks-end";
 
@@ -45,6 +52,68 @@ struct GameFrameU {
 @group(3) @binding(9) var<uniform> game_frame: GameFrameU;
 // ---- game source ----
 ";
+
+/// What a shader with `// @scene_depth` gets after the game bindings: the depth of the
+/// opaque scene (the frame's depth copy, or one far texel where no copy is drawn) and
+/// `scene_gap`. The pixel comes from projecting the point, so it reads the same with any
+/// number of samples and at any render scale (the copy is the world image's size).
+const SCENE_DEPTH_PRELUDE: &str = "@group(3) @binding(10) var game_scene_depth: texture_depth_2d;
+// What `scene_gap` gives where only the sky is behind the surface.
+const SCENE_GAP_NONE: f32 = 1.0e9;
+// Meters along the eye ray from `p` (a point of this surface, such as `i.world_pos`) to the
+// opaque scene behind it; SCENE_GAP_NONE where nothing opaque is behind.
+fn scene_gap(p: vec3<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(game_scene_depth));
+    let c = view.view_proj * vec4<f32>(p, 1.0);
+    let ndc = c.xy / c.w;
+    let xy = vec2<f32>((ndc.x * 0.5 + 0.5) * size.x, (0.5 - ndc.y * 0.5) * size.y);
+    let px = clamp(vec2<i32>(xy), vec2<i32>(0), vec2<i32>(size) - 1);
+    let d = textureLoad(game_scene_depth, px, 0);
+    if (d >= 1.0) {
+        return SCENE_GAP_NONE;
+    }
+    let q = view.inv_view_proj * vec4<f32>(ndc, d, 1.0);
+    return distance(q.xyz / q.w, view.eye.xyz) - distance(p, view.eye.xyz);
+}
+";
+
+/// [`SCENE_DEPTH_PRELUDE`] for the one-pass stereo form: the copy holds both eyes, and the
+/// eye drawn is the layer (`game_eye`, set at every entry point with the eye's view).
+const SCENE_DEPTH_EYES_PRELUDE: &str = "@group(3) @binding(10) var game_scene_depth: texture_depth_2d_array;
+var<private> game_eye: u32;
+const SCENE_GAP_NONE: f32 = 1.0e9;
+fn scene_gap(p: vec3<f32>) -> f32 {
+    let size = vec2<f32>(textureDimensions(game_scene_depth));
+    let c = view.view_proj * vec4<f32>(p, 1.0);
+    let ndc = c.xy / c.w;
+    let xy = vec2<f32>((ndc.x * 0.5 + 0.5) * size.x, (0.5 - ndc.y * 0.5) * size.y);
+    let px = clamp(vec2<i32>(xy), vec2<i32>(0), vec2<i32>(size) - 1);
+    let d = textureLoad(game_scene_depth, px, game_eye, 0);
+    if (d >= 1.0) {
+        return SCENE_GAP_NONE;
+    }
+    let q = view.inv_view_proj * vec4<f32>(ndc, d, 1.0);
+    return distance(q.xyz / q.w, view.eye.xyz) - distance(p, view.eye.xyz);
+}
+";
+
+/// The one-pass stereo form of a composed game shader (decision 0710); with the scene's
+/// depth, the eyes' copy and the eye index too.
+fn stereo_source(wgsl: &str, o: &ShaderOptions) -> String {
+    if !o.scene_depth {
+        return super::multiview::source(wgsl);
+    }
+    super::multiview::source(&wgsl.replacen(SCENE_DEPTH_PRELUDE, SCENE_DEPTH_EYES_PRELUDE, 1)).replace(
+        "view = views[mv_view_index];",
+        "view = views[mv_view_index];\n    game_eye = mv_view_index;",
+    )
+}
+
+/// The key of a shader's group 3 layout: its slot kinds, and whether it reads the scene's
+/// depth.
+fn layout_key(o: &ShaderOptions) -> u16 {
+    u16::from(o.slot_bits()) | if o.scene_depth { SCENE_DEPTH_KEY } else { 0 }
+}
 
 /// One compiled game shader.
 /// A game shader's source, what was built from it, and the `game:` snippets it included.
@@ -327,11 +396,14 @@ struct SlotLayouts {
 pub(crate) struct GameShading {
     /// Per kind of texture slots: the layouts. Key 0 (every slot a filtered 2D image) is
     /// made with the shading; the others when a shader first declares them (decision 0596).
-    layouts: BTreeMap<u8, SlotLayouts>,
+    layouts: BTreeMap<u16, SlotLayouts>,
     empty_layout: wgpu::BindGroupLayout,
     /// The uniform buffer and images of each material group (key as in `groups`), to make the
     /// skinned groups of a frame.
     pub(super) materials: BTreeMap<String, (wgpu::Buffer, Vec<wgpu::TextureView>)>,
+    /// One far texel of depth, bound as `game_scene_depth` where no depth copy is drawn
+    /// (probe captures, frames that do not split); made with the first such material.
+    far_depth: Option<wgpu::TextureView>,
     /// Bound at groups 1 and 2 in depth passes of shaders with a `vertex` function.
     pub empty_group: wgpu::BindGroup,
     sampler: wgpu::Sampler,
@@ -368,8 +440,11 @@ pub(crate) fn bulk_slot(frame: &FrameData, bulk: usize) -> u32 {
     (frame.shader_materials.len() + bulk) as u32
 }
 
-/// Group 3 entries of a game shader whose slots are of kind `bits` (decision 0596).
-fn game_entries(bits: u8) -> Vec<wgpu::BindGroupLayoutEntry> {
+/// Group 3 entries of a game shader of layout `key`: slot kinds (decision 0596) and the
+/// scene's depth.
+fn game_entries(key: u16) -> Vec<wgpu::BindGroupLayoutEntry> {
+    // The low eight bits are the slot kinds.
+    let bits = (key & 0xff) as u8;
     let tex = |k: u32| {
         let data = bits & (1 << k) != 0;
         let layers = bits & (1 << (k + 4)) != 0;
@@ -398,7 +473,7 @@ fn game_entries(bits: u8) -> Vec<wgpu::BindGroupLayoutEntry> {
         },
         count: None,
     };
-    vec![
+    let mut entries = vec![
         uniform(0),
         tex(0),
         tex(1),
@@ -411,13 +486,33 @@ fn game_entries(bits: u8) -> Vec<wgpu::BindGroupLayoutEntry> {
             count: None,
         },
         uniform(FRAME_BINDING),
-    ]
+    ];
+    if key & SCENE_DEPTH_KEY != 0 {
+        // The depth takes tex3's place: with the engine's own images in groups 0 to 2, a
+        // stage may read only 16 (the WebGPU and phone limit).
+        entries.retain(|e| e.binding != 4);
+        entries.push(wgpu::BindGroupLayoutEntry {
+            binding: SCENE_DEPTH_BINDING,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Depth,
+                view_dimension: if key & SCENE_DEPTH_EYES_KEY != 0 {
+                    wgpu::TextureViewDimension::D2Array
+                } else {
+                    wgpu::TextureViewDimension::D2
+                },
+                multisampled: false,
+            },
+            count: None,
+        });
+    }
+    entries
 }
 
 impl SlotLayouts {
-    fn new(shared: &super::shared::Shared, empty_layout: &wgpu::BindGroupLayout, bits: u8) -> Self {
+    fn new(shared: &super::shared::Shared, empty_layout: &wgpu::BindGroupLayout, key: u16) -> Self {
         let device = &shared.device;
-        let game_entries = game_entries(bits);
+        let game_entries = game_entries(key);
         let game = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("game shader"),
             entries: &game_entries,
@@ -502,6 +597,7 @@ impl GameShading {
             empty_layout,
             materials: BTreeMap::new(),
             empty_group,
+            far_depth: None,
             sampler,
             white,
             white_array,
@@ -515,12 +611,12 @@ impl GameShading {
         }
     }
 
-    /// The layouts of slot kind `bits`, made on first use.
-    fn layouts(&mut self, shared: &super::shared::Shared, bits: u8) -> &SlotLayouts {
+    /// The layouts of layout key `key`, made on first use.
+    fn layouts(&mut self, shared: &super::shared::Shared, key: u16) -> &SlotLayouts {
         let empty = &self.empty_layout;
         self.layouts
-            .entry(bits)
-            .or_insert_with(|| SlotLayouts::new(shared, empty, bits))
+            .entry(key)
+            .or_insert_with(|| SlotLayouts::new(shared, empty, key))
     }
 
     /// Marks the frame's materials as used and lets go of those no recent frame drew, once there
@@ -595,7 +691,7 @@ impl GameShading {
         let (shader, key) = self.frame.get(slot as usize)?.as_ref()?;
         let gpu = self.shaders.get(shader)?.1.as_ref().ok()?;
         gpu.skinned.as_ref()?;
-        let layout = &self.layouts.get(&gpu.options.slot_bits())?.skinned;
+        let layout = &self.layouts.get(&layout_key(&gpu.options))?.skinned;
         let (uniform, views) = self.materials.get(key)?;
         fn buffer(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
             wgpu::BindGroupEntry {
@@ -619,6 +715,53 @@ impl GameShading {
             entries: &entries,
         });
         Some((gpu, group))
+    }
+
+    /// Group 3 of the material whose group is `group` (from [`GameShading::draw`] this
+    /// frame), with `depth` (a view's depth copy, or with `eyes` both eyes' two-layer copy
+    /// for the stereo form) as `game_scene_depth`. `None` when the
+    /// shader does not read the scene's depth or the material is not this frame's.
+    pub fn scene_depth_group(
+        &self,
+        device: &wgpu::Device,
+        group: &wgpu::BindGroup,
+        (depth, eyes): (&wgpu::TextureView, bool),
+    ) -> Option<wgpu::BindGroup> {
+        // A frame has few materials; the group is matched by address, as draws match their
+        // pipelines.
+        let (shader, key) = self
+            .frame
+            .iter()
+            .flatten()
+            .find(|(_, key)| self.groups.get(key).is_some_and(|g| std::ptr::eq(g, group)))?;
+        let gpu = self.shaders.get(shader)?.1.as_ref().ok()?;
+        if !gpu.options.scene_depth {
+            return None;
+        }
+        let eyes = if eyes { SCENE_DEPTH_EYES_KEY } else { 0 };
+        let layout = &self.layouts.get(&(layout_key(&gpu.options) | eyes))?.game;
+        let (uniform, views) = self.materials.get(key)?;
+        let mut entries = vec![wgpu::BindGroupEntry {
+            binding: 0,
+            resource: uniform.as_entire_binding(),
+        }];
+        for (i, v) in views.iter().enumerate().take(gpu.options.texture_slots()) {
+            entries.push(tex(1 + i as u32, v));
+        }
+        entries.push(wgpu::BindGroupEntry {
+            binding: 5,
+            resource: wgpu::BindingResource::Sampler(&self.sampler),
+        });
+        entries.push(wgpu::BindGroupEntry {
+            binding: FRAME_BINDING,
+            resource: self.frame_values.as_entire_binding(),
+        });
+        entries.push(tex(SCENE_DEPTH_BINDING, depth));
+        Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("game shader material with scene depth"),
+            layout,
+            entries: &entries,
+        }))
     }
 
     /// The shader and group of material slot `slot` this frame, if it can draw.
@@ -653,7 +796,7 @@ pub(crate) fn compose(
         if o.no_fog { "0.0" } else { "1.0" },
     );
     let mut slots = String::new();
-    for (k, layers) in o.layers.iter().enumerate() {
+    for (k, layers) in o.layers.iter().enumerate().take(o.texture_slots()) {
         let kind = if *layers {
             "texture_2d_array<f32>"
         } else {
@@ -661,8 +804,9 @@ pub(crate) fn compose(
         };
         slots.push_str(&format!("@group(3) @binding({}) var tex{k}: {kind};\n", k + 1));
     }
+    let depth = if o.scene_depth { SCENE_DEPTH_PRELUDE } else { "" };
     let head = format!(
-        "{}{hooks}{}{PRELUDE_HEAD}{slots}{PRELUDE}",
+        "{}{hooks}{}{PRELUDE_HEAD}{slots}{depth}{PRELUDE}",
         &PBR[..begin],
         &PBR[end..]
     );
@@ -867,7 +1011,7 @@ impl Renderer {
             .game
             .as_mut()
             .ok_or(NOT_SET_UP)?
-            .layouts(shared, options.slot_bits());
+            .layouts(shared, layout_key(&options));
         // Handles (reference counted): the layouts stay with the shading.
         let (lit_layout, skinned_lit_layout, shadow_layout, cut_layout) = (
             layouts.lit.clone(),
@@ -952,13 +1096,27 @@ impl Renderer {
             ));
         }
         let skinned_wgsl = crate::skinning::skinned_game_source(&wgsl);
-        let skinned = self.build_skinned_game_shader(&options, &skinned_wgsl, blend, &skinned_lit_layout);
+        // Skinned draws of a shader that reads the scene's depth use the standard skinned
+        // shader: their per-frame groups do not carry the depth copy.
+        let skinned = if options.scene_depth {
+            None
+        } else {
+            self.build_skinned_game_shader(&options, &skinned_wgsl, blend, &skinned_lit_layout)
+        };
         // Only devices that can draw both eyes in one pass keep what the stereo form needs
         // (decision 0710); the stereo pipelines are made the first time a stereo frame asks.
+        // A shader that reads the scene's depth reads both eyes' copy in its stereo form.
+        let stereo_layout = match (self.shared.multiview && options.scene_depth, self.game.as_mut()) {
+            (true, Some(game)) => game
+                .layouts(shared, layout_key(&options) | SCENE_DEPTH_EYES_KEY)
+                .lit
+                .clone(),
+            _ => lit_layout.clone(),
+        };
         let stereo = self.shared.multiview.then(|| StereoRecipe {
             device: device.clone(),
             pipes: pipes.clone(),
-            rigid: (lit_layout.clone(), super::multiview::source(&wgsl)),
+            rigid: (stereo_layout, stereo_source(&wgsl, &options)),
             skinned: skinned.is_some().then(|| {
                 (
                     skinned_lit_layout.clone(),
@@ -1056,6 +1214,16 @@ impl Renderer {
             Some((_, Ok(gpu), _)) => gpu.options,
             _ => return Err(format!("game shader `{}` is not built", m.shader)),
         };
+        if m.textures.len() > options.texture_slots() {
+            return Err(format!(
+                "game shader `{}` reads the scene's depth in place of tex3: give at most {} textures",
+                m.shader,
+                options.texture_slots()
+            ));
+        }
+        if options.scene_depth && game.far_depth.is_none() {
+            game.far_depth = Some(far_depth_view(&self.shared));
+        }
         let mut views = Vec::with_capacity(MAX_SHADER_TEXTURES);
         for k in 0..MAX_SHADER_TEXTURES {
             let (data, layers) = (options.data[k], options.layers[k]);
@@ -1083,30 +1251,36 @@ impl Renderer {
             });
         let layout = &game
             .layouts
-            .get(&options.slot_bits())
+            .get(&layout_key(&options))
             .ok_or("the shader's layout was not made (an engine bug)")?
             .game;
+        let entries = [
+            wgpu::BindGroupEntry {
+                binding: 0,
+                resource: uniform.as_entire_binding(),
+            },
+            tex(1, views[0]),
+            tex(2, views[1]),
+            tex(3, views[2]),
+            tex(4, views[3]),
+            wgpu::BindGroupEntry {
+                binding: 5,
+                resource: wgpu::BindingResource::Sampler(&game.sampler),
+            },
+            wgpu::BindGroupEntry {
+                binding: FRAME_BINDING,
+                resource: game.frame_values.as_entire_binding(),
+            },
+        ];
+        let mut entries = entries.to_vec();
+        if let (true, Some(far)) = (options.scene_depth, &game.far_depth) {
+            entries.retain(|e| e.binding != 4);
+            entries.push(tex(SCENE_DEPTH_BINDING, far));
+        }
         let group = self.shared.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("game shader material"),
             layout,
-            entries: &[
-                wgpu::BindGroupEntry {
-                    binding: 0,
-                    resource: uniform.as_entire_binding(),
-                },
-                tex(1, views[0]),
-                tex(2, views[1]),
-                tex(3, views[2]),
-                tex(4, views[3]),
-                wgpu::BindGroupEntry {
-                    binding: 5,
-                    resource: wgpu::BindingResource::Sampler(&game.sampler),
-                },
-                wgpu::BindGroupEntry {
-                    binding: FRAME_BINDING,
-                    resource: game.frame_values.as_entire_binding(),
-                },
-            ],
+            entries: &entries,
         });
         // Kept to make the skinned groups of a frame (decision 0185); views are reference
         // counted handles.
@@ -1203,6 +1377,48 @@ fn cull_mode(options: &ShaderOptions) -> Option<wgpu::Face> {
     } else {
         Some(wgpu::Face::Back)
     }
+}
+
+/// One texel of depth at the far plane: `scene_gap` reads "nothing behind" from it.
+fn far_depth_view(shared: &super::shared::Shared) -> wgpu::TextureView {
+    let texture = shared.device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("game shader far depth"),
+        size: wgpu::Extent3d {
+            width: 1,
+            height: 1,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: super::DEPTH_FORMAT,
+        usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+        view_formats: &[],
+    });
+    let view = texture.create_view(&Default::default());
+    // Depth images cannot be written from the CPU everywhere (WebGPU): a pass clears it.
+    let mut encoder = shared
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("far depth"),
+        });
+    drop(encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("far depth"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &view,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: wgpu::StoreOp::Store,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: None,
+        occlusion_query_set: None,
+        multiview_mask: None,
+    }));
+    shared.queue.submit([encoder.finish()]);
+    view
 }
 
 #[cfg(test)]

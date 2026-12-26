@@ -241,6 +241,44 @@ mod tests {
         assert!(lo.y > 0.06 && (hi.y - whole.y).abs() < 1e-4, "{lo} {hi} {whole}");
     }
 
+    /// `stage.material` is one draw; a part name used in two stages is reached by its path
+    /// (decision 0794).
+    #[test]
+    fn a_stage_material_is_one_part_and_repeated_names_go_by_path() {
+        let whole = load_model("stages.step", &dir()).unwrap();
+        let felt = load_model("stages.step#2_roof.felt_blue", &dir()).unwrap();
+        assert_eq!(felt.parts.len(), 1, "one draw");
+        let both: usize = whole
+            .parts
+            .iter()
+            .filter(|p| {
+                whole.materials[p.material].base_color == felt.materials[felt.parts[0].material].base_color
+            })
+            .map(|p| p.mesh.indices.len())
+            .sum();
+        assert_eq!(felt.parts[0].mesh.indices.len(), both, "both felt sheets");
+        let m = &felt.parts[0].mesh;
+        assert_eq!(m.uvs.len(), m.positions.len());
+        assert_eq!(m.normals.len(), m.positions.len());
+        // The sheets stay where they were: 14 to 17 mm up, 64 mm wide.
+        let (lo, hi) = bounds(&felt);
+        assert!(
+            (lo.y - 0.014).abs() < 1e-5 && (hi.y - 0.017).abs() < 1e-5,
+            "{lo} {hi}"
+        );
+        assert!((hi.x - lo.x - 0.064).abs() < 1e-5, "{lo} {hi}");
+        // `wood_oak.001` is in both stages: each path reaches its own, the 60 mm plank and
+        // the 64 mm ridge (a part piece sits at its own frame's origin, as a glTF node does).
+        let width = |a: &str| {
+            let (lo, hi) = bounds(&load_model(a, &dir()).unwrap());
+            hi.x - lo.x
+        };
+        assert!((width("stages.step#1_base/wood_oak.001") - 0.060).abs() < 1e-5);
+        assert!((width("stages.step#2_roof/wood_oak.001") - 0.064).abs() < 1e-5);
+        let e = load_model("stages.step#2_roof.iron_dark", &dir()).err().unwrap();
+        assert!(e.contains("no part of material `iron_dark`"), "{e}");
+    }
+
     #[test]
     fn a_broken_file_is_an_error() {
         let tmp = engine_host::temp_dir("step-file-test").unwrap();

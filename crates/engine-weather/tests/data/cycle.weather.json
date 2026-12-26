@@ -1,0 +1,12 @@
+{
+  "time_scale": 20000.0,
+  "wind": [2.0, 1.0],
+  "centres": 3,
+  "centre_radius_m": 300.0,
+  "centre_life_s": 400000.0,
+  "temperature": 14.0,
+  "humidity": 700.0,
+  "humidity_noise": 100.0,
+  "noise_m": 400.0,
+  "day_swing": 0.0
+}

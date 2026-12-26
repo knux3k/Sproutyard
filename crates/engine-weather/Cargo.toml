@@ -16,5 +16,9 @@ bevy_reflect.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
+[dev-dependencies]
+# Counted water (WLD-23) trades with a fluid field in its tests.
+engine-fluid = { path = "../engine-fluid" }
+
 [lints]
 workspace = true

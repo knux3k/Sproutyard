@@ -113,6 +113,7 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
             mute: r.mute,
             watch: false,
             record: r.record.is_some(),
+            replaying: r.input.is_some(),
         },
         &mut sim,
     )?;

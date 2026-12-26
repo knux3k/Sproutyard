@@ -36,6 +36,8 @@
 //! The cursor's place is not a device input: the window sets the directly set actions
 //! `pointer.x`, `pointer.y`, `pointer.inside`, `pointer.hover` and `window.aspect`
 //! (`engine_core::pointer`, decision 0512), so every recording carries them.
+//! With `CloseNotice` in the scene, a close asked of the window or the headset sets the
+//! directly set action `window.close` to 1 (decision 0917).
 //!
 //! Headset controllers (fed by `engine-openxr`, decision 0190) are `xr:<hand>/<input>`
 //! with hand `left` or `right` and input one of [`XR_INPUTS`]: `trigger`, `squeeze` (grip)

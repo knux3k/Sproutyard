@@ -145,6 +145,7 @@ fn every_example_is_valid_and_canonical() {
         "ground-stores",
         "weather-front",
         "weather-warmth",
+        "weather-water",
         "primitives",
         "particles",
         "surfaces",

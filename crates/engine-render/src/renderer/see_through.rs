@@ -110,12 +110,36 @@ pub(super) struct Plan {
     /// The split also copies the colour: a surface reads it, or crossing ones blend. False
     /// when only soft particles split the frame (they read the depth copy alone).
     colour: bool,
+    /// Only game shaders with `// @scene_depth` and soft particles split the frame, and both
+    /// eyes' two-layer copy is ready: one-pass stereo stays one pass, split in three
+    /// (decision 0872).
+    pub stereo_games: bool,
 }
 
 /// Pipelines and images of the scene copies; nothing until a frame needs them.
 #[derive(Default)]
 pub(super) struct SceneCopies {
     gpu: Option<Gpu>,
+}
+
+/// Both eyes' depth copy for one-pass stereo (decision 0872): made the first time a stereo
+/// frame's game shaders read the scene's depth.
+struct EyesCopy {
+    /// Depth pipelines that draw both eyes at once: static, skinned.
+    depth_static: wgpu::RenderPipeline,
+    depth_skinned: wgpu::RenderPipeline,
+    /// The copy of the eyes' size, if made.
+    images: Option<EyesImages>,
+}
+
+struct EyesImages {
+    size: (u32, u32),
+    /// Both layers, as the copy pass draws into them and the shaders read them.
+    depth: wgpu::TextureView,
+    /// The frame's material groups over `depth` (as `Images::game_depth`).
+    game_depth: Vec<(usize, wgpu::BindGroup)>,
+    /// `depth` as soft particles read it in one pass (their group 3).
+    particle_depth: wgpu::BindGroup,
 }
 
 struct Gpu {
@@ -144,6 +168,7 @@ struct Gpu {
     samples: u32,
     /// The renderer's pipeline maker (a shared handle): pipelines are made on first use.
     pipes: crate::pipeline_maker::PipelineMaker,
+    eyes: Option<EyesCopy>,
 }
 
 /// Width, height, target and whether the colour is copied.
@@ -164,6 +189,8 @@ pub(super) struct Images {
     composite_group: wgpu::BindGroup,
     /// The depth copy as soft particles read it (their group 3, REN-13).
     particle_depth: wgpu::BindGroup,
+    /// The frame's material groups of game shaders with `// @scene_depth`, over `depth`.
+    game_depth: Vec<(usize, wgpu::BindGroup)>,
 }
 
 fn image(
@@ -219,11 +246,12 @@ pub(super) fn prepare(
     meshes: &mut Meshes,
     inst: &Instances,
     eye: Vec3,
-    (copies, shared, deform_layout, particle_depth): (
+    (copies, shared, deform_layout, (particle_depth, particle_eyes), game): (
         &mut SceneCopies,
         &Shared,
         &wgpu::BindGroupLayout,
-        &wgpu::BindGroupLayout,
+        (&wgpu::BindGroupLayout, &wgpu::BindGroupLayout),
+        Option<&super::game_shader::GameShading>,
     ),
     (color_format, samples): (wgpu::TextureFormat, u32),
     frame: &FrameData,
@@ -287,9 +315,15 @@ pub(super) fn prepare(
     let colour = reads && (any_scene || !crossing.is_empty());
     // Soft particles (REN-13) read the depth copy; none go into probe captures.
     let soft = !post.capture && frame.particles.iter().any(|p| p.parts.soft.is_some());
+    // So do blended game shaders with `// @scene_depth`; a probe capture draws them over
+    // the far texel instead.
+    let reads_depth = |c: &DrawCall| c.game.is_some_and(|(g, _)| g.options.scene_depth);
+    let scene_depth =
+        !post.capture && (game_tail.iter().any(reads_depth) || sorted.iter().any(|(_, _, c)| reads_depth(c)));
     let mut plan = Plan {
-        active: colour || soft,
+        active: colour || soft || scene_depth,
         colour,
+        stereo_games: false,
         crossing: first_crossing..first_sorted,
         sorted: first_sorted..first_game,
         slots: sorted.iter().map(|(_, s, _)| *s).collect(),
@@ -359,6 +393,56 @@ pub(super) fn prepare(
         if !gpu.images.contains_key(&key) {
             let images = gpu.images_of(&shared.device, key, particle_depth);
             gpu.images.insert(key, images);
+        }
+    }
+    // Material groups over each depth copy, made again every frame: a material's group can
+    // be made again between frames (a changed image or shader), and so can its address.
+    for images in gpu.images.values_mut() {
+        images.game_depth.clear();
+        let Some(game) = game.filter(|_| scene_depth) else {
+            continue;
+        };
+        for (_, group) in meshes
+            .calls
+            .iter()
+            .filter_map(|c| c.game.filter(|(g, _)| g.options.scene_depth))
+        {
+            let at = group as *const wgpu::BindGroup as usize;
+            if images.game_depth.iter().any(|(a, _)| *a == at) {
+                continue;
+            }
+            if let Some(with_depth) = game.scene_depth_group(&shared.device, group, (&images.depth, false)) {
+                images.game_depth.push((at, with_depth));
+            }
+        }
+    }
+    // A headset's two eyes of one size, where only game shaders and soft particles read the
+    // depth: both eyes' copy, so the frame can stay one pass (decision 0872).
+    let eyes = match views.0 {
+        [(_, a), (_, b)] if (a.width, a.height) == (b.width, b.height) => Some((a.width, a.height)),
+        _ => None,
+    };
+    if let (Some(size), true) = (eyes, (scene_depth || soft) && !colour && shared.multiview) {
+        gpu.prepare_eyes(shared, (deform_layout, particle_eyes), size);
+        if let Some(e) = gpu.eyes.as_mut().and_then(|e| e.images.as_mut()) {
+            e.game_depth.clear();
+            let game = game.filter(|_| scene_depth);
+            for (_, group) in meshes
+                .calls
+                .iter()
+                .filter_map(|c| c.game.filter(|(g, _)| g.options.scene_depth))
+            {
+                let at = group as *const wgpu::BindGroup as usize;
+                if e.game_depth.iter().any(|(a, _)| *a == at) {
+                    continue;
+                }
+                if let Some(with_depth) =
+                    game.and_then(|g| g.scene_depth_group(&shared.device, group, (&e.depth, true)))
+                {
+                    e.game_depth.push((at, with_depth));
+                }
+            }
+            plan.stereo_games = true;
         }
     }
     plan
@@ -508,6 +592,7 @@ impl Gpu {
             color_format,
             samples,
             pipes: shared.pipes.clone(),
+            eyes: None,
         }
     }
 
@@ -681,6 +766,92 @@ impl Gpu {
         }
     }
 
+    /// Makes both eyes' copy of `size` and its pipelines, if not made.
+    fn prepare_eyes(
+        &mut self,
+        shared: &Shared,
+        (deform_layout, particle_eyes): (&wgpu::BindGroupLayout, &wgpu::BindGroupLayout),
+        size: (u32, u32),
+    ) {
+        let device = &shared.device;
+        let eyes = self.eyes.get_or_insert_with(|| {
+            let pbr_source = include_str!("../shaders/pbr.wgsl");
+            let module = |label, src: String| {
+                device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                    label: Some(label),
+                    source: wgpu::ShaderSource::Wgsl(super::multiview::source(&src).into()),
+                })
+            };
+            let pbr = module("pbr (eyes' depth)", pbr_source.to_string());
+            let skinned = module(
+                "pbr skinned (eyes' depth)",
+                crate::skinning::skinned_source(pbr_source),
+            );
+            let depth = super::depth_stencil(true);
+            let single = wgpu::MultisampleState::default();
+            let back = Some(wgpu::Face::Back);
+            let mask = super::multiview::MASK;
+            EyesCopy {
+                depth_static: super::pipelines::depth_pipeline_in(
+                    &shared.pipes,
+                    &pbr,
+                    &shared.view_layout,
+                    "vs_shadow",
+                    depth.clone(),
+                    single,
+                    (back, None),
+                    mask,
+                ),
+                depth_skinned: crate::skinning::depth_pipeline_in(
+                    &shared.pipes,
+                    &skinned,
+                    [&shared.view_layout, deform_layout],
+                    "vs_skinned_shadow",
+                    depth,
+                    single,
+                    (super::MESH_VERTEX_STRIDE, back, None),
+                    mask,
+                ),
+                images: None,
+            }
+        });
+        if eyes.images.as_ref().is_some_and(|i| i.size == size) {
+            return;
+        }
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("eyes' depth"),
+            size: wgpu::Extent3d {
+                width: size.0.max(1),
+                height: size.1.max(1),
+                depth_or_array_layers: 2,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: super::DEPTH_FORMAT,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let depth = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        let particle_depth = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("soft particle eyes' depth"),
+            layout: particle_eyes,
+            entries: &[wgpu::BindGroupEntry {
+                binding: 0,
+                resource: wgpu::BindingResource::TextureView(&depth),
+            }],
+        });
+        eyes.images = Some(EyesImages {
+            size,
+            depth,
+            game_depth: Vec::new(),
+            particle_depth,
+        });
+    }
+
     fn images_of(
         &self,
         device: &wgpu::Device,
@@ -731,6 +902,7 @@ impl Gpu {
             group,
             composite_group,
             particle_depth,
+            game_depth: Vec::new(),
         }
     }
 }
@@ -874,7 +1046,7 @@ pub(super) fn world_pass<'e>(
         stats.draw_calls += 1;
     }
     let scene = Scene { gpu, images };
-    draw_blended(r, plan, &mut pass, at, Some(&scene), stats);
+    draw_blended(r, plan, &mut pass, at, (Some(&scene), &images.game_depth), stats);
     let soft = Some(&images.particle_depth);
     super::draw_world_after_see_through(r, plan, &mut pass, at, soft, stats);
     pass
@@ -941,7 +1113,7 @@ fn depth_only_split<'e>(
     let depth = (t.depth, wgpu::LoadOp::Load, t.depth_store);
     let mut pass = begin(encoder, "see-through", color, depth, timer);
     // Every see-through draw with plain alpha: none reads the copies on such a frame.
-    draw_blended(r, plan, &mut pass, at, None, stats);
+    draw_blended(r, plan, &mut pass, at, (None, &images.game_depth), stats);
     let soft = Some(&images.particle_depth);
     super::draw_world_after_see_through(r, plan, &mut pass, at, soft, stats);
     pass
@@ -1023,7 +1195,7 @@ fn draw_blended(
     plan: &FramePlan,
     pass: &mut wgpu::RenderPass,
     at: &At,
-    scene: Option<&Scene>,
+    (scene, depth_groups): (Option<&Scene>, &super::meshes::SceneGroups),
     stats: &mut RenderStats,
 ) {
     let st = &plan.see_through;
@@ -1057,7 +1229,7 @@ fn draw_blended(
                     bound_lights = lights;
                 }
                 pass.set_bind_group(2, call.material, &[]);
-                pass.set_bind_group(3, game_group, &[]);
+                pass.set_bind_group(3, super::meshes::scene_group(depth_groups, game_group), &[]);
                 pass.set_vertex_buffer(0, call.part.vertices.slice(..));
                 pass.set_index_buffer(call.indices.0.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(
@@ -1107,6 +1279,7 @@ fn draw_blended(
     // tail on (every field is a borrow or a number).
     let rest = MeshCalls {
         first_blended: st.first_game,
+        scene_groups: depth_groups,
         ..plan.meshes
     };
     rest.draw_lit(
@@ -1131,7 +1304,113 @@ pub(super) fn draw(
 ) {
     // Crossing draws exist only on frames that split, which never come here; plain alpha
     // otherwise.
-    draw_blended(r, plan, pass, at, None, stats);
+    draw_blended(r, plan, pass, at, (None, &[]), stats);
+}
+
+/// The one-pass stereo frame when only game shaders and soft particles read the scene's
+/// depth (decision 0872):
+/// the opaque half of both eyes, both eyes' depth copy, then the see-through half, each one
+/// multiview pass. Returns false (nothing drawn) when the copy is not ready.
+pub(super) fn stereo_split(
+    r: &Renderer,
+    plan: &FramePlan,
+    encoder: &mut wgpu::CommandEncoder,
+    (target, clear): (&super::Target, wgpu::Color),
+    at: &At,
+    stats: &mut RenderStats,
+) -> bool {
+    let Some((eyes, images)) = r
+        .see_through
+        .gpu
+        .as_ref()
+        .and_then(|g| g.eyes.as_ref())
+        .and_then(|e| Some((e, e.images.as_ref()?)))
+    else {
+        return false;
+    };
+    let keep = wgpu::StoreOp::Store;
+    let mask = super::multiview::MASK;
+    let timer = |label| r.pass_timer.as_ref().and_then(|t| t.writes(label));
+    // Opaque half: samples and depth are kept for the second half, which resolves.
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("main (stereo)"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target.color,
+            depth_slice: None,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(clear),
+                store: keep,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: target.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: keep,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: timer("main (stereo)"),
+        occlusion_query_set: None,
+        multiview_mask: mask,
+    });
+    super::draw_world(r, plan, &mut pass, at, stats);
+    drop(pass);
+    // Both eyes' copy: the opaque models again, depth only, one sample.
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("eyes' depth"),
+        color_attachments: &[],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: &images.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Clear(1.0),
+                store: keep,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: timer("eyes' depth"),
+        occlusion_query_set: None,
+        multiview_mask: mask,
+    });
+    plan.meshes.draw_prepass(
+        &mut pass,
+        (&eyes.depth_static, &eyes.depth_skinned),
+        (at.group, at.offset, at.layers),
+        stats,
+    );
+    drop(pass);
+    let store = if target.resolve.is_some() {
+        wgpu::StoreOp::Discard
+    } else {
+        keep
+    };
+    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("see-through (stereo)"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: target.color,
+            depth_slice: None,
+            resolve_target: target.resolve,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store,
+            },
+        })],
+        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+            view: target.depth,
+            depth_ops: Some(wgpu::Operations {
+                load: wgpu::LoadOp::Load,
+                store: wgpu::StoreOp::Discard,
+            }),
+            stencil_ops: None,
+        }),
+        timestamp_writes: timer("see-through (stereo)"),
+        occlusion_query_set: None,
+        multiview_mask: mask,
+    });
+    draw_blended(r, plan, &mut pass, at, (None, &images.game_depth), stats);
+    super::draw_world_after_see_through(r, plan, &mut pass, at, Some(&images.particle_depth), stats);
+    true
 }
 
 #[cfg(test)]
