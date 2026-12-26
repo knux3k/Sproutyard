@@ -153,7 +153,9 @@ on Linux and Windows CI with its colliders; a model with no collider changes no 
 
 ## AST-20 Material maps
 
-- Status (AST-20): open
+- Status (AST-20): done 2026-12-25, PR 594, level usable
+- Proof (AST-20): `cargo test -p engine-render --test material_maps` (12 parts in 4 draws, two game shaders and a lit entry; uncovered map draws the same picture; first frame; live reload); `-p engine-assets --lib material_map` (codes); `-p engine-cli --test asset_reload material_map` (reload, broken map, no hash). Linux cloud container.
+- Unchecked (AST-20): Windows; merged parts ignore an animated pose; skinned parts take no entry shader.
 - Tier: Opus. Size: L. Wave: 2. Escalate before changing how `ShaderMaterial` draws.
 - Needs: AST-17 for STEP names (glTF material names work without it).
 - Decision numbers: 0795, 0796.

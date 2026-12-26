@@ -2,5 +2,6 @@
 # 0551 (AST-7): the three `asset_*` pool operations, about 4.7 KB.
 # 0564 (AST-16): the asset bench, `asset_stats`, `asset_compare`, `asset_verdict`, `asset_view`,
 # `asset_view_control`: about 11 KB (5 KB lean); schema types carry no doc comments to keep it there.
-all 19500
-all_lean 10000
+# 0795 (AST-20): `asset_material_map`, about 1.4 KB (0.4 KB lean).
+all 21500
+all_lean 10500

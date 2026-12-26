@@ -14,6 +14,8 @@ How a game draws a model with its own shader code (decision 0181). Read only for
    `BulkDraw::shader`, and `BulkDraw::values` gives each copy its own `vec4` (decision 0402):
    a colour, a glow, a state or a phase, read as `value` below; copies past the end read
    zero.
+   A model whose parts need different shaders, one entity for all, names a material map
+   instead: shaders by material name, one draw per entry (docs/ai/CAD.md, decision 0795).
 4. Errors (unknown name, compile error, bad option) are `render.shader` diagnostics; the
    message gives the line where the game source starts in the composed shader.
 

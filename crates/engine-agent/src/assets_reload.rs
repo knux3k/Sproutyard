@@ -173,6 +173,12 @@ fn check(dir: &Path, path: &str) -> Result<(), String> {
         return Err(format!("{path} does not exist"));
     }
     let lower = path.to_ascii_lowercase();
+    // A material map (decision 0795) is checked whole: a broken one keeps the old in use.
+    if lower.ends_with(engine_assets::material_map::SUFFIX) {
+        return engine_assets::material_map::MaterialMap::load(path, dir)
+            .map(|_| ())
+            .map_err(|e| e.to_string());
+    }
     let ext = lower.rsplit_once('.').map_or("", |(_, e)| e);
     match ext {
         "png" | "jpg" | "jpeg" | "webp" | "ktx2" => engine_assets::load_image(path, dir).map(|_| ()),

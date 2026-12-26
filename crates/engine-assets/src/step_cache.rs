@@ -28,7 +28,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 pub const PREPARED: &str = "step";
 /// The blob layout and the reader's output. Bump it when either changes: the pinned blob test
 /// in this module fails when the reader's output does.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 const MAGIC: &[u8; 4] = b"SYCM";
 /// Default size limit of the model cache folder.
 pub const CACHE_LIMIT: u64 = 1 << 30;
@@ -152,6 +152,7 @@ pub fn to_bytes(m: &ModelData) -> Vec<u8> {
     for mat in &m.materials {
         put_f32s(&mut out, &mat.base_color);
         put_f32s(&mut out, &[mat.metallic, mat.roughness]);
+        put_str(&mut out, &mat.name);
     }
     put_len(&mut out, m.parts.len());
     for p in &m.parts {
@@ -194,14 +195,16 @@ pub fn from_bytes(bytes: &[u8]) -> Option<ModelData> {
     let mut m = ModelData::default();
     // Each item takes at least 4 bytes, so a count larger than the bytes left is damage, and
     // no allocation is made from it.
-    let count = r.count(24)?;
+    let count = r.count(28)?;
     for _ in 0..count {
         let c = r.f32s::<4>()?;
         let [metallic, roughness] = r.f32s::<2>()?;
+        let name = r.string()?;
         m.materials.push(MaterialData {
             base_color: c,
             metallic,
             roughness,
+            name,
             ..MaterialData::default()
         });
     }
@@ -358,7 +361,7 @@ mod tests {
         let blob = to_bytes(&m);
         assert_eq!(
             sha(&blob),
-            "392fa1c34c69d050c53e773d97ef1f91f5bbe952582bbad1b680bd6aeb9b6034",
+            "137cefe225a30a4abcc2f94fab2a0a279c242b251affbd23ccfe45fde0e7918d",
             "{} bytes",
             blob.len()
         );
@@ -391,7 +394,8 @@ mod tests {
         assert!(from_bytes(&huge).is_none());
         // An index out of range.
         let mut bad = blob;
-        let at = 12 + 24 * m.materials.len() + 4;
+        // Past the materials (24 bytes of numbers and a name each) to the first part's index.
+        let at = 12 + m.materials.iter().map(|x| 28 + x.name.len()).sum::<usize>() + 4;
         bad[at..at + 4].copy_from_slice(&(m.materials.len() as u32).to_le_bytes());
         assert!(from_bytes(&bad).is_none());
     }

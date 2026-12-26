@@ -82,17 +82,17 @@ pub(crate) fn load(path: &Path) -> Result<ModelData, String> {
     for p in cad.parts {
         let frame = frame_matrix(&p.frame);
         let transform = root * frame;
-        let material = *materials
-            .entry(material_name(&p.name).to_string())
-            .or_insert_with(|| {
-                let c = p.colour.unwrap_or([0.8, 0.8, 0.8]);
-                model.materials.push(MaterialData {
-                    base_color: [c[0], c[1], c[2], 1.0],
-                    roughness: 0.8,
-                    ..MaterialData::default()
-                });
-                model.materials.len() - 1
+        let name = material_name(&p.name);
+        let material = *materials.entry(name.to_string()).or_insert_with(|| {
+            let c = p.colour.unwrap_or([0.8, 0.8, 0.8]);
+            model.materials.push(MaterialData {
+                base_color: [c[0], c[1], c[2], 1.0],
+                roughness: 0.8,
+                name: name.to_string(),
+                ..MaterialData::default()
             });
+            model.materials.len() - 1
+        });
         let node = node_for(&mut model.rig, &mut nodes, &p.path, transform);
         // Every mesh has one texture coordinate per vertex (the renderer reads them); a STEP
         // part has none of its own until grain coordinates are made for it.

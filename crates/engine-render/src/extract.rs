@@ -1020,8 +1020,12 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         Option<&Material>,
         Place,
     )>() {
-        // Share one allocation per distinct asset path.
-        let mut names: std::collections::BTreeMap<&str, std::sync::Arc<str>> = Default::default();
+        // Share one allocation per distinct asset path (and material map).
+        let mut names: std::collections::BTreeMap<(&str, &str), std::sync::Arc<str>> = Default::default();
+        let maps = world
+            .components()
+            .component_id::<engine_core::shader::MaterialMap>()
+            .is_some();
         frame.meshes.reserve(q.iter(world).len());
         let emissives = world.components().component_id::<Emissive>().is_some();
         let placements = world.components().component_id::<ModelPlacement>().is_some();
@@ -1057,11 +1061,12 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
             } else {
                 None
             };
-            let asset = Arc::clone(
-                names
-                    .entry(model.asset.as_str())
-                    .or_insert_with(|| model.asset.as_str().into()),
-            );
+            // A `ShaderMaterial` draws every part, so a map beside it has nothing to say.
+            let map = maps
+                .then(|| world.get::<engine_core::shader::MaterialMap>(e))
+                .flatten()
+                .filter(|_| shader.is_none());
+            let asset = model_asset(&mut names, &model.asset, map);
             let placement = if placements {
                 world.get::<ModelPlacement>(e)
             } else {
@@ -1672,6 +1677,24 @@ fn view_lights(
             },
         ));
     }
+}
+
+/// The asset a model draws as: its own, or with a material map, the asset string that carries
+/// the map (decision 0795), so the renderer's model cache holds the mapped model apart. One
+/// allocation per distinct pair.
+fn model_asset<'w>(
+    names: &mut std::collections::BTreeMap<(&'w str, &'w str), Arc<str>>,
+    asset: &'w str,
+    map: Option<&'w engine_core::shader::MaterialMap>,
+) -> Arc<str> {
+    let map = map.map_or("", |m| m.map.as_str());
+    Arc::clone(names.entry((asset, map)).or_insert_with(|| {
+        if map.is_empty() {
+            asset.into()
+        } else {
+            format!("{asset}{}{map}", engine_core::shader::MAP_MARK).into()
+        }
+    }))
 }
 
 /// Index of `s` in `list`, adding it when new. Materials usually repeat, so the search

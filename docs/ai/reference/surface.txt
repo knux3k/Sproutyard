@@ -681,6 +681,8 @@ component Material.base_color: object {a, b, g, r}
 component Material.metallic: number
 component Material.roughness: number
 component Material: fields
+component MaterialMap.map: string
+component MaterialMap: fields
 component MaterialTextures.base_color: string
 component MaterialTextures.emissive: string
 component MaterialTextures.metallic_roughness: string
@@ -1508,6 +1510,10 @@ error look.flat_colour
 error look.low_contrast
 error look.text_too_small
 error look.tiny_object
+error material_map.bad_value
+error material_map.format
+error material_map.no_entry
+error material_map.read
 error migrate.deprecated
 error migrate.old_version
 error model.no_meshes
@@ -1996,6 +2002,13 @@ op asset_list out.kinds: object
 op asset_list out.next_offset: integer | null
 op asset_list out.total: integer
 op asset_list: read-only
+op asset_material_map in.map: string
+op asset_material_map in.model: string
+op asset_material_map out.covered: array of CoveredName
+op asset_material_map out.fallback: array of string
+op asset_material_map out.parts: array of integer
+op asset_material_map out.unused: array of string
+op asset_material_map: read-only
 op asset_search in.all_steps?: boolean
 op asset_search in.kind?: PoolKind | null
 op asset_search in.library?: string | null

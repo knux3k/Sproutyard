@@ -40,6 +40,8 @@ pub const ONLY: &str = "#only";
 /// Splits a model asset into its file and the piece after `#`, if any. Built-in shapes and
 /// game meshes never have a piece.
 pub fn split(asset: &str) -> (&str, Option<Piece<'_>>) {
+    // A material map after the piece changes how it draws, not what it is.
+    let asset = crate::material_map::strip(asset);
     if asset.starts_with("primitive:") || asset.starts_with("mesh:") {
         return (asset, None);
     }
@@ -177,6 +179,44 @@ fn of_material(name: &str, material: &str) -> bool {
 
 /// Cuts a loaded model down to the parts of one material below `stage`, merged into one part
 /// in the stage's own space.
+/// Adds `p`'s mesh to `mesh`, its vertices placed by `m`. With `colour`, every vertex gets a
+/// colour: the part's own (white where it has none) times `colour`. A caller passes `Some`
+/// for every part of a mesh or for none, so colours stay one per vertex.
+pub(crate) fn append(mesh: &mut MeshData, p: &Part, m: Mat4, colour: Option<[f32; 4]>) {
+    // Normals take the inverse transpose, so a scaled part keeps them square to its faces.
+    let n = Mat3::from_mat4(m).inverse().transpose();
+    let base = mesh.positions.len() as u32;
+    mesh.positions.extend(
+        p.mesh
+            .positions
+            .iter()
+            .map(|v| m.transform_point3(Vec3::from(*v)).to_array()),
+    );
+    mesh.normals.extend(
+        p.mesh
+            .normals
+            .iter()
+            .map(|v| (n * Vec3::from(*v)).normalize_or_zero().to_array()),
+    );
+    let count = p.mesh.positions.len();
+    // Every vertex keeps one normal and one texture coordinate, whatever a part lacked.
+    mesh.normals.resize(base as usize + count, [0.0, 1.0, 0.0]);
+    if p.mesh.uvs.len() == count {
+        mesh.uvs.extend_from_slice(&p.mesh.uvs);
+    } else {
+        mesh.uvs.resize(mesh.uvs.len() + count, [0.0; 2]);
+    }
+    if let Some(c) = colour {
+        if p.mesh.colors.len() == count {
+            mesh.colors
+                .extend(p.mesh.colors.iter().map(|v| [0, 1, 2, 3].map(|k| v[k] * c[k])));
+        } else {
+            mesh.colors.resize(mesh.colors.len() + count, c);
+        }
+    }
+    mesh.indices.extend(p.mesh.indices.iter().map(|i| base + i));
+}
+
 fn pick_material(
     mut model: ModelData,
     stage: usize,
@@ -216,36 +256,7 @@ fn pick_material(
             left += 1;
             continue;
         }
-        let m = inverse * p.transform;
-        // Normals take the inverse transpose, so a scaled part keeps them square to its faces.
-        let n = Mat3::from_mat4(m).inverse().transpose();
-        let base = mesh.positions.len() as u32;
-        mesh.positions.extend(
-            p.mesh
-                .positions
-                .iter()
-                .map(|v| m.transform_point3(Vec3::from(*v)).to_array()),
-        );
-        mesh.normals.extend(
-            p.mesh
-                .normals
-                .iter()
-                .map(|v| (n * Vec3::from(*v)).normalize_or_zero().to_array()),
-        );
-        let count = p.mesh.positions.len();
-        if p.mesh.uvs.len() == count {
-            mesh.uvs.extend_from_slice(&p.mesh.uvs);
-        } else {
-            mesh.uvs.resize(mesh.uvs.len() + count, [0.0; 2]);
-        }
-        if coloured {
-            if p.mesh.colors.len() == count {
-                mesh.colors.extend_from_slice(&p.mesh.colors);
-            } else {
-                mesh.colors.resize(mesh.colors.len() + count, [1.0; 4]);
-            }
-        }
-        mesh.indices.extend(p.mesh.indices.iter().map(|i| base + i));
+        append(&mut mesh, p, inverse * p.transform, coloured.then_some([1.0; 4]));
     }
     if left > 0 {
         model.notes.push(format!(
