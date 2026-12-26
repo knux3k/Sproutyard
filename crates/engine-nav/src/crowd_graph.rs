@@ -14,22 +14,28 @@
 //!    over the graph (hundreds of nodes, not tens of thousands of cells), then a short A*
 //!    from each doorway to the next, and smoothing to corners.
 //!
-//! The graph is a pure function of the grid. It is built in slices of tiles over ticks on
+//! The graph is a pure function of the grid. It is built in shares of tiles over ticks on
 //! the job pool; searches wait until it is complete (rows keep walking the routes they have),
 //! and the tick it becomes complete is fixed when the build starts. A restored world builds
 //! it whole on its first tick and waits for the same tick, so routes are the same after a
 //! snapshot.
 //!
+//! Cost (decision 0826): a tile where every step is allowed and costs the same takes its
+//! doorway costs from a closed form, not one search per doorway; when cells change and the
+//! change says which (obstacle stamps), only the tiles round them are made again. Searches
+//! break ties by cell, never by node number, so a graph made again in part finds the routes
+//! a whole build finds.
+//!
 //! Ownership in C terms: [`TileGraph`] is a struct of flat arrays (node cells, per-node edge
 //! lists, per-tile node lists) owned by the crowd world, one per area; searches borrow it
 //! read-only from the job threads.
 
-use crate::grid::{Grid, NONE};
+use crate::grid::{Grid, NONE, Shape};
 use crate::search;
 use engine_jobs::Jobs;
 use std::cell::RefCell;
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, HashMap};
 
 /// A route found through the graph: cells from start to goal, each seeing the next in a
 /// straight line (neighbours, or farther apart), and whether it reaches the goal.
@@ -40,58 +46,153 @@ pub(super) struct Found {
 
 /// One area's tile graph. Runtime: rebuilt from the grid, never saved but for when it is
 /// complete.
+///
+/// Node numbers depend on the order nodes were made (a tile made again keeps its old nodes'
+/// numbers and adds new ones at the end), so nothing a search returns may depend on them:
+/// tile node lists are in cell order, and searches break ties by cell. A graph made again in
+/// part then finds the same routes as one built whole from the same grid.
 #[derive(Default)]
 pub(super) struct TileGraph {
     /// Node -> its cell.
     node_cell: Vec<u32>,
-    /// Node -> its tile.
-    node_tile: Vec<u32>,
-    /// Node -> (other node, cost in the grid's millimetres).
+    /// Node -> (other node, cost in the grid's millimetres): doorway steps, then inner edges.
     edges: Vec<Vec<(u32, u64)>>,
-    /// Tile -> its nodes, in node order.
+    /// Tile -> its nodes, in cell order.
     tile_nodes: Vec<Vec<u32>>,
-    /// Tiles whose inner edges are built.
-    done: usize,
-    /// Cells scanned for crossings so far, and the crossings found, one list per tile.
-    scanned: usize,
-    crossings: Vec<Vec<Crossing>>,
-    /// The doorways' nodes are made (after the scan, before the tiles).
+    /// Tile -> its side and diagonal step costs when it is plain ([`plain_costs`]): costs
+    /// inside it then follow from a closed form. `None`: searched cell by cell.
+    plain: Vec<Option<(u64, u64)>>,
+    /// Tile -> its doorways out: (cell, cell in the other tile, cost), in run order.
+    doors: Vec<Vec<Door>>,
+    /// Cell -> its node. Kept so a tile made again keeps its nodes. A hash map, not a list of
+    /// every cell: only doorway cells have nodes, and a fresh 1 MiB list for a 512 m area cost
+    /// a quarter of a millisecond in page faults on the build's first tick. Only looked up,
+    /// never walked, so its order never shows.
+    node_of: HashMap<u32, u32>,
+    /// The build under way: tiles whose doorways are made (in tile order), and tiles whose
+    /// nodes and inner edges are made (in tile order; the first and their neighbours).
+    remake: Vec<u32>,
+    rejoin: Vec<u32>,
+    /// Of `remake`, tiles made so far; whether the nodes are joined; of `rejoin`, tiles whose
+    /// inner edges are made.
+    made: usize,
     joined: bool,
+    done: usize,
+    /// Tiles a build step makes doorways for, and inner edges for.
+    doors_per_step: usize,
+    inner_per_step: usize,
+    /// Tile -> whether it is rejoined, while the doorways are registered.
+    here: Vec<bool>,
     /// The tick from which searches use the graph.
     pub ready_at: u64,
 }
 
+/// A doorway out of a tile: (cell, cell in the other tile, cost).
+type Door = (u32, u32, u64);
+
+/// A node without its number, for the tests: its cell and its edges as (cell, cost).
+#[cfg(test)]
+type CanonNode = (u32, Vec<(u32, u64)>);
+
 impl TileGraph {
-    /// Starts a build at `tick`. Nothing is done on that tick; from the next one each step
-    /// does one share: [`SCAN_PER_STEP`] cells scanned for crossings, then the doorways'
-    /// nodes made, then `per_tick` tiles' inner edges. The graph is used from `ready_at`, the
-    /// tick after the last share, fixed now from the grid's size.
+    /// Starts a whole build at `tick`. Nothing is done on that tick; from the next one each
+    /// step does one share: the doorways of a share of the tiles, then the nodes joined, then a
+    /// share of the tiles' inner edges. The graph is used from `ready_at`, the tick after the
+    /// last share, fixed now from the grid's size: as many shares as [`SCAN_PER_STEP`] cells
+    /// and `per_tick` tiles take, split evenly between doorways and inner edges (doorways cost
+    /// the most a tile, so a share of them is what bounds a tick).
     pub fn start(g: &Grid, tick: u64, per_tick: u32) -> Self {
-        let scans = g.cells().div_ceil(SCAN_PER_STEP).max(1) as u64;
-        let slices = g.tiles().div_ceil(per_tick.max(1) as usize).max(1) as u64;
+        let tiles = g.tiles();
+        let scans = g.cells().div_ceil(SCAN_PER_STEP).max(1);
+        let slices = tiles.div_ceil(per_tick.max(1) as usize).max(1);
+        let shares = scans + slices;
+        let door_shares = shares.div_ceil(2);
         Self {
-            crossings: vec![Vec::new(); g.tiles()],
-            ready_at: tick + scans + 1 + slices + 1,
+            doors: vec![Vec::new(); tiles],
+            remake: (0..tiles as u32).collect(),
+            rejoin: (0..tiles as u32).collect(),
+            doors_per_step: tiles.div_ceil(door_shares).max(1),
+            inner_per_step: tiles.div_ceil(shares - door_shares).max(1),
+            ready_at: tick + shares as u64 + 2,
             ..Self::default()
         }
     }
 
-    pub fn complete(&self) -> bool {
-        self.joined && self.done >= self.tile_nodes.len()
+    /// Starts making again, at `tick`, the part of the graph that cells changed in `tiles`
+    /// touch: those tiles' and their neighbours' doorways, and the nodes and inner edges of
+    /// those and their neighbours. A build under way is folded in and starts over. Where a
+    /// part cannot be told (a round or many-floored area, links, every tile changed), the
+    /// whole graph is built again. The graph is used from `ready_at`, fixed now from the
+    /// part's size in the whole build's shares, and until then searches wait as for a whole
+    /// build.
+    pub fn again(&mut self, g: &Grid, tick: u64, per_tick: u32, tiles: &BTreeSet<u32>) {
+        let whole = !g.is_flat() || g.layers() != 1 || !g.links.is_empty() || self.tile_nodes.is_empty();
+        if whole || self.doors.len() != g.tiles() {
+            *self = Self::start(g, tick, per_tick);
+            return;
+        }
+        // A build under way is folded in; a complete one leaves nothing to fold.
+        let under_way = !self.complete();
+        let mut remake: BTreeSet<u32> = BTreeSet::new();
+        let mut rejoin: BTreeSet<u32> = BTreeSet::new();
+        if under_way {
+            remake.extend(self.remake.iter().copied());
+            rejoin.extend(self.rejoin.iter().copied());
+        }
+        for &t in tiles {
+            near_tiles(g, t, &mut remake);
+        }
+        for &t in &remake {
+            near_tiles(g, t, &mut rejoin);
+        }
+        if rejoin.len() >= g.tiles() {
+            *self = Self::start(g, tick, per_tick);
+            return;
+        }
+        self.remake = remake.into_iter().collect();
+        self.rejoin = rejoin.into_iter().collect();
+        self.made = 0;
+        self.joined = false;
+        self.done = 0;
+        let steps = self.remake.len().div_ceil(self.doors_per_step).max(1) as u64;
+        let slices = self.rejoin.len().div_ceil(self.inner_per_step).max(1) as u64;
+        self.ready_at = tick + steps + 1 + slices + 1;
     }
 
-    /// Does the next share of the build on the job pool: a slice of the scan, the doorways'
-    /// nodes, or up to `tiles` tiles' inner edges. `usize::MAX` builds everything that is left.
-    pub fn step(&mut self, g: &Grid, jobs: &Jobs, tiles: usize) {
-        let all = tiles == usize::MAX;
-        while self.scanned < g.cells() {
+    pub fn complete(&self) -> bool {
+        self.joined && self.done >= self.rejoin.len()
+    }
+
+    /// Does the next share of the build: a share of the doorways, the nodes joined, or a share
+    /// of the inner edges; everything left when `all`.
+    pub fn step(&mut self, g: &Grid, jobs: &Jobs, all: bool) {
+        let tiles = if all { usize::MAX } else { self.inner_per_step };
+        if self.made == 0 && !self.joined {
+            self.begin(g);
+        }
+        while self.made < self.remake.len() {
+            let from = self.made;
             let to = if all {
-                g.cells()
+                self.remake.len()
             } else {
-                (self.scanned + SCAN_PER_STEP).min(g.cells())
+                (from + self.doors_per_step).min(self.remake.len())
             };
-            self.scan(g, jobs, self.scanned..to);
-            self.scanned = to;
+            let list = &self.remake[from..to];
+            let found: Vec<Vec<Door>> = jobs
+                .map_chunks_heavy(list.len(), DOOR_TILES, |r| {
+                    r.map(|k| doors_of(g, list[k])).collect::<Vec<_>>()
+                })
+                .into_iter()
+                .flatten()
+                .collect();
+            for (k, d) in found.into_iter().enumerate() {
+                let t = self.remake[from + k];
+                if let Some(slot) = self.doors.get_mut(t as usize) {
+                    *slot = d;
+                }
+                self.register(g, t);
+            }
+            self.made = to;
             if !all {
                 return;
             }
@@ -103,14 +204,22 @@ impl TileGraph {
             }
         }
         let from = self.done;
-        let to = from.saturating_add(tiles).min(self.tile_nodes.len());
+        let to = from.saturating_add(tiles).min(self.rejoin.len());
         if from >= to {
             return;
         }
-        let found: Vec<Vec<(u32, u32, u64)>> = {
-            let (tile_nodes, node_cell) = (&self.tile_nodes, &self.node_cell);
-            jobs.map_chunks_heavy(to - from, 4, |r| {
-                r.map(|k| inner_edges(g, &tile_nodes[from + k], node_cell))
+        // Plain tiles cost a look and a closed form each, less than waking the job pool: the
+        // pool takes the slice only when a tile with nodes needs its searches.
+        let list = &self.rejoin[from..to];
+        let plain: Vec<Option<(u64, u64)>> = list.iter().map(|&t| plain_costs(g, t)).collect();
+        let searched = list
+            .iter()
+            .zip(&plain)
+            .any(|(&t, p)| p.is_none() && !self.tile_nodes[t as usize].is_empty());
+        let found: Vec<TileBuild> = {
+            let (tile_nodes, node_cell, plain) = (&self.tile_nodes, &self.node_cell, &plain);
+            jobs.map_chunks_when(list.len(), 4, searched, |r| {
+                r.map(|k| inner_edges(g, list[k], plain[k], &tile_nodes[list[k] as usize], node_cell))
                     .collect::<Vec<_>>()
             })
             .into_iter()
@@ -118,7 +227,8 @@ impl TileGraph {
             .collect()
         };
         // In tile order, so the edge lists are the same on every thread count.
-        for list in found {
+        for (k, (list, plain)) in found.into_iter().enumerate() {
+            self.plain[self.rejoin[from + k] as usize] = plain;
             for (a, b, cost) in list {
                 self.edges[a as usize].push((b, cost));
             }
@@ -126,96 +236,79 @@ impl TileGraph {
         self.done = to;
     }
 
-    /// Every doorway between neighbouring tiles: a run of crossings (a cell, and a neighbour
-    /// in another tile it can step into) whose cells on each side join each other, with one
-    /// node pair at the run's middle crossing. Links that cross tiles are doorways of their own.
-    ///
-    /// The scan of `cells` adds their crossings to the per-tile lists, in cell order.
-    fn scan(&mut self, g: &Grid, jobs: &Jobs, cells: std::ops::Range<usize>) {
-        // On a sphere or one floor, a cell off its tile's edge steps only inside its tile.
-        let one_floor = !g.is_flat() || g.layers() == 1;
-        let (w, h) = g.face_size();
-        let inner = |a: u32, n: u32| !a.is_multiple_of(SIDE) && a % SIDE != SIDE - 1 && a + 1 < n;
-        let scan = |r: std::ops::Range<usize>| {
-            let mut out: Vec<Crossing> = Vec::new();
-            for c in r.start as u32..r.end as u32 {
-                if g.weight(c) == 0 {
-                    continue;
-                }
-                let t = g.tile_of(c);
-                let (_, i, j) = g.coords(c);
-                if !(one_floor && inner(i, w) && inner(j, h)) {
-                    for k in 0..8 {
-                        let o = g.nbr[c as usize][k];
-                        if o == NONE {
-                            continue;
-                        }
-                        let u = g.tile_of(o);
-                        if u != t && g.can_step(c, k) {
-                            out.push((t, u, c, o, g.step_cost(c, k)));
-                        }
-                    }
-                }
-                for &(_, o, cost) in g.links_from(c) {
-                    let u = g.tile_of(o);
-                    if u != t && g.weight(o) != 0 {
-                        // A link is a run of one: marked in the cost's top bit.
-                        out.push((t, u, c, o, cost | LINK));
-                    }
-                }
+    /// Clears the rejoined tiles' nodes (their lists and edges) before their doorways are
+    /// registered again; a cell keeps the node it had.
+    fn begin(&mut self, g: &Grid) {
+        let tiles = g.tiles();
+        self.tile_nodes.resize(tiles, Vec::new());
+        self.plain.resize(tiles, None);
+        self.here = vec![false; tiles];
+        for &t in &self.rejoin {
+            self.here[t as usize] = true;
+            for &n in &self.tile_nodes[t as usize] {
+                self.edges[n as usize].clear();
             }
-            out
-        };
-        // Into one list per tile in scan (cell) order: slices go in cell order too, so the
-        // lists are the same on every thread count and however the scan is sliced.
-        let base = cells.start;
-        let lists = jobs.map_chunks_heavy(cells.len(), SCAN_CELLS, |r| scan(base + r.start..base + r.end));
-        for list in lists {
-            for e in list {
-                if let Some(b) = self.crossings.get_mut(e.0 as usize) {
-                    b.push(e);
-                }
+            self.tile_nodes[t as usize].clear();
+        }
+    }
+
+    /// Registers tile `t`'s doorways that touch a rejoined tile: both cells are nodes, and the
+    /// doorway is a step from the first to the second when the first's tile is rejoined (its
+    /// edges were cleared; others keep theirs).
+    fn register(&mut self, g: &Grid, t: u32) {
+        for k in 0..self.doors[t as usize].len() {
+            let (c, o, cost) = self.doors[t as usize][k];
+            let (tc, to) = (t as usize, g.tile_of(o) as usize);
+            if !(self.here[tc] || self.here[to]) {
+                continue;
+            }
+            let a = self.node(c);
+            let b = self.node(o);
+            if self.here[tc] {
+                self.tile_nodes[tc].push(a);
+                self.edges[a as usize].push((b, cost));
+            }
+            if self.here[to] {
+                self.tile_nodes[to].push(b);
             }
         }
     }
 
-    /// The doorways' nodes from the scanned crossings: per tile a stable sort by the other
-    /// tile (without sorting all crossings at once), then one node pair per run.
+    /// A cell's node, made when it has none.
+    fn node(&mut self, cell: u32) -> u32 {
+        let next = self.node_cell.len() as u32;
+        let n = *self.node_of.entry(cell).or_insert(next);
+        if n == next {
+            self.node_cell.push(cell);
+            self.edges.push(Vec::new());
+        }
+        n
+    }
+
+    /// Ends the nodes of the rejoined tiles: the doorways of tiles beside them that were not
+    /// made again are registered too, then each tile's list goes into cell order. Nodes of
+    /// those tiles that no doorway names any more drop out of the lists, with their edges;
+    /// nothing outside the rejoined tiles steps into them (a doorway out of a tile that was
+    /// not made again leads to a cell that is still a doorway's).
     fn join(&mut self, g: &Grid) {
-        let mut by_tile = std::mem::take(&mut self.crossings);
-        for b in &mut by_tile {
-            b.sort_by_key(|e| e.1);
-        }
-        let out: &mut Self = self;
-        out.tile_nodes = vec![Vec::new(); g.tiles()];
-        let mut node_of: Vec<u32> = vec![NONE; g.cells()];
-        let mut node = |out: &mut Self, cell: u32| -> u32 {
-            let slot = &mut node_of[cell as usize];
-            if *slot == NONE {
-                let n = out.node_cell.len() as u32;
-                out.node_cell.push(cell);
-                let t = g.tile_of(cell);
-                out.node_tile.push(t);
-                out.edges.push(Vec::new());
-                if let Some(list) = out.tile_nodes.get_mut(t as usize) {
-                    list.push(n);
+        if self.rejoin.len() < g.tiles() {
+            let mut near = BTreeSet::new();
+            for &t in &self.rejoin {
+                near_tiles(g, t, &mut near);
+            }
+            for t in near {
+                if self.remake.binary_search(&t).is_err() {
+                    self.register(g, t);
                 }
-                *slot = n;
-            }
-            *slot
-        };
-        for list in by_tile.iter().flat_map(|b| b.chunk_by(|p, q| p.1 == q.1)) {
-            for run in runs(g, list) {
-                let (_, _, c, o, cost) = run[run.len() / 2];
-                let a = node(out, c);
-                let b = node(out, o);
-                out.edges[a as usize].push((b, cost & !LINK));
             }
         }
-        for list in &mut out.tile_nodes {
-            list.sort_unstable();
+        for &t in &self.rejoin {
+            let list = &mut self.tile_nodes[t as usize];
+            list.sort_unstable_by_key(|&n| self.node_cell[n as usize]);
+            list.dedup();
         }
-        out.joined = true;
+        self.here = Vec::new();
+        self.joined = true;
     }
 
     /// A route from `start` to `goal` through the graph, or `None` when the graph has no
@@ -234,8 +327,21 @@ impl TileGraph {
             }
         }
         // Inside the start's and the goal's tiles: what each of their nodes costs.
-        let from = in_tile(g, start, self.tile_nodes.get(ts as usize)?, &self.node_cell);
-        let to = in_tile(g, goal, self.tile_nodes.get(tg as usize)?, &self.node_cell);
+        let plain = |t: u32| self.plain.get(t as usize).copied().flatten();
+        let from = in_tile(
+            g,
+            start,
+            self.tile_nodes.get(ts as usize)?,
+            &self.node_cell,
+            plain(ts),
+        );
+        let to = in_tile(
+            g,
+            goal,
+            self.tile_nodes.get(tg as usize)?,
+            &self.node_cell,
+            plain(tg),
+        );
         if from.is_empty() || to.is_empty() {
             return Some(Found {
                 cells: vec![start],
@@ -274,7 +380,8 @@ impl TileGraph {
         })
     }
 
-    /// A* over the nodes from the start's (node, cost) list to the goal's; ties by node.
+    /// A* over the nodes from the start's (node, cost) list to the goal's; ties by cell (node
+    /// numbers depend on the build's history, cells do not).
     fn astar(&self, g: &Grid, from: &[(u32, u64)], to: &[(u32, u64)], goal: u32) -> Option<Vec<u32>> {
         let n = self.node_cell.len();
         GRAPH_SCRATCH.with(|s| {
@@ -295,21 +402,22 @@ impl TileGraph {
             for &(node, c) in to {
                 finish.insert(node, c);
             }
-            let h = |node: u32| g.estimate(self.node_cell[node as usize], goal);
-            let mut heap: BinaryHeap<Reverse<(u64, u32)>> = BinaryHeap::new();
+            let cell = |node: u32| self.node_cell[node as usize];
+            let h = |node: u32| g.estimate(cell(node), goal);
+            let mut heap: BinaryHeap<Reverse<(u64, u64, u32, u32)>> = BinaryHeap::new();
             for &(node, c) in from {
                 let i = node as usize;
                 if s.stamp[i] != gen_ || c < s.cost[i] {
                     s.stamp[i] = gen_;
                     s.cost[i] = c;
                     s.parent[i] = NONE;
-                    heap.push(Reverse((c + h(node), node)));
+                    heap.push(Reverse((c + h(node), u64::MAX - c, cell(node), node)));
                 }
             }
-            // The best total so far through a goal-tile node: (cost, node).
-            let mut best: Option<(u64, u32)> = None;
-            while let Some(Reverse((f, node))) = heap.pop() {
-                if best.is_some_and(|(b, _)| f >= b) {
+            // The best total so far through a goal-tile node: (cost, cell, node).
+            let mut best: Option<(u64, u32, u32)> = None;
+            while let Some(Reverse((f, _, _, node))) = heap.pop() {
+                if best.is_some_and(|(b, _, _)| f >= b) {
                     break;
                 }
                 let i = node as usize;
@@ -319,8 +427,8 @@ impl TileGraph {
                 }
                 if let Some(&last) = finish.get(&node) {
                     let total = here + last;
-                    if best.is_none_or(|b| (total, node) < b) {
-                        best = Some((total, node));
+                    if best.is_none_or(|b| (total, cell(node)) < (b.0, b.1)) {
+                        best = Some((total, cell(node), node));
                     }
                 }
                 for &(o, step) in &self.edges[i] {
@@ -330,11 +438,11 @@ impl TileGraph {
                         s.stamp[j] = gen_;
                         s.cost[j] = nc;
                         s.parent[j] = node;
-                        heap.push(Reverse((nc + h(o), o)));
+                        heap.push(Reverse((nc + h(o), u64::MAX - nc, cell(o), o)));
                     }
                 }
             }
-            let (_, end) = best?;
+            let (_, _, end) = best?;
             let mut path = vec![end];
             let mut c = end;
             while s.parent[c as usize] != NONE {
@@ -346,19 +454,40 @@ impl TileGraph {
         })
     }
 
+    /// The graph without its node numbers, for the tests: per tile its nodes' cells, each with
+    /// its edges as (cell, cost), in order.
+    #[cfg(test)]
+    fn canon(&self) -> Vec<Vec<CanonNode>> {
+        self.tile_nodes
+            .iter()
+            .map(|list| {
+                list.iter()
+                    .map(|&n| {
+                        let e = self.edges[n as usize]
+                            .iter()
+                            .map(|&(o, c)| (self.node_cell[o as usize], c));
+                        (self.node_cell[n as usize], e.collect())
+                    })
+                    .collect()
+            })
+            .collect()
+    }
+
     /// Nodes and edges, for the tests.
     #[cfg(test)]
     pub fn size(&self) -> (usize, usize) {
-        (self.node_cell.len(), self.edges.iter().map(Vec::len).sum())
+        let nodes: usize = self.tile_nodes.iter().map(Vec::len).sum();
+        (nodes, self.edges.iter().map(Vec::len).sum())
     }
 }
 
 /// A step from one tile into another: (tile, other tile, cell, neighbour, cost).
 type Crossing = (u32, u32, u32, u32, u64);
 
-/// Cells one job scans for doorways.
-const SCAN_CELLS: usize = 4_096;
-/// Cells a build step scans for crossings (a 200 m area at 1 m cells takes three steps).
+/// Tiles one job makes doorways for.
+const DOOR_TILES: usize = 8;
+/// A whole build takes one doorway step per this many cells (a 200 m area at 1 m cells takes
+/// three steps).
 const SCAN_PER_STEP: usize = 16_384;
 
 /// Marks a link's crossing among a tile pair's crossings (costs stay far below it).
@@ -377,6 +506,86 @@ struct GraphScratch {
 
 thread_local! {
     static GRAPH_SCRATCH: RefCell<GraphScratch> = RefCell::new(GraphScratch::default());
+}
+
+/// The doorways out of tile `t`: a run of crossings (a cell, and a neighbour in another tile
+/// it can step into) whose cells on each side join each other is one doorway, at the run's
+/// middle crossing. Links that cross tiles are doorways of their own. Crossings are read in
+/// cell order and sorted by the other tile (stable), so the doorways are a pure function of
+/// the tile's cells and the cells beside it.
+fn doors_of(g: &Grid, t: u32) -> Vec<Door> {
+    // On a sphere or one floor, a cell off its tile's edge steps only inside its tile.
+    let one_floor = !g.is_flat() || g.layers() == 1;
+    let flat_one = g.is_flat() && g.layers() == 1;
+    let (w, h) = g.face_size();
+    let (pw, ph) = g.tiles_across();
+    let (f, rest) = (t / (pw * ph), t % (pw * ph));
+    let (ti, tj) = (rest % pw, rest / pw);
+    let inner = |a: u32, n: u32| !a.is_multiple_of(SIDE) && a % SIDE != SIDE - 1 && a + 1 < n;
+    let mut list: Vec<Crossing> = Vec::new();
+    for j in tj * SIDE..((tj + 1) * SIDE).min(h) {
+        for i in ti * SIDE..((ti + 1) * SIDE).min(w) {
+            let c = g.index(f, i, j);
+            if g.weight(c) == 0 {
+                continue;
+            }
+            if !(one_floor && inner(i, w) && inner(j, h)) {
+                for (k, (di, dj)) in crate::grid::OFFSETS.iter().enumerate() {
+                    let o = g.nbr[c as usize][k];
+                    if o == NONE {
+                        continue;
+                    }
+                    // On one floor of a flat grid the neighbour's tile follows from where it
+                    // lies (a step inside the tile is skipped before anything is read);
+                    // elsewhere neighbours may cross faces or floors and are looked up.
+                    let u = if flat_one {
+                        let (ni, nj) = ((i as i32 + di) as u32, (j as i32 + dj) as u32);
+                        if ni / SIDE == ti && nj / SIDE == tj {
+                            continue;
+                        }
+                        (nj / SIDE) * pw + ni / SIDE
+                    } else {
+                        g.tile_of(o)
+                    };
+                    if u != t && g.can_step(c, k) {
+                        list.push((t, u, c, o, g.step_cost(c, k)));
+                    }
+                }
+            }
+            if !g.links.is_empty() {
+                for &(_, o, cost) in g.links_from(c) {
+                    let u = g.tile_of(o);
+                    if u != t && g.weight(o) != 0 {
+                        // A link is a run of one: marked in the cost's top bit.
+                        list.push((t, u, c, o, cost | LINK));
+                    }
+                }
+            }
+        }
+    }
+    list.sort_by_key(|e| e.1);
+    let mut out = Vec::new();
+    for pair in list.chunk_by(|p, q| p.1 == q.1) {
+        for run in runs(g, pair) {
+            let (_, _, c, o, cost) = run[run.len() / 2];
+            out.push((c, o, cost & !LINK));
+        }
+    }
+    out
+}
+
+/// Adds tile `t` and the tiles round it (one floor of a flat grid) to `out`.
+fn near_tiles(g: &Grid, t: u32, out: &mut BTreeSet<u32>) {
+    let (pw, ph) = g.tiles_across();
+    let (ti, tj) = ((t % pw) as i64, (t / pw) as i64);
+    for dj in -1..=1i64 {
+        for di in -1..=1i64 {
+            let (i, j) = (ti + di, tj + dj);
+            if i >= 0 && j >= 0 && i < pw as i64 && j < ph as i64 {
+                out.insert((j * pw as i64 + i) as u32);
+            }
+        }
+    }
 }
 
 /// Splits one tile pair's crossings into runs: consecutive crossings whose cells on both
@@ -405,9 +614,22 @@ fn runs<'a>(g: &Grid, list: &'a [Crossing]) -> Vec<&'a [Crossing]> {
 }
 
 /// A Dijkstra from `from` over the cells of its own tile: the cost to each of `nodes` it
-/// reaches, as (node, cost). The start may stand in a closed cell.
-fn in_tile(g: &Grid, from: u32, nodes: &[u32], node_cell: &[u32]) -> Vec<(u32, u64)> {
+/// reaches, as (node, cost). The start may stand in a closed cell. A plain tile (its side
+/// and diagonal costs given) needs no search: the closed form gives the same costs.
+fn in_tile(
+    g: &Grid,
+    from: u32,
+    nodes: &[u32],
+    node_cell: &[u32],
+    plain: Option<(u64, u64)>,
+) -> Vec<(u32, u64)> {
     let (t, l) = tile_local(g, from);
+    if let Some((side, diag)) = plain {
+        return nodes
+            .iter()
+            .map(|&n| (n, octile(l, local(g, node_cell[n as usize]), side, diag)))
+            .collect();
+    }
     let dist = TileAdj::new(g, t).dijkstra(l);
     nodes
         .iter()
@@ -604,14 +826,31 @@ fn piece(g: &Grid, a: u32, b: u32, out: &mut Vec<u32>) -> bool {
     c == b
 }
 
-/// The inner edges of one tile: from each of its nodes, what a search inside the tile costs to
-/// each other node it reaches, as (from, to, cost).
-fn inner_edges(g: &Grid, nodes: &[u32], node_cell: &[u32]) -> Vec<(u32, u32, u64)> {
+/// What a build of one tile gives: its inner edges (from, to, cost), and its side and
+/// diagonal costs when it is plain.
+type TileBuild = (Vec<(u32, u32, u64)>, Option<(u64, u64)>);
+
+/// The inner edges of tile `t`: from each of its nodes, what a search inside the tile costs to
+/// each other node it reaches, as (from, to, cost). A plain tile (`plain`, from
+/// [`plain_costs`]) takes them from the closed form, in the same order, instead of one search
+/// per node.
+fn inner_edges(g: &Grid, t: u32, plain: Option<(u64, u64)>, nodes: &[u32], node_cell: &[u32]) -> TileBuild {
     let mut out = Vec::new();
-    let Some(&first) = nodes.first() else {
-        return out;
-    };
-    let adj = TileAdj::new(g, g.tile_of(node_cell[first as usize]));
+    if nodes.is_empty() {
+        return (out, plain);
+    }
+    if let Some((side, diag)) = plain {
+        for &a in nodes {
+            let la = local(g, node_cell[a as usize]);
+            for &b in nodes {
+                if a != b {
+                    out.push((a, b, octile(la, local(g, node_cell[b as usize]), side, diag)));
+                }
+            }
+        }
+        return (out, plain);
+    }
+    let adj = TileAdj::new(g, t);
     for &a in nodes {
         let dist = adj.dijkstra(local(g, node_cell[a as usize]));
         for &b in nodes {
@@ -621,7 +860,128 @@ fn inner_edges(g: &Grid, nodes: &[u32], node_cell: &[u32]) -> Vec<(u32, u32, u64
             }
         }
     }
-    out
+    (out, None)
+}
+
+/// A tile's side and diagonal step costs when the tile is plain: on a flat grid of one floor,
+/// every cell inside the grid, no link between two of its cells, and every step between two
+/// of its cells allowed and costing the same as every other step of its kind. A search inside
+/// such a tile is a search over an open 8-way grid of two costs, whose least cost between two
+/// cells is the closed form [`octile`]. Checking costs one pass over the tile's steps, about
+/// what reading it into a [`TileAdj`] costs; the searches it saves cost more.
+fn plain_costs(g: &Grid, t: u32) -> Option<(u64, u64)> {
+    let Shape::Flat { step, .. } = g.shape else {
+        return None;
+    };
+    if g.layers() != 1 {
+        return None;
+    }
+    let (pw, _) = g.tiles_across();
+    let (ti, tj) = (t % pw, t / pw);
+    let (w, h) = g.face_size();
+    if (ti + 1) * SIDE > w || (tj + 1) * SIDE > h {
+        return None;
+    }
+    // The quick look: one weight and one cost percentage in the whole tile, ground within one
+    // step everywhere (no step inside is too high then), every cell's neighbours where the grid
+    // puts them and its edges of one length per kind. That is what the steps' checks and costs
+    // read; ground that varies more is checked step by step below.
+    let first = g.index(0, ti * SIDE, tj * SIDE);
+    let (w0, p0) = (g.weight(first), g.cost_pct.get(first as usize).copied());
+    let (side_mm, diag_mm) = (g.len_mm[first as usize][4], g.len_mm[first as usize][7]);
+    let (mut low, mut high) = (f32::MAX, f32::MIN);
+    let mut quick = w0 > 0;
+    for lj in 0..SIDE {
+        let row = g.index(0, ti * SIDE, tj * SIDE + lj) as usize;
+        for c in row..row + SIDE as usize {
+            if g.weight(c as u32) != w0 || g.cost_pct.get(c).copied() != p0 {
+                return None;
+            }
+            let ht = g.height[c];
+            low = low.min(ht);
+            high = high.max(ht);
+        }
+    }
+    quick &= high - low <= step;
+    if quick {
+        let wide = w as i32;
+        'cells: for lj in 0..SIDE as i32 {
+            for li in 0..SIDE as i32 {
+                let c = g.index(0, ti * SIDE + li as u32, tj * SIDE + lj as u32);
+                for (k, (di, dj)) in crate::grid::OFFSETS.iter().enumerate() {
+                    let (ni, nj) = (li + di, lj + dj);
+                    if ni < 0 || nj < 0 || ni >= SIDE as i32 || nj >= SIDE as i32 {
+                        continue;
+                    }
+                    let want = if *di != 0 && *dj != 0 { diag_mm } else { side_mm };
+                    let o = (c as i32 + dj * wide + di) as u32;
+                    if g.nbr[c as usize][k] != o || g.len_mm[c as usize][k] != want {
+                        quick = false;
+                        break 'cells;
+                    }
+                }
+            }
+        }
+    }
+    if quick && g.links.is_empty() {
+        // Steps 4 (right) and 7 (down-right) of the tile's first cell stay inside it.
+        let (side, diag) = (g.step_cost(first, 4), g.step_cost(first, 7));
+        return (side > 0 && diag > 0).then_some((side, diag));
+    }
+    plain_costs_by_step(g, t)
+}
+
+/// [`plain_costs`] step by step: every step's own check and cost.
+fn plain_costs_by_step(g: &Grid, t: u32) -> Option<(u64, u64)> {
+    let (pw, _) = g.tiles_across();
+    let (ti, tj) = (t % pw, t / pw);
+    let (mut side, mut diag) = (0u64, 0u64);
+    for lj in 0..SIDE as i32 {
+        for li in 0..SIDE as i32 {
+            let (i, j) = (ti * SIDE + li as u32, tj * SIDE + lj as u32);
+            let c = g.index(0, i, j);
+            if g.links_from(c).iter().any(|l| g.tile_of(l.1) == t) {
+                return None;
+            }
+            for (k, (di, dj)) in crate::grid::OFFSETS.iter().enumerate() {
+                let (ni, nj) = (li + di, lj + dj);
+                if ni < 0 || nj < 0 || ni >= SIDE as i32 || nj >= SIDE as i32 {
+                    continue;
+                }
+                let o = g.index(0, (i as i32 + di) as u32, (j as i32 + dj) as u32);
+                if g.nbr[c as usize][k] != o || !g.can_step(c, k) {
+                    return None;
+                }
+                let cost = g.step_cost(c, k);
+                let want = if *di != 0 && *dj != 0 {
+                    &mut diag
+                } else {
+                    &mut side
+                };
+                if *want == 0 {
+                    *want = cost;
+                } else if *want != cost {
+                    return None;
+                }
+            }
+        }
+    }
+    (side > 0 && diag > 0).then_some((side, diag))
+}
+
+/// The least cost between two places of a plain tile: `m` diagonal steps and `n - m` side
+/// steps, `m` and `n` the smaller and larger distance across (or only side steps where a
+/// diagonal costs as much as two of them).
+#[inline]
+fn octile(a: usize, b: usize, side: u64, diag: u64) -> u64 {
+    let s = SIDE as usize;
+    let (dx, dy) = ((a % s).abs_diff(b % s) as u64, (a / s).abs_diff(b / s) as u64);
+    let (m, n) = (dx.min(dy), dx.max(dy));
+    if diag < 2 * side {
+        m * diag + (n - m) * side
+    } else {
+        (dx + dy) * side
+    }
 }
 
 #[cfg(test)]
@@ -646,7 +1006,7 @@ mod tests {
         let mut graph = TileGraph::start(&g, 0, 4);
         assert!(!graph.complete());
         while !graph.complete() {
-            graph.step(&g, &jobs, 4);
+            graph.step(&g, &jobs, false);
         }
         let (nodes, edges) = graph.size();
         assert!(nodes > 20 && edges > nodes, "{nodes} {edges}");
@@ -680,7 +1040,140 @@ mod tests {
             g.blocks[c as usize] = 1;
         }
         let mut graph = TileGraph::start(&g, 0, 64);
-        graph.step(&g, &jobs, usize::MAX);
+        graph.step(&g, &jobs, true);
         assert!(graph.route(&g, start, goal).is_none_or(|f| !f.complete));
+    }
+
+    /// The closed form of a plain tile gives what the search inside it gives, from every cell
+    /// to every cell; tiles with a wall, a costly cell, a link or the grid's edge in them are not
+    /// plain.
+    #[test]
+    fn plain_tiles_cost_what_a_search_inside_them_costs() {
+        for diag_cheap in [true, false] {
+            // 40 by 40: the third tile in each direction is cut by the grid's edge.
+            let mut g = Grid::flat(40, 40, 1.0, 0.5);
+            if !diag_cheap {
+                // Only side steps where a diagonal is dearer than two of them cannot happen on
+                // a grid of one weight; a heavier weight everywhere checks the scale instead.
+                g.base.fill(3);
+            }
+            let wall = g.index(0, 20, 5);
+            g.blocks[wall as usize] = 1;
+            let heavy = g.index(0, 5, 20);
+            g.base[heavy as usize] = 4;
+            let (mut plain, mut not) = (0, 0);
+            for t in 0..g.tiles() as u32 {
+                assert_eq!(plain_costs(&g, t), plain_costs_by_step(&g, t), "tile {t}");
+                let Some((side, diag)) = plain_costs(&g, t) else {
+                    not += 1;
+                    continue;
+                };
+                plain += 1;
+                let adj = TileAdj::new(&g, t);
+                for from in 0..(SIDE * SIDE) as usize {
+                    let dist = adj.dijkstra(from);
+                    for (to, &d) in dist.iter().enumerate() {
+                        assert_eq!(d, octile(from, to, side, diag), "tile {t} {from} -> {to}");
+                    }
+                }
+            }
+            // Tiles 0 (open), 1 and 3 hold the wall and the heavy cell; 2, 5, 6, 7, 8 the edge.
+            assert_eq!((plain, not), (2, 7), "{plain} {not}");
+        }
+    }
+
+    /// The quick look of [`plain_costs`] says what the step-by-step check says, on ground that
+    /// rises gently (still plain), steeply (not) and in a step (not), and with a link.
+    #[test]
+    fn the_quick_plain_look_agrees_with_the_steps() {
+        let mut g = Grid::flat(48, 32, 1.0, 0.5);
+        for j in 0..32u32 {
+            for i in 0..48u32 {
+                let c = g.index(0, i, j) as usize;
+                g.height[c] = match i / 16 {
+                    0 => 0.01 * i as f32,
+                    1 => 0.2 * (i - 16) as f32,
+                    _ => {
+                        if i > 40 {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                };
+            }
+        }
+        let quick: Vec<_> = (0..g.tiles() as u32).map(|t| plain_costs(&g, t)).collect();
+        let slow: Vec<_> = (0..g.tiles() as u32)
+            .map(|t| plain_costs_by_step(&g, t))
+            .collect();
+        assert_eq!(quick, slow);
+        assert!(quick[0].is_some() && quick[3].is_some(), "{quick:?}");
+        let (a, b) = (g.index(0, 2, 2), g.index(0, 9, 9));
+        g.set_links(vec![(a, b, 5_000)]);
+        for t in 0..g.tiles() as u32 {
+            assert_eq!(plain_costs(&g, t), plain_costs_by_step(&g, t), "tile {t}");
+        }
+        assert!(plain_costs(&g, 0).is_none());
+    }
+
+    /// A graph made again round changed tiles is the graph a whole build makes of the changed
+    /// grid, and finds the same routes; also when a change comes while the part is made.
+    #[test]
+    fn a_graph_made_again_in_part_is_the_whole_graph() {
+        let mut g = Grid::flat(160, 128, 1.0, 0.5);
+        for i in 0..90u32 {
+            let c = g.index(0, i, 40);
+            g.blocks[c as usize] = 1;
+        }
+        let jobs = Jobs::with_threads(2);
+        let whole = |g: &Grid| {
+            let mut w = TileGraph::start(g, 0, 4);
+            w.step(g, &jobs, true);
+            w
+        };
+        let mut graph = whole(&g);
+        let stamp = |g: &mut Grid, cells: &[(u32, u32)], on: bool| -> BTreeSet<u32> {
+            let mut tiles = BTreeSet::new();
+            for &(i, j) in cells {
+                let c = g.index(0, i, j);
+                g.blocks[c as usize] = u16::from(on);
+                tiles.insert(g.tile_of(c));
+            }
+            tiles
+        };
+        // A post on a doorway, the wall's gap closed and another opened, a post mid-tile.
+        let changes: [(&[(u32, u32)], bool); 4] = [
+            (&[(16, 20), (15, 20), (16, 21), (15, 21)], true),
+            (
+                &[(90, 40), (91, 40), (92, 40), (93, 40), (94, 40), (95, 40)],
+                true,
+            ),
+            (&[(30, 40), (31, 40), (32, 40)], false),
+            (&[(56, 60), (57, 60)], true),
+        ];
+        for (k, (cells, on)) in changes.iter().enumerate() {
+            let tiles = stamp(&mut g, cells, *on);
+            graph.again(&g, 0, 4, &tiles);
+            if k == 1 {
+                // A change while the part is made folds in.
+                graph.step(&g, &jobs, false);
+                let tiles = stamp(&mut g, &[(70, 10)], true);
+                graph.again(&g, 0, 4, &tiles);
+            }
+            assert!(!graph.complete());
+            // Only the part round the change is made again.
+            assert!(graph.rejoin.len() <= 30, "change {k}: {}", graph.rejoin.len());
+            while !graph.complete() {
+                graph.step(&g, &jobs, false);
+            }
+            let fresh = whole(&g);
+            assert!(graph.canon() == fresh.canon(), "change {k}");
+            for (a, b) in [((2, 2), (90, 70)), ((50, 30), (10, 75)), ((17, 22), (60, 60))] {
+                let (a, b) = (g.index(0, a.0, a.1), g.index(0, b.0, b.1));
+                let (x, y) = (graph.route(&g, a, b), fresh.route(&g, a, b));
+                assert_eq!(x.map(|f| (f.cells, f.complete)), y.map(|f| (f.cells, f.complete)));
+            }
+        }
     }
 }

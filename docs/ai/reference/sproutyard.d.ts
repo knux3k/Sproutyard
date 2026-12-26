@@ -1502,7 +1502,7 @@ type CrowdParts = {
 type CrowdRouteSettings = {
   /** Cells one search expands at most; past it the route ends as near as it got. */
   cells_per_search: number;
-  /** Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). */
+  /** Paces the area's tile graph (built when an area with such rows is first baked, and again after its cells change): a whole build takes one tick per this many tiles, and one per 16,384 cells, its work spread evenly over them. */
   graph_tiles_per_tick: number;
   /** Metres a followed target may move from where the route ended before the row asks for a new route. */
   reroute_distance: number;

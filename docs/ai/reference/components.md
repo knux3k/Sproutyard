@@ -3305,7 +3305,7 @@ Rust type: `engine_nav::crowd::route::CrowdRouteSettings`.
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `cells_per_search` | integer | yes | Cells one search expands at most; past it the route ends as near as it got. |
-| `graph_tiles_per_tick` | integer | yes | Tiles of the area's tile graph built a tick (when an area with such rows is first baked, and again after its cells change). |
+| `graph_tiles_per_tick` | integer | yes | Paces the area's tile graph (built when an area with such rows is first baked, and again after its cells change): a whole build takes one tick per this many tiles, and one per 16,384 cells, its work spread evenly over them. |
 | `reroute_distance` | number | yes | Metres a followed target may move from where the route ended before the row asks for a new route. |
 | `searches_per_tick` | integer | yes | Route searches each crowd runs a tick at most. |
 

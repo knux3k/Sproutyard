@@ -94,6 +94,13 @@ and after a snapshot taken with rows waiting; the same on flat and round ground;
 shared goals only keeps its pinned hashes and its budget; a stability mode; the round-worlds
 skill names the calls.
 
+Later (decision 0826, no package): on a 512 m area the tile graph's open tiles take a
+closed form, obstacle moves make the graph again only round them, rows sent where they stand
+arrive at once, and small batches stay off the job pool. Proof: `cargo test -p engine-nav --lib
+graph` (closed form against the search, part against whole); `cargo test -p engine-nav --test
+crowd_own` (a moved post with a snapshot mid-build; a save right after a load); timing `cargo
+test --release -p engine-nav --test crowd_cost -- --ignored --nocapture`. Linux cloud container.
+
 ## NAV-9 Who stands near whom
 
 - Status (NAV-9): done 2026-12-24, PR 548, level usable, 0.5 ms on uncontended cores pending
