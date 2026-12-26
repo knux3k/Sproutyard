@@ -759,6 +759,7 @@ impl Agent {
         }
         let began = std::time::Instant::now();
         self.depth += 1;
+        carry_read_only();
         let outer = READ_ONLY_ROOT.replace(self.read_only.then(|| self.root.clone())); // read by free functions
         let result = self
             .call_inner(name, input)
@@ -975,6 +976,22 @@ thread_local! {
     static READ_ONLY_ROOT: std::cell::RefCell<Option<PathBuf>> = const { std::cell::RefCell::new(None) };
 }
 
+/// Lets a world built on another thread during an operation see the read-only root of the
+/// thread that runs the operation (decision 0909). Registered once.
+fn carry_read_only() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        engine_core::build::add_thread_carrier(engine_core::build::ThreadCarrier {
+            name: "agent read-only root",
+            into_build: || {
+                let root = READ_ONLY_ROOT.with_borrow(|r| r.clone()); // one short path per build
+                Some(Box::new(move || READ_ONLY_ROOT.set(root)))
+            },
+            out_of_build: || None,
+        });
+    });
+}
+
 fn read_only_refusal(shown: &str) -> Errors {
     Diagnostic::error(codes::READ_ONLY, format!("cannot write `{shown}`: read-only"))
         .fix("write under .sproutyard/, or restart without --read-only")
@@ -1069,5 +1086,86 @@ mod panic_tests {
                 .call("scene_validate", json!({ "scene": "drift.scene.json" }))
                 .is_ok()
         );
+    }
+}
+
+#[cfg(test)]
+mod build_thread_tests {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// Asks `may_write` from its init, wherever that runs, and panics when armed.
+    struct Writer {
+        answers: Arc<Mutex<Vec<bool>>>,
+        target: PathBuf,
+        armed: bool,
+    }
+
+    impl engine_core::Module for Writer {
+        fn name(&self) -> &'static str {
+            "writer"
+        }
+        fn init(&self, _world: &mut bevy_ecs::world::World) -> engine_core::Result<()> {
+            let ok = may_write(&self.target, "a file").is_ok();
+            if let Ok(mut a) = self.answers.lock() {
+                a.push(ok);
+            }
+            if self.armed && std::thread::current().name() == Some(engine_core::build::BUILD_THREAD) {
+                panic!("an init panicked on the build thread");
+            }
+            Ok(())
+        }
+    }
+
+    use engine_core::Sim;
+
+    fn built(root: &Path, armed: bool) -> (Sim, Arc<Mutex<Vec<bool>>>, String) {
+        let answers = Arc::new(Mutex::new(Vec::new()));
+        let writer = Writer {
+            answers: Arc::clone(&answers),
+            target: root.join("scene.json"),
+            armed,
+        };
+        let modules: engine_core::Modules = Arc::new(vec![Box::new(writer) as Box<dyn engine_core::Module>]);
+        let text = r#"{"format":"marionette.scene","version":1,"entities":[]}"#;
+        let next = root.join(format!("next-{armed}.scene.json"));
+        std::fs::write(&next, text).unwrap();
+        let mut sim = Sim::with_modules(text, None, 1, modules, root.to_path_buf()).unwrap();
+        sim.hold_scene_changes(true);
+        sim.world.insert_resource(engine_core::module::SceneChange {
+            path: next.to_string_lossy().into_owned(),
+        });
+        sim.step();
+        (sim, answers, next.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn a_world_built_on_its_thread_keeps_the_read_only_root_and_hands_back_crash_notes() {
+        let dir = engine_host::temp_dir("agent-build-thread").unwrap();
+        let root = dir.path().to_path_buf();
+        // Read-only: the build thread refuses the write the operation's thread would.
+        let (mut sim, answers, _) = built(&root, false);
+        carry_read_only();
+        let outer = READ_ONLY_ROOT.replace(Some(root.clone()));
+        assert!(sim.begin_scene_change(None));
+        READ_ONLY_ROOT.set(outer);
+        while sim.poll_build().is_none() {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert_eq!(
+            *answers.lock().unwrap(),
+            [true, false],
+            "first load here, then off-thread"
+        );
+        // A panic in an init on the build thread is noted for this thread's crash keeper.
+        crash::catch_panics();
+        let (mut sim, _, _) = built(&root, true);
+        let _ = crash::take_panic();
+        sim.begin_scene_change(None);
+        let caught = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| sim.finish_build()));
+        assert!(caught.is_err());
+        let note = crash::take_panic().expect("the note came back with the panic");
+        assert_eq!(note.message, "an init panicked on the build thread");
+        assert!(note.location.is_some_and(|l| l.contains("lib.rs")));
     }
 }

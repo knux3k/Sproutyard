@@ -106,3 +106,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-25 | Start card (0940): "Made with Sproutyard" before a packaged game's first tick, in a window or a headset quad layer; any press skips it; `package.title_card: false` turns it off. | |
 | 2026-12-25 | Stand-in CI fix (0910): `fetch-openvr.sh` keeps a pinned header, retries downloads (503s from raw.githubusercontent failed the job), and CI caches `third_party/`. | |
 | 2026-12-25 | Main red after #564: the weather budget test read an allocation count that is absent when nothing is allocated, and a 1 s lookup limit was too short under valgrind (20 s there only). |  |
+| 2026-12-26 | Worlds built off the ticking thread (0909): `SceneBuild` runs a scene change's or a restore's inits on a named thread, the commit stays on the ticking thread; same hashes and recordings, panics and crash notes come back, a stopped build leaves no thread. | |
