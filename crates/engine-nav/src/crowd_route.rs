@@ -65,8 +65,9 @@ pub struct CrowdRouteSettings {
     /// Metres a followed target may move from where the route ended before the row asks for a
     /// new route.
     pub reroute_distance: f32,
-    /// Tiles of the area's tile graph built a tick (when an area with such rows is first
-    /// baked, and again after its cells change).
+    /// Paces the area's tile graph (built when an area with such rows is first baked, and
+    /// again after its cells change): a whole build takes one tick per this many tiles, and
+    /// one per 16,384 cells, its work spread evenly over them.
     pub graph_tiles_per_tick: u32,
 }
 
@@ -305,6 +306,22 @@ pub(super) fn prepare(
             }
             continue;
         };
+        // A row sent to where it already stands arrives at once: no search, no wait for the
+        // graph. Its route is the empty one ending at the target, so it asks again only once
+        // the target moves off.
+        if row.status == RowStatus::Waiting && goal_gap(&s.grid, row.pos, p) <= arrive {
+            let route = rt.own.routes.entry(i).or_default();
+            route.corners.clear();
+            route.next = 0;
+            route.end = p;
+            route.complete = true;
+            let r = &mut rt.rows[i as usize];
+            r.status = RowStatus::Arrived;
+            r.vel = [0.0; 3];
+            rt.arrived += 1;
+            events.push(rt, "crowd_arrived", i, OWN_GOAL);
+            continue;
+        }
         if row.status == RowStatus::Arrived && goal_gap(&s.grid, row.pos, p) > arrive * 1.5 {
             rt.rows[i as usize].status = RowStatus::Moving;
         }
@@ -349,6 +366,10 @@ fn search(s: &Surface, rt: &mut CrowdRt, settings: &CrowdRouteSettings, graph: &
         let (Some(row), Some(Some(p))) = (rt.rows.get(i as usize), rt.own.at.get(i as usize)) else {
             continue;
         };
+        // Arrived at once after it was queued: nothing to search.
+        if row.status == RowStatus::Arrived && route.complete && route.corners.is_empty() && route.end == *p {
+            continue;
+        }
         asks.push(Ask {
             row: i,
             from: cell_at(s, row.pos),
@@ -360,9 +381,17 @@ fn search(s: &Surface, rt: &mut CrowdRt, settings: &CrowdRouteSettings, graph: &
         return;
     }
     let budget = settings.cells_per_search.max(1);
+    // A search that stays in one tile costs microseconds, less than waking the job pool: the
+    // pool takes the batch only when two or more cross tiles.
+    let far = asks
+        .iter()
+        .filter(|a| {
+            a.to.is_some_and(|to| s.grid.tile_of(a.from) != s.grid.tile_of(to))
+        })
+        .count();
     let found: Vec<(Vec<u32>, bool)> = {
         let asks = &asks;
-        jobs.map_chunks_heavy(asks.len(), 1, |r| {
+        jobs.map_chunks_when(asks.len(), 1, far >= 2, |r| {
             r.map(|k| {
                 let a = &asks[k];
                 match a.to {
