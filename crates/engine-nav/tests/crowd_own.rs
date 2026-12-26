@@ -445,3 +445,46 @@ fn a_graph_made_again_round_a_moved_post_matches_after_a_snapshot() {
     let s = crowd::summary(&a.world, CROWD, &CrowdFilter::default(), 0).unwrap();
     assert!(status(&a, "arrived") > 90, "{:?}", s.status);
 }
+
+/// Posts of the wall moved while the graph is still being made again round another: a snapshot
+/// taken at any tick of that runs on as the world it came from. (A post moved between the
+/// snapshot and the restored world's first tick is stamped there without counting as a change.)
+#[test]
+fn posts_moved_one_after_another_match_after_a_snapshot() {
+    let go = |sim: &mut Sim, from: u32, to: u32| {
+        for t in from..to {
+            if t == 5 {
+                for r in 0..100 {
+                    crowd::send_row(&mut sim.world, CROWD, r, CrowdTarget::Point(north(r, 0))).unwrap();
+                }
+            }
+            if let Some(k) = [60, 62, 64].iter().position(|&at| at == t) {
+                let mut q = sim
+                    .world
+                    .query::<(&engine_core::scene::SceneId, &mut Transform)>();
+                let post = q
+                    .iter_mut(&mut sim.world)
+                    .find(|(id, _)| id.0 == 23 + 4 * k as u64);
+                post.unwrap().1.translation.z += 3.0;
+            }
+            sim.step();
+        }
+    };
+    let mut a = yard(100);
+    a.world.insert_resource(Jobs::with_threads(2));
+    let mut snaps = Vec::new();
+    for t in 0..70 {
+        go(&mut a, t, t + 1);
+        if t >= 60 && t != 61 && t != 63 {
+            snaps.push((t + 1, a.save_state()));
+        }
+    }
+    go(&mut a, 70, 300);
+    for (at, snap) in snaps {
+        let mut b = yard(100);
+        b.world.insert_resource(Jobs::with_threads(2));
+        b.restore(&snap).unwrap();
+        go(&mut b, at, 300);
+        assert_eq!(a.state_hash(), b.state_hash(), "from tick {at}");
+    }
+}

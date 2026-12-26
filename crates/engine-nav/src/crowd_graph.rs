@@ -87,6 +87,16 @@ pub(super) struct TileGraph {
     pub ready_at: u64,
 }
 
+/// A graph in a snapshot.
+#[derive(Clone, Default)]
+pub(super) struct SavedGraph {
+    pub ready_at: u64,
+    /// The tiles to make and to join of a build of a part of the graph.
+    pub part: Option<GraphPart>,
+}
+
+pub(super) type GraphPart = (Vec<u32>, Vec<u32>);
+
 /// A doorway out of a tile: (cell, cell in the other tile, cost).
 type Door = (u32, u32, u64);
 
@@ -131,8 +141,9 @@ impl TileGraph {
             *self = Self::start(g, tick, per_tick);
             return;
         }
-        // A build under way is folded in; a complete one leaves nothing to fold.
-        let under_way = !self.complete();
+        // A build under way is folded in; a complete one leaves nothing to fold. Told by the
+        // tick, not by the work done: a graph restored from a snapshot was built whole at once.
+        let under_way = tick < self.ready_at;
         let mut remake: BTreeSet<u32> = BTreeSet::new();
         let mut rejoin: BTreeSet<u32> = BTreeSet::new();
         if under_way {
@@ -157,6 +168,31 @@ impl TileGraph {
         let steps = self.remake.len().div_ceil(self.doors_per_step).max(1) as u64;
         let slices = self.rejoin.len().div_ceil(self.inner_per_step).max(1) as u64;
         self.ready_at = tick + steps + 1 + slices + 1;
+    }
+
+    /// What a snapshot keeps of the graph at `tick`: the tiles of a build in part under way, for
+    /// [`TileGraph::again`] to fold in. The graph itself is made again from the grid.
+    pub fn saved(&self, tick: u64) -> SavedGraph {
+        let part = tick <= self.ready_at && self.remake.len() < self.doors.len();
+        SavedGraph {
+            ready_at: self.ready_at,
+            // Copies: the snapshot keeps its own lists while the build runs on.
+            part: part.then(|| (self.remake.clone(), self.rejoin.clone())),
+        }
+    }
+
+    /// The graph a snapshot kept, built whole at once from the grid.
+    pub fn restored(saved: SavedGraph, g: &Grid, tick: u64, per_tick: u32, jobs: &Jobs) -> Self {
+        let mut graph = Self::start(g, tick, per_tick);
+        graph.step(g, jobs, true);
+        graph.ready_at = saved.ready_at;
+        let known = |l: &[u32]| l.iter().all(|&t| (t as usize) < g.tiles());
+        if let Some((remake, rejoin)) = saved.part.filter(|p| known(&p.0) && known(&p.1)) {
+            graph.done = rejoin.len();
+            graph.made = remake.len();
+            (graph.remake, graph.rejoin) = (remake, rejoin);
+        }
+        graph
     }
 
     pub fn complete(&self) -> bool {
@@ -1188,12 +1224,13 @@ mod tests {
         ];
         for (k, (cells, on)) in changes.iter().enumerate() {
             let tiles = stamp(&mut g, cells, *on);
-            graph.again(&g, 0, 4, &tiles);
+            let now = graph.ready_at;
+            graph.again(&g, now, 4, &tiles);
             if k == 1 {
                 // A change while the part is made folds in.
                 graph.step(&g, &jobs, false);
                 let tiles = stamp(&mut g, &[(70, 10)], true);
-                graph.again(&g, 0, 4, &tiles);
+                graph.again(&g, now + 1, 4, &tiles);
             }
             assert!(!graph.complete());
             // Only the part round the change is made again.
@@ -1248,7 +1285,8 @@ mod tests {
                 }
             }
             g.set_cost_pct(if k == 2 { Vec::new() } else { table });
-            graph.again(&g, 0, 4, &tiles);
+            let now = graph.ready_at;
+            graph.again(&g, now, 4, &tiles);
             assert!(graph.rejoin.len() < g.tiles(), "a part: {}", graph.rejoin.len());
             while !graph.complete() {
                 graph.step(&g, &jobs, false);
