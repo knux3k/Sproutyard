@@ -2612,6 +2612,63 @@ fn scatter_planting_budgets() {
     }
 }
 
+/// Decision 0857: 300 planted copies taken out in one call, each becoming an entity, from
+/// squares of 20 planted copies.
+const SCATTER_TAKE_300_MS: f64 = 4.0;
+/// The same with a collider on every copy.
+const SCATTER_TAKE_300_COLLIDERS_MS: f64 = 12.0;
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn scatter_taking_budgets() {
+    use engine_core::module::{ScatterAccess, ScatterPlant};
+    let engine = engine_agent::engine::Engine::standard();
+    let held: Vec<ScatterPlant> = (0..2000)
+        .map(|i| {
+            let (square, n) = (i / 20, i % 20);
+            let (x, z) = ((square % 10) as f32, (square / 10) as f32);
+            ScatterPlant {
+                item: 0,
+                stage: 0,
+                at: [
+                    x * 20.0 - 100.0 + (n % 5) as f32 * 3.5,
+                    0.0,
+                    z * 20.0 - 100.0 + (n / 5) as f32 * 4.5,
+                ],
+                turn_degrees: 0.0,
+                scale: 1.0,
+            }
+        })
+        .collect();
+    for (what, radius, budget) in [
+        ("300 copies taken out in one call", "0", SCATTER_TAKE_300_MS),
+        (
+            "300 copies with colliders taken out in one call",
+            "0.3",
+            SCATTER_TAKE_300_COLLIDERS_MS,
+        ),
+    ] {
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let mut sim = engine
+                .load_text(&bed_scene(radius), None, 1, &dir())
+                .unwrap_or_else(|e| panic!("{e}"));
+            sim.run(1);
+            let a = *sim.world.resource::<ScatterAccess>();
+            let planted = (a.plant_many)(&mut sim.world, 2, &held, 0.0).unwrap();
+            sim.run(1);
+            // Every sixth, so the rows come from many squares.
+            let rows: Vec<u64> = planted.into_iter().flatten().step_by(6).take(300).collect();
+            let t = Instant::now();
+            let got = (a.take_many)(&mut sim.world, None, 2, &rows).unwrap();
+            times.push(t.elapsed().as_secs_f64() * 1000.0);
+            assert_eq!(got.iter().filter(|r| r.is_ok()).count(), 300);
+        }
+        times.sort_by(f64::total_cmp);
+        check(what, times[2], budget);
+    }
+}
+
 /// Package WLD-2 (decisions 0426, 0427): a smooth path 2 km long through 201 points. Building
 /// its arc-length table, then 10,000 points along it (each a binary search and two Newton
 /// steps), then a 6 m road swept along it every metre. Measured 0.17, 1.05 and 0.6 ms on 4

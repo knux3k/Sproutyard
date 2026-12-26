@@ -432,6 +432,7 @@ fn the_children_of_an_entity_put_back_are_let_go_too() {
 
 const NO_SCATTER: engine_core::module::ScatterAccess = engine_core::module::ScatterAccess {
     take: |_, _, _, _| Err(String::new()),
+    take_many: |_, _, _, _| Err(String::new()),
     put: |_, _| Err(String::new()),
     plant: |_, _, _| Err(String::new()),
     plant_many: |_, _, _, _| Err(String::new()),
