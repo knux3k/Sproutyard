@@ -1963,7 +1963,7 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64,
 /// A fading flow under `FluidSettle` below this (1/16 cm3 a step) stops.
 const SETTLED: u64 = 1 << (OUT_SHIFT - 4);
 
-/// The coarse grid's settling rule under `FluidSettle` (decision 0919): a flow no faster than
+/// The coarse grid's settling rule under `FluidSettle` (decision 0960): a flow no faster than
 /// a set speed, over a head no larger than a set one, fades by half a step and takes no pull.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Settle {

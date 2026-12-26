@@ -161,7 +161,7 @@ impl FluidWindRest {
 /// to the next fades instead of being pulled on. Such trickles are too small to see, but round
 /// stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or
 /// steeper water moves as without it, and the volume stays exact; water at rest may stand up to
-/// `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0919.
+/// `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FluidSettle {
     /// Millimetres from one coarse cell to the next; 0 turns the rule off.

@@ -1,4 +1,4 @@
-//! Nearly still water comes to rest soon under `FluidSettle` (decision 0919): a pond with fine
+//! Nearly still water comes to rest soon under `FluidSettle` (decision 0960): a pond with fine
 //! tiles round sunk stones sleeps within a minute; waves and a slow filling go on as without
 //! it; the volume stays exact and the bytes are the same on any thread count and after a load.
 

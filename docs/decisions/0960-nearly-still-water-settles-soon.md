@@ -1,4 +1,4 @@
-# 0919: Nearly still water comes to rest soon under a switch
+# 0960: Nearly still water comes to rest soon under a switch
 
 Date: 2026-12-26. Status: accepted. On decisions 0477, 0481 and 0896. Focus 3 (performance).
 
