@@ -1045,6 +1045,10 @@ fn heights_for(world: &World, read: &GroundRead, coarse_mm: i64, out: &mut [i64]
     }
     let mut on = 0;
     let c = read.cell_mm.max(1);
+    // Tiles the read finds unread are read together first, and points in a row reuse their
+    // tile's samples (decision 0898).
+    tiles::warm_coarse(world, tw, read, coarse_mm);
+    let mut last: tiles::LastCoarse = None;
     for j in 0..read.rows {
         for i in 0..read.columns {
             let k = j * read.columns + i;
@@ -1061,7 +1065,8 @@ fn heights_for(world: &World, read: &GroundRead, coarse_mm: i64, out: &mut [i64]
                 // Cells as coarse as a tile's coarse step or more are answered from its coarse
                 // heights, loaded or not, so streaming never changes them (WLD-19, decision
                 // 0652); finer cells from loaded tiles only.
-                None => tiles::coarse_mm_at(world, tw, x, z, coarse_mm).or_else(|| tiles::mm_at(tw, x, z)),
+                None => tiles::coarse_mm_at(world, tw, x, z, coarse_mm, &mut last)
+                    .or_else(|| tiles::mm_at(tw, x, z)),
             };
             if let Some(h) = h {
                 out[k] = h;
