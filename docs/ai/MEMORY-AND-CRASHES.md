@@ -112,7 +112,7 @@ A packaged game keeps, under its data folder (`%APPDATA%\<game>` or `~/.local/sh
 Run the valgrind job locally on Linux:
 
 ```bash
-CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="valgrind --leak-check=full --errors-for-leak-kinds=definite --show-leak-kinds=definite --error-exitcode=9 -q" \
+UNDER_VALGRIND=1 CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUNNER="valgrind --leak-check=full --errors-for-leak-kinds=definite --show-leak-kinds=definite --error-exitcode=9 -q" \
   cargo test -p engine-core -p engine-host -p engine-script -- --test-threads=1
 ```
 

@@ -95,7 +95,23 @@ pub trait Module: Send + Sync + 'static {
     fn rewind(&self, _old: &mut World, new: &mut World, bytes: &[u8]) -> Result<()> {
         self.load(new, bytes)
     }
+    /// The world is about to run as one of several machines that must stay identical
+    /// (lockstep shared play, decision 0890), and [`SharedPlay`] is in it. Return the problems
+    /// that would let this machine's world drift from the others', such as state that
+    /// follows this machine's own view. A run on one machine never calls it, so what is fine
+    /// there stays fine.
+    fn check_shared(&self, _world: &mut World) -> Result<()> {
+        Ok(())
+    }
 }
+
+/// Present while the world runs as one of several machines that must stay identical
+/// (decision 0890). [`crate::Sim::begin_shared`] puts it in; a module's
+/// [`Module::edited`] may read it to make the [`Module::check_shared`] checks on a live
+/// edit too. A runtime marker: never saved or hashed, since every machine has it.
+#[derive(Resource, Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[deny(missing_docs)]
+pub struct SharedPlay;
 
 /// The set of modules a simulation runs with.
 pub type Modules = Arc<Vec<Box<dyn Module>>>;
