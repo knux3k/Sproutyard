@@ -133,6 +133,10 @@ Read your area before building on it.
   command `device-check` (PLT-4) is ready; no device report has come back. (OWN-8)
 - Headsets (0190): only a simulated headset; never worn (SteamVR, hands, haptics, 90 Hz).
   (OWN-3)
+- Loading off the frame (0909, 0918): frame gaps measured on lavapipe in a debug build only
+  (Xvfb window, Monado's simulated headset); the loading card has never been seen in a worn
+  headset; on the web the build stays on the page's thread and was not run there. The new
+  world's first draw and a save file's read still run on the frame thread.
 
 ## Tools and stability (TLS)
 

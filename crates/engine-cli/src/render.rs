@@ -266,9 +266,11 @@ impl Saves {
         let registry = std::sync::Arc::new(engine_core::module::registry_with(&engine.modules()));
         // Writes stay on the writer thread: the slot actions arrive when a write finishes,
         // and the recording keeps the tick they arrived at.
-        Ok(Self {
-            host: engine_save::SaveHost::open(dir, sim, registry, false)?,
-        })
+        let mut host = engine_save::SaveHost::open(dir, sim, registry, false)?;
+        // The window and the headset keep drawing while a load's world is built (decision
+        // 0918); they run no tick meanwhile.
+        host.hold_loads(true);
+        Ok(Self { host })
     }
 
     fn quick_save(&mut self, sim: &mut Sim) -> Result<(), Errors> {

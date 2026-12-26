@@ -1,7 +1,7 @@
 # 0552: Scene changes load off the frame, with no tick until they are there
 
 Status: accepted. Its line that the world is built on the main thread in one frame is
-superseded by 0909 (built on a thread of its own).
+superseded by 0909 (built on a thread of its own); 0918 does the same in the headset loop.
 
 ## Context
 

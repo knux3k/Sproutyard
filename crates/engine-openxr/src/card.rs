@@ -1,19 +1,22 @@
-//! The engine's start card in a headset (decision 0940).
+//! Cards in a headset: the engine's start card (decision 0940) and a scene's loading card
+//! (decision 0918).
 //!
-//! The card is a quad layer of its own: the runtime places it in the play space at every
-//! display refresh, so it stays still in the world while the head moves, even when a frame
-//! of ours is late. While it shows, the frame holds only this layer (dark all around), no
-//! tick runs and the eyes are not drawn; the world is still prepared, so its models stream in
-//! behind the card.
+//! A card is a quad layer of its own ([`QuadLayer`]): the runtime places it in the play space
+//! at every display refresh, so it stays still in the world while the head moves, even when a
+//! frame of ours is late (or while a world is being built). While one shows, the frame holds
+//! only this layer (dark all around), no tick runs and the eyes are not drawn; the world is
+//! still prepared once it is there, so its models stream in behind the card.
 //!
-//! Ownership: the headset loop owns one [`CardLayer`] on its stack frame and drops it when the
-//! card is done (after the GPU is idle, since the runtime's images go with the swapchain).
+//! Ownership: the headset loop owns at most one [`CardLayer`] and one [`LoadingLayer`] on its
+//! stack frame and drops each when it is done (after the GPU is idle, since the runtime's
+//! images go with the swapchain).
 
 use crate::{XrError, codes, gpu, session_err};
+use engine_render::loading::LoadingPicture;
 use engine_render::title_card::{CardLook, CardPicture, CardTimer};
 use openxr as xr;
 
-/// The card's picture size in pixels (16:9, sharp at the distance below).
+/// A card's picture size in pixels (16:9, sharp at the distance below).
 const PX: (u32, u32) = (1280, 720);
 /// Its width in metres and how far ahead of the head it hangs: about 33 degrees wide, inside
 /// the comfortable middle of the view.
@@ -42,20 +45,20 @@ pub(crate) fn skips(event: &engine_input::InputEvent) -> bool {
             .is_some_and(|(_, name)| SKIPS.contains(&name))
 }
 
-pub(crate) struct CardLayer {
+/// One card's quad layer: its swapchain, the runtime's images wrapped for wgpu, and where it
+/// hangs in the play space.
+pub(crate) struct QuadLayer {
     swapchain: xr::Swapchain<xr::Vulkan>,
     /// The runtime's images wrapped for wgpu; the views borrow nothing (wgpu keeps its own
     /// reference to the texture), the textures are kept so their wrappers live as long.
     _textures: Vec<wgpu::Texture>,
     views: Vec<wgpu::TextureView>,
-    picture: CardPicture,
-    pub(crate) timer: CardTimer,
     /// Where the card hangs in the play space: set on its first drawn frame from the head.
     pose: Option<xr::Posef>,
 }
 
-impl CardLayer {
-    pub(crate) fn new(
+impl QuadLayer {
+    fn new(
         session: &xr::Session<xr::Vulkan>,
         gpu_: &engine_render::Gpu,
         format: wgpu::TextureFormat,
@@ -72,10 +75,8 @@ impl CardLayer {
                 array_size: 1,
                 mip_count: 1,
             })
-            .map_err(session_err("start card swapchain"))?;
-        let images = swapchain
-            .enumerate_images()
-            .map_err(session_err("start card images"))?;
+            .map_err(session_err("card swapchain"))?;
+        let images = swapchain.enumerate_images().map_err(session_err("card images"))?;
         let textures = images
             .iter()
             .map(|&img| gpu::wrap_image(gpu_, img, format, PX.0, PX.1))
@@ -84,21 +85,17 @@ impl CardLayer {
             .iter()
             .map(|t| t.create_view(&Default::default()))
             .collect();
-        let picture = CardPicture::new(&gpu_.device, &gpu_.queue, format, PX)
-            .map_err(|e| XrError::new(codes::SESSION, format!("start card: {e}")))?;
         Ok(Self {
             swapchain,
             _textures: textures,
             views,
-            picture,
-            timer: CardTimer::new(),
             pose: None,
         })
     }
 
     /// Places the card, once, ahead of the head and level with it: `views` are the eyes'
     /// poses in the play space. Only the head's turn about the vertical counts, so a head
-    /// tilted down at start-up does not put the card in the floor.
+    /// tilted down does not put the card in the floor.
     pub(crate) fn place(&mut self, views: &[xr::View]) {
         if self.pose.is_some() || views.is_empty() {
             return;
@@ -127,24 +124,27 @@ impl CardLayer {
         });
     }
 
-    /// Draws the card's look into the layer's next image and hands it back to the runtime.
-    pub(crate) fn draw(&mut self, gpu_: &engine_render::Gpu, look: CardLook) -> Result<(), XrError> {
+    /// Records `paint` into the layer's next image and hands it back to the runtime.
+    fn draw(
+        &mut self,
+        gpu_: &engine_render::Gpu,
+        paint: impl FnOnce(&mut wgpu::CommandEncoder, &wgpu::TextureView),
+    ) -> Result<(), XrError> {
         let i = self
             .swapchain
             .acquire_image()
-            .map_err(session_err("acquire start card image"))? as usize;
+            .map_err(session_err("acquire card image"))? as usize;
         self.swapchain
             .wait_image(xr::Duration::INFINITE)
-            .map_err(session_err("wait start card image"))?;
+            .map_err(session_err("wait card image"))?;
         if let Some(view) = self.views.get(i) {
             let mut encoder = gpu_.device.create_command_encoder(&Default::default());
-            // Cleared to black, then the card over it: its fades go to the dark around it.
-            self.picture.draw(&gpu_.queue, &mut encoder, view, look, true);
+            paint(&mut encoder, view);
             gpu_.queue.submit([encoder.finish()]);
         }
         self.swapchain
             .release_image()
-            .map_err(session_err("release start card image"))
+            .map_err(session_err("release card image"))
     }
 
     /// The layer for this frame, or `None` before the card is placed.
@@ -175,6 +175,76 @@ impl CardLayer {
                     height: WIDTH_M * PX.1 as f32 / PX.0 as f32,
                 }),
         )
+    }
+}
+
+/// The engine's start card (decision 0940).
+pub(crate) struct CardLayer {
+    pub(crate) quad: QuadLayer,
+    picture: CardPicture,
+    pub(crate) timer: CardTimer,
+}
+
+impl CardLayer {
+    pub(crate) fn new(
+        session: &xr::Session<xr::Vulkan>,
+        gpu_: &engine_render::Gpu,
+        format: wgpu::TextureFormat,
+    ) -> Result<Self, XrError> {
+        let quad = QuadLayer::new(session, gpu_, format)?;
+        let picture = CardPicture::new(&gpu_.device, &gpu_.queue, format, PX)
+            .map_err(|e| XrError::new(codes::SESSION, format!("start card: {e}")))?;
+        Ok(Self {
+            quad,
+            picture,
+            timer: CardTimer::new(),
+        })
+    }
+
+    /// Draws the card's look into the layer's next image.
+    pub(crate) fn draw(&mut self, gpu_: &engine_render::Gpu, look: CardLook) -> Result<(), XrError> {
+        let picture = &self.picture;
+        // Cleared to black, then the card over it: its fades go to the dark around it.
+        self.quad.draw(gpu_, |encoder, view| {
+            picture.draw(&gpu_.queue, encoder, view, look, true)
+        })
+    }
+}
+
+/// A scene's loading card while its world is built and its models stream in (decision
+/// 0918): the `LoadingCard` of the world that asked, painted once per loading.
+pub(crate) struct LoadingLayer {
+    pub(crate) quad: QuadLayer,
+    picture: LoadingPicture,
+    /// The loading it was painted for ([`engine_render::loading::SceneLoading::count`]).
+    pub(crate) loading: u32,
+}
+
+impl LoadingLayer {
+    pub(crate) fn new(
+        session: &xr::Session<xr::Vulkan>,
+        gpu_: &engine_render::Gpu,
+        format: wgpu::TextureFormat,
+        loading: &engine_render::loading::SceneLoading,
+        base_dir: &std::path::Path,
+    ) -> Result<Self, XrError> {
+        let quad = QuadLayer::new(session, gpu_, format)?;
+        let (card, tip, _) = loading.card();
+        let picture = LoadingPicture::new(&gpu_.device, &gpu_.queue, format, PX, (card, tip), base_dir)
+            .map_err(|e| XrError::new(codes::SESSION, format!("loading card: {e}")))?;
+        Ok(Self {
+            quad,
+            picture,
+            loading: loading.count(),
+        })
+    }
+
+    /// Draws the card with its bar at `progress` into the layer's next image.
+    pub(crate) fn draw(&mut self, gpu_: &engine_render::Gpu, progress: f32) -> Result<(), XrError> {
+        let picture = &mut self.picture;
+        self.quad.draw(gpu_, |encoder, view| {
+            picture.draw(&gpu_.queue, encoder, view, progress)
+        })
     }
 }
 

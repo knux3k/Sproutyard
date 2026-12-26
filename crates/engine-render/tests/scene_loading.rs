@@ -299,3 +299,78 @@ fn the_model_cache_keeps_under_its_cap() {
     );
     assert!(off.cached_assets() >= 1);
 }
+
+/// A module whose every init takes `0` (a heavy bake or script compile).
+struct SlowInit(Duration);
+
+impl engine_core::Module for SlowInit {
+    fn name(&self) -> &'static str {
+        "slow_init"
+    }
+    fn init(&self, _world: &mut bevy_ecs::world::World) -> engine_core::Result<()> {
+        std::thread::sleep(self.0);
+        Ok(())
+    }
+}
+
+#[test]
+fn frames_go_on_while_a_slow_init_builds_the_next_world() {
+    let Some(gpu) = gpu() else { return };
+    let dir = folder("slow-init", 0);
+    let text = std::fs::read_to_string(dir.0.join("light.scene.json")).unwrap();
+    let init = Duration::from_millis(600);
+    let modules: engine_core::Modules =
+        std::sync::Arc::new(vec![Box::new(SlowInit(init)) as Box<dyn engine_core::Module>]);
+    let mut sim = Sim::with_modules(&text, None, 4, modules, dir.0.clone()).unwrap();
+    sim.hold_scene_changes(true);
+    let mut off = Offscreen::new(&gpu, SIZE.0, SIZE.1, 1, dir.0.clone());
+    off.set_streaming(true);
+    let mut loading = SceneLoading::new();
+    for _ in 0..3 {
+        frame(&gpu, &mut off, &mut sim, &mut loading, true);
+    }
+    let tick = sim.tick();
+    change(&mut sim, &dir.0, "light.scene.json");
+    let began = Instant::now();
+    let (longest, frames) = load(&gpu, &mut off, &mut sim, &mut loading);
+    let took = began.elapsed();
+    eprintln!("a {init:?} init: {frames} frames in {took:?}, longest {longest:?}");
+    assert!(took >= init, "the init ran");
+    assert!(
+        longest < init / 2,
+        "longest frame {longest:?} while a {init:?} init ran"
+    );
+    assert!(frames >= 4, "frames went on during the build: {frames}");
+    assert_eq!(sim.tick(), tick + 1, "no tick ran while it built");
+}
+
+#[test]
+fn a_loop_that_ends_during_a_build_waits_for_it_and_leaves_no_thread() {
+    // No GPU needed: the loop closes before it draws again.
+    let dir = folder("close", 0);
+    let text = std::fs::read_to_string(dir.0.join("light.scene.json")).unwrap();
+    let init = Duration::from_millis(300);
+    let modules: engine_core::Modules =
+        std::sync::Arc::new(vec![Box::new(SlowInit(init)) as Box<dyn engine_core::Module>]);
+    let mut sim = Sim::with_modules(&text, None, 4, std::sync::Arc::clone(&modules), dir.0.clone()).unwrap();
+    sim.hold_scene_changes(true);
+    let mut loading = SceneLoading::new();
+    sim.step();
+    let before = sim.state_hash();
+    change(&mut sim, &dir.0, "heavy.scene.json");
+    sim.step();
+    assert_eq!(loading.update(&mut sim, 0), LoadStep::Busy);
+    assert!(sim.building(), "the build runs");
+    // The window closes (or the session ends) now.
+    let began = Instant::now();
+    loading.finish(&mut sim);
+    assert!(began.elapsed() < init * 4, "it waited for one build, no more");
+    assert!(!loading.busy() && !sim.building());
+    assert!(sim.held_scene_change().is_none());
+    assert_ne!(sim.state_hash(), before, "the new world is in place");
+    assert_eq!(
+        std::sync::Arc::strong_count(&modules),
+        2,
+        "only the sim and this test hold the modules: the build thread is gone"
+    );
+}
