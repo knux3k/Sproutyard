@@ -103,3 +103,5 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-25 | Fluid: water flowing into a coarse cell whose ground goes missing stops at the wall instead of a pull past i64 (debug builds panicked); the pull's size check is overflow-safe. Same hashes on every fluid example. |  |
 | 2026-12-25 | Stand-in CI fix (0910): `fetch-openvr.sh` keeps a pinned header, retries downloads (503s from raw.githubusercontent failed the job), and CI caches `third_party/`. | |
 | 2026-12-25 | Main red after #564: the weather budget test read an allocation count that is absent when nothing is allocated, and a 1 s lookup limit was too short under valgrind (20 s there only). |  |
+| 2026-12-26 | Crowd cost on large areas (0826): closed-form open tiles, the tile graph made again only round moved obstacles, rows at their target arrive at once, `Jobs::map_chunks_when`, a save after a load keeps the pending graph. Own-target hashes move once. |  |
+| 2026-12-26 | Many crowd rows in one call (0827): `add_rows_at`, `send_rows_each`, `engine.crowdAddMany`/`crowdSendMany`, `crowd_add` `points`, `crowd_send` `to_points`; all or nothing. |  |

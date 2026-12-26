@@ -456,6 +456,11 @@
       const v = vec(to);
       return h.crowd_send(idOf(crowd), row, 0, Number(v[0]), Number(v[1]), Number(v[2]));
     },
+    // Many rows at once (decision 0827): points as [x, y, z] or { x, y, z }, sent flat.
+    crowdAddMany: (crowd, points, goal, kind, tag) =>
+      h.crowd_add_many(idOf(crowd), points.flatMap((p) => vec(p).map(Number)), goal, kind ?? 0, tag ?? 0),
+    crowdSendMany: (crowd, rows, to) =>
+      h.crowd_send_many(idOf(crowd), rows.map(Number), to.flatMap((p) => vec(p).map(Number))),
     // A row's look (ANI-12): { second: {r, g, b, a}, fade, patch, place, hide }; {} clears it.
     crowdLook: (crowd, row, look) => {
       const l = look ?? {};

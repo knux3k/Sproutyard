@@ -354,8 +354,13 @@ struct Surface {
     rot: [f32; 4],
     /// The entity's own rotation (2D box probes are turned by it).
     own_rot: [f32; 4],
-    /// Cells changed this tick (any change makes agents check their routes).
+    /// Cells changed this tick in a way only a whole look can tell (any change makes agents
+    /// check their routes; see [`Surface::changed`]).
     dirty: bool,
+    /// Cells changed this tick by obstacle stamps, each told: a crowd's tile graph is made
+    /// again only round them when nothing else changed. Bounded by [`DIRTY_CELLS`]: past it
+    /// the change counts as one of the whole area.
+    dirty_cells: Vec<u32>,
     /// Cells blocked for being near a step (flat 3D areas) or near ground the probe found
     /// unwalkable (round surfaces baked after the physics step), stamped once into
     /// `grid.blocks`. Empty: the surface has no such ring.
@@ -374,6 +379,10 @@ struct Surface {
 }
 
 /// A quarter turn about -X: local +Z to world +Y, local +Y to world -Z.
+/// Cells a surface notes one by one in a tick before the change counts as one of the whole
+/// area (a 256 KiB list).
+const DIRTY_CELLS: usize = 65_536;
+
 const QUARTER_X: [f32; 4] = [
     -std::f32::consts::FRAC_1_SQRT_2,
     0.0,
@@ -382,6 +391,25 @@ const QUARTER_X: [f32; 4] = [
 ];
 
 impl Surface {
+    /// Whether the surface's cells changed this tick, told cell by cell or not.
+    fn changed(&self) -> bool {
+        self.dirty || !self.dirty_cells.is_empty()
+    }
+
+    /// Notes cells an obstacle stamp changed; past [`DIRTY_CELLS`] the change counts as one
+    /// of the whole area.
+    fn mark_cells(&mut self, cells: &[u32]) {
+        if self.dirty {
+            return;
+        }
+        if self.dirty_cells.len() + cells.len() > DIRTY_CELLS {
+            self.dirty = true;
+            self.dirty_cells.clear();
+            return;
+        }
+        self.dirty_cells.extend_from_slice(cells);
+    }
+
     fn clearance(&self) -> f32 {
         match self.kind {
             Kind::Round { spec, .. } => spec.clearance,
@@ -628,6 +656,7 @@ impl Module for NavModule {
         // in the effects stage (decision 0494), which the next tick's routes check.
         for surf in nav.surfaces.values_mut() {
             surf.dirty = surf.ground.as_ref().is_some_and(|g| g.read);
+            surf.dirty_cells.clear();
         }
         nav.obstacles.clear();
         // Links, doors and cost boxes are placed again from their components, quietly.
@@ -792,6 +821,7 @@ fn sync_surfaces(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries) {
             rot,
             own_rot,
             dirty: true,
+            dirty_cells: Vec::new(),
             ledge,
             pending: false,
             link_ends: BTreeMap::new(),
@@ -1205,7 +1235,7 @@ fn follow_ground(world: &World, nav: &mut NavWorld, scratch: &mut ground::Scratc
         // (it reads the same ground whether tiles are loaded, TLS-17), so tiles streaming
         // under it start no route check and no flow-field rebuild.
         let read = ground::read_queued(world, s, scratch);
-        if read > 0 && (s.grid.is_flat() || s.dirty) {
+        if read > 0 && (s.grid.is_flat() || s.changed()) {
             nav.stale = true;
             if let Some(g) = s.ground.as_mut() {
                 g.read = true;
@@ -1919,7 +1949,7 @@ fn sync_obstacles(world: &mut World, nav: &mut NavWorld, q: &mut NavQueries, qui
             s.grid.blocks[c as usize] = s.grid.blocks[c as usize].saturating_add(1);
         }
         if !quiet {
-            s.dirty = true;
+            s.mark_cells(&cells);
         }
         nav.obstacles.insert(
             id,
@@ -1937,7 +1967,7 @@ fn unstamp(nav: &mut NavWorld, o: &ObstacleRt) {
         for &c in &o.cells {
             s.grid.blocks[c as usize] = s.grid.blocks[c as usize].saturating_sub(1);
         }
-        s.dirty = true;
+        s.mark_cells(&o.cells);
     }
 }
 
@@ -2096,7 +2126,7 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
     nav.stale = false;
     // Distances to walls (size classes) are measured again where cells changed.
     for s in nav.surfaces.values_mut() {
-        if s.dirty && !s.grid.wall_mm.is_empty() {
+        if s.changed() && !s.grid.wall_mm.is_empty() {
             s.grid.wall_mm.clear();
             s.grid.wall_cap = 0;
         }
@@ -2220,7 +2250,7 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
             ];
             let fresh = !rt.planned || rt.goal_bits != gb || rt.surface != a.agent.surface.0;
             let mut replan = fresh || rt.stuck >= STUCK_TICKS;
-            if !replan && s.dirty && !rt.arrived && !rt.queued {
+            if !replan && s.changed() && !rt.arrived && !rt.queued {
                 // The world changed: give unreachable goals another try, and check that the
                 // rest of the route is still open.
                 if rt.partial {
@@ -2570,10 +2600,17 @@ fn nav_tick(world: &mut World, mut q: Local<NavQueries>) {
     }
     // Crowds (decision 0492) repair their flow fields over the surfaces that changed this tick.
     if let Some(mut crowds) = world.get_resource_mut::<crowd::CrowdWorld>() {
-        crowds.note_changed(nav.surfaces.iter().filter(|(_, s)| s.dirty).map(|(id, _)| *id));
+        for (id, s) in &nav.surfaces {
+            if s.dirty {
+                crowds.note_changed(*id, None);
+            } else if !s.dirty_cells.is_empty() {
+                crowds.note_changed(*id, Some((&s.grid, &s.dirty_cells)));
+            }
+        }
     }
     for s in nav.surfaces.values_mut() {
         s.dirty = false;
+        s.dirty_cells.clear();
         if let Some(g) = s.ground.as_mut() {
             g.read = false;
         }
