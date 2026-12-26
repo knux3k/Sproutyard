@@ -27,6 +27,9 @@ pub(crate) struct Packaged {
     splash: Option<String>,
     /// The game has an `XrRig`: try the headset first (decision 0190).
     vr: bool,
+    /// Escape is the game's own (`package.keep_escape`, decision 0915): it does not close the
+    /// window.
+    keep_escape: bool,
     /// A dedicated server package (decision 0572): started with no arguments it serves
     /// `server.json`, with no window.
     #[cfg(feature = "netplay")]
@@ -81,6 +84,7 @@ pub(crate) fn read(dir: &Path) -> Option<Packaged> {
         icon: v["icon"].as_str().map(str::to_string),
         splash: v["splash"].as_str().map(str::to_string),
         vr: v["vr"] == true,
+        keep_escape: v["keep_escape"] == true,
         #[cfg(feature = "netplay")]
         server: v["server"] == true,
         manifest: text,
@@ -212,6 +216,7 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
                     icon: game.icon.as_ref().map(|f| game.dir.join(f)),
                     splash: game.splash.as_ref().map(|f| game.dir.join(f)),
                 })),
+                keep_escape: game.keep_escape,
                 ..Default::default()
             },
         })
@@ -359,6 +364,8 @@ fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> E
         window: crate::render::WindowFlags {
             present: "vsync".into(),
             frame_latency: 2,
+            // A replay closes on Escape as the game did, so its recording stays the same.
+            keep_escape: game.keep_escape,
             ..Default::default()
         },
     });
@@ -591,6 +598,16 @@ mod tests {
             (p.title.as_str(), p.entry.as_str(), p.window.as_str()),
             ("Cloudstep", "scenes/main.scene.json", "1280x800")
         );
+        assert!(
+            !p.keep_escape,
+            "Escape closes the window unless the game keeps it"
+        );
+        std::fs::write(
+            tmp.path().join(MANIFEST),
+            r#"{"format":"marionette.package","entry":"scenes/main.scene.json","keep_escape":true}"#,
+        )
+        .unwrap();
+        assert!(read(tmp.path()).unwrap().keep_escape);
     }
 
     #[cfg(feature = "package")]

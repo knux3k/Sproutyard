@@ -697,6 +697,17 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             hooks.tick(&mut sim);
         }
         hooks.after_ticks(&mut sim);
+        // A game quits from the headset as from a window (decision 0915): `WindowControl.close`
+        // asks the runtime to end the session, which then stops the loop.
+        if !exit_requested
+            && sim
+                .world
+                .get_resource::<engine_core::ui::WindowControl>()
+                .is_some_and(|w| w.close)
+        {
+            exit_requested = true;
+            let _ = session.request_exit();
+        }
         if let Some(mut h) = sim.world.get_resource_mut::<XrHaptics>() {
             let pulses = std::mem::take(&mut h.pulses);
             controls.vibrate(&session, &pulses);
