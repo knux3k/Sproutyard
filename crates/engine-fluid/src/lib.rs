@@ -156,6 +156,29 @@ impl FluidWindRest {
     }
 }
 
+/// On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a
+/// flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell
+/// to the next fades instead of being pulled on. Such trickles are too small to see, but round
+/// stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or
+/// steeper water moves as without it, and the volume stays exact; water at rest may stand up to
+/// `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
+pub struct FluidSettle {
+    /// Millimetres from one coarse cell to the next; 0 turns the rule off.
+    pub level_mm: f32,
+    /// Millimetres a second.
+    pub speed_mm_s: f32,
+}
+
+impl Default for FluidSettle {
+    fn default() -> Self {
+        FluidSettle {
+            level_mm: 0.1,
+            speed_mm_s: 1.0,
+        }
+    }
+}
+
 /// A solid box that fluid flows around and never enters: a house, a wall, a rock. Axis-
 /// aligned, `size` metres (full sides) about the entity's translation (its turn is not
 /// used). Standing on the ground (its bottom at or below it), it raises the ground under it
@@ -945,6 +968,7 @@ impl Module for FluidModule {
         r.register_component::<FluidBlock>();
         r.register_component::<FluidNoWind>();
         r.register_component::<FluidWindRest>();
+        r.register_component::<FluidSettle>();
         r.register_component::<air::FluidAir>();
         r.register_component::<bodies::FluidSwim>();
         r.register_resource::<FluidLedger>();
@@ -1859,6 +1883,12 @@ fn fluid_tick(
             Some([a, b]) => [a / nx, b / nx],
             None => [0, rt.grid.nz],
         };
+        rt.grid.settle = world
+            .get::<FluidSettle>(rt.entity)
+            .map_or_else(grid::Settle::default, |s| {
+                let slack = rt.fine.as_ref().map_or(0, |f| f.slack_um());
+                grid::Settle::new(s.level_mm, s.speed_mm_s, rt.grid.cell_mm, rt.dt, slack)
+            });
         let windy = !no_wind && rt.read_wind(world, rows, &jobs);
         rt.set_water_wind(windy, rows, rest);
         let report = match rt.fine.as_mut() {

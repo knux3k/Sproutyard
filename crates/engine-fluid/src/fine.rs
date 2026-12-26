@@ -670,6 +670,7 @@ impl Fine {
         if coarse.owned.is_empty() {
             coarse.owned = vec![false; coarse.cells()];
         }
+        coarse.seam_still_um = crate::grid::still_um(self.cell_mm);
         for b in 0..self.k {
             for a in 0..self.k {
                 let c = self.coarse_cell(key, a, b);
@@ -1222,6 +1223,12 @@ impl Fine {
         self.tiles
             .contains_key(&key)
             .then(|| (key, self.at(gx % self.t, gz % self.t)))
+    }
+
+    /// How far off level fine water at rest may stand from one coarse cell to the next,
+    /// micrometres: its own threshold on each of the fine faces between them.
+    pub fn slack_um(&self) -> i64 {
+        crate::grid::still_um(self.cell_mm) * self.ratio as i64
     }
 
     /// Fine cells per coarse cell.
