@@ -196,7 +196,8 @@ pub struct WindowControl {
     /// Hide and lock the cursor while the window has focus (mouse look). False frees it, for
     /// example while a pause menu is open.
     pub lock_cursor: bool,
-    /// Close the window after this frame (a menu's Quit).
+    /// Close the window after this frame (a menu's Quit); in a headset, end the session
+    /// (decision 0915).
     pub close: bool,
 }
 

@@ -105,6 +105,16 @@ window exists and before the scene loads. The manifest records the three keys. A
 splash file is refused when the game is read (`package.game`); a file that fails to decode at run
 time is logged and the default look stays.
 
+Escape (decision 0915): a packaged game's window closes on Escape unless `"keep_escape": true`
+is under `package`. Then the game sees `key:Escape` (a pause or start menu) and quits by setting
+`WindowControl.close`, as `run --keep-escape` does in development. A packaged game that uses its
+own `Cargo.toml` reads the same key. In a headset, `WindowControl.close` ends the session.
+
+Start card (decision 0940): a packaged game opens on a "Made with Sproutyard" card for about two
+seconds, in a window or a headset; any key, click, touch or button skips it, and no tick runs
+under it. `"title_card": false` under `package` turns it off. `run --title-card` and
+`xr --title-card` show it in development.
+
 Build variants (SHP-6, decision 0618): `"variants": {"demo": {"entry": "scenes/demo.scene.json",
 "exclude": ["levels/**"], "constant": 3}}` under `package`; `sproutyard package --variant demo`
 builds `<game>-<target>-demo` with that entry, the extra excludes and `variant` in the manifest.

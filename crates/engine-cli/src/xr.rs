@@ -31,6 +31,8 @@ pub struct XrRun<'a> {
     /// Packaged games: what a crash folder needs. Given back when the run fails, for the
     /// window a game without a headset opens instead.
     pub crash: Option<&'a mut Option<crate::packaged::Crash>>,
+    /// Show the engine's start card first (decision 0940).
+    pub title_card: bool,
 }
 
 /// `--create` and its flags.
@@ -139,6 +141,7 @@ pub fn run(r: XrRun) -> Result<Value, Errors> {
                 .unwrap_or_default()
         ),
         frame_list: r.frame_list,
+        title_card: r.title_card,
     };
     let ran = crate::render::while_drawn(|| engine_openxr::run(sim, opts, &mut hooks));
     let (sim, report) = match ran {

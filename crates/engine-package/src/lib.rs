@@ -393,12 +393,13 @@ pub struct GameSettings {
     /// More paths to leave out, as globs relative to the game folder (`*`, `**`).
     #[serde(default)]
     pub exclude: Vec<String>,
-    /// Engine features for the default binary (default: what the game's files use, see
-    /// [`detect_features`]); with the game's own `Cargo.toml` only `xr` is read.
+    /// Engine features for the default binary (default: what the game's files use); with the
+    /// game's own `Cargo.toml` only `xr` is read.
+    // The default comes from `detect_features` (a plain comment: the listing has a size).
     #[serde(default)]
     pub features: Option<Vec<String>>,
-    /// Keep files under `assets/` that no scene, script or other text file names (default:
-    /// leave them out and list them in `left_out`).
+    /// Keep files under `assets/` that no scene, script or text file names (default: left
+    /// out, listed in `left_out`).
     #[serde(default)]
     pub keep_unreferenced: bool,
     // Icon PNG, square, 64 to 256 px (SHP-3). Plain comments: the budget of the tool listing
@@ -415,6 +416,13 @@ pub struct GameSettings {
     // of listings when unset: their output has a byte budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android_id: Option<String>,
+    // The game handles Escape itself (decision 0915): the window stays open on Escape and the
+    // game sees `key:Escape`, as with `run --keep-escape`; it quits with `WindowControl.close`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_escape: bool,
+    // The engine's start card shows first (decision 0940) unless this is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_card: Option<bool>,
     // Named variants (SHP-6, decision 0618): entry, exclude and constant each. Plain comments:
     // the tool listing counts doc comments (PACKAGING.md describes these keys).
     #[serde(default)]
@@ -1159,6 +1167,13 @@ fn fill(
             if let Some(v) = value {
                 map.insert(key.into(), json!(v));
             }
+        }
+        if s.keep_escape {
+            map.insert("keep_escape".into(), json!(true));
+        }
+        // Written only when off, so manifests of games with the card do not change.
+        if s.title_card == Some(false) {
+            map.insert("title_card".into(), json!(false));
         }
     }
     let text = serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n";

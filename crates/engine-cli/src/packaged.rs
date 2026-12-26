@@ -27,6 +27,12 @@ pub(crate) struct Packaged {
     splash: Option<String>,
     /// The game has an `XrRig`: try the headset first (decision 0190).
     vr: bool,
+    /// Escape is the game's own (`package.keep_escape`, decision 0915): it does not close the
+    /// window.
+    keep_escape: bool,
+    /// The engine's start card shows first (decision 0940): on unless the game turned it off
+    /// (`package.title_card: false`).
+    title_card: bool,
     /// A dedicated server package (decision 0572): started with no arguments it serves
     /// `server.json`, with no window.
     #[cfg(feature = "netplay")]
@@ -81,6 +87,8 @@ pub(crate) fn read(dir: &Path) -> Option<Packaged> {
         icon: v["icon"].as_str().map(str::to_string),
         splash: v["splash"].as_str().map(str::to_string),
         vr: v["vr"] == true,
+        keep_escape: v["keep_escape"] == true,
+        title_card: v["title_card"] != false,
         #[cfg(feature = "netplay")]
         server: v["server"] == true,
         manifest: text,
@@ -182,7 +190,7 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
                 settings: settings.as_deref(),
                 crash: &mut crash,
             };
-            if let Some(done) = play_vr(engine, &scene, files) {
+            if let Some(done) = play_vr(engine, &scene, game.title_card, files) {
                 return done;
             }
         }
@@ -212,6 +220,9 @@ pub(crate) fn play_at(engine: &Engine, game: &Packaged, place: Place) -> (ExitCo
                     icon: game.icon.as_ref().map(|f| game.dir.join(f)),
                     splash: game.splash.as_ref().map(|f| game.dir.join(f)),
                 })),
+                keep_escape: game.keep_escape,
+                // A bounded run is a device check: it looks at the game, not the card.
+                title_card: game.title_card && ticks.is_none(),
                 ..Default::default()
             },
         })
@@ -359,6 +370,8 @@ fn replay_run(engine: &Engine, game: &Packaged, file: &str, headless: bool) -> E
         window: crate::render::WindowFlags {
             present: "vsync".into(),
             frame_latency: 2,
+            // A replay closes on Escape as the game did, so its recording stays the same.
+            keep_escape: game.keep_escape,
             ..Default::default()
         },
     });
@@ -501,7 +514,12 @@ struct PlayerFiles<'a> {
 /// A VR game plays in the headset when an OpenXR runtime and headset are there; `None` means
 /// no headset, so the caller opens a window instead (with the crash keeper given back).
 #[cfg(feature = "xr")]
-fn play_vr(engine: &Engine, scene: &str, files: PlayerFiles) -> Option<Result<Value, engine_core::Errors>> {
+fn play_vr(
+    engine: &Engine,
+    scene: &str,
+    title_card: bool,
+    files: PlayerFiles,
+) -> Option<Result<Value, engine_core::Errors>> {
     let result = crate::xr::run(crate::xr::XrRun {
         engine,
         path: scene,
@@ -520,6 +538,7 @@ fn play_vr(engine: &Engine, scene: &str, files: PlayerFiles) -> Option<Result<Va
         bindings: files.bindings,
         settings: files.settings,
         crash: Some(files.crash),
+        title_card,
     });
     match result {
         Err(e) if e.0.iter().any(|d| d.code.starts_with("xr.no_")) => None,
@@ -530,7 +549,7 @@ fn play_vr(engine: &Engine, scene: &str, files: PlayerFiles) -> Option<Result<Va
 /// Built without OpenXR: a VR game opens in a window, and says why (a game's own binary
 /// built without the engine's `xr` feature, decision 0911).
 #[cfg(not(feature = "xr"))]
-fn play_vr(_: &Engine, _: &str, files: PlayerFiles) -> Option<Result<Value, engine_core::Errors>> {
+fn play_vr(_: &Engine, _: &str, _: bool, files: PlayerFiles) -> Option<Result<Value, engine_core::Errors>> {
     let note = "this build has no headset support (engine-sdk's `xr` feature is off): playing in a window";
     eprintln!("{note}");
     if let Some(c) = files.crash.as_ref() {
@@ -591,6 +610,23 @@ mod tests {
             (p.title.as_str(), p.entry.as_str(), p.window.as_str()),
             ("Cloudstep", "scenes/main.scene.json", "1280x800")
         );
+        assert!(
+            !p.keep_escape,
+            "Escape closes the window unless the game keeps it"
+        );
+        std::fs::write(
+            tmp.path().join(MANIFEST),
+            r#"{"format":"marionette.package","entry":"scenes/main.scene.json","keep_escape":true}"#,
+        )
+        .unwrap();
+        assert!(read(tmp.path()).unwrap().keep_escape);
+        assert!(p.title_card, "the start card shows unless the game turns it off");
+        std::fs::write(
+            tmp.path().join(MANIFEST),
+            r#"{"format":"marionette.package","entry":"scenes/main.scene.json","title_card":false}"#,
+        )
+        .unwrap();
+        assert!(!read(tmp.path()).unwrap().title_card);
     }
 
     #[cfg(feature = "package")]

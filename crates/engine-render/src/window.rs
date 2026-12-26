@@ -121,6 +121,9 @@ pub struct WindowOptions {
     pub overlay_shown: bool,
     /// The game's icon and splash image (SHP-3, decision 0614).
     pub face: crate::face::Face,
+    /// Show the engine's start card before the first tick (decision 0940); packaged games
+    /// turn it on unless they turned it off.
+    pub title_card: bool,
 }
 
 impl WindowOptions {
@@ -147,6 +150,7 @@ impl WindowOptions {
             dev_overlay: false,
             overlay_shown: false,
             face: crate::face::Face::default(),
+            title_card: false,
         }
     }
 }
@@ -184,6 +188,12 @@ pub trait WindowHooks {
     /// Text or a caret key for the edited text field (decision 0513). Queue it for tick
     /// `sim.tick()` as a `text` or `edit` input event.
     fn typed(&mut self, _sim: &mut Sim, _typed: &engine_core::text_entry::Typed) {}
+    /// Called once per frame instead of [`WindowHooks::before_ticks`] while the start card
+    /// shows (decision 0940): read the devices the window does not see (gamepads) and return
+    /// true when a button was pressed, which skips the card. Nothing read here reaches the game.
+    fn card_pressed(&mut self) -> bool {
+        false
+    }
 }
 
 /// Hooks that do nothing (a plain viewer).
@@ -386,6 +396,15 @@ struct App<'h> {
     opened: bool,
     /// The OS took the surface away (decision 0592): no frames until it gives one back.
     suspended: bool,
+    /// The start card while it shows (decision 0940); `None` once it is done or when off.
+    card: Option<Card>,
+}
+
+/// The start card's timer and, once the window has a GPU, its picture.
+#[cfg(not(target_arch = "wasm32"))]
+struct Card {
+    timer: crate::title_card::CardTimer,
+    picture: Option<crate::title_card::CardPicture>,
 }
 
 /// Frames at the start of a run left out of the frame numbers (pipeline compiles, first
@@ -459,7 +478,14 @@ pub fn run_windowed_on(
         primary_touch: None,
         opened: false,
         suspended: false,
+        card: None,
     };
+    if app.opts.title_card {
+        app.card = Some(Card {
+            timer: crate::title_card::CardTimer::new(),
+            picture: None,
+        });
+    }
     if app.opts.dev_overlay && app.opts.overlay_shown {
         app.toggle_overlay();
     }
@@ -634,6 +660,10 @@ impl App<'_> {
     fn rebuild(&mut self, event_loop: &ActiveEventLoop, reason: &str) {
         // The window is shared with the old surface (an `Arc`); the surface and device go.
         let window = self.running.take().map(|r| r.window);
+        // The card's picture lived on the lost device.
+        if let Some(c) = self.card.as_mut() {
+            c.picture = None;
+        }
         self.rebuilds += 1;
         if self.rebuilds > crate::device_lost::MAX_REBUILDS {
             return self.fail(event_loop, crate::device_lost::gave_up(reason, None));
@@ -738,11 +768,35 @@ impl App<'_> {
         if let Some(reason) = self.running.as_ref().and_then(|r| r.watch.lost()) {
             return self.rebuild(event_loop, &reason);
         }
-        if self.hooks.before_ticks(&mut self.sim) {
+        let carding = self.card.is_some();
+        if carding {
+            if self.hooks.card_pressed() {
+                self.skip_card();
+            }
+        } else if self.hooks.before_ticks(&mut self.sim) {
             self.pending_input.get_or_insert(start);
         }
         self.feed_pointer();
-        let ran = if self.loading.busy() {
+        // The start card (decision 0940): no tick runs while it shows. It holds while models
+        // of the first frame still load (the frame is prepared underneath), so it covers that
+        // wait.
+        let ready = self.presented > 0
+            && self
+                .running
+                .as_ref()
+                .is_some_and(|r| r.renderer.models_loading() == 0);
+        let look = self.card.as_mut().and_then(|c| c.timer.look(start, ready));
+        if carding && look.is_none() {
+            // Done: its GPU side goes, and the time it showed is not owed to the simulation.
+            // Mouse movement and wheel notches made under the card go too, so a mouse-look
+            // game does not turn on its first tick.
+            self.card = None;
+            self.pace.reset();
+            self.last = None;
+            self.mouse = (0.0, 0.0);
+            self.wheel = 0.0;
+        }
+        let ran = if look.is_some() || self.loading.busy() {
             0
         } else {
             let Some(ran) = self.advance(start) else {
@@ -869,6 +923,21 @@ impl App<'_> {
         drop(shot_pairs);
         drop(shot_views);
         r.shots.finish(&r.gpu.device, &mut r.renderer, &mut encoder);
+        if let (Some(look), Some(card)) = (look, self.card.as_mut()) {
+            let size = (r.config.width, r.config.height);
+            // Painted for the window's size: again after a resize.
+            if card.picture.as_ref().is_none_or(|p| p.size() != size) {
+                card.picture = None;
+                match crate::title_card::CardPicture::new(&r.gpu.device, &r.gpu.queue, r.config.format, size)
+                {
+                    Ok(p) => card.picture = Some(p),
+                    Err(e) => eprintln!("start card: {e}"),
+                }
+            }
+            if let Some(p) = &card.picture {
+                p.draw(&r.gpu.queue, &mut encoder, &view, look, false);
+            }
+        }
         self.stats.late_pipelines = r.renderer.late_pipelines();
         self.stats.late_fonts = r.renderer.late_fonts();
         r.gpu.queue.submit([encoder.finish()]);
@@ -902,6 +971,13 @@ impl App<'_> {
 
     fn input_now(&mut self) {
         self.pending_input.get_or_insert_with(Instant::now);
+    }
+
+    /// The player pressed something while the start card shows: it fades out (decision 0940).
+    fn skip_card(&mut self) {
+        if let Some(c) = self.card.as_mut() {
+            c.timer.skip();
+        }
     }
 
     fn device(&mut self, name: &str, pressed: bool) {
@@ -1217,6 +1293,13 @@ impl ApplicationHandler for App<'_> {
             WindowEvent::Occluded(hidden) => self.occluded = hidden,
             WindowEvent::KeyboardInput { event, .. } => {
                 let pressed = event.state == ElementState::Pressed;
+                // Any key skips the start card and goes no further, Escape too (decision 0940).
+                if self.card.is_some() {
+                    if pressed && !event.repeat {
+                        self.skip_card();
+                    }
+                    return;
+                }
                 if pressed && self.opts.escape_exits && event.logical_key == Key::Named(NamedKey::Escape) {
                     return event_loop.exit();
                 }
@@ -1312,6 +1395,17 @@ impl ApplicationHandler for App<'_> {
                 }
                 self.input_now();
             }
+            // A click or a touch skips the start card and goes no further (decision 0940).
+            WindowEvent::MouseInput { state, .. } if self.card.is_some() => {
+                if state == ElementState::Pressed {
+                    self.skip_card();
+                }
+            }
+            WindowEvent::Touch(touch) if self.card.is_some() => {
+                if touch.phase == winit::event::TouchPhase::Started {
+                    self.skip_card();
+                }
+            }
             WindowEvent::MouseInput { state, button, .. } => {
                 self.mouse_button(button, state == ElementState::Pressed);
             }
@@ -1347,7 +1441,8 @@ impl ApplicationHandler for App<'_> {
         self.set_hidden(minimized || self.occluded || self.zero_size);
         if self.hidden {
             // Nothing to draw: sleep. Keep ticking at the tick rate if asked to.
-            if self.opts.run_in_background {
+            // No tick runs under the start card, hidden or not (decision 0940).
+            if self.opts.run_in_background && self.card.is_none() {
                 self.hooks.before_ticks(&mut self.sim);
                 if self.advance(Instant::now()).is_none() {
                     return event_loop.exit();
