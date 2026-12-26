@@ -45,9 +45,14 @@ pub struct BodyAccess {
 
 /// Forces and impulses for the next physics step: `(scene id, force N, torque N m)` and
 /// `(scene id, impulse N s, angular impulse N m s)`. Physics takes them all at the start of
-/// its step (summed with `ExternalForce`s and `ExternalImpulse`s) and leaves both lists empty.
+/// its step (summed with `ExternalForce`s and `ExternalImpulse`s) and leaves the lists empty.
 #[derive(Resource, Default, Debug)]
 pub struct BodyForces {
+    /// A force here keeps its body awake.
     pub forces: Vec<(u64, [f32; 3], [f32; 3])>,
+    /// Forces of what a body lies in (the lift and drag of water), listed every tick while it
+    /// does. A body they do not carry, so that something else holds it up, still falls asleep
+    /// under them; it wakes when they change by more than a small part of its weight or stop.
+    pub steady: Vec<(u64, [f32; 3], [f32; 3])>,
     pub impulses: Vec<(u64, [f32; 3], [f32; 3])>,
 }
