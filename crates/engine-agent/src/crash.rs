@@ -520,6 +520,16 @@ thread_local! {
 pub fn catch_panics() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
+        // A panic in an init on a world's build thread is noted there; the note comes back
+        // to the thread that takes the build's result (decision 0909).
+        engine_core::build::add_thread_carrier(engine_core::build::ThreadCarrier {
+            name: "crash notes",
+            into_build: || None,
+            out_of_build: || {
+                let note = take_panic()?;
+                Some(Box::new(move || note_panic(note)))
+            },
+        });
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             let note = PanicNote {
@@ -535,6 +545,15 @@ pub fn catch_panics() {
             });
             previous(info);
         }));
+    });
+}
+
+/// Notes `note` as this thread's newest panic (one carried from another thread).
+fn note_panic(note: PanicNote) {
+    LAST_PANIC.with(|last| {
+        if let Ok(mut last) = last.try_borrow_mut() {
+            *last = Some(note);
+        }
     });
 }
 
