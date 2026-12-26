@@ -206,7 +206,6 @@ impl Renderer {
         }
         if images && let Some(g) = self.game.as_mut() {
             // Material groups hold the old views: they are made again at the next frame.
-            g.groups.clear();
             g.materials.clear();
         }
         any || images
