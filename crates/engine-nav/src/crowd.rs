@@ -381,7 +381,7 @@ pub struct CrowdWorld {
     graphs: BTreeMap<u64, graph::TileGraph>,
     /// Areas restored from a snapshot whose graph is built whole on the first tick, with the
     /// tick from which it is used.
-    graphs_restored: BTreeMap<u64, u64>,
+    graphs_restored: BTreeMap<u64, graph::SavedGraph>,
 }
 
 impl CrowdWorld {
@@ -528,15 +528,17 @@ impl Module for CrowdModule {
         };
         let mut bytes = postcard::to_allocvec(&saved).ok()?;
         // Own routes follow, only when there is something of theirs: other crowds save what they did.
+        let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+        // A graph restored but not built yet (saved again before a tick ran) is saved as it
+        // was restored, so a second restore runs on as the first.
+        let graphs: BTreeMap<u64, graph::SavedGraph> = cw
+            .graphs
+            .iter()
+            .map(|(id, g)| (*id, g.saved(tick)))
+            .chain(cw.graphs_restored.iter().map(|(id, g)| (*id, g.clone())))
+            .collect();
         let own = route::SavedOwn {
-            // A graph restored but not built yet (saved again before a tick ran) keeps the
-            // tick it is used from as well, so a second restore runs on as the first.
-            graphs: cw
-                .graphs
-                .iter()
-                .map(|(id, g)| (*id, g.ready_at))
-                .chain(cw.graphs_restored.iter().map(|(id, at)| (*id, *at)))
-                .collect(),
+            graphs: graphs.iter().map(|(id, g)| (*id, g.ready_at)).collect(),
             crowds: cw
                 .crowds
                 .iter()
@@ -572,6 +574,11 @@ impl Module for CrowdModule {
                 .map(|(id, c)| (*id, c.looks.clone()))
                 .collect(),
         };
+        // Then graphs of which a part is being made (written after empty looks if need be).
+        let parts: BTreeMap<u64, graph::GraphPart> = graphs
+            .into_iter()
+            .filter_map(|(id, g)| Some((id, g.part?)))
+            .collect();
         if !own.crowds.is_empty()
             || !own.graphs.is_empty()
             || !own.again.is_empty()
@@ -579,8 +586,11 @@ impl Module for CrowdModule {
         {
             bytes.extend(postcard::to_allocvec(&own).ok()?);
         }
-        if !looks.crowds.is_empty() {
+        if !looks.crowds.is_empty() || !parts.is_empty() {
             bytes.extend(postcard::to_allocvec(&looks).ok()?);
+        }
+        if !parts.is_empty() {
+            bytes.extend(postcard::to_allocvec(&parts).ok()?);
         }
         Some(bytes)
     }
@@ -598,8 +608,13 @@ impl Module for CrowdModule {
         } else {
             postcard::take_from_bytes(rest).map_err(bad)?
         };
-        let looks: SavedLooks = if rest.is_empty() {
-            SavedLooks::default()
+        let (looks, rest): (SavedLooks, &[u8]) = if rest.is_empty() {
+            (SavedLooks::default(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let mut parts: BTreeMap<u64, graph::GraphPart> = if rest.is_empty() {
+            BTreeMap::new()
         } else {
             postcard::from_bytes(rest).map_err(bad)?
         };
@@ -620,7 +635,14 @@ impl Module for CrowdModule {
             }
         }
         cw.graphs.clear();
-        cw.graphs_restored = own.graphs;
+        cw.graphs_restored = own
+            .graphs
+            .into_iter()
+            .map(|(id, ready_at)| {
+                let part = parts.remove(&id);
+                (id, graph::SavedGraph { ready_at, part })
+            })
+            .collect();
         for (id, saved) in own.crowds {
             if let Some(c) = cw.crowds.get_mut(&id) {
                 c.own.routes = saved.routes;
@@ -901,12 +923,13 @@ fn update_graphs(
         let Some(s) = nav.surfaces.get(&id).filter(|s| !s.pending) else {
             continue;
         };
-        if let Some(ready_at) = cw.graphs_restored.remove(&id) {
-            let mut g = graph::TileGraph::start(&s.grid, tick, per_tick);
-            g.step(&s.grid, jobs, true);
-            g.ready_at = ready_at;
+        if let Some(saved) = cw.graphs_restored.remove(&id) {
+            let g = graph::TileGraph::restored(saved, &s.grid, tick, per_tick, jobs);
             cw.graphs.insert(id, g);
-            continue;
+            // Cells that changed since the snapshot count like for a graph that ran on.
+            if !changed.contains_key(&id) {
+                continue;
+            }
         }
         // The build's shares start next tick: the part round the changed tiles when the
         // change was told cell by cell, else the whole graph.
