@@ -7,6 +7,8 @@
 //! displaces (layer by layer, so a crate floats in oil on water at the right depth), and a
 //! drag against the fluid's own flow; the sum and its turn about the centre of mass go into
 //! `BodyForces` for the coming physics step. A body that turns in a fluid is slowed too.
+//! They go there as steady forces, so a sunk body lying on something falls asleep and wakes
+//! when the water changes (decision 0895).
 //!
 //! In a field of cells of 1 m or less a body also pushes fluid aside: its submerged volume
 //! is added to the head of the cells under it (`Grid::set_disp`), so a dropped box raises the
@@ -221,7 +223,7 @@ pub(crate) fn body_tick(
     }
     if !forces.is_empty() {
         let mut list = world.get_resource_or_insert_with(BodyForces::default);
-        list.forces.extend_from_slice(forces);
+        list.steady.extend_from_slice(forces);
     }
 }
 
