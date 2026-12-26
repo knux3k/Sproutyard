@@ -589,6 +589,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut event_buf = xr::EventDataBuffer::new();
     let mut running = false;
     let mut states: Vec<String> = Vec::new();
+    let mut states_at: Vec<f64> = Vec::new();
+    let mut steps = FirstFrame::default();
     let mut frames: u64 = 0;
     let mut rendered: u64 = 0;
     let mut exit_requested = false;
@@ -617,6 +619,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             match event {
                 xr::Event::SessionStateChanged(e) => {
                     states.push(format!("{:?}", e.state()).to_lowercase());
+                    states_at.push((started.elapsed().as_secs_f64() * 1000.0).round() / 1000.0);
                     match e.state() {
                         xr::SessionState::READY => {
                             session
@@ -667,7 +670,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         // After asking to exit, frames keep going (empty) until the runtime stops the
         // session, as the OpenXR spec requires.
 
+        steps.frame(rendered);
         let fs = frame_wait.wait().map_err(session_err("wait frame"))?;
+        steps.mark(if rendered == 0 {
+            "wait_frame"
+        } else {
+            "next_wait_frame"
+        });
         let now = Instant::now();
         if let Some(l) = last_wait {
             loop_ms.push((now - l).as_secs_f64() * 1000.0);
@@ -696,6 +705,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             break;
         }
         hooks.hands(&mut sim, &reading.joints);
+        steps.mark("inputs");
 
         // Catch the simulation up with display time, in fixed ticks.
         if let Some(prev) = last_display {
@@ -725,6 +735,8 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             controls.vibrate(&session, &pulses);
         }
 
+        steps.mark("ticks");
+
         let mut layers_views = Vec::new();
         if fs.should_render && !exit_requested {
             let cpu = Instant::now();
@@ -742,6 +754,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 &pace,
                 &mut undrawn,
                 hooks,
+                &mut steps,
             ) {
                 Ok((v, head)) => {
                     layers_views = v;
@@ -800,6 +813,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 .end(t, blend, &[])
                 .map_err(session_err("end frame"))?;
         }
+        steps.mark("end_frame");
         frames += 1;
     }
 
@@ -835,11 +849,13 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "hand_tracking": base.hand_tracking,
         "refused_controller_profiles": controls.refused_profiles,
         "session_states": states,
+        "session_states_s": states_at,
         "frames": frames,
         "frames_rendered": rendered,
         "ticks": sim.tick(),
         "tracked_sources_max": max_tracked,
         "render_cpu_ms": stats(&mut cpu_ms),
+        "first_frame_ms": steps.to_json(),
         "frame_interval_ms": stats(&mut loop_ms),
         "display_period_ms": median_ms(&mut period_ns),
         "frames_late": frames_late,
@@ -858,6 +874,44 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         report["frames_unlisted"] = json!(frames_unlisted);
     }
     Ok((sim, report))
+}
+
+/// Where the first drawn frame's time went, step by step, up to the wait for the frame after it.
+/// That frame makes the pipelines and may wait on the runtime, so it can take seconds, and a
+/// single total doesn't say which of the two did. Later frames are not timed here.
+#[derive(Default)]
+struct FirstFrame {
+    /// When the last step ended; `None` once the frame after the first has started.
+    last: Option<Instant>,
+    steps: Vec<(&'static str, f64)>,
+}
+
+impl FirstFrame {
+    /// A loop turn starts, with `rendered` frames drawn so far.
+    fn frame(&mut self, rendered: u64) {
+        if rendered == 0 {
+            self.steps.clear();
+        }
+        self.last = (rendered == 0 || (rendered == 1 && self.last.is_some())).then(Instant::now);
+    }
+
+    /// `step` ended now.
+    fn mark(&mut self, step: &'static str) {
+        let Some(last) = self.last else { return };
+        let now = Instant::now();
+        self.steps.push((step, (now - last).as_secs_f64() * 1000.0));
+        // The wait after the first frame is the last step.
+        self.last = (step != "next_wait_frame").then_some(now);
+    }
+
+    /// The steps in milliseconds, or null when no frame was drawn.
+    fn to_json(&self) -> Value {
+        if !self.steps.iter().any(|(step, _)| *step == "draw") {
+            return Value::Null;
+        }
+        let ms = |v: f64| json!((v * 1000.0).round() / 1000.0);
+        Value::Object(self.steps.iter().map(|&(k, v)| (k.to_owned(), ms(v))).collect())
+    }
 }
 
 /// A run that drew but never had the runtime's input focus. OpenXR gives controller input only
@@ -930,6 +984,7 @@ fn render_eyes(
     pace: &Pacer,
     problems: &mut engine_render::Problems,
     hooks: &mut dyn XrHooks,
+    steps: &mut FirstFrame,
 ) -> Result<(Vec<xr::View>, glam::Mat4), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
@@ -945,6 +1000,7 @@ fn render_eyes(
     };
     let space_m = play_space(sim, cam.entity, pace);
     let clear = cam.camera.clear_color;
+    steps.mark("prepare");
     let mut indices = Vec::new();
     for eye in eyes.iter_mut() {
         let i = eye
@@ -956,6 +1012,7 @@ fn render_eyes(
             .map_err(session_err("wait eye image"))?;
         indices.push(i as usize);
     }
+    steps.mark("eye_images");
     let mut eye_views = Vec::new();
     let mut head = glam::Mat4::IDENTITY;
     for v in views.iter().take(eyes.len()) {
@@ -1013,13 +1070,16 @@ fn render_eyes(
             eye.width as f32 / eye.height as f32,
         );
     }
+    steps.mark("draw");
     gpu.queue.submit([encoder.finish()]);
+    steps.mark("submit");
     shots.submitted();
     for eye in eyes.iter_mut() {
         eye.swapchain
             .release_image()
             .map_err(session_err("release eye image"))?;
     }
+    steps.mark("release_images");
     // The head sits between the eyes.
     if let (Some(a), Some(b)) = (eye_views.first(), eye_views.last()) {
         let mid = (a.eye + b.eye) * 0.5;
@@ -1032,6 +1092,25 @@ fn render_eyes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_drawn_frame_is_timed_and_no_other() {
+        let mut f = FirstFrame::default();
+        f.frame(0);
+        f.mark("wait_frame");
+        assert_eq!(f.to_json(), Value::Null, "nothing drawn yet");
+        f.frame(0);
+        f.mark("wait_frame");
+        f.mark("draw");
+        f.frame(1);
+        f.mark("next_wait_frame");
+        f.mark("inputs");
+        f.frame(1);
+        f.mark("next_wait_frame");
+        let names: Vec<_> = f.steps.iter().map(|(k, _)| *k).collect();
+        assert_eq!(names, ["wait_frame", "draw", "next_wait_frame"]);
+        assert!(f.to_json()["draw"].is_number());
+    }
 
     #[test]
     fn a_run_without_input_focus_says_why_the_controllers_are_silent() {
