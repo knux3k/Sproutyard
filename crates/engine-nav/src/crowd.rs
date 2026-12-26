@@ -237,8 +237,8 @@ impl RowStatus {
     }
 }
 
-/// One crowd agent. Plain data (64 bytes); positions and velocities are local to the area.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+/// One crowd agent. Plain data (56 bytes); positions and velocities are local to the area.
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Row {
     pub pos: [f32; 3],
     pub vel: [f32; 3],
@@ -248,9 +248,36 @@ pub struct Row {
     pub data: [f32; 2],
     pub status: RowStatus,
     pub band: u8,
+    /// Times its kind's speed (decision 0950): 1 unless a game sets another, 0 to
+    /// [`MAX_PACE`].
+    pub pace: f32,
     /// The tick it last moved (far rows move a pass at a time).
     pub last: u64,
 }
+
+impl Default for Row {
+    fn default() -> Self {
+        Self {
+            pos: [0.0; 3],
+            vel: [0.0; 3],
+            goal: 0,
+            kind: 0,
+            tag: 0,
+            data: [0.0; 2],
+            status: RowStatus::Free,
+            band: 0,
+            pace: 1.0,
+            last: 0,
+        }
+    }
+}
+
+/// The largest pace a row can have.
+pub const MAX_PACE: f32 = 10.0;
+
+/// Bit set in a row's status number in `Crowd::state` when a pace other than 1 follows the
+/// row (after its target).
+const PACE_FLAG: u64 = 0x20;
 
 /// A flow field toward one goal.
 #[derive(Serialize, Deserialize, Clone, Debug, Default)]
@@ -455,6 +482,7 @@ impl Module for CrowdModule {
             body: set_row_body,
             add_many: add_rows_at,
             send_many: send_rows_each,
+            pace: set_row_pace,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -1327,6 +1355,7 @@ fn step_near(
     // arrived rows stand aside).
     let kinds: Vec<(f32, f32)> = c.kinds.iter().map(|k| (k.speed, k.radius)).collect();
     let kind = |r: &Row| kinds.get(r.kind as usize).copied().unwrap_or((0.0, 0.0));
+    let pace_of = |r: &Row| kind(r).0 * r.pace;
     // Index into `near` of each band 0 row, and back (u32::MAX: band 1).
     let mut body_of = vec![u32::MAX; near.len()];
     let mut zero: Vec<u32> = Vec::new();
@@ -1356,7 +1385,7 @@ fn step_near(
             steer::Want {
                 target: a.target,
                 last: a.last,
-                speed: kind(&rt.rows[near[k as usize] as usize]).0,
+                speed: pace_of(&rt.rows[near[k as usize] as usize]),
                 accel: 8.0,
             }
         })
@@ -1374,7 +1403,7 @@ fn step_near(
         let own_at = &rt.own.at;
         let (near, aims, bodies, wants, buckets, goals, body_of) =
             (&near, &aims, &bodies, &wants, &buckets, &goals, &body_of);
-        let kind = &kind;
+        let pace_of = &pace_of;
         jobs.map_chunks_when(near.len(), 256, near.len() >= PARALLEL_ROWS, |r| {
             r.map(|k| {
                 let i = near[k];
@@ -1393,12 +1422,12 @@ fn step_near(
                 let v = if b != u32::MAX {
                     steer::velocity(b as usize, bodies, wants, buckets, &params)
                 } else {
-                    // Band 1: straight along the field at full speed, no avoidance.
+                    // Band 1: straight along the field at the row's own speed, no avoidance.
                     let up = s.grid.up(row.pos);
                     let to = sub(t, row.pos);
                     let to = sub(to, scale(up, dot(to, up)));
                     let d = len(to);
-                    let speed = kind(row).0;
+                    let speed = pace_of(row);
                     let sp = if a.last { speed.min(d / dt) } else { speed };
                     if d > 1e-5 { scale(to, sp / d) } else { [0.0; 3] }
                 };
@@ -1686,7 +1715,7 @@ fn far_slice(world: &mut World, from: u64, to: u64) {
             if !row.status.walking() || row.band <= 1 || row.goal != g.goal {
                 continue;
             }
-            let speed = c.kinds.get(row.kind as usize).map_or(0.0, |k| k.speed);
+            let speed = c.kinds.get(row.kind as usize).map_or(0.0, |k| k.speed) * row.pace;
             let dist = speed * dt * (tick.saturating_sub(row.last)) as f32;
             let own_at = rt.own.at.get(i as usize).copied().flatten();
             let goal_local = if row.goal == OWN_GOAL {
@@ -1876,8 +1905,9 @@ fn unbase64(s: &str) -> std::result::Result<Vec<u8>, String> {
 
 /// The rows as `"<chunk>:<base64>"` strings, chunks with no row left out. The same rows
 /// always give the same text. A row with a target of its own (NAV-8, decision 0822) has
-/// [`route::TARGET_FLAG`] in its status number and the target after its fields; a crowd
-/// without targets writes what it did before.
+/// [`route::TARGET_FLAG`] in its status number and the target after its fields, and one with a
+/// pace of its own (decision 0950) [`PACE_FLAG`] and the pace last; a crowd without either
+/// writes what it did before.
 fn encode(rows: &[Row], targets: &BTreeMap<u32, CrowdTarget>) -> Vec<String> {
     let mut out = Vec::new();
     for (k, chunk) in rows.chunks(CHUNK_ROWS).enumerate() {
@@ -1892,7 +1922,11 @@ fn encode(rows: &[Row], targets: &BTreeMap<u32, CrowdTarget>) -> Vec<String> {
             } else {
                 targets.get(&((k * CHUNK_ROWS + j) as u32))
             };
-            let flag = if target.is_some() { route::TARGET_FLAG } else { 0 };
+            let mut flag = if target.is_some() { route::TARGET_FLAG } else { 0 };
+            let paced = r.status != RowStatus::Free && r.pace != 1.0;
+            if paced {
+                flag |= PACE_FLAG;
+            }
             put_num(&mut b, r.status as u64 | flag);
             if r.status == RowStatus::Free {
                 continue;
@@ -1907,6 +1941,9 @@ fn encode(rows: &[Row], targets: &BTreeMap<u32, CrowdTarget>) -> Vec<String> {
             put_num(&mut b, r.last);
             if let Some(t) = target {
                 route::encode_target(&mut b, t, put_num);
+            }
+            if paced {
+                put_num(&mut b, u64::from(r.pace.to_bits()));
             }
         }
         out.push(format!("{k}:{}", base64(&b)));
@@ -1935,7 +1972,7 @@ fn decode(state: &[String]) -> std::result::Result<Decoded, String> {
                 return Err("a chunk holds more than 1,024 rows".into());
             }
             let number = get_num(&bytes, &mut at)?;
-            let status = RowStatus::from_u8(number & !route::TARGET_FLAG);
+            let status = RowStatus::from_u8(number & !(route::TARGET_FLAG | PACE_FLAG));
             let mut r = Row {
                 status,
                 ..Row::default()
@@ -1958,6 +1995,10 @@ fn decode(state: &[String]) -> std::result::Result<Decoded, String> {
                 r.last = get_num(&bytes, &mut at)?;
                 if number & route::TARGET_FLAG != 0 {
                     targets.insert(i as u32, route::decode_target(&bytes, &mut at, get_num)?);
+                }
+                if number & PACE_FLAG != 0 {
+                    let bits = u32::try_from(get_num(&bytes, &mut at)?).map_err(|_| "a pace is too large")?;
+                    r.pace = check_pace(f32::from_bits(bits))?;
                 }
             }
             if rows.len() <= i {
@@ -2594,6 +2635,7 @@ pub fn row_view(world: &World, crowd: u64, row: u32) -> std::result::Result<Crow
         tag: r.tag,
         data: r.data,
         band: u32::from(r.band),
+        pace: r.pace,
     })
 }
 
@@ -2615,6 +2657,37 @@ pub fn set_row_data(
         r.data = data;
         Ok(())
     })
+}
+
+fn check_pace(pace: f32) -> std::result::Result<f32, String> {
+    // NaN is in no range.
+    if (0.0..=MAX_PACE).contains(&pace) {
+        Ok(pace)
+    } else {
+        Err(format!("a pace is 0 to {MAX_PACE}, not {pace}"))
+    }
+}
+
+/// Sets how fast a row walks, as times its kind's speed (decision 0950): 1 as its kind, 1.5 on
+/// a road, 0 stands still. It keeps the pace until it is set again or the row is removed, also
+/// while it is out as an entity. Its walk clip plays that much faster or slower.
+///
+/// Made to be called for many rows a tick: it reads the crowd's runtime alone, no entity.
+pub fn set_row_pace(world: &mut World, crowd: u64, row: u32, pace: f32) -> std::result::Result<(), String> {
+    let pace = check_pace(pace)?;
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let r = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or_else(|| format!("entity {crowd} has no Crowd"))?
+        .rows
+        .get_mut(row as usize)
+        .filter(|r| r.status != RowStatus::Free)
+        .ok_or_else(|| format!("crowd {crowd} has no row {row}"))?;
+    r.pace = pace;
+    Ok(())
 }
 
 /// Takes a row out as a real entity (named `crowd <id> row <n>`, with a `Transform` where
@@ -2971,6 +3044,7 @@ mod tests {
             kind: 1,
             tag: 77,
             data: [4.5, -1.0],
+            pace: 1.25,
             status: RowStatus::Moving,
             band: 2,
             last: 123_456,

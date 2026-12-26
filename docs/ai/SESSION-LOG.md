@@ -107,3 +107,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Many crowd rows in one call (0827): `add_rows_at`, `send_rows_each`, `engine.crowdAddMany`/`crowdSendMany`, `crowd_add` `points`, `crowd_send` `to_points`; all or nothing. |  |
 | 2026-12-26 | Cost boxes painted only where they changed (0828): a moved box on 512 x 512 cells from 215 ms to 0.12 ms with 1,000 boxes; the tile graph is made again only round the cells whose cost changed. |  |
 | 2026-12-26 | Crowd rows heed cost boxes (0829): shortcuts must be no dearer than the way they replace, and a road over a tile's edge is a doorway. Before, rows cut through mud and off roads. |  |
+| 2026-12-26 | Pace of a crowd row (0950): `set_row_pace`, `engine.crowdPace`, times its kind's speed, saved and hashed only where it is not 1; the walk clip follows. |  |

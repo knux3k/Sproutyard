@@ -227,6 +227,8 @@ interface CrowdRow {
   tag: number;
   data: [number, number];
   band: number;
+  /** Times its kind's speed (`crowdPace`). */
+  pace: number;
 }
 /** Which scatter rows a call applies to: every condition given must hold. `near` is world
  *  x, z and a radius across the ground; `cells` is a range of cell indexes. */
@@ -602,6 +604,10 @@ declare const engine: {
    *  out. One lookup is shared by every call until the rows change, so ask for many rows in
    *  one call. */
   crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][];
+  /** How fast a row walks, times its kind's speed (decision 0950): 1 as its kind, 1.5 on a road,
+   *  0 stands still, at most 10. It lasts until set again or the row is removed, and the walk
+   *  clip plays faster or slower with it. Cheap: call it for the rows that change. Returns 1. */
+  crowdPace(crowd: Entity | number, row: number, pace: number): number;
   /** Sets a row's tag and the two numbers the game owns (read back by `crowdRow`). Returns 1. */
   crowdSetData(crowd: Entity | number, row: number, tag: number, data: [number, number]): number;
   /** Rows that pass `filter` (0 without a crowd). */

@@ -458,6 +458,9 @@ pub struct CrowdAccess {
     /// Sends each row to its own target (decision 0827): crowd, rows, targets (one each).
     /// Returns how many; all or nothing.
     pub send_many: CrowdSendManyFn,
+    /// How fast one row walks, times its kind's speed (decision 0950): crowd, row, pace from 0
+    /// to 10. Cheap enough to call for many rows a tick.
+    pub pace: fn(&mut World, u64, u32, f32) -> std::result::Result<(), String>,
 }
 
 /// [`CrowdAccess::add_many`].
@@ -644,6 +647,8 @@ pub struct CrowdRowView {
     pub tag: u32,
     pub data: [f32; 2],
     pub band: u32,
+    /// Times its kind's speed (decision 0950).
+    pub pace: f32,
 }
 
 /// [`TileAccess::get`]: world, map entity, layer, column, row.

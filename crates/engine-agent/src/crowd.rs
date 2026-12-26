@@ -453,6 +453,7 @@ pub struct RowOutput {
     pub tag: u32,
     pub data: [f32; 2],
     pub band: u32,
+    pub pace: f32,
     /// A place of its own (goal 65535, NAV-8): a world point, a row or an entity it follows.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to_point: Option<[f32; 3]>,
@@ -511,6 +512,7 @@ fn info(agent: &mut Agent, input: InfoInput) -> Result<InfoOutput, Errors> {
                     tag: v.tag,
                     data: v.data,
                     band: v.band,
+                    pace: v.pace,
                 })
             }
             None => None,

@@ -5217,6 +5217,7 @@ script CrowdRow.band: band: number
 script CrowdRow.data: data: [number, number]
 script CrowdRow.goal: goal: number
 script CrowdRow.kind: kind: number
+script CrowdRow.pace: pace: number
 script CrowdRow.position: position: Vec3
 script CrowdRow.status: status: "waiting" | "moving" | "arrived" | "blocked" | "out"
 script CrowdRow.tag: tag: number
@@ -5334,6 +5335,7 @@ script engine.crowdGoal: crowdGoal(crowd: Entity | number, goal: number, filter?
 script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, goal: number): number
 script engine.crowdLook: crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number
 script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
+script engine.crowdPace: crowdPace(crowd: Entity | number, row: number, pace: number): number
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null

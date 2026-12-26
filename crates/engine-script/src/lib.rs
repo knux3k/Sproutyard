@@ -2750,6 +2750,21 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_pace",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, pace: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let a = crowd_access(&ctx, world)?;
+                    (a.pace)(world, crowd as u64, row as u32, pace as f32)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "crowd_set_data",
         Function::new(
             ctx.clone(),
@@ -2810,6 +2825,7 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
                         f64::from(v.data[0]),
                         f64::from(v.data[1]),
                         f64::from(v.band),
+                        f64::from(v.pace),
                     ]);
                     out
                 })

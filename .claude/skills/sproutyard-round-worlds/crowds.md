@@ -11,7 +11,7 @@ dozen characters with components of their own; a `Crowd` for townsfolk, armies, 
 2. An entity with `Crowd`: `area` (that entity), `capacity` (up to 100,000), `kinds`
    (`name`, `speed` m/s, `radius`, `draw`: an entity with a `CrowdDraw`, or null;
    `walk_clip`, `idle_clip` in that bake), `goals` (world points, by index, up to 64),
-   `arrive_distance`. Leave `state` empty (the module writes rows there).
+   `arrive_distance`. Leave `state` empty.
 3. Rows: `CrowdSpawn` entities (`crowd`, `count`, `per_tick`, `at`, `spread`, `goal`,
    `kind`, `tag`) add them over the first ticks; or `crowd_add`, `engine.crowdAdd`.
 4. Detail by distance: the scene resource `WorldCells` with `bands` (metres) and a
@@ -36,8 +36,8 @@ A row can head for a place of its own (0821): a point, a row or an entity it fol
 `65535`; a shared goal ends it. Routes queue, `CrowdRouteSettings.searches_per_tick` (8) a
 tick. Many rows, each to its own point, in one call: `engine.crowdSendMany(crowd, rows,
 points)`, `crowdAddMany(crowd, points, goal)`; ops take `to_points`, `points`. Who stands near
-whom (0823): `crowd_near`, `engine.crowdNear(crowd, rows, radius, max)`, nearest first; many
-rows a call.
+whom (0823): `crowd_near`, `engine.crowdNear(crowd, rows, radius, max)`, nearest first;
+many rows a call.
 
 Statuses: `waiting`, `moving`, `arrived` (stands; others pass through), `blocked` (no way
 from where it stands; tries again when cells change), `out` (taken out).
@@ -51,7 +51,8 @@ from where it stands; tries again when cells change), `out` (taken out).
 - Scripts: `engine.crowdAdd(crowd, at, goal, kind?, tag?)`, `crowdRemove(crowd, row)`,
   `crowdGoal(crowd, goal, filter?)`, `crowdCount(crowd, filter?)`, `crowdRow(crowd, row)`,
   `crowdTake(crowd, row)` (an entity with a `Transform` and a `CrowdMember`),
-  `crowdPut(entity)` (the row again, where it stands). Destroying it removes its row.
+  `crowdPut(entity)`: the row again. Destroying it removes it.
+  `crowdPace(crowd, row, pace)`: times its speed (0950).
 - Events in the log: kinds "crowd_arrived" and "crowd_blocked" with `{row, goal}`, at most
   `CrowdSettings.events_per_tick` (64) per crowd and tick.
 - Rust: `engine_nav::crowd::{add_rows(_at), remove_rows, set_goal, send_row(s),

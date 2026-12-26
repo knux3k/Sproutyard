@@ -109,6 +109,7 @@ Proof: `cargo test -p engine-agent --test crowd_many`.
 Later (decision 0828, no package): cost boxes are painted again only where they changed, and tell
 their changed cells to the tile graph. Proof: `cargo test -p engine-nav --test cost_boxes`.
 Crowd rows go round dear cells and take roads (decision 0829; same test file).
+A row's pace is times its kind's speed (decision 0950; `--test crowd_pace`).
 
 ## NAV-9 Who stands near whom
 

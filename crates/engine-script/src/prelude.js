@@ -476,6 +476,7 @@
     bodySet: (index, channels, stance) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0)),
     // Who stands near whom (NAV-9): one list of rows per row asked.
     crowdNear: (crowd, rows, radius, max) => h.crowd_near(idOf(crowd), (rows ?? []).map(Number), Number(radius), Number(max)),
+    crowdPace: (crowd, row, pace) => h.crowd_pace(idOf(crowd), row, pace),
     crowdSetData: (crowd, row, tag, data) => h.crowd_set_data(idOf(crowd), row, tag, (data ?? [0, 0]).map(Number)),
     crowdCount: (crowd, filter) => h.crowd_count(idOf(crowd), crowdFilter(filter)),
     crowdRow: (crowd, row) => {
@@ -484,7 +485,7 @@
       return {
         position: { x: v[0], y: v[1], z: v[2] }, velocity: { x: v[3], y: v[4], z: v[5] },
         status: ["free", "waiting", "moving", "arrived", "blocked", "out"][v[6]],
-        goal: v[7], kind: v[8], tag: v[9], data: [v[10], v[11]], band: v[12],
+        goal: v[7], kind: v[8], tag: v[9], data: [v[10], v[11]], band: v[12], pace: v[13],
       };
     },
     crowdTake: (crowd, row) => new Entity(h.crowd_take(idOf(crowd), row)),
