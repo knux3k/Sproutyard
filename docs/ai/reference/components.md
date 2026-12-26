@@ -3258,6 +3258,16 @@ Rust type: `engine_core::post::ChromaticAberration`.
 | --- | --- | --- | --- |
 | `intensity` | number | yes | 0 (none) to 1 (strong: about 1% of the image width at the corners). |
 
+### `CloseNotice`
+
+The game hears the window's close button (or the headset runtime ending the session) before the run ends, so it can save first (decision 0917). Without it, or with `wait_ms` 0, the window closes at once, as before. With it the window sets the directly set action [`CLOSE_ACTION`] to 1, which is recorded, and waits for the game to set [`WindowControl::close`]. When `wait_ms` passes first (or the player asks to close a second time), it closes anyway. Headless runs ignore it.
+
+Rust type: `engine_core::ui::CloseNotice`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `wait_ms` | integer | yes | How long to wait for the game, in milliseconds: 0 is off; other values are held to [`CloseNotice::MIN_MS`] ..= [`CloseNotice::MAX_MS`]. |
+
 ### `CloudQuality`
 
 How the cloud layer is drawn when seen from inside or above it (REN-16, decision 0598): at full resolution (the default without this resource), or at half the width and height and stretched over the view, a quarter of the cost for a softer edge. A quality setting: presentation only, like `Clouds`.

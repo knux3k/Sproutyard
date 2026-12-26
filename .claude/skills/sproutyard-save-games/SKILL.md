@@ -13,7 +13,7 @@ never stopped. Anything not in a component or resource is not saved.
 
 1. Add resource `SaveFormat` to the game scene (`resource_set`):
    `{"game": "<id>", "version": 1, "autosave_every": 0, "autosave_slots": 3, "migrations": ""}`.
-   `autosave_every` is in ticks (3600 = one minute at 60 Hz; 0 = only when asked).
+   `autosave_every` is in ticks (0 = only when asked).
 2. Ask for a save at safe moments (checkpoint, level change, never mid-action) from a script:
    `engine.save()` for the next autosave slot, or `engine.save("checkpoint", "Gate")` for a
    named slot.
@@ -26,10 +26,12 @@ never stopped. Anything not in a component or resource is not saved.
   would load ("Continue"). The answer is the action `save.load` for one tick: 1 loaded, -1
   not found, -2 damaged, -3 newer, -4 other game. A failed load changes nothing.
 - `engine.saveSlot("slot-1")`: 1 would load, -1 would not, 0 empty; `engine.action("save.slots")`
-  counts the slots that load (grey out "Continue" at 0).
+  counts the slots that load.
+- `engine.deleteSave("slot-1")` deletes that slot after this tick (`save.slot.slot-1` goes
+  to 0); a run fed a recording deletes nothing.
 - Show a slot in any `UiText` with `{save:slot-1}` (the label, or "Damaged") and
   `{save:slot-1.time}`, `.tick`, `.label`, `.state`. Never copy labels into state: they differ
-  per machine, so the tokens are drawn, not simulated.
+  per machine.
 - Replays: a recording keeps the slot values and answers; replay it without `saves`.
   Lockstep sessions host no saves: load before the session starts.
 
@@ -60,7 +62,7 @@ never stopped. Anything not in a component or resource is not saved.
 
 - `save.newer`: written by a newer build; update the game.
 - `save.other_game`: `SaveFormat.game` differs.
-- `save.corrupt`: damaged file; the load already tried `<slot>.msave.bak` (the previous save).
+- `save.corrupt`: damaged file; the load already tried `<slot>.msave.bak`.
 - A validation error after migrating: a type or field changed without a migration step.
 - A failed load leaves the running game unchanged. A migrated load reports `exact: false`:
   physics and input state are rebuilt from components.
@@ -68,7 +70,7 @@ never stopped. Anything not in a component or resource is not saved.
 ## Performance
 
 Saving copies state on the tick (about 1 ms for a large factory) and writes on another
-thread. Keep `meta` small (slot menu data only, at most 16 KB).
+thread. Keep `meta` small (at most 16 KB).
 
 Large worlds save in parts (decision 0623), nothing for the game to do: world cells' kept
 cells go to `<slot>.parts/`, only changed ones are written. Copy a slot with that folder.

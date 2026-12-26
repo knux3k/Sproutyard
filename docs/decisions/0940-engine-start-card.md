@@ -1,7 +1,7 @@
 # 0940: A skippable "Made with Sproutyard" card when a packaged game starts
 
-Status: accepted. Builds on 0614 (the game's face), 0552 (loading off the frame), 0190 (OpenXR)
-and 0915 (packaged window flags).
+Status: accepted. Builds on 0614 (the game's face), 0552 (loading off the frame), 0190 (OpenXR),
+0915 (packaged window flags) and 0917 (`CloseNotice`).
 
 ## Problem
 
@@ -32,6 +32,9 @@ comfortable: the view keeps following the head, nothing is fixed to the face.
   movement made under it is dropped too, so a mouse-look game does not turn on its first tick.
 - No tick runs while it shows, so the game's world, sounds and timers wait; the time it showed
   is not owed to the simulation afterwards.
+- A close under the card (the window's button, or the runtime ending a headset session) ends the
+  game at once, also with a `CloseNotice` (0917): no tick has run, so there is nothing to save,
+  and the game has no tick to answer in.
 - Window: the world frame is still prepared and drawn under the card, so pipelines and models
   are ready when it lifts. The card is one full-screen triangle laid over the finished frame.
 - Headset: the card is an OpenXR quad layer of its own, 1.2 m wide, 2 m ahead of where the head
