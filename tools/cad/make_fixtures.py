@@ -9,7 +9,8 @@ with numbers that restart in each stage, a colour on each part and each part pla
 frame. Between them its faces cover planes, cylinders, cones, spheres, tori, B-splines,
 extrusions, revolutions, a face with a hole and a solid with an inner void. The tests make
 their damaged copies of it themselves, one fault each. `small.step`, three parts, seeds the
-hostile-input test.
+hostile-input test. `stages.step` is a box building of two stages whose parts repeat a name
+(`wood_oak.001` in each), for pieces and structure files.
 """
 import os
 import sys
@@ -89,11 +90,29 @@ def small():
     return model
 
 
+def stages():
+    # Two stages, each with a `wood_oak.001`: a part reached by its path, not its name alone.
+    model = cq.Assembly(name="stages")
+    box = lambda x, y, z: cq.Workplane("XY").box(x, y, z).val()
+    at = lambda x, y, z: cq.Location(cq.Vector(x, y, z))
+    base = cq.Assembly(name="1_base")
+    base.add(box(60, 40, 10), name="stone_grey.001", loc=at(0, 0, 5), color=cq.Color(*COLOURS["stone_grey"]))
+    base.add(box(60, 4, 4), name="wood_oak.001", loc=at(0, 0, 12), color=cq.Color(*COLOURS["wood_oak"]))
+    model.add(base, name="1_base")
+    roof = cq.Assembly(name="2_roof")
+    roof.add(box(64, 22, 3), name="felt_blue.001", loc=at(0, -11, 15.5), color=cq.Color(*COLOURS["felt_blue"]))
+    roof.add(box(64, 22, 3), name="felt_blue.002", loc=at(0, 11, 15.5), color=cq.Color(*COLOURS["felt_blue"]))
+    roof.add(box(64, 4, 4), name="wood_oak.001", loc=at(0, 0, 19), color=cq.Color(*COLOURS["wood_oak"]))
+    model.add(roof, name="2_roof")
+    return model
+
+
 def main(out):
     os.makedirs(out, exist_ok=True)
     good = os.path.join(out, "shed.step")
     shed().save(good, exportType="STEP", mode="default", write_pcurves=True)
     small().save(os.path.join(out, "small.step"), exportType="STEP", mode="default", write_pcurves=True)
+    stages().save(os.path.join(out, "stages.step"), exportType="STEP", mode="default", write_pcurves=True)
     for f in sorted(os.listdir(out)):
         print(f, os.path.getsize(os.path.join(out, f)))
 

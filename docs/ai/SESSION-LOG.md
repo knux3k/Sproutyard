@@ -85,6 +85,8 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-24 | Far stand-ins (0448) fixed: visited, untouched cells are no longer rebuilt; slopes keep their shading to a stand-in's edge; skirts face outward. |  |
 | 2026-12-24 | Calm water in wind (0864): `FluidWindRest` lets water at rest sleep in a steady wind and wakes only where the held wind changed; `FluidNoWind` turns the wind off a field's water. Off by default. |  |
 | 2026-12-24 | Fixed Rust version for the checks (0783): Rust 1.101 turned every pull request red; its four clippy findings are fixed and the workflows name one version. |  |
+| 2026-12-24 | Fluid surface easing (0867): the draw hook eases only meshes built on the latest tick, so a mesh that stops changing is not built a second time. |  |
+| 2026-12-24 | Fluid surface wet box (0866): surface chunks work out corners and vertices only round their wet cells; same triangles, coarse surface about a third of its old cost round a pond. |  |
 | 2026-12-24 | Speed review, part 1 (0880): idle modules build no queries in a tick, and animation and physics stop copying rigs and actions. Allocations a tick fall by 52 to 99 percent, proof-game ticks are 13 to 30 percent faster, and results are the same. |  |
 | 2026-12-24 | Bug review, part 1 (0881): nine small faults left open from the critic notes, each with a test that failed first: tick length, sprite frames, a panic after paid generation, render scale on wide screens, crafted saves, slots with a good backup, stream clicks, the spawner and camera-cut kits. |  |
 | 2026-12-24 | Speed review, loading (0882): the final state hashes of a run copied every component and hashed the text twice; now once each. 32x factory run 1.0 s to 0.67 s, hashes unchanged. |  |
@@ -99,3 +101,5 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Critical read, wrong results (0777): crowds beside moving obstacles, tile seams, shadow spots, sounds in later scenes and across cells, fluid saves, declared components in prefabs and cells, a start-up sweep that keeps to its own folders. |  |
 | 2026-12-22 | Critical read, importer fixes (0778): damaged files are refused instead of hanging, wrapped Unity strings, model scale on node placements, URP roughness, importing again renews changed assets. |  |
 | 2026-12-25 | Fluid: water flowing into a coarse cell whose ground goes missing stops at the wall instead of a pull past i64 (debug builds panicked); the pull's size check is overflow-safe. Same hashes on every fluid example. |  |
+| 2026-12-25 | Stand-in CI fix (0910): `fetch-openvr.sh` keeps a pinned header, retries downloads (503s from raw.githubusercontent failed the job), and CI caches `third_party/`. | |
+| 2026-12-25 | Main red after #564: the weather budget test read an allocation count that is absent when nothing is allocated, and a 1 s lookup limit was too short under valgrind (20 s there only). |  |

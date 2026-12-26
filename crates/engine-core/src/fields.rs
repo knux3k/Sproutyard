@@ -170,7 +170,14 @@ mod tests {
             assert!(find(&w, "e49999").is_some());
         }
         let took = start.elapsed();
-        assert!(took.as_secs_f64() < 1.0, "10000 lookups took {took:?}");
+        // The valgrind job says so itself: there every instruction is some tens of times slower,
+        // while a lookup that walked all 50,000 entities would still be far over the limit.
+        let limit = if std::env::var_os("UNDER_VALGRIND").is_some() {
+            20.0
+        } else {
+            1.0
+        };
+        assert!(took.as_secs_f64() < limit, "10000 lookups took {took:?}");
     }
 
     #[test]

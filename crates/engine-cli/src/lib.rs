@@ -97,6 +97,13 @@ enum NetRole {
         /// Write the address the host listens on to this file (for scripts and tests).
         #[arg(long)]
         addr_file: Option<String>,
+        /// Start from this save slot (in --save-dir) instead of the scene's start; the world
+        /// starts with no players in it (decision 0814).
+        #[arg(long)]
+        load: Option<String>,
+        /// The folder of --load's slot, relative to the project.
+        #[arg(long, default_value = "saves")]
+        save_dir: String,
         #[command(flatten)]
         session: netplay::SessionFlags,
     },
@@ -820,20 +827,26 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 wait_for,
                 wait_s,
                 addr_file,
+                load,
+                save_dir,
                 session,
-            } => netplay::host(
-                &agent,
-                netplay::HostRun {
-                    scene: &scene,
-                    bind: &bind,
-                    wait_for,
-                    wait_s,
-                    addr_file: addr_file.as_deref(),
-                    flags: &session,
-                    serve: None,
-                    plays: true,
-                },
-            ),
+            } => agent.resolve(&save_dir).and_then(|dir| {
+                let load = load.map(|slot| netplay::SaveSpot { dir, slot });
+                netplay::host(
+                    &agent,
+                    netplay::HostRun {
+                        scene: &scene,
+                        bind: &bind,
+                        wait_for,
+                        wait_s,
+                        addr_file: addr_file.as_deref(),
+                        flags: &session,
+                        serve: None,
+                        plays: true,
+                        load: load.as_ref(),
+                    },
+                )
+            }),
             NetRole::Join {
                 scene,
                 host,
