@@ -9,9 +9,14 @@
 //!
 //! Skinned meshes are left out of a piece: their joints place the vertices, and a piece has
 //! no rig to move them. A piece never animates; the whole file does.
+//!
+//! `#stage.material`, where `stage` is a node and no node has the whole name, is the parts
+//! below `stage` whose node names begin with `material.` (after their last `/`), as STEP
+//! models name them (`4_roof.felt_blue`; decision 0794). They are merged into one part, so
+//! the piece is one draw.
 
-use crate::{ModelData, rig::Rig};
-use glam::{Mat4, Vec3};
+use crate::{MeshData, ModelData, Part, rig::Rig};
+use glam::{Mat3, Mat4, Vec3};
 use std::path::Path;
 
 /// Which node a piece names.
@@ -118,6 +123,14 @@ fn members(rig: &Rig, node: usize, only: bool) -> Vec<bool> {
 
 /// Cuts a loaded model down to one piece.
 pub(crate) fn pick(mut model: ModelData, piece: Piece, file: &str) -> Result<ModelData, String> {
+    if let NodeRef::Name(name) = piece.node
+        && !piece.only
+        && model.rig.node(name).is_none()
+        && let Some((stage, material)) = name.rsplit_once('.')
+        && let Some(node) = model.rig.node(stage)
+    {
+        return pick_material(model, node, material, file);
+    }
     let node = find(&model.rig, piece.node, file)?;
     let keep = members(&model.rig, node, piece.only);
     let rest = model.rig.rest_pose();
@@ -152,6 +165,100 @@ pub(crate) fn pick(mut model: ModelData, piece: Piece, file: &str) -> Result<Mod
             .push(format!("{skinned} skinned meshes left out of the piece"));
     }
     model.rig = Rig::default();
+    Ok(model)
+}
+
+/// Whether a node named `name` holds a part of `material`: its last path segment is
+/// `material` or begins with `material.`.
+fn of_material(name: &str, material: &str) -> bool {
+    let leaf = name.rsplit('/').next().unwrap_or(name);
+    leaf.split('.').next() == Some(material)
+}
+
+/// Cuts a loaded model down to the parts of one material below `stage`, merged into one part
+/// in the stage's own space.
+fn pick_material(
+    mut model: ModelData,
+    stage: usize,
+    material: &str,
+    file: &str,
+) -> Result<ModelData, String> {
+    let keep = members(&model.rig, stage, false);
+    let inverse = model
+        .rig
+        .rest_pose()
+        .get(stage)
+        .map_or(Mat4::IDENTITY, |m| Mat4::from_cols_array(m).inverse());
+    let rig = std::mem::take(&mut model.rig);
+    let wanted = |p: &Part| {
+        p.skin.is_none()
+            && p.node.is_some_and(|n| {
+                keep.get(n).copied().unwrap_or(false)
+                    && rig.nodes.get(n).is_some_and(|x| of_material(&x.name, material))
+            })
+    };
+    let parts: Vec<Part> = std::mem::take(&mut model.parts)
+        .into_iter()
+        .filter(wanted)
+        .collect();
+    let stage_name = rig.nodes.get(stage).map_or("", |n| n.name.as_str());
+    let Some(first) = parts.first() else {
+        return Err(format!(
+            "node `{stage_name}` of {file} has no part of material `{material}` (parts named `{material}.<n>`)"
+        ));
+    };
+    let index = first.material;
+    let mut mesh = MeshData::default();
+    let coloured = parts.iter().any(|p| !p.mesh.colors.is_empty());
+    let mut left = 0;
+    for p in &parts {
+        if p.material != index {
+            left += 1;
+            continue;
+        }
+        let m = inverse * p.transform;
+        // Normals take the inverse transpose, so a scaled part keeps them square to its faces.
+        let n = Mat3::from_mat4(m).inverse().transpose();
+        let base = mesh.positions.len() as u32;
+        mesh.positions.extend(
+            p.mesh
+                .positions
+                .iter()
+                .map(|v| m.transform_point3(Vec3::from(*v)).to_array()),
+        );
+        mesh.normals.extend(
+            p.mesh
+                .normals
+                .iter()
+                .map(|v| (n * Vec3::from(*v)).normalize_or_zero().to_array()),
+        );
+        let count = p.mesh.positions.len();
+        if p.mesh.uvs.len() == count {
+            mesh.uvs.extend_from_slice(&p.mesh.uvs);
+        } else {
+            mesh.uvs.resize(mesh.uvs.len() + count, [0.0; 2]);
+        }
+        if coloured {
+            if p.mesh.colors.len() == count {
+                mesh.colors.extend_from_slice(&p.mesh.colors);
+            } else {
+                mesh.colors.resize(mesh.colors.len() + count, [1.0; 4]);
+            }
+        }
+        mesh.indices.extend(p.mesh.indices.iter().map(|i| base + i));
+    }
+    if left > 0 {
+        model.notes.push(format!(
+            "{left} parts of `{material}` with another material left out"
+        ));
+    }
+    model.parts = vec![Part {
+        mesh,
+        material: index,
+        transform: Mat4::IDENTITY,
+        node: None,
+        skin: None,
+    }];
     Ok(model)
 }
 

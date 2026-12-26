@@ -128,3 +128,25 @@ functions SHADERS.md lists, so shadows, local lights, fog and tone mapping still
 **Done when.** One reference image per look and one of them together; cost per look in
 milliseconds at 1920 by 1080 on the software renderer (`OWN-1 pending`); a scene without them
 draws the same pixels.
+
+## REN-21 See-through glass in one pass for both eyes
+
+- Status (REN-21): open
+- Tier: Opus. Size: M. Wave: 3.
+- Needs: decision 0872 (both eyes' depth copy in one-pass stereo).
+- Decision numbers: 0873.
+- Touches: `crates/engine-render/src/renderer/see_through.rs`,
+  `crates/engine-render/src/renderer/stereo.rs`, `crates/engine-render/src/shaders/see_through.wgsl`.
+
+**Why.** A headset frame with see-through models that read the scene (glass, water from REN-9)
+or crossing panes draws a pass per eye: every opaque draw recorded twice and its geometry run
+twice. Game shaders that read the depth and soft particles already keep one pass (0872).
+
+**Build.** The three multiview passes of 0872 with a two-layer colour copy as well: the
+opaque half resolves into a two-layer copy (or draws into it and draws back when single
+sampled), the see-through and crossing pipelines get stereo forms that read their eye's
+layer, and the crossing blend runs multiview into two-layer images.
+
+**Done when.** The materials and see-through examples draw both eyes in one pass with the
+copies (`views` 1) and match the passes per eye within 2 levels, at 4 and 1 samples; GPU time
+of one pass against a pass per eye on the owner's PC (`OWN-1 pending`).

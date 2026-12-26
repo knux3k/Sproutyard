@@ -1742,6 +1742,15 @@
       "tick_budget_ms": 1.0
     },
     {
+      "name": "weather-water",
+      "description": "Counted water in the air (package WLD-23): a 1 km walled basin of fluid under 16 x 16 weather cells of 64 m; the lake evaporates, the wind and three pressure centres carry vapour and cloud, rain falls back, and vapour plus cloud plus the lake stays equal every pass; headless, saved and restored mid-pass by the suite.",
+      "kind": "sim",
+      "scene": "examples/weather-water.scene.json",
+      "fast_ticks": 600,
+      "long_ticks": 216000,
+      "tick_budget_ms": 2.0
+    },
+    {
       "name": "sprite-walk-render",
       "description": "The animated walkers rendered every tick under PixelArt: nearest sampling, whole-pixel placement, flip, feet anchors, sort by Y and a nine-slice sign.",
       "kind": "render",

@@ -53,6 +53,16 @@ pub struct Recipe {
     pub drain_rate: f64,
     /// Fraction of cloud that clears per weather second where it does not rain.
     pub clear_rate: f64,
+    /// Counted water only (`WeatherWater`, WLD-23): height of the air column a cell's vapour
+    /// fills, metres.
+    pub air_depth_m: f64,
+    /// Counted water only: evaporation from open water into dry air at 20 degrees C in calm,
+    /// mm a day (less as the air fills, more with warmth and wind).
+    pub evaporate_mm_day: f64,
+    /// Counted water only: evaporation rises by this share per m/s of wind.
+    pub evaporate_wind: f64,
+    /// Counted water only: liquid water of a full cloud (cloud 1000), mm over the cell.
+    pub cloud_full_mm: f64,
     /// True: start from the world recipe's climate where one covers a cell (WLD-18): its
     /// wetness is the background humidity and its warmth replaces `temperature` there.
     pub from_world: bool,
@@ -83,6 +93,10 @@ impl Default for Recipe {
             rain_rate: 4.0,
             drain_rate: 1.0 / 3600.0,
             clear_rate: 1.0 / 14_400.0,
+            air_depth_m: 2000.0,
+            evaporate_mm_day: 4.0,
+            evaporate_wind: 0.1,
+            cloud_full_mm: 2.0,
             from_world: false,
         }
     }
@@ -121,6 +135,10 @@ impl Recipe {
             self.rain_rate,
             self.drain_rate,
             self.clear_rate,
+            self.air_depth_m,
+            self.evaporate_mm_day,
+            self.evaporate_wind,
+            self.cloud_full_mm,
         ];
         if all.iter().any(|v| !v.is_finite()) {
             return Err("every number must be finite".into());
@@ -130,6 +148,8 @@ impl Recipe {
             ("centre_radius_m", self.centre_radius_m),
             ("centre_life_s", self.centre_life_s),
             ("noise_m", self.noise_m),
+            ("air_depth_m", self.air_depth_m),
+            ("cloud_full_mm", self.cloud_full_mm),
         ];
         if let Some((k, _)) = positive.iter().find(|(_, v)| *v <= 0.0) {
             return Err(format!("`{k}` must be above 0"));
@@ -143,9 +163,14 @@ impl Recipe {
             ("rain_rate", self.rain_rate),
             ("lift", self.lift),
             ("humidity_noise", self.humidity_noise),
+            ("evaporate_mm_day", self.evaporate_mm_day),
+            ("evaporate_wind", self.evaporate_wind),
         ];
         if let Some((k, _)) = rates.iter().find(|(_, v)| *v < 0.0) {
             return Err(format!("`{k}` must not be below 0"));
+        }
+        if self.air_depth_m > 20_000.0 || self.cloud_full_mm > 1000.0 {
+            return Err("`air_depth_m` must be at most 20000 and `cloud_full_mm` at most 1000".into());
         }
         if self.centres > 64 {
             return Err("`centres` must be 0 to 64".into());

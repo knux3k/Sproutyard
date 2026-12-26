@@ -203,6 +203,11 @@ pub fn load_rig(asset: &str, base_dir: &Path) -> Result<Rig, String> {
         return Ok(Rig::default());
     }
     let path = base_dir.join(asset);
+    if crate::step_cache::is_step(&path) {
+        // A STEP model's rig is its assembly (decision 0790), made with the model, which the
+        // model cache keeps (decision 0793).
+        return crate::load_model(asset, base_dir).map(|m| m.rig);
+    }
     crate::gltf_file::guarded(&path, || load_rig_checked(&path))
 }
 
