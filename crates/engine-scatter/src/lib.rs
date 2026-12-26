@@ -356,6 +356,18 @@ struct Run {
     slots: Vec<u32>,
 }
 
+impl Run {
+    fn empty(model: u16) -> Run {
+        Run {
+            model,
+            transforms: Vec::new(),
+            values: Vec::new(),
+            ids: Vec::new(),
+            slots: Vec::new(),
+        }
+    }
+}
+
 impl Module for ScatterModule {
     fn name(&self) -> &'static str {
         "scatter"
@@ -830,31 +842,8 @@ pub(crate) fn regroup(world: &World, st: &State, c: u32, cell: &mut Cell, placed
         let Some(item) = s.items.get(usize::from(spec.item)) else {
             return;
         };
-        let run = slot.get_or_insert_with(|| Run {
-            model: m as u16,
-            transforms: Vec::new(),
-            values: Vec::new(),
-            ids: Vec::new(),
-            slots: Vec::new(),
-        });
-        let q = Placed {
-            scale: p.scale * spec.scale,
-            ..*p
-        };
-        run.transforms.push(place::transform(&q));
-        if item.sway > 0.0 {
-            run.values.push([
-                q.pos[0] as f32,
-                q.pos[1] as f32,
-                q.pos[2] as f32,
-                (f64::from(spec.height_m) * q.scale) as f32,
-            ]);
-        }
-        if keep_ids {
-            run.ids.push(id);
-            run.slots.push(place);
-        }
-        let y = q.pos[1] as f32;
+        let run = slot.get_or_insert_with(|| Run::empty(m as u16));
+        let y = push_copy(run, spec, item, p, keep_ids.then_some((id, place)));
         y_range = [y_range[0].min(y), y_range[1].max(y)];
     };
     for (i, p) in placed.iter().enumerate() {
@@ -873,6 +862,66 @@ pub(crate) fn regroup(world: &World, st: &State, c: u32, cell: &mut Cell, placed
     }
     cell.y_range = y_range;
     cell.runs = runs.into_iter().flatten().collect();
+}
+
+/// Puts one copy, at the size of its model entry, into that entry's run; `row` is its id and
+/// slot, for a scatter with a state. Returns its height above 0.
+fn push_copy(
+    run: &mut Run,
+    spec: &ModelSpec,
+    item: &ScatterItem,
+    p: &Placed,
+    row: Option<(u64, u32)>,
+) -> f32 {
+    let q = Placed {
+        scale: p.scale * spec.scale,
+        ..*p
+    };
+    run.transforms.push(place::transform(&q));
+    if item.sway > 0.0 {
+        run.values.push([
+            q.pos[0] as f32,
+            q.pos[1] as f32,
+            q.pos[2] as f32,
+            (f64::from(spec.height_m) * q.scale) as f32,
+        ]);
+    }
+    if let Some((id, slot)) = row {
+        run.ids.push(id);
+        run.slots.push(slot);
+    }
+    q.pos[1] as f32
+}
+
+/// Appends the added copies of cell `c` from index `from` of its list to its runs, leaving it
+/// as [`regroup`] would while the surface under the other copies is unchanged.
+pub(crate) fn append_added(world: &World, st: &State, c: u32, cell: &mut Cell, from: usize) {
+    let Some(rows) = st.rows.as_ref().and_then(|r| r.cells.get(&c)) else {
+        return;
+    };
+    for (j, a) in rows.added.iter().enumerate().skip(from) {
+        let m = model_index(&st.models, a.item, a.stage);
+        let Some(spec) = st.models.get(m) else {
+            continue;
+        };
+        let Some(item) = st.src.items.get(usize::from(spec.item)) else {
+            continue;
+        };
+        let at = match cell.runs.binary_search_by_key(&(m as u16), |r| r.model) {
+            Ok(i) => i,
+            Err(i) => {
+                cell.runs.insert(i, Run::empty(m as u16));
+                i
+            }
+        };
+        let Some(run) = cell.runs.get_mut(at) else {
+            continue;
+        };
+        let slot = (cell.base.len() + j) as u32;
+        let p = added_placed(world, st, a);
+        let y = push_copy(run, spec, item, &p, Some((a.id, slot)));
+        cell.y_range = [cell.y_range[0].min(y), cell.y_range[1].max(y)];
+    }
 }
 
 /// Where an added copy stands: its place relative to the entity, on the surface when the

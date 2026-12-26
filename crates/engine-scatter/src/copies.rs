@@ -16,7 +16,10 @@
 //! kept between calls but the resource.
 
 use crate::state::{self, Added, Changed, Rows};
-use crate::{Cell, ScatterPiece, ScatterWorld, State, model_index, regroup, sync_cell_colliders};
+use crate::{
+    Cell, MAX_COLLIDERS, ScatterPiece, ScatterSurface, ScatterWorld, State, model_index, regroup,
+    sync_cell_colliders, sync_colliders,
+};
 use bevy_ecs::prelude::*;
 use engine_core::builtin::SceneRef;
 use engine_core::module::{RayCaster, RayFilter, ScatterAccess, ScatterFilter, ScatterPlant, ScatterRowView};
@@ -24,13 +27,17 @@ use engine_core::scene::SceneId;
 use engine_core::spatial::{Model, Quat, Transform, Vec3};
 use engine_core::{Registry, prefab};
 use engine_physics::Physics;
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
+use std::ops::ControlFlow;
 
 /// The calls the module offers through [`ScatterAccess`].
 pub const ACCESS: ScatterAccess = ScatterAccess {
     take,
     put,
     plant,
+    plant_many,
+    occupied,
     set_stage,
     set_data,
     count,
@@ -84,6 +91,12 @@ fn with_scatter<T>(
 
 /// Rebuilds cell `c`'s runs from its kept placement and the state, then the colliders.
 fn rebuild(world: &mut World, id: u64, st: &mut State, c: u32, physics: bool) {
+    redraw(world, st, c);
+    sync_cell_colliders(world, id, st, physics, c);
+}
+
+/// [`rebuild`] without the colliders.
+fn redraw(world: &World, st: &mut State, c: u32) {
     let Some(slot) = st.cells.get_mut(c as usize) else {
         return;
     };
@@ -94,7 +107,6 @@ fn rebuild(world: &mut World, id: u64, st: &mut State, c: u32, physics: bool) {
     if let Some(slot) = st.cells.get_mut(c as usize) {
         *slot = cell;
     }
-    sync_cell_colliders(world, id, st, physics, c);
 }
 
 fn locate(st: &State, id: u64) -> Option<Loc> {
@@ -360,30 +372,230 @@ fn added(
     ))
 }
 
+/// Draws the `n` rows just added to cell `c`, which sit at the end of its added list. Over a
+/// ground surface only they are computed (a ground edit rebuilds its cells by itself); a
+/// collider surface can move under the other copies unseen, so there the cell is redrawn.
+fn show_added(world: &World, st: &mut State, c: u32, n: usize) {
+    let added = st
+        .rows
+        .as_ref()
+        .and_then(|r| r.cells.get(&c))
+        .map(|r| &r.added[..]);
+    let from = added.and_then(|a| a.len().checked_sub(n));
+    let (Some(from), ScatterSurface::Ground) = (from, st.src.surface) else {
+        redraw(world, st, c);
+        return;
+    };
+    let Some(slot) = st.cells.get_mut(c as usize) else {
+        return;
+    };
+    let mut cell = std::mem::take(slot);
+    crate::append_added(world, st, c, &mut cell, from);
+    if let Some(slot) = st.cells.get_mut(c as usize) {
+        *slot = cell;
+    }
+}
+
+/// The cell and row for `p`, its id not yet given.
+fn checked(st: &State, p: &ScatterPlant) -> Result<(u32, Added), String> {
+    let item = u16::try_from(p.item)
+        .ok()
+        .filter(|i| usize::from(*i) < st.src.items.len())
+        .ok_or(format!("the scatter has no item {}", p.item))?;
+    let stage = stage16(p.stage)?;
+    added(
+        st,
+        0,
+        item,
+        stage,
+        p.at,
+        f64::from(p.turn_degrees).to_radians(),
+        f64::from(p.scale),
+    )
+}
+
+/// Adds `a` to cell `c` under the next id.
+fn add_row(st: &mut State, c: u32, a: Added) -> Result<u64, String> {
+    let rows = st.rows.as_mut().ok_or("no state")?;
+    let id = rows.next_id.max(state::ADDED_BASE);
+    rows.cell_mut(c).add(Added { id, ..a })?;
+    Ok(rows.take_id())
+}
+
 /// [`ScatterAccess::plant`].
 pub fn plant(world: &mut World, scatter: u64, p: ScatterPlant) -> Result<u64, String> {
     with_scatter(world, scatter, |world, st, physics| {
-        let item = u16::try_from(p.item)
-            .ok()
-            .filter(|i| usize::from(*i) < st.src.items.len())
-            .ok_or(format!("the scatter has no item {}", p.item))?;
-        let stage = stage16(p.stage)?;
-        let id = st.rows.as_ref().ok_or("no state")?.next_id.max(state::ADDED_BASE);
-        let (c, a) = added(
-            st,
-            id,
-            item,
-            stage,
-            p.at,
-            f64::from(p.turn_degrees).to_radians(),
-            f64::from(p.scale),
-        )?;
-        let rows = st.rows.as_mut().ok_or("no state")?;
-        rows.cell_mut(c).add(a)?;
-        rows.take_id();
-        rebuild(world, scatter, st, c, physics);
+        let (c, a) = checked(st, &p)?;
+        let id = add_row(st, c, a)?;
+        // A state written by hand may hold ids above the next one; then the row is not last.
+        let last = st
+            .rows
+            .as_ref()
+            .and_then(|r| r.cells.get(&c))
+            .and_then(|r| r.added.last())
+            .is_some_and(|a| a.id == id);
+        if last {
+            show_added(world, st, c, 1);
+        } else {
+            redraw(world, st, c);
+        }
+        sync_cell_colliders(world, scatter, st, physics, c);
         Ok(id)
     })
+}
+
+/// [`ScatterAccess::plant_many`].
+pub fn plant_many(
+    world: &mut World,
+    scatter: u64,
+    rows: &[ScatterPlant],
+    spacing: f32,
+) -> Result<Vec<Option<u64>>, String> {
+    with_scatter(world, scatter, |world, st, physics| {
+        // Every row is checked before any is added.
+        let new = rows
+            .iter()
+            .map(|p| checked(st, p))
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut per_cell = BTreeMap::<u32, usize>::new();
+        for (c, _) in &new {
+            *per_cell.entry(*c).or_default() += 1;
+        }
+        let held = st.rows.as_ref().ok_or("no state")?;
+        let first = held.next_id.max(state::ADDED_BASE);
+        for (c, n) in &per_cell {
+            let added = held.cells.get(c).map_or(&[][..], |r| &r.added[..]);
+            // Only a state written by hand can do this; the new rows go at each list's end.
+            if added.last().is_some_and(|a| a.id >= first) {
+                return Err(format!("cell {c} holds row ids at or above next_id {first}"));
+            }
+            if added.len() + n > state::MAX_ADDED_PER_CELL {
+                return Err(format!(
+                    "a scatter cell holds at most {} planted copies",
+                    state::MAX_ADDED_PER_CELL
+                ));
+            }
+        }
+        let mut out = Vec::with_capacity(rows.len());
+        // Cell by cell in index order, so bodies are made in the same order everywhere.
+        let mut touched = BTreeMap::<u32, usize>::new();
+        for (p, (c, a)) in rows.iter().zip(new) {
+            if spacing > 0.0 && any_within(st, p.at[0], p.at[2], spacing) {
+                out.push(None);
+                continue;
+            }
+            out.push(Some(add_row(st, c, a)?));
+            *touched.entry(c).or_default() += 1;
+        }
+        for (c, n) in &touched {
+            show_added(world, st, *c, *n);
+        }
+        // At the collider cap every sync looks at the whole scatter: once then, not per cell.
+        let planted: usize = touched.values().sum();
+        if st.capped || st.colliders.len() + planted > MAX_COLLIDERS {
+            sync_colliders(world, scatter, st, physics);
+        } else {
+            for c in touched.keys() {
+                sync_cell_colliders(world, scatter, st, physics, *c);
+            }
+        }
+        Ok(out)
+    })
+}
+
+/// The first grid column or row and the last that a span from `lo` to `hi` metres from the
+/// area's corner touches, among `from..to`.
+fn grid_span(lo: f64, hi: f64, step: f64, from: u32, to: u32) -> std::ops::Range<u32> {
+    // Saturating casts: below the area reads as 0, far beyond it as the last index.
+    let a = (libm::floor(lo / step).max(0.0) as u32).max(from);
+    let b = (libm::floor(hi / step) + 1.0).max(0.0) as u32;
+    a..b.min(to)
+}
+
+/// Calls `hit` for every row of cell `c` within `r` metres of (x, z) across the ground, until
+/// it breaks. A computed copy stays inside its own square of the placement grid, so only the
+/// squares under the circle are looked up; nothing is computed for rows that miss.
+fn within(
+    st: &State,
+    c: u32,
+    x: f32,
+    z: f32,
+    r: f32,
+    hit: &mut dyn FnMut(Loc) -> ControlFlow<()>,
+) -> ControlFlow<()> {
+    let (Some(cell), Some(rows)) = (st.cells.get(c as usize), st.rows.as_ref()) else {
+        return ControlFlow::Continue(());
+    };
+    let rows = rows.cells.get(&c);
+    let lay = &st.layout;
+    let (px, pz, reach) = (f64::from(x), f64::from(z), f64::from(r));
+    let inside = |qx: f64, qz: f64| {
+        let (dx, dz) = (qx - px, qz - pz);
+        dx * dx + dz * dz <= reach * reach
+    };
+    let mut computed = |p: &crate::place::Placed| {
+        if inside(p.pos[0], p.pos[2]) && !rows.is_some_and(|r| r.is_removed(p.id)) {
+            hit(Loc::Computed(c, *p))
+        } else {
+            ControlFlow::Continue(())
+        }
+    };
+    let (ix, iz) = ((c % lay.cells_x) * lay.per_cell, (c / lay.cells_x) * lay.per_cell);
+    // A hair wider than the circle, so a copy on a square's edge is not lost to rounding.
+    let wide = reach.abs() + 1e-6;
+    let span = |v: f64, origin: f64, first: u32, count: u32| {
+        let v = v - origin;
+        grid_span(
+            v - wide,
+            v + wide,
+            lay.step,
+            first,
+            count.min(first.saturating_add(lay.per_cell)),
+        )
+    };
+    let (xs, zs) = (span(px, lay.x0, ix, lay.nx), span(pz, lay.z0, iz, lay.nz));
+    if xs.len().saturating_mul(zs.len()) < cell.base.len() {
+        for gz in zs {
+            for gx in xs.clone() {
+                let id = gz * lay.nx + gx;
+                if let Ok(k) = cell
+                    .by_id
+                    .binary_search_by_key(&id, |&i| cell.base.get(i as usize).map_or(0, |p| p.id))
+                    && let Some(p) = cell.by_id.get(k).and_then(|&i| cell.base.get(i as usize))
+                {
+                    computed(p)?;
+                }
+            }
+        }
+    } else {
+        for p in &cell.base {
+            computed(p)?;
+        }
+    }
+    for (i, a) in rows.map_or(&[][..], |r| &r.added[..]).iter().enumerate() {
+        let qx = f64::from(st.at[0]) + a.pos_mm[0] as f64 / 1000.0;
+        let qz = f64::from(st.at[2]) + a.pos_mm[2] as f64 / 1000.0;
+        if inside(qx, qz) {
+            hit(Loc::Added(c, i))?;
+        }
+    }
+    ControlFlow::Continue(())
+}
+
+/// Whether any row of `st` stands within `r` metres of (x, z).
+fn any_within(st: &State, x: f32, z: f32, r: f32) -> bool {
+    cells_near(st, Some([x, z, r.abs()]), st.layout.step)
+        .into_iter()
+        .any(|c| within(st, c, x, z, r, &mut |_| ControlFlow::Break(())).is_break())
+}
+
+/// [`ScatterAccess::occupied`].
+pub fn occupied(world: &World, scatter: u64, points: &[[f32; 3]], radius: f32) -> Vec<bool> {
+    let scatters = stateful(world, scatter);
+    points
+        .iter()
+        .map(|p| scatters.iter().any(|(_, st)| any_within(st, p[0], p[2], radius)))
+        .collect()
 }
 
 /// Whether a row passes `f` (position across the ground for `near`).
@@ -687,13 +899,13 @@ pub fn near(
     skip: usize,
 ) -> Vec<ScatterRowView> {
     let mut out = Vec::new();
-    let f = ScatterFilter {
-        near: Some([at[0], at[2], radius]),
-        ..ScatterFilter::default()
-    };
     for (sid, st) in stateful(world, scatter) {
-        for c in cells_near(st, f.near, st.layout.step) {
-            rows_of(world, sid, st, c, &f, &mut out);
+        for c in cells_near(st, Some([at[0], at[2], radius.abs()]), st.layout.step) {
+            // Never broken off: every row in range is wanted.
+            let _ = within(st, c, at[0], at[2], radius, &mut |loc| {
+                out.extend(view(world, sid, st, loc));
+                ControlFlow::Continue(())
+            });
         }
     }
     for v in &mut out {
