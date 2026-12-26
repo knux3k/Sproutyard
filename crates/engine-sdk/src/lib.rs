@@ -285,6 +285,8 @@ supported! {
     "enum" engine_core::ground::GroundEditMode => GroundEditMode;
     "struct" engine_core::ground::GroundRead => GroundRead;
     "struct" engine_core::ground::GroundRect => GroundRect;
+    "struct" engine_core::ground::GroundChanges => GroundChanges;
+    "struct" engine_core::ground::GroundLog => GroundLog;
     "const" engine_core::ground::NO_GROUND => NO_GROUND;
     "struct" engine_core::ground::GroundStoreAccess => GroundStoreAccess;
     "struct" engine_core::ground::StoreEdit => StoreEdit;

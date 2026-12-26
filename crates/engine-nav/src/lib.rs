@@ -471,6 +471,9 @@ pub struct NavWorld {
     stale: bool,
     /// Scripts' route queries this tick (decision 0488): the tick and the count.
     queries: (u64, u32),
+    /// The number of the next ground change to read (decision 0897); `None` until the first
+    /// read after a build, which starts where the last tick ended.
+    ground_seen: Option<u64>,
 }
 
 impl NavWorld {
@@ -580,8 +583,14 @@ impl Module for NavModule {
             .iter()
             .filter_map(|(id, s)| s.ground.as_ref().map(|g| (*id, g)))
             .collect();
-        if !ground.is_empty() {
+        // The ground change still owed (decision 0897) comes last, eight bytes, and only
+        // while one waits; the ground map is then written even when empty, to keep the order.
+        let owed = engine_core::ground::GroundChanges::owed(world, nav.ground_seen);
+        if !ground.is_empty() || owed.is_some() {
             bytes.extend(postcard::to_allocvec(&ground).ok()?);
+        }
+        if let Some(n) = owed {
+            bytes.extend_from_slice(&n.to_le_bytes());
         }
         Some(bytes)
     }
@@ -594,12 +603,25 @@ impl Module for NavModule {
             ))
         };
         let (saved, rest): (Saved, &[u8]) = postcard::take_from_bytes(bytes).map_err(bad)?;
-        let mut grounds: BTreeMap<u64, ground::GroundRt> = if rest.is_empty() {
-            BTreeMap::new()
+        let (mut grounds, owed): (BTreeMap<u64, ground::GroundRt>, &[u8]) = if rest.is_empty() {
+            (BTreeMap::new(), rest)
         } else {
-            postcard::from_bytes(rest).map_err(bad)?
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let ground_seen = match owed.len() {
+            0 => None,
+            _ => {
+                let Ok(b) = <[u8; 8]>::try_from(owed) else {
+                    return Err(Errors::from(Diagnostic::error(
+                        codes::SNAPSHOT,
+                        "cannot restore navigation state: its ground position is damaged",
+                    )));
+                };
+                Some(u64::from_le_bytes(b))
+            }
         };
         let mut nav = world.remove_resource::<NavWorld>().unwrap_or_default();
+        nav.ground_seen = ground_seen;
         for (id, s) in saved.surfaces {
             if let Some(surf) = nav.surfaces.get_mut(&id)
                 && surf.grid.base.len() == s.base.len()
@@ -1187,7 +1209,12 @@ fn follow_ground(world: &World, nav: &mut NavWorld, scratch: &mut ground::Scratc
         return;
     };
     let mut rects = Vec::new();
-    (access.changed)(world, &mut rects);
+    // Numbered changes, so a change made after this read in the same tick is read at the next
+    // one (decision 0897); ground without numbers gives what changed since the last tick.
+    match engine_core::ground::GroundChanges::since(world, nav.ground_seen, &mut rects) {
+        Some(next) => nav.ground_seen = Some(next),
+        None => (access.changed)(world, &mut rects),
+    }
     for s in nav.surfaces.values_mut() {
         if s.pending || s.ground.is_none() {
             continue;
