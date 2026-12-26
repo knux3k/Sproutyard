@@ -1285,7 +1285,8 @@ mod tests {
                 }
             }
             g.set_cost_pct(if k == 2 { Vec::new() } else { table });
-            graph.again(&g, 0, 4, &tiles);
+            let now = graph.ready_at;
+            graph.again(&g, now, 4, &tiles);
             assert!(graph.rejoin.len() < g.tiles(), "a part: {}", graph.rejoin.len());
             while !graph.complete() {
                 graph.step(&g, &jobs, false);
