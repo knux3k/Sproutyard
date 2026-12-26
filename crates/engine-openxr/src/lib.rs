@@ -825,6 +825,7 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     drop(vignette);
     drop(gpu);
     result?;
+    problems.extend(no_focus(&states, rendered));
     let report = json!({
         "runtime": format!("{} {}", props.runtime_name, props.runtime_version),
         "headset": sys.system_name,
@@ -857,6 +858,17 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         report["frames_unlisted"] = json!(frames_unlisted);
     }
     Ok((sim, report))
+}
+
+/// A run that drew but never had the runtime's input focus. OpenXR gives controller input only
+/// to a focused session, so without this line the run looks like one with broken controllers.
+fn no_focus(states: &[String], rendered: u64) -> Option<String> {
+    let focused = states.iter().any(|s| s == "focused");
+    (rendered > 0 && !focused).then(|| {
+        "the session never had input focus, so the game got no controller input: close the \
+         runtime's menu or dashboard, and let the run last longer"
+            .to_owned()
+    })
 }
 
 /// The runtime is ending the session and the game asked to hear it (decision 0917): sets the
@@ -1020,6 +1032,16 @@ fn render_eyes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_run_without_input_focus_says_why_the_controllers_are_silent() {
+        let states = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        let visible = states(&["idle", "ready", "synchronized", "visible", "stopping"]);
+        assert!(no_focus(&visible, 300).is_some_and(|p| p.contains("input focus")));
+        assert_eq!(no_focus(&states(&["ready", "visible", "focused"]), 300), None);
+        // Nothing drawn: another problem, told elsewhere.
+        assert_eq!(no_focus(&visible, 0), None);
+    }
 
     /// Hooks standing in for a game: they keep what they were fed and set
     /// `WindowControl.close` on the tick after `close_after` ticks, if given.
