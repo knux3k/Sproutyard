@@ -1,0 +1,150 @@
+{
+ "format": "marionette.input-map",
+ "version": 1,
+ "actions": {
+  "grab_left": {
+   "bindings": [
+    {
+     "input": "xr:left/squeeze",
+     "scale": 1
+    },
+    {
+     "input": "xr:left/pinch",
+     "scale": 1
+    },
+    {
+     "input": "key:KeyQ",
+     "scale": 1
+    }
+   ]
+  },
+  "grab_right": {
+   "bindings": [
+    {
+     "input": "xr:right/squeeze",
+     "scale": 1
+    },
+    {
+     "input": "xr:right/pinch",
+     "scale": 1
+    },
+    {
+     "input": "key:KeyE",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_left_trigger": {
+   "bindings": [
+    {
+     "input": "xr:left/trigger",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_left_squeeze": {
+   "bindings": [
+    {
+     "input": "xr:left/squeeze",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_left_primary": {
+   "bindings": [
+    {
+     "input": "xr:left/primary",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_left_secondary": {
+   "bindings": [
+    {
+     "input": "xr:left/secondary",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_left_thumbstick_x": {
+   "bindings": [
+    {
+     "input": "xr:left/thumbstick_x",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_left_thumbstick_y": {
+   "bindings": [
+    {
+     "input": "xr:left/thumbstick_y",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_left_thumbstick_click": {
+   "bindings": [
+    {
+     "input": "xr:left/thumbstick_click",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_right_trigger": {
+   "bindings": [
+    {
+     "input": "xr:right/trigger",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_right_squeeze": {
+   "bindings": [
+    {
+     "input": "xr:right/squeeze",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_right_primary": {
+   "bindings": [
+    {
+     "input": "xr:right/primary",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_right_secondary": {
+   "bindings": [
+    {
+     "input": "xr:right/secondary",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_right_thumbstick_x": {
+   "bindings": [
+    {
+     "input": "xr:right/thumbstick_x",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_right_thumbstick_y": {
+   "bindings": [
+    {
+     "input": "xr:right/thumbstick_y",
+     "scale": 1
+    }
+   ]
+  },
+  "seen_right_thumbstick_click": {
+   "bindings": [
+    {
+     "input": "xr:right/thumbstick_click",
+     "scale": 1
+    }
+   ]
+  }
+ }
+}
