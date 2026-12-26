@@ -145,6 +145,12 @@ pub struct Grid {
     k_q40: i64,
     /// Head differences up to this count as level (see [`STILL_UM`]).
     pub still_um: i64,
+    /// Head differences up to this count as level on a face of a cell that a fine tile owns
+    /// (0 without tiles): the fine tile's own [`Grid::still_um`]. A fine cell holds whole
+    /// cubic centimetres, a far coarser step in level than a coarse cell's, so fine water
+    /// at rest over uneven ground stands a few hundredths of a millimetre off level; the
+    /// coarse grid saw that as a slope across the seam and kept a current going round it.
+    pub seam_still_um: i64,
     /// Deepest face, micrometres, the pull counts (see [`deep_um`]).
     pub deep_um: i64,
     /// Under `FluidWindRest`: on a face the wind leans, a trickle (under one cubic
@@ -359,7 +365,8 @@ impl Grid {
             owned: Vec::new(),
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
-            still_um: STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2),
+            still_um: still_um(cell_mm),
+            seam_still_um: 0,
             deep_um: deep_um(cell_mm, dt),
             wind_min_pull: 0,
             round: None,
@@ -1500,6 +1507,12 @@ impl Grid {
                 // pushed by its whole depth, and water carried uphill by its momentum is held
                 // back by its own weight rather than by the dry cell above it (PHY-13).
                 let old = o[d];
+                let seam = mine || nbs[d].is_some_and(|(n, _)| !self.owned.is_empty() && self.owned[n]);
+                let still = if seam {
+                    self.still_um.max(self.seam_still_um)
+                } else {
+                    self.still_um
+                };
                 let face = match nbs[d].map(|(n, _)| n) {
                     Some(_) if here >= there || old > 0 => depth,
                     Some(n) => self.depth_um(self.vol_in(n, s.kind)),
@@ -1511,7 +1524,7 @@ impl Grid {
                     here + lean[d] - there,
                     c.keep_q16,
                     self.k_q40,
-                    self.still_um,
+                    still,
                     if lean[d] == 0 { 0 } else { self.wind_min_pull },
                 );
                 // A trickle below one cubic centimetre a step that is not growing would never
@@ -1936,6 +1949,14 @@ fn flow(old: u64, depth: i64, dh: i64, keep_q16: u64, k_q40: i64, still_um: i64,
     }
     let kept = if old < 1 << OUT_SHIFT { old as i64 } else { damped };
     kept.saturating_add(pull).max(0) as u64
+}
+
+/// [`Grid::still_um`] for cells `cell_mm` wide: [`STILL_UM`], or two depth steps of one cubic
+/// centimetre and a little more where those are larger.
+pub fn still_um(cell_mm: u32) -> i64 {
+    let area = u128::from(cell_mm) * u128::from(cell_mm);
+    let um_q32 = ((1_000_000u128 << 32) / area.max(1)) as u64;
+    STILL_UM.max(2 * (um_q32 >> 32) as i64 + 2)
 }
 
 /// The deepest face depth (micrometres) a step of `dt` seconds over cells `cell_mm` wide

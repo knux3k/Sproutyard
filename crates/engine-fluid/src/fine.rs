@@ -670,6 +670,7 @@ impl Fine {
         if coarse.owned.is_empty() {
             coarse.owned = vec![false; coarse.cells()];
         }
+        coarse.seam_still_um = crate::grid::still_um(self.cell_mm);
         for b in 0..self.k {
             for a in 0..self.k {
                 let c = self.coarse_cell(key, a, b);
