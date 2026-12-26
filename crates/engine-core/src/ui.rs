@@ -201,6 +201,34 @@ pub struct WindowControl {
     pub close: bool,
 }
 
+/// The game hears the window's close button (or the headset runtime ending the session)
+/// before the run ends, so it can save first (decision 0917). Without it, or with `wait_ms`
+/// 0, the window closes at once, as before. With it the window sets the directly set action
+/// [`CLOSE_ACTION`] to 1, which is recorded, and waits for the game to set
+/// [`WindowControl::close`]. When `wait_ms` passes first (or the player asks to close a
+/// second time), it closes anyway. Headless runs ignore it.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct CloseNotice {
+    /// How long to wait for the game, in milliseconds: 0 is off; other values are held to
+    /// [`CloseNotice::MIN_MS`] ..= [`CloseNotice::MAX_MS`].
+    pub wait_ms: u32,
+}
+
+/// Directly set action that is 1 from the moment a close was asked for (decision 0917).
+pub const CLOSE_ACTION: &str = "window.close";
+
+impl CloseNotice {
+    pub const MIN_MS: u32 = 100;
+    pub const MAX_MS: u32 = 10_000;
+
+    /// How long a host waits for the game after telling it of a close; `None`: close at once.
+    pub fn wait(notice: Option<&Self>) -> Option<std::time::Duration> {
+        notice
+            .filter(|n| n.wait_ms > 0)
+            .map(|n| std::time::Duration::from_millis(u64::from(n.wait_ms.clamp(Self::MIN_MS, Self::MAX_MS))))
+    }
+}
+
 /// A game asks the shipped game's host for a problem report (decision 0578): each new value
 /// of `serial` is one request. The host notices the number rise after a frame's ticks and
 /// writes a report folder (the crash folder's shape, kind `report`); it never writes this
@@ -521,6 +549,17 @@ pub struct UiFontsReady {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_close_notice_waits_only_when_asked_and_within_its_limits() {
+        use std::time::Duration;
+        assert_eq!(CloseNotice::wait(None), None);
+        assert_eq!(CloseNotice::wait(Some(&CloseNotice { wait_ms: 0 })), None);
+        let ms = |wait_ms| CloseNotice::wait(Some(&CloseNotice { wait_ms }));
+        assert_eq!(ms(1), Some(Duration::from_millis(100)));
+        assert_eq!(ms(2_500), Some(Duration::from_millis(2_500)));
+        assert_eq!(ms(u32::MAX), Some(Duration::from_millis(10_000)));
+    }
 
     fn clip(x: f32, y: f32, w: f32, h: f32) -> UiClip {
         UiClip {
