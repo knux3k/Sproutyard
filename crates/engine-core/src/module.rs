@@ -452,7 +452,20 @@ pub struct CrowdAccess {
     /// A row's body (package ANI-13, decision 0832): crowd, row, index in the `BodyTable` (0
     /// none).
     pub body: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
+    /// Adds one row at each point (decision 0827): crowd, points, goal, kind, tag. Returns the
+    /// rows in the points' order; all or nothing.
+    pub add_many: CrowdAddManyFn,
+    /// Sends each row to its own target (decision 0827): crowd, rows, targets (one each).
+    /// Returns how many; all or nothing.
+    pub send_many: CrowdSendManyFn,
 }
+
+/// [`CrowdAccess::add_many`].
+pub type CrowdAddManyFn =
+    fn(&mut World, u64, &[[f32; 3]], u32, u32, u32) -> std::result::Result<Vec<u32>, String>;
+
+/// [`CrowdAccess::send_many`].
+pub type CrowdSendManyFn = fn(&mut World, u64, &[u32], &[CrowdTarget]) -> std::result::Result<u32, String>;
 
 /// [`CrowdAccess::near`].
 pub type CrowdNearFn = fn(&mut World, u64, &[u32], f32, u32) -> std::result::Result<Vec<Vec<u32>>, String>;

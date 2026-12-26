@@ -100,6 +100,8 @@ export function update(self: Entity): void {
   const sent: number = engine.crowdGoal(5, 1, { goal: 0, kind: 1, near: [0, 0, 0, 10] }) + engine.crowdCount(5);
   const taken: Entity = engine.crowdTake(5, row);
   const close: number[][] = engine.crowdNear(5, [row, 2], 3.5, 8);
+  const many: number[] = engine.crowdAddMany(5, [{ x: 1, y: 0, z: 2 }, { x: 3, y: 0, z: 4 }], 0, 1, 2);
+  engine.log(engine.crowdSendMany(5, many, [{ x: 4, y: 0, z: 1 }, { x: 5, y: 0, z: 1 }]));
   engine.log(close.length, close[0].length);
   engine.crowdLook(5, row, { second: { r: 0.8, g: 0.1, b: 0.1, a: 1 }, fade: 0.5, patch: 2, place: 1, hide: 3 });
   engine.crowdLook(5, row, {});
