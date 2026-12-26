@@ -6,7 +6,7 @@
 
 use bevy_ecs::entity::Entity;
 use engine_core::Sim;
-use engine_core::module::{ScatterAccess, ScatterFilter, ScatterPlant};
+use engine_core::module::{ScatterAccess, ScatterFilter, ScatterPlant, ScatterRowView};
 use engine_core::scene::{Scene, SceneId};
 use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Transform};
 use engine_scatter::{ScatterPiece, copies, info, state};
@@ -388,4 +388,126 @@ fn set_stage_by_filter_and_numbers_follow_a_row() {
         },
     );
     assert!(outside.unwrap_err().contains("outside"));
+}
+
+/// Rows close together and across cell edges, some on top of each other.
+fn bed() -> Vec<ScatterPlant> {
+    (0..120u32)
+        .map(|i| ScatterPlant {
+            item: 0,
+            stage: 1 + i % 2,
+            at: [(i % 12) as f32 * 0.9 - 5.0, 0.0, (i / 12) as f32 * 1.7 - 8.0],
+            turn_degrees: (i * 31 % 360) as f32,
+            scale: 1.0,
+        })
+        .collect()
+}
+
+#[test]
+fn planting_many_at_once_ends_as_planting_one_by_one() {
+    let text = scene(48.0, 8.0, Some(state_of(json!([]), 0)));
+    let (mut one, mut many) = (sim(&text), sim(&text));
+    one.run(1);
+    many.run(1);
+    let (a, b) = (access(&one), access(&many));
+    let rows = bed();
+    let singles: Vec<u64> = rows
+        .iter()
+        .map(|p| (a.plant)(&mut one.world, 2, *p).unwrap())
+        .collect();
+    let batch = (b.plant_many)(&mut many.world, 2, &rows, 0.0).unwrap();
+    assert_eq!(batch, singles.into_iter().map(Some).collect::<Vec<_>>());
+    one.run(2);
+    many.run(2);
+    assert_eq!(one.state_hash(), many.state_hash());
+    let shown = |s: &Sim| {
+        (
+            drawn(s, "primitive:capsule"),
+            drawn(s, "primitive:cylinder"),
+            drawn(s, "primitive:cone"),
+        )
+    };
+    assert_eq!(shown(&one), shown(&many));
+    // What was appended is what a rebuild from the save draws and collides with.
+    let before = (shown(&many), many.state_hash());
+    let save = many.save_state();
+    many.restore(&save).unwrap();
+    many.run(0);
+    assert_eq!((shown(&many), many.state_hash()), before);
+
+    // A bad row anywhere plants nothing.
+    let mut bad = bed();
+    bad[60].item = 9;
+    let count = (b.count)(&many.world, 2, ScatterFilter::default()).unwrap();
+    assert!((b.plant_many)(&mut many.world, 2, &bad, 0.0).is_err());
+    assert_eq!(
+        (b.count)(&many.world, 2, ScatterFilter::default()).unwrap(),
+        count
+    );
+}
+
+/// `near` and `occupied` look up grid squares; the answer is the one a look at every row gives.
+#[test]
+fn a_small_search_finds_what_a_look_at_every_row_finds() {
+    let mut s = sim(&scene(48.0, 8.0, Some(state_of(json!([]), 0))));
+    s.run(1);
+    let a = access(&s);
+    (a.plant_many)(&mut s.world, 2, &bed(), 0.0).unwrap();
+    let e = (a.near)(&s.world, 2, [3.0, 0.0, 3.0], 3.0, 1, 0)[0].row;
+    (a.take)(&mut s.world, None, 2, e).unwrap();
+    // Every row there is: a radius that covers the area looks at each one.
+    let all: Vec<ScatterRowView> = (0..)
+        .step_by(64)
+        .map(|skip| (a.near)(&s.world, 2, [0.0; 3], 500.0, 64, skip))
+        .take_while(|page| !page.is_empty())
+        .flatten()
+        .collect();
+    let count = (a.count)(&s.world, 2, ScatterFilter::default()).unwrap();
+    assert_eq!(all.len() as u64, count);
+    let mut points = Vec::new();
+    for i in 0..900u32 {
+        let h = |k: u32| (i.wrapping_mul(k) % 1009) as f32 / 1009.0;
+        points.push([h(389) * 56.0 - 28.0, 0.0, h(631) * 56.0 - 28.0]);
+    }
+    for r in [0.0f32, 0.35, 0.8, 3.0, 11.0] {
+        let taken = (a.occupied)(&s.world, 2, &points, r);
+        for (p, taken) in points.iter().zip(taken) {
+            let want: Vec<u64> = all
+                .iter()
+                .filter(|v| {
+                    let dx = f64::from(v.position[0]) - f64::from(p[0]);
+                    let dz = f64::from(v.position[2]) - f64::from(p[2]);
+                    dx * dx + dz * dz <= f64::from(r) * f64::from(r)
+                })
+                .map(|v| v.row)
+                .collect();
+            let found = (a.near)(&s.world, 2, *p, r, 64, 0);
+            assert_eq!(found.len(), want.len().min(64), "{p:?} within {r}");
+            assert!(found.iter().all(|v| want.contains(&v.row)));
+            assert_eq!(taken, !want.is_empty(), "{p:?} within {r}");
+        }
+    }
+}
+
+#[test]
+fn spacing_counts_rows_planted_earlier_in_the_same_call() {
+    let mut s = sim(&scene(48.0, 8.0, Some(state_of(json!([]), 0))));
+    s.run(1);
+    let a = access(&s);
+    let rows = bed();
+    let free = |p: &[f32; 3], s: &Sim| !(a.occupied)(&s.world, 2, &[*p], 0.5)[0];
+    let before: Vec<bool> = rows.iter().map(|p| free(&p.at, &s)).collect();
+    let got = (a.plant_many)(&mut s.world, 2, &rows, 0.5).unwrap();
+    assert!(got.iter().zip(&before).all(|(g, free)| g.is_none() || *free));
+    // Each spot once more, twice in one call: the second copy of a spot is refused.
+    let spot = ScatterPlant {
+        at: [21.0, 0.0, 21.0],
+        ..rows[0]
+    };
+    let clear = (a.near)(&s.world, 2, spot.at, 0.3, 64, 0);
+    for v in clear {
+        (a.take)(&mut s.world, None, 2, v.row).unwrap();
+    }
+    let twice = (a.plant_many)(&mut s.world, 2, &[spot, spot], 0.3).unwrap();
+    assert!(twice[0].is_some() && twice[1].is_none(), "{twice:?}");
 }
