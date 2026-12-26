@@ -331,6 +331,9 @@ impl BeforeExtract {
     }
 }
 
+/// [`FluidAccess::depths`]: world, points `[x, z]`, out.
+pub type FluidDepths = fn(&World, &[[f32; 2]], &mut [Option<f32>]) -> usize;
+
 /// Fluid reads and edits offered by the fluid module to code that must not depend on it
 /// (scripts' `engine.fluid*` calls, decision 0719). The module inserts it in its `init`; not
 /// simulation state. Points are world `x`, `z`; an area is `[x, z, radius]` (radius 0: the
@@ -342,6 +345,10 @@ impl BeforeExtract {
 pub struct FluidAccess {
     /// Total depth and surface height (world y) at a point; `None` outside every field.
     pub sample: fn(&World, f32, f32) -> Option<[f32; 2]>,
+    /// Total depth at many points `[x, z]` at once: `out[i]` is what `sample` gives as the
+    /// depth at `points[i]` (`None` outside the field), without the surface, the flow or the
+    /// layers. Fills as many as both slices hold; returns how many points lie in the field.
+    pub depths: FluidDepths,
     /// Volume of a type in an area.
     pub volume: fn(&World, &str, [f32; 3]) -> f64,
     /// Adds fluid of one type over an area; returns what fitted.

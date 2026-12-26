@@ -1233,7 +1233,7 @@ impl Fine {
     pub fn cell_at(&self, x: f32, z: f32) -> Option<(&Grid, usize)> {
         let (nx, nz, _, o) = self.coarse;
         let lf = self.cell_mm as f32 / 1000.0;
-        let (fx, fz) = (((x - o[0]) / lf).floor(), ((z - o[1]) / lf).floor());
+        let (fx, fz) = ((x - o[0]) / lf, (z - o[1]) / lf);
         if fx < 0.0 || fz < 0.0 || fx as usize >= nx * self.ratio || fz as usize >= nz * self.ratio {
             return None;
         }
