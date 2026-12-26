@@ -5339,6 +5339,7 @@ script engine.crowdSetData: crowdSetData(crowd: Entity | number, row: number, ta
 script engine.crowdTake: crowdTake(crowd: Entity | number, row: number): Entity
 script engine.curve: curve(keys: { t: number; v: number; mode?: "step" | "linear" | "cubic" }[]): { at(t: number): number }
 script engine.debug: readonly debug: {
+script engine.deleteSave: deleteSave(slot: string): void
 script engine.destroy: destroy(entity: Entity | number, seconds?: number): void
 script engine.dt: readonly dt: number
 script engine.ease: ease(name: Easing, t: number): number

@@ -262,13 +262,15 @@ struct Saves {
 impl Saves {
     const QUICK: &str = "quick";
 
-    fn new(engine: &Engine, sim: &Sim, dir: &str) -> Result<Self, Errors> {
+    fn new(engine: &Engine, sim: &Sim, dir: &str, live: bool) -> Result<Self, Errors> {
         let registry = std::sync::Arc::new(engine_core::module::registry_with(&engine.modules()));
         // Writes stay on the writer thread: the slot actions arrive when a write finishes,
         // and the recording keeps the tick they arrived at.
-        Ok(Self {
-            host: engine_save::SaveHost::open(dir, sim, registry, false)?,
-        })
+        let mut host = engine_save::SaveHost::open(dir, sim, registry, false)?;
+        if live {
+            host.allow_deletes();
+        }
+        Ok(Self { host })
     }
 
     fn quick_save(&mut self, sim: &mut Sim) -> Result<(), Errors> {
@@ -314,6 +316,8 @@ pub(crate) struct LiveSetup<'a> {
     pub watch: bool,
     /// Whether someone asked for the input recording.
     pub record: bool,
+    /// Fed from an input file (a recording): saves are never deleted (decision 0916).
+    pub replaying: bool,
 }
 
 impl Live {
@@ -331,6 +335,7 @@ impl Live {
             mute,
             watch,
             record,
+            replaying,
         } = setup;
         engine_input::keep_recording(&mut sim.world, record);
         #[cfg(not(feature = "save"))]
@@ -361,7 +366,7 @@ impl Live {
             rumble_at: 0,
             #[cfg(feature = "save")]
             saves: match saves {
-                Some(dir) => Some(Saves::new(engine, sim, dir)?),
+                Some(dir) => Some(Saves::new(engine, sim, dir, !replaying)?),
                 None => None,
             },
             crash,
@@ -929,6 +934,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             mute,
             watch: flags.watch,
             record: record.is_some(),
+            replaying: input.is_some(),
         },
         &mut sim,
     )?;

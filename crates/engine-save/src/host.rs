@@ -1,5 +1,5 @@
 //! What a runner does with saves between ticks (decision 0370): autosave and `save_request`
-//! (decision 0076), `load_request`, and the slot list.
+//! (decision 0076), `load_request`, `delete_request` (decision 0916), and the slot list.
 //!
 //! - **Asking** is simulation: a script emits `save_request` or `load_request` with an
 //!   optional `slot` (`engine.save`, `engine.load`). A load request without a slot loads the
@@ -7,6 +7,13 @@
 //! - **The host** ([`SaveHost`]: the window with `--saves`, `scene_run` and `test_run` with
 //!   `saves`) acts after the tick that asked: the saves first, then the load, which waits for
 //!   the writer so it reads what was just saved.
+//! - **Deleting** a slot (`delete_request` with a `slot`, `engine.deleteSave`) removes that
+//!   slot's file, backup and parts and nothing else: the name must pass [`check_slot`], so it
+//!   names a file in the save folder and never a path. A request with no slot deletes
+//!   nothing. Only a host told it is live play ([`SaveHost::allow_deletes`]) deletes: a run
+//!   fed a recording refuses, so a replay never removes a player's saves. Deletes run after
+//!   the tick's saves are written and before its load; the answer is `save.slot.<slot>`
+//!   going to 0, and the events `save_deleted` and `save_delete_failed`.
 //! - **The answer is recorded input**: the direct action [`LOAD_ACTION`] for one tick
 //!   ([`answer`] values), so a replay sees it without any save folder. The events
 //!   `save_loaded` and `save_load_failed` (with the stable code) are for agents and tests.
@@ -43,6 +50,15 @@ pub const LOAD_ACTION: &str = "save.load";
 pub const COUNT_ACTION: &str = "save.slots";
 /// Prefix of the direct action per slot: `save.slot.<slot>`.
 pub const SLOT_ACTION: &str = "save.slot.";
+/// Event kind that asks to delete a slot (decision 0916).
+pub const DELETE_REQUEST: &str = "delete_request";
+/// Event recorded when a delete request was carried out (`existed`: whether any file was there).
+pub const DELETED_EVENT: &str = "save_deleted";
+/// Event recorded when a delete request was refused or failed (nothing was removed, or for
+/// an I/O failure, possibly part of the slot's files).
+pub const DELETE_FAILED_EVENT: &str = "save_delete_failed";
+/// The code of a delete refused because the run is not live play (it is fed a recording).
+pub const DELETE_NOT_LIVE: &str = "save.not_live";
 
 /// Values of [`LOAD_ACTION`]: stable, never reused for another meaning.
 pub mod answer {
@@ -130,6 +146,11 @@ pub struct SaveHost {
     sync: bool,
     /// The slot actions as last fed, so only changes are fed.
     fed: BTreeMap<String, f32>,
+    /// Off unless the runner says this is live play: a replay must not delete real saves.
+    deletes: bool,
+    /// Delete requests of the last tick, in order (`None`: a request without a slot).
+    to_delete: Vec<Option<String>>,
+    pub deleted: u64,
     pub written: u64,
     pub last_write: Option<WriteResult>,
     pub last_load: Option<LoadAnswer>,
@@ -165,6 +186,9 @@ impl SaveHost {
             events_seen: sim.events().end(),
             sync,
             fed: BTreeMap::new(),
+            deletes: false,
+            to_delete: Vec::new(),
+            deleted: 0,
             written: 0,
             last_write: None,
             last_load: None,
@@ -174,6 +198,12 @@ impl SaveHost {
 
     pub fn store(&self) -> &SaveStore {
         self.writer.store()
+    }
+
+    /// Lets `delete_request` remove files. Call it only for live play: never for a run fed
+    /// a recording or an input file, so a replay cannot delete a player's saves.
+    pub fn allow_deletes(&mut self) {
+        self.deletes = true;
     }
 
     fn problem(&mut self, m: String) {
@@ -255,32 +285,102 @@ impl SaveHost {
         if !sim.world.contains_resource::<SaveLabels>() {
             events.extend(self.attach(sim));
         }
-        let load = self.load_requested(sim);
+        let load = self.read_requests(sim);
         if let Err(e) = self.auto.after_step(sim, &self.writer) {
             self.problem(e.to_string());
         }
         if self.sync {
             self.writer.flush();
         }
+        let deletes = std::mem::take(&mut self.to_delete);
+        let mut changed = false;
+        if !deletes.is_empty() {
+            // A write still queued for the slot would make it again after the delete.
+            self.writer.flush();
+            self.collect();
+            for slot in &deletes {
+                self.delete(sim, slot.as_deref());
+            }
+            changed = true;
+        }
         if let Some(slot) = load {
             events.extend(self.load(sim, slot.as_deref()));
             return events;
         }
-        if self.collect() > 0 {
+        if self.collect() > 0 || changed {
             events.extend(self.refresh(sim));
         }
         events
     }
 
-    /// The last `load_request` since the previous call: `Some(None)` for "newest".
-    fn load_requested(&mut self, sim: &Sim) -> Option<Option<String>> {
+    /// Most delete requests honoured per tick; later ones that tick are refused, so a
+    /// script that loops cannot stall a frame on file removals.
+    pub const DELETES_PER_TICK: usize = 16;
+
+    /// Carries out one delete request and records its event.
+    fn delete(&mut self, sim: &mut Sim, slot: Option<&str>) {
+        let refused = |code: &'static str, message: String| -> Errors {
+            engine_core::Diagnostic::error(code, message).into()
+        };
+        let result = match slot {
+            None => Err(refused(
+                codes::BAD_SLOT,
+                "a delete request needs a slot; nothing was deleted".into(),
+            )),
+            Some(_) if !self.deletes => Err(refused(
+                DELETE_NOT_LIVE,
+                "this run is not live play (a recording or input file): saves are not deleted".into(),
+            )),
+            // `SaveStore::delete` checks the name first (decision 0916): only
+            // `<slot>.msave`, its backup and its parts folder in the save folder are removed.
+            Some(s) => self.writer.store().delete(s),
+        };
+        let name = slot.unwrap_or_default();
+        match result {
+            Ok(existed) => {
+                self.deleted += 1;
+                push_event(
+                    sim,
+                    DELETED_EVENT,
+                    serde_json::json!({ "slot": name, "existed": existed }),
+                );
+            }
+            Err(e) => {
+                let code = e.0.first().map_or(codes::IO, |d| d.code).to_string();
+                let error = e.to_string();
+                self.problem(format!("delete {name}: {error}"));
+                push_event(
+                    sim,
+                    DELETE_FAILED_EVENT,
+                    serde_json::json!({ "slot": name, "code": code, "error": error }),
+                );
+            }
+        }
+    }
+
+    /// The last `load_request` since the previous call: `Some(None)` for "newest". Delete
+    /// requests found on the way go to `to_delete`, at most [`SaveHost::DELETES_PER_TICK`].
+    fn read_requests(&mut self, sim: &Sim) -> Option<Option<String>> {
         let mut found = None;
+        let mut over = 0usize;
         for e in sim.events().since(self.events_seen) {
             if e.kind == LOAD_REQUEST {
                 found = Some(e.detail["slot"].as_str().map(str::to_string));
+            } else if e.kind == DELETE_REQUEST {
+                if self.to_delete.len() < Self::DELETES_PER_TICK {
+                    self.to_delete.push(e.detail["slot"].as_str().map(str::to_string));
+                } else {
+                    over += 1;
+                }
             }
         }
         self.events_seen = sim.events().end();
+        if over > 0 {
+            self.problem(format!(
+                "{over} delete requests refused: at most {} a tick",
+                Self::DELETES_PER_TICK
+            ));
+        }
         found
     }
 
@@ -390,6 +490,7 @@ impl SaveHost {
         self.collect();
         serde_json::json!({
             "written": self.written,
+            "deleted": self.deleted,
             "last": self.last_write,
             "load": self.last_load,
             "problems": self.problems,

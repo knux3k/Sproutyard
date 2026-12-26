@@ -193,6 +193,9 @@ pub fn saves(
     let registry = Arc::new(registry_with(sim.modules()));
     let mut host =
         engine_save::SaveHost::with_store(store, sim, registry, true).map_err(|e| e.to_string())?;
+    // Both callers are live: a page a player plays, or a scenario's own folder in memory. A
+    // page never replays a recording into its saves (decision 0916).
+    host.allow_deletes();
     let events = host.attach(sim);
     engine_input::feed(&mut sim.world, &events).map_err(|e| e.to_string())?;
     Ok(host)
