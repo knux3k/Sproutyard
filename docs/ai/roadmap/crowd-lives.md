@@ -101,6 +101,11 @@ graph` (closed form against the search, part against whole); `cargo test -p engi
 crowd_own` (a moved post with a snapshot mid-build; a save right after a load); timing `cargo
 test --release -p engine-nav --test crowd_cost -- --ignored --nocapture`. Linux cloud container.
 
+Later (decision 0827, no package): many rows, each to its own point, in one call: Rust
+`add_rows_at`, `send_rows_each`; scripts `engine.crowdAddMany`, `engine.crowdSendMany`; the
+operations' `crowd_add` `points` and `crowd_send` `to_points`. A batch is checked whole first.
+Proof: `cargo test -p engine-agent --test crowd_many`.
+
 ## NAV-9 Who stands near whom
 
 - Status (NAV-9): done 2026-12-24, PR 548, level usable, 0.5 ms on uncontended cores pending

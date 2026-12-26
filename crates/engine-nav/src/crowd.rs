@@ -453,6 +453,8 @@ impl Module for CrowdModule {
             near: access_near,
             look: access_look,
             body: set_row_body,
+            add_many: add_rows_at,
+            send_many: send_rows_each,
         });
         BeforeExtract::add(world, "crowd", flush);
         CrowdDrawHooks::add(world, draw);
@@ -2095,6 +2097,108 @@ pub fn add_rows(
             )?);
         }
         Ok(out)
+    })
+}
+
+/// Most rows one call adds or sends (each to its own point).
+pub const MANY_ROWS: usize = 10_000;
+
+/// Adds one row at each of `points` (world space, each moved to the nearest open cell),
+/// heading for goal index `goal`, of kind `kind` with tag `tag`. Returns the rows in the
+/// points' order. All or nothing: refused when a point is not finite, when they do not all
+/// fit in the crowd, or past [`MANY_ROWS`].
+pub fn add_rows_at(
+    world: &mut World,
+    crowd: u64,
+    points: &[[f32; 3]],
+    goal: u32,
+    kind: u32,
+    tag: u32,
+) -> std::result::Result<Vec<u32>, String> {
+    if points.len() > MANY_ROWS {
+        return Err(format!("at most {MANY_ROWS} rows a call"));
+    }
+    if points.iter().flatten().any(|v| !v.is_finite()) {
+        return Err("every point must be finite".into());
+    }
+    let tick = world.get_resource::<SimClock>().map_or(0, |c| c.tick);
+    with_crowd(world, crowd, |_, c, rt, s| {
+        if goal as usize >= c.goals.len() {
+            return Err(format!("goal {goal} is past the crowd's {} goals", c.goals.len()));
+        }
+        if kind as usize >= c.kinds.len() {
+            return Err(format!("kind {kind} is past the crowd's {} kinds", c.kinds.len()));
+        }
+        let used = rt.rows.iter().filter(|r| r.status != RowStatus::Free).count();
+        if used + points.len() > c.capacity as usize {
+            return Err(format!(
+                "{} rows do not fit: the crowd holds {used} of {}",
+                points.len(),
+                c.capacity
+            ));
+        }
+        let mut out = Vec::with_capacity(points.len());
+        for &p in points {
+            out.push(add_row(
+                rt,
+                s,
+                c.capacity,
+                p,
+                goal as u16,
+                kind as u16,
+                tag,
+                tick,
+            )?);
+        }
+        Ok(out)
+    })
+}
+
+/// Sends each row of `rows` to its own target, the one at the same place in `targets` (a
+/// point, a row to follow or an entity), as [`send_row`] does for one. Returns how many were
+/// sent. All or nothing: refused when the lists differ in length, past [`MANY_ROWS`], or when
+/// any row or target is refused, before any row is sent.
+pub fn send_rows_each(
+    world: &mut World,
+    crowd: u64,
+    rows: &[u32],
+    targets: &[CrowdTarget],
+) -> std::result::Result<u32, String> {
+    if rows.len() != targets.len() {
+        return Err(format!("{} rows but {} targets", rows.len(), targets.len()));
+    }
+    if rows.len() > MANY_ROWS {
+        return Err(format!("at most {MANY_ROWS} rows a call"));
+    }
+    for t in targets {
+        check_target(world, t)?;
+    }
+    with_crowd(world, crowd, |_, _, rt, _| {
+        for (&i, t) in rows.iter().zip(targets) {
+            if rt
+                .rows
+                .get(i as usize)
+                .is_none_or(|r| r.status == RowStatus::Free)
+            {
+                return Err(format!("crowd {crowd} has no row {i}"));
+            }
+            match *t {
+                CrowdTarget::Row(o) if o == i => return Err(format!("row {i} cannot follow itself")),
+                CrowdTarget::Row(o)
+                    if rt
+                        .rows
+                        .get(o as usize)
+                        .is_none_or(|r| r.status == RowStatus::Free) =>
+                {
+                    return Err(format!("there is no row {o} to follow"));
+                }
+                _ => {}
+            }
+        }
+        for (&i, &t) in rows.iter().zip(targets) {
+            send_one(rt, i, t)?;
+        }
+        Ok(rows.len() as u32)
     })
 }
 
