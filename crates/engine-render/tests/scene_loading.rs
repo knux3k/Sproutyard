@@ -299,3 +299,33 @@ fn the_model_cache_keeps_under_its_cap() {
     );
     assert!(off.cached_assets() >= 1);
 }
+
+/// A hidden window draws no frame (decision 0970): the change still installs and ticks go
+/// on, and the card waits for the models once frames are drawn again. No GPU needed.
+#[test]
+fn a_change_installs_and_ticks_go_on_while_nothing_is_drawn() {
+    let dir = folder("unseen", 1);
+    let mut sim = start(&dir.0);
+    let mut loading = SceneLoading::new();
+    sim.step();
+    change(&mut sim, &dir.0, "heavy.scene.json");
+    sim.step();
+    assert!(sim.held_scene_change().is_some());
+    let start = Instant::now();
+    while !loading.update_unseen(&mut sim) {
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "the scene never installed"
+        );
+        std::thread::yield_now();
+    }
+    assert!(sim.held_scene_change().is_none(), "ticks may run again");
+    let tick = sim.tick();
+    sim.step();
+    assert_eq!(sim.tick(), tick + 1);
+    assert!(!loading.update_unseen(&mut sim), "installed once");
+    // Seen again: the models are still owed, then a prepared frame ends the loading.
+    assert_eq!(loading.update(&mut sim, 1), LoadStep::Busy);
+    loading.prepared();
+    assert_eq!(loading.update(&mut sim, 0), LoadStep::Done);
+}

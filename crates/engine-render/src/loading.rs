@@ -135,6 +135,22 @@ impl SceneLoading {
         LoadStep::Busy
     }
 
+    /// For a loop that ticks without drawing (a hidden window, decision 0970): reads and
+    /// installs a held scene change without waiting for its models, which nothing asks for
+    /// until a frame is prepared; [`SceneLoading::update`] waits for them then. Returns true
+    /// on the call that installed a scene, so the loop can restart its tick clock.
+    pub fn update_unseen(&mut self, sim: &mut Sim) -> bool {
+        if matches!(self.phase, Phase::Uploading { .. }) {
+            if sim.held_scene_change().is_none() {
+                return false;
+            }
+            // The scene that replaced the loading one asked for another change.
+            self.phase = Phase::Idle;
+        }
+        let _ = self.update(sim, 0);
+        matches!(self.phase, Phase::Uploading { .. })
+    }
+
     /// Call after the renderer prepared a frame of the world: once the new world was
     /// prepared, every model it draws is loaded or asked for.
     pub fn prepared(&mut self) {
