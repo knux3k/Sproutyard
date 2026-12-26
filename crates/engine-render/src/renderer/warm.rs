@@ -25,8 +25,8 @@
 //! State is a few bit masks: bit `v` of a mask is variant `v`, bit `t` of `targets` target `t`.
 //!
 //! Warm-up builds on several threads (decision 0904): what it wants is listed first, in a
-//! fixed order, then built on up to `Warm::workers` scoped threads (every core but one by
-//! default), each taking the next item of the list. Every result lands in the slot its item
+//! fixed order, then built on up to `Warm::workers` scoped threads (every core but one, at
+//! most six, by default), each taking the next item of the list. Every result lands in the slot its item
 //! names (a variant's `OnceLock`, a game shader's name), so where a pipeline ends up never
 //! depends on thread timing. The thread that asked waits for them. Pipelines made while they
 //! are late (after the first frame, outside [`Renderer::warm_up`]) are built one after
@@ -63,7 +63,7 @@ pub(super) struct Warm {
     game_seen: Option<(GameShaderStore, bool, [bool; 2])>,
     /// The game shader store whose shaders were last built.
     pub(super) game_built: Option<GameShaderStore>,
-    /// Threads warm-up builds on; 0 is every core but one, at least one.
+    /// Threads warm-up builds on; 0 is every core but one, at least one, at most six.
     workers: usize,
     /// The batch being built, for [`Renderer::warming`].
     pub(super) progress: Progress,
@@ -84,17 +84,25 @@ pub(super) struct Progress {
     total: AtomicU32,
 }
 
+/// Most threads warm-up builds on by default (decision 0904): each costs about 10 MB of peak
+/// memory while it compiles, and past six the first frame is held up by its slowest compiles
+/// more than by the number of threads.
+const MAX_WORKERS: usize = 6;
+
 impl Warm {
     /// Threads to build on: [`Renderer::set_warm_workers`], or every core but one (left to
-    /// the rest of the program), at least one.
+    /// the rest of the program), at least one and at most [`MAX_WORKERS`].
     fn workers(&self) -> usize {
         if self.workers > 0 {
             return self.workers;
         }
-        std::thread::available_parallelism()
-            .map_or(1, |n| n.get().saturating_sub(1))
-            .max(1)
+        default_workers(std::thread::available_parallelism().map_or(1, usize::from))
     }
+}
+
+/// The default thread count on a machine with `cores` cores.
+fn default_workers(cores: usize) -> usize {
+    cores.saturating_sub(1).clamp(1, MAX_WORKERS)
 }
 
 /// Runs `job` on every item on up to `workers` threads; the results come back in the items'
@@ -375,8 +383,9 @@ impl Renderer {
         }
     }
 
-    /// Threads warm-up builds pipelines on (decision 0904); 0 goes back to the default, every
-    /// core but one. One builds them on the thread that asks, one after another.
+    /// Threads warm-up builds pipelines on (decision 0904), any count; 0 goes back to the
+    /// default, every core but one, at most six. One builds them on the thread that asks, one
+    /// after another.
     pub fn set_warm_workers(&mut self, workers: usize) {
         self.warm.workers = workers;
     }
@@ -416,6 +425,12 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn default_workers_leave_a_core_and_stop_at_six() {
+        let got: Vec<usize> = [1, 2, 4, 7, 8, 16, 64].map(default_workers).to_vec();
+        assert_eq!(got, vec![1, 1, 3, 6, 6, 6, 6]);
+    }
 
     #[test]
     fn built_results_keep_the_order_of_their_items_on_any_thread_count() {

@@ -16,7 +16,7 @@ one core of many.
 - `Renderer::warm_pipelines` first lists what it wants, in a fixed order: the stored game
   shaders' stereo and coverage forms by shader name, then per target the lit, skinned and
   particle variants. `warm::build_all` builds the list on up to N scoped threads
-  (`sproutyard-warm-<n>`, N = available cores minus one, at least one); each takes the next
+  (`sproutyard-warm-<n>`, N = available cores minus one, at least one and at most six, see below); each takes the next
   item not taken. Every item names its slot (a variant's `OnceLock`, a form's `OnceLock`), so
   where a pipeline ends up never depends on timing. Threads are scoped: all have ended when
   the call returns, and a panic in one goes on in the caller.
@@ -53,3 +53,20 @@ times faster on 3 threads; user time above wall time).
 
 `warm_up_on_one_thread_or_several_makes_the_same_pipelines_and_picture` (same pipeline
 count, same pixels, no late pipeline); the engine-render suite with a GPU; drift hash.
+
+## Cap on the default thread count (same day)
+
+A review asked for an upper bound: on a 16-core PC the default made 15 threads. The default
+is now every core but one, at least one and at most six (`MAX_WORKERS`);
+`set_warm_workers(n)` still takes any count, for tests and comparisons.
+
+Measured (release, lavapipe, `MESA_SHADER_CACHE_DISABLE=true`, 4 cores, the timed test's
+scene with 24 stored shaders, 162 pipelines, one process per count; peak resident memory
+from `VmHWM`): 1 worker 25.4 s, 2063 MB; 2: 14.9 s, 2072 MB; 3: 9.3 s, 2082 MB; 4: 7.6 s,
+2093 MB; 6: 9.5 s, 2109 MB; 8: 8.3 s, 2123 MB; 12: 8.7 s, 2165 MB. Each worker costs about
+10 MB of peak memory (the compiler's own state and a stack), against about 1.9 GB the frame
+needs anyway, so memory does not set the cap. Time does: past the cores there is no gain,
+and with 162 items of uneven cost the slowest compiles hold up the frame long before six
+threads run out of work. Six keeps a handheld or headset with 8 threads at six (the rest for
+loading and the system) and costs a 16-core PC little: about 60 MB at most over one thread.
+A real driver's compiler may hold more per thread; that is not measured here.
