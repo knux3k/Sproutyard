@@ -479,7 +479,15 @@ pub(super) fn aim(
         }
         let at = c == route.corners[k]
             || goal_gap(g, row.pos, s.on_ground(g.centre[route.corners[k] as usize], 0.0)) < REACHED;
-        if at || (look && g.line_open(c, route.corners[k + 1])) {
+        // Where cells have costs, a corner in sight is still walked to unless the straight
+        // line past it is no dearer (decision 0829).
+        let past = || {
+            let (via, next) = (route.corners[k], route.corners[k + 1]);
+            g.line_open(c, next)
+                && (g.cost_pct.is_empty()
+                    || g.line_cost(c, next) <= g.line_cost(c, via) + g.line_cost(via, next))
+        };
+        if at || (look && past()) {
             k += 1;
         } else {
             break;

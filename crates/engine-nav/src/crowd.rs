@@ -1119,6 +1119,15 @@ fn ahead(g: &Grid, f: &Field, c: u32) -> Option<u32> {
         if !g.line_open(c, n) {
             break;
         }
+        // Where cells have costs the straight line must be no dearer than the way down the
+        // field, or rows would cut through mud and off a road (decision 0829).
+        let (here, there) = (f.cost[c as usize], f.cost[n as usize]);
+        if !g.cost_pct.is_empty()
+            && here != UNSET
+            && g.line_cost(c, n) > u64::from(here.saturating_sub(there))
+        {
+            break;
+        }
         best = n;
         cur = n;
     }

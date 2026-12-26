@@ -361,10 +361,16 @@ impl TileGraph {
         points.push(goal);
         points.dedup();
         // Where two points see each other the straight line is kept as it is (smoothing
-        // keeps or shortens it), so a search runs only round what stands between them.
+        // keeps or shortens it), so a search runs only round what stands between them. With
+        // costs painted, only inside a tile of one cost: elsewhere the line could cross mud
+        // or leave a road (decision 0829).
+        let straight = |a: u32, b: u32| {
+            let t = g.tile_of(a);
+            g.line_open(a, b) && (g.cost_pct.is_empty() || (t == g.tile_of(b) && plain(t).is_some()))
+        };
         let mut cells = vec![start];
         for w in points.windows(2) {
-            if g.line_open(w[0], w[1]) {
+            if straight(w[0], w[1]) {
                 cells.push(w[1]);
             } else if !piece(g, w[0], w[1], &mut cells) {
                 // The grid changed under the graph: no route until it is rebuilt.
@@ -569,9 +575,37 @@ fn doors_of(g: &Grid, t: u32) -> Vec<Door> {
         for run in runs(g, pair) {
             let (_, _, c, o, cost) = run[run.len() / 2];
             out.push((c, o, cost & !LINK));
+            if let Some((_, _, c, o, cost)) = cheap_crossing(g, run) {
+                out.push((c, o, cost));
+            }
         }
     }
     out
+}
+
+/// Where cost boxes or the ground make part of a run cheaper than its middle (a road over the
+/// tile's edge, the dry end of a muddy one): the middle of the first longest stretch of its
+/// cheapest crossings, a second doorway (decision 0829). `None`: the middle is as cheap.
+fn cheap_crossing(g: &Grid, run: &[Crossing]) -> Option<Crossing> {
+    if g.cost_pct.is_empty() || run.len() < 2 {
+        return None;
+    }
+    // By the two cells' costs, not the step's: a run holds side and diagonal steps.
+    let dear = |e: &Crossing| {
+        let of = |c: u32| u64::from(g.weight(c)) * u64::from(g.cost_pct[c as usize]);
+        of(e.2) + of(e.3)
+    };
+    let least = run.iter().map(dear).min()?;
+    if dear(&run[run.len() / 2]) == least {
+        return None;
+    }
+    let mut best: &[Crossing] = &[];
+    for part in run.chunk_by(|p, q| (dear(p) == least) == (dear(q) == least)) {
+        if dear(&part[0]) == least && part.len() > best.len() {
+            best = part;
+        }
+    }
+    best.get(best.len() / 2).copied()
 }
 
 /// Adds tile `t` and the tiles round it (one floor of a flat grid) to `out`.

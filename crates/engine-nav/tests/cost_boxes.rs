@@ -218,6 +218,111 @@ fn boxes_painted_where_they_changed_give_a_whole_paint() {
     assert_eq!(table(&a), (Vec::new(), 100));
 }
 
+/// Mud laid across the way while rows walk, half of them by the shared field to a goal and half
+/// by routes of their own: both kinds go round it. The state is the same on 1 and 4 threads
+/// and after a snapshot taken on the tick after the change.
+#[test]
+fn rows_by_field_and_by_routes_of_their_own_go_round_new_mud() {
+    // The mud lies in a corner at first.
+    let mud = [-28.0, -28.0, 6.0, 6.0, 20.0];
+    let build = |threads: usize| {
+        let mut s = sim(64.0, &[mud]);
+        s.world.insert_resource(engine_jobs::Jobs::with_threads(threads));
+        for _ in 0..3 {
+            s.step();
+        }
+        for r in 0..40u32 {
+            let p = [-26.0, 0.0, (r % 10) as f32 * 0.8 - 4.0];
+            crowd::add_rows(&mut s.world, CROWD, p, 0.0, 1, 0, 0, r).unwrap();
+            if r % 2 == 0 {
+                let to = CrowdTarget::Point([26.0, 0.0, p[2]]);
+                crowd::send_row(&mut s.world, CROWD, r, to).unwrap();
+            }
+        }
+        s
+    };
+    // Returns how many row ticks were spent in the mud after it was laid, by kind.
+    let go = |s: &mut Sim, from: u32, to: u32| -> [u32; 2] {
+        let mut wet = [0u32; 2];
+        for t in from..to {
+            if t == 300 {
+                shift(s, 1000, 33.0);
+                let w = &mut s.world;
+                for (mut p, mut c) in w.query::<(&mut Transform, &mut NavCost)>().iter_mut(w) {
+                    p.translation.z = 0.0;
+                    c.size.z = 24.0;
+                }
+            }
+            s.step();
+            for (r, row) in s
+                .world
+                .resource::<crowd::CrowdWorld>()
+                .rows(CROWD)
+                .unwrap()
+                .iter()
+                .enumerate()
+            {
+                if t > 300 && (row.pos[0] - 5.0).abs() < 2.5 && row.pos[2].abs() < 11.5 {
+                    wet[r % 2] += 1;
+                }
+            }
+        }
+        wet
+    };
+    let mut a = build(1);
+    go(&mut a, 0, 301);
+    let snap = a.save_state();
+    let mut b = build(4);
+    b.restore(&snap).unwrap();
+    // A row others press may clip a corner for a few ticks (crossing takes one over 200).
+    let wet = go(&mut a, 301, 4000);
+    assert!(wet[0] < 40 && wet[1] < 40, "row ticks in the mud: {wet:?}");
+    assert_eq!(go(&mut b, 301, 4000), wet);
+    assert_eq!(a.state_hash(), b.state_hash());
+    let mut c = build(4);
+    go(&mut c, 0, 4000);
+    assert_eq!(a.state_hash(), c.state_hash());
+    let past = |r: &crowd::Row| r.pos[0] > 10.0;
+    let rows = a.world.resource::<crowd::CrowdWorld>().rows(CROWD).unwrap();
+    assert_eq!(rows.iter().filter(|r| past(r)).count(), 40, "all got past it");
+}
+
+/// A road beside the straight way, off every tile edge's middle: rows by the field and rows by
+/// routes of their own both walk along it, and straight on without it.
+#[test]
+fn rows_take_a_road_beside_their_way() {
+    let walk = |cost: f32| -> [f32; 2] {
+        // 3 m wide, 9 to 12 m beside the way, from -20 to 20.
+        let mut s = sim(64.0, &[[0.0, 10.5, 40.0, 3.0, cost]]);
+        for _ in 0..3 {
+            s.step();
+        }
+        for r in 0..8u32 {
+            let p = [-26.0, 0.0, r as f32 * 0.8 - 3.0];
+            crowd::add_rows(&mut s.world, CROWD, p, 0.0, 1, 0, 0, r).unwrap();
+            if r % 2 == 0 {
+                let to = CrowdTarget::Point([26.0, 0.0, 0.0]);
+                crowd::send_row(&mut s.world, CROWD, r, to).unwrap();
+            }
+        }
+        let (mut on, mut all) = ([0u32; 2], [0u32; 2]);
+        for _ in 0..4000 {
+            s.step();
+            let rows = s.world.resource::<crowd::CrowdWorld>().rows(CROWD).unwrap();
+            for (r, row) in rows.iter().enumerate() {
+                if row.pos[0].abs() < 14.0 {
+                    all[r % 2] += 1;
+                    on[r % 2] += u32::from((row.pos[2] - 10.5).abs() < 1.8);
+                }
+            }
+        }
+        std::array::from_fn(|k| on[k] as f32 / all[k].max(1) as f32)
+    };
+    let road = walk(0.3);
+    assert!(road[0] > 0.8 && road[1] > 0.8, "share on the road: {road:?}");
+    assert_eq!(walk(1.0), [0.0, 0.0]);
+}
+
 /// The timing: one box of many steps aside every tenth tick over 512 x 512 cells, with 500 rows
 /// walking to points of their own. Prints navigation's and the crowd's time a tick.
 #[test]
