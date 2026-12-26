@@ -3071,9 +3071,12 @@ fn weather_budgets() {
         );
         (
             r["avg_ms"].as_f64().unwrap(),
-            r["allocs_per_tick"].as_f64().unwrap(),
+            // Absent when the run allocated nothing, as an empty scene's ticks do.
+            r["allocs_per_tick"].as_f64().unwrap_or(0.0),
         )
     };
+    // Absent must mean none, not uncounted: this binary counts allocations.
+    assert!(engine_host::alloc::stats().total_allocs > 0);
     let (ms, allocs) = run("weather", true);
     let (_, base) = run("none", false);
     check(
