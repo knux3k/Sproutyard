@@ -727,13 +727,20 @@ fn part_cost_table() {
         std::fs::write(dir.join("assets/cost.parts"), &bytes).unwrap();
         for (level, near, mid) in [("near", 200.0, 250.0), ("mid", 1.0, 250.0), ("far", 1.0, 2.0)] {
             let (ms, stats) = frame(&scene(true, near, mid), Some(places));
+            // Near and mid part instances are 4-byte copy indices beside the 1,000 copies
+            // (76 bytes each, decision 0848); far copies are whole instances.
+            let sent = if level == "far" {
+                stats.instances as usize * 76
+            } else {
+                1000 * 76 + stats.instances as usize * 4
+            };
             println!(
                 "| {places} | {level} | {ms:.3} ms | {} | {} | {} | {} KB | {} KB |",
                 stats.draw_calls,
                 stats.instances,
                 stats.triangles,
                 bytes.len() / 1024,
-                stats.instances as usize * 76 / 1024
+                sent / 1024
             );
         }
     }

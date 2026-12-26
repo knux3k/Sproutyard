@@ -4,8 +4,8 @@
 //!
 //! Ownership: [`GpuLibrary`] (in `Crowds::libraries`, by file) owns the library's meshes on the
 //! GPU, joined into one vertex, skin and index buffer so every mesh draws from the same
-//! bindings. `prepare` (in `crowd.rs`) appends the frame's part instances to the crowd instance
-//! list and pushes one [`PartsCall`] per crowd and level; [`write_args`] fills the indirect
+//! bindings. `prepare` (in `crowd.rs`) lists the frame's part instances, each the index of its
+//! copy in the crowd instances (decision 0848), and pushes one [`PartsCall`] per crowd and level; [`write_args`] fills the indirect
 //! arguments once per frame.
 
 use crate::skinning::SkinVertex;
@@ -49,9 +49,10 @@ pub(crate) struct GpuLibrary {
     pub(super) bake: String,
     /// The part uniform its draws read (one entry: slot 0, no part index for looks).
     pub(super) part_uniform: wgpu::Buffer,
-    /// Group 3 of the crowd pipelines for this library: the bake's pose image, its own part
-    /// uniform, plain looks and the body palette. Made once the bake is on the GPU.
-    pub(super) group: Option<wgpu::BindGroup>,
+    /// Group 3 of the parts pipelines for this library: the bake's pose image, its own part
+    /// uniform, plain looks, the body palette and the frame's copies (decision 0848), with the
+    /// copies buffer it was made on. Made again when that buffer is replaced.
+    pub(super) group: Option<(wgpu::BindGroup, wgpu::Buffer)>,
 }
 
 impl GpuLibrary {
