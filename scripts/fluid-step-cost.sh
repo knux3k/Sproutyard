@@ -5,7 +5,7 @@
 #   scripts/fluid-step-cost.sh
 # A change that earns its cost raises LIMIT: set it 2 % above the count printed here.
 set -euo pipefail
-LIMIT=1710000000
+LIMIT=1672000000
 cd "$(dirname "$0")/.."
 
 bin=$(cargo test --release --locked -p engine-fluid --test step_cost --no-run --message-format=json |

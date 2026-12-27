@@ -48,7 +48,7 @@ the `sproutyard` tool; a game adds it to its engine features).
   weather's, else `Wind`) carries. Same sources, sinks, edits and ledger; `points` list
   them after the layers (m3/m2). It pushes the top liquid: lakes tilt; `FluidWindRest`
   lets calm water sleep, `FluidWindSettle` tilts a sea at once, `FluidNoWind` stops it.
-- Cost: still water sleeps (`FluidSettle`: sooner); moving 256 x 256 ~3 ms, surface, gases
+- Cost: still water sleeps (`FluidSettle` sooner); moving 256 x 256 ~3 ms, surface, gases
   +0.5. `FluidBands` `{}` (`every` > 1): a band of rows a tick, 1/3 the peak.
 - Errors: `fluid.field`, `fluid.types`, `fluid.ground`, `fluid.state`. A broken field
-  does not step; a fluid_error event says why.
+  stops; a fluid_error event says why.

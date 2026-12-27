@@ -18,6 +18,8 @@ the same state hash, and no check noticed. Measured version by version:
 - `Grid::track`: steps keep the marks only after the first calm search asked for them. That
   search goes through the whole field, so nothing before it is needed. Fine tiles never do.
 - `neighbours` writes its four lookups out instead of mapping an array.
+- `outflow` is built twice: with and without the questions that only a grid under fine tiles
+  or one with `FluidSettle` needs (0896, 0960). Asked on every face, they cost 4 % of a step.
 - `scripts/fluid-step-cost.sh` counts the instructions of 100 ticks of that pond under valgrind
   and fails 2 % above today's count. The count repeats within 0.05 %, where times on a shared
   machine move by more than what was lost. The budgets job runs it on main and in full runs.
@@ -27,4 +29,5 @@ cost raises it in the same pull request.
 
 ## Result
 
-1,724 to 1,677 million instructions on main as it was. State hashes do not change.
+1,724 to 1,677 million instructions on main as it was, and 1,639 million together with decisions
+0875 to 0899, 0960 and 0961. State hashes do not change.

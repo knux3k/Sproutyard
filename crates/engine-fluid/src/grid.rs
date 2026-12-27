@@ -798,6 +798,7 @@ impl Grid {
                 left[id as usize] += new - vol;
                 changed += 1;
                 let ch = self.chunk_of(c);
+                self.touched[ch] = true;
                 self.awake[ch] = true;
                 self.dirty[ch] = true;
                 self.redraw[ch] = true;
@@ -842,6 +843,7 @@ impl Grid {
                     }
                     if amt != 0 {
                         let ch = self.chunk_of(c);
+                        self.touched[ch] = true;
                         self.awake[ch] = true;
                         self.dirty[ch] = true;
                         self.redraw[ch] = true;
@@ -1015,6 +1017,7 @@ impl Grid {
         }
         // Pass A: outflows of the cells of chunks in set A, piece by piece, from the old state.
         let me = &*self;
+        let extra = !me.owned.is_empty() || me.settle.head_um > 0;
         let pieces = self.pieces_in(&set_a);
         type PartA = (Vec<[u64; 4]>, bool, Vec<bool>);
         let parts_a: Vec<Option<PartA>> = self.run_pieces(jobs, &pieces, |p| {
@@ -1028,12 +1031,17 @@ impl Grid {
             me.each_cell(p, &set_a, |cell, x, z, local| {
                 let (local, l) = (local * me.layers, me.layers);
                 if !me.track {
-                    new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + l]);
+                    let outs = &mut outs[local..local + l];
+                    new_kind |= if extra {
+                        me.outflow::<true>(cell, x, z, consts, outs)
+                    } else {
+                        me.outflow::<false>(cell, x, z, consts, outs)
+                    };
                     return;
                 }
                 let mut old = [[0u64; 4]; MAX_LAYERS];
                 old[..l].copy_from_slice(&outs[local..local + l]);
-                new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + l]);
+                new_kind |= me.outflow::<true>(cell, x, z, consts, &mut outs[local..local + l]);
                 if outs[local..local + l] != old[..l] {
                     moved[x / CHUNK - p.cx0] = true;
                 }
@@ -1655,7 +1663,18 @@ impl Grid {
 
     /// Pass A for one cell: writes the new outflow of each of its slots into `outs`.
     /// Returns whether some flow goes to a cell that has no slot of its type yet.
-    fn outflow(&self, cell: usize, x: usize, z: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
+    ///
+    /// `EXTRA` is false in a grid that neither lies under fine tiles nor has `FluidSettle`:
+    /// a fine tile, where most cells are. Two copies of the loop, as a C `static inline`
+    /// called with a constant gives: asking on every face cost 4 % of a step (decision 0963).
+    fn outflow<const EXTRA: bool>(
+        &self,
+        cell: usize,
+        x: usize,
+        z: usize,
+        consts: &[Consts],
+        outs: &mut [[u64; 4]],
+    ) -> bool {
         let mut new_kind = false;
         // A dry cell sends nothing (the slot loop below would only zero its outflows). Nor does
         // a wall: water whose ground went from under it stays until the ground is back, where
@@ -1706,7 +1725,8 @@ impl Grid {
                 [0; 4]
             };
             let mut o = outs[si];
-            let mine = !self.owned.is_empty() && self.owned[cell];
+            let (tiled, settles) = (EXTRA && !self.owned.is_empty(), EXTRA && self.settle.head_um > 0);
+            let mine = tiled && self.owned[cell];
             for d in 0..4 {
                 let there = match nbs[d].map(|(n, _)| n) {
                     Some(n) if mine && self.owned[n] => {
@@ -1735,7 +1755,7 @@ impl Grid {
                 // pushed by its whole depth, and water carried uphill by its momentum is held
                 // back by its own weight rather than by the dry cell above it (PHY-13).
                 let old = o[d];
-                let seam = mine || nbs[d].is_some_and(|(n, _)| !self.owned.is_empty() && self.owned[n]);
+                let seam = tiled && (mine || nbs[d].is_some_and(|(n, _)| self.owned[n]));
                 let still = if seam {
                     self.still_um.max(self.seam_still_um)
                 } else {
@@ -1743,7 +1763,7 @@ impl Grid {
                 };
                 // Under `FluidSettle` water this slow over a head this small only fades.
                 let dh = here + lean[d] - there;
-                if self.settle.fades(old, depth, dh, seam) {
+                if settles && self.settle.fades(old, depth, dh, seam) {
                     o[d] = if old < SETTLED { 0 } else { old / 2 };
                     continue;
                 }
@@ -2216,11 +2236,10 @@ impl Settle {
         }
     }
 
+    /// Asked only when the rule is on (`head_um` over 0).
     fn fades(&self, old: u64, depth: i64, dh: i64, seam: bool) -> bool {
         let head = if seam { self.seam_um } else { self.head_um };
-        head > 0
-            && dh.unsigned_abs() <= head.unsigned_abs()
-            && old <= depth.unsigned_abs().saturating_mul(self.speed_q24)
+        dh.unsigned_abs() <= head.unsigned_abs() && old <= depth.unsigned_abs().saturating_mul(self.speed_q24)
     }
 }
 

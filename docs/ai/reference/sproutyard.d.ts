@@ -1808,6 +1808,14 @@ type FluidNoWind = Record<string, never>;
 /** On a field's entity: the field rests (decision 0894). Its coarse grid, its fine tiles, its gases, sources and sinks do not step, and tiles do not follow their foci; its surface is still drawn and `sample`, `add`, `remove` and `fill_level` work as ever. What changed while it rested (edits, ground read again) stays marked awake and steps once the marker is taken off. Unlike `Inactive`, the water stays in view: for a game that changes much at once (a skipped day) and wants the step held for a while. */
 type FluidRest = Record<string, never>;
 
+/** On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960. */
+type FluidSettle = {
+  /** Millimetres from one coarse cell to the next; 0 turns the rule off. */
+  level_mm: number;
+  /** Millimetres a second. */
+  speed_mm_s: number;
+};
+
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
   field: number;
@@ -5823,6 +5831,7 @@ interface Components {
   FluidIgnore: FluidIgnore;
   FluidNoWind: FluidNoWind;
   FluidRest: FluidRest;
+  FluidSettle: FluidSettle;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
