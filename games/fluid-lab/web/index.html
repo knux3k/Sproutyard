@@ -116,7 +116,7 @@ try {
       const a = performance.now();
       // The engine makes up for lost time with more ticks a frame. When two ticks no longer
       // fit a frame that only makes it worse, so then a crowded tank runs slower instead.
-      clock += Math.min(Math.max(0, now - last), lean ? (cost > 17 ? 17 : 34) : cost > 13 ? 17 : 50);
+      clock += Math.min(Math.max(0, now - last), cost > 8 ? 17 : 50);
       last = now;
       const ticks = game.frame(clock);
       const took = performance.now() - a;

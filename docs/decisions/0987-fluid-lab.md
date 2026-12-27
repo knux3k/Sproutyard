@@ -37,9 +37,15 @@ simulation in a job.
 - A frozen body moves by the speed the solve left it, and its weight counts from the next one.
   Weighed first, a standing block sank into the floor a little each step and leaned over.
 
+- What a kind is (weight, heat, what it becomes, colour) is one row of a table, room for 64. What
+  two kinds do to each other is written out in `react`, by the one that acts. Runs of kinds
+  (liquids, bricks, powders, gases) are told apart by number.
+- 28 places for buttons: tabs, the open tab's 14 things, and the tools always at hand. The rows of an
+  upright screen are the columns of a wide one.
+
 ## Checked
 
-`volcano`, `quench`, `nitro`, `crush` and `sodium` (state hashes pinned), and the page at phone
+`volcano`, `quench`, `nitro`, `crush`, `sodium`, `foam` and `foundry` (state hashes pinned), and the page at phone
 size with touch in a headless browser. `proof-fluid-lab` and `proof-fluid-lab-render` pass. The
 first allows 48 MiB of growth: memory steps up once after the warm-up, by 32.0 MiB at 600 ticks
 and 32.2 at 4,000, so it does not leak. What takes that step was not traced; the arrays are 5 MB.

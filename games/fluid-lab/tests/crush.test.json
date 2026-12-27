@@ -9,7 +9,7 @@
         "entity": 3,
         "path": "ScriptState.data.under",
         "op": "eq",
-        "value": 17
+        "value": 29
       }
     },
     {
@@ -19,7 +19,7 @@
       }
     },
     {
-      "state_hash": "e5038f0568416e5b924c5c2959699112d88b1e041156596ed325c0f88d2c226b"
+      "state_hash": "d86d7229b59b5bb8d82174961fc5526ab736371c708892110548d893a9a08d77"
     }
   ]
 }

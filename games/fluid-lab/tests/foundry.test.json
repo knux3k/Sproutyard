@@ -1,0 +1,25 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "input": "tests/foundry.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 3,
+        "path": "ScriptState.data.under",
+        "op": "eq",
+        "value": 25
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "ef61134e1431bf0c219319eecea3628047fad4f33ffb379fa720941585c1679f"
+    }
+  ]
+}

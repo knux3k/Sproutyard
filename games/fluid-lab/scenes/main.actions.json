@@ -258,6 +258,38 @@
     }
    ]
   },
+  "t25": {
+   "bindings": [
+    {
+     "input": "key:KeyJ",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t26": {
+   "bindings": [
+    {
+     "input": "key:KeyK",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t27": {
+   "bindings": [
+    {
+     "input": "key:KeyL",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t28": {
+   "bindings": [
+    {
+     "input": "key:KeyY",
+     "scale": 1.0
+    }
+   ]
+  },
   "k1": {
    "bindings": [
     {
@@ -326,6 +358,30 @@
    "bindings": [
     {
      "input": "key:Numpad9",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k10": {
+   "bindings": [
+    {
+     "input": "key:Numpad0",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k11": {
+   "bindings": [
+    {
+     "input": "key:NumpadAdd",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k12": {
+   "bindings": [
+    {
+     "input": "key:NumpadSubtract",
      "scale": 1.0
     }
    ]

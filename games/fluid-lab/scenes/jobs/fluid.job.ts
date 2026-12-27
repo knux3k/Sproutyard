@@ -27,7 +27,7 @@ const SRC = 104000; // matter expanding in the cell
 const PRES = 112000; // the last pressure, where the next solve starts
 // ... per kind (16 numbers each).
 const PROP = 120000;
-const TICK = 120512; // how long this step is, in seconds
+const TICK = 121024; // how long this step is, in seconds
 
 // Blocks of `grid`: per cell, and 12 for each floating solid.
 const GU = 0; // speed through the left face
@@ -67,38 +67,63 @@ const WAX = 7;
 const MERCURY = 8;
 const NITRO = 9;
 const BRINE = 10;
+const VINEGAR = 11;
+const ALCOHOL = 12;
+const PEROXIDE = 13;
+const IRONMELT = 14;
+const GLASSMELT = 15;
+const FOAM = 16;
 // Solids: bricks, which hold together. Crushed, each becomes the powder CRUSH further on.
-const ICE = 11;
-const STONE = 12;
-const HARDWAX = 13;
-const TOFFEE = 14;
-const HARDMERC = 15;
-const CRUSH = 5;
+const ICE = 20;
+const STONE = 21;
+const HARDWAX = 22;
+const TOFFEE = 23;
+const HARDMERC = 24;
+const IRON = 25;
+const GLASS = 26;
+const DRYICE = 27;
+const CRUSH = 8;
 // Powders: loose grains, which pile up, and thicken a liquid to slush.
-const SNOW = 16;
-const GRIT = 17;
-const CRUMBS = 18;
-const SUGAR = 19;
-const FROST = 20;
-const SAND = 21;
-const SALT = 22;
-const GUNPOWDER = 23;
-const SODIUM = 24;
-const COAL = 25;
+const SNOW = 28;
+const GRIT = 29;
+const CRUMBS = 30;
+const SUGAR = 31;
+const FROST = 32;
+const FILINGS = 33;
+const SHARDS = 34;
+const DRYSNOW = 35;
+const SAND = 36;
+const SALT = 37;
+const GUNPOWDER = 38;
+const SODIUM = 39;
+const COAL = 40;
+const SODA = 41;
+const THERMITE = 42;
+const CEMENT = 43;
+const MAGNESIUM = 44;
+const RUST = 45;
 // Gases.
-const STEAM = 26;
-const SMOKE = 27;
-const FIRE = 28;
-const MIST = 29;
-const VAPOUR = 30;
-const FIZZ = 31;
+const STEAM = 48;
+const SMOKE = 49;
+const FIRE = 50;
+const MIST = 51;
+const VAPOUR = 52;
+const FIZZ = 53;
+const HYDROGEN = 54;
+const CO2 = 55;
+const SPIRIT = 56;
 
+// What stands in a cell. All below DRAIN are solid.
 const EDGE = 1;
 const WALL = 2;
 const HOT = 3;
 const COLD = 4;
-const DRAIN = 5;
-const NOZZLE = 6;
+const METAL = 5;
+const FUSE = 6;
+const LIT = 7; // a fuse that burns
+const FAN = 8; // and three more: blowing up, right, down, left
+const DRAIN = 12;
+const NOZZLE = 13;
 
 function rnd(q: Int32Array): number {
   let s = q[HD + 1];
@@ -121,7 +146,7 @@ function cellOf(q: Int32Array, x: number, y: number): i32 {
 function prop(
   f: Float32Array, k: i32, rho: number, visc: number, cls: number, heat: number, cond: number,
   low: number, lowKind: number, lowStore: number, high: number, highKind: number, highStore: number,
-  rise: number, life: number,
+  rise: number, life: number, r: number, g: number, b: number,
 ): void {
   const o = PROP + k * 16;
   f[o] = rho;
@@ -137,6 +162,9 @@ function prop(
   f[o + 10] = highStore;
   f[o + 11] = rise;
   f[o + 12] = life;
+  f[o + 13] = r;
+  f[o + 14] = g;
+  f[o + 15] = b;
 }
 
 // An empty tank of `gw` by `gh` cells.
@@ -152,44 +180,67 @@ export function reset(f: Float32Array, q: Int32Array, gw: i32, gh: i32, seed: i3
       if (i === 0 || j === 0 || i === gw - 1 || j === gh - 1) q[WA + j * gw + i] = EDGE;
     }
   }
-  //                  dens visc cls heat cond  low  becomes store  high becomes store rise life
-  prop(f, WATER, 1.0, 0.0, 0, 1.0, 0.16, 0, ICE, 24, 100, STEAM, 110, 0, 0);
-  prop(f, LAVA, 2.3, 1.0, 0, 1.0, 0.11, 700, STONE, 170, 9999, 0, 0, 0, 0);
-  prop(f, OIL, 0.8, 0.0, 0, 0.6, 0.08, -999, 0, 0, 9999, 0, 0, 0, 0);
-  prop(f, ACID, 1.1, 0.0, 0, 1.0, 0.16, -999, 0, 0, 140, SMOKE, 30, 0, 0);
-  prop(f, CRYO, 0.85, 0.0, 0, 1.0, 0.16, -999, 0, 0, -185, MIST, 60, 0, 0);
-  prop(f, HONEY, 1.4, 5.0, 0, 0.9, 0.08, -15, TOFFEE, 12, 330, SMOKE, 60, 0, 0);
-  prop(f, WAX, 1.04, 0.35, 0, 0.8, 0.12, 44, HARDWAX, 12, 420, SMOKE, 40, 0, 0);
-  prop(f, MERCURY, 5.0, 0.0, 0, 0.5, 0.3, -39, HARDMERC, 10, 357, VAPOUR, 60, 0, 0);
-  prop(f, NITRO, 1.2, 0.05, 0, 0.8, 0.14, -999, 0, 0, 9999, 0, 0, 0, 0);
-  prop(f, BRINE, 1.12, 0.0, 0, 1.0, 0.16, -21, ICE, 30, 106, STEAM, 110, 0, 0);
-  prop(f, ICE, 0.9, 0.0, 1, 0.6, 0.2, -999, 0, 0, 1, WATER, 70, 0, 0);
-  prop(f, STONE, 2.6, 0.0, 1, 0.9, 0.1, -999, 0, 0, 900, LAVA, 60, 0, 0);
-  prop(f, HARDWAX, 1.06, 0.0, 1, 0.8, 0.12, -999, 0, 0, 54, WAX, 12, 0, 0);
-  prop(f, TOFFEE, 1.45, 0.0, 1, 0.9, 0.08, -999, 0, 0, 40, HONEY, 12, 0, 0);
-  prop(f, HARDMERC, 5.2, 0.0, 1, 0.5, 0.3, -999, 0, 0, -36, MERCURY, 10, 0, 0);
-  prop(f, SNOW, 0.85, 0.05, 1, 0.6, 0.2, -999, 0, 0, 1, WATER, 45, 0, 0);
-  prop(f, GRIT, 2.4, 0.05, 1, 0.9, 0.1, -999, 0, 0, 900, LAVA, 45, 0, 0);
-  prop(f, CRUMBS, 1.06, 0.05, 1, 0.8, 0.12, -999, 0, 0, 54, WAX, 9, 0, 0);
-  prop(f, SUGAR, 1.45, 0.05, 1, 0.9, 0.08, -999, 0, 0, 40, HONEY, 9, 0, 0);
-  prop(f, FROST, 5.0, 0.05, 1, 0.5, 0.3, -999, 0, 0, -36, MERCURY, 8, 0, 0);
-  prop(f, SAND, 1.9, 0.05, 1, 0.8, 0.08, -999, 0, 0, 1050, LAVA, 90, 0, 0);
-  prop(f, SALT, 1.7, 0.05, 1, 0.8, 0.1, -999, 0, 0, 9999, 0, 0, 0, 0);
-  prop(f, GUNPOWDER, 1.3, 0.05, 1, 0.6, 0.1, -999, 0, 0, 9999, 0, 0, 0, 0);
-  prop(f, SODIUM, 0.95, 0.05, 1, 0.6, 0.25, -999, 0, 0, 9999, 0, 0, 0, 0);
-  prop(f, COAL, 1.4, 0.05, 1, 0.8, 0.1, -999, 0, 0, 9999, 0, 0, 0, 0);
-  prop(f, STEAM, 0, 0, 2, 0.35, 0.03, 88, WATER, 520, 9999, 0, 0, 27, 0);
-  prop(f, SMOKE, 0, 0, 2, 0.05, 0.02, -999, 0, 0, 9999, 0, 0, 13, 5);
-  prop(f, FIRE, 0, 0, 2, 0.2, 0.08, -999, 0, 0, 9999, 0, 0, 30, 0.7);
-  prop(f, MIST, 0, 0, 2, 0.1, 0.03, -999, 0, 0, 9999, 0, 0, -7, 3.5);
-  prop(f, VAPOUR, 0, 0, 2, 0.3, 0.03, 300, MERCURY, 40, 9999, 0, 0, 9, 0);
-  prop(f, FIZZ, 0, 0, 2, 0.1, 0.02, -999, 0, 0, 9999, 0, 0, 18, 1.2);
+  //           dens visc cls heat cond  low  becomes store  high becomes store rise life  colour
+  prop(f, WATER, 1.0, 0.0, 0, 1.0, 0.16, 0, ICE, 24, 100, STEAM, 110, 0, 0, 0.13, 0.52, 0.93);
+  prop(f, LAVA, 2.3, 1.0, 0, 1.0, 0.11, 700, STONE, 170, 9999, 0, 0, 0, 0, 0.75, 0.1, 0.03);
+  prop(f, OIL, 0.8, 0.0, 0, 0.6, 0.08, -999, 0, 0, 9999, 0, 0, 0, 0, 0.78, 0.5, 0.16);
+  prop(f, ACID, 1.1, 0.0, 0, 1.0, 0.16, -999, 0, 0, 140, SMOKE, 30, 0, 0, 0.62, 0.92, 0.12);
+  prop(f, CRYO, 0.85, 0.0, 0, 1.0, 0.16, -999, 0, 0, -185, MIST, 60, 0, 0, 0.72, 0.86, 1);
+  prop(f, HONEY, 1.4, 5.0, 0, 0.9, 0.08, -15, TOFFEE, 12, 330, SMOKE, 60, 0, 0, 0.98, 0.66, 0.1);
+  prop(f, WAX, 1.04, 0.35, 0, 0.8, 0.12, 44, HARDWAX, 12, 420, SMOKE, 40, 0, 0, 0.98, 0.33, 0.55);
+  prop(f, MERCURY, 5.0, 0.0, 0, 0.5, 0.3, -39, HARDMERC, 10, 357, VAPOUR, 60, 0, 0, 0.74, 0.77, 0.82);
+  prop(f, NITRO, 1.2, 0.05, 0, 0.8, 0.14, -999, 0, 0, 9999, 0, 0, 0, 0, 0.1, 0.8, 0.6);
+  prop(f, BRINE, 1.12, 0.0, 0, 1.0, 0.16, -21, ICE, 30, 106, STEAM, 110, 0, 0, 0.2, 0.66, 0.84);
+  prop(f, VINEGAR, 1.02, 0.0, 0, 1.0, 0.16, -999, 0, 0, 101, STEAM, 110, 0, 0, 0.9, 0.88, 0.62);
+  prop(f, ALCOHOL, 0.82, 0.0, 0, 0.7, 0.12, -999, 0, 0, 78, SPIRIT, 45, 0, 0, 0.72, 0.68, 0.98);
+  prop(f, PEROXIDE, 1.1, 0.0, 0, 1.0, 0.16, -999, 0, 0, 130, STEAM, 60, 0, 0, 0.55, 0.95, 0.95);
+  prop(f, IRONMELT, 4.2, 0.1, 0, 0.9, 0.3, 1100, IRON, 120, 9999, 0, 0, 0, 0, 1, 0.35, 0.1);
+  prop(f, GLASSMELT, 2.2, 2.0, 0, 0.9, 0.12, 640, GLASS, 90, 9999, 0, 0, 0, 0, 0.95, 0.45, 0.2);
+  prop(f, FOAM, 0.2, 0.7, 0, 0.3, 0.03, -999, 0, 0, 9999, 0, 0, 0, 9, 0.97, 0.96, 0.93);
+  prop(f, ICE, 0.9, 0.0, 1, 0.6, 0.2, -999, 0, 0, 1, WATER, 70, 0, 0, 0.8, 0.93, 1);
+  prop(f, STONE, 2.6, 0.0, 1, 0.9, 0.1, -999, 0, 0, 900, LAVA, 60, 0, 0, 0.36, 0.32, 0.34);
+  prop(f, HARDWAX, 1.06, 0.0, 1, 0.8, 0.12, -999, 0, 0, 54, WAX, 12, 0, 0, 0.8, 0.28, 0.46);
+  prop(f, TOFFEE, 1.45, 0.0, 1, 0.9, 0.08, -999, 0, 0, 40, HONEY, 12, 0, 0, 0.72, 0.4, 0.08);
+  prop(f, HARDMERC, 5.2, 0.0, 1, 0.5, 0.3, -999, 0, 0, -36, MERCURY, 10, 0, 0, 0.56, 0.59, 0.64);
+  prop(f, IRON, 4.4, 0.0, 1, 0.7, 0.35, -999, 0, 0, 1180, IRONMELT, 70, 0, 0, 0.52, 0.55, 0.6);
+  prop(f, GLASS, 2.3, 0.0, 1, 0.9, 0.08, -999, 0, 0, 780, GLASSMELT, 50, 0, 0, 0.62, 0.84, 0.8);
+  prop(f, DRYICE, 1.5, 0.0, 1, 0.8, 0.2, -999, 0, 0, -78, CO2, 110, 0, 0, 0.93, 0.95, 0.99);
+  prop(f, SNOW, 0.85, 0.05, 1, 0.6, 0.2, -999, 0, 0, 1, WATER, 45, 0, 0, 0.93, 0.97, 1);
+  prop(f, GRIT, 2.4, 0.05, 1, 0.9, 0.1, -999, 0, 0, 900, LAVA, 45, 0, 0, 0.5, 0.46, 0.45);
+  prop(f, CRUMBS, 1.06, 0.05, 1, 0.8, 0.12, -999, 0, 0, 54, WAX, 9, 0, 0, 0.96, 0.52, 0.66);
+  prop(f, SUGAR, 1.45, 0.05, 1, 0.9, 0.08, -999, 0, 0, 40, HONEY, 9, 0, 0, 0.86, 0.6, 0.28);
+  prop(f, FROST, 5.0, 0.05, 1, 0.5, 0.3, -999, 0, 0, -36, MERCURY, 8, 0, 0, 0.7, 0.74, 0.8);
+  prop(f, FILINGS, 3.6, 0.05, 1, 0.7, 0.3, -999, 0, 0, 1180, IRONMELT, 50, 0, 0, 0.42, 0.44, 0.49);
+  prop(f, SHARDS, 2.2, 0.05, 1, 0.9, 0.08, -999, 0, 0, 780, GLASSMELT, 40, 0, 0, 0.7, 0.9, 0.87);
+  prop(f, DRYSNOW, 1.3, 0.05, 1, 0.8, 0.2, -999, 0, 0, -78, CO2, 35, 0, 0, 0.95, 0.96, 1);
+  prop(f, SAND, 1.9, 0.05, 1, 0.8, 0.08, -999, 0, 0, 1050, GLASSMELT, 90, 0, 0, 0.87, 0.72, 0.44);
+  prop(f, SALT, 1.7, 0.05, 1, 0.8, 0.1, -999, 0, 0, 9999, 0, 0, 0, 0, 0.97, 0.93, 0.9);
+  prop(f, GUNPOWDER, 1.3, 0.05, 1, 0.6, 0.1, -999, 0, 0, 9999, 0, 0, 0, 0, 0.24, 0.23, 0.26);
+  prop(f, SODIUM, 0.95, 0.05, 1, 0.6, 0.25, -999, 0, 0, 9999, 0, 0, 0, 0, 0.8, 0.76, 0.62);
+  prop(f, COAL, 1.4, 0.05, 1, 0.8, 0.1, -999, 0, 0, 9999, 0, 0, 0, 0, 0.1, 0.1, 0.12);
+  prop(f, SODA, 1.6, 0.05, 1, 0.8, 0.1, -999, 0, 0, 110, CO2, 60, 0, 0, 0.95, 0.92, 0.98);
+  prop(f, THERMITE, 2.6, 0.05, 1, 0.7, 0.15, -999, 0, 0, 9999, 0, 0, 0, 0, 0.52, 0.3, 0.28);
+  prop(f, CEMENT, 1.8, 0.05, 1, 0.8, 0.1, -999, 0, 0, 9999, 0, 0, 0, 0, 0.62, 0.62, 0.58);
+  prop(f, MAGNESIUM, 1.5, 0.05, 1, 0.6, 0.2, -999, 0, 0, 9999, 0, 0, 0, 0, 0.78, 0.8, 0.84);
+  prop(f, RUST, 2.8, 0.05, 1, 0.8, 0.1, -999, 0, 0, 1300, IRONMELT, 90, 0, 0, 0.66, 0.3, 0.12);
+  prop(f, STEAM, 0, 0, 2, 0.35, 0.03, 88, WATER, 520, 9999, 0, 0, 27, 0, 0.95, 0.96, 1);
+  prop(f, SMOKE, 0, 0, 2, 0.05, 0.02, -999, 0, 0, 9999, 0, 0, 13, 5, 0.2, 0.19, 0.22);
+  prop(f, FIRE, 0, 0, 2, 0.2, 0.08, -999, 0, 0, 9999, 0, 0, 30, 0.7, 0.95, 0.45, 0.08);
+  prop(f, MIST, 0, 0, 2, 0.1, 0.03, -999, 0, 0, 9999, 0, 0, -7, 3.5, 0.68, 0.85, 1);
+  prop(f, VAPOUR, 0, 0, 2, 0.3, 0.03, 300, MERCURY, 40, 9999, 0, 0, 9, 0, 0.95, 0.96, 1);
+  prop(f, FIZZ, 0, 0, 2, 0.1, 0.02, -999, 0, 0, 9999, 0, 0, 18, 1.2, 0.85, 1, 0.6);
+  prop(f, HYDROGEN, 0, 0, 2, 0.05, 0.03, -999, 0, 0, 9999, 0, 0, 40, 30, 0.8, 0.85, 1);
+  prop(f, CO2, 0, 0, 2, 0.1, 0.02, -999, 0, 0, 9999, 0, 0, -11, 7, 0.8, 0.84, 0.88);
+  prop(f, SPIRIT, 0, 0, 2, 0.3, 0.03, 70, ALCOHOL, 260, 9999, 0, 0, 24, 0, 0.8, 0.76, 0.98);
 }
 
 /** The temperature a fluid is poured at. */
 function pourHeat(k: i32): number {
   if (k === LAVA) return 1200;
   if (k === CRYO) return -196;
+  if (k === IRONMELT) return 1700;
+  if (k === DRYICE || k === DRYSNOW || k === CO2) return -95;
+  if (k === SPIRIT) return 100;
   if (k === ICE || k === SNOW) return -15;
   if (k === HARDMERC || k === FROST) return -90;
   if (k === FIRE) return 1000;
@@ -293,7 +344,8 @@ function addTap(q: Int32Array, kind: i32, x: i32, y: i32): void {
 }
 
 // The brush: what a finger does this tick. Tools: 0 pour `kind`, 1 heat, 2 cool, 3 stir,
-// 4 wall, 5 burner, 6 chiller, 7 tap of `kind`, 8 drain, 9 erase.
+// 4 wall, 5 burner, 6 chiller, 7 tap of `kind`, 8 drain, 9 erase, 10 metal, 11 fuse, 12 a fan
+// blowing up, right, down or left (`kind` 0 to 3).
 function brush(
   f: Float32Array, q: Int32Array, tool: i32, kind: i32, x: number, y: number, dx: number, dy: number, r: number, first: boolean,
 ): void {
@@ -372,7 +424,7 @@ function brush(
           if (q[WA + c] !== 0) f[TG + c] = 20;
           q[WA + c] = 0;
         } else if (q[WA + c] !== NOZZLE) {
-          const w = tool === 4 ? WALL : tool === 5 ? HOT : tool === 6 ? COLD : DRAIN;
+          const w = tool === 4 ? WALL : tool === 5 ? HOT : tool === 6 ? COLD : tool === 10 ? METAL : tool === 11 ? FUSE : tool === 12 ? FAN + kind : DRAIN;
           if (q[WA + c] !== w) {
             q[WA + c] = w;
             f[TG + c] = w === HOT ? 300 : w === COLD ? -80 : 20;
@@ -1033,7 +1085,7 @@ function conduct(f: Float32Array, grid: Float32Array, q: Int32Array): void {
     const w = q[WA + c];
     if (w > 0 && w < DRAIN) {
       grid[HC + c] = 3;
-      grid[PU + c] = w === HOT || w === COLD ? 0.6 : 0.12;
+      grid[PU + c] = w === METAL ? 1.5 : w === HOT || w === COLD ? 0.6 : 0.12;
     } else {
       // Air: a little heat of its own.
       grid[GU + c] += 0.12 * f[TG + c];
@@ -1051,8 +1103,8 @@ function conduct(f: Float32Array, grid: Float32Array, q: Int32Array): void {
     const w = q[WA + c];
     if (w === HOT || w === COLD) {
       grid[PV + c] = f[TG + c]; // burners and chillers keep theirs
-    } else if (w === EDGE || w === WALL) {
-      grid[PV + c] += (20 - grid[PV + c]) * 0.006;
+    } else if (w > 0 && w < DRAIN) {
+      grid[PV + c] += (20 - grid[PV + c]) * (w === METAL ? 0.001 : 0.006);
     } else if (q[MASK + c] === 0) {
       grid[PV + c] += (20 - grid[PV + c]) * 0.024;
       // Warm air rises.
@@ -1080,6 +1132,37 @@ function pass(f: Float32Array, grid: Float32Array, q: Int32Array, a: i32, b: i32
   grid[PV + b] += h / grid[HC + b];
 }
 
+/** The step from a cell to the next: 0 up, 1 right, 2 down, 3 left. */
+function ahead(way: i32, gw: i32): i32 {
+  return way === 0 ? gw : way === 1 ? 1 : way === 2 ? -gw : -1;
+}
+
+// Fans push what is in front of them, for 16 cells or up to the next wall, light things most.
+function fans(f: Float32Array, q: Int32Array): void {
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
+  for (let c = 0; c < cells; c++) {
+    const way = q[WA + c] - FAN;
+    if (way < 0 || way > 3) continue;
+    const by = ahead(way, gw);
+    let o = c;
+    for (let s = 0; s < 16; s++) {
+      o += by;
+      if (blocked(q, o)) break;
+      const push = 6.5 * (1 - s / 17) * f[TICK] * 60;
+      for (let m = q[START + o]; m < q[START + o + 1]; m++) {
+        const i = q[SORT + m];
+        if (q[BO + i] === ASLEEP) q[BO + i] = -1;
+        const a = push / Math.max(0.7, f[PROP + q[KIND + i] * 16]);
+        if (way === 0) f[V + i] = Math.min(150, f[V + i] + a);
+        else if (way === 2) f[V + i] = Math.max(-150, f[V + i] - a);
+        else if (way === 1) f[U + i] = Math.min(150, f[U + i] + a);
+        else f[U + i] = Math.max(-150, f[U + i] - a);
+      }
+    }
+  }
+}
+
 /** One particle, by chance, of this cell or one beside it, or -1. */
 function beside(q: Int32Array, c: i32, gw: i32): i32 {
   const s = (rnd(q) * 5) | 0;
@@ -1097,13 +1180,94 @@ function blast(q: Int32Array, c: i32): void {
   q[HD + 8 + b] = c;
 }
 
+/** Makes a particle another kind, at `t` degrees. */
+function turn(f: Float32Array, q: Int32Array, i: i32, k: i32, t: number): void {
+  q[KIND + i] = k;
+  f[A + i] = 0;
+  f[T + i] = t;
+}
+
+/** A puff of foam from a drop that turns to it: five times its size, and it lifts what is above. */
+function froth(f: Float32Array, q: Int32Array, i: i32, c: i32, t: number): void {
+  const x = f[X + i];
+  const y = f[Y + i];
+  turn(f, q, i, FOAM, t);
+  for (let m = 0; m < 4; m++) {
+    if (q[HD] < P - 2500) emit(f, q, FOAM, x + rnd(q) * 0.2, y, (rnd(q) - 0.5) * 30, 30, t);
+  }
+  f[SRC + c] = Math.min(40, f[SRC + c] + 14);
+}
+
+/** What a flame lights, by chance: each fuel catches in its own way. Returns whether it did. */
+function light(f: Float32Array, q: Int32Array, p: i32, c: i32): boolean {
+  const k = q[KIND + p];
+  const r = rnd(q);
+  if (k === OIL || k === COAL || k === NITRO || k === GUNPOWDER || k === SODIUM) {
+    if (r > (k === OIL ? 0.15 : 0.8)) return false;
+    f[T + p] = Math.max(f[T + p], k === COAL ? 650 : 450);
+  } else if (k === MAGNESIUM || k === THERMITE) {
+    if (r > 0.3) return false;
+    f[T + p] = Math.max(f[T + p], 1000);
+  } else if (k === ALCOHOL) {
+    if (r > 0.3 || f[A + p] < 0) return false;
+    f[A + p] = -3; // seconds it will burn
+  } else if (k === HYDROGEN || k === SPIRIT) {
+    // Hydrogen burns to water.
+    turn(f, q, p, k === HYDROGEN && r < 0.35 ? STEAM : FIRE, k === SPIRIT ? 900 : 1300);
+    if (k === HYDROGEN) f[SRC + c] = Math.min(40, f[SRC + c] + 12);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+/** Puts out what burns there: a flame, or fuel that is hot enough to. Returns whether it did. */
+function smother(f: Float32Array, q: Int32Array, p: i32): boolean {
+  if (p < 0) return false;
+  const k = q[KIND + p];
+  if (k === FIRE) q[KIND + p] = 0;
+  else if ((k === OIL || k === COAL) && f[T + p] > 200) f[T + p] = 60;
+  else if (k === ALCOHOL && f[A + p] < 0) f[A + p] = 0;
+  else return false;
+  return true;
+}
+
+// Fuses: a lit one lights the next, throws sparks and is gone.
+function burnFuses(f: Float32Array, q: Int32Array): number {
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
+  let lit = 0;
+  for (let c = gw; c < cells - gw; c++) {
+    const w = q[WA + c];
+    if (w === FUSE && f[TG + c] > 170) {
+      q[WA + c] = LIT;
+    } else if (w === LIT) {
+      lit++;
+      f[TG + c] = 700;
+      const o = c + (((rnd(q) * 3) | 0) - 1) * gw + ((rnd(q) * 3) | 0) - 1;
+      if (q[WA + o] === FUSE && rnd(q) < 0.6) q[WA + o] = LIT;
+      else if (!blocked(q, o) && rnd(q) < 0.25) emit(f, q, FIRE, (o % gw) + 0.5, ((o / gw) | 0) + 0.5, 0, 10, 1000);
+      if (rnd(q) < 0.035) {
+        // The last of it always hands the fire on, or a thin fuse could go out halfway.
+        q[WA + c] = 0;
+        for (let j = -1; j < 2; j++) {
+          for (let m = -1; m < 2; m++) {
+            if (q[WA + c + j * gw + m] === FUSE) q[WA + c + j * gw + m] = LIT;
+          }
+        }
+      }
+    }
+  }
+  return lit;
+}
+
 // What heat and neighbours do to each particle. Returns packed counts of what happened:
 // boiled + 1000 * burning + 1000000 * blasts.
 function react(f: Float32Array, q: Int32Array): number {
   const gw = q[HD + 2];
   const n = q[HD];
   let boiled = 0;
-  let burning = 0;
+  let burning = burnFuses(f, q);
   let blasts = 0;
   for (let i = 0; i < n; i++) {
     const k = q[KIND + i];
@@ -1114,6 +1278,21 @@ function react(f: Float32Array, q: Int32Array): number {
     const t = f[T + i];
     if (q[WA + c] === DRAIN) {
       q[KIND + i] = 0;
+      continue;
+    }
+    if (k === ALCOHOL && f[A + i] < 0) {
+      // It burns at the top of the pool, too cool to boil what is under it.
+      const up = c + gw;
+      if (q[MASK + up] < 2 && !blocked(q, up)) {
+        burning++;
+        f[A + i] += DT * (0.5 + rnd(q));
+        if (f[A + i] >= 0) q[KIND + i] = 0;
+        if (rnd(q) < 0.05) emit(f, q, FIRE, x, y + 0.6, f[U + i], 18, 900);
+        const p = beside(q, c, gw);
+        if (p >= 0 && rnd(q) < 0.12) light(f, q, p, c);
+      } else if (rnd(q) < 0.02) {
+        f[A + i] = 0;
+      }
       continue;
     }
     // Changes of state: the heat past the limit is stored until there is enough of it.
@@ -1135,6 +1314,8 @@ function react(f: Float32Array, q: Int32Array): number {
         f[A + i] = 0;
         if (k === BRINE && rnd(q) < 0.35) {
           q[KIND + i] = SALT; // what the water leaves behind
+        } else if ((k === DRYICE || k === DRYSNOW) && rnd(q) < 0.4) {
+          turn(f, q, i, MIST, -60);
         } else if (to >= STEAM) {
           boiled++;
           f[T + i] = f[T + i] + 12;
@@ -1149,22 +1330,28 @@ function react(f: Float32Array, q: Int32Array): number {
       f[A + i] += DT * (0.6 + rnd(q) * 0.8);
       if (f[A + i] > life) {
         if (k === FIRE && rnd(q) < 0.2) {
-          q[KIND + i] = SMOKE;
-          f[A + i] = 0;
-          f[T + i] = 160;
+          turn(f, q, i, SMOKE, 160);
+        } else if (k === FOAM && rnd(q) < 0.2) {
+          turn(f, q, i, WATER, t);
         } else {
           q[KIND + i] = 0;
         }
-      } else if (k === FIRE && q[MASK + c] > 2 && rnd(q) < 0.2) {
-        q[KIND + i] = 0; // smothered
+        continue;
       }
       if (k === FIRE) {
+        if (q[MASK + c] > 2 && rnd(q) < 0.2) q[KIND + i] = 0; // smothered
         // A flame is too thin to warm a cell of matter, but one grain or drop it can light.
         const p = beside(q, c, gw);
-        const kp = p >= 0 ? q[KIND + p] : 0;
-        if (kp === OIL || kp === NITRO || kp === GUNPOWDER || kp === COAL || kp === SODIUM) {
-          if (rnd(q) < (kp === OIL ? 0.15 : 0.8)) f[T + p] = Math.max(f[T + p], kp === COAL ? 650 : 450);
-        }
+        if (p >= 0 && q[KIND + p] === CO2) q[KIND + i] = 0;
+        else if (p >= 0 && light(f, q, p, c)) burning++;
+        const o2 = c + (rnd(q) < 0.5 ? 1 : gw) * (rnd(q) < 0.5 ? 1 : -1);
+        if (q[WA + o2] === FUSE && rnd(q) < 0.3) q[WA + o2] = LIT;
+      } else if (k === CO2) {
+        smother(f, q, beside(q, c, gw)); // it takes the air from what burns
+      } else if (k === FOAM && t > 90) {
+        f[A + i] += 0.05;
+      } else if (k === HYDROGEN && t > 420) {
+        light(f, q, i, c);
       }
       continue;
     }
@@ -1200,6 +1387,65 @@ function react(f: Float32Array, q: Int32Array): number {
         f[T + i] = Math.min(950, t + 45);
         if (rnd(q) < 0.05) emit(f, q, FIRE, x, y + 0.6, 0, 16, 1000);
         if (f[A + i] > 5) q[KIND + i] = SMOKE;
+      }
+    } else if (k === THERMITE && t > 650) {
+      // It carries its own air, so nothing stops it, and what is left is molten iron.
+      burning++;
+      f[T + i] = Math.max(t, 1500);
+      if (rnd(q) < 0.08) {
+        turn(f, q, i, rnd(q) < 0.7 ? IRONMELT : FIRE, 2300);
+        if (rnd(q) < 0.3) emit(f, q, FIRE, x, y + 0.6, (rnd(q) - 0.5) * 90, 60, 1200);
+      }
+    } else if (k === MAGNESIUM && t > 450) {
+      // Too hot for water to put out: it tears the water apart instead.
+      burning++;
+      f[A + i] += DT * (0.5 + rnd(q));
+      f[T + i] = 1700;
+      const p = beside(q, c, gw);
+      if (p >= 0 && q[KIND + p] === WATER && rnd(q) < 0.05) turn(f, q, p, HYDROGEN, 90);
+      else if (p >= 0) light(f, q, p, c);
+      if (rnd(q) < 0.06) emit(f, q, FIRE, x, y + 0.6, (rnd(q) - 0.5) * 40, 30, 1200);
+      if (f[A + i] > 3) q[KIND + i] = rnd(q) < 0.6 ? SMOKE : 0;
+    } else if (k === SODA) {
+      // On a fire it falls apart to CO2, which takes up the heat.
+      let hit = false;
+      for (let m = 0; m < 3; m++) hit = smother(f, q, beside(q, c, gw)) || hit;
+      if (hit && rnd(q) < 0.3) {
+        turn(f, q, i, CO2, 40);
+        for (let m = 0; m < 2; m++) {
+          if (q[HD] < P - 2500) emit(f, q, CO2, x + rnd(q) * 0.2, y + 0.3, (rnd(q) - 0.5) * 40, 10, 40);
+        }
+      }
+    } else if (k === SPIRIT && t > 420) {
+      light(f, q, i, c);
+    } else if (k === CEMENT || k === IRON || k === FILINGS || k === GLASS) {
+      const p = beside(q, c, gw);
+      const kp = p >= 0 ? q[KIND + p] : 0;
+      if (kp !== WATER && kp !== BRINE) continue;
+      if (k === CEMENT) {
+        // Wet cement drinks the water and sets.
+        if (rnd(q) < 0.012) {
+          turn(f, q, i, STONE, t + 8);
+          if (rnd(q) < 0.4) q[KIND + p] = 0;
+        }
+      } else if (k === GLASS) {
+        if (t > 250 && rnd(q) < 0.1) q[KIND + i] = SHARDS; // cooled too fast
+      } else if (rnd(q) < (kp === BRINE ? 0.004 : 0.001) * (k === IRON ? 1 : 2)) {
+        turn(f, q, i, RUST, t);
+      }
+    } else if (k === VINEGAR || k === PEROXIDE) {
+      const p = beside(q, c, gw);
+      const kp = p >= 0 ? q[KIND + p] : 0;
+      if (k === PEROXIDE) {
+        // Rust and coal set it off, and so does its own heat.
+        if (((kp === RUST || kp === COAL) && rnd(q) < 0.2) || (t > 60 && rnd(q) < 0.02)) froth(f, q, i, c, 96);
+      } else if (kp === SODA && rnd(q) < 0.25) {
+        turn(f, q, p, rnd(q) < 0.5 ? CO2 : FOAM, 15);
+        froth(f, q, i, c, 15);
+      } else if (kp === RUST && rnd(q) < 0.02) {
+        q[KIND + p] = 0;
+      } else if (kp === MAGNESIUM && rnd(q) < 0.02) {
+        turn(f, q, p, HYDROGEN, t);
       }
     } else if (k === SODIUM || k === SALT) {
       const p = beside(q, c, gw);
@@ -1240,10 +1486,18 @@ function react(f: Float32Array, q: Int32Array): number {
         if (p >= 0) {
           const kp = q[KIND + p];
           // Powder has more of itself to bite on.
-          const loose = kp >= GRIT && kp <= FROST;
-          if (((kp >= STONE && kp <= HARDMERC) || loose || kp === HONEY) && rnd(q) < (loose ? 0.12 : 0.06)) {
-            q[KIND + p] = FIZZ;
-            f[A + p] = 0;
+          const loose = kp >= GRIT;
+          const metal = kp === IRON || kp === FILINGS || kp === MAGNESIUM;
+          const bites = (kp >= STONE && kp <= HARDMERC) || (kp >= GRIT && kp <= FROST) || kp === HONEY || kp === RUST || kp === CEMENT;
+          if (kp === SODA && rnd(q) < 0.25) {
+            // The one eats the other up: salt water is left.
+            turn(f, q, p, rnd(q) < 0.5 ? CO2 : FOAM, 25);
+            if (rnd(q) < 0.5) froth(f, q, i, c, 25);
+            else turn(f, q, i, BRINE, t);
+            continue;
+          }
+          if ((metal || bites) && rnd(q) < (loose ? 0.12 : 0.06)) {
+            turn(f, q, p, metal ? HYDROGEN : FIZZ, t);
             f[A + i] += 7;
             f[T + i] = f[T + i] + 12;
           }
@@ -1345,6 +1599,7 @@ export function step(
     pushApart(f, q);
     sortCells(f, q);
   }
+  fans(f, q);
   if (toGrid(f, grid, q)) thicken(grid, q);
   project(f, grid, q);
   fromGrid(f, grid, q);
@@ -1355,7 +1610,7 @@ export function step(
   if (pace > 1) out += react(f, q);
   if (lx >= 0) {
     const c = cellOf(q, lx, ly);
-    let see = q[WA + c] > 0 ? 40 + q[WA + c] : 0;
+    let see = q[WA + c] > 0 ? 70 + q[WA + c] : 0;
     if (see === 0) {
       const s = q[START + c];
       if (s < q[START + c + 1]) see = q[KIND + q[SORT + s]];
@@ -1382,103 +1637,6 @@ function warmth(t: number): number {
   if (t < 0) return Math.max(0, 0.25 + t * 0.00125);
   if (t < 100) return 0.25 + t * 0.003;
   return Math.min(1, 0.55 + 0.45 * Math.sqrt((t - 100) / 1400));
-}
-
-function red(k: i32, heat: number): number {
-  if (k === BRINE) return 0.2;
-  if (k === SNOW) return 0.93;
-  if (k === GRIT) return 0.5 + heat * 0.45;
-  if (k === CRUMBS) return 0.96;
-  if (k === SUGAR) return 0.86;
-  if (k === FROST) return 0.7;
-  if (k === SAND) return 0.87;
-  if (k === SALT) return 0.97;
-  if (k === GUNPOWDER) return 0.24;
-  if (k === SODIUM) return 0.8;
-  if (k === COAL) return 0.1;
-  if (k === LAVA) return 0.75 + heat * 0.25;
-  if (k === WATER) return 0.13;
-  if (k === OIL) return 0.78;
-  if (k === ACID) return 0.62;
-  if (k === CRYO) return 0.72;
-  if (k === HONEY) return 0.98;
-  if (k === WAX) return 0.98;
-  if (k === MERCURY) return 0.74;
-  if (k === NITRO) return 0.1;
-  if (k === ICE) return 0.8;
-  if (k === STONE) return 0.36 + heat * 0.5;
-  if (k === HARDWAX) return 0.8;
-  if (k === TOFFEE) return 0.72;
-  if (k === HARDMERC) return 0.56;
-  if (k === SMOKE) return 0.2;
-  if (k === MIST) return 0.68;
-  if (k === FIZZ) return 0.85;
-  return 0.95;
-}
-
-function green(k: i32, heat: number): number {
-  if (k === BRINE) return 0.66;
-  if (k === SNOW) return 0.97;
-  if (k === GRIT) return 0.46 + heat * 0.05;
-  if (k === CRUMBS) return 0.52;
-  if (k === SUGAR) return 0.6;
-  if (k === FROST) return 0.74;
-  if (k === SAND) return 0.72;
-  if (k === SALT) return 0.93;
-  if (k === GUNPOWDER) return 0.23;
-  if (k === SODIUM) return 0.76;
-  if (k === COAL) return 0.1;
-  if (k === LAVA) return 0.1 + heat * 0.62;
-  if (k === WATER) return 0.52;
-  if (k === OIL) return 0.5;
-  if (k === ACID) return 0.92;
-  if (k === CRYO) return 0.86;
-  if (k === HONEY) return 0.66;
-  if (k === WAX) return 0.33;
-  if (k === MERCURY) return 0.77;
-  if (k === NITRO) return 0.8;
-  if (k === ICE) return 0.93;
-  if (k === STONE) return 0.32 + heat * 0.08;
-  if (k === HARDWAX) return 0.28;
-  if (k === TOFFEE) return 0.4;
-  if (k === HARDMERC) return 0.59;
-  if (k === SMOKE) return 0.19;
-  if (k === MIST) return 0.85;
-  if (k === FIRE) return 0.45;
-  if (k === FIZZ) return 1;
-  return 0.96;
-}
-
-function blue(k: i32, heat: number): number {
-  if (k === BRINE) return 0.84;
-  if (k === SNOW) return 1;
-  if (k === GRIT) return 0.45 + heat * 0.0;
-  if (k === CRUMBS) return 0.66;
-  if (k === SUGAR) return 0.28;
-  if (k === FROST) return 0.8;
-  if (k === SAND) return 0.44;
-  if (k === SALT) return 0.9;
-  if (k === GUNPOWDER) return 0.26;
-  if (k === SODIUM) return 0.62;
-  if (k === COAL) return 0.12;
-  if (k === LAVA) return 0.03 + heat * heat * 0.3;
-  if (k === WATER) return 0.93;
-  if (k === OIL) return 0.16;
-  if (k === ACID) return 0.12;
-  if (k === CRYO) return 1;
-  if (k === HONEY) return 0.1;
-  if (k === WAX) return 0.55;
-  if (k === MERCURY) return 0.82;
-  if (k === NITRO) return 0.6;
-  if (k === ICE) return 1;
-  if (k === STONE) return 0.34;
-  if (k === HARDWAX) return 0.46;
-  if (k === TOFFEE) return 0.08;
-  if (k === HARDMERC) return 0.64;
-  if (k === SMOKE) return 0.22;
-  if (k === FIRE) return 0.08;
-  if (k === FIZZ) return 0.6;
-  return 1;
 }
 
 // Draws into `img`: the colour of matter and how much there is; warmth, stiffness, foam and
@@ -1514,7 +1672,7 @@ export function paint(
       // Gases thin out as they age.
       const life = f[PROP + k * 16 + 12];
       const left = life > 0 ? Math.max(0, 1 - f[A + i] / life) : 1.0;
-      const pale = k === SMOKE ? 0.0 : k === FIRE ? 0.3 : 1.0;
+      const pale = k === SMOKE ? 0.0 : k === FIRE ? 0.3 : k === HYDROGEN || k === SPIRIT ? 0.35 : k === CO2 ? 0.6 : 1.0;
       for (let j = 0; j < 3; j++) {
         const o = top + j * tw;
         const wy = (j === 1 ? 0.75 - dy * dy : j === 0 ? 0.5 * (0.5 - dy) * (0.5 - dy) : 0.5 * (0.5 + dy) * (0.5 + dy)) * left;
@@ -1534,14 +1692,32 @@ export function paint(
       }
       continue;
     }
-    // Lava's own heat, 0 when it sets to 1 as poured; stone glows with what is left in it.
+    // Melts shine by their own heat, 0 as they set to 1 as poured; solids glow with what is in them.
     const t = f[T + i];
-    const rock = k === STONE || k === GRIT || k === COAL || k === SAND;
-    const glow = k === LAVA ? Math.max(0, Math.min(1, (t - 680) / 520)) : rock ? Math.max(0, Math.min(1, (t - 350) / 550)) : 0.0;
-    let r = red(k, glow);
-    let g = green(k, glow);
-    let l = blue(k, glow);
-    if (k === STONE || k === ICE || k >= SNOW) {
+    const o1 = PROP + k * 16;
+    let r = f[o1 + 13];
+    let g = f[o1 + 14];
+    let l = f[o1 + 15];
+    let glow = 0.0;
+    const melt = k === LAVA || k === IRONMELT || k === GLASSMELT;
+    if (melt) {
+      glow = Math.max(0, Math.min(1, k === LAVA ? (t - 680) / 520 : k === IRONMELT ? (t - 1000) / 900 : (t - 600) / 500));
+      r += (1 - r) * glow;
+      g += glow * 0.55;
+      l += glow * glow * (k === IRONMELT ? 0.6 : 0.3);
+    } else if (t > 350 && k >= ICE) {
+      glow = Math.min(1, (t - 350) / 550);
+      r += (1 - r) * glow * 0.8;
+      g += (0.4 - g) * glow * 0.6;
+      l += (0.1 - l) * glow * 0.6;
+      if (k === MAGNESIUM && t > 700) {
+        r = 1;
+        g = 1;
+        l = 1;
+        glow = 1.6;
+      }
+    }
+    if (k === STONE || k === ICE || k === IRON || k >= SNOW) {
       const j = (((i * 37) & 15) * 0.009 - 0.06) * (k >= SNOW ? 1.7 : 1);
       r += j;
       g += j;
@@ -1549,8 +1725,8 @@ export function paint(
     }
     let shine = 0.0;
     if (all) {
-      if (k === LAVA) shine = 0.35 + glow * 0.65;
-      else if (rock) shine = glow * 0.6;
+      if (melt) shine = 0.35 + glow * 0.65;
+      else if (glow > 0) shine = glow * 0.6;
       else if (k === WATER) shine = -Math.min(1, Math.max(0, (Math.abs(f[U + i]) + Math.abs(f[V + i]) - 45) / 90));
     }
     const stiff = !all || k < ICE ? 0.0 : k >= SNOW ? 0.5 : 1.0;
@@ -1666,7 +1842,14 @@ export function paint(
       else if (w === WALL) p = pack(0.42, 0.48, 0.54, 1);
       else if (w === HOT) p = pack(1, 0.36, 0.1, 1);
       else if (w === COLD) p = pack(0.25, 0.62, 1, 1);
-      else if (w === DRAIN) p = pack(0.32, 0.12, 0.42, 1);
+      else if (w === METAL) p = pack(0.7, 0.75, 0.82, 1);
+      else if (w === FUSE) p = pack(0.62, 0.46, 0.26, 1);
+      else if (w === LIT) p = pack(1, 0.75, 0.2, 1);
+      else if (w >= FAN && w < DRAIN) {
+        // The side it blows from is bright.
+        const to = q[WA + (gh - 1 - j) * gw + i + ahead(w - FAN, gw)];
+        p = to === w ? pack(0.12, 0.4, 0.38, 1) : pack(0.35, 0.95, 0.85, 1);
+      } else if (w === DRAIN) p = pack(0.32, 0.12, 0.42, 1);
       else if (w === NOZZLE) p = pack(0.95, 0.78, 0.35, 1);
       img[TL * 3 + j * gw + i] = p;
     }

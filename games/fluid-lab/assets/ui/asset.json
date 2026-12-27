@@ -1,6 +1,9 @@
 {
   "files": [
     {
+      "path": "blocks.png"
+    },
+    {
       "path": "brick.png"
     },
     {
@@ -13,6 +16,9 @@
       "path": "chip.png"
     },
     {
+      "path": "cloud.png"
+    },
+    {
       "path": "drain.png"
     },
     {
@@ -22,16 +28,34 @@
       "path": "erase.png"
     },
     {
+      "path": "fan0.png"
+    },
+    {
+      "path": "fan1.png"
+    },
+    {
+      "path": "fan2.png"
+    },
+    {
+      "path": "fan3.png"
+    },
+    {
       "path": "flake.png"
     },
     {
       "path": "flame.png"
     },
     {
+      "path": "fuse.png"
+    },
+    {
       "path": "gauge.png"
     },
     {
       "path": "grains.png"
+    },
+    {
+      "path": "metal.png"
     },
     {
       "path": "panel.png"

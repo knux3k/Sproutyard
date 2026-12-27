@@ -131,12 +131,55 @@ def pause(d):
     line(d, 11, (43, 14), (43, 50))
 
 
+def cloud(d):
+    for x, y, r in ((20, 38, 13), (33, 28, 16), (46, 38, 12)):
+        d.ellipse([(x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K], fill=255)
+    d.rounded_rectangle([20 * K, 34 * K, 46 * K, 51 * K], 6 * K, fill=255)
+
+
+def metal(d):
+    d.rounded_rectangle([5 * K, 14 * K, 59 * K, 50 * K], 5 * K, fill=255)
+    for x in (14, 50):
+        for y in (23, 41):
+            d.ellipse([(x - 3.5) * K, (y - 3.5) * K, (x + 3.5) * K, (y + 3.5) * K], fill=0)
+
+
+def fuse(d):
+    line(d, 6, *[(8 + 32 * t, 52 - 22 * t + 8 * math.sin(t * 9)) for t in [i / 30 for i in range(31)]])
+    for i in range(7):
+        a = i * math.pi / 3.5
+        line(d, 3.5, (46 + 6 * math.cos(a), 20 + 6 * math.sin(a)), (46 + 14 * math.cos(a), 20 + 14 * math.sin(a)))
+
+
+def blocks(d):
+    for x0, y0 in ((8, 35), (34, 35), (21, 9)):
+        d.rounded_rectangle([x0 * K, y0 * K, (x0 + 22) * K, (y0 + 22) * K], 4 * K, fill=255)
+
+
+def fan(way):
+    # Three arrows of air, turned: up, right, down, left.
+    def draw(d):
+        def at(x, y):
+            x, y = x - 32, y - 32
+            for _ in range(way):
+                x, y = -y, x
+            return x + 32, y + 32
+        d.rounded_rectangle([min(at(8, 50)[0], at(56, 60)[0]) * K, min(at(8, 50)[1], at(56, 60)[1]) * K,
+                             max(at(8, 50)[0], at(56, 60)[0]) * K, max(at(8, 50)[1], at(56, 60)[1]) * K], 4 * K, fill=255)
+        for x, y in ((15, 18), (32, 6), (49, 18)):
+            line(d, 5, at(x, 42), at(x, y))
+            line(d, 5, at(x - 6, y + 7), at(x, y), at(x + 6, y + 7))
+    return draw
+
+
 plate("chip", 120, 88, 18)
 plate("row", 380, 66, 18)
 plate("panel", 440, 628, 30)
 icon("drop", drop)
-for f in (flame, flake, stir, wall, burner, chiller, tap, drain, erase, brick, grains, swap, gauge, ring, pause):
+for f in (flame, flake, stir, wall, burner, chiller, tap, drain, erase, brick, grains, swap, gauge, ring, pause, cloud, metal, fuse, blocks):
     icon(f.__name__, f)
+for way in range(4):
+    icon(f"fan{way}", fan(way))
 
 R = 32000
 rnd = random.Random(4)

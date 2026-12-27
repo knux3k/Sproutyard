@@ -1,0 +1,25 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 600,
+  "input": "tests/foam.inputs.json",
+  "assertions": [
+    {
+      "field": {
+        "entity": 3,
+        "path": "ScriptState.data.under",
+        "op": "eq",
+        "value": 16
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "c929230380f089a73854d8cb2866b9b9e49fe8051a01f3f3708cf601d24c45dc"
+    }
+  ]
+}

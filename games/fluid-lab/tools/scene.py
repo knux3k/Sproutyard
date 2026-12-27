@@ -30,8 +30,9 @@ op("entity_create", name="lab", components={"Script": {"path": "scripts/lab.ts"}
 json.dump({"format": "marionette.ops", "version": 1, "ops": ops}, open(f"{H}/build.ops.json", "w"), indent=1)
 
 keys = {"use": "mouse:Left", "tanks": "key:KeyT", "back": "key:Escape", "heat": "key:KeyH", "pause": "key:Space", "size": "key:KeyB", "clear": "key:Backspace", "lean": "key:F9"}
-row = [f"Digit{i}" for i in range(1, 10)] + ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyA", "KeyS", "KeyD", "KeyF", "KeyX", "KeyZ", "KeyC", "KeyV", "KeyN", "KeyM", "KeyG"]
+row = [f"Digit{i}" for i in range(1, 10)] + ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyA", "KeyS", "KeyD", "KeyF", "KeyX", "KeyZ", "KeyC", "KeyV", "KeyN", "KeyM", "KeyG", "KeyJ", "KeyK", "KeyL", "KeyY"]
 keys.update({f"t{i + 1}": f"key:{k}" for i, k in enumerate(row)})
 keys.update({f"k{i}": f"key:Numpad{i}" for i in range(1, 10)})
+keys.update({"k10": "key:Numpad0", "k11": "key:NumpadAdd", "k12": "key:NumpadSubtract"})
 json.dump({"format": "marionette.input-map", "version": 1, "actions": {n: {"bindings": [{"input": k, "scale": 1.0}]} for n, k in keys.items()}},
           open(f"{H}/scenes/main.actions.json", "w"), indent=1)
