@@ -669,6 +669,16 @@ Rust type: `engine_fluid::fine::FluidFocus`.
 | `field` | integer | yes | Scene id of the field. |
 | `radius` | number | yes | Metres; 0 takes the field's `FluidFine.radius`. |
 
+### `FluidFocusKeep`
+
+On a [`FluidFocus`]'s entity: how far past its radius it keeps tiles open, in metres. Without it a focus keeps every tile within its radius plus one tile side, so tiles that opened beside it (for another focus that passed) stay while it stays. With `m` 0 it keeps only the tiles it opens itself; the others close after the field's `keep_ticks`.
+
+Rust type: `engine_fluid::fine::FluidFocusKeep`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `m` | number | yes | Metres past the focus's radius (negative counts as 0). |
+
 ### `FluidIgnore`
 
 Keeps a dynamic body out of every fluid: no buoyancy, no drag, nothing pushed aside.
