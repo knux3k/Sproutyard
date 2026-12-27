@@ -108,3 +108,4 @@ Numbers (decision 0330):
 | 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
+| 0962 | Fine water closes into the coarse field when its ground unloads | accepted |

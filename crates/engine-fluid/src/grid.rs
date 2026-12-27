@@ -1425,11 +1425,14 @@ impl Grid {
     /// Returns whether some flow goes to a cell that has no slot of its type yet.
     fn outflow(&self, cell: usize, x: usize, z: usize, consts: &[Consts], outs: &mut [[u64; 4]]) -> bool {
         let mut new_kind = false;
-        // A dry cell sends nothing (the slot loop below would only zero its outflows).
-        if self
-            .cell_slots(cell)
-            .iter()
-            .all(|s| s.kind == EMPTY || s.vol == 0)
+        // A dry cell sends nothing (the slot loop below would only zero its outflows). Nor does
+        // a wall: water whose ground went from under it stays until the ground is back, where
+        // the wall's height as a head would throw it all at its neighbours (decision 0962).
+        if self.ground[cell] >= WALL_UM
+            || self
+                .cell_slots(cell)
+                .iter()
+                .all(|s| s.kind == EMPTY || s.vol == 0)
         {
             outs.fill([0; 4]);
             return false;
