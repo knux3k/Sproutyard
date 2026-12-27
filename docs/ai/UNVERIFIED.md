@@ -136,6 +136,15 @@ Read your area before building on it.
 - Eye gaze (0990): scripted eyes only. Not seen on a real eye tracker: that the runtime gives
   gaze (also when streaming from a PC), what a blink and a withheld permission report, when
   calibration is asked for, how exact and how late the ray is. (OWN-3)
+- Loading off the frame (0909, 0918): frame gaps measured on lavapipe in a debug build only
+  (Xvfb window, Monado's simulated headset); the loading card has never been seen in a worn
+  headset; on the web the build stays on the page's thread and was not run there.
+- Loading in steps (0919): measured on lavapipe only, where a pipeline compile is about 165 ms
+  and the steady heavy world itself misses 90 Hz; never on a real GPU. On the web the
+  pipelines are built on the page's thread, one per frame. In a headset the loading's last
+  frame prepares the world without drawing the eyes, so what the first eye drawing makes is
+  made in a frame the player sees. The loading picture is painted on the CPU (about 5 ms) in
+  its first frame. Environment maps, probes and crowds are still prepared in one frame.
 
 ## Tools and stability (TLS)
 

@@ -33,6 +33,7 @@
 //! another, so their names keep the order they were asked in.
 
 use super::Renderer;
+use super::ahead::{Job, Set};
 use super::variants::{self, BLENDED, DOUBLE_SIDED, VARIANTS};
 use crate::extract::FrameData;
 use engine_core::spatial::ParticleBlend;
@@ -170,10 +171,8 @@ enum Want<'a> {
     Variant(&'a variants::VariantPipelines, usize, usize),
     /// A particle blend mode into a target.
     Particle(&'a crate::particles::Particles, usize, usize),
-    /// A game shader's one-pass stereo form (`true`: its skinned one).
-    Stereo(&'a super::game_shader::GameShaderGpu, bool),
-    /// A game shader's coverage form (`true`: into the floating-point target).
-    Coverage(&'a super::game_shader::GameShaderGpu, bool),
+    /// A form of a game shader.
+    Form(&'a super::game_shader::GameShaderGpu, super::game_shader::Form),
 }
 
 impl Want<'_> {
@@ -186,15 +185,7 @@ impl Want<'_> {
             Want::Particle(particles, b, t) => {
                 particles.pipeline(b, t);
             }
-            Want::Stereo(shader, false) => {
-                let _ = shader.stereo();
-            }
-            Want::Stereo(shader, true) => {
-                let _ = shader.skinned_stereo();
-            }
-            Want::Coverage(shader, hdr) => {
-                let _ = shader.coverage(hdr);
-            }
+            Want::Form(shader, form) => shader.make_form(form),
         }
     }
 }
@@ -202,6 +193,13 @@ impl Want<'_> {
 type GameShaderStore = std::sync::Arc<std::collections::BTreeMap<String, std::sync::Arc<str>>>;
 
 impl Warm {
+    /// Notes that every variant wanted now is made for `targets`.
+    fn all_made(&mut self, targets: u8) {
+        self.made = self.wanted;
+        self.particles_made = self.particles_wanted;
+        self.targets_made = targets;
+    }
+
     /// Marks `target` as used by a frame (called while recording single-pass stereo).
     pub fn use_target(&mut self, target: usize) {
         self.targets |= 1 << target;
@@ -214,6 +212,14 @@ impl Warm {
         self.particles_made = 0;
         self.targets_made = 0;
     }
+}
+
+/// One warm-up pipeline: a lit or skinned variant into a target, or a particle blend mode
+/// into a target.
+#[derive(Debug, Clone, Copy)]
+enum WarmItem {
+    Variant(Set, usize, usize),
+    Particle(usize, usize),
 }
 
 /// The variants a part of sidedness `double_sided` and own variant `own` can be drawn with.
@@ -272,51 +278,88 @@ impl Renderer {
         let lit = [todo(w.wanted[0], w.made[0]), todo(w.wanted[1], w.made[1])];
         let particles = todo(w.particles_wanted, w.particles_made);
         let targets = w.targets;
-        w.made = w.wanted;
-        w.particles_made = w.particles_wanted;
-        w.targets_made = targets;
-        // The list, in a fixed order: game shader forms by name, then per target the lit,
-        // skinned and particle variants.
-        let mut wants = Vec::new();
-        if let Some((stereo, coverage)) = game_forms
-            && let Some(game) = self.game.as_ref()
-        {
-            for shader in game
-                .shaders
-                .values()
-                .filter_map(|(_, built, _)| built.as_ref().ok())
-            {
-                if stereo {
-                    wants.push(Want::Stereo(shader, false));
-                    if shader.skinned.is_some() {
-                        wants.push(Want::Stereo(shader, true));
-                    }
-                }
-                for hdr in [false, true].into_iter().filter(|&h| coverage[usize::from(h)]) {
-                    wants.push(Want::Coverage(shader, hdr));
-                }
-            }
-        }
-        let rt = self.rt.as_ref();
+        // The list, in the order they were always made: per target the lit, skinned and
+        // particle variants.
+        let mut list = Vec::new();
+        let traced = self.rt.is_some();
         for t in (0..variants::TARGETS).filter(|t| targets & (1 << t) != 0) {
             for v in (0..VARIANTS).filter(|v| lit[0] & (1 << v) != 0) {
-                wants.push(Want::Variant(&self.lit.pbr, v, t));
-                if let Some(rt) = rt {
-                    wants.push(Want::Variant(&rt.lit.pbr, v, t));
+                list.push(WarmItem::Variant(Set::Lit, v, t));
+                if traced {
+                    list.push(WarmItem::Variant(Set::TracedLit, v, t));
                 }
             }
             for v in (0..VARIANTS).filter(|v| lit[1] & (1 << v) != 0) {
-                wants.push(Want::Variant(&self.skinning.lit, v, t));
-                if let Some(rt) = rt {
-                    wants.push(Want::Variant(&rt.skinned, v, t));
+                list.push(WarmItem::Variant(Set::Skinned, v, t));
+                if traced {
+                    list.push(WarmItem::Variant(Set::TracedSkinned, v, t));
                 }
             }
             for b in (0..2).filter(|b| particles & (1 << b) != 0) {
-                wants.push(Want::Particle(&self.particles, b, t));
+                list.push(WarmItem::Particle(b, t));
             }
         }
-        if !wants.is_empty() {
-            build_all(&wants, self.warm_workers(), &self.warm.progress, Want::make);
+        if self.step.is_none() {
+            // Every core at once, in the list's order (decision 0904): the stored game
+            // shaders' forms by name, then the variants.
+            let mut wants = Vec::new();
+            if let Some((stereo, coverage)) = game_forms
+                && let Some(game) = self.game.as_ref()
+            {
+                for shader in game
+                    .shaders
+                    .values()
+                    .filter_map(|(_, built, _)| built.as_ref().ok())
+                {
+                    wants.extend(shader.forms_left(stereo, coverage).map(|f| Want::Form(shader, f)));
+                }
+            }
+            wants.extend(list.into_iter().filter_map(|item| self.slot(item)));
+            if !wants.is_empty() {
+                build_all(&wants, self.warm_workers(), &self.warm.progress, Want::make);
+            }
+            self.warm.all_made(targets);
+            return;
+        }
+        // A loading frame's step: one unit at a time (decision 0919).
+        for item in list {
+            if self.warm_made(item) {
+                continue;
+            }
+            // During a step the loading worker makes it, one at a time (decision 0919); else
+            // it is made here, while the step's budget lasts. The rest wait for a later step:
+            // the masks stay, so the next look lists them again (what was made is skipped).
+            if self.ahead_usable() {
+                if self.hand_off(self.warm_job(item)).is_err() && self.ahead_usable() {
+                    self.step_wait();
+                }
+                if self.ahead_usable() {
+                    return;
+                }
+            }
+            if self.step_spent() {
+                return;
+            }
+            if let Some(slot) = self.slot(item) {
+                slot.make();
+            }
+        }
+        self.warm.all_made(targets);
+    }
+
+    /// The pipeline of `item` in the cache that keeps it (`None`: ray tracing went off).
+    fn slot(&self, item: WarmItem) -> Option<Want<'_>> {
+        match item {
+            WarmItem::Variant(set, v, t) => self.variant_set(set).map(|p| Want::Variant(p, v, t)),
+            WarmItem::Particle(b, t) => Some(Want::Particle(&self.particles, b, t)),
+        }
+    }
+
+    /// Whether `item` is made (or has nothing to make: ray tracing went off).
+    fn warm_made(&self, item: WarmItem) -> bool {
+        match item {
+            WarmItem::Variant(set, v, t) => self.variant_set(set).is_none_or(|p| p.made(v, t)),
+            WarmItem::Particle(b, t) => self.particles.pipeline_made(b, t),
         }
     }
 
@@ -330,9 +373,28 @@ impl Renderer {
         }
     }
 
+    /// The loading worker's job that makes `item`.
+    fn warm_job(&self, item: WarmItem) -> Job {
+        match item {
+            WarmItem::Variant(set, variant, target) => Job::Variant {
+                set,
+                variant,
+                target,
+                make: self
+                    .variant_set(set)
+                    .map_or_else(|| self.lit.pbr.maker(), |p| p.maker()),
+            },
+            WarmItem::Particle(blend, target) => Job::Particle {
+                blend,
+                target,
+                make: self.particles.maker(),
+            },
+        }
+    }
+
     /// The forms (stereo, coverage per target) the stored game shaders need, when the store
     /// or those forms changed since the last look: a pointer check otherwise (the store is
-    /// shared until a shader is set).
+    /// shared until a shader is set). `None` in a loading frame's step, which makes them itself.
     fn warm_game(&mut self, frame: &FrameData) -> Option<(bool, [bool; 2])> {
         let stereo = self.warm.targets & (1 << variants::STEREO) != 0;
         let cutouts = frame.anti_aliasing.cutouts && self.sample_count > 1;
@@ -342,6 +404,14 @@ impl Renderer {
             std::sync::Arc::ptr_eq(store, &frame.game_shaders) && *s == stereo && *c == coverage
         });
         if same || frame.game_shaders.is_empty() {
+            return None;
+        }
+        if self.step.is_some() {
+            // A loading frame's step builds its share here; one that left some looks again next
+            // frame (decision 0919).
+            if self.warm_game_shaders(frame, stereo, coverage) {
+                self.warm.game_seen = Some((std::sync::Arc::clone(&frame.game_shaders), stereo, coverage));
+            }
             return None;
         }
         self.warm.game_seen = Some((std::sync::Arc::clone(&frame.game_shaders), stereo, coverage));
@@ -373,6 +443,19 @@ impl Renderer {
         errors
     }
 
+    /// Pipelines made from here to [`Renderer::end_warm_work`] are warm-up, not late (a
+    /// loading frame's step, decision 0919). Returns the count so far.
+    pub(super) fn begin_warm_work(&self) -> u32 {
+        self.shared.pipes.set_late(false);
+        self.shared.pipes.made()
+    }
+
+    /// Ends what [`Renderer::begin_warm_work`] began (`before` is what it returned).
+    pub(super) fn end_warm_work(&mut self, before: u32) {
+        self.shared.pipes.set_late(self.warm.first_frame_done);
+        self.warm.warm += self.shared.pipes.made() - before;
+    }
+
     /// Fonts loaded and glyph blocks baked after the first frame that no `UiFontsReady` asked
     /// for ahead (decision 0713): each one paused the frame that first drew that text.
     pub fn late_fonts(&self) -> u32 {
@@ -401,7 +484,7 @@ impl Renderer {
 
     /// Pipelines made since this renderer was created.
     pub fn pipelines_made(&self) -> u32 {
-        self.shared.pipes.made()
+        self.shared.pipes.made() + self.shared.pipes.made_ahead()
     }
 
     /// Pipelines made after warm-up: outside the first frame and [`Renderer::warm_up`]. Each

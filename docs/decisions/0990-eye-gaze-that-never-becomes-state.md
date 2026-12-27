@@ -24,7 +24,8 @@ to show things and to let the eyes pick something.
   number, so a direction is not passed on by mistake. At most 8 actions a tick, each once, so
   a paused game's queue does not grow.
 - **When.** After the frame's ticks and before drawing, so a shown value fits the picture. A
-  choice acts on the next tick, up to one frame later than a button.
+  choice acts on the next tick, up to one frame later than a button. It is not called while a
+  scene loads (0918), as no input is read then.
 - **Consent.** The player's setting `xr.eye_gaze` is off by default and read every frame. The
   gaze action sits in an action set of its own that is synced only while the setting is on,
   because a runtime may ask for calibration at the first sync with it. The extension is
