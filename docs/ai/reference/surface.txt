@@ -5013,6 +5013,8 @@ resource Wind.direction: object {x, y, z}
 resource Wind.gustiness: number
 resource Wind.strength: number
 resource Wind: fields
+resource WindowBackground.pause: boolean
+resource WindowBackground: fields
 resource WindowControl.close: boolean
 resource WindowControl.lock_cursor: boolean
 resource WindowControl: fields

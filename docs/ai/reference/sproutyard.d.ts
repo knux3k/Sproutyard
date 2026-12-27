@@ -5475,6 +5475,12 @@ type WindZone = {
   };
 };
 
+/** Whether the game stops while its window cannot be seen (minimized, fully covered where the system says so, or zero size). By default it plays on without drawing (decision 0970); a game that wants to stop there sets `pause`. Losing focus alone never stops a game. Read by the desktop window only: it changes no tick's result, and headless runs ignore it. */
+type WindowBackground = {
+  /** No ticks while the window cannot be seen; the time away is not caught up. */
+  pause: boolean;
+};
+
 /** What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes. */
 type WindowControl = {
   /** Close the window after this frame (a menu's Quit); in a headset, end the session (decision 0915). */
@@ -6106,6 +6112,7 @@ interface Resources {
   WeatherWater: WeatherWater;
   WeatherWaterState: WeatherWaterState;
   Wind: Wind;
+  WindowBackground: WindowBackground;
   WindowControl: WindowControl;
   WorldCellState: WorldCellState;
   WorldCells: WorldCells;
