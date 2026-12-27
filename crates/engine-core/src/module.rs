@@ -45,6 +45,13 @@ pub trait Module: Send + Sync + 'static {
     fn add_systems(&self, _schedule: &mut Schedule) {}
     /// Called after a scene is loaded into `world` (also after reload and restore). Build
     /// runtime state from components here. [`SceneDir`] is available.
+    ///
+    /// The promise (decision 0909): one world's inits run one at a time, in registration
+    /// order, on one thread, with that world to themselves. That thread may be neither the
+    /// one that ticks nor the one that draws (a window or headset builds the next scene's
+    /// world on a thread of its own), so leave nothing bound to a thread: no `thread_local!`
+    /// a system reads, no handle that only works on the thread that made it. On the web
+    /// everything runs on the page's thread.
     fn init(&self, _world: &mut World) -> Result<()> {
         Ok(())
     }

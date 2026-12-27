@@ -278,3 +278,45 @@ fn a_scene_without_terrain_has_no_terrain_state() {
     assert!(!s.world.contains_resource::<engine_terrain::TerrainWorld>());
     assert!(!s.world.contains_resource::<GroundAccess>());
 }
+
+/// Readers (water, paths, plants) read again only what a stroke lists, so the list must hold
+/// every point whose height moved, off the vertices too (decision 0983).
+#[test]
+fn an_edit_lists_every_point_it_moves() {
+    let mut s = sim(&scene(terrain(64, 64, 500, 0.0, [1.0, 2.0, 3.0]), &[]));
+    s.run(1);
+    let access = *s.world.resource::<GroundAccess>();
+    let read = GroundRead {
+        x_mm: 1000,
+        z_mm: 3000,
+        cell_mm: 500,
+        columns: 64,
+        rows: 64,
+    };
+    let mut before = vec![0i64; read.len()];
+    (access.heights)(&s.world, &read, &mut before);
+    // Off the vertices, so the ones at the stroke's rim move as well.
+    (access.edit)(
+        &mut s.world,
+        &stroke(GroundEditMode::Raise, 14.7, 17.3, 5.0, 2000),
+    )
+    .unwrap();
+    let mut after = vec![0i64; read.len()];
+    (access.heights)(&s.world, &read, &mut after);
+    let mut rects: Vec<GroundRect> = Vec::new();
+    (access.changed)(&s.world, &mut rects);
+    let mut moved = 0;
+    for (i, _) in before.iter().zip(&after).enumerate().filter(|(_, (a, b))| a != b) {
+        let x = read.x_mm + (i % read.columns) as i64 * read.cell_mm + read.cell_mm / 2;
+        let z = read.z_mm + (i / read.columns) as i64 * read.cell_mm + read.cell_mm / 2;
+        moved += 1;
+        assert!(
+            rects
+                .iter()
+                .any(|r| (r.x_mm..r.x_mm + r.width_mm).contains(&x)
+                    && (r.z_mm..r.z_mm + r.depth_mm).contains(&z)),
+            "{x}, {z} moved outside {rects:?}"
+        );
+    }
+    assert!(moved > 0);
+}

@@ -104,6 +104,8 @@ pub(crate) fn fragment(
 }
 
 type Make = Box<dyn Fn(usize, usize) -> wgpu::RenderPipeline + Send + Sync>;
+/// The builder shared with a loading worker (decision 0919).
+pub(crate) type SharedMake = std::sync::Arc<dyn Fn(usize, usize) -> wgpu::RenderPipeline + Send + Sync>;
 
 /// Targets a pipeline draws into: the final format, the floating-point bloom target, and the
 /// final format with both eyes in one pass (decision 0285).
@@ -115,7 +117,7 @@ pub(crate) const STEREO: usize = 2;
 /// One pipeline per variant and target, made on first use.
 pub(crate) struct VariantPipelines {
     built: [[OnceLock<wgpu::RenderPipeline>; TARGETS]; VARIANTS],
-    make: Make,
+    make: SharedMake,
 }
 
 impl VariantPipelines {
@@ -126,7 +128,28 @@ impl VariantPipelines {
         for t in [FINAL, HDR] {
             let _ = built[0][t].set(make(0, t));
         }
-        Self { built, make }
+        Self {
+            built,
+            make: std::sync::Arc::from(make),
+        }
+    }
+
+    /// The builder, for a loading worker to make a pipeline with off this thread; the result
+    /// goes in with [`VariantPipelines::put`] (decision 0919).
+    pub fn maker(&self) -> SharedMake {
+        std::sync::Arc::clone(&self.make)
+    }
+
+    /// Keeps `pipeline` as `variant` into `target`, unless one was made meanwhile.
+    pub fn put(&self, variant: usize, target: usize, pipeline: wgpu::RenderPipeline) {
+        let _ = self.built[variant.min(VARIANTS - 1)][target.min(TARGETS - 1)].set(pipeline);
+    }
+
+    /// Whether the pipeline of `variant` into `target` is made.
+    pub fn made(&self, variant: usize, target: usize) -> bool {
+        self.built[variant.min(VARIANTS - 1)][target.min(TARGETS - 1)]
+            .get()
+            .is_some()
     }
 
     /// The pipeline of `variant` into `target` ([`FINAL`], [`HDR`] or [`STEREO`]).

@@ -390,6 +390,9 @@ struct App<'h> {
     draw_calls: u32,
     /// The next scene loading off the frame (decision 0552).
     loading: crate::loading::SceneLoading,
+    /// The loading card as one picture (decision 0919), painted per loading and window size:
+    /// the loading it was painted for and the picture. `None` while nothing loads.
+    loading_picture: Option<(u32, crate::loading::LoadingPicture)>,
     /// What could not be drawn and was told already (decision 0773).
     problems: crate::Problems,
     /// Text fields: typed text, caret keys, the input method and the clipboard (0513, 0514).
@@ -480,6 +483,7 @@ pub fn run_windowed_on(
         overlay_profile: false,
         draw_calls: 0,
         loading: crate::loading::SceneLoading::new(),
+        loading_picture: None,
         problems: crate::Problems::default(),
         text_keys: crate::text_keys::TextKeys::default(),
         gestures: engine_core::touch::Gestures::default(),
@@ -500,8 +504,9 @@ pub fn run_windowed_on(
     event_loop
         .run_app(&mut app)
         .map_err(|e| surface_err(format!("event loop failed: {e}")))?;
-    // A change still loading when the window closed ends here, as it would have headless.
-    app.sim.finish_scene_change(None);
+    // A change still loading when the window closed ends here, as it would have headless
+    // (decision 0918): its thread ends.
+    app.loading.finish(&mut app.sim);
     app.sim.hold_scene_changes(false);
     match app.error {
         Some(e) => Err(e),
@@ -708,8 +713,9 @@ impl App<'_> {
         let mut ran = 0;
         let mut moved = false;
         while self.pace.due(&self.sim.world) {
-            // A tick asked for a scene change: no tick runs until it is loaded.
-            if self.sim.held_scene_change().is_some() {
+            // A tick asked for a scene change, or a world is being built (a save load): no
+            // tick runs until it is in place (decisions 0552 and 0918).
+            if self.sim.held_scene_change().is_some() || self.sim.building() {
                 break;
             }
             if self.opts.max_ticks.is_some_and(|m| self.sim.tick() >= m) {
@@ -844,11 +850,10 @@ impl App<'_> {
             // What the old scene drew and the new one does not goes (decision 0553).
             r.renderer.trim(&frame);
         }
-        if self.loading.busy() {
-            frame
-                .ui
-                .extend(self.loading.draws(r.config.width as f32, r.config.height as f32));
-        }
+        // While a scene loads the card covers the window, and the world is drawn only on the
+        // loading's last frame, under the card, once all it draws is on the GPU (decision 0919).
+        let busy = self.loading.busy();
+        let world = self.loading.draw_world();
         let cam = match self.problems.camera(pick_camera(&frame, self.opts.camera)) {
             Ok((c, new)) => {
                 new.iter().for_each(|d| self.hooks.problem(d));
@@ -868,23 +873,30 @@ impl App<'_> {
         let c = cam.camera.clear_color;
         let screen = (r.config.width, r.config.height);
         let room = r.cameras.shot_room(&frame, Some(&cam));
-        r.shots.plan(
-            &r.gpu.device,
-            &mut self.sim.world,
-            ([c.r, c.g, c.b, c.a], screen),
-            room,
-        );
+        if world {
+            r.shots.plan(
+                &r.gpu.device,
+                &mut self.sim.world,
+                ([c.r, c.g, c.b, c.a], screen),
+                room,
+            );
+        }
         // Several cameras, camera images or render layers (decisions 0413 and 0414).
         let shot_count = r.shots.views().len();
-        let layout = r
-            .cameras
-            .begin(&r.gpu, &mut r.renderer, &frame, Some(&cam), (screen, shot_count));
-        let found = r.renderer.prepare(&frame);
+        let layout = world
+            && r.cameras
+                .begin(&r.gpu, &mut r.renderer, &frame, Some(&cam), (screen, shot_count));
+        // A loading frame uploads and builds for a few milliseconds only (decision 0919).
+        let (found, left) = if busy {
+            r.renderer.prepare_step(&frame)
+        } else {
+            (r.renderer.prepare(&frame), 0)
+        };
         match self.problems.sift(found) {
             Ok(new) => new.iter().for_each(|d| self.hooks.problem(d)),
             Err(e) => return self.fail(event_loop, e),
         }
-        self.loading.prepared();
+        self.loading.prepared(left);
         let texture = match r.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(t) | wgpu::CurrentSurfaceTexture::Suboptimal(t) => t,
             wgpu::CurrentSurfaceTexture::Outdated => {
@@ -911,7 +923,9 @@ impl App<'_> {
         let mut encoder = r.gpu.device.create_command_encoder(&Default::default());
         let shot_views = r.shots.views();
         let shot_pairs: Vec<(View, &Target)> = shot_views.iter().map(|(v, t)| (*v, t)).collect();
-        if layout {
+        if !world {
+            // Only the card this frame.
+        } else if layout {
             r.cameras.record(
                 &mut r.renderer,
                 &frame,
@@ -931,6 +945,35 @@ impl App<'_> {
         drop(shot_pairs);
         drop(shot_views);
         r.shots.finish(&r.gpu.device, &mut r.renderer, &mut encoder);
+        if busy {
+            let size = (r.config.width, r.config.height);
+            let count = self.loading.count();
+            // Painted once per loading, and again after a resize.
+            if self
+                .loading_picture
+                .as_ref()
+                .is_none_or(|(n, p)| *n != count || p.size() != size)
+            {
+                self.loading_picture = None;
+                let (card, tip, _) = self.loading.card();
+                match crate::loading::LoadingPicture::new(
+                    &r.gpu.device,
+                    &r.gpu.queue,
+                    r.config.format,
+                    size,
+                    (card, tip),
+                    &self.opts.base_dir,
+                ) {
+                    Ok(p) => self.loading_picture = Some((count, p)),
+                    Err(e) => eprintln!("loading card: {e}"),
+                }
+            }
+            if let Some((_, p)) = self.loading_picture.as_mut() {
+                p.draw(&r.gpu.queue, &mut encoder, &view, self.loading.card().2);
+            }
+        } else {
+            self.loading_picture = None;
+        }
         if let (Some(look), Some(card)) = (look, self.card.as_mut()) {
             let size = (r.config.width, r.config.height);
             // Painted for the window's size: again after a resize.

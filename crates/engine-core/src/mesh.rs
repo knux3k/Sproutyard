@@ -12,6 +12,7 @@
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 /// Asset prefix that names a game mesh: `Model { asset: "mesh:<name>" }`.
 pub const MESH_PREFIX: &str = "mesh:";
@@ -251,11 +252,19 @@ pub struct MeshEntry {
 /// frame, and the map is copied on write only while a frame still holds the old one.
 pub type MeshMap = Arc<BTreeMap<String, MeshEntry>>;
 
+/// The next version of a game mesh or image. One count for the whole process, not one per world:
+/// a renderer outlives the world it draws, and a level that builds the same names as the last
+/// one, in the same order, must not look unchanged to it (decision 0984).
+pub(crate) fn next_version() -> u64 {
+    static LAST: AtomicU64 = AtomicU64::new(0);
+    // Relaxed: only that no two calls get the same number matters, not what else they see.
+    LAST.fetch_add(1, Ordering::Relaxed) + 1
+}
+
 /// Game meshes by name (decision 0180). Render data: not in scenes or the state hash.
 #[derive(bevy_ecs::prelude::Resource, Debug, Clone, Default)]
 pub struct GameMeshes {
     map: MeshMap,
-    next_version: u64,
 }
 
 impl GameMeshes {
@@ -276,9 +285,8 @@ impl GameMeshes {
     /// Stores an already shared mesh without checking or completing it again. Use when the
     /// same mesh goes under several names, or was checked on a worker thread.
     pub fn set_shared(&mut self, name: &str, mesh: Arc<GameMesh>) {
-        self.next_version += 1;
         let entry = MeshEntry {
-            version: self.next_version,
+            version: next_version(),
             mesh,
         };
         Arc::make_mut(&mut self.map).insert(name.to_string(), entry);
@@ -394,6 +402,14 @@ mod tests {
         assert!(g.validate().is_ok());
         assert!(g.computed_normals().iter().all(|n| (n[1] - 1.0).abs() < 1e-6));
         assert_eq!(g.bounds(), Some(([-4.0, 0.0, -2.0], [4.0, 0.0, 2.0])));
+    }
+
+    #[test]
+    fn two_worlds_never_give_a_mesh_the_same_version() {
+        let (mut a, mut b) = (GameMeshes::default(), GameMeshes::default());
+        a.set("ground", tri()).unwrap();
+        b.set("ground", tri()).unwrap();
+        assert_ne!(a.version("ground"), b.version("ground"));
     }
 
     #[test]

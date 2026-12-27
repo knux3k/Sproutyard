@@ -126,8 +126,8 @@ fn folder(name: &str, heavy: usize) -> Folder {
     Folder(dir)
 }
 
-/// The window loop's order for one frame: a tick unless loading, the loading step, the
-/// frame with the card while loading, render. Returns how long the frame took.
+/// The window loop's order for one frame: a tick unless loading, the loading step, a
+/// prepare step while loading (the world drawn under the card on its last frame), render. Returns how long the frame took.
 fn frame(gpu: &Gpu, off: &mut Offscreen, sim: &mut Sim, loading: &mut SceneLoading, tick: bool) -> Duration {
     let start = Instant::now();
     if tick && !loading.busy() {
@@ -138,11 +138,22 @@ fn frame(gpu: &Gpu, off: &mut Offscreen, sim: &mut Sim, loading: &mut SceneLoadi
     if step == LoadStep::Done {
         off.trim(&f);
     }
+    // A loading frame prepares a step at a time and draws the world only on its last frame,
+    // under the card (decision 0919).
     if loading.busy() {
-        f.ui.extend(loading.draws(SIZE.0 as f32, SIZE.1 as f32));
+        let (_, left) = off.renderer.prepare_step(&f);
+        loading.prepared(left);
+        if loading.draw_world() {
+            f.ui.extend(loading.draws(SIZE.0 as f32, SIZE.1 as f32));
+            off.render(gpu, &f, None).unwrap();
+        } else {
+            // The card's frame: a loop submits it, and with it the step's uploads.
+            gpu.queue.submit([]);
+        }
+    } else {
+        off.render(gpu, &f, None).unwrap();
+        loading.prepared(0);
     }
-    off.render(gpu, &f, None).unwrap();
-    loading.prepared();
     start.elapsed()
 }
 
@@ -326,6 +337,114 @@ fn a_change_installs_and_ticks_go_on_while_nothing_is_drawn() {
     assert!(!loading.update_unseen(&mut sim), "installed once");
     // Seen again: the models are still owed, then a prepared frame ends the loading.
     assert_eq!(loading.update(&mut sim, 1), LoadStep::Busy);
-    loading.prepared();
+    loading.prepared(0);
+    // One frame draws the world under the card, then the loading ends.
+    assert_eq!(loading.update(&mut sim, 0), LoadStep::Busy);
+    assert!(loading.draw_world());
     assert_eq!(loading.update(&mut sim, 0), LoadStep::Done);
+}
+
+/// A save load begun while nothing is drawn, here over a scene change still waiting for its
+/// models: it is built and put in place, and ticks go on (decision 0970). No GPU needed.
+#[test]
+fn a_save_load_installs_while_nothing_is_drawn() {
+    let dir = folder("unseen-load", 0);
+    let mut sim = start(&dir.0);
+    let mut loading = SceneLoading::new();
+    sim.step();
+    let saved = sim.save_state();
+    let saved_tick = sim.tick();
+    change(&mut sim, &dir.0, "heavy.scene.json");
+    sim.step();
+    let install = |loading: &mut SceneLoading, sim: &mut Sim| {
+        let start = Instant::now();
+        while !loading.update_unseen(sim) || sim.building() {
+            assert!(start.elapsed() < Duration::from_secs(60), "never installed");
+            std::thread::yield_now();
+        }
+    };
+    install(&mut loading, &mut sim);
+    assert!(loading.uploading());
+    sim.begin_restore(std::sync::Arc::new(saved));
+    assert!(sim.building());
+    install(&mut loading, &mut sim);
+    assert!(sim.take_restore_result().unwrap().is_ok());
+    assert_eq!(sim.tick(), saved_tick);
+    sim.step();
+    assert_eq!(sim.tick(), saved_tick + 1);
+}
+
+/// A module whose every init takes `0` (a heavy bake or script compile).
+struct SlowInit(Duration);
+
+impl engine_core::Module for SlowInit {
+    fn name(&self) -> &'static str {
+        "slow_init"
+    }
+    fn init(&self, _world: &mut bevy_ecs::world::World) -> engine_core::Result<()> {
+        std::thread::sleep(self.0);
+        Ok(())
+    }
+}
+
+#[test]
+fn frames_go_on_while_a_slow_init_builds_the_next_world() {
+    let Some(gpu) = gpu() else { return };
+    let dir = folder("slow-init", 0);
+    let text = std::fs::read_to_string(dir.0.join("light.scene.json")).unwrap();
+    let init = Duration::from_millis(600);
+    let modules: engine_core::Modules =
+        std::sync::Arc::new(vec![Box::new(SlowInit(init)) as Box<dyn engine_core::Module>]);
+    let mut sim = Sim::with_modules(&text, None, 4, modules, dir.0.clone()).unwrap();
+    sim.hold_scene_changes(true);
+    let mut off = Offscreen::new(&gpu, SIZE.0, SIZE.1, 1, dir.0.clone());
+    off.set_streaming(true);
+    let mut loading = SceneLoading::new();
+    for _ in 0..3 {
+        frame(&gpu, &mut off, &mut sim, &mut loading, true);
+    }
+    let tick = sim.tick();
+    change(&mut sim, &dir.0, "light.scene.json");
+    let began = Instant::now();
+    let (longest, frames) = load(&gpu, &mut off, &mut sim, &mut loading);
+    let took = began.elapsed();
+    eprintln!("a {init:?} init: {frames} frames in {took:?}, longest {longest:?}");
+    assert!(took >= init, "the init ran");
+    assert!(
+        longest < init / 2,
+        "longest frame {longest:?} while a {init:?} init ran"
+    );
+    assert!(frames >= 4, "frames went on during the build: {frames}");
+    assert_eq!(sim.tick(), tick + 1, "no tick ran while it built");
+}
+
+#[test]
+fn a_loop_that_ends_during_a_build_waits_for_it_and_leaves_no_thread() {
+    // No GPU needed: the loop closes before it draws again.
+    let dir = folder("close", 0);
+    let text = std::fs::read_to_string(dir.0.join("light.scene.json")).unwrap();
+    let init = Duration::from_millis(300);
+    let modules: engine_core::Modules =
+        std::sync::Arc::new(vec![Box::new(SlowInit(init)) as Box<dyn engine_core::Module>]);
+    let mut sim = Sim::with_modules(&text, None, 4, std::sync::Arc::clone(&modules), dir.0.clone()).unwrap();
+    sim.hold_scene_changes(true);
+    let mut loading = SceneLoading::new();
+    sim.step();
+    let before = sim.state_hash();
+    change(&mut sim, &dir.0, "heavy.scene.json");
+    sim.step();
+    assert_eq!(loading.update(&mut sim, 0), LoadStep::Busy);
+    assert!(sim.building(), "the build runs");
+    // The window closes (or the session ends) now.
+    let began = Instant::now();
+    loading.finish(&mut sim);
+    assert!(began.elapsed() < init * 4, "it waited for one build, no more");
+    assert!(!loading.busy() && !sim.building());
+    assert!(sim.held_scene_change().is_none());
+    assert_ne!(sim.state_hash(), before, "the new world is in place");
+    assert_eq!(
+        std::sync::Arc::strong_count(&modules),
+        2,
+        "only the sim and this test hold the modules: the build thread is gone"
+    );
 }
