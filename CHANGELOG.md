@@ -18,7 +18,13 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Added: scatter `plant_many` and `occupied` plant and check many copies in one call, and `near`
   and `plant` are much cheaper (0857, #619).
 - Added: web pages can play games with editable ground and running water; `games/many-hands` is one
-  (0980, #635).
+  (0980, #635), `games/paper-boats` (boats, lava and ink) another (0982, #635).
+- Fixed: water, paths and plants at the rim of a ground edit read the new ground; a restored save
+  no longer differs from the run it came from there (0983, #635).
+- Fixed: after a scene change, ground and other code-built meshes no longer show the last scene's
+  shape until they are edited (0984, #635).
+- Fixed: packages now carry the notices of C code inside crates, of crates published without a
+  license text, and of the Rust standard library (0981, #635).
 
 ## [0.9.0] - 2026-12-24
 

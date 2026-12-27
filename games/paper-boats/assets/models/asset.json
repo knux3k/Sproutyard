@@ -1,0 +1,63 @@
+{
+  "files": [
+    {
+      "path": "boat.glb"
+    },
+    {
+      "path": "buoy.glb"
+    },
+    {
+      "path": "house0.glb"
+    },
+    {
+      "path": "house1.glb"
+    },
+    {
+      "path": "house2.glb"
+    },
+    {
+      "path": "lighthouse.glb"
+    },
+    {
+      "path": "pine.glb"
+    },
+    {
+      "path": "rock0.glb"
+    },
+    {
+      "path": "rock1.glb"
+    },
+    {
+      "path": "rock2.glb"
+    },
+    {
+      "path": "tray1.glb"
+    },
+    {
+      "path": "tray2.glb"
+    },
+    {
+      "path": "tray3.glb"
+    },
+    {
+      "path": "tray4.glb"
+    },
+    {
+      "path": "tray5.glb"
+    },
+    {
+      "path": "tray6.glb"
+    },
+    {
+      "path": "tree.glb"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Paper Boats models",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/models.py"
+  }
+}

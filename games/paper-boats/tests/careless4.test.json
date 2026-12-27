@@ -1,0 +1,36 @@
+{
+  "scene": "scenes/level4.scene.json",
+  "seed": 1,
+  "ticks": 900,
+  "input": "tests/careless.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "level_lost",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "level_won",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "fluid_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "89e0dc05eb91116836b6d4694e020db1533162118c2816b9125cb23c9b86f9e5"
+    }
+  ]
+}

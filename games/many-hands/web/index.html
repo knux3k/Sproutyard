@@ -5,18 +5,36 @@
 <script type="importmap">{ "imports": { "env": "./env.js" } }</script>
 <style>
 html,body{margin:0;height:100%;background:#a9c9c4;color:#1f2f2d;font:18px/1.4 "Inter",system-ui,sans-serif;overflow:hidden}
-canvas{display:block;width:100vw;height:100dvh;outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
-#cover{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;background:#a9c9c4;text-align:center;transition:opacity .5s}
+canvas{display:block;width:100vw;height:calc(100dvh - 44px);outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#cover{position:fixed;inset:0 0 44px;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;background:#a9c9c4;text-align:center;transition:opacity .5s}
 #cover h1{font-size:52px;line-height:1.05;margin:0;font-weight:600}#cover p{margin:0;max-width:32em}
 #track{width:min(320px,70vw);height:12px;border-radius:6px;background:#1f2f2d33;overflow:hidden}#fill{height:100%;width:0;background:#ffb43f}
 #cover.off{opacity:0;pointer-events:none}#cover.bad #track{display:none}
-#rate{position:fixed;left:8px;bottom:4px;font-size:13px;pointer-events:none;opacity:.7}
+#foot{height:44px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;position:relative;z-index:2;background:#a9c9c4}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0 4px;text-decoration:underline;cursor:pointer}
+button:focus-visible{outline:3px solid #1f2f2d;outline-offset:-3px}
+dialog{box-sizing:border-box;width:min(720px,100vw - 24px);max-height:calc(100dvh - 24px);padding:20px;border:0;border-radius:16px;background:#f4fbf9;color:#1f2f2d;font-size:16px;overflow:auto}
+dialog::backdrop{background:#1f2f2d99}#close{float:right;margin:-12px 0 0 12px}dialog h2{font-size:26px;line-height:1.1;margin:0 0 12px}dialog p{margin:0 0 12px}
+#papers{display:flex;flex-wrap:wrap;gap:0 16px}#paper{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,monospace;margin:0}#paper:not(:empty){border-top:1px solid #1f2f2d44;padding-top:12px;margin-bottom:12px}
+#rate{font-size:13px;opacity:.75}
 @media(prefers-reduced-motion:reduce){#cover{transition:none}}
 </style></head>
 <body>
 <canvas id="screen" tabindex="0" aria-label="The garden"></canvas>
 <div id="cover"><h1>Many Hands</h1><div id="track"><div id="fill"></div></div><p id="say">Fetching the garden</p></div>
-<div id="rate"></div>
+<div id="foot"><span>Made with AI (Claude)</span><button id="about">Credits and licenses</button></div>
+<dialog id="credits" aria-labelledby="credits-title">
+<button id="close">Close</button>
+<h2 id="credits-title">Many Hands</h2>
+<p><strong>This game was made with AI.</strong> Claude, an AI model by Anthropic, wrote its code, text, sounds and music and made its 3D models and pictures in December 2026, from a person's direction.</p>
+<p>It runs on the Sproutyard engine, copyright 2026 The Marionette Contributors, free to use under the MIT or the Apache 2.0 license. The game's own models, pictures and sounds are CC0. The text is set in Inter, under the SIL Open Font License.</p>
+<p>The engine contains other people's open source software. Their notices, and where to find the source code, are here:</p>
+<div id="papers">
+<button data-file="CREDITS.txt">Credits</button><button data-file="THIRD-PARTY.txt">Third-party software</button><button data-file="FONTS.txt">Font license</button><button data-file="ENGINE-MIT.txt">Engine, MIT</button><button data-file="ENGINE-APACHE.txt">Engine, Apache 2.0</button>
+</div>
+<pre id="paper" tabindex="0" aria-live="polite"></pre>
+<p id="rate"></p>
+</dialog>
 <script type="module">
 // Sproutyard's web build playing the pack of games/many-hands. The page only loads the files,
 // passes on fingers, mouse and keys, and draws a frame when the browser asks for one.
@@ -24,6 +42,16 @@ const $ = (id) => document.getElementById(id), canvas = $("screen");
 const say = (text, bad) => { $("say").textContent = text; if (bad) $("cover").className = "bad"; };
 const SIZES = { wasm: /*WASM*/0, pack: /*PACK*/0 };
 let got = 0;
+$("about").addEventListener("click", () => $("credits").showModal());
+$("close").addEventListener("click", () => $("credits").close());
+for (const b of document.querySelectorAll("[data-file]")) b.addEventListener("click", async () => {
+  $("paper").textContent = "Loading";
+  try {
+    const r = await fetch(b.dataset.file);
+    if (!r.ok) throw new Error(String(r.status));
+    $("paper").textContent = await r.text();
+  } catch (e) { $("paper").textContent = `${b.dataset.file} did not load (${e.message}). Please try again.`; }
+});
 async function fetched(name) {
   const r = await fetch(name);
   if (!r.ok) throw new Error(`${name} did not load (${r.status})`);
@@ -66,7 +94,7 @@ try {
     game.device(name, down ? 1 : 0);
   };
   const at = (e) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) * canvas.width) / r.width, ((e.clientY - r.top) * canvas.height) / r.height]; };
-  addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || e.code === "Tab") return; set(`key:${e.code}`, true); e.preventDefault(); });
+  addEventListener("keydown", (e) => { if ($("credits").open || e.target.closest?.("button") || e.ctrlKey || e.metaKey || e.altKey || e.code === "Tab") return; set(`key:${e.code}`, true); e.preventDefault(); });
   addEventListener("keyup", (e) => set(`key:${e.code}`, false));
   canvas.addEventListener("mousemove", (e) => game.pointer(...at(e), true));
   canvas.addEventListener("mouseleave", (e) => game.pointer(...at(e), false));

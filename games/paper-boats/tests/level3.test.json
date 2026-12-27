@@ -1,0 +1,36 @@
+{
+  "scene": "scenes/level3.scene.json",
+  "seed": 1,
+  "ticks": 3400,
+  "input": "tests/play.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "level_won",
+        "at_least": 1,
+        "at_most": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "level_lost",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "event": {
+        "kind": "fluid_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "6466da48a3885dee6f2bef928232ec988bcb431312d76de4ba94c5c0ad6b6946"
+    }
+  ]
+}

@@ -18,6 +18,7 @@ that play the game with scripted input. Decision 0050. Proof test:
 | Gearbug Garden | 3D maze (game starter) | `games/gearbug-garden/` | done: made by `sproutyard make` from a brief (decision 0150); the autopilot wins; idle does not |
 | Comet Hopper | 2D platformer (game starter) | `games/comet-hopper/` | done: made by `sproutyard make` from a brief (decision 0150); the autopilot wins; idle does not |
 | Many Hands | time loop, terrain and water, browser | `games/many-hands/` | done: two trees a day with the earlier days' selves wakes all five on day 3; one day alone wakes two (decision 0980) |
+| Paper Boats | water, lava, floating bodies, browser | `games/paper-boats/` | done: six levels, each won by the test player; one who only opens the lake loses the third and fourth (decision 0982) |
 
 ## Recipe for a new proof game
 
