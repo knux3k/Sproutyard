@@ -83,6 +83,7 @@ Numbers (decision 0330):
 | 0906 | The headset keeps a render pass per eye: drawing both eyes in one multiview pass gave equal pictures but took 3.1 ms against 1.6 ms on a desktop card at 2480x2480 per eye, and saved no CPU time | accepted |
 | 0908 | The window and OpenXR loops keep their order: ticking after submit was measured (bench and window, lavapipe) and gains nothing, since the next frame's ticks already run while the GPU draws; `bench --in-flight 2` measures the overlap | accepted |
 | 0878 | A wide sea takes the wind's tilt at once and reads its held wind less often (`FluidWindSettle`) | accepted |
+| 0879 | A fluid step copies only the chunks of a strip it steps | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
 | 0912 | Index grip binds to its force (not finger curl); Vive and Windows MR `primary` is the trackpad press (Vive loses `thumbstick_click`); `xr.left.controller` / `xr.right.controller` hold a stable controller family number (`engine_xr::controller`) | accepted |
 | 0913 | Bindings for HP Reverb G2, Vive Cosmos, Vive Focus 3, Pico 4, Touch Plus and Touch Pro (`EXTENSION_PROFILES`), each suggested only when the runtime offers its extension; Touch layout; listed by `xr --probe` | accepted |
