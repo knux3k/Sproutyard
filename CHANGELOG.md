@@ -7,6 +7,17 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Added: a game with its own `Cargo.toml` plays in the headset too: packaging reads VR from its
+  features or an `XrRig` in its scenes, and warns when the binary lacks `xr` (#580).
+- Added: packaged games can keep the Escape key for themselves with `package.keep_escape`, and
+  `WindowControl.close` ends a headset session (#595).
+- Added: a game can hear that its window is closing, or its headset session is ending, through
+  `CloseNotice` and the action `window.close`, and save before it closes (#614).
+- Added: game code can delete a save slot with `engine.deleteSave(slot)` (`delete_request`); a
+  replay never deletes (#613).
+- Added: scatter `plant_many` and `occupied` plant and check many copies in one call, and `near`
+  and `plant` are much cheaper (0857, #619).
+
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the
