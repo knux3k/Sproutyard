@@ -156,6 +156,7 @@ cli run --seed?: value
 cli run --settings?: value
 cli run --size?: value
 cli run --ticks?: value
+cli run --title-card?: switch
 cli run --title?: value
 cli run --trace?: value
 cli run --ui-scale?: value
@@ -246,6 +247,7 @@ cli xr --scale?: value
 cli xr --seed?: value
 cli xr --settings?: value
 cli xr --ticks?: value
+cli xr --title-card?: switch
 cli xr <scene>?: value
 cli xr: command
 component AngularVelocity.x: number

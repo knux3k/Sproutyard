@@ -110,6 +110,11 @@ is under `package`. Then the game sees `key:Escape` (a pause or start menu) and 
 `WindowControl.close`, as `run --keep-escape` does in development. A packaged game that uses its
 own `Cargo.toml` reads the same key. In a headset, `WindowControl.close` ends the session.
 
+Start card (decision 0940): a packaged game opens on a "Made with Sproutyard" card for about two
+seconds, in a window or a headset; any key, click, touch or button skips it, and no tick runs
+under it. `"title_card": false` under `package` turns it off. `run --title-card` and
+`xr --title-card` show it in development.
+
 Saving on close (decision 0917): with resource `CloseNotice { wait_ms }` in the scene, the
 window's close button and SteamVR's quit don't end the game at once. The game sees action
 `window.close` at 1, asks for a save, then sets `WindowControl.close`. After `wait_ms` (100 ms
