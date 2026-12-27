@@ -86,6 +86,7 @@ Numbers (decision 0330):
 | 0879 | A fluid step copies only the chunks of a strip it steps | accepted |
 | 0894 | A fluid field can rest by a switch (`FluidRest`) and stay drawn | accepted |
 | 0898 | Coarse ground under a wide field is read tile by tile, on the pool, heights only | accepted |
+| 0961 | A ground tile file is opened once, without asking first whether it is there | accepted |
 | 0910 | A SteamVR stand-in headset: a small C++ driver (worn headset, own 90 Hz clock, Index-style controllers, haptics back) played from an input-events script by `sproutyard standin` over local UDP; off unless the player's marker is fresh | accepted |
 | 0912 | Index grip binds to its force (not finger curl); Vive and Windows MR `primary` is the trackpad press (Vive loses `thumbstick_click`); `xr.left.controller` / `xr.right.controller` hold a stable controller family number (`engine_xr::controller`) | accepted |
 | 0913 | Bindings for HP Reverb G2, Vive Cosmos, Vive Focus 3, Pico 4, Touch Plus and Touch Pro (`EXTENSION_PROFILES`), each suggested only when the runtime offers its extension; Touch layout; listed by `xr --probe` | accepted |

@@ -552,12 +552,9 @@ impl Fbm {
 fn coarse_samples(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Vec<i64>, String> {
     let d = spec.tile_cells / COARSE;
     let at = |n: usize| n * d + d / 2;
-    let file = spec
-        .folder
-        .as_ref()
-        .is_some_and(|f| engine_host::files::exists(&tile_path(f, key.0, key.1)));
+    let file = tile_file(spec, key)?;
     let mut out = Vec::with_capacity(COARSE * COARSE);
-    if edits.is_empty() && spec.recipe.is_none() && !file {
+    if edits.is_empty() && spec.recipe.is_none() && file.is_none() {
         let cell = spec.cell_mm as f64 / 1000.0;
         let round_cell = spec.round.as_ref().map_or(cell, |r| r.cell_m);
         let Some(fbm) = Fbm::new(&spec.noise, round_cell, spec.step_mm) else {
@@ -579,15 +576,10 @@ fn coarse_samples(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Vec<
     // (decision 0898), the same numbers `tile_grid` would give there; decoding the whole
     // tile, weights and all, cost most of a wide coarse field's load.
     if edits.is_empty()
-        && let Some(path) = spec
-            .folder
-            .as_ref()
-            .map(|f| tile_path(f, key.0, key.1))
-            .filter(|_| file)
+        && let Some((path, bytes)) = &file
     {
         let side = spec.tile_cells + 1;
-        let bytes = engine_host::files::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-        check_tile(&bytes, side).map_err(|e| format!("{}: {e}", path.display()))?;
+        check_tile(bytes, side).map_err(|e| format!("{}: {e}", path.display()))?;
         for j in 0..COARSE {
             for i in 0..COARSE {
                 let k = 12 + 2 * (at(j) * side + at(i));
@@ -596,7 +588,7 @@ fn coarse_samples(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Vec<
         }
         return Ok(out);
     }
-    let (grid, _) = tile_grid(spec, key, edits)?;
+    let (grid, _) = grid_from(spec, key, edits, file)?;
     for j in 0..COARSE {
         for i in 0..COARSE {
             out.push(grid.mm(at(i), at(j)));
@@ -821,6 +813,19 @@ struct Built {
     colliders: Vec<GameMesh>,
 }
 
+/// A tile's file and its path (kept for errors), or `None` when the ground has no folder or
+/// the folder no such file. One look at the disk (decision 0961).
+fn tile_file(spec: &Spec, key: (u32, u32)) -> Result<Option<(PathBuf, Vec<u8>)>, String> {
+    let Some(folder) = &spec.folder else {
+        return Ok(None);
+    };
+    let path = tile_path(folder, key.0, key.1);
+    match engine_host::files::read_if_there(&path) {
+        Ok(bytes) => Ok(bytes.map(|b| (path, b))),
+        Err(e) => Err(format!("{}: {e}", path.display())),
+    }
+}
+
 /// A tile's grid: its file, else the recipe or the noise, with the edit strings applied, and
 /// the module's mirror of those strings by block.
 pub(crate) fn tile_grid(
@@ -828,17 +833,19 @@ pub(crate) fn tile_grid(
     key: (u32, u32),
     edits: &[String],
 ) -> Result<(Grid, BTreeMap<usize, String>), String> {
+    grid_from(spec, key, edits, tile_file(spec, key)?)
+}
+
+/// [`tile_grid`] with the tile's file already read.
+fn grid_from(
+    spec: &Spec,
+    key: (u32, u32),
+    edits: &[String],
+    file: Option<(PathBuf, Vec<u8>)>,
+) -> Result<(Grid, BTreeMap<usize, String>), String> {
     let side = spec.tile_cells + 1;
-    let file = spec
-        .folder
-        .as_ref()
-        .map(|f| tile_path(f, key.0, key.1))
-        .filter(|p| engine_host::files::exists(p));
     let (heights, weights) = match file {
-        Some(p) => {
-            let bytes = engine_host::files::read(&p).map_err(|e| format!("{}: {e}", p.display()))?;
-            decode_tile(&bytes, side).map_err(|e| format!("{}: {e}", p.display()))?
-        }
+        Some((p, bytes)) => decode_tile(&bytes, side).map_err(|e| format!("{}: {e}", p.display()))?,
         None => match &spec.recipe {
             Some(r) => recipe_tile(spec, r, key),
             None => (
