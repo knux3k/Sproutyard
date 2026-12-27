@@ -126,7 +126,15 @@ jobs:
       - name: System libraries on Linux (ALSA for audio)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
-      - run: cargo fmt --all -- --check
+      # `cargo fmt --all` hands every crate root to one rustfmt call, and Windows refuses a
+      # command line past 32,767 characters (os error 206). Twenty packages a call fit
+      # (decision 0260, update "formatting in parts").
+      - name: Format check, twenty packages a call
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | "-p", .name' | tr -d '\r' \
+            | xargs -n 40 sh -c 'cargo fmt "$@" -- --check' fmt
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Docs of the supported Rust surface, warnings as errors (decision 0698)
