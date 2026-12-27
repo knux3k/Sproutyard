@@ -1805,6 +1805,9 @@ type FluidLedger = {
 /** On a field's entity: the wind never pushes this field's water or wakes it (PHY-14 off). Its gases still blow. */
 type FluidNoWind = Record<string, never>;
 
+/** On a field's entity: the field rests (decision 0894). Its coarse grid, its fine tiles, its gases, sources and sinks do not step, and tiles do not follow their foci; its surface is still drawn and `sample`, `add`, `remove` and `fill_level` work as ever. What changed while it rested (edits, ground read again) stays marked awake and steps once the marker is taken off. Unlike `Inactive`, the water stays in view: for a game that changes much at once (a skipped day) and wants the step held for a while. */
+type FluidRest = Record<string, never>;
+
 /** Takes fluid each step from the cells within `radius` of the entity. */
 type FluidSink = {
   field: number;
@@ -5819,6 +5822,7 @@ interface Components {
   FluidFocusKeep: FluidFocusKeep;
   FluidIgnore: FluidIgnore;
   FluidNoWind: FluidNoWind;
+  FluidRest: FluidRest;
   FluidSink: FluidSink;
   FluidSource: FluidSource;
   FluidSurface: FluidSurface;
