@@ -151,8 +151,8 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-android" target/desktop-run.json "$TICKS"
-      # The store's bundle on the Android it targets, with 16 KB memory pages.
-      - name: Device check of the Google Play bundle
+      # Both packages on the Android the store asks for, with 16 KB memory pages.
+      - name: Device check on Android 16 (the APK, then the Google Play bundle)
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
@@ -160,7 +160,9 @@ jobs:
           target: google_apis_ps16k
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
-          script: python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-google-play" target/desktop-run.json "$TICKS"
+          script: |
+            python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-android" target/desktop-run.json "$TICKS"
+            python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-google-play" target/desktop-run.json "$TICKS"
 
   frame-on-arm64:
     name: steam-frame package on ARM64

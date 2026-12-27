@@ -26,8 +26,10 @@ def adb(*args, input=None, check=True):
     return subprocess.run(["adb", *args], input=input, capture_output=True, check=check, timeout=300)
 
 
-def install(app):
+def install(app, app_id):
     """Installs an APK, or the APKs that bundletool makes from a bundle for this device."""
+    # An app signed with another key (the last package's) would block the install.
+    adb("uninstall", app_id, check=False)
     if app.suffix == ".apk":
         adb("install", "-r", str(app))
         return
@@ -81,7 +83,19 @@ def crashed(app_id):
 def alive(app_id):
     """True while the app's process exists (a process Android killed leaves no crash log)."""
     r = adb("shell", "pidof", app_id, check=False)
+    # adb's own error: without it a lost device reads like an app that ended.
+    if r.stderr.strip():
+        print("pidof:", r.stderr.decode(errors="replace").strip())
     return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def device_state():
+    """Whether the device still answers, and since when it runs: a restart ends every app."""
+    out = []
+    for args in (["get-state"], ["shell", "uptime"], ["shell", "getprop", "sys.boot.reason"], ["shell", "head", "-3", "/proc/meminfo"]):
+        r = adb(*args, check=False)
+        out.append(f"{' '.join(args)}: {(r.stdout + r.stderr).decode(errors='replace').strip()}")
+    return "\n".join(out)
 
 
 def stops():
@@ -90,16 +104,16 @@ def stops():
     return sum("wm_on_stop_called" in l and "NativeActivity" in l for l in log.splitlines())
 
 
-def app_log(app_id):
-    """The device log lines about the app and the system's events about its process: why it
+def app_log(app_id, log):
+    """From `log` (the file `adb logcat` writes to on this side, so that it outlives a device
+    that stops answering), the device log lines about the app and the system's events about its process: why it
     started, was suspended, was killed or stopped answering. The last 300 lines of the whole log
     are mostly the emulator's own noise (a hang found in CI showed nothing of the app)."""
-    lines = adb("logcat", "-d", "-b", "main,system,events", "-v", "threadtime", check=False)
-    text = lines.stdout.decode(errors="replace").splitlines()
+    text = log.read_text(errors="replace").splitlines()
     own = [l for l in text if app_id in l or "sproutyard" in l.lower() or "NativeActivity" in l]
-    rest = [l for l in text if " am_" in l or "ANR" in l]
+    rest = [l for l in text if " am_" in l or "ANR" in l or "lowmemorykiller" in l]
     # The app's own lines apart: the system's events pushed them out of one shared tail.
-    return "\n".join(["-- the app", *own[-200:], "-- system events", *rest[-100:]])
+    return "\n".join(["-- the app", *own[-200:], "-- system events", *rest[-100:], "-- the log's end", *text[-80:]])
 
 
 def stacks(app_id):
@@ -114,18 +128,32 @@ def stacks(app_id):
 
 
 def main():
+    # Each line at once: the times in CI's log then say when it happened.
+    sys.stdout.reconfigure(line_buffering=True)
+    with tempfile.TemporaryDirectory() as tmp:
+        log = Path(tmp) / "device.log"
+        with log.open("wb") as out:
+            reader = subprocess.Popen(["adb", "logcat", "-b", "main,system,events,crash", "-v", "threadtime"], stdout=out, stderr=subprocess.STDOUT)
+            try:
+                check_device(log)
+            finally:
+                reader.kill()
+                reader.wait()
+
+
+def check_device(log):
     package, desktop, ticks = Path(sys.argv[1]), Path(sys.argv[2]), int(sys.argv[3])
     manifest = json.loads((package / "game.package.json").read_text())
     app_id = manifest["android_id"]
     want_hash = json.loads(desktop.read_text())["state_hash"]
-    install(package / manifest["binary"])
+    install(package / manifest["binary"], app_id)
     page = adb("shell", "getconf", "PAGE_SIZE", check=False).stdout.decode().strip()
     sdk = adb("shell", "getprop", "ro.build.version.sdk", check=False).stdout.decode().strip()
     print(f"device: Android API {sdk}, memory pages of {page} bytes")
     ask_check(app_id, ticks)
     activity = f"{app_id}/android.app.NativeActivity"
     adb("logcat", "-b", "crash", "-c", check=False)
-    adb("shell", "am", "start", "-W", "-n", activity)
+    print(adb("shell", "am", "start", "-W", "-n", activity).stdout.decode(errors="replace"))
     # Wait for the window phase, let the window draw for a while (a software GPU starts slowly),
     # then send the app to the home screen and back once: the game must drop its window and
     # go on with a new one. Then wait for the result.
@@ -165,8 +193,9 @@ def main():
     if not result:
         print("no check result; sent home and back:", sent_home)
         print("error.txt:", app_file(app_id, "error.txt"))
+        print(device_state())
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
-        print(app_log(app_id))
+        print(app_log(app_id, log))
         print("-- threads", stacks(app_id), sep="\n")
         sys.exit(1)
     r = json.loads(result)
@@ -187,7 +216,7 @@ def main():
     if problems:
         print("\n".join(problems))
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))
-        print(app_log(app_id))
+        print(app_log(app_id, log))
         sys.exit(1)
     print(f"device check passed: hash {want_hash}, {ticks} ticks in the window, {frames.get('suspends')} suspends")
 
