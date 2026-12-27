@@ -1585,6 +1585,11 @@ fn reground_rect(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cel
             .filter(|&(a, b)| (tx0..tx1).contains(&a) && (tz0..tz1).contains(&b))
             .collect();
         for key in keys {
+            // Its ground unloaded: the tile's water goes back to the coarse cells, whose ground
+            // is the same whatever is loaded, as when its focus leaves (decision 0962).
+            if f.unloaded(key, seam) && f.close(key, &mut rt.grid, &rt.consts) {
+                continue;
+            }
             // Taken out so `read_tile` can borrow the rest of `f`.
             if let Some(mut tile) = f.tiles.remove(&key) {
                 f.read_tile(key, &mut tile.grid, seam);

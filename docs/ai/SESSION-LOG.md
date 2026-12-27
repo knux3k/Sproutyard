@@ -83,6 +83,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Pace of a crowd row (0950): `set_row_pace`, `engine.crowdPace`, times its kind's speed, saved and hashed only where it is not 1; the walk clip follows. |  |
 | 2026-12-26 | Save delete (0916): `delete_request` / `engine.deleteSave` removes one slot's own files, never from a replay. | |
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
+| 2026-12-26 | Games keep running while minimized or covered (0970); `WindowBackground { pause }` stops them. Checked in an Xvfb window and on a simulated headset. |  |
 | 2026-12-26 | A headset run that drew without input focus says so in `problems` (OpenXR gives controllers only to a focused session); `install.ps1` takes CI's driver artifact as unpacked (0910). Checked in SteamVR with the stand-in, dashboard off: both hands grab and throw, 5,400 frames, 1 late. `first_frame_ms` times the first frame's steps. |  |
 | 2026-12-25 | Cells hook idle skip (0907): near cells kept while anchors and settings are unchanged, view and frame put in only on change; `engine-cells` example `stream_ticks` times the hook. Same hashes. |  |
 | 2026-12-26 | Worlds built off the ticking thread (0909): `SceneBuild` runs a scene change's or a restore's inits on a named thread, the commit stays on the ticking thread; same hashes and recordings, panics and crash notes come back, a stopped build leaves no thread. | |

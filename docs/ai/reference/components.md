@@ -4168,6 +4168,16 @@ Rust type: `engine_core::wind::Wind`.
 | `gustiness` | number | yes | How much the speed swells and drops, 0 (steady) to 1 (from none to twice `strength`). |
 | `strength` | number | yes | Wind speed in m/s (a breeze 5, a gale 20, a storm 30). |
 
+### `WindowBackground`
+
+Whether the game stops while its window cannot be seen (minimized, fully covered where the system says so, or zero size). By default it plays on without drawing (decision 0970); a game that wants to stop there sets `pause`. Losing focus alone never stops a game. Read by the desktop window only: it changes no tick's result, and headless runs ignore it.
+
+Rust type: `engine_core::ui::WindowBackground`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pause` | boolean | yes | No ticks while the window cannot be seen; the time away is not caught up. |
+
 ### `WindowControl`
 
 What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes.

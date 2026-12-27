@@ -94,6 +94,7 @@ Numbers (decision 0330):
 | 0984 | Game meshes and images take their versions from one count per process, so a renderer never mistakes the next scene's mesh for the last one's | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |
 | 0920 | Places built on water planned as PHY-21 to PHY-25, NAV-11, NAV-12, ANI-19 and WLD-29 (`roadmap/water-towns.md`, numbers 0921 to 0929), later: long waves through one signed flow a face, a surge lean given by the game, hulls apart from colliders, ropes with strain, routes over platforms joined by bridges; what today's step does, measured | accepted |
+| 0970 | A game keeps ticking while its window is minimized or covered; `WindowBackground { pause }` makes it stop | accepted |
 | 0850 | engine-sdk exports what a game's own systems touch: `Transform`, `SimClock`, `TimeOfDay`, ids, save parts and migration steps, `ActionState` and the pointer ray, and (by feature) hands, hand poses and save modules; never `DeviceState` | accepted |
 | 0851 | A game's systems read and dig the ground through the core seam, exported by engine-sdk; `GroundAccess::height_at_point` takes a point in space on flat and round ground | accepted |
 | 0852 | engine-sdk exports the view and ray types, the body seam, and by `physics` the body components, game bodies and queries; physics makes `BodyForces` at start | accepted |
@@ -108,3 +109,4 @@ Numbers (decision 0330):
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
 | 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
+| 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
