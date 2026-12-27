@@ -446,7 +446,9 @@ public:
 		i->UpdateBooleanComponent( in[ TriggerClick ], c.trigger >= 0.9f, 0 );
 		i->UpdateBooleanComponent( in[ TriggerTouch ], c.trigger > 0.05f, 0 );
 		i->UpdateScalarComponent( in[ GripValue ], c.squeeze, 0 );
-		i->UpdateScalarComponent( in[ GripForce ], c.squeeze >= 1.0f ? 1.0f : 0.0f, 0 );
+		// The engine binds an Index grip to its force (decision 0912), so force follows the
+		// scripted squeeze too; one number cannot tell finger curl and pressure apart.
+		i->UpdateScalarComponent( in[ GripForce ], c.squeeze, 0 );
 		i->UpdateBooleanComponent( in[ GripTouch ], c.squeeze > 0.05f, 0 );
 		i->UpdateScalarComponent( in[ StickX ], c.sx, 0 );
 		i->UpdateScalarComponent( in[ StickY ], c.sy, 0 );

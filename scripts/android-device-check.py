@@ -40,6 +40,12 @@ def alive(app_id):
     return r.returncode == 0 and bool(r.stdout.strip())
 
 
+def stops():
+    """How many times Android has stopped the app's activity (its `onStop` has returned)."""
+    log = adb("logcat", "-d", "-b", "events", check=False).stdout.decode(errors="replace")
+    return sum("wm_on_stop_called" in l and "NativeActivity" in l for l in log.splitlines())
+
+
 def app_log(app_id):
     """The device log lines about the app and the system's events about its process: why it
     started, was suspended, was killed or stopped answering. The last 300 lines of the whole log
@@ -98,8 +104,15 @@ def main():
             window_since = time.monotonic()
             print("window phase started")
         if not sent_home and window_since is not None and time.monotonic() - window_since > 30:
+            before = stops()
             adb("shell", "input", "keyevent", "KEYCODE_HOME")
-            time.sleep(5)
+            # A slow emulator pauses the app at once and stops it seconds later. Brought back
+            # before that, the app never loses its window, and nothing was tested.
+            asked = time.monotonic()
+            while stops() == before and time.monotonic() - asked < 60:
+                time.sleep(1)
+            print(f"stopped {time.monotonic() - asked:.0f} s after home" if stops() > before else "not stopped 60 s after home")
+            time.sleep(2)
             adb("shell", "am", "start", "-n", activity)
             sent_home = True
             print("sent home and back")
