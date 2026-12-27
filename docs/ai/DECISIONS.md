@@ -109,3 +109,4 @@ Numbers (decision 0330):
 | 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
 | 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
+| 0963 | A fluid step's instructions are counted; change marks only where they are read | accepted |

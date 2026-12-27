@@ -123,6 +123,10 @@ pub struct Grid {
     /// rest changes nothing and marks nothing), or a cell in it was woken, walled, copied or
     /// given new ground. Cleared by the calm trade that rebuilds those chunks.
     pub touched: Vec<bool>,
+    /// Whether steps keep `touched` up to date: set by the first calm search. Comparing every
+    /// cell's flows costs 4 % of a step, and only a field with counted air water reads the
+    /// marks (decision 0963); a fine tile's never are.
+    pub track: bool,
     /// Per cell, the index of its volume-to-level table in `hyps`, or [`NO_HYPS`]: a cell
     /// whose ground is uneven inside (a pond smaller than the cell) fills from its lowest
     /// part (PHY-10, decision 0482). Empty: no cell has one.
@@ -351,6 +355,7 @@ impl Grid {
             dirty: vec![false; chunks],
             redraw: vec![true; chunks],
             touched: vec![true; chunks],
+            track: false,
             hyp_of: Vec::new(),
             hyps: Vec::new(),
             wind: Vec::new(),
@@ -819,6 +824,10 @@ impl Grid {
             let mut moved = vec![false; p.cx1 - p.cx0];
             me.each_cell(p, &set_a, |cell, x, z, local| {
                 let (local, l) = (local * me.layers, me.layers);
+                if !me.track {
+                    new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + l]);
+                    return;
+                }
                 let mut old = [[0u64; 4]; MAX_LAYERS];
                 old[..l].copy_from_slice(&outs[local..local + l]);
                 new_kind |= me.outflow(cell, x, z, consts, &mut outs[local..local + l]);
@@ -917,7 +926,9 @@ impl Grid {
                 let r = local * me.layers..(local + 1) * me.layers;
                 let d = if mixing { r.clone() } else { 0..0 };
                 let mut old = [[0u64; 4]; MAX_LAYERS];
-                old[..me.layers].copy_from_slice(&outs[r.clone()]);
+                if me.track {
+                    old[..me.layers].copy_from_slice(&outs[r.clone()]);
+                }
                 let mut c = CellMut {
                     cs: &mut slots[r.clone()],
                     os: &mut outs[r.clone()],
@@ -927,7 +938,7 @@ impl Grid {
                 };
                 if me.settle(cell, (x, z), consts, &mut c) {
                     busy[x / CHUNK] = true;
-                } else if outs[r] != old[..me.layers] {
+                } else if me.track && outs[r] != old[..me.layers] {
                     eased[x / CHUNK] = true;
                 }
             });
@@ -1310,7 +1321,12 @@ impl Grid {
             Some(r) if r.edge_col[x] || z == 0 || z + 1 == self.nz => {
                 [0, 1, 2, 3].map(|d| Some(r.step(x, z, d, self.nx)))
             }
-            _ => [0, 1, 2, 3].map(|d| self.nb(cell, x, z, d).map(|n| (n, BACK[d]))),
+            // Written out: as an array `map` the compiler stopped inlining it here, 4.5 % of a
+            // step (decision 0963).
+            _ => {
+                let nb = |d: usize| self.nb(cell, x, z, d).map(|n| (n, BACK[d]));
+                [nb(0), nb(1), nb(2), nb(3)]
+            }
         }
     }
 
