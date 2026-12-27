@@ -33,8 +33,12 @@ def install(app):
         return
     tool = ["java", "-jar", os.environ["SPROUTYARD_BUNDLETOOL"]]
     with tempfile.TemporaryDirectory() as tmp:
-        apks = str(Path(tmp) / "app.apks")
-        subprocess.run([*tool, "build-apks", f"--bundle={app}", f"--output={apks}", "--connected-device"], check=True, timeout=600)
+        apks, key = str(Path(tmp) / "app.apks"), str(Path(tmp) / "test.keystore")
+        # Google Play signs the APKs it sends out. Here a throwaway key does: without one,
+        # bundletool leaves them unsigned and the device refuses them.
+        subprocess.run(["keytool", "-genkeypair", "-keystore", key, "-storepass", "android", "-keypass", "android", "-alias", "test", "-keyalg", "RSA", "-dname", "CN=Test"], check=True, timeout=60)
+        sign = [f"--ks={key}", "--ks-pass=pass:android", "--ks-key-alias=test"]
+        subprocess.run([*tool, "build-apks", f"--bundle={app}", f"--output={apks}", "--connected-device", *sign], check=True, timeout=600)
         subprocess.run([*tool, "install-apks", f"--apks={apks}"], check=True, timeout=600)
 
 
