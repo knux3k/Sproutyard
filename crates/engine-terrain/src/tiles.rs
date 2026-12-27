@@ -2029,13 +2029,8 @@ fn edit_in(world: &mut World, tw: &mut TerrainWorld, id: u64, e: &GroundEdit) ->
     }
     stitch(set, &mut comp, &touched);
     let c = set.spec.cell_mm;
-    for (_, [rx0, rz0, rx1, rz1]) in touched {
-        tw.changed.push(GroundRect {
-            x_mm: set.origin_mm[0] + rx0 as i64 * c,
-            z_mm: set.origin_mm[2] + rz0 as i64 * c,
-            width_mm: (rx1 - rx0) as i64 * c,
-            depth_mm: (rz1 - rz0) as i64 * c,
-        });
+    for (_, rect) in touched {
+        tw.changed.push(crate::vertices_rect(&set.origin_mm, c, rect));
     }
     Ok(changed)
 }

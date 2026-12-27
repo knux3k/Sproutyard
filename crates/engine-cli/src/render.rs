@@ -262,13 +262,15 @@ struct Saves {
 impl Saves {
     const QUICK: &str = "quick";
 
-    fn new(engine: &Engine, sim: &Sim, dir: &str) -> Result<Self, Errors> {
+    fn new(engine: &Engine, sim: &Sim, dir: &str, live: bool) -> Result<Self, Errors> {
         let registry = std::sync::Arc::new(engine_core::module::registry_with(&engine.modules()));
         // Writes stay on the writer thread: the slot actions arrive when a write finishes,
         // and the recording keeps the tick they arrived at.
-        Ok(Self {
-            host: engine_save::SaveHost::open(dir, sim, registry, false)?,
-        })
+        let mut host = engine_save::SaveHost::open(dir, sim, registry, false)?;
+        if live {
+            host.allow_deletes();
+        }
+        Ok(Self { host })
     }
 
     fn quick_save(&mut self, sim: &mut Sim) -> Result<(), Errors> {
@@ -314,6 +316,8 @@ pub(crate) struct LiveSetup<'a> {
     pub watch: bool,
     /// Whether someone asked for the input recording.
     pub record: bool,
+    /// Fed from an input file (a recording): saves are never deleted (decision 0916).
+    pub replaying: bool,
 }
 
 impl Live {
@@ -331,8 +335,12 @@ impl Live {
             mute,
             watch,
             record,
+            replaying,
         } = setup;
         engine_input::keep_recording(&mut sim.world, record);
+        // Only a save host asks whether the run is live.
+        #[cfg(not(feature = "save"))]
+        let _ = replaying;
         #[cfg(not(feature = "save"))]
         if saves.is_some() {
             let _ = engine;
@@ -361,7 +369,7 @@ impl Live {
             rumble_at: 0,
             #[cfg(feature = "save")]
             saves: match saves {
-                Some(dir) => Some(Saves::new(engine, sim, dir)?),
+                Some(dir) => Some(Saves::new(engine, sim, dir, !replaying)?),
                 None => None,
             },
             crash,
@@ -615,6 +623,16 @@ impl WindowHooks for Live {
         let _ = sim;
         false
     }
+    /// A pad button pressed while the start card shows skips it (decision 0940); what the
+    /// pads read then is dropped, so the press does not reach the game.
+    #[cfg(feature = "gamepad")]
+    fn card_pressed(&mut self) -> bool {
+        self.pads.as_mut().is_some_and(|pads| {
+            pads.poll()
+                .iter()
+                .any(|(name, value)| name.starts_with("pad:") && *value >= 0.5)
+        })
+    }
     #[cfg(feature = "gamepad")]
     fn focus(&mut self, sim: &mut Sim, focused: bool) {
         if !focused && let Some(pads) = self.pads.as_mut() {
@@ -723,6 +741,9 @@ pub struct WindowFlags {
     /// Windowed mode: Escape goes to the game instead of closing the window.
     #[arg(long)]
     pub keep_escape: bool,
+    /// Windowed mode: show the engine's start card first, as packaged games do.
+    #[arg(long)]
+    pub title_card: bool,
     /// Windowed mode: hide and lock the cursor while focused (mouse look).
     #[arg(long)]
     pub grab_cursor: bool,
@@ -929,6 +950,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             mute,
             watch: flags.watch,
             record: record.is_some(),
+            replaying: input.is_some(),
         },
         &mut sim,
     )?;
@@ -961,6 +983,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         opts.sample_count = c.msaa;
     }
     opts.escape_exits = !flags.keep_escape;
+    opts.title_card = flags.title_card;
     opts.grab_cursor = flags.grab_cursor;
     opts.run_in_background = flags.run_in_background;
     opts.max_seconds = flags.seconds;

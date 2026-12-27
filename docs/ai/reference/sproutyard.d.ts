@@ -305,6 +305,9 @@ declare const engine: {
    *  that would load. Answer: action `save.load` for one tick (1 loaded, -1 not found,
    *  -2 damaged, -3 newer, -4 other game, -5 bad name, -6 migration, -7 other). */
   load(slot?: string): void;
+  /** Asks the host to delete a slot after this tick (`delete_request`): its file, backup
+   *  and parts only. Answer: `save.slot.<slot>` becomes 0. A replay never deletes. */
+  deleteSave(slot: string): void;
   /** Action `save.slot.<slot>`: 1 would load, -1 would not, 0 empty (`save.slots` counts
    *  the ones that load). Text shows a slot with `{save:<slot>}`. */
   saveSlot(slot: string): number;
@@ -1258,6 +1261,12 @@ type ChildOf = {
 type ChromaticAberration = {
   /** 0 (none) to 1 (strong: about 1% of the image width at the corners). */
   intensity: number;
+};
+
+/** The game hears the window's close button (or the headset runtime ending the session) before the run ends, so it can save first (decision 0917). Without it, or with `wait_ms` 0, the window closes at once, as before. With it the window sets the directly set action [`CLOSE_ACTION`] to 1, which is recorded, and waits for the game to set [`WindowControl::close`]. When `wait_ms` passes first (or the player asks to close a second time), it closes anyway. Headless runs ignore it. */
+type CloseNotice = {
+  /** How long to wait for the game, in milliseconds: 0 is off; other values are held to [`CloseNotice::MIN_MS`] ..= [`CloseNotice::MAX_MS`]. */
+  wait_ms: number;
 };
 
 /** How the cloud layer is drawn when seen from inside or above it (REN-16, decision 0598): at full resolution (the default without this resource), or at half the width and height and stretched over the view, a quarter of the cost for a softer edge. A quality setting: presentation only, like `Clouds`. */
@@ -5456,7 +5465,7 @@ type WindZone = {
 
 /** What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes. */
 type WindowControl = {
-  /** Close the window after this frame (a menu's Quit). */
+  /** Close the window after this frame (a menu's Quit); in a headset, end the session (decision 0915). */
   close: boolean;
   /** Hide and lock the cursor while the window has focus (mouse look). False frees it, for example while a pause menu is open. */
   lock_cursor: boolean;
@@ -6007,6 +6016,7 @@ interface Resources {
   Bloom: Bloom;
   BuildVariant: BuildVariant;
   ChromaticAberration: ChromaticAberration;
+  CloseNotice: CloseNotice;
   CloudQuality: CloudQuality;
   Clouds: Clouds;
   ColorGrading: ColorGrading;

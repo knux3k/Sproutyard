@@ -7,6 +7,8 @@
 pub use glam;
 
 pub mod body;
+#[cfg(feature = "text")]
+pub mod card_image;
 #[cfg(feature = "blocks")]
 pub mod compress;
 pub mod crowd;

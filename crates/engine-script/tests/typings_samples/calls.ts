@@ -15,6 +15,7 @@ export function update(self: Entity): void {
   engine.save();
   engine.load("slot-1");
   engine.load();
+  engine.deleteSave("slot-1");
   const slot: number = engine.saveSlot("slot-1");
   engine.log(slot);
   const byId: Entity | null = engine.entity(1);

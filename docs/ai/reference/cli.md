@@ -191,6 +191,9 @@ Options:
       --keep-escape
           Windowed mode: Escape goes to the game instead of closing the window
 
+      --title-card
+          Windowed mode: show the engine's start card first, as packaged games do
+
       --grab-cursor
           Windowed mode: hide and lock the cursor while focused (mouse look)
 
@@ -584,6 +587,9 @@ Options:
 
       --create-pick <CREATE_PICK>
           With --create: pick prompt N (from 0) by itself at tick 30, for scripted checks
+
+      --title-card
+          Show the engine's start card first, as packaged games do (decision 0940)
 
   -h, --help
           Print help

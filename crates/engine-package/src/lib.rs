@@ -102,14 +102,18 @@ pub fn detect_features(dir: &Path, files: &[String]) -> Vec<String> {
     if uses_jobs {
         out.push("jobs-ts".to_string());
     }
-    let uses_xr = files
-        .iter()
-        .filter(|f| f.ends_with(".scene.json"))
-        .any(|f| std::fs::read_to_string(dir.join(f)).is_ok_and(|t| t.contains("\"XrRig\"")));
-    if uses_xr {
+    if scenes_use_xr(dir, files) {
         out.push("xr".to_string());
     }
     out
+}
+
+/// Whether a scene of the game has a headset rig (`XrRig`).
+fn scenes_use_xr(dir: &Path, files: &[String]) -> bool {
+    files
+        .iter()
+        .filter(|f| f.ends_with(".scene.json"))
+        .any(|f| std::fs::read_to_string(dir.join(f)).is_ok_and(|t| t.contains("\"XrRig\"")))
 }
 
 /// One package target.
@@ -389,12 +393,13 @@ pub struct GameSettings {
     /// More paths to leave out, as globs relative to the game folder (`*`, `**`).
     #[serde(default)]
     pub exclude: Vec<String>,
-    /// Engine features for the default binary (default: what the game's files use, see
-    /// [`detect_features`]); ignored when the game has its own `Cargo.toml`.
+    /// Engine features for the default binary (default: what the game's files use); with the
+    /// game's own `Cargo.toml` only `xr` is read.
+    // The default comes from `detect_features` (a plain comment: the listing has a size).
     #[serde(default)]
     pub features: Option<Vec<String>>,
-    /// Keep files under `assets/` that no scene, script or other text file names (default:
-    /// leave them out and list them in `left_out`).
+    /// Keep files under `assets/` that no scene, script or text file names (default: left
+    /// out, listed in `left_out`).
     #[serde(default)]
     pub keep_unreferenced: bool,
     // Icon PNG, square, 64 to 256 px (SHP-3). Plain comments: the budget of the tool listing
@@ -411,6 +416,13 @@ pub struct GameSettings {
     // of listings when unset: their output has a byte budget.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub android_id: Option<String>,
+    // The game handles Escape itself (decision 0915): the window stays open on Escape and the
+    // game sees `key:Escape`, as with `run --keep-escape`; it quits with `WindowControl.close`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub keep_escape: bool,
+    // The engine's start card shows first (decision 0940) unless this is false.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title_card: Option<bool>,
     // Named variants (SHP-6, decision 0618): entry, exclude and constant each. Plain comments:
     // the tool listing counts doc comments (PACKAGING.md describes these keys).
     #[serde(default)]
@@ -477,6 +489,10 @@ pub struct Game {
     pub entry: String,
     /// Engine features of the default binary (empty for a game with its own binary).
     pub features: Vec<String>,
+    // Whether it plays in a headset (decision 0911): `xr` in its features, or, with its own
+    // binary, in `package.features` or an `XrRig` in a scene. A plain comment: the tool
+    // listing has a pinned size.
+    pub vr: bool,
     /// The variant these files are for: its name and settings.
     pub variant: Option<(String, Variant)>,
 }
@@ -576,6 +592,13 @@ pub fn read_game_as(dir: &Path, variant: Option<&str>) -> Result<Game, Errors> {
         (None, Some(f)) => f.clone(),
         (None, None) => detect_features(dir, &files),
     };
+    // A game with its own binary picks its engine features in its Cargo.toml, so they are not
+    // listed here; whether it plays in a headset still comes from its settings or scenes.
+    let vr = match (&rust_package, &settings.features) {
+        (None, _) => features.iter().any(|f| f == "xr"),
+        (Some(_), Some(f)) => f.iter().any(|f| f == "xr"),
+        (Some(_), None) => scenes_use_xr(dir, &files),
+    };
     let entry = variant
         .as_ref()
         .and_then(|(_, v)| v.entry.clone())
@@ -599,6 +622,7 @@ pub fn read_game_as(dir: &Path, variant: Option<&str>) -> Result<Game, Errors> {
         left_out,
         entry,
         features,
+        vr,
         variant,
     };
     face::check(dir, &game)?;
@@ -973,11 +997,16 @@ fn assemble(
 
 /// Whether the game plays in VR (its default binary has the `xr` feature).
 pub fn is_vr(game: &Game) -> bool {
-    game.features.iter().any(|f| f == "xr")
+    game.vr
 }
 
 fn warnings(game: &Game, target: &Target) -> Vec<String> {
     let mut out = Vec::new();
+    if is_vr(game) && game.rust_package.is_some() && !target.server {
+        out.push(
+            "VR game with its own binary: turn on engine-sdk's `xr` feature in its Cargo.toml, or it opens in a window (it says so when it starts)".into(),
+        );
+    }
     if is_vr(game)
         && !target.linux
         && !game
@@ -1138,6 +1167,13 @@ fn fill(
             if let Some(v) = value {
                 map.insert(key.into(), json!(v));
             }
+        }
+        if s.keep_escape {
+            map.insert("keep_escape".into(), json!(true));
+        }
+        // Written only when off, so manifests of games with the card do not change.
+        if s.title_card == Some(false) {
+            map.insert("title_card".into(), json!(false));
         }
     }
     let text = serde_json::to_string_pretty(&manifest).unwrap_or_default() + "\n";
@@ -1504,8 +1540,25 @@ mod tests {
             left_out: Vec::new(),
             entry: "scenes/main.scene.json".into(),
             features: Vec::new(),
+            vr: false,
             variant: None,
         }
+    }
+
+    /// Decision 0911: a VR game with its own binary gets the VR notes back: the loader on
+    /// Windows and the `xr` feature its binary must be built with.
+    #[test]
+    fn a_vr_game_with_its_own_binary_is_told_what_vr_needs() {
+        let mut g = game_named("own");
+        g.rust_package = Some("own".into());
+        g.vr = true;
+        let win = warnings(&g, &target("windows-x64").unwrap());
+        assert!(win.iter().any(|w| w.contains("`xr` feature")), "{win:?}");
+        assert!(win.iter().any(|w| w.contains("openxr_loader.dll")), "{win:?}");
+        let linux = warnings(&g, &target("linux-x64").unwrap());
+        assert_eq!(linux.len(), 1, "{linux:?}");
+        g.vr = false;
+        assert!(warnings(&g, &target("windows-x64").unwrap()).is_empty());
     }
 
     /// PLT-3 (decisions 0592 and 0593): `android` is asked for by name, never by `all`, and
@@ -1570,6 +1623,7 @@ mod tests {
             ]
             .map(String::from)
             .to_vec(),
+            vr: true,
             variant: None,
         };
         assert_eq!(
