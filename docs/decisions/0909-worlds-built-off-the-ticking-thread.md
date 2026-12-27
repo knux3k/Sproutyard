@@ -74,6 +74,6 @@ long; in a headset the whole view froze. A save load did the same.
   init comes back with its carried notes and does not hang; a step waits for a build, a dropped
   build is held again; a `Sim` dropped mid-build leaves no thread holding its modules; a restore
   built off the thread is the same restore, and a bad one fails as data.
-- `engine-agent` `a_world_built_on_its_thread_keeps_the_read_only_root_and_hands_back_crash_notes`.
+- `engine-agent` `a_world_built_on_its_thread_*` (two tests).
 - `engine-cli` `tests/scene_build.rs`: the levels example (scripts, physics, one change) gives
   the same state hash at each of 180 ticks and the same input recording.

@@ -1140,7 +1140,7 @@ mod build_thread_tests {
     }
 
     #[test]
-    fn a_world_built_on_its_thread_keeps_the_read_only_root_and_hands_back_crash_notes() {
+    fn a_world_built_on_its_thread_keeps_the_read_only_root() {
         let dir = engine_host::temp_dir("agent-build-thread").unwrap();
         let root = dir.path().to_path_buf();
         // Read-only: the build thread refuses the write the operation's thread would.
@@ -1157,6 +1157,14 @@ mod build_thread_tests {
             [true, false],
             "first load here, then off-thread"
         );
+    }
+
+    /// The crash keeper comes with the `save` feature.
+    #[cfg(feature = "save")]
+    #[test]
+    fn a_world_built_on_its_thread_hands_back_crash_notes() {
+        let dir = engine_host::temp_dir("agent-build-crash").unwrap();
+        let root = dir.path().to_path_buf();
         // A panic in an init on the build thread is noted for this thread's crash keeper.
         crash::catch_panics();
         let (mut sim, _, _) = built(&root, true);

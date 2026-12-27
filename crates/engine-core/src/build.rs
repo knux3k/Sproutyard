@@ -11,7 +11,7 @@
 //! Two halves, as in C a worker that fills a struct and a main loop that swaps a pointer:
 //! - [`SceneBuild`]: everything the build reads, owned and `Send` (a shared registry and
 //!   module list, the new scene folder, the tick and random state, the scene text or the
-//!   snapshot). [`SceneBuild::run`] makes the new world and runs every init; nothing in it
+//!   snapshot). `SceneBuild::run` makes the new world and runs every init; nothing in it
 //!   touches the running world.
 //! - The commit, on the thread that ticks (`Sim::poll_build`): what reads the old world
 //!   (each module's `carry_over`, the event log, the game state and adds of the tick that
@@ -26,7 +26,7 @@
 //! crate that keeps a thread-local a build must see (or must hand back, such as the note a
 //! panic hook takes) registers one.
 //!
-//! Ownership: the `Sim` owns at most one [`BuildThread`]; dropping it (a closed window) tells
+//! Ownership: the `Sim` owns at most one `BuildThread`; dropping it (a closed window) tells
 //! the build to stop after the init it is in, waits for that, and drops the half-built world,
 //! so no thread outlives the `Sim`.
 
@@ -239,7 +239,7 @@ fn run_carried(build: SceneBuild, into: Vec<Carry>) -> Finished {
 }
 
 impl BuildThread {
-    /// Starts `build` on a named thread with a [`BUILD_STACK`] stack. On the web, or when no
+    /// Starts `build` on a named thread with a `BUILD_STACK` stack. On the web, or when no
     /// thread can start, it runs here and now.
     pub(crate) fn start(build: SceneBuild) -> Self {
         let cancel = Arc::clone(&build.cancel); // shared with the build, to stop it
