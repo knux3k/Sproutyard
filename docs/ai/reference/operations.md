@@ -6548,7 +6548,7 @@ Output:
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `credited` | integer \| null |  | With `game`: assets `CREDITS.txt` would name, each by its license record. |
+| `credited` | integer \| null |  | With `game`: number of assets `CREDITS.txt` names. |
 | `game` | Game \| null |  | With `game`: what a package would hold. |
 | `host` | string | yes |  |
 | `targets` | array of TargetRow | yes |  |

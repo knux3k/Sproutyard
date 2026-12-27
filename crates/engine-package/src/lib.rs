@@ -142,7 +142,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-pc-windows-msvc",
         linux: false,
         window: "1280x720",
-        summary: "Windows 10 or 11 on x86-64; build on a Windows machine",
+        summary: "Windows 10 or 11 on x86-64",
         server: false,
     },
     Target {
@@ -150,7 +150,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "1280x720",
-        summary: "Linux on x86-64 with glibc 2.31 or newer and a Vulkan driver",
+        summary: "Linux x86-64, glibc 2.31 or newer, a Vulkan driver",
         server: false,
     },
     Target {
@@ -158,7 +158,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "1280x800",
-        summary: "Steam Deck (SteamOS, x86-64); runs in Steam Linux Runtime 3.0 (sniper)",
+        summary: "Steam Deck (SteamOS x86-64, sniper runtime)",
         server: false,
     },
     Target {
@@ -174,7 +174,7 @@ pub const TARGETS: &[Target] = &[
         triple: "x86_64-unknown-linux-gnu",
         linux: true,
         window: "none",
-        summary: "Dedicated server, Linux x86-64, glibc 2.31 or newer; no window or device; serves server.json",
+        summary: "Dedicated server for Linux x86-64: no window or device; serves server.json",
         server: true,
     },
     Target {

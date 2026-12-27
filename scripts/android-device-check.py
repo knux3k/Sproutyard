@@ -80,13 +80,13 @@ def crashed(app_id):
     return app_id in log
 
 
-def alive(app_id):
-    """True while the app's process exists (a process Android killed leaves no crash log)."""
+def pid_of(app_id):
+    """The app's process id, or "" without one (a process Android killed leaves no crash log)."""
     r = adb("shell", "pidof", app_id, check=False)
     # adb's own error: without it a lost device reads like an app that ended.
     if r.stderr.strip():
         print("pidof:", r.stderr.decode(errors="replace").strip())
-    return r.returncode == 0 and bool(r.stdout.strip())
+    return r.stdout.decode().strip() if r.returncode == 0 else ""
 
 
 def device_state():
@@ -162,6 +162,7 @@ def check_device(log):
     sent_home = False
     window_since = None
     gone = 0
+    first_pid = ""
     while time.monotonic() < deadline:
         time.sleep(5)
         result = app_file(app_id, "check-result.json")
@@ -169,7 +170,13 @@ def check_device(log):
             break
         # Two looks in a row without the process: it was killed (not a slow run), so stop
         # waiting out the 25 minutes and print its log.
-        gone = 0 if alive(app_id) else gone + 1
+        pid = pid_of(app_id)
+        first_pid = first_pid or pid
+        if pid and pid != first_pid:
+            # A new process has no check to run: it plays the game and never writes a result.
+            print(f"the app's process {first_pid} ended and {pid} took its place")
+            break
+        gone = 0 if pid else gone + 1
         if gone >= 2:
             print("the app's process is gone without a result or a crash log")
             break

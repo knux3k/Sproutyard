@@ -51,7 +51,7 @@ fn check_target_sdk(sdk: u32) -> Result<(), Errors> {
     }
     Err(Diagnostic::error(
         codes::TOOLCHAIN,
-        format!("google-play: the newest SDK platform here is {sdk}; Play takes {MIN_TARGET_SDK} or newer"),
+        format!("google-play: needs SDK platform {MIN_TARGET_SDK} or newer, the newest here is {sdk}"),
     )
     .fix(format!("sdkmanager \"platforms;android-{MIN_TARGET_SDK}\""))
     .into())
@@ -63,9 +63,7 @@ fn bundletool() -> Result<PathBuf, Errors> {
         .filter(|p| p.is_file())
         .ok_or_else(|| {
             Diagnostic::error(codes::TOOLCHAIN, "google-play: no bundletool")
-                .fix(format!(
-                    "set {BUNDLETOOL_VAR} to bundletool-all-<version>.jar (github.com/google/bundletool)"
-                ))
+                .fix(format!("set {BUNDLETOOL_VAR} to its jar (PACKAGING.md)"))
                 .into()
         })
 }
