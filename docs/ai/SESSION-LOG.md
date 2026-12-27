@@ -106,6 +106,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-25 | Controllers (0913): bindings for six more families (HP Reverb G2, Vive Cosmos, Vive Focus 3, Pico 4, Touch Plus, Touch Pro), each turned on only when the runtime offers its extension; paths checked against the OpenXR registry. | |
 | 2026-12-25 | Controllers (0914): Steam Frame bumpers, right X and Y and left d-pad sides as new `xr:` inputs; paths from Valve's Steam Frame input page. | |
 | 2026-12-25 | Packaged Escape and headset quit (0915): `package.keep_escape` reaches the packaged window (and its replays); `WindowControl.close` ends a headset session. | |
+| 2026-12-25 | Start card (0940): "Made with Sproutyard" before a packaged game's first tick, in a window or a headset quad layer; any press skips it; `package.title_card: false` turns it off. | |
 | 2026-12-26 | Close notice (0917): `CloseNotice` lets a game hear the window close (`window.close`) or the headset session ending, save, then close; times out. | |
 | 2026-12-25 | Stand-in CI fix (0910): `fetch-openvr.sh` keeps a pinned header, retries downloads (503s from raw.githubusercontent failed the job), and CI caches `third_party/`. | |
 | 2026-12-25 | Main red after #564: the weather budget test read an allocation count that is absent when nothing is allocated, and a 1 s lookup limit was too short under valgrind (20 s there only). |  |

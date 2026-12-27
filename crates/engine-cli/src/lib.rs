@@ -344,6 +344,9 @@ enum Command {
         /// With --create: pick prompt N (from 0) by itself at tick 30, for scripted checks.
         #[arg(long, requires = "create")]
         create_pick: Option<usize>,
+        /// Show the engine's start card first, as packaged games do (decision 0940).
+        #[arg(long)]
+        title_card: bool,
     },
     /// Play a script into the SteamVR stand-in headset (decision 0910), so a VR game runs on a
     /// PC with SteamVR and no one wearing a headset. The script is an input-events file
@@ -1123,6 +1126,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
             settings,
             prompts,
             create_pick,
+            title_card,
             ..
         } => match scene {
             None => Err(engine_core::Diagnostic::error(
@@ -1151,6 +1155,7 @@ fn run(cli: Cli, engine: Engine) -> ExitCode {
                 bindings: bindings.as_deref(),
                 settings: settings.as_deref(),
                 crash: None,
+                title_card,
             }),
         },
         #[cfg(feature = "xr")]
