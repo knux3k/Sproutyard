@@ -30,6 +30,7 @@ use engine_core::builtin::SceneRef;
 use engine_core::module::{Module, Stage};
 use engine_core::spatial::{Quat, Vec3};
 
+pub mod controller;
 pub mod pose;
 pub mod steps;
 

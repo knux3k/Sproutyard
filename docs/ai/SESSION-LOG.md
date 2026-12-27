@@ -102,6 +102,9 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-22 | Critical read, wrong results (0777): crowds beside moving obstacles, tile seams, shadow spots, sounds in later scenes and across cells, fluid saves, declared components in prefabs and cells, a start-up sweep that keeps to its own folders. |  |
 | 2026-12-22 | Critical read, importer fixes (0778): damaged files are refused instead of hanging, wrapped Unity strings, model scale on node placements, URP roughness, importing again renews changed assets. |  |
 | 2026-12-25 | Fluid: water flowing into a coarse cell whose ground goes missing stops at the wall instead of a pull past i64 (debug builds panicked); the pull's size check is overflow-safe. Same hashes on every fluid example. |  |
+| 2026-12-25 | Controllers (0912): Index grip by force, trackpad press as `primary` on Vive and Windows MR, `xr.left.controller` / `xr.right.controller` family numbers set from the runtime's interaction profile; stand-in grip force follows squeeze. Paths checked against the OpenXR registry. | |
+| 2026-12-25 | Controllers (0913): bindings for six more families (HP Reverb G2, Vive Cosmos, Vive Focus 3, Pico 4, Touch Plus, Touch Pro), each turned on only when the runtime offers its extension; paths checked against the OpenXR registry. | |
+| 2026-12-25 | Controllers (0914): Steam Frame bumpers, right X and Y and left d-pad sides as new `xr:` inputs; paths from Valve's Steam Frame input page. | |
 | 2026-12-25 | Packaged Escape and headset quit (0915): `package.keep_escape` reaches the packaged window (and its replays); `WindowControl.close` ends a headset session. | |
 | 2026-12-25 | Start card (0940): "Made with Sproutyard" before a packaged game's first tick, in a window or a headset quad layer; any press skips it; `package.title_card: false` turns it off. | |
 | 2026-12-26 | Close notice (0917): `CloseNotice` lets a game hear the window close (`window.close`) or the headset session ending, save, then close; times out. | |
@@ -110,3 +113,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Save delete (0916): `delete_request` / `engine.deleteSave` removes one slot's own files, never from a replay. | |
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
 | 2026-12-27 | Many Hands (0980): a browser game with editable ground and running water; `engine-web` carries terrain and fluid. | |
+| 2026-12-26 | A headset run that drew without input focus says so in `problems` (OpenXR gives controllers only to a focused session); `install.ps1` takes CI's driver artifact as unpacked (0910). Checked in SteamVR with the stand-in, dashboard off: both hands grab and throw, 5,400 frames, 1 late. `first_frame_ms` times the first frame's steps. |  |
