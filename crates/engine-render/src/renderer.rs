@@ -250,6 +250,10 @@ pub struct Renderer {
     prepared_once: bool,
     /// A loading frame's step (decision 0919): set only inside [`Renderer::prepare_step`].
     step: Option<steps::StepClock>,
+    /// The last step's uploads, until the GPU has passed them (decision 0919).
+    step_fence: Option<steps::GpuFence>,
+    /// The steps left no unit and wait once for the GPU to finish the last ones.
+    step_settling: bool,
     /// Time a loading frame's [`Renderer::prepare_step`] starts new work for
     /// ([`STEP_BUDGET`] by default).
     step_budget: std::time::Duration,
@@ -547,6 +551,8 @@ impl Renderer {
             upload_budget: UPLOAD_BUDGET,
             prepared_once: false,
             step: None,
+            step_fence: None,
+            step_settling: false,
             step_budget: STEP_BUDGET,
             ahead: None,
             ahead_failed: false,

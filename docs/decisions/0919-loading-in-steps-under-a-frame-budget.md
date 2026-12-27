@@ -22,8 +22,14 @@ the frame thread, and F9 loaded in place.
   upload, a texture load, one module or pipeline of a game shader, one form of a stored game
   shader, one warm-up variant) asks whether the budget is spent; once it is, the rest wait.
   The caches are the cursor, so the next step starts where this one stopped. One unit always
-  goes per step. `left` counts what waits; a frame with none left and no model decoding is
+  goes per step that starts any. `left` counts what waits; a frame with none left and no model decoding is
   complete. A whole `prepare` after a step finishes what the step began.
+- The clock sees the CPU only, and an upload is mostly GPU work. A step that did work ends with
+  a fence; while the GPU has not passed it the next steps start no unit and take no streamed
+  model, and the frame is complete only once the last one has passed (`GpuFence`, given up
+  after 5 s). Without this the uploads piled up and the first drawn frame waited for them all:
+  12.8 s for 500 MB of textures on Windows' software adapter in a debug build, 528 ms on
+  lavapipe, now 26 to 35 ms there.
 - A pipeline compile cannot be cut, so during a step the next pipeline is handed to one
   worker thread (`sproutyard-pipelines`, owned by the `Renderer`, joined on drop; one job and
   one result in flight). The frame goes on with uploads and the card; a later step takes the
@@ -92,6 +98,7 @@ an empty shader cache took 1,724 ms before; there is no fair number after.
 ## Checks
 
 `engine-render/tests/prepare_steps.rs` (a world over steps draws the picture one prepare
-draws; a prepare finishes what a step began), `scene_loading.rs`; `engine-core/tests/
+draws; a prepare finishes what a step began), `steps.rs` (nothing starts while the GPU is
+behind), `scene_loading.rs`; `engine-core/tests/
 scene_build.rs` (a read restore is the same restore); `engine-save/tests/held_load.rs` (F9
 held, a migrated save, a missing slot, no save while loading).
