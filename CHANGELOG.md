@@ -17,6 +17,8 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   replay never deletes (#613).
 - Added: scatter `plant_many` and `occupied` plant and check many copies in one call, and `near`
   and `plant` are much cheaper (0857, #619).
+- Added: web pages can play games with editable ground and running water; `games/many-hands` is one
+  (0980, #635).
 
 ## [0.9.0] - 2026-12-24
 
