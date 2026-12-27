@@ -55,6 +55,8 @@ const MASK = 80002; // liquid and solid particles in the cell
 const GRAINS = 88002; // powder particles in the cell; the solid and liquid ones are in MASK too
 const HD = 96002; // counters: 0 particles, 1 random state, 2 width, 3 height, 4 blasts
 const TAPS = 96066; // 8 taps: kind, x, y
+const WX = 97000; // the fans' wind in the cell, thousandths, to the right ...
+const WY = 105000; // ... and up
 const ASLEEP = -2; // in BO: a grain at rest on others
 
 const WATER = 1;
@@ -1046,6 +1048,7 @@ function grains(f: Float32Array, q: Int32Array): void {
     const c = cellOf(q, f[X + i], y);
     if (q[GRAINS + c] * 1.6 < q[MASK + c]) continue; // slush flows
     if (Math.abs(f[U + i]) + Math.abs(f[V + i]) > 60) continue;
+    if (Math.abs(q[WX + c]) + Math.abs(q[WY + c]) > 150) continue; // blown about
     const under = c - gw;
     if (!firm(q, under)) continue;
     if (q[MASK + c] < 3 && y - (y | 0) > 0.45) continue; // not down yet
@@ -1137,28 +1140,48 @@ function ahead(way: i32, gw: i32): i32 {
   return way === 0 ? gw : way === 1 ? 1 : way === 2 ? -gw : -1;
 }
 
-// Fans push what is in front of them, for 16 cells or up to the next wall, light things most.
-function fans(f: Float32Array, q: Int32Array): void {
+// The wind of the fans: straight on up to the next wall, far through air and less far through
+// what fills a cell.
+function wind(q: Int32Array): void {
   const gw = q[HD + 2];
   const cells = gw * q[HD + 3];
+  for (let c = 0; c < cells; c++) {
+    q[WX + c] = 0;
+    q[WY + c] = 0;
+  }
   for (let c = 0; c < cells; c++) {
     const way = q[WA + c] - FAN;
     if (way < 0 || way > 3) continue;
     const by = ahead(way, gw);
-    let o = c;
-    for (let s = 0; s < 16; s++) {
-      o += by;
-      if (blocked(q, o)) break;
-      const push = 6.5 * (1 - s / 17) * f[TICK] * 60;
-      for (let m = q[START + o]; m < q[START + o + 1]; m++) {
-        const i = q[SORT + m];
-        if (q[BO + i] === ASLEEP) q[BO + i] = -1;
-        const a = push / Math.max(0.7, f[PROP + q[KIND + i] * 16]);
-        if (way === 0) f[V + i] = Math.min(150, f[V + i] + a);
-        else if (way === 2) f[V + i] = Math.max(-150, f[V + i] - a);
-        else if (way === 1) f[U + i] = Math.min(150, f[U + i] + a);
-        else f[U + i] = Math.max(-150, f[U + i] - a);
-      }
+    const block = way === 1 || way === 3 ? WX : WY;
+    const sign = way < 2 ? 1 : -1;
+    let force = 1000.0;
+    for (let o = c + by; force > 120 && !blocked(q, o); o += by) {
+      if (Math.abs(q[block + o]) < force) q[block + o] = (sign * force) | 0;
+      force *= 0.975 - 0.09 * Math.min(1, (q[MASK + o] - q[GRAINS + o] * 0.7) * 0.25);
+    }
+  }
+}
+
+// Wind pushes what it meets, light things most, and lifts powder off its pile.
+function fans(f: Float32Array, q: Int32Array): void {
+  wind(q);
+  const cells = q[HD + 2] * q[HD + 3];
+  const by = 0.013 * f[TICK] * 60;
+  for (let c = 0; c < cells; c++) {
+    if (q[WX + c] === 0 && q[WY + c] === 0) continue;
+    const x = q[WX + c] * by;
+    const y = q[WY + c] * by;
+    for (let m = q[START + c]; m < q[START + c + 1]; m++) {
+      const i = q[SORT + m];
+      const k = q[KIND + i];
+      if (q[BO + i] === ASLEEP) q[BO + i] = -1;
+      const loose = k >= SNOW && k < STEAM;
+      // Weight counts for little (its fourth root), so that the wind still lifts sand and lava.
+      const ease = 1 / Math.sqrt(Math.sqrt(Math.max(0.5, f[PROP + k * 16])));
+      const lift = loose ? Math.abs(x) * rnd(q) * 1.6 : 0.0;
+      if (x !== 0) f[U + i] = Math.max(-150, Math.min(150, f[U + i] + x * ease));
+      if (y !== 0 || lift > 0) f[V + i] = Math.max(-150, Math.min(150, f[V + i] + (y + lift) * ease));
     }
   }
 }
@@ -1579,6 +1602,7 @@ export function place(
     }
     compact(f, q);
     sortCells(f, q);
+    wind(q);
   }
   return seen(f, q, lx, ly);
 }
@@ -1857,7 +1881,9 @@ export function paint(
       const x = Math.max(0, i * 0.25 - 0.375);
       const y = Math.max(0, j * 0.25 - 0.375);
       const v = sample(a, 0, Math.min(x, lw - 1.01), Math.min(y, lh - 1.01), lw);
-      img[below + j * gw + i] = pack(Math.sqrt(v), 0, 0, 1);
+      // Beside it the wind, for the shader's streaks: half is none.
+      const o = (gh - 1 - j) * gw + i;
+      img[below + j * gw + i] = pack(Math.sqrt(v), Math.sqrt(0.5 + q[WX + o] * 0.0005), Math.sqrt(0.5 + q[WY + o] * 0.0005), 1);
     }
   }
   for (let j = 0; j < gh; j++) {

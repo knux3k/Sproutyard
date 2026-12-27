@@ -47,7 +47,7 @@ simulation in a job.
 
 ## Checked
 
-`volcano`, `quench`, `nitro`, `crush`, `sodium`, `foam`, `foundry` and `paused` (state hashes pinned), and the page at phone
+`volcano`, `quench`, `nitro`, `crush`, `sodium`, `foam`, `foundry`, `paused` and `fan` (state hashes pinned), and the page at phone
 size with touch in a headless browser. `proof-fluid-lab` and `proof-fluid-lab-render` pass. The
 first allows 48 MiB of growth: memory steps up once after the warm-up, by 32.0 MiB at 600 ticks
 and 32.2 at 4,000, so it does not leak. What takes that step was not traced; the arrays are 5 MB.

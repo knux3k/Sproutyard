@@ -72,7 +72,8 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
   let g = (soft(tex2, uv, px * 1.1) + soft(tex2, uv, px * 2.3)) * 0.5;                       // flame, paleness, -, amount
 
   // Light from what glows, spread by the job into the lower half of the walls' picture.
-  let lamp = textureSampleLevel(tex3, game_samp, vec2(uv.x, 0.5 + clamp(uv.y, 0.6 / cells.y, 1.0 - 0.6 / cells.y) * 0.5), 0.0).r;
+  let far = textureSampleLevel(tex3, game_samp, vec2(uv.x, 0.5 + clamp(uv.y, 0.6 / cells.y, 1.0 - 0.6 / cells.y) * 0.5), 0.0);
+  let lamp = far.r;
   let light = vec3(1.0, 0.36, 0.1) * lamp * 0.55;
   back += light * 0.75;
   bench += light * 0.25;
@@ -120,6 +121,13 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
   let f = clamp(g.r * (0.8 + 0.6 * wisp), 0.0, 1.3);
   let fire = mix(vec3(0.75, 0.07, 0.01), mix(vec3(1.0, 0.42, 0.04), vec3(1.0, 0.92, 0.5), smoothstep(0.5, 1.1, f)), smoothstep(0.1, 0.55, f));
   c = mix(c, fire, smoothstep(0.05, 0.35, f));
+
+  // Wind from the fans: thin streaks that run with it.
+  let blow = (far.gb - 0.456) * 2.0;                        // 0.456 is what still air reads as
+  let run = i.time * 3.2 * sign(blow);
+  let streak = vec2(noise_gradient2(vec2(cell.x * 0.11 - run.x, cell.y * 1.1)), noise_gradient2(vec2(cell.y * 0.11 - run.y, cell.x * 1.1)));
+  let gust = smoothstep(vec2(0.12), vec2(0.5), streak) * smoothstep(vec2(0.08), vec2(0.5), abs(blow));
+  c = mix(c, vec3(0.55, 0.85, 0.85), max(gust.x, gust.y) * mix(0.5, 0.2, body) * (1.0 - p0.z));
 
   // Walls stand in front.
   let wa = smoothstep(0.42, 0.42 + 0.16 + pixel * 0.3, w.a);
