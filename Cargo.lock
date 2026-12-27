@@ -2603,6 +2603,8 @@ dependencies = [
  "engine-input",
  "engine-physics",
  "libm",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

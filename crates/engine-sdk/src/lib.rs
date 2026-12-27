@@ -275,6 +275,14 @@ supported! {
     "struct" engine_xr::XrRig => XrRig;
     "struct" engine_xr::XrHand => XrHand;
     "struct" engine_xr::XrTracked => XrTracked;
+    // Eye gaze (decision 0990): the game registers a `GazeFn` with `EngineBuilder::eye_gaze`
+    // (feature `xr`); the watch and the script are for its tests.
+    "struct" engine_xr::gaze::Gaze => Gaze;
+    "enum" engine_xr::gaze::GazeStatus => GazeStatus;
+    "type" engine_xr::gaze::GazeFn => GazeFn;
+    "struct" engine_xr::gaze::GazeOut => GazeOut;
+    "struct" engine_xr::gaze::GazeWatch => GazeWatch;
+    "struct" engine_xr::gaze::GazeScript => GazeScript;
     // Ground (decision 0851): the core seams, so a game links no ground module. The
     // components that a scene file holds come with `terrain` and `cells`.
     "struct" engine_core::ground::GroundAccess => GroundAccess;

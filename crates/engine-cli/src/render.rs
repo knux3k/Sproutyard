@@ -411,6 +411,21 @@ impl Live {
         }
     }
 
+    /// Whether the player's settings let the game use eye gaze (decision 0990).
+    #[cfg(feature = "xr")]
+    pub(crate) fn eye_gaze_on(&self) -> bool {
+        self.settings.eye_gaze()
+    }
+
+    /// Tells once what the game's gaze function asked for and did not get (decision 0990).
+    #[cfg(feature = "xr")]
+    pub(crate) fn gaze_refused(&mut self, d: &Diagnostic) {
+        if !self.problems.contains(&d.message) {
+            eprintln!("{d}");
+            self.problems.push(d.message.clone()); // the report outlives this frame
+        }
+    }
+
     /// Queues events a runner made itself (a headset's poses): fed, and kept for a crash folder.
     #[cfg(feature = "xr")]
     pub(crate) fn queue(&mut self, sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {

@@ -250,4 +250,5 @@ Rapier internals and input state are carried by snapshots instead.
 (`vignette.rs`), `xrEndFrame` with one projection layer. In the tick, `engine-xr`
 (`systems.rs`, `Stage::Logic`) moves the rig, places tracked entities, keeps hand history and
 grabs or throws. Scripted poses (`engine_xr::pose::events`) drive the same systems with no
-headset (`crates/engine-cli/tests/xr.rs`).
+headset (`crates/engine-cli/tests/xr.rs`). Eye gaze (decision 0990) never becomes input: the
+loop hands it to the game's one function (`EngineBuilder::eye_gaze`, `engine_xr::gaze`).

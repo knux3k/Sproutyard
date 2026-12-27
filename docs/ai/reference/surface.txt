@@ -236,6 +236,7 @@ cli xr --create-pick?: value
 cli xr --create?: switch
 cli xr --frame-list?: switch
 cli xr --frames?: value
+cli xr --gaze?: value
 cli xr --input?: value
 cli xr --msaa?: value
 cli xr --mute?: switch
@@ -1732,6 +1733,9 @@ error weather.warmth
 error weather.watch
 error weather.water
 error xr.create
+error xr.gaze_refused
+error xr.gaze_script
+error xr.no_gaze_hook
 error xr.no_headset
 error xr.no_runtime
 error xr.runtime_refused
@@ -5067,6 +5071,12 @@ rust engine_sdk::FluidSurface: struct
 rust engine_sdk::FluidSwim: struct
 rust engine_sdk::FluidVolume: struct
 rust engine_sdk::GameBody: struct
+rust engine_sdk::Gaze: struct
+rust engine_sdk::GazeFn: type
+rust engine_sdk::GazeOut: struct
+rust engine_sdk::GazeScript: struct
+rust engine_sdk::GazeStatus: enum
+rust engine_sdk::GazeWatch: struct
 rust engine_sdk::Grabbable: struct
 rust engine_sdk::GroundAccess: struct
 rust engine_sdk::GroundEdit: struct

@@ -23,6 +23,7 @@ use engine_render::extract::{FrameData, View};
 use engine_render::gpu::pick_camera;
 use engine_render::pace::Pacer;
 use engine_render::renderer::{DEPTH_FORMAT, Renderer, Target};
+use engine_xr::gaze::{self, Gaze, GazeScript, GazeStatus};
 use engine_xr::{XrComfort, XrHaptics, XrRig, XrTracked};
 use openxr as xr;
 use serde_json::{Value, json};
@@ -105,6 +106,11 @@ pub struct XrOptions {
     pub frame_list: bool,
     /// Show the engine's start card before the first tick (decision 0940).
     pub title_card: bool,
+    /// The game uses eye gaze (decision 0990): ask the runtime for it, and call
+    /// [`XrHooks::gaze`] each frame. Off, the runtime is never asked.
+    pub eye_gaze: bool,
+    /// With `eye_gaze`: scripted eyes instead of the runtime's, which is then not asked.
+    pub gaze_script: Option<GazeScript>,
 }
 
 /// Most frames kept in a report's `frame_list` (about 25 minutes at 90 Hz); later frames are
@@ -135,6 +141,8 @@ impl Default for XrOptions {
             app_name: "Sproutyard".into(),
             frame_list: false,
             title_card: false,
+            eye_gaze: false,
+            gaze_script: None,
         }
     }
 }
@@ -154,6 +162,16 @@ pub trait XrHooks {
     /// Tracked hand joints this frame (play space), for drawing hands. `None` per hand
     /// when hand tracking is off or the hand is not seen.
     fn hands(&mut self, _sim: &mut Sim, _joints: &[Option<HandJoints>; 2]) {}
+    /// Whether the player has eye gaze on right now (decision 0990); asked every frame.
+    fn gaze_wanted(&self) -> bool {
+        false
+    }
+    /// Where the player looks this frame, or why that is not known: after the frame's ticks,
+    /// before it is drawn. Only with [`XrOptions::eye_gaze`]. It must not become game state;
+    /// `engine_xr::gaze::GazeWatch` turns it into the game's choice.
+    fn gaze(&mut self, _sim: &mut Sim, _gaze: &Gaze) -> Result<(), Errors> {
+        Ok(())
+    }
     /// Something in the scene could not be drawn and the game goes on without it (decision
     /// 0773). Called once per problem; the default writes it to standard error.
     fn problem(&mut self, problem: &engine_core::Diagnostic) {
@@ -237,6 +255,8 @@ struct Base {
     /// Controller profiles whose extension the runtime offers and the instance enabled
     /// (decision 0913).
     extension_profiles: Vec<&'static str>,
+    /// The runtime lists the eye gaze extension; it is on only when asked for (decision 0990).
+    eye_gaze_offered: bool,
 }
 
 /// The application name as runtimes may use it: SteamVR builds file names from it (saved
@@ -258,7 +278,7 @@ pub fn safe_app_name(name: &str) -> String {
     if out.is_empty() { "Sproutyard".into() } else { out }
 }
 
-fn instance(app_name: &str) -> Result<Base, XrError> {
+fn instance(app_name: &str, eye_gaze: bool) -> Result<Base, XrError> {
     let app_name = &safe_app_name(app_name);
     let entry = entry()?;
     let available = entry.enumerate_extensions().map_err(|e| {
@@ -274,6 +294,7 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
     let mut ext = xr::ExtensionSet::default();
     ext.khr_vulkan_enable2 = true;
     ext.ext_hand_tracking = available.ext_hand_tracking;
+    ext.ext_eye_gaze_interaction = eye_gaze && available.ext_eye_gaze_interaction;
     // Not in the openxr crate's typed set, so it goes by name.
     let frame_profile = available
         .other
@@ -311,6 +332,7 @@ fn instance(app_name: &str) -> Result<Base, XrError> {
         hand_tracking,
         frame_profile,
         extension_profiles,
+        eye_gaze_offered: available.ext_eye_gaze_interaction,
     })
 }
 
@@ -338,7 +360,7 @@ fn refused(e: xr::sys::Result) -> XrError {
 /// Checks for an OpenXR runtime and headset without opening a session. The result names
 /// the runtime, the headset, the recommended eye size and whether hand tracking exists.
 pub fn probe() -> Result<Value, Errors> {
-    let base = instance("Sproutyard probe")?;
+    let base = instance("Sproutyard probe", false)?;
     let props = base
         .instance
         .properties()
@@ -362,6 +384,7 @@ pub fn probe() -> Result<Value, Errors> {
         "hand_tracking": base.hand_tracking,
         "frame_controller_profile": base.frame_profile,
         "extension_controller_profiles": base.extension_profiles,
+        "eye_gaze": base.eye_gaze_offered,
     }))
 }
 
@@ -481,6 +504,15 @@ fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
     placed(world, cam, camera)
 }
 
+/// Puts a tracked gaze's world ray where the play space is in the world.
+fn place_gaze(gaze: &mut Gaze, play_space: &glam::Mat4) {
+    let origin = play_space.transform_point3(gaze.origin.into());
+    // The rig may be scaled (`ViewScale`), so the direction is brought back to length one.
+    let direction = play_space.transform_vector3(gaze.direction.into()).to_array();
+    gaze.world_origin = origin.to_array();
+    gaze.world_direction = gaze::unit(direction).unwrap_or(gaze.direction);
+}
+
 fn feed(sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
     if events.is_empty() {
         return Ok(());
@@ -496,7 +528,9 @@ fn session_err(what: &str) -> impl Fn(xr::sys::Result) -> XrError + '_ {
 /// the runtime's menu), `max_frames` or `max_ticks`. Returns the simulation and a report:
 /// runtime and headset names, eye size, frames, ticks, frame times.
 pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Sim, Value), Errors> {
-    let base = instance(&opts.app_name)?;
+    // Scripted eyes stand in for the player's, so the runtime is not asked for theirs.
+    let ask_gaze = opts.eye_gaze && opts.gaze_script.is_none();
+    let base = instance(&opts.app_name, ask_gaze)?;
     let (xi, system) = (&base.instance, base.system);
     let props = xi.properties().map_err(session_err("runtime properties"))?;
     let sys = xi
@@ -504,6 +538,9 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         .map_err(session_err("headset properties"))?;
     let mut controls = controls::Controls::new(xi)?;
     controls.suggest(xi, base.frame_profile, &base.extension_profiles)?;
+    if ask_gaze && base.eye_gaze_offered {
+        controls.add_gaze(xi);
+    }
     let (gpu, vk) = gpu::create(xi, system)?;
     // SAFETY: the handles are the Vulkan objects the runtime made for this system.
     let (session, mut frame_wait, mut frame_stream) = unsafe {
@@ -630,6 +667,10 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
     let mut max_tracked = 0usize;
     // What could not be drawn and was told already (decision 0773).
     let mut undrawn = engine_render::Problems::default();
+    // Eye gaze (decision 0990): how near to a gaze the run came, for the report, and the
+    // camera drawn last, whose play space places the ray in the world.
+    let mut gaze_best = GazeStatus::NotOffered;
+    let mut drawn_camera: Option<u64> = None;
     let started = Instant::now();
     let mut result: Result<(), Errors> = Ok(());
 
@@ -720,7 +761,16 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         let mut frame_cpu: Option<f64> = None;
 
         // Input for the next tick, sampled for when this frame will be seen.
-        let reading = controls.read(&session, &spaces, &space, t, sim.tick(), &mut last_inputs);
+        let gaze_on = opts.eye_gaze && hooks.gaze_wanted();
+        let reading = controls.read(
+            &session,
+            &spaces,
+            &space,
+            t,
+            sim.tick(),
+            &mut last_inputs,
+            gaze_on,
+        );
         max_tracked = max_tracked.max(reading.tracked_sources);
         // The start card (decision 0940): a press skips it, and nothing read while it shows
         // reaches the game. It holds while the world's models still stream in.
@@ -801,6 +851,31 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             hooks.tick(&mut sim);
         }
         hooks.after_ticks(&mut sim);
+        // The one place the gaze exists: XR-2's foveation reads this value too. The first
+        // frame has no camera yet to say where the play space is.
+        let mut placed = None;
+        if opts.eye_gaze
+            && let Some(cam) = drawn_camera
+        {
+            let mut gaze = match &opts.gaze_script {
+                Some(s) if gaze_on => s.at(sim.tick()),
+                Some(_) => Gaze::none(GazeStatus::Off),
+                None => {
+                    let focused = states.last().is_some_and(|s| s == "focused");
+                    controls.gaze(&session, &spaces, &space, t, gaze_on, focused)
+                }
+            };
+            gaze_best = gaze_best.max(gaze.status);
+            if gaze.status == GazeStatus::Tracked {
+                let m = play_space(&mut sim, cam, &pace);
+                place_gaze(&mut gaze, &m);
+                placed = Some((cam, m));
+            }
+            if let Err(e) = hooks.gaze(&mut sim, &gaze) {
+                result = Err(e);
+                break;
+            }
+        }
         // A game quits from the headset as from a window (decision 0915): `WindowControl.close`
         // asks the runtime to end the session, which then stops the loop.
         if !exit_requested
@@ -837,9 +912,11 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
                 &mut undrawn,
                 hooks,
                 &mut steps,
+                placed,
             ) {
-                Ok((v, head)) => {
+                Ok((v, head, cam)) => {
                     layers_views = v;
+                    drawn_camera = Some(cam);
                     rendered += 1;
                     let (_, r, t) = head.to_scale_rotation_translation();
                     hooks.head(t.to_array(), r.to_array());
@@ -948,6 +1025,10 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
         "title_card_frames": card_frames,
     });
     let mut report = report;
+    if opts.eye_gaze {
+        // How far it got, never where anyone looked.
+        report["eye_gaze"] = json!(gaze_best.word());
+    }
     if let Some(closed) = closed_by_game {
         report["closed_by_game"] = json!(closed);
     }
@@ -1068,7 +1149,8 @@ fn render_eyes(
     problems: &mut engine_render::Problems,
     hooks: &mut dyn XrHooks,
     steps: &mut FirstFrame,
-) -> Result<(Vec<xr::View>, glam::Mat4), Errors> {
+    placed: Option<(u64, glam::Mat4)>,
+) -> Result<(Vec<xr::View>, glam::Mat4, u64), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
         .map_err(session_err("eye poses"))?;
@@ -1081,7 +1163,11 @@ fn render_eyes(
         engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
         engine_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
     };
-    let space_m = play_space(sim, cam.entity, pace);
+    // The gaze may have worked it out already this frame; it walks the scene's ids.
+    let space_m = match placed {
+        Some((camera, m)) if camera == cam.entity => m,
+        _ => play_space(sim, cam.entity, pace),
+    };
     let clear = cam.camera.clear_color;
     steps.mark("prepare");
     let mut indices = Vec::new();
@@ -1169,7 +1255,7 @@ fn render_eyes(
         let (_, r, _) = head.to_scale_rotation_translation();
         head = glam::Mat4::from_rotation_translation(r, mid);
     }
-    Ok((views, head))
+    Ok((views, head, cam.entity))
 }
 
 #[cfg(test)]
@@ -1193,6 +1279,22 @@ mod tests {
         let names: Vec<_> = f.steps.iter().map(|(k, _)| *k).collect();
         assert_eq!(names, ["wait_frame", "draw", "next_wait_frame"]);
         assert!(f.to_json()["draw"].is_number());
+    }
+
+    #[test]
+    fn a_gaze_is_placed_with_the_rig_turned_and_scaled() {
+        // The rig at x = 5, a quarter turn left, twice the size: ahead becomes -X.
+        let m = glam::Mat4::from_scale_rotation_translation(
+            glam::Vec3::splat(2.0),
+            glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            glam::Vec3::new(5.0, 0.0, 0.0),
+        );
+        let mut g = Gaze::tracked([0.0, 1.5, 0.0], [0.0, 0.0, -1.0]);
+        place_gaze(&mut g, &m);
+        assert_eq!(g.origin, [0.0, 1.5, 0.0], "the play space ray stays");
+        let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
+        assert!(near(g.world_origin, [5.0, 3.0, 0.0]));
+        assert!(near(g.world_direction, [-1.0, 0.0, 0.0]));
     }
 
     #[test]

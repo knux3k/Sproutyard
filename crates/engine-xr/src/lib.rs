@@ -31,6 +31,7 @@ use engine_core::module::{Module, Stage};
 use engine_core::spatial::{Quat, Vec3};
 
 pub mod controller;
+pub mod gaze;
 pub mod pose;
 pub mod steps;
 

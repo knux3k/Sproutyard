@@ -7,6 +7,7 @@
 
 use crate::{XrError, codes};
 use engine_input::InputEvent;
+use engine_xr::gaze::{Gaze, GazeStatus};
 use engine_xr::pose::{self, Pose, XrSource};
 use engine_xr::{Hand, HapticPulse, controller};
 use openxr as xr;
@@ -33,6 +34,8 @@ pub struct Controls {
     grip: xr::Action<xr::Posef>,
     aim: xr::Action<xr::Posef>,
     haptic: xr::Action<xr::Haptic>,
+    /// Only when the game asked and the runtime offers it (decision 0990).
+    gaze: Option<GazeAction>,
     /// Controller families whose suggested bindings the runtime refused (reported).
     pub refused_profiles: Vec<String>,
     /// The family number of the controller in each hand (`engine_xr::controller`), set from
@@ -40,11 +43,20 @@ pub struct Controls {
     pub families: [u8; 2],
 }
 
+/// The eye gaze action (`XR_EXT_eye_gaze_interaction`), in an action set of its own: a runtime
+/// may ask the player to calibrate at the first sync that has it, so it is synced only while
+/// the player has gaze on.
+struct GazeAction {
+    set: xr::ActionSet,
+    pose: xr::Action<xr::Posef>,
+}
+
 /// Per-session objects made after the session exists.
 pub struct Spaces {
     grip: [xr::Space; 2],
     aim: [xr::Space; 2],
     view: xr::Space,
+    gaze: Option<xr::Space>,
     hands: Option<[xr::HandTracker; 2]>,
 }
 
@@ -354,6 +366,7 @@ impl Controls {
             haptic: set.create_action("haptic", "Vibration", hp).map_err(act_err)?,
             set,
             hand_paths,
+            gaze: None,
             refused_profiles: Vec::new(),
             families: [0; 2],
         };
@@ -425,6 +438,58 @@ impl Controls {
         Ok(())
     }
 
+    /// Adds the eye gaze action; call before [`Self::attach`], with the extension on. A runtime
+    /// that refuses it leaves the game without gaze, as one that does not offer it.
+    pub fn add_gaze(&mut self, instance: &xr::Instance) {
+        let make = || -> Result<GazeAction, XrError> {
+            let set = instance
+                .create_action_set("eye_gaze", "Eye gaze", 0)
+                .map_err(act_err)?;
+            let pose = set
+                .create_action("gaze_pose", "Where you look", &[])
+                .map_err(act_err)?;
+            let profile = path(instance, GAZE_PROFILE)?;
+            let binding = xr::Binding::new(&pose, path(instance, "/user/eyes_ext/input/gaze_ext/pose")?);
+            instance
+                .suggest_interaction_profile_bindings(profile, &[binding])
+                .map_err(act_err)?;
+            Ok(GazeAction { set, pose })
+        };
+        match make() {
+            Ok(g) => self.gaze = Some(g),
+            Err(_) => self.refused_profiles.push(GAZE_PROFILE.to_string()),
+        }
+    }
+
+    pub fn has_gaze(&self) -> bool {
+        self.gaze.is_some()
+    }
+
+    /// Where the player looks at `time`, in `base` space. `synced` is whether this frame's
+    /// [`Self::read`] had gaze on, `focused` whether the runtime gives this session its input.
+    pub fn gaze<G: xr::Graphics>(
+        &self,
+        session: &xr::Session<G>,
+        spaces: &Spaces,
+        base: &xr::Space,
+        time: xr::Time,
+        synced: bool,
+        focused: bool,
+    ) -> Gaze {
+        let (Some(action), Some(space)) = (&self.gaze, &spaces.gaze) else {
+            return Gaze::none(GazeStatus::NotOffered);
+        };
+        if !synced {
+            return Gaze::none(GazeStatus::Off);
+        }
+        // Without focus every action reads as inactive, which says nothing about the eyes.
+        if !focused {
+            return Gaze::none(GazeStatus::Lost);
+        }
+        let active = action.pose.is_active(session, xr::Path::NULL).unwrap_or(false);
+        gaze_from(active, space.locate(base, time).ok())
+    }
+
     /// Reads which controller is in each hand. Call when the runtime reports an
     /// interaction profile change; a hand whose profile cannot be read counts as none.
     pub fn profiles_changed<G: xr::Graphics>(&mut self, instance: &xr::Instance, session: &xr::Session<G>) {
@@ -444,7 +509,11 @@ impl Controls {
         hand_tracking: bool,
     ) -> Result<Spaces, XrError> {
         let e = |e: xr::sys::Result| XrError::new(codes::SESSION, format!("input setup: {e}"));
-        session.attach_action_sets(&[&self.set]).map_err(e)?;
+        match &self.gaze {
+            Some(g) => session.attach_action_sets(&[&self.set, &g.set]),
+            None => session.attach_action_sets(&[&self.set]),
+        }
+        .map_err(e)?;
         let space = |a: &xr::Action<xr::Posef>, i: usize| {
             a.create_space(session, self.hand_paths[i], xr::Posef::IDENTITY)
                 .map_err(e)
@@ -466,12 +535,21 @@ impl Controls {
             view: session
                 .create_reference_space(xr::ReferenceSpaceType::VIEW, xr::Posef::IDENTITY)
                 .map_err(e)?,
+            gaze: match &self.gaze {
+                Some(g) => Some(
+                    g.pose
+                        .create_space(session, xr::Path::NULL, xr::Posef::IDENTITY)
+                        .map_err(e)?,
+                ),
+                None => None,
+            },
             hands,
         })
     }
 
     /// Syncs the actions and reads every input and pose at `time` (in `base` space), as
-    /// events for `tick`. Only inputs that changed since `last` are returned.
+    /// events for `tick`. Only inputs that changed since `last` are returned. `gaze` syncs
+    /// the eye gaze action too, which [`Self::gaze`] then reads.
     #[allow(clippy::too_many_arguments)]
     pub fn read<G: xr::Graphics>(
         &self,
@@ -481,9 +559,14 @@ impl Controls {
         time: xr::Time,
         tick: u64,
         last: &mut BTreeMap<String, f32>,
+        gaze: bool,
     ) -> Reading {
         let mut out = Reading::default();
-        if session.sync_actions(&[(&self.set).into()]).is_err() {
+        let synced = match self.gaze.as_ref().filter(|_| gaze) {
+            Some(g) => session.sync_actions(&[(&self.set).into(), (&g.set).into()]),
+            None => session.sync_actions(&[(&self.set).into()]),
+        };
+        if synced.is_err() {
             return out;
         }
         for (i, hand) in HANDS.iter().enumerate() {
@@ -675,6 +758,28 @@ pub fn to_pose(p: &xr::Posef, tracked: bool) -> Pose {
     }
 }
 
+const GAZE_PROFILE: &str = "/interaction_profiles/ext/eye_gaze_interaction";
+
+/// The gaze a runtime's answers amount to. Only a fully tracked pose counts: the extension
+/// allows a poorer one without the tracked bits, which it says not to aim with.
+pub fn gaze_from(active: bool, located: Option<xr::SpaceLocation>) -> Gaze {
+    if !active {
+        return Gaze::none(GazeStatus::NotGiven);
+    }
+    let all = xr::SpaceLocationFlags::POSITION_VALID
+        | xr::SpaceLocationFlags::ORIENTATION_VALID
+        | xr::SpaceLocationFlags::POSITION_TRACKED
+        | xr::SpaceLocationFlags::ORIENTATION_TRACKED;
+    match located {
+        Some(l) if l.location_flags.contains(all) => {
+            let (p, q) = (l.pose.position, l.pose.orientation);
+            let forward = glam::Quat::from_xyzw(q.x, q.y, q.z, q.w) * glam::Vec3::NEG_Z;
+            Gaze::tracked([p.x, p.y, p.z], forward.to_array())
+        }
+        _ => Gaze::none(GazeStatus::Lost),
+    }
+}
+
 fn locate(space: &xr::Space, base: &xr::Space, time: xr::Time) -> Pose {
     match space.locate(base, time) {
         Ok(l) => {
@@ -748,6 +853,41 @@ mod tests {
         for p in on {
             assert_ne!(controller::number(p), 0, "{p}");
         }
+    }
+
+    #[test]
+    fn a_gaze_is_told_apart_from_none_given_and_from_a_poor_one() {
+        let all = xr::SpaceLocationFlags::POSITION_VALID
+            | xr::SpaceLocationFlags::ORIENTATION_VALID
+            | xr::SpaceLocationFlags::POSITION_TRACKED
+            | xr::SpaceLocationFlags::ORIENTATION_TRACKED;
+        // Turned a quarter left about +Y: looking along -X.
+        let half = std::f32::consts::FRAC_1_SQRT_2;
+        let at = |location_flags| xr::SpaceLocation {
+            location_flags,
+            pose: xr::Posef {
+                orientation: xr::Quaternionf {
+                    x: 0.0,
+                    y: half,
+                    z: 0.0,
+                    w: half,
+                },
+                position: xr::Vector3f {
+                    x: 0.0,
+                    y: 1.6,
+                    z: 0.0,
+                },
+            },
+        };
+        let status = |active, l| gaze_from(active, l).status;
+        assert_eq!(status(false, Some(at(all))), GazeStatus::NotGiven);
+        assert_eq!(status(true, None), GazeStatus::Lost);
+        let poor = xr::SpaceLocationFlags::POSITION_VALID | xr::SpaceLocationFlags::ORIENTATION_VALID;
+        assert_eq!(status(true, Some(at(poor))), GazeStatus::Lost);
+        let g = gaze_from(true, Some(at(all)));
+        assert_eq!(g.status, GazeStatus::Tracked);
+        assert_eq!(g.origin, [0.0, 1.6, 0.0]);
+        assert!((g.direction[0] + 1.0).abs() < 1e-6 && g.direction[2].abs() < 1e-6);
     }
 
     #[test]

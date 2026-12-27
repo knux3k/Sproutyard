@@ -8,6 +8,7 @@ use engine_core::Sim;
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Quat, Transform, Vec3};
 use engine_input::InputEvent;
+use engine_xr::gaze::{GazeFn, GazeScript, GazeStatus, GazeWatch};
 use engine_xr::pose::{self, Pose, XrSource};
 use engine_xr::{XrComfort, XrModule};
 use std::path::Path;
@@ -672,5 +673,196 @@ fn fast_forward_keeps_the_headset_rate() {
     assert!(
         n(&ff, "display_periods_missed") <= n(&base, "display_periods_missed") + n(&ff, "frames") / 4,
         "fast {ff}\nnormal {base}"
+    );
+}
+
+/// Numbers no other part of a run has, to look for in what a run writes.
+const GAZE: &str = r#"{"format": "sproutyard.gaze", "version": 1, "gaze": [
+    {"tick": 0, "status": "lost"},
+    {"tick": 10, "status": "tracked", "origin": [0.4321, 1.6789, 0.0], "direction": [0.0, 0.0, -1.0]},
+    {"tick": 20, "status": "off"}]}"#;
+
+/// A game's gaze function that only shows where the player looks.
+fn shows_gaze() -> GazeFn {
+    Box::new(|_, gaze, out| {
+        let [x, y, z] = gaze.world_origin;
+        out.show(0, [x, y, z, 1.0]);
+    })
+}
+
+/// A game's gaze function that chooses target 12 once the eyes have rested for five frames.
+fn chooses_by_gaze() -> GazeFn {
+    let mut rested = 0;
+    Box::new(move |_, gaze, out| {
+        rested = if gaze.status == GazeStatus::Tracked {
+            rested + 1
+        } else {
+            0
+        };
+        if rested == 5 {
+            out.choose("look_target", 12);
+        }
+    })
+}
+
+/// 60 ticks of the example with a thrown block, with a frame of scripted eyes before each.
+fn run_with_eyes(eyes: Option<fn() -> GazeFn>) -> Sim {
+    let mut sim = load();
+    engine_input::keep_recording(&mut sim.world, true);
+    feed(&mut sim, throw_inputs());
+    let script = GazeScript::parse(GAZE, "eyes.gaze.json").expect("script");
+    let mut watch = eyes.map(GazeWatch::new);
+    while sim.tick() < 60 {
+        if let Some(w) = watch.as_mut() {
+            let tick = sim.tick();
+            let (choices, refused) = w.frame(&mut sim.world, &script.at(tick), tick);
+            assert!(refused.is_none());
+            feed(&mut sim, choices);
+        }
+        sim.step();
+    }
+    sim
+}
+
+/// Decision 0990: a game that only shows the gaze runs to the same state as with no gaze, and
+/// its recording and its saved state hold no trace of it.
+#[test]
+fn gaze_leaves_no_trace_in_state_recording_or_save() {
+    let mut plain = run_with_eyes(None);
+    let mut seen = run_with_eyes(Some(shows_gaze));
+    let shown = seen
+        .world
+        .get_resource::<engine_core::shader::GameShaderFrame>()
+        .expect("the game showed the gaze");
+    assert!((shown.values[0][3] - 1.0).abs() < f32::EPSILON);
+    assert_eq!(seen.state_hash(), plain.state_hash());
+    let recorded = engine_input::recording(&seen.world).to_text();
+    assert_eq!(recorded, engine_input::recording(&plain.world).to_text());
+    let (a, b) = (seen.save_state(), plain.save_state());
+    assert!(a.scene == b.scene && a.modules == b.modules, "the same save");
+}
+
+/// Only the choice is recorded, and the recording replays to the same state with no eyes.
+#[test]
+fn a_gaze_choice_replays_without_the_gaze() {
+    let mut chosen = run_with_eyes(Some(chooses_by_gaze));
+    let recording = engine_input::recording(&chosen.world);
+    let looks: Vec<_> = recording
+        .events
+        .iter()
+        .filter(|e| e.action.as_deref() == Some("look_target"))
+        .map(|e| (e.tick, e.value))
+        .collect();
+    assert_eq!(looks, [(14, 12.0), (15, 0.0)], "pressed for one tick");
+    let text = recording.to_text();
+    assert!(!text.contains("0.4321") && !text.contains("1.6789"), "{text}");
+    let mut replay = load();
+    feed(&mut replay, recording.events);
+    run_to(&mut replay, 60);
+    assert_eq!(replay.state_hash(), chosen.state_hash());
+    assert_ne!(chosen.state_hash(), run_with_eyes(None).state_hash());
+}
+
+/// Not a test of its own: the game the next test starts as a child process, a program with a
+/// gaze function, as a game's own binary has.
+#[cfg(feature = "xr")]
+#[test]
+fn the_gaze_game() {
+    let Some(args) = std::env::var_os("SPROUTYARD_TEST_GAZE_GAME") else {
+        return;
+    };
+    let args = args.to_string_lossy().into_owned();
+    let engine = engine::Engine::builder().eye_gaze(chooses_by_gaze).build();
+    let code = engine_cli::main_with_args(
+        engine.expect("engine"),
+        std::iter::once("game")
+            .chain(args.split('|'))
+            .map(Into::into)
+            .collect(),
+    );
+    assert_eq!(code, std::process::ExitCode::SUCCESS);
+}
+
+/// The same on a runtime: with the player's setting on, scripted eyes make the choice, which
+/// replays headless to the same state; with it off the game gets none; and a runtime without
+/// the extension says so. The report never holds the ray.
+#[cfg(feature = "xr")]
+#[test]
+fn gaze_follows_the_players_setting_on_an_openxr_runtime() {
+    if std::env::var("SPROUTYARD_XR_RUNTIME").as_deref() != Ok("1") {
+        eprintln!("skipped: set SPROUTYARD_XR_RUNTIME=1 with an OpenXR runtime running");
+        return;
+    }
+    let dir = engine_host::temp_dir("xr-gaze").expect("temp folder");
+    let at = |f: &str| dir.path().join(f);
+    for f in ["xr.scene.json", "xr.actions.json"] {
+        std::fs::copy(Path::new("../../examples").join(f), at(f)).expect("copy");
+    }
+    // The eyes rest for the whole run: a slow machine draws few frames in a few ticks.
+    let steady = GAZE.replace("\"tick\": 20", "\"tick\": 100000");
+    std::fs::write(at("eyes.gaze.json"), steady).expect("write");
+    let settings = |on: bool| {
+        let mut s = engine_settings::Settings::new(Vec::new());
+        s.set("xr.eye_gaze", &on.into()).expect("the key");
+        s.to_text()
+    };
+    std::fs::write(at("on.json"), settings(true)).expect("write");
+    std::fs::write(at("off.json"), settings(false)).expect("write");
+    let game = |args: &str| -> serde_json::Value {
+        let out = std::process::Command::new(std::env::current_exe().expect("this program"))
+            .current_dir(dir.path())
+            .env("SPROUTYARD_TEST_GAZE_GAME", args)
+            .args(["--exact", "the_gaze_game", "--nocapture"])
+            .output()
+            .expect("the game runs");
+        let text = String::from_utf8_lossy(&out.stdout);
+        let errors = String::from_utf8_lossy(&out.stderr);
+        assert!(out.status.success(), "{text}\n{errors}");
+        for written in [&text, &errors] {
+            assert!(
+                !written.contains("0.4321") && !written.contains("1.6789"),
+                "{written}"
+            );
+        }
+        let start = text.find('{').expect("JSON");
+        let mut json = serde_json::Deserializer::from_str(&text[start..]).into_iter();
+        json.next().expect("one object").expect("JSON")
+    };
+    let xr = "--json|xr|xr.scene.json|--ticks|180|--mute";
+    let on = game(&format!(
+        "{xr}|--settings|on.json|--gaze|eyes.gaze.json|--record|look.json"
+    ));
+    assert_eq!(on["headset"]["eye_gaze"], "on", "{on}");
+    let recorded = std::fs::read_to_string(at("look.json")).expect("recording");
+    assert_eq!(recorded.matches("look_target").count(), 2, "pressed and released");
+    assert!(!recorded.contains("0.4321"), "{recorded}");
+    let ticks = on["headset"]["ticks"].as_u64().expect("ticks");
+    let again = game(&format!(
+        "--json|run|xr.scene.json|--headless|--ticks|{ticks}|--input|look.json"
+    ));
+    assert_eq!(again["state_hash"], on["state_hash"], "{again}");
+    let off = game(&format!(
+        "{xr}|--settings|off.json|--gaze|eyes.gaze.json|--record|off.inputs.json"
+    ));
+    assert_eq!(off["headset"]["eye_gaze"], "off", "{off}");
+    let recorded = std::fs::read_to_string(at("off.inputs.json")).expect("recording");
+    assert!(!recorded.contains("look_target"), "{recorded}");
+    // Monado's simulated headset has no eye tracker and does not list the extension.
+    let none = game(&format!("{xr}|--settings|on.json"));
+    assert_eq!(none["headset"]["eye_gaze"], "not_offered", "{none}");
+}
+
+/// The tool itself has no gaze function, and says so instead of ignoring the script.
+#[cfg(feature = "xr")]
+#[test]
+fn a_gaze_script_needs_a_game_that_looks() {
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sproutyard"))
+        .args(["--json", "xr", SCENE, "--gaze", "eyes.gaze.json"])
+        .output()
+        .expect("sproutyard runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        !out.status.success() && text.contains("xr.no_gaze_hook"),
+        "{text}"
     );
 }

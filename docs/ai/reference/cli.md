@@ -591,6 +591,9 @@ Options:
       --title-card
           Show the engine's start card first, as packaged games do (decision 0940)
 
+      --gaze <GAZE>
+          Scripted eyes (a `sproutyard.gaze` file) for a game with an eye gaze function, instead of the headset's (decision 0990). The player's setting `xr.eye_gaze` still decides whether the game gets them
+
   -h, --help
           Print help
 

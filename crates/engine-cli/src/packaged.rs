@@ -539,6 +539,7 @@ fn play_vr(
         settings: files.settings,
         crash: Some(files.crash),
         title_card,
+        gaze: None,
     });
     match result {
         Err(e) if e.0.iter().any(|d| d.code.starts_with("xr.no_")) => None,
