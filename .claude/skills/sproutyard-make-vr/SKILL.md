@@ -27,15 +27,17 @@ headset run records and replays like any other run, and tests need no headset.
    keep colliding while held and fly when released.
 5. Action map: bind actions to `xr:left/...` and `xr:right/...` (`trigger`, `squeeze`,
    `thumbstick_x`, `thumbstick_y`, `thumbstick_click`, `primary`, `secondary`, `menu`,
-   `pinch` for hand tracking). Keep keyboard bindings too, for desktop runs.
+   `pinch` for hands; Frame only: `bumper`, `button_x`/`_y`, `dpad_left`/`_right`). Keep
+   keys for desktop runs. `xr.left.controller` (or right) is the controller: 0 none, 3 Index
+   (`engine_xr::controller`).
 
 For one interaction that also works with a mouse or a pad (point, grab, carry, throw,
 two-hand holds, what a hand points at, scripted hand steps), use `Hand` with a "Tracked"
 source instead of `XrHand`: page `hands.md`. What a hand is doing (press, stroke, scoop,
 clap, a game's own gestures) from any device: page `gestures.md`.
 
-Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabbable`,
-`XrLocomotion` and `XrCharacter`.
+`project_schema` gives the fields of `XrRig`, `XrTracked`, `XrHand`, `Grabbable`,
+`XrLocomotion`, `XrCharacter`.
 
 ## Test without a headset
 
@@ -56,12 +58,12 @@ Use `project_schema` for exact fields of `XrRig`, `XrTracked`, `XrHand`, `Grabba
 3. No one to wear it: the SteamVR stand-in headset (0910, `tools/steamvr-standin/README.md`;
    a PC install needs the owner's OK). `sproutyard standin <inputs.json>` (poses and `xr:`
    inputs as above, plus `standin.worn`), then SteamVR, then the game.
-4. Only a person wearing the headset can judge comfort, display timing and hand tracking;
-   ask them, with a short list of what to try.
+4. Only a person wearing it can judge comfort, display timing and hand tracking: ask them,
+   with a short list.
 5. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
-   prompts (JSON list, up to 8) pressed with the trigger lasers sends one to the Studio agent;
-   the world follows its edits live, with undo and stop. Needs an `XrRig`. Check without a
-   person: `--create-pick 0` and `SPROUTYARD_STUDIO_AI` set to a stand-in command.
+   prompts (JSON, up to 8), pressed with the trigger lasers, goes to the Studio agent; edits
+   show live, with undo and stop. Needs an `XrRig`. Test: `--create-pick 0` and
+   `SPROUTYARD_STUDIO_AI` set to a stand-in command.
 
 ## Shipping
 
