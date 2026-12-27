@@ -139,8 +139,9 @@ Read your area before building on it.
 - Loading off the frame (0909, 0918): frame gaps measured on lavapipe in a debug build only
   (Xvfb window, Monado's simulated headset); the loading card has never been seen in a worn
   headset; on the web the build stays on the page's thread and was not run there.
-- Loading in steps (0919): measured on lavapipe only, where a pipeline compile is about 165 ms
-  and the steady heavy world itself misses 90 Hz; never on a real GPU. On the web the
+- Loading in steps (0919): on a real GPU only the window with shaders already cached was
+  measured, and the test's own start-up hides gaps under 33 ms. A first load with an empty
+  shader cache, and the headset loop, were measured on lavapipe only. On the web the
   pipelines are built on the page's thread, one per frame. In a headset the loading's last
   frame prepares the world without drawing the eyes, so what the first eye drawing makes is
   made in a frame the player sees. The loading picture is painted on the CPU (about 5 ms) in

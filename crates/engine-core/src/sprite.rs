@@ -331,14 +331,13 @@ pub fn read_atlas(path: &std::path::Path) -> Result<AtlasFile, String> {
     serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))
 }
 
-/// Adds the systems: [`resolve_frames`] then [`animate`], in `Stage::Logic` after tweens.
+/// Adds the systems: [`resolve_frames`] in `LogicSet::Motion` after tweens, [`animate`] in
+/// `LogicSet::Sprites`.
 pub fn add_systems(schedule: &mut Schedule) {
-    schedule.add_systems(
-        (resolve_frames, animate)
-            .chain()
-            .in_set(crate::module::Stage::Logic)
-            .after(crate::tween::run),
-    );
+    use crate::sets::LogicSet;
+    schedule.add_systems(resolve_frames.in_set(LogicSet::Motion).after(crate::tween::run));
+    // Crowds and slow systems run between the two (decision 0889).
+    schedule.add_systems(animate.in_set(LogicSet::Sprites).after(resolve_frames));
 }
 
 type FrameQuery<'w, 's> = Query<

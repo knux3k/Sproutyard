@@ -464,14 +464,60 @@ fn mat(t: engine_core::spatial::Vec3, q: engine_core::spatial::Quat) -> glam::Ma
     )
 }
 
+/// The play space in the world: where the room's floor origin is (with the rig's height
+/// offset), without scale, and the rig's `ViewScale` (decision 0447) the room is seen at.
+#[derive(Clone, Copy)]
+struct PlaySpace {
+    room: glam::Mat4,
+    scale: f32,
+}
+
+impl PlaySpace {
+    /// Where an eye with pose `local` in the room (metres) is in the world. The view scale
+    /// moves the eye out from the room's origin (eye distance and height grow with it) but is
+    /// not part of the result, so the eye's view space is in world metres as a window camera's
+    /// is, and the near and far planes the camera's `ViewScale` already scaled keep their
+    /// meaning (decision 0901). At scale 1 the eye is placed exactly as before.
+    fn eye(&self, local: glam::Mat4) -> glam::Mat4 {
+        if self.scale == 1.0 {
+            return self.room * local;
+        }
+        let (_, rotation, translation) = local.to_scale_rotation_translation();
+        self.room * glam::Mat4::from_rotation_translation(rotation, translation * self.scale)
+    }
+}
+
+/// The eye's view of the frame for one OpenXR view: pose `local` in the room, field of view
+/// `fov`, the near and far planes and clear colour of `cam`.
+fn eye_view(
+    space: &PlaySpace,
+    local: glam::Mat4,
+    fov: &xr::Fovf,
+    cam: &engine_render::extract::CameraData,
+) -> View {
+    let (near, far) = match cam.camera.projection {
+        engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
+        engine_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
+    };
+    let world = space.eye(local);
+    let c = cam.camera.clear_color;
+    View {
+        view: world.inverse(),
+        proj: projection(fov, near, far),
+        eye: world.w_axis.truncate(),
+        clear: [c.r, c.g, c.b, c.a],
+    }
+}
+
 /// Where the play space is in the world: the camera's rig (with its height offset), or the
 /// camera itself when it is not tracked.
-fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
+fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> PlaySpace {
     let world = &mut sim.world;
     let mut q = world.query::<(Entity, &SceneId)>();
     let ids: BTreeMap<u64, Entity> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
+    let unscaled = |room| PlaySpace { room, scale: 1.0 };
     let Some(&cam) = ids.get(&camera) else {
-        return glam::Mat4::IDENTITY;
+        return unscaled(glam::Mat4::IDENTITY);
     };
     // Rig or camera, blended between the last two ticks under `FrameInterpolation` (0410).
     let placed = |world: &bevy_ecs::world::World, e: Entity, id: u64| {
@@ -494,22 +540,23 @@ fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
         // The rig's `ViewScale` (decision 0447) scales the tracked space: eye distance and
         // height grow with it. A rig without one is placed exactly as before.
-        let space = placed(world, rig, t.rig.0);
-        let space = match world.get::<engine_core::frame::ViewScale>(rig).map(|v| v.get()) {
-            Some(s) if s != 1.0 => space * glam::Mat4::from_scale(glam::Vec3::splat(s)),
-            _ => space,
-        };
-        return space * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        let scale = world
+            .get::<engine_core::frame::ViewScale>(rig)
+            .map_or(1.0, engine_core::frame::ViewScale::get);
+        let room =
+            placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h * scale, 0.0));
+        return PlaySpace { room, scale };
     }
-    placed(world, cam, camera)
+    unscaled(placed(world, cam, camera))
 }
 
-/// Puts a tracked gaze's world ray where the play space is in the world.
-fn place_gaze(gaze: &mut Gaze, play_space: &glam::Mat4) {
-    let origin = play_space.transform_point3(gaze.origin.into());
-    // The rig may be scaled (`ViewScale`), so the direction is brought back to length one.
-    let direction = play_space.transform_vector3(gaze.direction.into()).to_array();
-    gaze.world_origin = origin.to_array();
+/// Puts a tracked gaze's world ray where the room is in the world, as [`PlaySpace::eye`] puts
+/// the eyes: the view scale moves the origin and leaves the direction's length alone.
+fn place_gaze(gaze: &mut Gaze, space: &PlaySpace) {
+    let origin = glam::Vec3::from(gaze.origin) * space.scale;
+    gaze.world_origin = space.room.transform_point3(origin).to_array();
+    // The rig's own transform may still carry a scale, so the length is set back to one.
+    let direction = space.room.transform_vector3(gaze.direction.into()).to_array();
     gaze.world_direction = gaze::unit(direction).unwrap_or(gaze.direction);
 }
 
@@ -961,9 +1008,9 @@ pub fn run(mut sim: Sim, opts: XrOptions, hooks: &mut dyn XrHooks) -> Result<(Si
             };
             gaze_best = gaze_best.max(gaze.status);
             if gaze.status == GazeStatus::Tracked {
-                let m = play_space(&mut sim, cam, &pace);
-                place_gaze(&mut gaze, &m);
-                placed = Some((cam, m));
+                let found = play_space(&mut sim, cam, &pace);
+                place_gaze(&mut gaze, &found);
+                placed = Some((cam, found));
             }
             if let Err(e) = hooks.gaze(&mut sim, &gaze) {
                 result = Err(e);
@@ -1251,7 +1298,7 @@ fn render_eyes(
     problems: &mut engine_render::Problems,
     hooks: &mut dyn XrHooks,
     steps: &mut FirstFrame,
-    placed: Option<(u64, glam::Mat4)>,
+    placed: Option<(u64, PlaySpace)>,
 ) -> Result<(Vec<xr::View>, glam::Mat4, u64), Errors> {
     let (_, views) = session
         .locate_views(xr::ViewConfigurationType::PRIMARY_STEREO, t, space)
@@ -1261,13 +1308,9 @@ fn render_eyes(
     for problem in lost.iter().chain(&problems.sift(renderer.prepare(&frame))?) {
         hooks.problem(problem);
     }
-    let (near, far) = match cam.camera.projection {
-        engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
-        engine_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
-    };
     // The gaze may have worked it out already this frame; it walks the scene's ids.
-    let space_m = match placed {
-        Some((camera, m)) if camera == cam.entity => m,
+    let space = match placed {
+        Some((camera, found)) if camera == cam.entity => found,
         _ => play_space(sim, cam.entity, pace),
     };
     let clear = cam.camera.clear_color;
@@ -1292,14 +1335,9 @@ fn render_eyes(
             glam::Quat::from_xyzw(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w),
             glam::Vec3::new(p.position.x, p.position.y, p.position.z),
         );
-        let world = space_m * local;
-        head = world;
-        eye_views.push(View {
-            view: world.inverse(),
-            proj: projection(&v.fov, near, far),
-            eye: world.w_axis.truncate(),
-            clear: [clear.r, clear.g, clear.b, clear.a],
-        });
+        let view = eye_view(&space, local, &v.fov, &cam);
+        head = space.eye(local);
+        eye_views.push(view);
     }
     let targets: Vec<Target> = eyes
         .iter()
@@ -1361,6 +1399,9 @@ fn render_eyes(
 }
 
 #[cfg(test)]
+mod eye_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -1386,17 +1427,22 @@ mod tests {
     #[test]
     fn a_gaze_is_placed_with_the_rig_turned_and_scaled() {
         // The rig at x = 5, a quarter turn left, twice the size: ahead becomes -X.
-        let m = glam::Mat4::from_scale_rotation_translation(
-            glam::Vec3::splat(2.0),
-            glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
-            glam::Vec3::new(5.0, 0.0, 0.0),
-        );
+        let space = PlaySpace {
+            room: glam::Mat4::from_rotation_translation(
+                glam::Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+                glam::Vec3::new(5.0, 0.0, 0.0),
+            ),
+            scale: 2.0,
+        };
         let mut g = Gaze::tracked([0.0, 1.5, 0.0], [0.0, 0.0, -1.0]);
-        place_gaze(&mut g, &m);
+        place_gaze(&mut g, &space);
         assert_eq!(g.origin, [0.0, 1.5, 0.0], "the play space ray stays");
         let near = |a: [f32; 3], b: [f32; 3]| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 1e-5);
         assert!(near(g.world_origin, [5.0, 3.0, 0.0]));
         assert!(near(g.world_direction, [-1.0, 0.0, 0.0]));
+        // The ray starts where an eye at the same place is drawn from.
+        let eye = space.eye(glam::Mat4::from_translation(g.origin.into()));
+        assert!(near(g.world_origin, eye.w_axis.truncate().to_array()));
     }
 
     #[test]

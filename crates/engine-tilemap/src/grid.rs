@@ -29,7 +29,7 @@ use bevy_ecs::change_detection::Tick;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::active::Off;
-use engine_core::module::{EventLog, PhysicsPlane, Stage};
+use engine_core::module::{EventLog, PhysicsPlane};
 use engine_core::prefab::PrefabCache;
 use engine_core::scene::SceneId;
 use engine_core::spatial::{
@@ -191,7 +191,7 @@ impl Module for GridMapModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // Logic runs after scripts and before physics: cells set this tick collide this tick.
-        schedule.add_systems(gridmap_tick.in_set(Stage::Logic));
+        schedule.add_systems(gridmap_tick.in_set(engine_core::sets::LogicSet::GridMap));
     }
 
     /// A map that cannot be built is refused when the world is built (decision 0351).

@@ -260,9 +260,11 @@ impl Sim {
         }
     }
 
-    /// The schedule: stages in order, built-in systems, then each module's systems. Every
-    /// system gets one more run condition, the profiler's mark (decision 0633): it answers
-    /// `true` and, while profiling is off, does nothing else.
+    /// The schedule: stages in order with the engine's sets chained inside them (decision 0889),
+    /// built-in systems, then each module's systems, then the game's systems that name no place
+    /// put after the engine's sets of their stage. Every system gets one more run condition,
+    /// the profiler's mark (decision 0633): it answers `true` and, while profiling is off,
+    /// does nothing else.
     #[allow(clippy::type_complexity)] // four plain parts, used once by `rebuild_schedule`
     fn new_schedule(&self) -> (Schedule, Vec<SystemKey>, Vec<&'static str>, Arc<ProfileMarks>) {
         let mut schedule = Schedule::default();
@@ -278,6 +280,7 @@ impl Sim {
             )
                 .chain(),
         );
+        crate::sets::order_engine_sets(&mut schedule);
         add_builtin_systems(&mut schedule);
         let mut keys: Vec<SystemKey> = Vec::new();
         let mut owners: Vec<&'static str> = Vec::new();
@@ -295,6 +298,7 @@ impl Sim {
             m.add_systems(&mut schedule);
             claim(&schedule, m.name());
         }
+        crate::sets::place_free_systems(&mut schedule);
         // One stamp per system plus one for the Sim's own work after the schedule.
         let marks = Arc::new(ProfileMarks::new(keys.len() + 1));
         let systems = &mut schedule.graph_mut().systems;
@@ -984,6 +988,18 @@ impl Sim {
     pub fn content_hash(&mut self) -> String {
         let text = self.snapshot().to_text();
         self.hash_text(&text, false)
+    }
+
+    /// The schedule's systems in the order they run, named as the profiler names them
+    /// (`owner:stage#n`, then bevy's name when bevy keeps names). Empty before the first tick
+    /// builds the schedule.
+    pub fn system_order(&self) -> Vec<String> {
+        let mut table = system_names(&self.schedule, &self.system_keys, &self.system_owners);
+        table
+            .order
+            .iter()
+            .filter_map(|&i| table.names.get_mut(i as usize).map(std::mem::take))
+            .collect()
     }
 
     /// `(state_hash, content_hash)` from one snapshot: the scene text is the costly part, so

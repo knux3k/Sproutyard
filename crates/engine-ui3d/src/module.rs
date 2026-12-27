@@ -10,7 +10,7 @@ use bevy_ecs::prelude::*;
 use engine_core::actions::ActionState;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, Position};
-use engine_core::module::{Module, SceneDir, Stage};
+use engine_core::module::{Module, SceneDir};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Camera, QuadContext, QuadDrawHooks, QuadVertex, Transform, WorldQuads};
 use engine_core::ui::{
@@ -67,9 +67,9 @@ impl Module for Ui3dModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // Placement follows the game, so it stops with it while paused (decision 0535).
-        schedule.add_systems(ui_place.in_set(Stage::Logic));
+        schedule.add_systems(ui_place.in_set(engine_core::sets::LogicSet::Ui));
         // ...except panels on `WhilePaused` entities, which keep following (decision 0357).
-        schedule.add_systems(ui_place.in_set(engine_core::time::LivePass::Effects));
+        schedule.add_systems(ui_place.in_set(engine_core::sets::LiveEffectsSet::Ui));
         // Pointers and focus run right after this tick's input is applied: a button's action
         // is then pressed before scripts run, and a pause menu still takes input while
         // `Stage::Logic` is stopped (decision 0535). Chained so the order of the two
@@ -78,7 +78,7 @@ impl Module for Ui3dModule {
             (ui_rays, canvas_taps, ui_step, crate::bind::ui_bind)
                 .chain()
                 .in_set(UiInputSet)
-                .in_set(Stage::Input)
+                .in_set(engine_core::sets::InputSet::Ui)
                 .after(engine_input::InputApplied)
                 // A setting-bound widget may ask on the tick the last answer arrives.
                 .after(engine_settings::AnswerCleared),

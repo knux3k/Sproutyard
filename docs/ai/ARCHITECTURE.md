@@ -59,7 +59,11 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
 ## One tick
 
 `Sim::step` (`crates/engine-core/src/sim.rs`) runs one `Schedule` on one thread
-(`SingleThreadedExecutor`), stages in this order (`crates/engine-core/src/module.rs`):
+(`SingleThreadedExecutor`), stages in this order (`crates/engine-core/src/module.rs`).
+Inside each stage the engine's systems run in named sets, chained in a fixed order
+(`InputSet`, `LogicSet`, `EffectsSet`, ... in `crates/engine-core/src/sets.rs`, decision 0889),
+so a game's systems never reorder them; a game system that names no place runs after the
+stage's last engine set.
 
 1. `Stage::Input`: `apply_input` (`crates/engine-input/src/lib.rs`) takes this tick's queued
    events, updates `DeviceState`, recomputes `ActionState` from the action map, records changes.
@@ -70,16 +74,18 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    tick's collisions, due timers, `update`). Decision 0022. Then entities whose `DestroyAt`
    tick has come get `onDestroy` and are removed (id order), and scripts first used by
    entities spawned this tick are loaded. Decision 0021.
-3. `Stage::Logic`: `random_impulse`, `follow`, `integrate` (`crates/engine-core/src/builtin.rs`);
-   then `nav_tick` (`crates/engine-nav/src/lib.rs`): obstacles, route searches, steering,
+3. `Stage::Logic`, in `LogicSet` order: the sky, structures and wind, headset and hands, panels,
+   job schedules, then `nav_tick` (`crates/engine-nav/src/lib.rs`): obstacles, route searches, steering,
    moving `Direct` agents or writing `MoveIntent`; then `path_tick` (`crates/engine-path/src/lib.rs`):
    paths and sweeps that changed are built again, `OnPath` entities move; then `timeline_tick` (`crates/engine-timeline/src/lib.rs`):
    playing timelines step and their tracks write; then `tilemap_tick` (`crates/engine-tilemap/src/lib.rs`):
    chunks of tile maps whose cells changed get new batches and boxes.
-   With the `fluid` feature, `body_tick` (`crates/engine-fluid/src/bodies.rs`) probes the
-   dynamic bodies and writes `BodyForces`, `fluid_tick` (`crates/engine-fluid/src/lib.rs`)
+   Then terrain. With the `fluid` feature, `body_tick` (`crates/engine-fluid/src/bodies.rs`)
+   probes the dynamic bodies and writes `BodyForces`, `fluid_tick` (`crates/engine-fluid/src/lib.rs`)
    follows on the ticks its field steps: sources and sinks, then the grid's two passes over
-   awake chunks; then `swim_tick` writes `FluidSwim`.
+   awake chunks; then `swim_tick` writes `FluidSwim`. Then `random_impulse`, `follow`,
+   `integrate` (`crates/engine-core/src/builtin.rs`), tweens, race ghosts and sprite frames;
+   slow-system slices; crowds; sprite animation.
 4. `Stage::Physics`: `physics_tick` (`crates/engine-physics/src/lib.rs`): bodies for
    spawned entities and removal of bodies of removed ones (`sync`), kinematic targets,
    character controllers, Rapier step, collision events, write-back to components.
@@ -91,8 +97,9 @@ Planned crates (not created yet): sproutyard-ai-runtime (line 10).
    `nav_bake` (`crates/engine-nav/src/lib.rs`) probes new flat navigation areas and
    round surfaces here, because physics queries see colliders only after a step (decisions
    0485, 0489). `trail_record` (`crates/engine-line/src/lib.rs`) appends each `Trail` entity's place
-   and drops points older than its `seconds` (decision 0415). The four systems
-   touch disjoint data, so their order inside the stage does not matter.
+   and drops points older than its `seconds` (decision 0415). They run in
+   `EffectsSet` order: sounds, animation, the headset rig, trails, navigation probes, scatter,
+   ghost recording.
 6. `Stage::End`: `advance_clock` increments `SimClock.tick`.
 
 After the stages, between ticks: a `SceneChange`, then `SceneRemove` and `SceneAdd` requests

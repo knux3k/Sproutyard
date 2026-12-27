@@ -35,7 +35,7 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::ground::{GroundAccess, GroundRect};
 use engine_core::mesh::GameMeshes;
-use engine_core::module::{EventLog, Stage};
+use engine_core::module::EventLog;
 use engine_core::scene::SceneId;
 use engine_core::shader::{GameShaders, ShaderMaterial};
 use engine_core::spatial::{
@@ -386,7 +386,7 @@ impl Module for ScatterModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // After physics: ground edits of this tick are known (the seam clears them at `End`),
         // and colliders made here take part from the next step on.
-        schedule.add_systems(scatter_tick.in_set(Stage::Effects));
+        schedule.add_systems(scatter_tick.in_set(engine_core::sets::EffectsSet::Scatter));
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {
