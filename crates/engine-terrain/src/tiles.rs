@@ -428,6 +428,25 @@ pub fn encode_tile(side: usize, heights: &[u16], weights: &[[u8; 4]]) -> Vec<u8>
 
 /// Reads a tile file of `side` vertices a side.
 pub fn decode_tile(bytes: &[u8], side: usize) -> Result<(Vec<u16>, Vec<[u8; 4]>), String> {
+    let n = check_tile(bytes, side)?;
+    let (h, w) = bytes[12..].split_at(n * 2);
+    let heights = h
+        .as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| u16::from_le_bytes(*c))
+        .collect();
+    let weights = w
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| crate::grid::normalise(*c))
+        .collect();
+    Ok((heights, weights))
+}
+
+/// The vertex count of a tile file's bytes, once its header and length are checked.
+fn check_tile(bytes: &[u8], side: usize) -> Result<usize, String> {
     if bytes.len() < 12 || &bytes[..6] != MAGIC {
         return Err("not a tile file (it must start with SYTILE)".into());
     }
@@ -447,20 +466,7 @@ pub fn decode_tile(bytes: &[u8], side: usize) -> Result<(Vec<u16>, Vec<[u8; 4]>)
             12 + n * 6
         ));
     }
-    let (h, w) = bytes[12..].split_at(n * 2);
-    let heights = h
-        .as_chunks::<2>()
-        .0
-        .iter()
-        .map(|c| u16::from_le_bytes(*c))
-        .collect();
-    let weights = w
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|c| crate::grid::normalise(*c))
-        .collect();
-    Ok((heights, weights))
+    Ok(n)
 }
 
 /// Heights a noise recipe gives one tile, at world vertex positions.
@@ -569,6 +575,27 @@ fn coarse_samples(spec: &Spec, key: (u32, u32), edits: &[String]) -> Result<Vec<
         }
         return Ok(out);
     }
+    // A file and no edits: only the heights at the sample points are read from the bytes
+    // (decision 0898), the same numbers `tile_grid` would give there; decoding the whole
+    // tile, weights and all, cost most of a wide coarse field's load.
+    if edits.is_empty()
+        && let Some(path) = spec
+            .folder
+            .as_ref()
+            .map(|f| tile_path(f, key.0, key.1))
+            .filter(|_| file)
+    {
+        let side = spec.tile_cells + 1;
+        let bytes = engine_host::files::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+        check_tile(&bytes, side).map_err(|e| format!("{}: {e}", path.display()))?;
+        for j in 0..COARSE {
+            for i in 0..COARSE {
+                let k = 12 + 2 * (at(j) * side + at(i));
+                out.push(i64::from(u16::from_le_bytes([bytes[k], bytes[k + 1]])) * spec.step_mm);
+            }
+        }
+        return Ok(out);
+    }
     let (grid, _) = tile_grid(spec, key, edits)?;
     for j in 0..COARSE {
         for i in 0..COARSE {
@@ -592,8 +619,9 @@ pub(crate) fn coarse_mm_at(
     x_mm: i64,
     z_mm: i64,
     cell_mm: i64,
+    last: &mut LastCoarse,
 ) -> Option<i64> {
-    tw.tiles.values().find_map(|set| {
+    tw.tiles.iter().find_map(|(&set_id, set)| {
         if set.off {
             return None;
         }
@@ -615,7 +643,14 @@ pub(crate) fn coarse_mm_at(
         // samples: the same numbers for the same tile.
         let samples = match set.tiles.get(&key) {
             Some(t) => Samples::Live(&t.grid),
-            None => Samples::Kept(coarse_of(world, set, key)?),
+            None => match last {
+                Some((s, k, v)) if *s == set_id && *k == key => Samples::Kept(Arc::clone(v)), // a count bump
+                _ => {
+                    let v = coarse_of(world, set, key)?;
+                    *last = Some((set_id, key, Arc::clone(&v))); // the reader's share
+                    Samples::Kept(v)
+                }
+            },
         };
         let h = |i: i64, j: i64| match &samples {
             Samples::Live(g) => g.mm(i as usize * d + d / 2, j as usize * d + d / 2),
@@ -633,6 +668,84 @@ pub(crate) fn coarse_mm_at(
         let bottom = h(i0, j1) * (step - fx) + h(i1, j1) * fx;
         Some((top * (step - fz) + bottom * fz).div_euclid(step * step) + set.origin_mm[1])
     })
+}
+
+/// The kept samples a read of many points last used, by tile set and tile (decision 0898):
+/// points in a row fall on one tile many times over, and fetching its samples from the shared
+/// cache took a lock each time.
+pub(crate) type LastCoarse = Option<(u64, (u32, u32), Arc<[i64]>)>;
+
+/// Makes, on the job pool, the coarse samples of every tile not loaded and not kept that a
+/// read of `read` answered at `cell_mm` may ask for, and keeps them (decision 0898): on a
+/// wide field's first read they were made one tile after another. Flat tile sets only (a
+/// round set's tiles are found per point, as before). Samples are a pure function of the
+/// component, its files and edits, so the answers are the same whichever thread made them.
+pub(crate) fn warm_coarse(
+    world: &World,
+    tw: &TerrainWorld,
+    read: &engine_core::ground::GroundRead,
+    cell_mm: i64,
+) {
+    let c = read.cell_mm.max(1);
+    for set in tw.tiles.values() {
+        let spec = &set.spec;
+        if set.off || spec.round.is_some() {
+            continue;
+        }
+        let side = spec.tile_mm();
+        if cell_mm < side / COARSE as i64 {
+            continue;
+        }
+        // Tiles under the read's cell centres, clamped to the set.
+        let range = |lo_mm: i64, n: usize, o: i64, tiles: u32| {
+            let a = (lo_mm + c / 2 - o).div_euclid(side);
+            let b = (lo_mm + (n.max(1) as i64 - 1) * c + c / 2 - o).div_euclid(side);
+            let last = i64::from(tiles) - 1;
+            (a.max(0), b.min(last))
+        };
+        let (x0, x1) = range(read.x_mm, read.columns, set.origin_mm[0], spec.tiles_x);
+        let (z0, z1) = range(read.z_mm, read.rows, set.origin_mm[2], spec.tiles_z);
+        if x0 > x1 || z0 > z1 {
+            continue;
+        }
+        let todo: Vec<(u32, u32)> = {
+            let Ok(kept) = set.coarse.lock() else {
+                continue;
+            };
+            (z0..=z1)
+                .flat_map(|z| (x0..=x1).map(move |x| (x as u32, z as u32)))
+                .filter(|k| !set.tiles.contains_key(k) && !kept.map.contains_key(k))
+                .take(MAX_COARSE)
+                .collect()
+        };
+        if todo.len() < 2 {
+            continue;
+        }
+        let edited = world
+            .get::<TerrainTiles>(set.entity)
+            .map(|t| t.edited.as_slice())
+            .unwrap_or(&[]);
+        let made: Vec<Option<Arc<[i64]>>> =
+            engine_jobs::Jobs::shared().map_chunks_heavy(todo.len(), 1, |r| {
+                let key = todo[r.start];
+                coarse_samples(spec, key, edits_of(edited, key))
+                    .ok()
+                    .map(Arc::from)
+            });
+        // Kept in tile order, as one reader after another would have kept them.
+        if let Ok(mut kept) = set.coarse.lock() {
+            for (key, v) in todo.into_iter().zip(made) {
+                let Some(v) = v else { continue };
+                if kept.map.len() >= MAX_COARSE
+                    && let Some(old) = kept.order.pop_front()
+                {
+                    kept.map.remove(&old);
+                }
+                kept.map.insert(key, v);
+                kept.order.push_back(key);
+            }
+        }
+    }
 }
 
 /// Where a tile's coarse samples are read from.
