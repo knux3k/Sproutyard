@@ -644,6 +644,8 @@ component JobDraw.x: string
 component JobDraw.y: string
 component JobDraw.z: string
 component JobDraw: fields
+component JobImages.images: array of object {array, channels, first, height, name, nearest, width}
+component JobImages: fields
 component JobSchedule.steps: array of object {args, chunk, function, path}
 component JobSchedule: fields
 component Joint.anchor: object {x, y, z}

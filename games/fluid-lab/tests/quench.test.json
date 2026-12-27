@@ -1,0 +1,23 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 300,
+  "input": "tests/quench.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "lab_boiled",
+        "at_least": 2
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "bce0d3a7c1fe9f94cec012a2b544eb4172ab52c78716b870c2cbfd6ae5363600"
+    }
+  ]
+}

@@ -1,0 +1,262 @@
+{
+ "format": "marionette.input-map",
+ "version": 1,
+ "actions": {
+  "use": {
+   "bindings": [
+    {
+     "input": "mouse:Left",
+     "scale": 1.0
+    }
+   ]
+  },
+  "tanks": {
+   "bindings": [
+    {
+     "input": "key:KeyT",
+     "scale": 1.0
+    }
+   ]
+  },
+  "back": {
+   "bindings": [
+    {
+     "input": "key:Escape",
+     "scale": 1.0
+    }
+   ]
+  },
+  "heat": {
+   "bindings": [
+    {
+     "input": "key:KeyH",
+     "scale": 1.0
+    }
+   ]
+  },
+  "pause": {
+   "bindings": [
+    {
+     "input": "key:Space",
+     "scale": 1.0
+    }
+   ]
+  },
+  "size": {
+   "bindings": [
+    {
+     "input": "key:KeyB",
+     "scale": 1.0
+    }
+   ]
+  },
+  "clear": {
+   "bindings": [
+    {
+     "input": "key:Backspace",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t1": {
+   "bindings": [
+    {
+     "input": "key:Digit1",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t2": {
+   "bindings": [
+    {
+     "input": "key:Digit2",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t3": {
+   "bindings": [
+    {
+     "input": "key:Digit3",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t4": {
+   "bindings": [
+    {
+     "input": "key:Digit4",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t5": {
+   "bindings": [
+    {
+     "input": "key:Digit5",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t6": {
+   "bindings": [
+    {
+     "input": "key:Digit6",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t7": {
+   "bindings": [
+    {
+     "input": "key:Digit7",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t8": {
+   "bindings": [
+    {
+     "input": "key:Digit8",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t9": {
+   "bindings": [
+    {
+     "input": "key:Digit9",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t10": {
+   "bindings": [
+    {
+     "input": "key:KeyQ",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t11": {
+   "bindings": [
+    {
+     "input": "key:KeyW",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t12": {
+   "bindings": [
+    {
+     "input": "key:KeyE",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t13": {
+   "bindings": [
+    {
+     "input": "key:KeyR",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t14": {
+   "bindings": [
+    {
+     "input": "key:KeyA",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t15": {
+   "bindings": [
+    {
+     "input": "key:KeyS",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t16": {
+   "bindings": [
+    {
+     "input": "key:KeyD",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t17": {
+   "bindings": [
+    {
+     "input": "key:KeyF",
+     "scale": 1.0
+    }
+   ]
+  },
+  "t18": {
+   "bindings": [
+    {
+     "input": "key:KeyX",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k1": {
+   "bindings": [
+    {
+     "input": "key:Numpad1",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k2": {
+   "bindings": [
+    {
+     "input": "key:Numpad2",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k3": {
+   "bindings": [
+    {
+     "input": "key:Numpad3",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k4": {
+   "bindings": [
+    {
+     "input": "key:Numpad4",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k5": {
+   "bindings": [
+    {
+     "input": "key:Numpad5",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k6": {
+   "bindings": [
+    {
+     "input": "key:Numpad6",
+     "scale": 1.0
+    }
+   ]
+  },
+  "k7": {
+   "bindings": [
+    {
+     "input": "key:Numpad7",
+     "scale": 1.0
+    }
+   ]
+  }
+ }
+}

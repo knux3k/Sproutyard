@@ -94,6 +94,8 @@ Numbers (decision 0330):
 | 0981 | `THIRD-PARTY.txt` also carries notices no crate folder has at its top: C code inside crates, crates published without a license text, the Rust standard library, and where MPL sources are | accepted |
 | 0982 | `games/paper-boats` proves three fluids in one field, bodies carried by them, and a meeting turned into ground, in a page | accepted |
 | 0985 | A fluid type may `glow`: drawn opaque with a dark crust and bright cracks that move with its flow, its share packed in the alpha of the surface's vertex colours | accepted |
+| 0986 | `JobImages` shows arrays of an entity's `JobData` as `game:<name>` images, built at render time from what a job last wrote | accepted |
+| 0987 | `games/fluid-lab` proves a whole particle fluid in one job, drawn from job images, in a page | accepted |
 | 0983 | A ground edit lists the ground its vertices shape, one cell past them on each side, so water, paths and plants beside a hole read it again; state hashes of runs that edit ground beside water or paths change | accepted |
 | 0984 | Game meshes and images take their versions from one count per process, so a renderer never mistakes the next scene's mesh for the last one's | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |

@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 
 /// The proof games. A new game is added here and in `docs/ai/PROOF-SCENES.md`. Gearbug
 /// Garden and Comet Hopper were made by the game starter (`sproutyard make`, decision 0150).
-const GAMES: [&str; 10] = [
+const GAMES: [&str; 11] = [
     "lantern-keeper",
     "ember-run",
     "cloudstep",
@@ -26,6 +26,7 @@ const GAMES: [&str; 10] = [
     "comet-hopper",
     "many-hands",
     "paper-boats",
+    "fluid-lab",
 ];
 
 fn games_dir() -> PathBuf {

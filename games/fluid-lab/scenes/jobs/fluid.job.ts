@@ -1,0 +1,1364 @@
+// The tank: fluids as particles that carry matter and heat, on a grid that keeps them from
+// being squeezed (FLIP, with a density for every fluid, so oil floats and mercury sinks).
+//
+// Everything lives in two arrays, `f` (numbers) and `q` (whole numbers), cut into the blocks
+// named below, because a job keeps no state of its own. P is the most particles, G the most
+// cells; a cell is 1 unit wide, y points up, and the outer ring of cells is always solid.
+type i32 = number;
+
+const P = 18000;
+const G = 12288;
+const DT = 0.016666666666666666;
+const GRAVITY = 140.0;
+const REST = 3.7; // particles in a full cell
+
+// Blocks of `f`: per particle ...
+const X = 0;
+const Y = 18000;
+const U = 36000;
+const V = 54000;
+const T = 72000; // degrees Celsius
+const A = 90000; // heat stored toward the next change of state; for gases, seconds lived
+// ... per cell ...
+const GU = 108000; // speed through the left face
+const GV = 120288; // speed through the lower face
+const MU = 132576;
+const MV = 144864;
+const PU = 157152;
+const PV = 169440;
+const DEN = 181728;
+const MAS = 194016;
+const TG = 206304; // temperature
+const HC = 218592;
+const SRC = 230880; // matter expanding in the cell
+const VIS = 243168;
+// ... per kind (16 numbers each) and per floating solid (12 each).
+const PROP = 255456;
+const BODY = 255968;
+const BODIES = 1000;
+
+// Blocks of `q`.
+const KIND = 0;
+const SORT = 18000;
+const BO = 36000;
+const START = 54000;
+const WA = 66300; // what stands in the cell: see the wall numbers
+const LAB = 78588;
+const STK = 90876;
+const MASK = 103164; // liquid and solid particles in the cell
+const HD = 115452; // counters: 0 particles, 1 random state, 2 width, 3 height, 4 blasts
+const TAPS = 115516; // 8 taps: kind, x, y
+
+const WATER = 1;
+const LAVA = 2;
+const OIL = 3;
+const ACID = 4;
+const CRYO = 5;
+const HONEY = 6;
+const WAX = 7;
+const MERCURY = 8;
+const NITRO = 9;
+const ICE = 10;
+const STONE = 11;
+const HARDWAX = 12;
+const TOFFEE = 13;
+const HARDMERC = 14;
+const STEAM = 15;
+const SMOKE = 16;
+const FIRE = 17;
+const MIST = 18;
+const VAPOUR = 19;
+const FIZZ = 20;
+
+const EDGE = 1;
+const WALL = 2;
+const HOT = 3;
+const COLD = 4;
+const DRAIN = 5;
+const NOZZLE = 6;
+
+function rnd(q: Int32Array): number {
+  let s = q[HD + 1];
+  s ^= s << 13;
+  s ^= (s >>> 17) | 0;
+  s ^= s << 5;
+  q[HD + 1] = s;
+  return (s >>> 8) / 16777216;
+}
+
+function blocked(q: Int32Array, c: i32): boolean {
+  const w = q[WA + c];
+  return w > 0 && w < DRAIN;
+}
+
+function cellOf(q: Int32Array, x: number, y: number): i32 {
+  return (y | 0) * q[HD + 2] + (x | 0);
+}
+
+function prop(
+  f: Float32Array, k: i32, rho: number, visc: number, cls: number, heat: number, cond: number,
+  low: number, lowKind: number, lowStore: number, high: number, highKind: number, highStore: number,
+  rise: number, life: number,
+): void {
+  const o = PROP + k * 16;
+  f[o] = rho;
+  f[o + 1] = visc;
+  f[o + 2] = cls;
+  f[o + 3] = heat;
+  f[o + 4] = cond;
+  f[o + 5] = low;
+  f[o + 6] = lowKind;
+  f[o + 7] = lowStore;
+  f[o + 8] = high;
+  f[o + 9] = highKind;
+  f[o + 10] = highStore;
+  f[o + 11] = rise;
+  f[o + 12] = life;
+}
+
+// An empty tank of `gw` by `gh` cells.
+export function reset(f: Float32Array, q: Int32Array, gw: i32, gh: i32, seed: i32): void {
+  for (let i = 0; i < f.length; i++) f[i] = 0;
+  for (let i = 0; i < q.length; i++) q[i] = 0;
+  q[HD + 1] = seed * 7919 + 13;
+  q[HD + 2] = gw;
+  q[HD + 3] = gh;
+  for (let c = 0; c < G; c++) f[TG + c] = 20;
+  for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) {
+      if (i === 0 || j === 0 || i === gw - 1 || j === gh - 1) q[WA + j * gw + i] = EDGE;
+    }
+  }
+  //                  dens visc cls heat cond  low  becomes store  high becomes store rise life
+  prop(f, WATER, 1.0, 0.0, 0, 1.0, 0.16, 0, ICE, 24, 100, STEAM, 110, 0, 0);
+  prop(f, LAVA, 2.3, 1.0, 0, 1.0, 0.11, 700, STONE, 170, 9999, 0, 0, 0, 0);
+  prop(f, OIL, 0.8, 0.04, 0, 0.6, 0.08, -999, 0, 0, 9999, 0, 0, 0, 0);
+  prop(f, ACID, 1.1, 0.0, 0, 1.0, 0.16, -999, 0, 0, 140, SMOKE, 30, 0, 0);
+  prop(f, CRYO, 0.85, 0.0, 0, 1.0, 0.16, -999, 0, 0, -185, MIST, 60, 0, 0);
+  prop(f, HONEY, 1.4, 5.0, 0, 0.9, 0.08, -15, TOFFEE, 12, 330, SMOKE, 60, 0, 0);
+  prop(f, WAX, 1.04, 0.35, 0, 0.8, 0.12, 44, HARDWAX, 12, 420, SMOKE, 40, 0, 0);
+  prop(f, MERCURY, 5.0, 0.0, 0, 0.5, 0.3, -39, HARDMERC, 10, 357, VAPOUR, 60, 0, 0);
+  prop(f, NITRO, 1.2, 0.05, 0, 0.8, 0.14, -999, 0, 0, 9999, 0, 0, 0, 0);
+  prop(f, ICE, 0.9, 0.0, 1, 0.6, 0.2, -999, 0, 0, 1, WATER, 70, 0, 0);
+  prop(f, STONE, 2.6, 0.0, 1, 0.9, 0.1, -999, 0, 0, 900, LAVA, 60, 0, 0);
+  prop(f, HARDWAX, 1.06, 0.0, 1, 0.8, 0.12, -999, 0, 0, 54, WAX, 12, 0, 0);
+  prop(f, TOFFEE, 1.45, 0.0, 1, 0.9, 0.08, -999, 0, 0, 5, HONEY, 12, 0, 0);
+  prop(f, HARDMERC, 5.2, 0.0, 1, 0.5, 0.3, -999, 0, 0, -36, MERCURY, 10, 0, 0);
+  prop(f, STEAM, 0, 0, 2, 0.35, 0.03, 88, WATER, 520, 9999, 0, 0, 27, 0);
+  prop(f, SMOKE, 0, 0, 2, 0.05, 0.02, -999, 0, 0, 9999, 0, 0, 13, 5);
+  prop(f, FIRE, 0, 0, 2, 0.2, 0.08, -999, 0, 0, 9999, 0, 0, 30, 0.7);
+  prop(f, MIST, 0, 0, 2, 0.1, 0.03, -999, 0, 0, 9999, 0, 0, -7, 3.5);
+  prop(f, VAPOUR, 0, 0, 2, 0.3, 0.03, 300, MERCURY, 40, 9999, 0, 0, 9, 0);
+  prop(f, FIZZ, 0, 0, 2, 0.1, 0.02, -999, 0, 0, 9999, 0, 0, 18, 1.2);
+}
+
+/** The temperature a fluid is poured at. */
+function pourHeat(k: i32): number {
+  if (k === LAVA) return 1200;
+  if (k === CRYO) return -196;
+  if (k === ICE) return -12;
+  if (k === FIRE) return 1000;
+  if (k === STEAM) return 130;
+  return 20;
+}
+
+function emit(f: Float32Array, q: Int32Array, k: i32, x: number, y: number, u: number, v: number, t: number): boolean {
+  const n = q[HD];
+  if (n >= P) return false;
+  q[HD] = n + 1;
+  q[KIND + n] = k;
+  q[BO + n] = -1;
+  f[X + n] = x;
+  f[Y + n] = y;
+  f[U + n] = u;
+  f[V + n] = v;
+  f[T + n] = t;
+  f[A + n] = 0;
+  return true;
+}
+
+// Drops the particles marked dead (kind 0), the last one taking the freed place.
+function compact(f: Float32Array, q: Int32Array): void {
+  let n = q[HD];
+  let i = 0;
+  while (i < n) {
+    if (q[KIND + i] === 0) {
+      n--;
+      q[KIND + i] = q[KIND + n];
+      q[BO + i] = q[BO + n];
+      f[X + i] = f[X + n];
+      f[Y + i] = f[Y + n];
+      f[U + i] = f[U + n];
+      f[V + i] = f[V + n];
+      f[T + i] = f[T + n];
+      f[A + i] = f[A + n];
+    } else {
+      i++;
+    }
+  }
+  q[HD] = n;
+}
+
+// Fills a box (fractions of the tank) with a fluid, or with a wall when `wall` is not 0.
+export function fill(
+  f: Float32Array, q: Int32Array, kind: i32, wall: i32, x0: number, y0: number, x1: number, y1: number, t: number,
+): void {
+  const gw = q[HD + 2];
+  const w = gw - 2;
+  const h = q[HD + 3] - 2;
+  const ax = 1 + x0 * w;
+  const ay = 1 + y0 * h;
+  const bx = 1 + x1 * w;
+  const by = 1 + y1 * h;
+  if (wall !== 0) {
+    for (let j = Math.floor(ay) | 0; j < by; j++) {
+      for (let i = Math.floor(ax) | 0; i < bx; i++) {
+        const c = j * gw + i;
+        if (q[WA + c] === EDGE) continue;
+        q[WA + c] = wall;
+        f[TG + c] = t;
+      }
+    }
+    return;
+  }
+  for (let y = ay + 0.25; y < by; y += 0.5) {
+    for (let x = ax + 0.25; x < bx; x += 0.5) {
+      if (!blocked(q, cellOf(q, x, y))) emit(f, q, kind, x + (rnd(q) - 0.5) * 0.1, y + (rnd(q) - 0.5) * 0.1, 0, 0, t);
+    }
+  }
+}
+
+export function tap(f: Float32Array, q: Int32Array, kind: i32, x: number, y: number): void {
+  const w = q[HD + 2] - 2;
+  const h = q[HD + 3] - 2;
+  addTap(q, kind, (1 + x * w) | 0, (1 + y * h) | 0);
+}
+
+function addTap(q: Int32Array, kind: i32, x: i32, y: i32): void {
+  const c = y * q[HD + 2] + x;
+  if (blocked(q, c)) return;
+  for (let k = 0; k < 8; k++) {
+    const o = TAPS + k * 4;
+    // A tap close by is given the new fluid instead of a neighbour.
+    if (q[o] !== 0 && Math.abs(q[o + 1] - x) < 4 && Math.abs(q[o + 2] - y) < 4) {
+      q[o] = kind;
+      return;
+    }
+  }
+  for (let k = 0; k < 8; k++) {
+    const o = TAPS + k * 4;
+    if (q[o] === 0) {
+      q[o] = kind;
+      q[o + 1] = x;
+      q[o + 2] = y;
+      q[WA + c] = NOZZLE;
+      return;
+    }
+  }
+}
+
+// The brush: what a finger does this tick. Tools: 0 pour `kind`, 1 heat, 2 cool, 3 stir,
+// 4 wall, 5 burner, 6 chiller, 7 tap of `kind`, 8 drain, 9 erase.
+function brush(
+  f: Float32Array, q: Int32Array, tool: i32, kind: i32, x: number, y: number, dx: number, dy: number, r: number, first: boolean,
+): void {
+  const gw = q[HD + 2];
+  const gh = q[HD + 3];
+  if (tool === 0) {
+    const tries = (8 + r * r * 1.6) | 0;
+    for (let k = 0; k < tries; k++) {
+      const a = rnd(q) * 6.2831853;
+      const d = Math.sqrt(rnd(q)) * r;
+      const s = rnd(q);
+      const px = x + Math.cos(a) * d - dx * s;
+      const py = y + Math.sin(a) * d - dy * s;
+      if (px < 1 || py < 1 || px >= gw - 1 || py >= gh - 1) continue;
+      const c = cellOf(q, px, py);
+      if (blocked(q, c) || q[MASK + c] > 3) continue;
+      q[MASK + c] += 1;
+      if (!emit(f, q, kind, px, py, dx * 6, dy * 6 - 12, pourHeat(kind))) return;
+    }
+    return;
+  }
+  if (tool === 7) {
+    if (first && x >= 2 && y >= 2 && x < gw - 2 && y < gh - 2) addTap(q, kind, x | 0, y | 0);
+    return;
+  }
+  const n = q[HD];
+  if (tool < 4 || tool === 9) {
+    const reach = tool === 3 ? r + 2 : r;
+    for (let i = 0; i < n; i++) {
+      const ex = f[X + i] - x;
+      const ey = f[Y + i] - y;
+      const d2 = ex * ex + ey * ey;
+      if (d2 > reach * reach) continue;
+      if (tool === 3) {
+        // Stirring carries what is near the finger along with it.
+        const k = 0.5 * (1 - d2 / (reach * reach));
+        const lim = 110.0;
+        f[U + i] = f[U + i] + (Math.max(-lim, Math.min(lim, dx * 60)) - f[U + i]) * k;
+        f[V + i] = f[V + i] + (Math.max(-lim, Math.min(lim, dy * 60)) - f[V + i]) * k;
+      } else if (tool === 9) {
+        q[KIND + i] = 0;
+      } else {
+        const heat = f[PROP + q[KIND + i] * 16 + 3];
+        const by = tool === 1 ? 7.0 : -4.5;
+        f[T + i] = Math.max(-200, Math.min(1500, f[T + i] + by / Math.max(0.3, heat)));
+      }
+    }
+  }
+  if (tool === 3) return;
+  const s = Math.max(Math.abs(dx), Math.abs(dy));
+  const steps = Math.min(200, s + 1) | 0;
+  for (let k = 0; k <= steps; k++) {
+    const cx = x - (dx * k) / (steps + 1);
+    const cy = y - (dy * k) / (steps + 1);
+    for (let j = Math.max(1, cy - r) | 0; j <= cy + r; j++) {
+      if (j >= gh - 1) break;
+      for (let i = Math.max(1, cx - r) | 0; i <= cx + r; i++) {
+        if (i >= gw - 1) break;
+        const ex = i + 0.5 - cx;
+        const ey = j + 0.5 - cy;
+        if (ex * ex + ey * ey > r * r) continue;
+        const c = j * gw + i;
+        if (tool === 1) {
+          if (q[WA + c] !== HOT && q[WA + c] !== COLD) f[TG + c] = Math.min(900, f[TG + c] + 9);
+        } else if (tool === 2) {
+          if (q[WA + c] !== HOT && q[WA + c] !== COLD) f[TG + c] = Math.max(-150, f[TG + c] - 6);
+        } else if (tool === 9) {
+          if (q[WA + c] === NOZZLE) {
+            for (let m = 0; m < 8; m++) {
+              if (q[TAPS + m * 4] !== 0 && q[TAPS + m * 4 + 1] === i && q[TAPS + m * 4 + 2] === j) q[TAPS + m * 4] = 0;
+            }
+          }
+          if (q[WA + c] !== 0) f[TG + c] = 20;
+          q[WA + c] = 0;
+        } else if (q[WA + c] !== NOZZLE) {
+          const w = tool === 4 ? WALL : tool === 5 ? HOT : tool === 6 ? COLD : DRAIN;
+          if (q[WA + c] !== w) {
+            q[WA + c] = w;
+            f[TG + c] = w === HOT ? 300 : w === COLD ? -80 : 20;
+          }
+        }
+      }
+    }
+  }
+}
+
+// Moves a particle by (dx, dy) in steps shorter than a cell, sliding along what stands in
+// its way, so that a fast one never crosses a thin wall.
+function move(f: Float32Array, q: Int32Array, i: i32, dx: number, dy: number): void {
+  let x = f[X + i];
+  let y = f[Y + i];
+  const far = Math.max(Math.abs(dx), Math.abs(dy));
+  const steps = (1 + far * 1.2) | 0;
+  let sx = dx / steps;
+  let sy = dy / steps;
+  for (let k = 0; k < steps; k++) {
+    // Rounded as it will be stored, or the last digit could carry it into the wall.
+    const nx = Math.fround(x + sx);
+    const ny = Math.fround(y + sy);
+    if (blocked(q, cellOf(q, nx, y))) {
+      f[U + i] = f[U + i] * -0.05;
+      sx = 0;
+    } else {
+      x = nx;
+    }
+    if (blocked(q, cellOf(q, x, ny))) {
+      f[V + i] = f[V + i] * -0.05;
+      sy = 0;
+    } else {
+      y = ny;
+    }
+  }
+  f[X + i] = x;
+  f[Y + i] = y;
+}
+
+// Sorts the particles by cell: START[c] .. START[c + 1] lists the cell's in SORT.
+function sortCells(f: Float32Array, q: Int32Array): void {
+  const n = q[HD];
+  const cells = q[HD + 2] * q[HD + 3];
+  for (let c = 0; c <= cells; c++) q[START + c] = 0;
+  for (let c = 0; c < cells; c++) q[MASK + c] = 0;
+  for (let i = 0; i < n; i++) {
+    const c = cellOf(q, f[X + i], f[Y + i]);
+    q[START + c] += 1;
+    if (q[KIND + i] < STEAM) q[MASK + c] += 1;
+  }
+  let sum = 0;
+  for (let c = 0; c <= cells; c++) {
+    sum += q[START + c];
+    q[START + c] = sum;
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    const c = cellOf(q, f[X + i], f[Y + i]);
+    const s = q[START + c] - 1;
+    q[START + c] = s;
+    q[SORT + s] = i;
+  }
+}
+
+// Pushes particles closer than half a cell apart. Gases push gases, matter pushes matter.
+function pushApart(f: Float32Array, q: Int32Array): void {
+  const gw = q[HD + 2];
+  const n = q[HD];
+  for (let i = 0; i < n; i++) {
+    const x = f[X + i];
+    const y = f[Y + i];
+    const cx = x | 0;
+    const cy = y | 0;
+    const gi = q[KIND + i] >= STEAM;
+    const bi = q[BO + i];
+    const i0 = x - cx < 0.5 ? cx - 1 : cx;
+    const j0 = y - cy < 0.5 ? cy - 1 : cy;
+    for (let j = j0; j < j0 + 2; j++) {
+      const c = j * gw + i0;
+      const end = q[START + c + 2];
+      for (let s = q[START + c]; s < end; s++) {
+        const o = q[SORT + s];
+        if (o <= i) continue;
+        const dx = f[X + o] - f[X + i];
+        const dy = f[Y + o] - f[Y + i];
+        const d2 = dx * dx + dy * dy;
+        if (d2 >= 0.25 || d2 < 0.0000001) continue;
+        if (q[KIND + o] >= STEAM !== gi) continue;
+        const bo = q[BO + o];
+        if (bi >= 0 && bo >= 0) continue;
+        const d = Math.sqrt(d2);
+        // Unlike fluids push harder, so drops of one find each other.
+        const k = ((q[KIND + o] === q[KIND + i] ? 0.45 : 0.75) * (0.5 - d)) / d;
+        const wi = bi >= 0 ? 0.0 : 0.8;
+        const wo = bo >= 0 ? 0.0 : 0.8;
+        nudge(f, q, i, -dx * k * wi, -dy * k * wi);
+        nudge(f, q, o, dx * k * wo, dy * k * wo);
+      }
+    }
+  }
+}
+
+function nudge(f: Float32Array, q: Int32Array, i: i32, dx: number, dy: number): void {
+  const x = Math.fround(f[X + i] + dx);
+  const y = Math.fround(f[Y + i] + dy);
+  if (blocked(q, cellOf(q, x, y))) return;
+  f[X + i] = x;
+  f[Y + i] = y;
+}
+
+/** Density at a temperature: warm wax, water and lava are lighter, which is what turns a lava lamp. */
+function density(f: Float32Array, k: i32, t: number): number {
+  const rho = f[PROP + k * 16];
+  if (k === WAX) return rho - 0.0042 * (Math.min(120, t) - 52);
+  if (k === WATER) return rho - 0.0005 * (t - 20);
+  return rho;
+}
+
+function viscosity(f: Float32Array, k: i32, t: number): number {
+  const v = f[PROP + k * 16 + 1];
+  if (k === LAVA) return Math.min(14, v * Math.exp((1150 - t) * 0.006));
+  if (k === HONEY) return Math.max(0.15, Math.min(14, v * Math.exp((20 - t) * 0.035)));
+  return v;
+}
+
+// Writes the particles' speeds to the faces, weighted by mass.
+function toGrid(f: Float32Array, q: Int32Array): boolean {
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
+  const n = q[HD];
+  for (let c = 0; c < cells; c++) {
+    f[GU + c] = 0;
+    f[GV + c] = 0;
+    f[MU + c] = 0;
+    f[MV + c] = 0;
+    f[DEN + c] = 0;
+    f[MAS + c] = 0;
+    f[VIS + c] = 0;
+  }
+  let thick = false;
+  for (let i = 0; i < n; i++) {
+    const k = q[KIND + i];
+    if (k >= STEAM) continue;
+    const x = f[X + i];
+    const y = f[Y + i];
+    const m = density(f, k, f[T + i]);
+    const vis = viscosity(f, k, f[T + i]);
+    if (vis > 0) thick = true;
+    const ix = x | 0;
+    const iy = y | 0;
+    const c = iy * gw + ix;
+    f[MAS + c] += m;
+    f[VIS + c] += vis;
+    const hx = x - 0.5;
+    const hy = y - 0.5;
+    const jx = hx | 0;
+    const jy = hy | 0;
+    const ax = x - ix;
+    const ay = y - iy;
+    const bx = hx - jx;
+    const by = hy - jy;
+    // Left faces sit at (i, j + 0.5), lower faces at (i + 0.5, j), densities at centres.
+    let o = jy * gw + ix;
+    const u = f[U + i] * m;
+    let w = (1 - ax) * (1 - by) * m;
+    f[MU + o] += w;
+    f[GU + o] += w * f[U + i];
+    w = ax * (1 - by) * m;
+    f[MU + o + 1] += w;
+    f[GU + o + 1] += w * f[U + i];
+    w = (1 - ax) * by;
+    f[MU + o + gw] += w * m;
+    f[GU + o + gw] += w * u;
+    w = ax * by;
+    f[MU + o + gw + 1] += w * m;
+    f[GU + o + gw + 1] += w * u;
+    o = iy * gw + jx;
+    const v = f[V + i] * m;
+    w = (1 - bx) * (1 - ay);
+    f[MV + o] += w * m;
+    f[GV + o] += w * v;
+    w = bx * (1 - ay);
+    f[MV + o + 1] += w * m;
+    f[GV + o + 1] += w * v;
+    w = (1 - bx) * ay;
+    f[MV + o + gw] += w * m;
+    f[GV + o + gw] += w * v;
+    w = bx * ay;
+    f[MV + o + gw + 1] += w * m;
+    f[GV + o + gw + 1] += w * v;
+    o = jy * gw + jx;
+    f[DEN + o] += (1 - bx) * (1 - by);
+    f[DEN + o + 1] += bx * (1 - by);
+    f[DEN + o + gw] += (1 - bx) * by;
+    f[DEN + o + gw + 1] += bx * by;
+  }
+  for (let c = 0; c < cells; c++) {
+    if (f[MU + c] > 0) f[GU + c] = f[GU + c] / f[MU + c];
+    if (f[MV + c] > 0) f[GV + c] = f[GV + c] / f[MV + c];
+    f[PU + c] = f[GU + c];
+    f[PV + c] = f[GV + c];
+    const m = q[MASK + c];
+    if (m > 0) {
+      f[MAS + c] = f[MAS + c] / m;
+      f[VIS + c] = f[VIS + c] / m;
+    }
+  }
+  return thick;
+}
+
+// Thick fluids: every face drawn toward its neighbours, solved in place so that any
+// thickness is stable. Thick fluid sticks to walls.
+function thicken(f: Float32Array, q: Int32Array): void {
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
+  for (let it = 0; it < 7; it++) {
+    for (let c = gw + 1; c < cells - gw - 1; c++) {
+      if (q[MASK + c] === 0) continue;
+      const vis = f[VIS + c];
+      if (vis <= 0.0) continue;
+      smooth(f, q, GU, MU, PU, c, 1, vis, gw);
+      smooth(f, q, GV, MV, PV, c, gw, vis, gw);
+    }
+  }
+}
+
+function smooth(f: Float32Array, q: Int32Array, g: i32, m: i32, p: i32, c: i32, back: i32, vis: number, gw: i32): void {
+  const k = q[MASK + c - back] > 0 ? 0.5 * (vis + f[VIS + c - back]) : vis;
+  let sum = 0.0;
+  let w = 0.0;
+  for (let s = 0; s < 4; s++) {
+    const o = c + (s === 0 ? 1 : s === 1 ? -1 : s === 2 ? gw : -gw);
+    if (blocked(q, o)) {
+      w += 1;
+    } else if (f[m + o] > 0) {
+      sum += f[g + o];
+      w += 1;
+    }
+  }
+  f[g + c] = (f[p + c] + k * sum) / (1 + k * w);
+}
+
+// Makes the flow neither pile up nor thin out: the pressure solve, with each face as light as
+// the fluid beside it, so a light fluid is pushed up through a heavy one.
+function project(f: Float32Array, q: Int32Array): void {
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
+  let n = 0;
+  for (let c = gw + 1; c < cells - gw - 1; c++) {
+    if (q[MASK + c] > 0 && !blocked(q, c)) {
+      q[STK + n] = c;
+      n++;
+    }
+  }
+  // MU and MV now hold how easily each face moves: 0 at a wall, else 1 / density.
+  for (let c = gw; c < cells; c++) {
+    const here = blocked(q, c);
+    if (here || blocked(q, c - 1)) {
+      f[MU + c] = 0;
+      f[GU + c] = 0;
+    } else {
+      f[MU + c] = ease(f, q, c, c - 1);
+    }
+    if (here || blocked(q, c - gw)) {
+      f[MV + c] = 0;
+      f[GV + c] = 0;
+    } else {
+      f[MV + c] = ease(f, q, c, c - gw);
+    }
+  }
+  for (let s = 0; s < n; s++) {
+    const c = q[STK + s];
+    // What the walls beside it were given belongs to this cell.
+    let den = f[DEN + c];
+    if (blocked(q, c - 1)) den += 0.7 * f[DEN + c - 1];
+    if (blocked(q, c + 1)) den += 0.7 * f[DEN + c + 1];
+    if (blocked(q, c - gw)) den += 0.7 * f[DEN + c - gw];
+    if (blocked(q, c + gw)) den += 0.7 * f[DEN + c + gw];
+    const over = den / REST - 1;
+    let grow = f[SRC + c];
+    if (over > 0) grow += Math.min(1.5, over) * 14;
+    f[HC + c] = grow;
+  }
+  for (let it = 0; it < 28; it++) {
+    for (let s = 0; s < n; s++) {
+      // There and back, so that what is left over favours no side.
+      const c = q[STK + ((it & 1) === 0 ? s : n - 1 - s)];
+      const l = f[MU + c];
+      const r = f[MU + c + 1];
+      const b = f[MV + c];
+      const t = f[MV + c + gw];
+      const sum = l + r + b + t;
+      if (sum <= 0.0) continue;
+      const out = f[GU + c + 1] - f[GU + c] + f[GV + c + gw] - f[GV + c] - f[HC + c];
+      const p = (out * -1.85) / sum;
+      f[GU + c] -= l * p;
+      f[GU + c + 1] += r * p;
+      f[GV + c] -= b * p;
+      f[GV + c + gw] += t * p;
+    }
+  }
+  for (let c = 0; c < cells; c++) f[SRC + c] = f[SRC + c] * 0.5;
+  // Along a wall the fluid slides: faces inside the wall take the speed beside it.
+  for (let s = 0; s < n; s++) {
+    const c = q[STK + s];
+    for (let k = -1; k < 2; k += 2) {
+      if (blocked(q, c + k)) {
+        slide(f, GV, PV, c + k, c);
+        slide(f, GV, PV, c + k + gw, c + gw);
+      }
+      if (blocked(q, c + k * gw)) {
+        slide(f, GU, PU, c + k * gw, c);
+        slide(f, GU, PU, c + k * gw + 1, c + 1);
+      }
+    }
+  }
+}
+
+function slide(f: Float32Array, g: i32, p: i32, to: i32, from: i32): void {
+  f[g + to] = f[g + from];
+  f[p + to] = f[p + from];
+}
+
+function ease(f: Float32Array, q: Int32Array, a: i32, b: i32): number {
+  const ha = q[MASK + a] > 0;
+  const hb = q[MASK + b] > 0;
+  if (ha && hb) return 2 / (f[MAS + a] + f[MAS + b]);
+  if (ha) return 1 / f[MAS + a];
+  if (hb) return 1 / f[MAS + b];
+  return 1;
+}
+
+function sample(f: Float32Array, g: i32, x: number, y: number, gw: i32): number {
+  const i = x | 0;
+  const j = y | 0;
+  const a = x - i;
+  const b = y - j;
+  const o = g + j * gw + i;
+  return (f[o] * (1 - a) + f[o + 1] * a) * (1 - b) + (f[o + gw] * (1 - a) + f[o + gw + 1] * a) * b;
+}
+
+function fromGrid(f: Float32Array, q: Int32Array): void {
+  const gw = q[HD + 2];
+  const n = q[HD];
+  for (let i = 0; i < n; i++) {
+    const k = q[KIND + i];
+    const x = f[X + i];
+    const y = f[Y + i];
+    if (k >= STEAM) {
+      // Gases drift up (cold mist down) and are carried by the liquid they are in.
+      const c = cellOf(q, x, y);
+      const wet = q[MASK + c] > 0 ? 1.0 : 0.0;
+      const rise = f[PROP + k * 16 + 11];
+      let u = wet * sample(f, GU, x, y - 0.5, gw) + (rnd(q) - 0.5) * 22;
+      if (rise > 0 && blocked(q, c + gw)) {
+        // Under a ceiling: along it toward the nearest way up.
+        for (let s = 1; s < 8; s++) {
+          const l = !blocked(q, c - s) && !blocked(q, c - s + gw);
+          const r = !blocked(q, c + s) && !blocked(q, c + s + gw);
+          if (l || r) {
+            if (l !== r) u += l ? -26 : 26;
+            break;
+          }
+          if (blocked(q, c - s) || blocked(q, c + s)) break;
+        }
+      }
+      const v = wet * sample(f, GV, x - 0.5, y, gw) + rise * (0.7 + rnd(q) * 0.6);
+      f[U + i] = f[U + i] * 0.9 + u * 0.1;
+      f[V + i] = f[V + i] * 0.88 + v * 0.12;
+      continue;
+    }
+    const u = sample(f, GU, x, y - 0.5, gw);
+    const v = sample(f, GV, x - 0.5, y, gw);
+    const thin = k >= ICE ? 0.0 : Math.max(0, 0.93 - viscosity(f, k, f[T + i]) * 3);
+    const pu = thin > 0 ? sample(f, PU, x, y - 0.5, gw) : 0.0;
+    const pv = thin > 0 ? sample(f, PV, x - 0.5, y, gw) : 0.0;
+    f[U + i] = u + thin * (f[U + i] - pu);
+    f[V + i] = v + thin * (f[V + i] - pv);
+    if (k < ICE) {
+      // Drops smaller than a cell share one speed there, so light and heavy ones would stay
+      // mixed for ever: each also slips past its neighbours by its own weight.
+      const m = density(f, k, f[T + i]);
+      const near = f[MAS + cellOf(q, x, y)];
+      const slip = Math.max(-1, Math.min(1, (near - m) * 2.5)) * 0.16;
+      if (slip !== 0) nudge(f, q, i, 0, slip / (1 + 3 * viscosity(f, k, f[T + i])));
+    }
+  }
+}
+
+// Ice, stone and the like: particles in touching cells are one stiff body, which gets the
+// speed and turn its particles have together. The fluid pushed them, so the body floats.
+function bodies(f: Float32Array, q: Int32Array): void {
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
+  const n = q[HD];
+  for (let c = 0; c < cells; c++) q[LAB + c] = 0;
+  let any = false;
+  for (let i = 0; i < n; i++) {
+    q[BO + i] = -1;
+    if (q[KIND + i] >= ICE && q[KIND + i] < STEAM) {
+      any = true;
+      q[LAB + cellOf(q, f[X + i], f[Y + i])] -= 1;
+    }
+  }
+  if (!any) return;
+  for (let c = 0; c < cells; c++) {
+    if (q[LAB + c] * -2 < q[MASK + c]) q[LAB + c] = 0;
+  }
+  let count = 0;
+  for (let c = 0; c < cells; c++) {
+    if (q[LAB + c] >= 0 || count >= BODIES) continue;
+    count++;
+    let top = 1;
+    q[STK] = c;
+    q[LAB + c] = count;
+    while (top > 0) {
+      top--;
+      const o = q[STK + top];
+      for (let s = 0; s < 4; s++) {
+        const p = o + (s === 0 ? 1 : s === 1 ? -1 : s === 2 ? gw : -gw);
+        if (q[LAB + p] < 0) {
+          q[LAB + p] = count;
+          q[STK + top] = p;
+          top++;
+        }
+      }
+    }
+  }
+  for (let o = 0; o < count * 12; o++) f[BODY + o] = 0;
+  for (let i = 0; i < n; i++) {
+    const k = q[KIND + i];
+    if (k < ICE || k >= STEAM) continue;
+    const b = q[LAB + cellOf(q, f[X + i], f[Y + i])] - 1;
+    if (b < 0) continue;
+    q[BO + i] = b;
+    const o = BODY + b * 12;
+    const m = f[PROP + k * 16];
+    f[o] += m;
+    f[o + 1] += m * f[X + i];
+    f[o + 2] += m * f[Y + i];
+    f[o + 3] += m * f[U + i];
+    f[o + 4] += m * f[V + i];
+  }
+  for (let b = 0; b < count; b++) {
+    const o = BODY + b * 12;
+    const m = Math.max(0.001, f[o]);
+    for (let s = 1; s < 5; s++) f[o + s] = f[o + s] / m;
+  }
+  for (let i = 0; i < n; i++) {
+    if (q[BO + i] < 0) continue;
+    const o = BODY + q[BO + i] * 12;
+    const m = f[PROP + q[KIND + i] * 16];
+    const rx = f[X + i] - f[o + 1];
+    const ry = f[Y + i] - f[o + 2];
+    f[o + 5] += m * (rx * f[V + i] - ry * f[U + i]);
+    f[o + 6] += m * (rx * rx + ry * ry + 0.1);
+  }
+  for (let b = 0; b < count; b++) {
+    const o = BODY + b * 12;
+    f[o + 5] = Math.max(-9, Math.min(9, (f[o + 5] / Math.max(0.001, f[o + 6])) * 0.995));
+  }
+  // Against the walls: where the body would enter one, a push at the middle of the contact.
+  for (let it = 0; it < 4; it++) {
+    for (let b = 0; b < count; b++) {
+      for (let s = 7; s < 12; s++) f[BODY + b * 12 + s] = 0;
+    }
+    for (let i = 0; i < n; i++) {
+      if (q[BO + i] < 0) continue;
+      const o = BODY + q[BO + i] * 12;
+      const x = f[X + i];
+      const y = f[Y + i];
+      const rx = x - f[o + 1];
+      const ry = y - f[o + 2];
+      const u = f[o + 3] - f[o + 5] * ry;
+      const v = f[o + 4] + f[o + 5] * rx;
+      const px = x + Math.max(-0.9, Math.min(0.9, u * DT * 1.5));
+      const py = y + Math.max(-0.9, Math.min(0.9, v * DT * 1.5));
+      const c = cellOf(q, px, py);
+      if (!blocked(q, c)) continue;
+      const here = cellOf(q, x, y);
+      let nx = 0.0;
+      let ny = 0.0;
+      if (blocked(q, cellOf(q, px, y))) nx = u > 0 ? -1 : 1;
+      if (blocked(q, cellOf(q, x, py))) ny = v > 0 ? -1 : 1;
+      if (nx === 0.0 && ny === 0.0 && c !== here) ny = v > 0 ? -1 : 1;
+      if (u * nx + v * ny >= 0) continue;
+      f[o + 7] += 1;
+      f[o + 8] += rx;
+      f[o + 9] += ry;
+      f[o + 10] += nx;
+      f[o + 11] += ny;
+    }
+    for (let b = 0; b < count; b++) {
+      const o = BODY + b * 12;
+      const k = f[o + 7];
+      if (k === 0) continue;
+      const len = Math.hypot(f[o + 10], f[o + 11]);
+      if (len < 0.001) continue;
+      const nx = f[o + 10] / len;
+      const ny = f[o + 11] / len;
+      const rx = f[o + 8] / k;
+      const ry = f[o + 9] / k;
+      const m = Math.max(0.001, f[o]);
+      const inertia = Math.max(0.001, f[o + 6]);
+      const u = f[o + 3] - f[o + 5] * ry;
+      const v = f[o + 4] + f[o + 5] * rx;
+      const vn = u * nx + v * ny;
+      if (vn >= 0) continue;
+      const rn = rx * ny - ry * nx;
+      const jn = -vn / (1 / m + (rn * rn) / inertia);
+      const tx = -ny;
+      const ty = nx;
+      const rt = rx * ty - ry * tx;
+      const want = -(u * tx + v * ty) / (1 / m + (rt * rt) / inertia);
+      const jt = Math.max(-0.5 * jn, Math.min(0.5 * jn, want));
+      f[o + 3] += (jn * nx + jt * tx) / m;
+      f[o + 4] += (jn * ny + jt * ty) / m;
+      f[o + 5] += (jn * rn + jt * rt) / inertia;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    if (q[BO + i] < 0) continue;
+    const o = BODY + q[BO + i] * 12;
+    const rx = f[X + i] - f[o + 1];
+    const ry = f[Y + i] - f[o + 2];
+    // The speed that carries the particle along its arc, so that turning does not stretch it.
+    const a = f[o + 5] * DT;
+    const s = Math.sin(a) / DT;
+    const c = (Math.cos(a) - 1) / DT;
+    f[U + i] = f[o + 3] + c * rx - s * ry;
+    f[V + i] = f[o + 4] + s * rx + c * ry;
+  }
+}
+
+// Heat: gathered per cell, passed between neighbours (walls and air too), given back.
+function conduct(f: Float32Array, q: Int32Array): void {
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
+  const n = q[HD];
+  // GU: heat; HC: how much heat a degree takes; PU: how well the cell conducts.
+  for (let c = 0; c < cells; c++) {
+    f[GU + c] = 0;
+    f[HC + c] = 0;
+    f[PU + c] = 0;
+  }
+  for (let i = 0; i < n; i++) {
+    const c = cellOf(q, f[X + i], f[Y + i]);
+    const o = PROP + q[KIND + i] * 16;
+    f[HC + c] += f[o + 3];
+    f[GU + c] += f[o + 3] * f[T + i];
+    f[PU + c] += f[o + 4];
+  }
+  for (let c = 0; c < cells; c++) {
+    const w = q[WA + c];
+    if (w > 0 && w < DRAIN) {
+      f[HC + c] = 3;
+      f[PU + c] = w === HOT || w === COLD ? 0.6 : 0.12;
+    } else {
+      // Air: a little heat of its own.
+      f[GU + c] += 0.12 * f[TG + c];
+      f[HC + c] += 0.12;
+      f[PU + c] += 0.015;
+      f[TG + c] = f[GU + c] / f[HC + c];
+    }
+    f[PV + c] = f[TG + c];
+  }
+  for (let c = gw; c < cells; c++) {
+    pass(f, q, c, c - 1);
+    pass(f, q, c, c - gw);
+  }
+  for (let c = 0; c < cells; c++) {
+    const w = q[WA + c];
+    if (w === HOT || w === COLD) {
+      f[PV + c] = f[TG + c]; // burners and chillers keep theirs
+    } else if (w === EDGE || w === WALL) {
+      f[PV + c] += (20 - f[PV + c]) * 0.003;
+    } else if (q[MASK + c] === 0) {
+      f[PV + c] += (20 - f[PV + c]) * 0.012;
+      // Warm air rises.
+      if (c > gw && f[TG + c - gw] > f[TG + c] && !blocked(q, c - gw)) f[PV + c] += (f[TG + c - gw] - f[TG + c]) * 0.25;
+    }
+  }
+  for (let i = 0; i < n; i++) {
+    const c = cellOf(q, f[X + i], f[Y + i]);
+    const t = f[T + i] + f[PV + c] - f[TG + c];
+    f[T + i] = t + (f[PV + c] - t) * 0.15;
+  }
+  for (let c = 0; c < cells; c++) f[TG + c] = f[PV + c];
+}
+
+function pass(f: Float32Array, q: Int32Array, a: i32, b: i32): void {
+  const d = f[TG + a] - f[TG + b];
+  if (d < 0.05 && d > -0.05) return;
+  const ka = f[PU + a];
+  const kb = f[PU + b];
+  const flow = (d * 2 * ka * kb) / (ka + kb + 0.000001);
+  // Never more than the smaller side can take in one tick.
+  const most = 0.2 * Math.abs(d) * Math.min(f[HC + a], f[HC + b]);
+  const h = Math.max(-most, Math.min(most, flow));
+  f[PV + a] -= h / f[HC + a];
+  f[PV + b] += h / f[HC + b];
+}
+
+// What heat and neighbours do to each particle. Returns packed counts of what happened:
+// boiled + 1000 * burning + 1000000 * blasts.
+function react(f: Float32Array, q: Int32Array): number {
+  const gw = q[HD + 2];
+  const n = q[HD];
+  let boiled = 0;
+  let burning = 0;
+  let blasts = 0;
+  for (let i = 0; i < n; i++) {
+    const k = q[KIND + i];
+    const x = f[X + i];
+    const y = f[Y + i];
+    const c = cellOf(q, x, y);
+    const o = PROP + k * 16;
+    const t = f[T + i];
+    if (q[WA + c] === DRAIN) {
+      q[KIND + i] = 0;
+      continue;
+    }
+    // Changes of state: the heat past the limit is stored until there is enough of it.
+    if (t < f[o + 5]) {
+      f[A + i] += t - f[o + 5];
+      f[T + i] = f[o + 5];
+      if (f[A + i] < -f[o + 7]) {
+        q[KIND + i] = f[o + 6] | 0;
+        f[A + i] = 0;
+      }
+      continue;
+    }
+    if (t > f[o + 8]) {
+      f[A + i] += t - f[o + 8];
+      f[T + i] = f[o + 8];
+      if (f[A + i] > f[o + 10]) {
+        const to = f[o + 9] | 0;
+        q[KIND + i] = to;
+        f[A + i] = 0;
+        if (to >= STEAM) {
+          boiled++;
+          f[T + i] = f[T + i] + 12;
+          f[V + i] += 20;
+          f[SRC + c] = Math.min(40, f[SRC + c] + 5);
+        }
+      }
+      continue;
+    }
+    const life = f[o + 12];
+    if (life > 0) {
+      f[A + i] += DT * (0.6 + rnd(q) * 0.8);
+      if (f[A + i] > life) {
+        if (k === FIRE && rnd(q) < 0.3) {
+          q[KIND + i] = SMOKE;
+          f[A + i] = 0;
+          f[T + i] = 160;
+        } else {
+          q[KIND + i] = 0;
+        }
+      } else if (k === FIRE && q[MASK + c] > 2 && rnd(q) < 0.2) {
+        q[KIND + i] = 0; // smothered
+      }
+      continue;
+    }
+    if (k === OIL && t > 210) {
+      const up = c + gw;
+      if (q[MASK + up] < 2 && !blocked(q, up)) {
+        burning++;
+        f[A + i] += DT * (0.5 + rnd(q));
+        f[T + i] = Math.max(t, 420);
+        if (rnd(q) < 0.1) emit(f, q, FIRE, x, y + 0.6, f[U + i], 18, 1000);
+        if (f[A + i] > 4) q[KIND + i] = rnd(q) < 0.5 ? SMOKE : 0;
+      }
+    } else if (k === NITRO && t > 110) {
+      blasts++;
+      q[KIND + i] = FIRE;
+      f[T + i] = 1500;
+      f[A + i] = 0;
+      f[SRC + c] = 60;
+      // Only a few blasts a tick push the tank about; the rest burn with them.
+      const b = q[HD + 4];
+      if (b < 6 && rnd(q) < 0.25) {
+        q[HD + 4] = b + 1;
+        q[HD + 8 + b] = c;
+      }
+    } else if (k === ACID) {
+      const s = (rnd(q) * 4) | 0;
+      const o2 = c + (s === 0 ? 1 : s === 1 ? -1 : s === 2 ? gw : -gw);
+      if (q[WA + o2] >= WALL && rnd(q) < 0.02) {
+        if (q[WA + o2] !== NOZZLE) q[WA + o2] = 0;
+        f[TG + o2] = 20;
+        f[A + i] += 5;
+      } else {
+        // Its own neighbours, in the list made at the start of the tick.
+        const a = q[START + o2];
+        if (a < q[START + o2 + 1]) {
+          const p = q[SORT + a];
+          const kp = q[KIND + p];
+          if ((kp === STONE || kp === HARDWAX || kp === TOFFEE || kp === HARDMERC || kp === HONEY) && rnd(q) < 0.06) {
+            q[KIND + p] = FIZZ;
+            f[A + p] = 0;
+            f[A + i] += 7;
+            f[T + i] = f[T + i] + 12;
+          }
+        }
+      }
+      if (f[A + i] > 20) {
+        q[KIND + i] = FIZZ;
+        f[A + i] = 0;
+      }
+    } else if (f[A + i] !== 0) {
+      f[A + i] = f[A + i] * 0.98;
+    }
+  }
+  return Math.min(999, boiled) + 1000 * Math.min(999, burning) + 1000000 * Math.min(99, blasts);
+}
+
+function explode(f: Float32Array, q: Int32Array): void {
+  const count = q[HD + 4];
+  q[HD + 4] = 0;
+  const gw = q[HD + 2];
+  const gh = q[HD + 3];
+  const n = q[HD];
+  for (let b = 0; b < count; b++) {
+    const c = q[HD + 8 + b];
+    const cx = (c % gw) + 0.5;
+    const cy = ((c / gw) | 0) + 0.5;
+    for (let i = 0; i < n; i++) {
+      const dx = f[X + i] - cx;
+      const dy = f[Y + i] - cy;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 200) continue;
+      const k = 260 / (6 + d2);
+      f[U + i] = Math.max(-240, Math.min(240, f[U + i] + dx * k));
+      f[V + i] = Math.max(-240, Math.min(240, f[V + i] + dy * k));
+    }
+    for (let j = -3; j < 4; j++) {
+      for (let i = -3; i < 4; i++) {
+        const x = cx + i;
+        const y = cy + j;
+        if (x < 1 || y < 1 || x >= gw - 1 || y >= gh - 1 || i * i + j * j > 10) continue;
+        const o = cellOf(q, x, y);
+        if (q[WA + o] === WALL && rnd(q) < 0.3) q[WA + o] = 0;
+      }
+    }
+  }
+}
+
+// One tick. `tool` is -1 when nothing touches the tank; x, y, dx, dy are in cells. Returns
+// what react() counted, plus what is under (lx, ly) times 1e8 (kind * 10000 + degrees + 300),
+// plus 1e15 when the tank holds no more.
+export function step(
+  f: Float32Array, q: Int32Array, tool: i32, kind: i32, x: number, y: number, dx: number, dy: number, r: number,
+  first: boolean, lx: number, ly: number,
+): number {
+  if (tool >= 0) brush(f, q, tool, kind, x, y, dx, dy, r, first);
+  for (let k = 0; k < 8; k++) {
+    const o = TAPS + k * 4;
+    if (q[o] === 0 || q[HD] > P - 600) continue;
+    const c = q[o + 2] * q[HD + 2] + q[o + 1];
+    if (q[WA + c] !== NOZZLE) {
+      q[o] = 0;
+      continue;
+    }
+    for (let m = 0; m < 2; m++) {
+      if (q[MASK + c] < 5) emit(f, q, q[o], q[o + 1] + rnd(q), q[o + 2] + rnd(q) * 0.6, 0, -16, pourHeat(q[o]));
+    }
+  }
+  explode(f, q);
+  compact(f, q);
+  for (let i = 0, n = q[HD]; i < n; i++) {
+    // A wall drawn over a fluid takes its place.
+    if (blocked(q, cellOf(q, f[X + i], f[Y + i]))) {
+      q[KIND + i] = 0;
+      continue;
+    }
+    if (q[KIND + i] < STEAM) f[V + i] = Math.max(-260, f[V + i] - GRAVITY * DT);
+    move(f, q, i, f[U + i] * DT, f[V + i] * DT);
+  }
+  compact(f, q);
+  sortCells(f, q);
+  // Every other tick keeps the particles spread as well, for half of the cost.
+  q[HD + 6] = 1 - q[HD + 6];
+  if (q[HD + 6] === 1) {
+    pushApart(f, q);
+    sortCells(f, q);
+  }
+  if (toGrid(f, q)) thicken(f, q);
+  project(f, q);
+  fromGrid(f, q);
+  bodies(f, q);
+  conduct(f, q);
+  let out = react(f, q);
+  if (lx >= 0) {
+    const c = cellOf(q, lx, ly);
+    let see = q[WA + c] > 0 ? 20 + q[WA + c] : 0;
+    if (see === 0) {
+      const s = q[START + c];
+      if (s < q[START + c + 1]) see = q[KIND + q[SORT + s]];
+    }
+    out += 100000000 * (see * 10000 + Math.floor(Math.max(-299, Math.min(2000, f[TG + c]))) + 300);
+  }
+  if (q[HD] > P - 700) out += 1000000000000000;
+  return out;
+}
+
+// Pictures of the tank for the shader. TL is the most picture elements (2 by 2 to a cell).
+const TL = 33600;
+
+function pack(r: number, g: number, b: number, a: number): i32 {
+  return byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24);
+}
+
+function byte(v: number): i32 {
+  return (Math.max(0, Math.min(1, v)) * 255 + 0.5) | 0;
+}
+
+/** A temperature as 0 to 1, finest where water lives: 0 at -200, 0.25 at 0, 0.55 at 100, 1 at 1500. */
+function warmth(t: number): number {
+  if (t < 0) return Math.max(0, 0.25 + t * 0.00125);
+  if (t < 100) return 0.25 + t * 0.003;
+  return Math.min(1, 0.55 + 0.45 * Math.sqrt((t - 100) / 1400));
+}
+
+function red(k: i32, heat: number): number {
+  if (k === LAVA) return 0.75 + heat * 0.25;
+  if (k === WATER) return 0.13;
+  if (k === OIL) return 0.78;
+  if (k === ACID) return 0.62;
+  if (k === CRYO) return 0.72;
+  if (k === HONEY) return 0.98;
+  if (k === WAX) return 0.98;
+  if (k === MERCURY) return 0.74;
+  if (k === NITRO) return 0.1;
+  if (k === ICE) return 0.8;
+  if (k === STONE) return 0.36 + heat * 0.5;
+  if (k === HARDWAX) return 0.8;
+  if (k === TOFFEE) return 0.72;
+  if (k === HARDMERC) return 0.56;
+  if (k === SMOKE) return 0.2;
+  if (k === MIST) return 0.68;
+  if (k === FIZZ) return 0.85;
+  return 0.95;
+}
+
+function green(k: i32, heat: number): number {
+  if (k === LAVA) return 0.1 + heat * 0.62;
+  if (k === WATER) return 0.52;
+  if (k === OIL) return 0.5;
+  if (k === ACID) return 0.92;
+  if (k === CRYO) return 0.86;
+  if (k === HONEY) return 0.66;
+  if (k === WAX) return 0.33;
+  if (k === MERCURY) return 0.77;
+  if (k === NITRO) return 0.8;
+  if (k === ICE) return 0.93;
+  if (k === STONE) return 0.32 + heat * 0.08;
+  if (k === HARDWAX) return 0.28;
+  if (k === TOFFEE) return 0.4;
+  if (k === HARDMERC) return 0.59;
+  if (k === SMOKE) return 0.19;
+  if (k === MIST) return 0.85;
+  if (k === FIRE) return 0.45;
+  if (k === FIZZ) return 1;
+  return 0.96;
+}
+
+function blue(k: i32, heat: number): number {
+  if (k === LAVA) return 0.03 + heat * heat * 0.3;
+  if (k === WATER) return 0.93;
+  if (k === OIL) return 0.16;
+  if (k === ACID) return 0.12;
+  if (k === CRYO) return 1;
+  if (k === HONEY) return 0.1;
+  if (k === WAX) return 0.55;
+  if (k === MERCURY) return 0.82;
+  if (k === NITRO) return 0.6;
+  if (k === ICE) return 1;
+  if (k === STONE) return 0.34;
+  if (k === HARDWAX) return 0.46;
+  if (k === TOFFEE) return 0.08;
+  if (k === HARDMERC) return 0.64;
+  if (k === SMOKE) return 0.22;
+  if (k === FIRE) return 0.08;
+  if (k === FIZZ) return 0.6;
+  return 1;
+}
+
+// Draws into `img`: the colour of matter and how much there is; warmth, stiffness, foam and
+// glow; the colour of gas and how much; and, one element to a cell, the walls over the light. `a`, `b` and
+// `c` come in as zeros and are only scratch: sums per element, three to each array.
+export function paint(
+  img: Int32Array, a: Float32Array, b: Float32Array, c: Float32Array, f: Float32Array, q: Int32Array,
+): void {
+  const gw = q[HD + 2];
+  const gh = q[HD + 3];
+  const tw = gw * 2;
+  const th = gh * 2;
+  const n = q[HD];
+  for (let i = 0; i < n; i++) {
+    const k = q[KIND + i];
+    if (k === 0) continue;
+    const t = f[T + i];
+    // Lava's own heat, 0 when it sets to 1 as poured; stone glows with what is left in it.
+    const heat = k === LAVA ? Math.max(0, Math.min(1, (t - 680) / 520)) : k === STONE ? Math.max(0, Math.min(1, (t - 350) / 550)) : 0.0;
+    let r = red(k, heat);
+    let g = green(k, heat);
+    let l = blue(k, heat);
+    if (k === STONE || k === ICE) {
+      const j = ((i * 37) & 15) * 0.009 - 0.06;
+      r += j;
+      g += j;
+      l += j;
+    }
+    const x = f[X + i] * 2;
+    const y = th - f[Y + i] * 2;
+    const ix = x | 0;
+    const iy = y | 0;
+    if (ix < 1 || iy < 1 || ix > tw - 2 || iy > th - 2) continue;
+    const dx = x - ix - 0.5;
+    const dy = y - iy - 0.5;
+    const gas = k >= STEAM;
+    const pale = k === SMOKE ? 0.0 : k === FIRE ? 0.3 : 1.0;
+    // Gases thin out as they age.
+    const life = f[PROP + k * 16 + 12];
+    const left = life > 0 ? Math.max(0, 1 - f[A + i] / life) : 1.0;
+    const fast = Math.min(1, Math.max(0, (Math.abs(f[U + i]) + Math.abs(f[V + i]) - 45) / 90));
+    for (let j = -1; j < 2; j++) {
+      const wy = j === 0 ? 0.75 - dy * dy : 0.5 * (0.5 + j * dy) * (0.5 + j * dy);
+      for (let m = -1; m < 2; m++) {
+        const wx = m === 0 ? 0.75 - dx * dx : 0.5 * (0.5 + m * dx) * (0.5 + m * dx);
+        const w = wx * wy;
+        const o = (iy + j) * tw + ix + m;
+        if (gas) {
+          const wg = w * left;
+          c[o] += wg;
+          c[o + TL] += wg * pale;
+          if (k === FIRE) c[o + TL * 2] += wg;
+        } else {
+          a[o] += w * r;
+          a[o + TL] += w * g;
+          a[o + TL * 2] += w * l;
+          b[o] += w;
+          if (k >= ICE) b[o + TL] += w;
+          b[o + TL * 2] += w * (k === LAVA ? 0.35 + heat * 0.65 : k === STONE ? heat * 0.6 : k === WATER && fast > 0 ? -fast : 0.0);
+        }
+      }
+    }
+  }
+  for (let y = 0; y < th; y++) {
+    for (let x = 0; x < tw; x++) {
+      const o = y * tw + x;
+      const cell = (gh - 1 - (y >> 1)) * gw + (x >> 1);
+      const w = b[o];
+      const t = warmth(f[TG + cell]);
+      if (w > 0.0001) {
+        const e = b[o + TL * 2] / w;
+        // Colour is stored times cover, as light, so that blending with empty places keeps it.
+        const cover = Math.min(1, w * 1.15);
+        const m = Math.sqrt(cover) / w;
+        img[o] = pack(a[o] * m, a[o + TL] * m, a[o + TL * 2] * m, cover);
+        img[o + TL] = pack(t, b[o + TL] / w, Math.max(0, -e), Math.max(0, e) * Math.min(1, w * 1.5));
+      } else {
+        img[o] = 0;
+        img[o + TL] = pack(t, 0, 0, 0);
+      }
+      const s = c[o];
+      if (s > 0.0001) {
+        // Red: flame; green: how light the rest is; both times the amount, as light.
+        img[o + TL * 2] = pack(Math.sqrt(Math.min(1, c[o + TL * 2] * 0.8)), Math.sqrt(Math.min(1, c[o + TL] * 0.8)), 0, s * 0.8);
+      } else {
+        img[o + TL * 2] = 0;
+      }
+    }
+  }
+  // The light of lava and fire, spread wide: summed over blocks of 4 by 4 cells, blurred four
+  // times, and written below the walls, one element to a cell.
+  const lw = (gw >> 2) + 1;
+  const lh = (gh >> 2) + 1;
+  for (let k = 0; k < lw * lh; k++) {
+    a[k] = 0;
+    a[TL + k] = 0;
+  }
+  for (let y = 0; y < th; y++) {
+    for (let x = 0; x < tw; x++) {
+      const o = y * tw + x;
+      a[(y >> 3) * lw + (x >> 3)] += (Math.max(0, b[o + TL * 2]) + c[o + TL * 2] * 1.6) * 0.0156;
+    }
+  }
+  for (let it = 0; it < 6; it++) {
+    const from = (it & 1) === 0 ? 0 : TL;
+    const to = TL - from;
+    for (let y = 0; y < lh; y++) {
+      for (let x = 0; x < lw; x++) {
+        const o = y * lw + x;
+        const l = x > 0 ? a[from + o - 1] : 0.0;
+        const r = x < lw - 1 ? a[from + o + 1] : 0.0;
+        const u = y > 0 ? a[from + o - lw] : 0.0;
+        const d = y < lh - 1 ? a[from + o + lw] : 0.0;
+        a[to + o] = a[from + o] * 0.32 + (l + r + u + d) * 0.165;
+      }
+    }
+  }
+  const below = TL * 3 + gw * gh;
+  for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) {
+      // Blended between block centres.
+      const x = Math.max(0, i * 0.25 - 0.375);
+      const y = Math.max(0, j * 0.25 - 0.375);
+      const v = sample(a, 0, Math.min(x, lw - 1.01), Math.min(y, lh - 1.01), lw);
+      img[below + j * gw + i] = pack(Math.sqrt(v), 0, 0, 1);
+    }
+  }
+  for (let j = 0; j < gh; j++) {
+    for (let i = 0; i < gw; i++) {
+      const w = q[WA + (gh - 1 - j) * gw + i];
+      let p = 0;
+      if (w === EDGE) p = pack(0.2, 0.25, 0.3, 1);
+      else if (w === WALL) p = pack(0.42, 0.48, 0.54, 1);
+      else if (w === HOT) p = pack(1, 0.36, 0.1, 1);
+      else if (w === COLD) p = pack(0.25, 0.62, 1, 1);
+      else if (w === DRAIN) p = pack(0.32, 0.12, 0.42, 1);
+      else if (w === NOZZLE) p = pack(0.95, 0.78, 0.35, 1);
+      img[TL * 3 + j * gw + i] = p;
+    }
+  }
+}

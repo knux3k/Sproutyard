@@ -1,0 +1,23 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 300,
+  "input": "tests/nitro.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "lab_blast",
+        "at_least": 1
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "03da2d825d6b6b6a3c95f8d8a87fc78fb0ee3b3baf51a84fa93a58ac5402fc2e"
+    }
+  ]
+}

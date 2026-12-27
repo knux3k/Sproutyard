@@ -54,6 +54,10 @@ only), `dt`, `tick`, `len`, `chunk_start`, `rand`, or numbers.
 From a script: `engine.jobs.set(name, array)`, `engine.jobs.run(path, fn, args)`,
 `engine.jobs.sum(...)`, `engine.jobs.get(name)`.
 
+Show a grid as a picture: `JobImages` on the same entity makes `game:<name>` from an array
+(whole numbers: one packed RGBA pixel each; floats: `channels` of them a pixel), for a sprite, UI image or
+shader texture.
+
 Each call sees one chunk, so a function may only write the elements it was given. Chunked
 arrays of one step must have equal lengths.
 

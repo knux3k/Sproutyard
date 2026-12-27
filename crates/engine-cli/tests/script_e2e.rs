@@ -1025,6 +1025,7 @@ fn script_check_is_quiet_on_the_proof_games_and_starter_templates() {
         "comet-hopper",
         "many-hands",
         "paper-boats",
+        "fluid-lab",
     ] {
         let mut agent = Agent::new(root.join("games").join(game), false);
         let out = call(&mut agent, "script_check", json!({ "limit": 100 }));

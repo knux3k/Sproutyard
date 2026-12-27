@@ -1,0 +1,51 @@
+{
+  "files": [
+    {
+      "path": "burner.png"
+    },
+    {
+      "path": "chiller.png"
+    },
+    {
+      "path": "chip.png"
+    },
+    {
+      "path": "drain.png"
+    },
+    {
+      "path": "drop.png"
+    },
+    {
+      "path": "erase.png"
+    },
+    {
+      "path": "flake.png"
+    },
+    {
+      "path": "flame.png"
+    },
+    {
+      "path": "panel.png"
+    },
+    {
+      "path": "row.png"
+    },
+    {
+      "path": "stir.png"
+    },
+    {
+      "path": "tap.png"
+    },
+    {
+      "path": "wall.png"
+    }
+  ],
+  "format": "marionette.pool_asset/1",
+  "license": "CC0-1.0",
+  "name": "Fluid Lab buttons",
+  "source": {
+    "author": "Marionette Contributors",
+    "origin": "made",
+    "tool": "tools/art.py"
+  }
+}

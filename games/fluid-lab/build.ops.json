@@ -1,0 +1,138 @@
+{
+ "format": "marionette.ops",
+ "version": 1,
+ "ops": [
+  {
+   "op": "scene_create",
+   "input": {
+    "scene": "scenes/main.scene.json"
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "FixedStep",
+    "value": {
+     "dt": 0.016666666666666666
+    }
+   }
+  },
+  {
+   "op": "resource_set",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "resource": "InputConfig",
+    "value": {
+     "action_map": "main.actions.json"
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "camera",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 10
+      },
+      "rotation": {
+       "x": 0,
+       "y": 0,
+       "z": 0,
+       "w": 1
+      },
+      "scale": {
+       "x": 1,
+       "y": 1,
+       "z": 1
+      }
+     },
+     "Camera": {
+      "clear_color": {
+       "r": 0.01,
+       "g": 0.014,
+       "b": 0.02,
+       "a": 1
+      },
+      "projection": {
+       "Orthographic": {
+        "height": 10.0,
+        "near": 0.1,
+        "far": 50.0
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "tank",
+    "components": {
+     "Transform": {
+      "translation": {
+       "x": 0,
+       "y": 0,
+       "z": 0
+      },
+      "rotation": {
+       "x": 0.70710678,
+       "y": 0,
+       "z": 0,
+       "w": 0.70710678
+      },
+      "scale": {
+       "x": 60,
+       "y": 1,
+       "z": 60
+      }
+     },
+     "Model": {
+      "asset": "primitive:plane"
+     },
+     "ShaderMaterial": {
+      "shader": "shaders/tank.wgsl",
+      "params": [
+       80,
+       98,
+       0,
+       10,
+       0,
+       0,
+       4,
+       4.9
+      ],
+      "textures": [
+       "game:matter",
+       "game:warmth",
+       "game:gas",
+       "game:walls"
+      ]
+     }
+    }
+   }
+  },
+  {
+   "op": "entity_create",
+   "input": {
+    "scene": "scenes/main.scene.json",
+    "name": "lab",
+    "components": {
+     "Script": {
+      "path": "scripts/lab.ts"
+     },
+     "JobData": {
+      "arrays": []
+     }
+    }
+   }
+  }
+ ]
+}
