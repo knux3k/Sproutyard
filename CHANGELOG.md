@@ -17,11 +17,6 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   replay never deletes (#613).
 - Added: scatter `plant_many` and `occupied` plant and check many copies in one call, and `near`
   and `plant` are much cheaper (0857, #619).
-- Fixed: water, paths and plants at the rim of a ground edit read the new ground, and a restored
-  snapshot no longer differs from the run it came from there. State hashes of runs that edit
-  ground beside water or paths change (0983, #636).
-- Fixed: after a scene change, ground and other code-built meshes and images no longer show the
-  last scene's until they are edited (0984, #636).
 
 ## [0.9.0] - 2026-12-24
 
