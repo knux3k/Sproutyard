@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Many Hands</title>
+<meta name="claude:search" content="Many Hands is a small 3D garden puzzle game. You have one minute to dig channels and bring water to five sleeping trees, then the day restarts and your past selves work beside you. Low-poly toy garden with real flowing water, played by mouse or touch. Also: time loop, water puzzle, gardening game.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script type="importmap">{ "imports": { "env": "./env.js" } }</script>
+<style>
+html,body{margin:0;height:100%;background:#a9c9c4;color:#1f2f2d;font:18px/1.4 "Inter",system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:100dvh;outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
+#cover{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;background:#a9c9c4;text-align:center;transition:opacity .5s}
+#cover h1{font-size:52px;line-height:1.05;margin:0;font-weight:600}#cover p{margin:0;max-width:32em}
+#track{width:min(320px,70vw);height:12px;border-radius:6px;background:#1f2f2d33;overflow:hidden}#fill{height:100%;width:0;background:#ffb43f}
+#cover.off{opacity:0;pointer-events:none}#cover.bad #track{display:none}
+#rate{position:fixed;left:8px;bottom:4px;font-size:13px;pointer-events:none;opacity:.7}
+@media(prefers-reduced-motion:reduce){#cover{transition:none}}
+</style></head>
+<body>
+<canvas id="screen" tabindex="0" aria-label="The garden"></canvas>
+<div id="cover"><h1>Many Hands</h1><div id="track"><div id="fill"></div></div><p id="say">Fetching the garden</p></div>
+<div id="rate"></div>
+<script type="module">
+// Sproutyard's web build playing the pack of games/many-hands. The page only loads the files,
+// passes on fingers, mouse and keys, and draws a frame when the browser asks for one.
+const $ = (id) => document.getElementById(id), canvas = $("screen");
+const say = (text, bad) => { $("say").textContent = text; if (bad) $("cover").className = "bad"; };
+const SIZES = { wasm: /*WASM*/0, pack: /*PACK*/0 };
+let got = 0;
+async function fetched(name) {
+  const r = await fetch(name);
+  if (!r.ok) throw new Error(`${name} did not load (${r.status})`);
+  const parts = [], from = r.body.getReader();
+  for (;;) {
+    const { done, value } = await from.read();
+    if (done) break;
+    parts.push(value); got += value.length;
+    $("fill").style.width = `${Math.min(100, (100 * got) / (SIZES.wasm + SIZES.pack))}%`;
+  }
+  return new Blob(parts).arrayBuffer();
+}
+const size = () => {
+  const k = Math.min(devicePixelRatio, 2);
+  canvas.width = Math.max(1, Math.round(canvas.clientWidth * k));
+  canvas.height = Math.max(1, Math.round(canvas.clientHeight * k));
+};
+try {
+  if (!navigator.gpu) throw new Error("This browser has no WebGPU, which the game draws with. A current Chrome, Edge or Safari has it.");
+  const t0 = performance.now();
+  const engine = await import("./engine_web.js");
+  const [wasm, pack] = await Promise.all([fetched("engine_web_bg.wasm"), fetched("pack.json")]);
+  const t1 = performance.now();
+  say("Waking the engine");
+  await engine.default({ module_or_path: wasm });
+  // The pack travels as text, so the page needs no download permission for it.
+  const text = atob(JSON.parse(new TextDecoder().decode(pack))[0]), bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+  engine.mount_pack(bytes);
+  size();
+  const game = await engine.Game.start(canvas, "scenes/main.scene.json", 1n);
+  const t2 = performance.now();
+  const held = new Set();
+  let sound = false;
+  const wake = () => { if (sound) return; sound = true; try { game.enable_sound(); } catch (e) { console.warn(String(e)); } };
+  const set = (name, down) => {
+    if (down) wake();
+    if (down === held.has(name)) return;
+    down ? held.add(name) : held.delete(name);
+    game.device(name, down ? 1 : 0);
+  };
+  const at = (e) => { const r = canvas.getBoundingClientRect(); return [((e.clientX - r.left) * canvas.width) / r.width, ((e.clientY - r.top) * canvas.height) / r.height]; };
+  addEventListener("keydown", (e) => { if (e.ctrlKey || e.metaKey || e.altKey || e.code === "Tab") return; set(`key:${e.code}`, true); e.preventDefault(); });
+  addEventListener("keyup", (e) => set(`key:${e.code}`, false));
+  canvas.addEventListener("mousemove", (e) => game.pointer(...at(e), true));
+  canvas.addEventListener("mouseleave", (e) => game.pointer(...at(e), false));
+  canvas.addEventListener("mousedown", (e) => { canvas.focus(); game.pointer(...at(e), true); if (e.button === 0) { set("mouse:Left", true); game.left(true); } });
+  addEventListener("mouseup", (e) => { if (e.button === 0) { set("mouse:Left", false); game.left(false); } });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+  ["touchstart", "touchmove", "touchend", "touchcancel"].forEach((kind, phase) => canvas.addEventListener(kind, (e) => {
+    if (phase !== 1) wake();
+    for (const t of e.changedTouches) game.touch(t.identifier >>> 0, phase, ...at(t));
+  }, { passive: true }));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) game.resume(); });
+  addEventListener("blur", () => { for (const name of [...held]) set(name, false); game.left(false); });
+  new ResizeObserver(() => { size(); game.resize(canvas.width, canvas.height); }).observe(canvas);
+  let first = 0, n = 0, busy = 0, since = 0;
+  const loop = (now) => {
+    try {
+      const a = performance.now();
+      game.frame(now);
+      busy += performance.now() - a; n++;
+    } catch (e) { say(`The game stopped: ${e}`, true); $("cover").classList.remove("off"); return; }
+    if (!first) { first = now; since = now; $("cover").classList.add("off"); canvas.focus(); }
+    if (now - since > 1000) {
+      const mb = engine.memory_mb?.() ?? null;
+      $("rate").textContent = `${Math.round((n * 1000) / (now - since))} fps, ${(busy / n).toFixed(1)} ms work, loaded in ${((t1 - t0) / 1000).toFixed(1)} + ${((t2 - t1) / 1000).toFixed(1)} s, ${canvas.width}x${canvas.height}${mb ? `, ${mb} MB` : ""}`;
+      n = 0; busy = 0; since = now;
+    }
+    requestAnimationFrame(loop);
+  };
+  requestAnimationFrame(loop);
+  window.sproutyard = { game };
+} catch (e) { say(e?.message ?? String(e), true); }
+</script></body></html>

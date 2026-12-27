@@ -1,0 +1,30 @@
+{
+  "scene": "scenes/main.scene.json",
+  "seed": 1,
+  "ticks": 10900,
+  "input": "tests/play.inputs.json",
+  "assertions": [
+    {
+      "event": {
+        "kind": "tree_awake",
+        "at_least": 5
+      }
+    },
+    {
+      "event": {
+        "kind": "day_over",
+        "at_least": 3,
+        "at_most": 3
+      }
+    },
+    {
+      "event": {
+        "kind": "script_error",
+        "at_most": 0
+      }
+    },
+    {
+      "state_hash": "cb0a146264eba0d9071d4c4d92a13264b8f05240a9b0925537905d1173dbf1d5"
+    }
+  ]
+}

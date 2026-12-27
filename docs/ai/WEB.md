@@ -68,7 +68,9 @@ reject a shader that does not, though wgpu's native compiler accepts it.
 - One camera to the screen: camera layouts, camera images and shots are not drawn yet.
 - No gamepads or text entry in a page yet; no child processes, no threads (one core),
   no ray tracing (WebGPU has none), no BC7 textures (the compressor is C).
-- Size and start (Cloudstep): module 23.8 MB, 6.7 MB gzipped, pack 12.4 MB; ready to play
+- Terrain and water (decision 0980) run in a page: `games/many-hands`, whose `web/index.html` is
+  a page for any static host. The module is 26.8 MB with them, 7.6 MB gzipped.
+- Size and start (Cloudstep, before them): module 23.8 MB, 6.7 MB gzipped, pack 12.4 MB; ready to play
   about 0.6 s after the page opened from a local server, download excluded. The simulation
   alone starts in about 80 ms in Node.
 - Storage: browsers cap a site's storage and may clear it; the page does not ask for

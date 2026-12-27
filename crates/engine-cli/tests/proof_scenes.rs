@@ -13,9 +13,9 @@ use engine_agent::Agent;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-/// The proof games. A new game is added here and in `docs/ai/PROOF-SCENES.md`. The last two
-/// were made by the game starter (`sproutyard make`, decision 0150).
-const GAMES: [&str; 8] = [
+/// The proof games. A new game is added here and in `docs/ai/PROOF-SCENES.md`. Gearbug
+/// Garden and Comet Hopper were made by the game starter (`sproutyard make`, decision 0150).
+const GAMES: [&str; 9] = [
     "lantern-keeper",
     "ember-run",
     "cloudstep",
@@ -24,6 +24,7 @@ const GAMES: [&str; 8] = [
     "signal-yard",
     "gearbug-garden",
     "comet-hopper",
+    "many-hands",
 ];
 
 fn games_dir() -> PathBuf {
