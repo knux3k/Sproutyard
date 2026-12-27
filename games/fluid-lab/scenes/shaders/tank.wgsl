@@ -99,6 +99,10 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     + 0.5 * noise_gradient2(vec2(cell.x * 0.3 - i.time * 0.3, cell.y * 0.3 + i.time * 0.21));
   mat *= 1.0 + sway * 0.13 * (1.0 - stiff) * (1.0 - hot);
   mat = mix(mat, vec3(0.8, 0.93, 1.0), clamp(q.b * 0.5, 0.0, 0.5));
+  // Powder and slush: grains, some light, some dark. Bricks are all stiff, liquids not at all.
+  let loose = smoothstep(0.08, 0.3, q.g) * (1.0 - smoothstep(0.62, 0.85, q.g));
+  let speck = fract(sin(dot(floor(cell * 3.0), vec2(12.9898, 78.233))) * 43758.547);
+  mat *= 1.0 + loose * (speck - 0.5) * 0.5;
   // Lava: its own light, with darker skin drifting on it.
   let skin = smoothstep(0.05, 0.55, noise_gradient2(cell * 0.22 + vec2(i.time * 0.06, sway * 0.6)) + (1.0 - inner) * 0.7 - hot * 0.25);
   mat = mix(mat, base * mix(1.35, 0.5, skin) + vec3(0.25, 0.05, 0.0) * hot, clamp(hot * 1.4, 0.0, 1.0));

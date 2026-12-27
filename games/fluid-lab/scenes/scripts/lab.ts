@@ -1,10 +1,10 @@
 // Fluid Lab: a tank of fluids that float, sink, freeze, boil, burn and eat each other. The
 // fluids are a job (jobs/fluid.job.ts) over arrays this entity owns; this script turns fingers
 // and buttons into its brush, lays out the screen, and plays what the job says happened.
-import { NAMES, TANKS, TOOLS } from "./kit";
+import { NAMES, pours, SOLIDS, TANKS, TOOLS, type Tool } from "./kit";
 
 const JOB = "jobs/fluid.job.ts";
-const SIZE = 268288; // both of the job's arrays
+const SIZE = 280576; // both of the job's arrays
 const TL = 33600; // picture elements of one picture
 const IMG = 117600;
 const CELLS = 7900;
@@ -26,10 +26,10 @@ function picture(name: string, at: Look, image: string, color: any, action?: str
     UiImage: { image: `../assets/ui/${image}.png`, color }, ...(action ? { UiButton: { action } } : {}),
   }, name);
 }
-function label(name: string, at: Look, text: string, size: number, color: any, align = "Center"): void {
+function label(name: string, at: Look, text: string, size: number, color: any, align = "Center", wrap = false): void {
   engine.spawn({
     UiNode: { anchor: at.anchor, offset: { x: at.x, y: at.y }, size: { x: at.w, y: at.h }, layer: at.layer ?? 3 }, UiText: { text, size, color },
-    UiTextStyle: { font: "builtin:sans", align, wrap: false, line_height: 1, outline: { width: 0, color: DARK }, shadow: { color: DARK, offset: { x: 0, y: 0 } } },
+    UiTextStyle: { font: "builtin:sans", align, wrap, line_height: 1.15, outline: { width: 0, color: DARK }, shadow: { color: DARK, offset: { x: 0, y: 0 } } },
   }, name);
 }
 function write(name: string, text: string): void {
@@ -40,6 +40,30 @@ function drop(prefix: string): void {
   for (const e of engine.query("UiNode")) if (e.name?.startsWith(prefix)) engine.destroy(e);
 }
 
+type Face = { name: string; icon: string; color: number[]; on: boolean };
+const LIT = [0.85, 0.88, 0.92];
+
+/** What the 24 buttons show: 11 things to pour, the page, 9 tools, heat view, brush, pause. */
+function faces(s: any): Face[] {
+  const out: Face[] = [];
+  for (let i = 0; i < 11; i++) {
+    if (s.page === 1 && i === SOLIDS.length) {
+      out.push({ name: s.loose ? "Powder" : "Brick", icon: s.loose ? "grains" : "brick", color: [0.95, 0.72, 0.2], on: false });
+      continue;
+    }
+    const t = pours(s.page, i, s.loose);
+    out.push({ name: t.name, icon: t.icon, color: t.color, on: s.hand < 0 && s.page === s.from && s.slot === i });
+  }
+  out.push({ name: s.page === 0 ? "Solids" : "Liquids", icon: "swap", color: [0.95, 0.72, 0.2], on: false });
+  TOOLS.forEach((t, i) => {
+    // The tap wears the colour of what it will pour.
+    out.push({ name: t.name, icon: t.icon, color: t.tool === 7 ? pours(s.from, s.slot, s.loose).color : t.color, on: s.hand === i });
+  });
+  out.push({ name: "Heat view", icon: "gauge", color: [1, 0.3, 0.2], on: s.heat }, { name: SIZES[s.size], icon: "ring", color: LIT, on: false });
+  out.push({ name: s.paused ? "Go on" : "Pause", icon: "pause", color: LIT, on: s.paused });
+  return out;
+}
+
 /** Where the tank may stand, in pixels of the screen's own scale, and the buttons round it. */
 function layout(self: Entity): void {
   const s = self.state, aspect = engine.screen.aspect, wide = aspect >= 1;
@@ -48,27 +72,25 @@ function layout(self: Entity): void {
   // The screen is 640 units wide upright and 720 units high on its side.
   engine.setResource("ScreenUiScale", { reference: wide ? { x: 1280, y: 720 } : { x: 640, y: 1138 }, mode: "MatchWidthOrHeight", match_height: wide ? 1 : 0 });
   const W = wide ? 720 * aspect : 640, H = wide ? 720 : 640 / aspect;
-  const cols = wide ? 2 : 6, rows = 18 / cols, gap = 6;
-  const cw = wide ? 116 : (W - 20 - gap * 5) / 6, ch = wide ? (H - 20 - gap * 8) / 9 : 84;
-  TOOLS.forEach((t, i) => {
+  const cols = wide ? 3 : 6, rows = 24 / cols, gap = 6;
+  const cw = wide ? 100 : (W - 20 - gap * 5) / 6, ch = wide ? (H - 20 - gap * 7) / 8 : 78;
+  faces(s).forEach((t, i) => {
     const cx = i % cols, cy = Math.floor(i / cols);
     const x = 10 + cx * (cw + gap), y = wide ? 10 + cy * (ch + gap) : -(10 + (rows - 1 - cy) * (ch + gap));
     const at = (dx: number, dy: number, w: number, h: number, layer: number): Look => ({ anchor: wide ? "TopLeft" : "BottomLeft", x: x + dx, y: wide ? y + dy : y - (ch - dy - h), w, h, layer });
     picture(`hud-c${i}`, at(0, 0, cw, ch, 1), "chip", CHIP, `t${i + 1}`);
-    picture(`hud-i${i}`, at((cw - 38) / 2, 7, 38, 38, 2), t.icon, col(t.color));
-    label(`hud-n${i}`, at(0, ch - 29, cw, 24, 3), t.name, 20, PALE);
+    picture(`hud-i${i}`, at((cw - 36) / 2, 6, 36, 36, 2), t.icon, col(t.color));
+    label(`hud-n${i}`, at(0, ch - 29, cw, 24, 3), t.name, t.name.length > 8 ? 17 : 19, PALE);
   });
-  const left = wide ? cols * (cw + gap) + 10 : 0;
-  const tops: [string, string][] = [["Tanks", "tanks"], ["Heat view", "heat"], ["Pause", "pause"], [SIZES[s.size], "size"], ["Clear", "clear"]];
-  const tw = wide ? 122 : (W - 20 - gap * 4) / 5, th = wide ? 50 : 62, ty = 10;
-  tops.forEach(([text, action], i) => {
+  const left = wide ? cols * (cw + gap) + 10 : 0, tw = 104, th = wide ? 50 : 58, ty = 10;
+  [["Tanks", "tanks"], ["Clear", "clear"]].forEach(([text, action], i) => {
     const x = left + 10 + i * (tw + gap);
     picture(`hud-a${i}`, { anchor: "TopLeft", x, y: ty, w: tw, h: th }, "chip", CHIP, action);
     label(`hud-l${i}`, { anchor: "TopLeft", x, y: ty + (th - 24) / 2, w: tw, h: 26 }, text, 21, PALE);
   });
-  const sx = wide ? left + 24 + 5 * (tw + gap) : 14, sy = wide ? ty + 13 : ty + th + 10;
-  label("hud-say", { anchor: "TopLeft", x: sx, y: sy, w: W - sx - 10, h: 28 }, "", 21, PALE, "Left");
-  const head = wide ? ty + th + 12 : sy + 38, foot = wide ? 12 : rows * (ch + gap) + 16;
+  const sx = left + 24 + 2 * (tw + gap);
+  label("hud-say", { anchor: "TopLeft", x: sx, y: ty + (th - 48) / 2 + 1, w: W - sx - 10, h: 50 }, "", 20, PALE, "Left", true);
+  const head = ty + th + 12, foot = wide ? 12 : rows * (ch + gap) + 16;
   s.room = { x: left + 12, y: head, w: W - left - 24, h: H - head - foot, W, H };
   place(self);
   light(self);
@@ -84,20 +106,19 @@ function place(self: Entity): void {
   s.box = [(cx - r.W / 2) * u, (r.H / 2 - cy) * u, (s.gw * k * u) / 2, (s.gh * k * u) / 2];
 }
 
+/** Shows every button as it is now. */
 function light(self: Entity): void {
-  const s = self.state;
-  TOOLS.forEach((t, i) => {
-    const on = i === s.tool;
-    engine.find(`hud-c${i}`)?.patch("UiImage", { color: on ? PALE : CHIP });
-    engine.find(`hud-n${i}`)?.patch("UiText", { color: on ? DARK : PALE });
-    // The fluid a tap will pour stays marked while another tool is held.
-    if (!on && t.tool === 7) engine.find(`hud-i${i}`)?.patch("UiImage", { color: col(TOOLS[s.fluid].color) });
+  faces(self.state).forEach((t, i) => {
+    engine.find(`hud-c${i}`)?.patch("UiImage", { color: t.on ? PALE : CHIP });
+    engine.find(`hud-i${i}`)?.patch("UiImage", { image: `../assets/ui/${t.icon}.png`, color: t.on && Math.min(...t.color) > 0.3 ? DARK : col(t.color) });
+    engine.find(`hud-n${i}`)?.patch("UiText", { text: t.name, size: t.name.length > 8 ? 17 : 19, color: t.on ? DARK : PALE });
   });
-  engine.find("hud-a1")?.patch("UiImage", { color: s.heat ? PALE : CHIP });
-  engine.find("hud-l1")?.patch("UiText", { color: s.heat ? DARK : PALE });
-  engine.find("hud-a2")?.patch("UiImage", { color: s.paused ? PALE : CHIP });
-  engine.find("hud-l2")?.patch("UiText", { color: s.paused ? DARK : PALE, text: s.paused ? "Go on" : "Pause" });
-  write("hud-l3", SIZES[s.size]);
+}
+
+/** The tool in hand, with what it pours. */
+function held(s: any): Tool {
+  const t = pours(s.from, s.slot, s.loose);
+  return s.hand < 0 ? t : { ...TOOLS[s.hand], kind: t.kind };
 }
 
 /** A fresh tank, shaped for the screen as it is now, with what `TANKS[n]` puts in it. */
@@ -123,8 +144,8 @@ function build(self: Entity, n: number): void {
 
 export function start(self: Entity): void {
   self.state = {
-    tool: 0, fluid: 0, size: 1, heat: false, paused: false, menu: false, aspect: 0, gw: 80, gh: 98, room: null, tank: null, box: null, last: null,
-    down: false, on: false, quiet: 0, said: 0, shown: 0, touched: false, sizzle: 0, crackle: 0, boom: 0, pour: 0, t: 0,
+    page: 0, from: 0, slot: 0, loose: false, hand: -1, size: 1, heat: false, paused: false, menu: false, aspect: 0, gw: 80, gh: 98, room: null, tank: null, box: null, last: null,
+    down: false, on: false, quiet: 0, said: 0, say: "", saying: 0, under: 0, shown: 0, touched: false, sizzle: 0, crackle: 0, boom: 0, pour: 0, t: 0,
   };
   engine.jobs.set("f", new Float32Array(SIZE));
   engine.jobs.set("q", new Int32Array(SIZE));
@@ -139,7 +160,7 @@ function menu(self: Entity, open: boolean): void {
   s.menu = open;
   drop("menu");
   if (!open) return;
-  const bh = 66, h = TANKS.length * (bh + 8) + 110;
+  const bh = engine.screen.aspect >= 1 ? 54 : 66, h = TANKS.length * (bh + 8) + 110;
   picture("menu-back", { anchor: "Center", x: 0, y: 0, w: 440, h, layer: 10 }, "panel", DARK);
   label("menu-title", { anchor: "Center", x: 0, y: -h / 2 + 44, w: 380, h: 40, layer: 12 }, "Tanks", 32, PALE);
   TANKS.forEach((t, i) => {
@@ -159,13 +180,24 @@ function buttons(self: Entity): void {
     return;
   }
   let changed = false;
-  TOOLS.forEach((t, i) => {
-    if (!engine.justPressed(`t${i + 1}`)) return;
-    s.tool = i;
-    if (t.kind) s.fluid = i;
-    s.said = 0;
+  for (let i = 0; i < 24; i++) {
+    if (!engine.justPressed(`t${i + 1}`)) continue;
     changed = true;
-  });
+    s.said = 0;
+    if (i === 11) s.page = 1 - s.page;
+    else if (i < 11 && s.page === 1 && i === SOLIDS.length) {
+      s.loose = !s.loose;
+      s.say = s.loose ? "Ice, stone, wax and toffee now pour as powder." : "Ice, stone, wax and toffee now pour as bricks.";
+      s.saying = 150;
+    } else if (i < 11) {
+      s.from = s.page;
+      s.slot = i;
+      s.hand = -1;
+    } else if (i < 21) s.hand = i - 12;
+    else if (i === 21) s.heat = !s.heat;
+    else if (i === 22) s.size = (s.size + 1) % 3;
+    else s.paused = !s.paused;
+  }
   if (engine.justPressed("tanks")) menu(self, true);
   if (engine.justPressed("heat")) { s.heat = !s.heat; changed = true; }
   if (engine.justPressed("pause")) { s.paused = !s.paused; changed = true; }
@@ -219,13 +251,13 @@ export function update(self: Entity): void {
     if (s.menu) menu(self, true);
   }
   buttons(self);
-  const at = finger(s), t = TOOLS[s.tool], r = t.tool === 7 ? 1.2 : BRUSH[s.size];
+  const at = finger(s), t = held(s), r = t.tool === 7 ? 1.2 : BRUSH[s.size];
   if (at.held) s.touched = true;
   const inside = at.x >= 1 && at.y >= 1 && at.x < s.gw - 1 && at.y < s.gh - 1;
   if (!s.paused) {
     const from = s.last ?? at;
     const args = [
-      "f", "q", at.held ? t.tool : -1, t.tool === 7 ? TOOLS[s.fluid].kind : t.kind, at.x, at.y, at.x - from.x, at.y - from.y, r, s.last === null,
+      "f", "q", at.held ? t.tool : -1, t.kind, at.x, at.y, at.x - from.x, at.y - from.y, r, s.last === null,
       at.near && inside ? at.x : -1, at.near && inside ? at.y : -1,
     ];
     const out = engine.jobs.run(JOB, "step", args, { chunk: SIZE })[0];
@@ -233,15 +265,19 @@ export function update(self: Entity): void {
     sounds(s, out % 1e8, at.held && t.tool === 0);
     if (s.t % 6 === 0) say(s, t, Math.floor(out / 1e8) % 1e6, out >= 1e15 - 1);
   }
-  engine.jobs.run(JOB, "paint", ["img", engine.jobs.read("a"), engine.jobs.read("b"), engine.jobs.read("c"), engine.jobs.whole("f"), engine.jobs.whole("q")], { chunk: IMG });
+  engine.jobs.run(JOB, "paint", ["img", engine.jobs.read("a"), engine.jobs.read("b"), engine.jobs.read("c"), engine.jobs.whole("f"), engine.jobs.whole("q"), s.paused || s.t < 9 ? 0 : s.t], { chunk: IMG });
   const b = s.box;
   engine.find("tank")?.patch("ShaderMaterial", { params: [s.gw, s.gh, s.heat ? 1 : 0, VIEW, b[0], b[1], b[2], b[3], at.x, at.y, at.near && !s.menu ? r : 0, 0] });
 }
 
 function say(s: any, t: any, seen: number, full: boolean): void {
   const kind = Math.floor(seen / 10000), degrees = (seen % 10000) - 300;
+  s.under = kind;
   let text = `${t.name}. ${t.say}`;
-  if (s.said < 25) s.said++;
+  if (s.saying > 0) {
+    s.saying -= 6;
+    text = s.say;
+  } else if (s.said < 25) s.said++;
   else if (kind > 0 || s.heat) text = seen > 0 ? `${NAMES[kind] ?? "Air"}, ${degrees}°C` : text;
   if (full) text = "The tank holds no more. Drain or erase some.";
   write("hud-say", text);

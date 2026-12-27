@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><title>Fluid Lab</title>
-<meta name="claude:search" content="Fluid Lab is a sandbox of fluids. Pour water, lava, oil, acid, liquid nitrogen, honey, wax, mercury and nitro into a tank, then heat, freeze, stir, wall in and watch them react. Also: powder game, falling sand, fluid simulation, physics toy, lava lamp.">
+<meta name="claude:search" content="Fluid Lab is a sandbox of fluids and powders. Pour water, lava, oil, acid, honey, wax, mercury, sand, salt, gunpowder or sodium into a tank, then heat, freeze, stir and wall in, crush solids to powder, mix slush and watch it all react. Also: powder game, falling sand, fluid simulation, physics toy, lava lamp.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script type="importmap">{ "imports": { "env": "./env.js" } }</script>
 <style>
@@ -64,8 +64,9 @@ async function fetched(name) {
   }
   return new Blob(parts).arrayBuffer();
 }
+let sharp = 2; // at most this many picture elements to a pixel; fewer when drawing cannot keep up
 const size = () => {
-  const k = Math.min(devicePixelRatio, 2);
+  const k = Math.min(devicePixelRatio, sharp);
   canvas.width = Math.max(1, Math.round(canvas.clientWidth * k));
   canvas.height = Math.max(1, Math.round(canvas.clientHeight * k));
 };
@@ -106,21 +107,32 @@ try {
     if (phase !== 1) wake();
     for (const t of e.changedTouches) game.touch(t.identifier >>> 0, phase, ...at(t));
   }, { passive: true }));
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) game.resume(); });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) game.resume(); since = 0; });
   addEventListener("blur", () => { for (const name of [...held]) set(name, false); game.left(false); });
   new ResizeObserver(() => { size(); game.resize(canvas.width, canvas.height); }).observe(canvas);
-  let first = 0, n = 0, busy = 0, since = 0;
+  let first = 0, n = 0, busy = 0, since = 0, last = 0, clock = 0, cost = 4, slow = 0, worst = "";
   const loop = (now) => {
     try {
       const a = performance.now();
-      game.frame(now);
-      busy += performance.now() - a; n++;
+      // The engine makes up for lost time with more ticks a frame. When a tick alone fills a
+      // frame that only makes it worse, so a crowded tank runs a little slower instead.
+      clock += Math.min(Math.max(0, now - last), cost > 11 ? 17 : 50);
+      last = now;
+      const ticks = game.frame(clock);
+      const took = performance.now() - a;
+      cost += (took / Math.max(1, ticks || 1) - cost) * 0.05;
+      busy += took; n++;
     } catch (e) { say(`The game stopped: ${e}`, true); $("cover").classList.remove("off"); return; }
     // The buttons are laid out for this screen after the first frame, so the cover waits for that.
     if (++first === 4) { since = now; n = 0; busy = 0; $("cover").classList.add("off"); canvas.focus(); }
+    if (first > 4 && !since) { since = now; n = 0; busy = 0; }
     if (first > 4 && now - since > 1000) {
+      const fps = (n * 1000) / (now - since), line = `${Math.round(fps)} fps, ${(busy / n).toFixed(1)} ms work`;
+      if (first > 180 && (!slow || fps < slow)) { slow = fps; worst = line; }
+      // Slow with little work here means the drawing is what holds it up: draw fewer elements.
+      if (fps < 45 && busy / n < 12 && sharp > 1.25 && !document.hidden) { sharp -= 0.25; size(); game.resize(canvas.width, canvas.height); }
       const mb = engine.memory_mb?.() ?? null;
-      $("rate").textContent = `${Math.round((n * 1000) / (now - since))} fps, ${(busy / n).toFixed(1)} ms work, loaded in ${((t1 - t0) / 1000).toFixed(1)} + ${((t2 - t1) / 1000).toFixed(1)} s, ${canvas.width}x${canvas.height}${mb ? `, ${mb} MB` : ""}`;
+      $("rate").textContent = `Now ${line}. ${worst ? `Slowest second: ${worst}. ` : ""}Loaded in ${((t1 - t0) / 1000).toFixed(1)} + ${((t2 - t1) / 1000).toFixed(1)} s, ${canvas.width}x${canvas.height}${mb ? `, ${mb} MB` : ""}`;
       n = 0; busy = 0; since = now;
     }
     requestAnimationFrame(loop);

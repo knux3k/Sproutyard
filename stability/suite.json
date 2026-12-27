@@ -2293,7 +2293,8 @@
       "random_input": true,
       "fast_ticks": 600,
       "long_ticks": 216000,
-      "tick_budget_ms": 20.0
+      "tick_budget_ms": 20.0,
+      "memory_growth_mib": 48
     },
     {
       "name": "proof-fluid-lab-render",

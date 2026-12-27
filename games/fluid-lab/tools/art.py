@@ -94,11 +94,48 @@ def erase(d):
     line(d, 9, (50, 14), (14, 50))
 
 
+def brick(d):
+    d.rounded_rectangle([10 * K, 10 * K, 54 * K, 54 * K], 7 * K, fill=255)
+    line(d, 4, (18, 18), (34, 18), fill=120)
+    line(d, 4, (18, 18), (18, 30), fill=120)
+
+
+def grains(d):
+    for x, y, r in ((32, 16, 5), (22, 29, 5), (41, 28, 6), (12, 43, 5), (30, 42, 6), (49, 43, 5), (7, 56, 4), (20, 56, 5), (38, 56, 5), (55, 56, 4)):
+        d.ellipse([(x - r) * K, (y - r) * K, (x + r) * K, (y + r) * K], fill=255)
+
+
+def swap(d):
+    line(d, 6, (10, 22), (50, 22))
+    line(d, 6, (40, 11), (52, 22), (40, 33))
+    line(d, 6, (54, 44), (14, 44))
+    line(d, 6, (24, 33), (12, 44), (24, 55))
+
+
+def gauge(d):
+    line(d, 18, (32, 14), (32, 46))
+    d.ellipse([17 * K, 33 * K, 47 * K, 63 * K], fill=255)
+    line(d, 8, (32, 15), (32, 46), fill=0)
+    line(d, 5, (32, 30), (32, 48))
+    d.ellipse([25 * K, 41 * K, 39 * K, 55 * K], fill=255)
+
+
+def ring(d):
+    d.ellipse([8 * K, 8 * K, 56 * K, 56 * K], fill=255)
+    d.ellipse([14 * K, 14 * K, 50 * K, 50 * K], fill=0)
+    d.ellipse([26 * K, 26 * K, 38 * K, 38 * K], fill=255)
+
+
+def pause(d):
+    line(d, 11, (21, 14), (21, 50))
+    line(d, 11, (43, 14), (43, 50))
+
+
 plate("chip", 120, 88, 18)
 plate("row", 380, 66, 18)
 plate("panel", 440, 628, 30)
 icon("drop", drop)
-for f in (flame, flake, stir, wall, burner, chiller, tap, drain, erase):
+for f in (flame, flake, stir, wall, burner, chiller, tap, drain, erase, brick, grains, swap, gauge, ring, pause):
     icon(f.__name__, f)
 
 R = 32000

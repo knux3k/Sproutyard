@@ -1,10 +1,11 @@
 # Fluid Lab (particle fluids in a job, 2D, runs in a browser)
 
-A tank to play in: water, lava, oil, acid, liquid nitrogen, honey, wax, mercury and nitro. They
-float and sink by weight, freeze, boil, burn, eat walls and set each other off. No goal.
+A tank to play in: ten liquids, five solids that pour as bricks or as powder, five more powders,
+and fire. They float and sink by weight, freeze, boil, burn, eat walls and set each other off;
+grains pile up, and in a liquid make slush. Stirring crushes bricks. No goal.
 
 Controls: drag with a finger or the mouse to use the tool that is lit. Heat, Cool and Stir act on
-what is there; Wall, Burner, Chiller, Tap and Drain stay in the tank. Tanks (T) lists seven ready
+what is there; Wall, Burner, Chiller, Tap and Drain stay in the tank. Tanks (T) lists nine ready
 ones, Heat view (H) shows temperatures, Space pauses.
 
 | File | What it is |
@@ -17,6 +18,7 @@ ones, Heat view (H) shows temperatures, Space pauses.
 | `web/index.html`, `web/make.sh` | A page that plays the web package from any static host. |
 | `tests/volcano` | Lava runs into the sea, which boils. |
 | `tests/quench`, `tests/nitro` | Lava poured into water; nitro set off with heat. |
+| `tests/crush`, `tests/sodium` | A brick of stone stirred to powder; sodium dropped into water. |
 
 Proves: a simulation of thousands of particles written as one job, job arrays shown as images,
 one layout for upright and wide screens, in a browser.

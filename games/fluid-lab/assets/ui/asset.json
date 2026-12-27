@@ -1,6 +1,9 @@
 {
   "files": [
     {
+      "path": "brick.png"
+    },
+    {
       "path": "burner.png"
     },
     {
@@ -25,13 +28,28 @@
       "path": "flame.png"
     },
     {
+      "path": "gauge.png"
+    },
+    {
+      "path": "grains.png"
+    },
+    {
       "path": "panel.png"
+    },
+    {
+      "path": "pause.png"
+    },
+    {
+      "path": "ring.png"
     },
     {
       "path": "row.png"
     },
     {
       "path": "stir.png"
+    },
+    {
+      "path": "swap.png"
     },
     {
       "path": "tap.png"
