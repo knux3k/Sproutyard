@@ -68,6 +68,7 @@ Numbers (decision 0330):
 | 0874 | A fluid face pulls by its depth up to the depth whose waves cross half a cell a step, so small cells over deep water stay bounded; nothing changes below it | accepted |
 | 0875 | A fluid focus can keep tiles open only a chosen distance past its radius (`FluidFocusKeep`) | accepted |
 | 0896 | Faces at the seam of fine tiles count heads as level by the tiles' own threshold, so water at rest over a slope sleeps at both scales | accepted |
+| 0897 | Ground changes are numbered (`GroundLog`, `GroundChanges`), so the water and navigation read a change made after their step in the same tick | accepted |
 | 0887 | More medium faults and agent tool faults from the critic notes, each with a failing test first: async hooks and unhandled rejections, decoded sound size and cache, buses without a mix, `no_shadows` copies in lamp maps, teleport on scaled rigs and round worlds, tuning of new bodies, non-finite solver numbers, port scan cost and enum guesses, `ops_call` in batches, prefab files on refusal, `sfx_make` records, `observe_explain` unknowns, exclusive claims | accepted |
 | 0891 | Ground that changes far from every player planned as WLD-28 (number 0892): one coarse write path shared with WLD-27 and PHY-19, a far store per unloaded tile in the state, folded in when the tile loads; anchor costs measured | accepted |
 | 0864 | Calm water sleeps in a steady wind (`FluidWindRest`), and a field can turn the wind off its water (`FluidNoWind`) | accepted |

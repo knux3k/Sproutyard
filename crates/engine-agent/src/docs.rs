@@ -415,6 +415,8 @@ pub const RUST_SURFACE: &[(&str, &str)] = &[
     ("GroundEditMode", "enum"),
     ("GroundRead", "struct"),
     ("GroundRect", "struct"),
+    ("GroundChanges", "struct"),
+    ("GroundLog", "struct"),
     ("NO_GROUND", "const"),
     ("GroundStoreAccess", "struct"),
     ("StoreEdit", "struct"),
