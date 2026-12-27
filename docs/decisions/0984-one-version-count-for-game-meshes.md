@@ -19,5 +19,5 @@ to remember to, and meshes both scenes share would be uploaded again.
 
 ## Checked
 
-`two_worlds_never_give_a_mesh_the_same_version` (engine-core), and the page of `games/paper-boats`
-going from its first level to its fourth.
+`two_worlds_never_give_a_mesh_the_same_version` (engine-core), and a web page going from one level
+with a terrain to another.
