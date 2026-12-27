@@ -42,7 +42,7 @@ use engine_core::Registry;
 use engine_core::actions::ActionState;
 use engine_core::active::{Off, OffChanges};
 use engine_core::builtin::{Position, SimClock};
-use engine_core::module::{EventLog, Module, Stage};
+use engine_core::module::{EventLog, Module};
 use engine_core::rng::SimRng;
 use engine_core::scene::SceneId;
 use engine_core::spatial::Transform;
@@ -365,7 +365,11 @@ impl Module for AudioModule {
         Ok(())
     }
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems((play_sounds, music::advance_music).chain().in_set(Stage::Effects));
+        schedule.add_systems(
+            (play_sounds, music::advance_music)
+                .chain()
+                .in_set(engine_core::sets::EffectsSet::Audio),
+        );
     }
     fn carry_over(&self, old: &mut World, new: &mut World) {
         cues::carry(old, new);

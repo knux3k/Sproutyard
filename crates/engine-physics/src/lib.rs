@@ -29,7 +29,7 @@ use components::*;
 use engine_core::actions::ActionState;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock, Velocity};
-use engine_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir, Stage};
+use engine_core::module::{EventLog, Module, PhysicsPlane, RayCaster, SceneDir};
 pub use engine_core::module::{RayFilter, RayHit};
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors, Registry, Result};
@@ -283,15 +283,19 @@ impl Module for PhysicsModule {
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(physics_tick.in_set(Stage::Physics).in_set(PhysicsStep));
+        schedule.add_systems(
+            physics_tick
+                .in_set(engine_core::sets::PhysicsSet::Step)
+                .in_set(PhysicsStep),
+        );
         // A paused tick: bodies that live hands moved are put where they are (decision 0357).
         schedule.add_systems(place_moved.in_set(engine_core::time::LivePass::Bodies));
         // Wind and blasts become forces and impulses for this tick's step (decision 0479).
-        schedule.add_systems(wind::wind_tick.in_set(Stage::Logic));
+        schedule.add_systems(wind::wind_tick.in_set(engine_core::sets::LogicSet::Physics));
         // Stages, breaks and freed pieces, before the step that moves them (decision 0626).
         schedule.add_systems(
             structure::structure_tick
-                .in_set(Stage::Logic)
+                .in_set(engine_core::sets::LogicSet::Physics)
                 .before(wind::wind_tick),
         );
     }

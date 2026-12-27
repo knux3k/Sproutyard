@@ -18,7 +18,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SimClock};
 use engine_core::jobdata::{JobArgMode, JobCall, JobCallArg, JobData, JobRunner, JobValues};
-use engine_core::module::{EventLog, Module, SceneDir, Stage};
+use engine_core::module::{EventLog, Module, SceneDir};
 use engine_core::rng::SimRng;
 use engine_core::scene::SceneId;
 use engine_core::{Diagnostic, Errors, Registry};
@@ -116,7 +116,7 @@ impl Module for JobsModule {
         r.register_component::<JobSchedule>();
     }
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(run_schedules.in_set(Stage::Logic));
+        schedule.add_systems(run_schedules.in_set(engine_core::sets::LogicSet::Jobs));
     }
     /// Schedules are compiled and their steps checked against `JobData` when the world is built
     /// (decision 0351).

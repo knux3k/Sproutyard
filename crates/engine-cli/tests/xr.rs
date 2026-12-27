@@ -674,3 +674,62 @@ fn fast_forward_keeps_the_headset_rate() {
         "fast {ff}\nnormal {base}"
     );
 }
+
+/// Decision 0918: a scene change in a headset builds the next world off the frame. While it is
+/// built (and its models stream in) the loop keeps giving the runtime frames that hold the
+/// scene's loading card, runs no tick, then plays the new scene. The start scene asks at tick
+/// 30 for the round world (a world whose build takes a few hundred milliseconds in a debug
+/// build).
+#[test]
+fn frames_go_on_while_a_scene_change_builds_on_an_openxr_runtime() {
+    if std::env::var("SPROUTYARD_XR_RUNTIME").as_deref() != Ok("1") {
+        eprintln!("skipped: set SPROUTYARD_XR_RUNTIME=1 with an OpenXR runtime running");
+        return;
+    }
+    let dir = engine_host::temp_dir("xr-loading").expect("temp folder");
+    let at = |f: &str| dir.path().join(f);
+    std::fs::copy(
+        "../../examples/round-world/whole.scene.json",
+        at("whole.scene.json"),
+    )
+    .expect("copy");
+    std::fs::create_dir_all(at("scripts")).expect("folder");
+    std::fs::write(
+        at("scripts/go.ts"),
+        "export function update(self: Entity): void {\n  if (engine.tick === 30) engine.setResource(\"SceneChange\", { path: \"whole.scene.json\" });\n}\n",
+    )
+    .expect("write");
+    let start = serde_json::json!({"format": "marionette.scene", "version": 1,
+        "resources": {"LoadingCard": {"image": "", "tips": ["Loading"],
+            "background": {"r": 0.05, "g": 0.05, "b": 0.08, "a": 1.0},
+            "bar": {"r": 1.0, "g": 1.0, "b": 1.0, "a": 1.0}}},
+        "entities": [
+            {"id": 1, "name": "camera", "components": {"Camera": {
+                "clear_color": {"r": 0.1, "g": 0.1, "b": 0.1, "a": 1.0},
+                "projection": {"Perspective": {"fov_y_degrees": 60.0, "near": 0.1, "far": 100.0}}}}},
+            {"id": 2, "name": "go", "components": {"Script": {"path": "scripts/go.ts"}}}]});
+    std::fs::write(at("start.scene.json"), start.to_string()).expect("write");
+    let out = std::process::Command::new(env!("CARGO_BIN_EXE_sproutyard"))
+        .current_dir(dir.path())
+        .args(["--json", "xr", "start.scene.json", "--ticks", "120", "--mute"])
+        .args(["--scale", "0.25", "--msaa", "1", "--frame-list"])
+        .output()
+        .expect("sproutyard runs");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{text}\n{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let v: serde_json::Value = serde_json::from_str(text.trim()).expect("one JSON object");
+    let h = &v["headset"];
+    let n = |k: &str| h[k].as_u64().unwrap_or_else(|| panic!("{k} in {h}"));
+    assert!(n("loading_frames") >= 3, "frames went on during the build: {h}");
+    assert!(n("frames_rendered") + n("loading_frames") <= n("frames"), "{h}");
+    assert_eq!(n("ticks"), 120, "the new scene played after the loading: {h}");
+    assert_eq!(h["problems"], serde_json::json!([]), "{h}");
+    // Loading frames are listed with no eye drawing time.
+    let list = h["frame_list"].as_array().expect("frame list");
+    let loading = list.iter().filter(|f| f[1].is_null()).count();
+    assert!(loading as u64 >= n("loading_frames").min(3), "{h}");
+}
