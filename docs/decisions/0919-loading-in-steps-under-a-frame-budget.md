@@ -73,13 +73,20 @@ where lavapipe rasterises on the CPU (a light world's first frame 19 ms, its nex
 first eye frames after loading with the simulated runtime. They are to be measured on a real
 GPU.
 
+On a mid-range desktop card (window, release, 2026-12-26), with shaders already cached, the
+longest gap went from 47 to 50 ms before to 33 ms after for the heavy world, and stayed at 33 ms
+for the light one. Late pipelines went from 5 and 1 to 0. Starting the test makes a 33 ms gap by
+itself, so a change's own gap may be shorter, and "under 11.1 ms" is not shown. A first load with
+an empty shader cache took 1,724 ms before; there is no fair number after.
+
 ## Consequences
 
 - Ticks, random state, events, hashes and recordings do not change; the drift hash is the
   same. Pictures after loading are the same.
 - Still in one frame: environment maps, probes and crowds; the loading picture's paint (about
   5 ms) in the loading's first frame. A headset's last loading frame prepares without drawing
-  the eyes. Real-GPU numbers are not measured (`docs/ai/UNVERIFIED.md`).
+  the eyes. On a real GPU, a first load with an empty shader cache and
+  the headset loop are not measured (`docs/ai/UNVERIFIED.md`).
 - No `unsafe`.
 
 ## Checks
