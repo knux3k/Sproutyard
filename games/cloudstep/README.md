@@ -5,7 +5,8 @@ ferry, take the spring up the cliff, climb the stepping stones. Golden seeds flo
 way (some off the straight path). Falling sends you back to the last checkpoint; the clock in
 the corner is the score.
 
-Controls: WASD or arrows to walk, Space (gamepad South) to jump.
+Controls: WASD or arrows to walk, Space (gamepad South) to jump. On a touch screen: drag on the
+left half to walk, tap the right half to jump.
 
 | File | What it is |
 | --- | --- |
