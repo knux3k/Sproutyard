@@ -30,7 +30,7 @@ use bind::{Bound, BoundTrack, Names};
 use engine_anim::Animator;
 use engine_core::active::{Inactive, Off};
 use engine_core::builtin::{DEFAULT_DT, FixedStep, Position, SimClock};
-use engine_core::module::{EventLog, PathAccess, SceneDir, Stage};
+use engine_core::module::{EventLog, PathAccess, SceneDir};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Camera, LookAt, Projection, Quat, Transform, Vec3};
 use engine_core::tween::ComponentAccess;
@@ -115,7 +115,7 @@ impl Module for TimelineModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // Logic: after scripts (which may set `playing` or `skip`), before physics and before
         // the animation step in Effects samples the clips set here.
-        schedule.add_systems(timeline_tick.in_set(Stage::Logic));
+        schedule.add_systems(timeline_tick.in_set(engine_core::sets::LogicSet::Timeline));
     }
 
     fn init(&self, world: &mut World) -> Result<()> {

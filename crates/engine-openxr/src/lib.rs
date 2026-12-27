@@ -441,14 +441,59 @@ fn mat(t: engine_core::spatial::Vec3, q: engine_core::spatial::Quat) -> glam::Ma
     )
 }
 
+/// The play space in the world: where the room's floor origin is (with the rig's height
+/// offset), without scale, and the rig's `ViewScale` (decision 0447) the room is seen at.
+struct PlaySpace {
+    room: glam::Mat4,
+    scale: f32,
+}
+
+impl PlaySpace {
+    /// Where an eye with pose `local` in the room (metres) is in the world. The view scale
+    /// moves the eye out from the room's origin (eye distance and height grow with it) but is
+    /// not part of the result, so the eye's view space is in world metres as a window camera's
+    /// is, and the near and far planes the camera's `ViewScale` already scaled keep their
+    /// meaning (decision 0901). At scale 1 the eye is placed exactly as before.
+    fn eye(&self, local: glam::Mat4) -> glam::Mat4 {
+        if self.scale == 1.0 {
+            return self.room * local;
+        }
+        let (_, rotation, translation) = local.to_scale_rotation_translation();
+        self.room * glam::Mat4::from_rotation_translation(rotation, translation * self.scale)
+    }
+}
+
+/// The eye's view of the frame for one OpenXR view: pose `local` in the room, field of view
+/// `fov`, the near and far planes and clear colour of `cam`.
+fn eye_view(
+    space: &PlaySpace,
+    local: glam::Mat4,
+    fov: &xr::Fovf,
+    cam: &engine_render::extract::CameraData,
+) -> View {
+    let (near, far) = match cam.camera.projection {
+        engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
+        engine_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
+    };
+    let world = space.eye(local);
+    let c = cam.camera.clear_color;
+    View {
+        view: world.inverse(),
+        proj: projection(fov, near, far),
+        eye: world.w_axis.truncate(),
+        clear: [c.r, c.g, c.b, c.a],
+    }
+}
+
 /// Where the play space is in the world: the camera's rig (with its height offset), or the
 /// camera itself when it is not tracked.
-fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
+fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> PlaySpace {
     let world = &mut sim.world;
     let mut q = world.query::<(Entity, &SceneId)>();
     let ids: BTreeMap<u64, Entity> = q.iter(world).map(|(e, id)| (id.0, e)).collect();
+    let unscaled = |room| PlaySpace { room, scale: 1.0 };
     let Some(&cam) = ids.get(&camera) else {
-        return glam::Mat4::IDENTITY;
+        return unscaled(glam::Mat4::IDENTITY);
     };
     // Rig or camera, blended between the last two ticks under `FrameInterpolation` (0410).
     let placed = |world: &bevy_ecs::world::World, e: Entity, id: u64| {
@@ -471,14 +516,14 @@ fn play_space(sim: &mut Sim, camera: u64, pace: &Pacer) -> glam::Mat4 {
         let h = world.get::<XrRig>(rig).map_or(0.0, |r| r.height_offset);
         // The rig's `ViewScale` (decision 0447) scales the tracked space: eye distance and
         // height grow with it. A rig without one is placed exactly as before.
-        let space = placed(world, rig, t.rig.0);
-        let space = match world.get::<engine_core::frame::ViewScale>(rig).map(|v| v.get()) {
-            Some(s) if s != 1.0 => space * glam::Mat4::from_scale(glam::Vec3::splat(s)),
-            _ => space,
-        };
-        return space * glam::Mat4::from_translation(glam::Vec3::new(0.0, h, 0.0));
+        let scale = world
+            .get::<engine_core::frame::ViewScale>(rig)
+            .map_or(1.0, engine_core::frame::ViewScale::get);
+        let room =
+            placed(world, rig, t.rig.0) * glam::Mat4::from_translation(glam::Vec3::new(0.0, h * scale, 0.0));
+        return PlaySpace { room, scale };
     }
-    placed(world, cam, camera)
+    unscaled(placed(world, cam, camera))
 }
 
 fn feed(sim: &mut Sim, events: &[engine_input::InputEvent]) -> Result<(), Errors> {
@@ -1177,11 +1222,7 @@ fn render_eyes(
     for problem in lost.iter().chain(&problems.sift(renderer.prepare(&frame))?) {
         hooks.problem(problem);
     }
-    let (near, far) = match cam.camera.projection {
-        engine_core::spatial::Projection::Perspective { near, far, .. } => (near, far),
-        engine_core::spatial::Projection::Orthographic { near, far, .. } => (near.max(0.01), far),
-    };
-    let space_m = play_space(sim, cam.entity, pace);
+    let space = play_space(sim, cam.entity, pace);
     let clear = cam.camera.clear_color;
     steps.mark("prepare");
     let mut indices = Vec::new();
@@ -1204,14 +1245,9 @@ fn render_eyes(
             glam::Quat::from_xyzw(p.orientation.x, p.orientation.y, p.orientation.z, p.orientation.w),
             glam::Vec3::new(p.position.x, p.position.y, p.position.z),
         );
-        let world = space_m * local;
-        head = world;
-        eye_views.push(View {
-            view: world.inverse(),
-            proj: projection(&v.fov, near, far),
-            eye: world.w_axis.truncate(),
-            clear: [clear.r, clear.g, clear.b, clear.a],
-        });
+        let view = eye_view(&space, local, &v.fov, &cam);
+        head = space.eye(local);
+        eye_views.push(view);
     }
     let targets: Vec<Target> = eyes
         .iter()
@@ -1271,6 +1307,9 @@ fn render_eyes(
     }
     Ok((views, head))
 }
+
+#[cfg(test)]
+mod eye_tests;
 
 #[cfg(test)]
 mod tests {

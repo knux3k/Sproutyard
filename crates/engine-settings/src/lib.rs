@@ -27,9 +27,10 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::actions::ActionState;
 use engine_core::active::Off;
-use engine_core::module::{Module, Stage};
+use engine_core::module::Module;
 use engine_core::registry::Registry;
 use engine_core::scene::SceneId;
+use engine_core::sets::InputSet;
 use engine_core::ui::UiButton;
 
 pub use file::{FILE_NAME, FORMAT, Settings};
@@ -96,10 +97,10 @@ impl Module for SettingsModule {
         schedule.add_systems(
             clear_answered
                 .in_set(AnswerCleared)
-                .in_set(Stage::Input)
+                .in_set(InputSet::Settings)
                 .after(engine_input::InputApplied),
         );
-        schedule.add_systems(requests.in_set(Stage::Input).after(AnswerCleared));
+        schedule.add_systems(requests.in_set(InputSet::Settings).after(AnswerCleared));
     }
 }
 

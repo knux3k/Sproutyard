@@ -26,7 +26,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::Registry;
 use engine_core::builtin::SceneRef;
-use engine_core::module::{Module, Stage};
+use engine_core::module::Module;
 use engine_core::spatial::{Quat, Vec3};
 
 pub mod carry;
@@ -361,7 +361,7 @@ impl Module for HandsModule {
                 rumble::pad_rumble,
             )
                 .chain()
-                .in_set(Stage::Logic)
+                .in_set(engine_core::sets::LogicSet::Hands)
                 .in_set(HandSystems::Tick),
         );
         // In a paused tick `WhilePaused` hands still aim, grab and carry; what they hold is

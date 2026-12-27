@@ -18,7 +18,8 @@ it finds every `*.scene.json` outside `crates/`, `spikes/`, `docs/` and `target/
 | No hang | `hang` | no finished tick for `hang_s` (default 20 s); the first tick (load, setup, first frame's pipelines) may take up to 120 s (decision 0745) |
 | Deterministic | `nondeterminism` | a second run with the same scene, seed and input gives the same state hash |
 | Snapshots work | `snapshot` | restore the snapshot taken halfway, run to the end, same hash |
-| Time budget | `budget` | p99 tick (`tick_budget_ms`) and p99 frame (`frame_budget_ms`) x budget scale; release builds only (debug timings mean nothing); frame budgets only on a hardware GPU (a software rasterizer such as lavapipe or WARP draws on the CPU, decision 0023), shown as `frame_budget_checked` |
+| Time budget | `budget` | p99 tick (`tick_budget_ms`) and p99 frame (`frame_budget_ms`) x budget scale; release builds only (debug timings mean nothing); frame budgets only on a hardware GPU (a software rasterizer such as lavapipe or WARP draws on the CPU, decision 0023), shown as `frame_budget_checked`; with `timing_runs` N (1 to 9) the run is played N times and each tick's fastest time is judged (decision 0900) |
+| Timing runs agree | `timing_runs_differ` | with `timing_runs` above 1, every run ends at the first run's state hash |
 | Memory steady | `memory` | growth after warm-up (first fifth of the run) at most `memory_growth_mib` (default 32); counted heap when the binary installs `engine_host::alloc::Counting` (the `sproutyard` binary does), else resident size (decision 0069) |
 | Scripts healthy | `script_error` | no `script_error` events unless `allow_script_errors` |
 | Loads and operations | `error` | load errors, setup operations and agent operations must succeed |
@@ -26,6 +27,12 @@ it finds every `*.scene.json` outside `crates/`, `spikes/`, `docs/` and `target/
 Input: `random_input` presses every device input of the scene's action map from a seeded
 generator (about one change every six ticks; keys toggle, axes in steps of 0.1); `input` adds a
 scripted file. The generator is separate from the simulation RNG.
+
+`timing_runs` (decision 0900) is for noisy machines: each run starts from a fresh load with the
+same seed and input, and for each tick the lowest time over the runs counts, since load from
+elsewhere only adds time while the game's own slowness repeats on the same tick. Only when
+budgets are checked. That minimum hides a stall that does not repeat on the same tick (disk,
+thread): the result's `timing_runs` lists each run's p50, p99 and max, not judged.
 
 ## Kinds of modes
 
