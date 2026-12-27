@@ -36,12 +36,15 @@
 //! The cursor's place is not a device input: the window sets the directly set actions
 //! `pointer.x`, `pointer.y`, `pointer.inside`, `pointer.hover` and `window.aspect`
 //! (`engine_core::pointer`, decision 0512), so every recording carries them.
+//! With `CloseNotice` in the scene, a close asked of the window or the headset sets the
+//! directly set action `window.close` to 1 (decision 0917).
 //!
 //! Headset controllers (fed by `engine-openxr`, decision 0190) are `xr:<hand>/<input>`
 //! with hand `left` or `right` and input one of [`XR_INPUTS`]: `trigger`, `squeeze` (grip)
 //! and `pinch` (hand tracking: thumb to index) are 0..1, `thumbstick_x` / `thumbstick_y` are
 //! -1..1 (right and forward are +), the buttons are 0 or 1. Tracked poses are not inputs but
-//! directly set actions (`xr.head.px`, ...; see `engine-xr`).
+//! directly set actions (`xr.head.px`, ...; see `engine-xr`), and so is the controller in
+//! each hand (`xr.left.controller`, decision 0912).
 #![deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 #![deny(clippy::clone_on_ref_ptr)]
 
@@ -80,7 +83,9 @@ pub const RUMBLE_EVENT: &str = "rumble";
 
 /// The controller inputs every headset feeds, per hand (`xr:left/trigger`, ...). A runtime
 /// maps each to whatever the controller in hand has (decision 0190).
-pub const XR_INPUTS: [&str; 9] = [
+/// `bumper`, `button_x`, `button_y`, `dpad_left` and `dpad_right` are fed only by controllers
+/// that have them (the Steam Frame's, decision 0914); elsewhere they stay 0.
+pub const XR_INPUTS: [&str; 14] = [
     "trigger",
     "squeeze",
     "thumbstick_x",
@@ -90,6 +95,11 @@ pub const XR_INPUTS: [&str; 9] = [
     "secondary",
     "menu",
     "pinch",
+    "bumper",
+    "button_x",
+    "button_y",
+    "dpad_left",
+    "dpad_right",
 ];
 
 pub const MAP_FORMAT: &str = "marionette.input-map";

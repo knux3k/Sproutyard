@@ -272,11 +272,14 @@ struct Saves {
 impl Saves {
     const QUICK: &str = "quick";
 
-    fn new(engine: &Engine, sim: &Sim, dir: &str) -> Result<Self, Errors> {
+    fn new(engine: &Engine, sim: &Sim, dir: &str, live: bool) -> Result<Self, Errors> {
         let registry = std::sync::Arc::new(engine_core::module::registry_with(&engine.modules()));
         // Writes stay on the writer thread: the slot actions arrive when a write finishes,
         // and the recording keeps the tick they arrived at.
         let mut host = engine_save::SaveHost::open(dir, sim, registry, false)?;
+        if live {
+            host.allow_deletes();
+        }
         // The window and the headset keep drawing while a load's world is built (decision
         // 0918); they run no tick meanwhile.
         host.hold_loads(true);
@@ -349,6 +352,8 @@ pub(crate) struct LiveSetup<'a> {
     pub watch: bool,
     /// Whether someone asked for the input recording.
     pub record: bool,
+    /// Fed from an input file (a recording): saves are never deleted (decision 0916).
+    pub replaying: bool,
 }
 
 impl Live {
@@ -366,8 +371,12 @@ impl Live {
             mute,
             watch,
             record,
+            replaying,
         } = setup;
         engine_input::keep_recording(&mut sim.world, record);
+        // Only a save host asks whether the run is live.
+        #[cfg(not(feature = "save"))]
+        let _ = replaying;
         #[cfg(not(feature = "save"))]
         if saves.is_some() {
             let _ = engine;
@@ -396,7 +405,7 @@ impl Live {
             rumble_at: 0,
             #[cfg(feature = "save")]
             saves: match saves {
-                Some(dir) => Some(Saves::new(engine, sim, dir)?),
+                Some(dir) => Some(Saves::new(engine, sim, dir, !replaying)?),
                 None => None,
             },
             crash,
@@ -1002,6 +1011,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             mute,
             watch: flags.watch,
             record: record.is_some(),
+            replaying: input.is_some(),
         },
         &mut sim,
     )?;

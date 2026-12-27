@@ -15,21 +15,26 @@ pub(crate) enum Saves {}
 
 impl Saves {
     /// Opens `dir` (relative to the project root) for `sim` and queues the first slot
-    /// actions.
+    /// actions. `live`: the run is not fed an input file, so `delete_request` may delete.
     #[cfg(feature = "save")]
-    pub(crate) fn open(agent: &Agent, dir: &str, sim: &mut Sim) -> Result<Self, Errors> {
+    pub(crate) fn open(agent: &Agent, dir: &str, sim: &mut Sim, live: bool) -> Result<Self, Errors> {
         let registry = std::sync::Arc::new(engine_core::module::registry_with(sim.modules()));
         let folder = agent.resolve(dir)?;
         // The store writes its slots itself.
         crate::may_write(&folder, dir)?;
         let mut host = engine_save::SaveHost::open(folder, sim, registry, true)?;
+        // A run fed a recording never deletes (decision 0916); the folder is the project's
+        // own either way, checked by `may_write`.
+        if live {
+            host.allow_deletes();
+        }
         let events = host.attach(sim);
         engine_input::feed(&mut sim.world, &events)?;
         Ok(Self(host))
     }
 
     #[cfg(not(feature = "save"))]
-    pub(crate) fn open(_agent: &Agent, _dir: &str, _sim: &mut Sim) -> Result<Self, Errors> {
+    pub(crate) fn open(_agent: &Agent, _dir: &str, _sim: &mut Sim, _live: bool) -> Result<Self, Errors> {
         Err(
             engine_core::Diagnostic::error(crate::codes::BAD_INPUT, "this build has no save games")
                 .fix("build with the `save` feature")

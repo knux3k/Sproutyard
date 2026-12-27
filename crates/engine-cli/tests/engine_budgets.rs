@@ -2525,6 +2525,93 @@ fn scatter_state_budgets() {
     let _ = std::fs::remove_dir_all(&d);
 }
 
+/// Decision 0857: 300 copies planted in one call, refusing those within 0.4 m of another, into
+/// squares that already hold 20 planted copies each. Measured 0.17 ms in a few squares and
+/// 0.34 ms over 100, without colliders, on 4 cloud cores.
+const SCATTER_PLANT_300_MS: f64 = 0.6;
+/// The same with a collider on every copy (a body each, and each touched square's compared).
+/// Measured 0.94 ms.
+const SCATTER_PLANT_300_COLLIDERS_MS: f64 = 3.0;
+
+/// A thin scatter on flat ground with 20 m squares.
+fn bed_scene(collider_radius: &str) -> String {
+    forest_scene(false)
+        .replace("\"density\":1,", "\"density\":0.05,")
+        .replace("\"cell_m\":32,", "\"cell_m\":20,")
+        .replace("\"period\":600", "\"period\":0")
+        .replace(
+            "\"collider_radius\":0.3,",
+            &format!("\"collider_radius\":{collider_radius},"),
+        )
+}
+
+#[test]
+#[ignore = "timing: release builds only, see the file header"]
+fn scatter_planting_budgets() {
+    use engine_core::module::{ScatterAccess, ScatterPlant};
+    let engine = engine_agent::engine::Engine::standard();
+    let row = |x: f32, z: f32| ScatterPlant {
+        item: 0,
+        stage: 0,
+        at: [x, 0.0, z],
+        turn_degrees: 0.0,
+        scale: 1.0,
+    };
+    // 20 to a square of 100 squares: with the 300, under the collider cap.
+    let held: Vec<ScatterPlant> = (0..2000)
+        .map(|i| {
+            let (square, n) = (i / 20, i % 20);
+            let (x, z) = ((square % 10) as f32, (square / 10) as f32);
+            row(
+                x * 20.0 - 100.0 + (n % 5) as f32 * 3.5,
+                z * 20.0 - 100.0 + (n / 5) as f32 * 4.5,
+            )
+        })
+        .collect();
+    let few: Vec<ScatterPlant> = (0..300)
+        .map(|i| row((i % 20) as f32 * 0.9 + 1.0, (i / 20) as f32 * 1.3 + 1.0))
+        .collect();
+    let every: Vec<ScatterPlant> = (0..300)
+        .map(|i| row((i % 20) as f32 * 10.0 - 98.0, (i / 20) as f32 * 13.0 - 98.0))
+        .collect();
+    for (what, rows, radius, budget) in [
+        (
+            "300 copies planted in a few squares",
+            &few,
+            "0",
+            SCATTER_PLANT_300_MS,
+        ),
+        (
+            "300 copies planted over 100 squares",
+            &every,
+            "0",
+            SCATTER_PLANT_300_MS,
+        ),
+        (
+            "300 copies with colliders planted over 100 squares",
+            &every,
+            "0.3",
+            SCATTER_PLANT_300_COLLIDERS_MS,
+        ),
+    ] {
+        let mut times = Vec::new();
+        for _ in 0..5 {
+            let mut sim = engine
+                .load_text(&bed_scene(radius), None, 1, &dir())
+                .unwrap_or_else(|e| panic!("{e}"));
+            sim.run(1);
+            let a = *sim.world.resource::<ScatterAccess>();
+            (a.plant_many)(&mut sim.world, 2, &held, 0.0).unwrap();
+            let t = Instant::now();
+            let got = (a.plant_many)(&mut sim.world, 2, rows, 0.4).unwrap();
+            times.push(t.elapsed().as_secs_f64() * 1000.0);
+            assert!(got.iter().flatten().count() > 150, "most spots are free");
+        }
+        times.sort_by(f64::total_cmp);
+        check(what, times[2], budget);
+    }
+}
+
 /// Package WLD-2 (decisions 0426, 0427): a smooth path 2 km long through 201 points. Building
 /// its arc-length table, then 10,000 points along it (each a binary search and two Newton
 /// steps), then a 6 m road swept along it every metre. Measured 0.17, 1.05 and 0.6 ms on 4

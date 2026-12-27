@@ -18,7 +18,7 @@ use engine_core::shader::{
     MAX_SHADER_PARAMS, MAX_SHADER_TEXTURES, ShaderBlend, ShaderMaterial, ShaderOptions,
 };
 use std::collections::BTreeMap;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use wgpu::util::DeviceExt;
 
 const PBR: &str = include_str!("../shaders/pbr.wgsl");
@@ -151,6 +151,20 @@ pub(super) enum Form {
 }
 
 impl GameShaderGpu {
+    /// The forms not made yet that a renderer needs: the one-pass stereo ones while `stereo`,
+    /// the coverage ones for the targets in `coverage` ([final, HDR]).
+    pub(super) fn forms_left(&self, stereo: bool, coverage: [bool; 2]) -> impl Iterator<Item = Form> + '_ {
+        [
+            (stereo, Form::Stereo(false)),
+            (stereo, Form::Stereo(true)),
+            (coverage[0], Form::Coverage(false)),
+            (coverage[1], Form::Coverage(true)),
+        ]
+        .into_iter()
+        .filter(|&(want, form)| want && !self.form_made(form))
+        .map(|(_, form)| form)
+    }
+
     /// Whether `form` is made, or there is none to make.
     pub(super) fn form_made(&self, form: Form) -> bool {
         match form {
@@ -439,9 +453,11 @@ pub(crate) struct GameShading {
     /// made with the shading; the others when a shader first declares them (decision 0596).
     layouts: BTreeMap<u16, SlotLayouts>,
     empty_layout: wgpu::BindGroupLayout,
-    /// The uniform buffer and images of each material group (key as in `groups`), to make the
-    /// skinned groups of a frame.
-    pub(super) materials: BTreeMap<String, (wgpu::Buffer, Vec<wgpu::TextureView>)>,
+    /// The material groups made, by the hash of what they are made from (`material_hash`);
+    /// a hit is checked in full, so a collision only adds one to the list (decision 0902).
+    pub(super) materials: BTreeMap<u64, Vec<Material>>,
+    /// The id the next material gets.
+    next_id: u64,
     /// One far texel of depth, bound as `game_scene_depth` where no depth copy is drawn
     /// (probe captures, frames that do not split); made with the first such material.
     far_depth: Option<wgpu::TextureView>,
@@ -465,18 +481,44 @@ pub(crate) struct GameShading {
     /// Shaders a loading frame's step began and a later one goes on with (decision 0919).
     /// At most [`MAX_BUILDING`].
     building: BTreeMap<String, Building>,
-    /// Group 3 per distinct material (key: shader, params bits, textures).
-    pub(super) groups: BTreeMap<String, wgpu::BindGroup>,
-    /// Per material key: the `now` it was last drawn at.
-    used: BTreeMap<String, u64>,
     /// Counts the frames synced.
     now: u64,
     /// Materials left by the last eviction; the next waits for twice as many.
     kept: usize,
     pub(super) textures: BTreeMap<String, Result<super::game_image::SlotImage, String>>,
     /// Per material of the current frame (`FrameData::shader_materials`, then one per bulk
-    /// draw): (shader name, group key), or `None` when it cannot draw yet.
-    frame: Vec<Option<(String, String)>>,
+    /// draw): the material's (hash, id), or `None` when it cannot draw yet.
+    frame: Vec<Option<(u64, u64)>>,
+}
+
+/// One material group (decision 0902): what it was made from, its group 3, and the uniform
+/// buffer and images kept to make the skinned and scene-depth groups of a frame.
+pub(super) struct Material {
+    /// Unique while the shading lives, so a frame's slot never names a material made later.
+    id: u64,
+    pub(super) shader: String,
+    /// The bits of the params (at most `MAX_SHADER_PARAMS`).
+    params: Vec<u32>,
+    /// The texture names (at most `MAX_SHADER_TEXTURES`).
+    pub(super) textures: Vec<String>,
+    group: wgpu::BindGroup,
+    uniform: wgpu::Buffer,
+    views: Vec<wgpu::TextureView>,
+    /// The `now` it was last drawn at.
+    used: u64,
+}
+
+impl Material {
+    /// Whether this group is the one `m` draws with: same shader, param bits and textures.
+    fn is(&self, m: &ShaderMaterial) -> bool {
+        let params = m.params.iter().take(MAX_SHADER_PARAMS);
+        let textures = m.textures.iter().take(MAX_SHADER_TEXTURES);
+        self.shader == m.shader
+            && self.params.len() == params.len()
+            && self.params.iter().zip(params).all(|(a, b)| *a == b.to_bits())
+            && self.textures.len() == textures.len()
+            && self.textures.iter().zip(textures).all(|(a, b)| a == b)
+    }
 }
 
 /// Index of a bulk draw's material in `GameShading::frame`.
@@ -640,6 +682,7 @@ impl GameShading {
             layouts,
             empty_layout,
             materials: BTreeMap::new(),
+            next_id: 0,
             empty_group,
             far_depth: None,
             sampler,
@@ -647,8 +690,6 @@ impl GameShading {
             white_array,
             shaders: BTreeMap::new(),
             building: BTreeMap::new(),
-            groups: BTreeMap::new(),
-            used: BTreeMap::new(),
             now: 0,
             kept: 0,
             textures: BTreeMap::new(),
@@ -664,36 +705,42 @@ impl GameShading {
             .or_insert_with(|| SlotLayouts::new(shared, empty, key))
     }
 
-    /// Marks the frame's materials as used and lets go of those no recent frame drew, once there
-    /// are many. The key holds the bits of the params, so a param that moves makes a new
-    /// material every frame (decision 0774).
+    /// Lets go of the materials no recent frame drew, once there are many (`sync_game_shaders`
+    /// marks the ones a frame draws). The params' bits tell materials apart, so a param that
+    /// moves makes a new material every frame (decision 0774).
     fn evict(&mut self) {
-        self.now += 1;
-        for (_, key) in self.frame.iter().flatten() {
-            match self.used.get_mut(key) {
-                Some(used) => *used = self.now,
-                None => {
-                    // The map outlives the frame's list, so it owns its keys.
-                    self.used.insert(key.clone(), self.now);
-                }
-            }
-        }
-        if self.used.len() <= SPARE_MATERIALS.max(self.kept * 2) {
+        let count = |m: &BTreeMap<u64, Vec<Material>>| m.values().map(Vec::len).sum::<usize>();
+        if count(&self.materials) <= SPARE_MATERIALS.max(self.kept * 2) {
             return;
         }
         let oldest = self.now.saturating_sub(RECENT);
-        self.used.retain(|_, used| *used >= oldest);
-        self.kept = self.used.len();
-        self.groups.retain(|k, _| self.used.contains_key(k));
-        self.materials.retain(|k, _| self.used.contains_key(k));
+        self.retain_materials(|m| m.used >= oldest);
+        self.kept = count(&self.materials);
+    }
+
+    /// Keeps the materials `keep` says yes to.
+    pub(super) fn retain_materials(&mut self, keep: impl Fn(&Material) -> bool) {
+        for list in self.materials.values_mut() {
+            list.retain(&keep);
+        }
+        self.materials.retain(|_, list| !list.is_empty());
+    }
+
+    /// The material a slot of this frame names, if it is still kept.
+    fn slot(&self, slot: u32) -> Option<&Material> {
+        let (hash, id) = (*self.frame.get(slot as usize)?)?;
+        self.materials.get(&hash)?.iter().find(|m| m.id == id)
+    }
+
+    /// The built shader of `m`, if it compiled.
+    fn built(&self, m: &Material) -> Option<&GameShaderGpu> {
+        self.shaders.get(&m.shader)?.1.as_ref().ok()
     }
 
     /// Lets go of every material and image (they are made again when drawn), for a new scene.
     pub(super) fn clear_materials(&mut self) {
-        self.groups.clear();
         self.materials.clear();
         self.textures.clear();
-        self.used.clear();
         self.kept = 0;
         self.frame.clear();
     }
@@ -707,22 +754,15 @@ impl GameShading {
         built: Result<GameShaderGpu, String>,
         stamp: Stamp,
     ) {
-        let of_shader = |key: &String| {
-            key.strip_prefix(name)
-                .is_some_and(|rest| rest.starts_with('|') || rest.starts_with('#'))
-        };
-        self.groups.retain(|k, _| !of_shader(k));
-        self.materials.retain(|k, _| !of_shader(k));
+        self.retain_materials(|m| m.shader != name);
         self.shaders.insert(name.to_string(), (source, built, stamp));
     }
 
     /// Whether a shader of this frame casts cut shadows (decision 0596).
     pub fn any_cut_shadows(&self) -> bool {
-        self.frame.iter().flatten().any(|(shader, _)| {
-            self.shaders
-                .get(shader)
-                .is_some_and(|(_, b, _)| b.as_ref().is_ok_and(|g| g.cut_shadow.is_some()))
-        })
+        (0..self.frame.len() as u32)
+            .filter_map(|slot| self.slot(slot))
+            .any(|m| self.built(m).is_some_and(|g| g.cut_shadow.is_some()))
     }
 
     /// The skinned pipelines of material slot `slot` and its group 3 over this frame's skin
@@ -733,11 +773,11 @@ impl GameShading {
         slot: u32,
         [palettes, weights, deltas]: [&wgpu::Buffer; 3],
     ) -> Option<(&GameShaderGpu, wgpu::BindGroup)> {
-        let (shader, key) = self.frame.get(slot as usize)?.as_ref()?;
-        let gpu = self.shaders.get(shader)?.1.as_ref().ok()?;
+        let m = self.slot(slot)?;
+        let gpu = self.built(m)?;
         gpu.skinned.as_ref()?;
         let layout = &self.layouts.get(&layout_key(&gpu.options))?.skinned;
-        let (uniform, views) = self.materials.get(key)?;
+        let (uniform, views) = (&m.uniform, &m.views);
         fn buffer(binding: u32, b: &wgpu::Buffer) -> wgpu::BindGroupEntry<'_> {
             wgpu::BindGroupEntry {
                 binding,
@@ -774,18 +814,16 @@ impl GameShading {
     ) -> Option<wgpu::BindGroup> {
         // A frame has few materials; the group is matched by address, as draws match their
         // pipelines.
-        let (shader, key) = self
-            .frame
-            .iter()
-            .flatten()
-            .find(|(_, key)| self.groups.get(key).is_some_and(|g| std::ptr::eq(g, group)))?;
-        let gpu = self.shaders.get(shader)?.1.as_ref().ok()?;
+        let m = (0..self.frame.len() as u32)
+            .filter_map(|slot| self.slot(slot))
+            .find(|m| std::ptr::eq(&m.group, group))?;
+        let gpu = self.built(m)?;
         if !gpu.options.scene_depth {
             return None;
         }
         let eyes = if eyes { SCENE_DEPTH_EYES_KEY } else { 0 };
         let layout = &self.layouts.get(&(layout_key(&gpu.options) | eyes))?.game;
-        let (uniform, views) = self.materials.get(key)?;
+        let (uniform, views) = (&m.uniform, &m.views);
         let mut entries = vec![wgpu::BindGroupEntry {
             binding: 0,
             resource: uniform.as_entire_binding(),
@@ -811,9 +849,8 @@ impl GameShading {
 
     /// The shader and group of material slot `slot` this frame, if it can draw.
     pub fn draw(&self, slot: u32) -> Option<GameDraw<'_>> {
-        let (shader, key) = self.frame.get(slot as usize)?.as_ref()?;
-        let gpu = self.shaders.get(shader)?.1.as_ref().ok()?;
-        Some((gpu, self.groups.get(key)?))
+        let m = self.slot(slot)?;
+        Some((self.built(m)?, &m.group))
     }
 }
 
@@ -866,17 +903,20 @@ const SPARE_MATERIALS: usize = 128;
 /// images) are synced one after another and must not evict each other's.
 const RECENT: u64 = 16;
 
-fn material_key(m: &ShaderMaterial) -> String {
-    let mut key = m.shader.clone();
+/// A hash of what tells materials apart: shader name, param bits and texture names (decision
+/// 0902). Made without allocating; `Material::is` checks a hit in full.
+fn material_hash(m: &ShaderMaterial) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::hash::DefaultHasher::new();
+    m.shader.hash(&mut h);
     for p in m.params.iter().take(MAX_SHADER_PARAMS) {
-        key.push_str(&format!("|{:08x}", p.to_bits()));
+        h.write_u32(p.to_bits());
     }
-    key.push('#');
+    h.write_u8(0xff);
     for t in m.textures.iter().take(MAX_SHADER_TEXTURES) {
-        key.push_str(t);
-        key.push('|');
+        t.hash(&mut h);
     }
-    key
+    h.finish()
 }
 
 /// Where a [`ShaderSteps`] is: each step makes one module or pipeline, in the order a build
@@ -1159,13 +1199,22 @@ impl Renderer {
             g.stored = Arc::clone(&frame.game_shaders);
         }
         let mut problems = Vec::new();
-        let materials: Vec<Option<&ShaderMaterial>> = frame
+        // Last frame's list, refilled: its room is kept.
+        let mut slots = self
+            .game
+            .as_mut()
+            .map(|g| std::mem::take(&mut g.frame))
+            .unwrap_or_default();
+        slots.clear();
+        let now = self.game.as_mut().map_or(0, |g| {
+            g.now += 1;
+            g.now
+        });
+        let materials = frame
             .shader_materials
             .iter()
             .map(Some)
-            .chain(frame.bulk.iter().map(|b| b.shader.as_ref()))
-            .collect();
-        let mut slots = Vec::with_capacity(materials.len());
+            .chain(frame.bulk.iter().map(|b| b.shader.as_ref()));
         for m in materials {
             let Some(m) = m else {
                 slots.push(None);
@@ -1192,9 +1241,18 @@ impl Renderer {
                 slots.push(None);
                 continue;
             }
-            let key = material_key(m);
-            match self.ensure_game_group(&key, m) {
-                Ok(()) => slots.push(Some((m.shader.clone(), key))),
+            let hash = material_hash(m);
+            let found = self.game.as_mut().and_then(|g| {
+                let known = g.materials.get_mut(&hash)?.iter_mut().find(|k| k.is(m))?;
+                known.used = now;
+                Some(known.id)
+            });
+            if let Some(id) = found {
+                slots.push(Some((hash, id)));
+                continue;
+            }
+            match self.make_game_group(hash, m, now) {
+                Ok(id) => slots.push(Some((hash, id))),
                 Err(msg) => {
                     problems.push((m.shader.clone(), msg));
                     slots.push(None);
@@ -1208,6 +1266,74 @@ impl Renderer {
             g.evict();
         }
         problems
+    }
+
+    /// Builds every game shader stored in `GameShaders` that is new or changed since the store
+    /// was last looked at, so a shader first drawn in play compiles nothing then (decision
+    /// 0722); their stereo and coverage forms are warm-up's (`warm.rs`). The shaders compile
+    /// on warm-up's threads (decision 0904) and are kept in name order. A shader that does
+    /// not compile is reported where it is drawn, as before.
+    pub(super) fn warm_game_sources(&mut self, frame: &FrameData) {
+        // A loading frame's step builds them one unit at a time instead (decision 0919).
+        if self.step.is_some() {
+            return;
+        }
+        let store = &frame.game_shaders;
+        let seen = self
+            .warm
+            .game_built
+            .as_ref()
+            .is_some_and(|s| Arc::ptr_eq(s, store));
+        if seen || store.is_empty() {
+            return;
+        }
+        // A reference count: the store this look built.
+        self.warm.game_built = Some(Arc::clone(store));
+        if self.game.is_none() {
+            self.game = Some(GameShading::new(self));
+        }
+        // In name order: what is new or changed, with what it compiles from.
+        let mut todo = Vec::new();
+        for name in store.keys() {
+            // A source that cannot be had is reported by the frame that draws it.
+            let Ok(Some(source)) = self.game_shader_wanted(name, frame) else {
+                continue;
+            };
+            let stamp = shader_lib::stamp(&source, store);
+            // What an earlier step began goes on when it is of the same source.
+            let begun = self
+                .game
+                .as_mut()
+                .and_then(|g| g.building.remove(name))
+                .filter(|(src, st, _)| **src == *source && *st == stamp)
+                .and_then(|(.., steps)| steps);
+            let steps = match begun {
+                Some(steps) => Ok(steps),
+                None => self.plan_game_shader(&source, store).map(Box::new),
+            };
+            todo.push((name, source, stamp, Mutex::new(steps)));
+        }
+        if todo.is_empty() {
+            return;
+        }
+        let (device, pipes) = (&self.shared.device, &self.shared.pipes);
+        // Each item is locked once, by the worker that took it: the lock only lends the steps
+        // out mutably.
+        super::warm::build_all(&todo, self.warm_workers(), &self.warm.progress, |(.., steps)| {
+            if let Ok(steps) = steps.lock().unwrap_or_else(PoisonError::into_inner).as_mut() {
+                while !steps.done() {
+                    steps.step(device, pipes);
+                }
+            }
+        });
+        let Some(game) = self.game.as_mut() else {
+            return;
+        };
+        for (name, source, stamp, steps) in todo {
+            let steps = steps.into_inner().unwrap_or_else(PoisonError::into_inner);
+            let built = steps.and_then(|s| s.finish(&self.shared));
+            game.replace_shader(name, source, built, stamp);
+        }
     }
 
     /// Builds every game shader stored in `GameShaders` that is not built yet, with the forms
@@ -1235,16 +1361,8 @@ impl Renderer {
         if let Some(game) = self.game.as_ref() {
             for (name, (_, built, _)) in &game.shaders {
                 let Ok(shader) = built.as_ref() else { continue };
-                let wanted = [
-                    (stereo, Form::Stereo(false)),
-                    (stereo, Form::Stereo(true)),
-                    (coverage[0], Form::Coverage(false)),
-                    (coverage[1], Form::Coverage(true)),
-                ];
-                for (want, form) in wanted {
-                    if want && !shader.form_made(form) {
-                        forms.push((name.clone(), form)); // a short name per form left
-                    }
+                for form in shader.forms_left(stereo, coverage) {
+                    forms.push((name.clone(), form)); // a short name per form left
                 }
             }
         }
@@ -1280,25 +1398,33 @@ impl Renderer {
         ))
     }
 
-    /// Builds shader `name` if it is new or changed: `Ok(true)` once it is built, `Ok(false)`
-    /// while a loading frame's step left some of it for later (decision 0919).
-    fn ensure_game_shader(&mut self, name: &str, frame: &FrameData) -> Result<bool, String> {
+    /// The source to build shader `name` from when it is not built from its current source
+    /// yet, `None` when it is.
+    fn game_shader_wanted(&self, name: &str, frame: &FrameData) -> Result<Option<Arc<str>>, String> {
         let cached = self.game.as_ref().and_then(|g| g.shaders.get(name));
         let stored = &frame.game_shaders;
         // Stored sources are compared every frame (a pointer check, rarely a text compare);
         // a file is read once. Either way, a changed `game:` snippet rebuilds (decision 0751).
-        let source = match (cached, stored.get(name)) {
+        match (cached, stored.get(name)) {
             (Some((old, _, stamp)), Some(src))
                 if (Arc::ptr_eq(old, src) || **old == **src) && stamp_is_current(stamp, stored) =>
             {
-                None
+                Ok(None)
             }
-            (Some((_, _, stamp)), None) if name.ends_with(".wgsl") && stamp_is_current(stamp, stored) => None,
+            (Some((_, _, stamp)), None) if name.ends_with(".wgsl") && stamp_is_current(stamp, stored) => {
+                Ok(None)
+            }
             // The file as read before; only a snippet it includes changed. A reference count.
-            (Some((old, _, _)), None) if name.ends_with(".wgsl") => Some(Arc::clone(old)),
-            _ => Some(self.shader_source(name, frame)?),
-        };
-        if let Some(source) = source {
+            (Some((old, _, _)), None) if name.ends_with(".wgsl") => Ok(Some(Arc::clone(old))),
+            _ => self.shader_source(name, frame).map(Some),
+        }
+    }
+
+    /// Builds shader `name` if it is new or changed: `Ok(true)` once it is built, `Ok(false)`
+    /// while a loading frame's step left some of it for later (decision 0919).
+    fn ensure_game_shader(&mut self, name: &str, frame: &FrameData) -> Result<bool, String> {
+        if let Some(source) = self.game_shader_wanted(name, frame)? {
+            let stored = &frame.game_shaders;
             let stamp = shader_lib::stamp(&source, stored);
             // A build an earlier step began goes on when it is of the same source.
             let begun = self
@@ -1465,10 +1591,8 @@ impl Renderer {
         })
     }
 
-    fn ensure_game_group(&mut self, key: &str, m: &ShaderMaterial) -> Result<(), String> {
-        if self.game.as_ref().is_some_and(|g| g.groups.contains_key(key)) {
-            return Ok(());
-        }
+    /// Makes the group of material `m` (hash `hash`, not made yet) and returns its id.
+    fn make_game_group(&mut self, hash: u64, m: &ShaderMaterial, now: u64) -> Result<u64, String> {
         for t in m.textures.iter().take(MAX_SHADER_TEXTURES) {
             if !self.game.as_ref().is_some_and(|g| g.textures.contains_key(t)) {
                 let image = match self.game_image_tex(t) {
@@ -1567,9 +1691,25 @@ impl Renderer {
         // Kept to make the skinned groups of a frame (decision 0185); views are reference
         // counted handles.
         let views = views.into_iter().cloned().collect();
-        game.groups.insert(key.to_string(), group);
-        game.materials.insert(key.to_string(), (uniform, views));
-        Ok(())
+        let id = game.next_id;
+        game.next_id += 1;
+        let material = Material {
+            id,
+            shader: m.shader.clone(),
+            params: m
+                .params
+                .iter()
+                .take(MAX_SHADER_PARAMS)
+                .map(|p| p.to_bits())
+                .collect(),
+            textures: m.textures.iter().take(MAX_SHADER_TEXTURES).cloned().collect(),
+            group,
+            uniform,
+            views,
+            used: now,
+        };
+        game.materials.entry(hash).or_default().push(material);
+        Ok(id)
     }
 }
 
