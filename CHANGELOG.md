@@ -17,18 +17,15 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   replay never deletes (#613).
 - Added: scatter `plant_many` and `occupied` plant and check many copies in one call, and `near`
   and `plant` are much cheaper (0857, #619).
-<<<<<<< HEAD
 - Added: web pages can play games with editable ground and running water; `games/many-hands` is one
   (0980, #635), `games/paper-boats` (boats, lava and ink) another (0982, #635).
 - Fixed: packages now carry the notices of C code inside crates, of crates published without a
   license text, and of the Rust standard library (0981, #635).
-=======
 - Fixed: water, paths and plants at the rim of a ground edit read the new ground, and a restored
   snapshot no longer differs from the run it came from there. State hashes of runs that edit
   ground beside water or paths change (0983, #636).
 - Fixed: after a scene change, ground and other code-built meshes and images no longer show the
   last scene's until they are edited (0984, #636).
->>>>>>> claude/ground-fixes
 
 ## [0.9.0] - 2026-12-24
 
