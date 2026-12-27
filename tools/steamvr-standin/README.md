@@ -29,9 +29,11 @@ artifact.
 1. Close SteamVR. `.\install.ps1 -Driver <build>\sproutyard_standin` (prints its backup folder).
    CI's artifact unpacks without that folder: give the folder it was unpacked into.
 2. `sproutyard standin script.json` (waits up to 120 s for the driver).
-3. Start SteamVR, close its dashboard, then start the game (`sproutyard xr <scene>` or a
-   packaged VR game). Controllers reach a game only while its session is `focused`: check
-   `session_states` in the report, and let the run last 30 s or more.
+3. Turn SteamVR's dashboard off, start SteamVR, then the game (`sproutyard xr <scene>` or a
+   packaged VR game). Controllers reach a game only while its session is `focused`
+   (`session_states` in the report), and an open dashboard takes the focus. With SteamVR
+   closed, set `"dashboard": {"enableDashboard": false}` in `steamvr.vrsettings`; step 5
+   puts the file back. The `Room Setup` alert does no harm.
 4. When the player ends, the devices drop out within a second. Restart SteamVR to get the real
    headset back; with the player not running the driver tells SteamVR it found no headset.
 5. Take it out: `.\install.ps1 -Remove`; `.\install.ps1 -Restore <backup folder>` puts both
