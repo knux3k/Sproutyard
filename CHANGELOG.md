@@ -37,7 +37,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 - Fixed: after a scene change, ground and other code-built meshes and images no longer show the
   last scene's until they are edited (0984, #636).
 
-Internal: #634.
+Internal: #634, #637.
 
 ## [0.9.0] - 2026-12-24
 
