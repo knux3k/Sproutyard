@@ -69,6 +69,11 @@ impl PipelineMaker {
         self.late_now.store(on, Ordering::Relaxed);
     }
 
+    /// Whether pipelines made now are late.
+    pub fn is_late(&self) -> bool {
+        self.late_now.load(Ordering::Relaxed)
+    }
+
     /// The first [`LATE_NAMED`] late pipelines, in the order made: label, sample count, colour
     /// and depth formats, and the view mask of a stereo pipeline.
     pub fn late(&self) -> Vec<String> {

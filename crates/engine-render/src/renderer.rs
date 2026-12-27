@@ -82,6 +82,7 @@ pub(crate) use pipelines::{LitPipelines, depth_fragment, depth_pipeline, depth_t
 pub(crate) use shadows::shadow_depth_state;
 pub(crate) use shared::write_growable;
 pub(crate) use sprites::SpriteVertex;
+pub use warm::WarmProgress;
 
 /// Anisotropic filtering of model textures (decision 0280).
 pub const MATERIAL_ANISOTROPY: u16 = 16;
@@ -699,6 +700,9 @@ impl Renderer {
         }
         self.sync_game_meshes(frame);
         self.sync_game_images(frame);
+        // Stored game shaders compile together on warm-up's threads before drawn ones are
+        // looked up (decision 0904).
+        self.warm_game_sources(frame);
         for (shader, msg) in self.sync_game_shaders(frame) {
             errors.push(
                 Diagnostic::error(codes::SHADER, format!("{shader}: {msg}"))
