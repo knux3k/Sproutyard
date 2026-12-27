@@ -106,9 +106,10 @@ jobs:
   android:
     name: package android, device check on an emulator
     runs-on: ubuntu-latest
-    timeout-minutes: 80
+    timeout-minutes: 120
     env:
       TICKS: 600
+      SPROUTYARD_BUNDLETOOL: ${{ github.workspace }}/target/bundletool.jar
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@1.101.0
@@ -119,8 +120,13 @@ jobs:
           key: package-android
       - name: System libraries and libclang (QuickJS bindings for Android)
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config libclang-dev
+      - name: Google's bundletool and the SDK level Google Play asks for (decision 0991)
+        run: |
+          mkdir -p target
+          curl -sSfL -o "$SPROUTYARD_BUNDLETOOL" https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" > /dev/null
       - name: Package
-        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target android --out target/packages
+        run: cargo run --locked -q -p engine-cli -- --json package "$GAME" --target android --target google-play --out target/packages
       - name: Desktop hash of the entry scene
         run: |
           entry=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['entry'])" "target/packages/$(basename "$GAME")-android/game.package.json")
@@ -145,6 +151,16 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-android" target/desktop-run.json "$TICKS"
+      # The store's bundle on the Android it targets, with 16 KB memory pages.
+      - name: Device check of the Google Play bundle
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis_ps16k
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          disable-animations: true
+          script: python3 scripts/android-device-check.py "target/packages/$(basename "$GAME")-google-play" target/desktop-run.json "$TICKS"
 
   frame-on-arm64:
     name: steam-frame package on ARM64

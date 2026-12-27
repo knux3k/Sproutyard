@@ -149,6 +149,10 @@ fn every_template_makes_a_game_the_autopilot_wins() {
             serde_json::from_str(&std::fs::read_to_string(root.join(name).join("marionette.json")).unwrap())
                 .unwrap();
         assert_eq!(project["package"]["entry"], "scenes/title.scene.json", "{name}");
+        assert_eq!(
+            project["package"]["keep_escape"], true,
+            "{name}: Escape pauses (0992)"
+        );
         assert!(project["kits"]["menus"].is_object(), "{name}: kit not recorded");
         for f in [
             "scenes/title.scene.json",

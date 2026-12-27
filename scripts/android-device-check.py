@@ -3,23 +3,63 @@
 
 Usage: android-device-check.py <package folder> <desktop run json> <ticks>
 
-Installs the package's APK with adb, asks the app for a device check (`files/check.json`, read
+Installs the package's APK with adb (an app bundle through bundletool, named by
+SPROUTYARD_BUNDLETOOL, as Google Play would send it: decision 0991), asks the app for a device check (`files/check.json`, read
 by engine_cli::phone) and starts it. Once its window run has started (`files/check-phase.json`)
 it sends the app to the home screen and back once, then waits for `files/check-result.json`.
 Then checks that the headless hash on the device equals the desktop's (`sproutyard --json run
 <entry> --headless --ticks <ticks> --seed 0`), that the windowed run played every tick, and that
-it was suspended and went on at least once. Prints the result and, on failure, the device log.
+it was suspended and went on at least once. Then starts the app once more, which a process left
+over from the closed game would break (decision 0992). Prints the result and, on failure, the device log.
 """
 
 import json
+import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 
 def adb(*args, input=None, check=True):
     return subprocess.run(["adb", *args], input=input, capture_output=True, check=check, timeout=300)
+
+
+def install(app):
+    """Installs an APK, or the APKs that bundletool makes from a bundle for this device."""
+    if app.suffix == ".apk":
+        adb("install", "-r", str(app))
+        return
+    tool = ["java", "-jar", os.environ["SPROUTYARD_BUNDLETOOL"]]
+    with tempfile.TemporaryDirectory() as tmp:
+        apks = str(Path(tmp) / "app.apks")
+        subprocess.run([*tool, "build-apks", f"--bundle={app}", f"--output={apks}", "--connected-device"], check=True, timeout=600)
+        subprocess.run([*tool, "install-apks", f"--apks={apks}"], check=True, timeout=600)
+
+
+def ask_check(app_id, ticks):
+    """Leaves a request for a device check in the app's folder and clears the last one's files."""
+    request = json.dumps({"ticks": ticks}).encode()
+    adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/check-phase.json files/error.txt && cat > files/check.json'", input=request)
+
+
+def starts_again(app_id, activity):
+    """True when the closed game starts and plays once more."""
+    ask_check(app_id, 30)
+    adb("shell", "am", "start", "-n", activity)
+    deadline = time.monotonic() + 5 * 60
+    while time.monotonic() < deadline:
+        time.sleep(5)
+        result = app_file(app_id, "check-result.json")
+        if result:
+            return json.loads(result).get("ok") is True
+        error = app_file(app_id, "error.txt")
+        if error or crashed(app_id):
+            print("second start:", error)
+            return False
+    print("second start: no result")
+    return False
 
 
 def app_file(app_id, name):
@@ -74,9 +114,11 @@ def main():
     manifest = json.loads((package / "game.package.json").read_text())
     app_id = manifest["android_id"]
     want_hash = json.loads(desktop.read_text())["state_hash"]
-    adb("install", "-r", str(package / manifest["binary"]))
-    request = json.dumps({"ticks": ticks}).encode()
-    adb("shell", f"run-as {app_id} sh -c 'mkdir -p files && rm -f files/check-result.json files/check-phase.json files/error.txt && cat > files/check.json'", input=request)
+    install(package / manifest["binary"])
+    page = adb("shell", "getconf", "PAGE_SIZE", check=False).stdout.decode().strip()
+    sdk = adb("shell", "getprop", "ro.build.version.sdk", check=False).stdout.decode().strip()
+    print(f"device: Android API {sdk}, memory pages of {page} bytes")
+    ask_check(app_id, ticks)
     activity = f"{app_id}/android.app.NativeActivity"
     adb("logcat", "-b", "crash", "-c", check=False)
     adb("shell", "am", "start", "-W", "-n", activity)
@@ -136,6 +178,8 @@ def main():
         problems.append(f"the windowed run played {windowed.get('ticks')} of {ticks} ticks")
     if (frames.get("suspends") or 0) < 1:
         problems.append("the windowed run was never suspended and resumed")
+    if not problems and not starts_again(app_id, activity):
+        problems.append("the game did not start again after it closed")
     if problems:
         print("\n".join(problems))
         print(adb("logcat", "-d", "-b", "crash", check=False).stdout.decode(errors="replace"))

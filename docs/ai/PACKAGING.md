@@ -56,6 +56,18 @@ entry scene headless (hash equal to the desktop's) and then in the window, sent 
 writing `files/check-result.json`. The skill page `android.md` of `sproutyard-package-game`
 has the `adb` commands.
 
+### Google Play
+
+`--target google-play` (decision 0991, `crates/engine-package/src/play.rs`) builds the same app as
+`android` and writes it as `<game>.aab` with Google's `bundletool`, signed with `jarsigner`, plus
+`PLAY-CHECKLIST.md`. A build stops when it breaks a rule of the store: a target SDK under 36, or a
+library that devices with 16 KB memory pages cannot load (checked for APKs too). What the game's
+owner must still give is listed, not refused: `play_problems` in `game.package.json` and
+`warnings` of `package_build`. The rules and the day they were read are constants in `play.rs`;
+read them again about once a year (Play moves the target SDK each August). Licences and credits
+are inside the app (`assets/licenses/`, `assets/CREDITS.txt`), in APKs too. `--target all` leaves
+it out.
+
 ## What a package holds
 
 - The binary, named after the game (`marionette.json` `name`). With no arguments it reads
@@ -154,6 +166,8 @@ those.
   `scripts/package-sysroots.sh target/sysroots` and export the two variables it prints
   (`SPROUTYARD_SYSROOT_X86_64`, `SPROUTYARD_SYSROOT_AARCH64`). The sysroots hold the ALSA
   and udev (gamepad) libraries of Ubuntu 20.04 (glibc 2.31) so the binary never links the build machine's newer one.
+- `google-play` also needs SDK platform 36 or newer and `SPROUTYARD_BUNDLETOOL` naming
+  `bundletool-all-<version>.jar`.
 - Android target: the Android SDK (`ANDROID_HOME`) with build-tools and a platform, the NDK
   r26+ (`ANDROID_NDK_HOME` or under the SDK), Java, libclang, and
   `rustup target add aarch64-linux-android x86_64-linux-android`. GitHub's Ubuntu runners have

@@ -7,6 +7,12 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Added: `package --target google-play` makes the app bundle Google Play takes, checks it against the
+  store's technical rules and writes a checklist of what is left; `package.privacy_url` and the menus
+  kit's `privacy` show a privacy policy (0991, #643).
+- Fixed: on Android, Back works as Escape, `package.keep_escape` counts, a closed game starts again,
+  and licence texts are inside the app (0992, #643).
+- Fixed: made games with menus pause on Escape when packaged, instead of closing (0992, #643).
 - Added: a game with its own `Cargo.toml` plays in the headset too: packaging reads VR from its
   features or an `XrRig` in its scenes, and warns when the binary lacks `xr` (#580).
 - Added: packaged games can keep the Escape key for themselves with `package.keep_escape`, and
