@@ -765,6 +765,17 @@ fn build_chunks(
     Ok(())
 }
 
+/// The ground that vertices `[x0, z0, x1, z1]` (inclusive) shape: a vertex bends every cell it
+/// is a corner of, so the rectangle reaches one cell past them on each side (decision 0983).
+fn vertices_rect(origin_mm: &[i64; 3], cell: i64, [x0, z0, x1, z1]: [usize; 4]) -> GroundRect {
+    GroundRect {
+        x_mm: origin_mm[0] + (x0 as i64 - 1) * cell,
+        z_mm: origin_mm[2] + (z0 as i64 - 1) * cell,
+        width_mm: (x1 as i64 - x0 as i64 + 2) * cell,
+        depth_mm: (z1 as i64 - z0 as i64 + 2) * cell,
+    }
+}
+
 /// FNV-1a over every field but the edits, plus the position and whether it is off.
 fn look_hash(t: &Terrain, tr: &Transform, off: bool) -> u64 {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
@@ -887,12 +898,8 @@ fn edit_in(
         s.dirty.insert(c);
     }
     let cell = s.grid.cell_mm;
-    tw.changed.push(GroundRect {
-        x_mm: s.origin_mm[0] + t.x0 as i64 * cell,
-        z_mm: s.origin_mm[2] + t.z0 as i64 * cell,
-        width_mm: (t.x1 - t.x0) as i64 * cell,
-        depth_mm: (t.z1 - t.z0) as i64 * cell,
-    });
+    tw.changed
+        .push(vertices_rect(&s.origin_mm, cell, [t.x0, t.z0, t.x1, t.z1]));
     let Some(mut comp) = world.get_mut::<Terrain>(s.entity) else {
         return Err("the terrain's entity is gone".into());
     };
