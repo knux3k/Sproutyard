@@ -1,10 +1,12 @@
 // What the buttons say and do, and the ready-made tanks.
 export type Tool = { name: string; say: string; icon: string; tool: number; kind: number; color: number[] };
 
-const fluid = (name: string, kind: number, color: number[], say: string): Tool => ({ name, say, icon: "drop", tool: 0, kind, color });
+const fluid = (name: string, kind: number, color: number[], say: string): Tool => ({ name, say, icon: "liquid", tool: 0, kind, color });
 const solid = (name: string, kind: number, color: number[], say: string): Tool => ({ ...fluid(name, kind, color, say), icon: "brick" });
-const powder = (name: string, kind: number, color: number[], say: string): Tool => ({ ...fluid(name, kind, color, say), icon: "grains" });
+const powder = (name: string, kind: number, color: number[], say: string): Tool => ({ ...fluid(name, kind, color, say), icon: "powder" });
 const thing = (name: string, icon: string, tool: number, color: number[], say: string): Tool => ({ name, say, icon, tool, kind: 0, color });
+
+const PLAIN = [0.79, 0.85, 0.89]; // colour is for what is poured
 
 /** The rows of tabs: what each one's 14 places hold. */
 export const LIQUIDS: Tool[] = [
@@ -50,9 +52,9 @@ export const SOLIDS: Tool[] = [
 const CRUSHED = ["Snow", "Grit", "Wax dust", "Sugar", "Hg frost", "Filings", "Shards", "Dry snow"];
 export const GASES: Tool[] = [
   { ...fluid("Fire", 50, [1, 0.32, 0.03], "Lights what burns."), icon: "flame" },
-  { ...fluid("Hydrogen", 54, [0.55, 0.62, 1], "Rises fast. One spark and it goes off, and leaves water."), icon: "cloud" },
-  { ...fluid("CO2", 55, [0.55, 0.6, 0.66], "Cold and heavy. Sinks, and puts out fire."), icon: "cloud" },
-  { ...fluid("Steam", 48, [0.85, 0.9, 0.95], "Turns back to water where it cools."), icon: "cloud" },
+  { ...fluid("Hydrogen", 54, [0.55, 0.62, 1], "Rises fast. One spark and it goes off, and leaves water."), icon: "gas" },
+  { ...fluid("CO2", 55, [0.55, 0.6, 0.66], "Cold and heavy. Sinks, and puts out fire."), icon: "gas" },
+  { ...fluid("Steam", 48, [0.85, 0.9, 0.95], "Turns back to water where it cools."), icon: "gas" },
 ];
 
 const POURED: Tool[][] = [LIQUIDS, POWDERS, SOLIDS, GASES];
@@ -61,16 +63,16 @@ const POURED: Tool[][] = [LIQUIDS, POWDERS, SOLIDS, GASES];
 export function pours(tab: number, slot: number, loose: boolean): Tool {
   const t = POURED[tab][slot];
   if (tab !== 2 || !loose) return t;
-  return { ...t, name: CRUSHED[slot], kind: t.kind + CRUSH, icon: "grains" };
+  return { ...t, name: CRUSHED[slot], kind: t.kind + CRUSH, icon: "powder" };
 }
 
 /** The row that is always there. */
 export const HANDS: Tool[] = [
-  thing("Heat", "flame", 1, [1, 0.32, 0.03], "Hold to heat."),
-  thing("Cool", "flake", 2, [0.3, 0.7, 1], "Hold to cool."),
-  thing("Stir", "stir", 3, [0.85, 0.88, 0.92], "Drag to mix. Breaks solids down to powder."),
+  thing("Heat", "flame", 1, PLAIN, "Hold to heat."),
+  thing("Cool", "flake", 2, PLAIN, "Hold to cool."),
+  thing("Stir", "stir", 3, PLAIN, "Drag to mix. Breaks solids down to powder."),
   thing("Tap", "tap", 7, [0.95, 0.72, 0.2], "Tap the tank to place it. It pours what you poured last."),
-  thing("Erase", "erase", 9, [0.95, 0.35, 0.4], "Rubs out everything, taps too."),
+  thing("Erase", "erase", 9, PLAIN, "Rubs out everything, taps too."),
 ];
 /** What stays where it is put. */
 export const BLOCKS: Tool[] = [
@@ -81,10 +83,8 @@ export const BLOCKS: Tool[] = [
   thing("Fuse", "fuse", 11, [0.95, 0.6, 0.2], "Draw a line. Fire runs along it."),
   thing("Fan", "fan", 12, [0.2, 0.85, 0.75], "Blows gas, liquid and powder. Press the button again to turn it."),
 ];
-export const TOOLS: Tool[] = [...HANDS, ...BLOCKS, thing("Drain", "drain", 8, [0.6, 0.35, 0.8], "Whatever touches it is gone.")];
-export const TABS = [
-  { name: "Liquids", icon: "drop" }, { name: "Powders", icon: "grains" }, { name: "Solids", icon: "brick" }, { name: "Gases", icon: "cloud" }, { name: "Blocks", icon: "blocks" },
-];
+export const TOOLS: Tool[] = [...HANDS, ...BLOCKS, thing("Drain", "drain", 8, PLAIN, "Whatever touches it is gone.")];
+export const TABS = ["Liquids", "Powders", "Solids", "Gases", "Blocks"];
 
 /** What the job says is under the finger: kinds from 1, walls from 71. */
 export const NAMES: Record<number, string> = {

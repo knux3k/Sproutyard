@@ -14,7 +14,7 @@ ones, Heat view (H) shows temperatures, Space pauses.
 | `scenes/scripts/lab.ts` | Screen layout, input, sounds; hands the brush to the job each tick. |
 | `scenes/scripts/kit.ts` | The tools and what each tank starts with. |
 | `scenes/shaders/tank.wgsl` | Draws the tank from the job's four images (`JobImages`). |
-| `tools/art.py`, `tools/scene.py` | Plates, icons and sounds made in code; the scene recipe. |
+| `tools/art.py`, `tools/tanks.py`, `tools/scene.py` | Tiles, icons and sounds made in code; the tank menu's pictures, cut from screenshots; the scene recipe. |
 | `web/index.html`, `web/make.sh` | A page that plays the web package from any static host. |
 | `tests/volcano` | Lava runs into the sea, which boils. |
 | `tests/quench`, `tests/nitro` | Lava poured into water; nitro set off with heat. |

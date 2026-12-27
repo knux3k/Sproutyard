@@ -1,28 +1,37 @@
 {
   "files": [
     {
-      "path": "blocks.png"
+      "path": "bar-250.png"
     },
     {
-      "path": "brick.png"
+      "path": "bar-60.png"
+    },
+    {
+      "path": "bar-90.png"
+    },
+    {
+      "path": "brick-112x148.png"
+    },
+    {
+      "path": "brick-201x62.png"
     },
     {
       "path": "burner.png"
     },
     {
+      "path": "card-frame.png"
+    },
+    {
+      "path": "card.png"
+    },
+    {
       "path": "chiller.png"
     },
     {
-      "path": "chip.png"
-    },
-    {
-      "path": "cloud.png"
+      "path": "down.png"
     },
     {
       "path": "drain.png"
-    },
-    {
-      "path": "drop.png"
     },
     {
       "path": "erase.png"
@@ -43,37 +52,175 @@
       "path": "flake.png"
     },
     {
+      "path": "flame-306x97.png"
+    },
+    {
+      "path": "flame-352x109.png"
+    },
+    {
       "path": "flame.png"
+    },
+    {
+      "path": "frame-112x148.png"
+    },
+    {
+      "path": "frame-112x86.png"
+    },
+    {
+      "path": "frame-117x62.png"
+    },
+    {
+      "path": "frame-117x97.png"
+    },
+    {
+      "path": "frame-172x148.png"
+    },
+    {
+      "path": "frame-172x86.png"
+    },
+    {
+      "path": "frame-201x62.png"
+    },
+    {
+      "path": "frame-201x97.png"
+    },
+    {
+      "path": "frame-306x97.png"
+    },
+    {
+      "path": "frame-352x109.png"
+    },
+    {
+      "path": "frame-82x74.png"
+    },
+    {
+      "path": "frame-84x74.png"
     },
     {
       "path": "fuse.png"
     },
     {
+      "path": "gas-306x97.png"
+    },
+    {
+      "path": "gas-352x109.png"
+    },
+    {
       "path": "gauge.png"
     },
     {
-      "path": "grains.png"
+      "path": "liquid-112x86.png"
+    },
+    {
+      "path": "liquid-117x62.png"
     },
     {
       "path": "metal.png"
     },
     {
-      "path": "panel.png"
-    },
-    {
       "path": "pause.png"
     },
     {
-      "path": "ring.png"
+      "path": "plate-112x148.png"
     },
     {
-      "path": "row.png"
+      "path": "plate-112x86.png"
+    },
+    {
+      "path": "plate-117x62.png"
+    },
+    {
+      "path": "plate-117x97.png"
+    },
+    {
+      "path": "plate-172x148.png"
+    },
+    {
+      "path": "plate-172x86.png"
+    },
+    {
+      "path": "plate-201x62.png"
+    },
+    {
+      "path": "plate-201x97.png"
+    },
+    {
+      "path": "plate-306x97.png"
+    },
+    {
+      "path": "plate-352x109.png"
+    },
+    {
+      "path": "plate-82x74.png"
+    },
+    {
+      "path": "plate-84x74.png"
+    },
+    {
+      "path": "play.png"
+    },
+    {
+      "path": "powder-112x148.png"
+    },
+    {
+      "path": "powder-117x97.png"
+    },
+    {
+      "path": "powder-172x86.png"
+    },
+    {
+      "path": "powder-201x62.png"
+    },
+    {
+      "path": "ring.png"
     },
     {
       "path": "stir.png"
     },
     {
       "path": "swap.png"
+    },
+    {
+      "path": "tab-128.png"
+    },
+    {
+      "path": "tab-74.png"
+    },
+    {
+      "path": "tank-0.png"
+    },
+    {
+      "path": "tank-1.png"
+    },
+    {
+      "path": "tank-10.png"
+    },
+    {
+      "path": "tank-11.png"
+    },
+    {
+      "path": "tank-2.png"
+    },
+    {
+      "path": "tank-3.png"
+    },
+    {
+      "path": "tank-4.png"
+    },
+    {
+      "path": "tank-5.png"
+    },
+    {
+      "path": "tank-6.png"
+    },
+    {
+      "path": "tank-7.png"
+    },
+    {
+      "path": "tank-8.png"
+    },
+    {
+      "path": "tank-9.png"
     },
     {
       "path": "tap.png"

@@ -10,11 +10,9 @@ const IMG = 112000;
 const CELLS = 7900;
 const CELLS_UPRIGHT = 6200; // an upright screen is a phone, which has less to spend on a tick
 const VIEW = 10; // the camera's height in the world
-const DARK = { r: 0.006, g: 0.009, b: 0.013, a: 1 };
-const CHIP = { r: 0.016, g: 0.024, b: 0.034, a: 1 };
-const PALE = { r: 0.76, g: 0.84, b: 0.9, a: 1 };
-const DIM = { r: 0.36, g: 0.43, b: 0.5, a: 1 };
-const OPEN = { r: 0.05, g: 0.1, b: 0.15, a: 1 }; // the tab that is open
+// The screen's colours, as light. Colour itself is kept for what is poured, and for one accent.
+const ink = (r: number, g: number, b: number, a = 1) => ({ r: (r / 255) ** 2.2, g: (g / 255) ** 2.2, b: (b / 255) ** 2.2, a });
+const BENCH = ink(16, 22, 28), TRAY = ink(27, 36, 45), PLATE = ink(39, 51, 62), HELD = ink(56, 72, 86), PALE = ink(236, 242, 246), DIM = ink(168, 184, 196), AMBER = ink(255, 176, 84);
 const NONE = { r: 0, g: 0, b: 0, a: 0 };
 const BRUSH = [1.6, 3.4, 6.5];
 const SIZES = ["Small", "Medium", "Large"];
@@ -31,7 +29,7 @@ function picture(name: string, at: Look, image: string, color: any, action?: str
 function label(name: string, at: Look, text: string, size: number, color: any, align = "Center", wrap = false): void {
   engine.spawn({
     UiNode: { anchor: at.anchor, offset: { x: at.x, y: at.y }, size: { x: at.w, y: at.h }, layer: at.layer ?? 3 }, UiText: { text, size, color },
-    UiTextStyle: { font: "builtin:sans", align, wrap, line_height: 1.15, outline: { width: 0, color: DARK }, shadow: { color: DARK, offset: { x: 0, y: 0 } } },
+    UiTextStyle: { font: "builtin:sans", align, wrap, line_height: 1.15, outline: { width: 0, color: BENCH }, shadow: { color: BENCH, offset: { x: 0, y: 0 } } },
   }, name);
 }
 function write(name: string, text: string): void {
@@ -42,36 +40,43 @@ function drop(prefix: string): void {
   for (const e of engine.query("UiNode")) if (e.name?.startsWith(prefix)) engine.destroy(e);
 }
 
-type Face = { name: string; icon: string; color: number[]; on: boolean; tab?: boolean };
-const LIT = [0.85, 0.88, 0.92], AMBER = [0.95, 0.72, 0.2];
-const BUTTONS = 28, SLOTS = 7, HAND = 21; // where the 14 places and the last row begin
+type Face = { name: string; icon: string; color: any; on: boolean; big?: boolean };
+type Box = { x: number; y: number; w: number; h: number };
 const FILLED = [14, 10, SOLIDS.length, 4]; // things to pour in each tab
-const SWITCH = SOLIDS.length; // the place in the tab of solids that turns bricks to powder
+const SLOTS = 7, HAND = 21; // where the numbers of the tray's 14 buttons and of the tools begin
+const SWITCH = SOLIDS.length; // the place among the solids that turns bricks to powder
+// The tray of each tab: columns, rows and the size of a tile, upright and wide. The tiles always
+// fill it, so few things get big ones. tools/art.py draws the plates and samples in these sizes.
+const TRAY_UP = [[5, 3, 117, 62], [5, 2, 117, 97], [3, 3, 201, 62], [2, 2, 306, 97], [3, 2, 201, 97]];
+const TRAY_WIDE = [[3, 5, 112, 86], [2, 5, 172, 86], [3, 3, 112, 148], [1, 4, 352, 109], [2, 3, 172, 148]];
+const GAP = 8;
 
-/** What the 28 buttons show, in four rows: five tabs, heat view, pause; the tab's 14 places;
- * heat, cool, stir, tap, erase, brush. A place may be empty. */
-function faces(s: any): (Face | null)[] {
-  const out: (Face | null)[] = TABS.map((t, i) => ({ ...t, color: i === s.tab ? AMBER : LIT, on: false, tab: i === s.tab }));
-  out.push({ name: "Heat view", icon: "gauge", color: [1, 0.3, 0.2], on: s.heat }, { name: s.paused ? "Go on" : "Pause", icon: "pause", color: LIT, on: s.paused });
-  for (let i = 0; i < 14; i++) {
-    if (s.tab === 4) {
-      const t = BLOCKS[i];
-      out.push(t ? { name: t.name, icon: t.tool === 12 ? `fan${s.way}` : t.icon, color: t.color, on: s.hand === HANDS.length + i } : null);
-    } else if (i < FILLED[s.tab]) {
-      const t = pours(s.tab, i, s.loose);
-      out.push({ name: t.name, icon: t.icon, color: t.color, on: s.hand < 0 && s.tab === s.from && s.slot === i });
-    } else if (s.tab === 2 && i === SWITCH) out.push({ name: s.loose ? "To bricks" : "To powder", icon: "swap", color: AMBER, on: false });
-    else out.push(null);
+/** The tiles of the open tab. */
+function tiles(s: any): Face[] {
+  if (s.tab === 4) {
+    return BLOCKS.map((t, i) => ({ name: t.name, icon: t.tool === 12 ? `fan${s.way}` : t.icon, color: col(t.color), on: s.hand === HANDS.length + i }));
   }
-  HANDS.forEach((t, i) => {
-    // The tap wears the colour of what it will pour.
-    out.push({ name: t.name, icon: t.icon, color: t.tool === 7 ? pours(s.from, s.slot, s.loose).color : t.color, on: s.hand === i });
-  });
-  out.push({ name: SIZES[s.size], icon: "ring", color: LIT, on: false }, { name: "Drain", icon: "drain", color: [0.6, 0.35, 0.8], on: s.hand === TOOLS.length - 1 });
+  const out: Face[] = [];
+  for (let i = 0; i < FILLED[s.tab]; i++) {
+    const t = pours(s.tab, i, s.loose);
+    out.push({ name: t.name, icon: t.icon, color: col(t.color), on: s.hand < 0 && s.tab === s.from && s.slot === i, big: true });
+  }
+  if (s.tab === 2) out.push({ name: s.loose ? "To bricks" : "To powder", icon: "swap", color: AMBER, on: false });
   return out;
 }
 
-/** Where the tank may stand, in pixels of the screen's own scale, and the buttons round it. */
+/** The tools that are always at hand. */
+function tools(s: any): Face[] {
+  const out: Face[] = HANDS.map((t, i) => {
+    // The tap wears the colour of what it will pour.
+    const color = t.tool === 7 ? col(pours(s.from, s.slot, s.loose).color) : PALE;
+    return { name: t.name, icon: t.icon, color, on: s.hand === i };
+  });
+  out.push({ name: SIZES[s.size], icon: "ring", color: PALE, on: false }, { name: "Drain", icon: "drain", color: PALE, on: s.hand === TOOLS.length - 1 });
+  return out;
+}
+
+/** Lays out the screen for its shape: the bar on top, the tank, and the tray with the tools. */
 function layout(self: Entity): void {
   const s = self.state, aspect = engine.screen.aspect, wide = aspect >= 1;
   s.aspect = aspect;
@@ -79,29 +84,67 @@ function layout(self: Entity): void {
   // The screen is 640 units wide upright and 720 units high on its side.
   engine.setResource("ScreenUiScale", { reference: wide ? { x: 1280, y: 720 } : { x: 640, y: 1138 }, mode: "MatchWidthOrHeight", match_height: wide ? 1 : 0 });
   const W = wide ? 720 * aspect : 640, H = wide ? 720 : 640 / aspect;
-  const cols = wide ? 4 : 7, rows = BUTTONS / cols, gap = wide ? 6 : 5;
-  const cw = wide ? 88 : (W - 14 - gap * 6) / 7, ch = wide ? (H - 20 - gap * 6) / 7 : 80;
-  for (let i = 0; i < BUTTONS; i++) {
-    // The four rows of an upright screen are the four columns of a wide one.
-    const cx = wide ? Math.floor(i / 7) : i % 7, cy = wide ? i % 7 : Math.floor(i / 7);
-    const x = (wide ? 10 : 7) + cx * (cw + gap), y = wide ? 10 + cy * (ch + gap) : -(10 + (rows - 1 - cy) * (ch + gap));
-    const at = (dx: number, dy: number, w: number, h: number, layer: number): Look => ({ anchor: wide ? "TopLeft" : "BottomLeft", x: x + dx, y: wide ? y + dy : y - (ch - dy - h), w, h, layer });
-    picture(`hud-c${i}`, at(0, 0, cw, ch, 1), "chip", CHIP, `t${i + 1}`);
-    picture(`hud-i${i}`, at((cw - 36) / 2, ch / 2 - 34, 36, 36, 2), "drop", CHIP);
-    label(`hud-n${i}`, at(0, ch / 2 + 9, cw, 24, 3), "", 16, PALE);
-  }
-  const left = wide ? cols * (cw + gap) + 10 : 0, tw = 104, th = wide ? 50 : 58, ty = 10;
-  [["Tanks", "tanks"], ["Clear", "clear"]].forEach(([text, action], i) => {
-    const x = left + 10 + i * (tw + gap);
-    picture(`hud-a${i}`, { anchor: "TopLeft", x, y: ty, w: tw, h: th }, "chip", CHIP, action);
-    label(`hud-l${i}`, { anchor: "TopLeft", x, y: ty + (th - 24) / 2, w: tw, h: 26 }, text, 21, PALE);
+  const left = wide ? 372 : 0, pad = 10, tabs = wide ? 48 : 54, tray = wide ? 462 : 202, tool = wide ? 74 : 74;
+  const foot = wide ? 2 * tool + GAP + pad : tool + pad; // the tools' height, with the space under them
+  const top = wide ? pad : H - foot - pad - tray - pad - tabs; // where the tabs begin
+  s.tray = { x: 0, y: top, w: wide ? left : W, h: tabs + tray + 2 * pad, in: top + tabs + pad, tabs };
+  s.room = { x: left + pad, y: 76, w: W - left - 2 * pad, h: (wide ? H - pad : top - 48) - 76, W, H };
+  // The bar: which tank it is, a fresh start, and on the right how it is looked at.
+  const x = left + pad;
+  picture("hud-tank", spot(x, pad, 250, 56), "bar-250", PLATE, "tanks");
+  label("hud-tankname", spot(x + 16, pad + 15, 190, 30, 3), "", 22, PALE, "Left");
+  picture("hud-tankdown", spot(x + 214, pad + 18, 22, 22, 3), "down", DIM);
+  picture("hud-clear", spot(x + 258, pad, 90, 56), "bar-90", PLATE, "clear");
+  label("hud-clearname", spot(x + 258, pad + 15, 90, 30, 3), "Clear", 22, PALE);
+  picture("hud-heat", spot(W - pad - 128, pad, 60, 56), "bar-60", PLATE, "t6");
+  picture("hud-heaticon", spot(W - pad - 115, pad + 11, 34, 34, 3), "gauge", PALE);
+  picture("hud-pause", spot(W - pad - 60, pad, 60, 56), "bar-60", PLATE, "t7");
+  picture("hud-pauseicon", spot(W - pad - 46, pad + 12, 32, 32, 3), "pause", PALE);
+  // What is in hand, or under the finger: beside the bar's buttons, or over the tray.
+  if (wide) label("hud-say", spot(x + 364, pad + 5, W - pad - 142 - (x + 364), 50, 3), "", 20, DIM, "Left", true);
+  else label("hud-say", spot(pad + 4, top - 38, W - 2 * pad - 8, 28, 3), "", 20, DIM, "Left");
+  // The tools.
+  tools(s).forEach((_, i) => {
+    const w = wide ? 82 : 84, row = wide ? Math.floor(i / 4) : 0, n = wide ? i % 4 : i;
+    const at = spot(pad + n * (w + (wide ? GAP : 5.3)), H - foot + row * (tool + GAP), w, tool);
+    picture(`hud-tp${i}`, at, `plate-${w}x${tool}`, NONE, `t${HAND + i + 1}`);
+    picture(`hud-tf${i}`, { ...at, layer: 4 }, `frame-${w}x${tool}`, NONE);
+    picture(`hud-ti${i}`, spot(at.x + (w - 34) / 2, at.y + 8, 34, 34, 3), "ring", PALE);
+    label(`hud-tn${i}`, spot(at.x, at.y + 45, w, 26, 3), "", 19, DIM);
   });
-  const sx = left + 24 + 2 * (tw + gap);
-  label("hud-say", { anchor: "TopLeft", x: sx, y: ty + (th - 48) / 2 + 1, w: W - sx - 10, h: 50 }, "", 20, PALE, "Left", true);
-  const head = ty + th + 12, foot = wide ? 12 : rows * (ch + gap) + 16;
-  s.room = { x: left + 12, y: head, w: W - left - 24, h: H - head - foot, W, H };
+  shelf(self);
   place(self);
-  light(self);
+}
+
+/** A place on the screen, from its upper left corner. */
+function spot(x: number, y: number, w: number, h: number, layer = 2): Look {
+  return { anchor: "TopLeft", x, y, w, h, layer };
+}
+
+/** The tray: its tabs, and a tile for each thing in the open one. */
+function shelf(self: Entity): void {
+  const s = self.state, t: Box & { in: number; tabs: number } = s.tray, wide = s.aspect >= 1;
+  drop("tray");
+  engine.spawn({ UiNode: { anchor: "TopLeft", offset: { x: 0, y: t.y + t.tabs }, size: { x: t.w, y: t.h - t.tabs }, layer: 1 }, UiRect: { color: TRAY } }, "tray-back");
+  const tw = wide ? 74 : 128, inset = wide ? 1 : 0;
+  TABS.forEach((name, i) => {
+    // The open tab is of one piece with the tray.
+    picture(`tray-t${i}`, spot(inset + i * tw, t.y, tw, t.tabs + (wide ? 8 : 10), 1), wide ? "tab-74" : "tab-128", i === s.tab ? TRAY : NONE, `t${i + 1}`);
+    label(`tray-l${i}`, spot(inset + i * tw, t.y + t.tabs / 2 - 13, tw, 28, 3), name, wide ? 16.5 : 21, i === s.tab ? PALE : DIM);
+  });
+  const [cols, , w, h] = (wide ? TRAY_WIDE : TRAY_UP)[s.tab];
+  const across = (t.w - 20 + GAP) / cols; // the tiles are cut to whole units, so the gaps take the rest
+  tiles(s).forEach((f, i) => {
+    const at = spot(10 + (i % cols) * across, t.in + Math.floor(i / cols) * (h + GAP), w, h);
+    picture(`tray-p${i}`, at, `plate-${w}x${h}`, PLATE, `t${SLOTS + i + 1}`);
+    picture(`tray-f${i}`, { ...at, layer: 5 }, `frame-${w}x${h}`, NONE);
+    if (f.big) picture(`tray-i${i}`, { ...at, layer: 3 }, `${f.icon}-${w}x${h}`, f.color);
+    else {
+      const k = h > 80 ? 46 : 32, low = h > 80;
+      picture(`tray-i${i}`, spot(at.x + (low ? (w - k) / 2 : w - k - 12), low ? at.y + 30 + (h - 36 - k) / 2 : at.y + (h - k) / 2, k, k, 3), f.icon, f.color);
+    }
+    label(`tray-n${i}`, spot(at.x + 10, f.big || h > 80 ? at.y + 5 : at.y + h / 2 - 13, w - 12, 26, 4), f.name, 19, PALE, "Left");
+  });
   s.relight = true; // until the tick ends, a name still finds the button it replaces
 }
 
@@ -116,18 +159,28 @@ function place(self: Entity): void {
 
 /** Shows every button as it is now. */
 function light(self: Entity): void {
-  faces(self.state).forEach((t, i) => {
-    const chip = engine.find(`hud-c${i}`), icon = engine.find(`hud-i${i}`), name = engine.find(`hud-n${i}`);
-    if (!t) {
-      chip?.patch("UiImage", { color: NONE });
-      icon?.patch("UiImage", { color: NONE });
-      name?.patch("UiText", { text: "" });
-      return;
-    }
-    chip?.patch("UiImage", { color: t.on ? PALE : t.tab ? OPEN : CHIP });
-    icon?.patch("UiImage", { image: `../assets/ui/${t.icon}.png`, color: t.on && Math.min(...t.color) > 0.3 ? DARK : col(t.color) });
-    name?.patch("UiText", { text: t.name, size: t.name.length > 8 ? 14.5 : 16.5, color: t.on ? DARK : PALE });
+  const s = self.state, wide = s.aspect >= 1, [, , w, h] = (wide ? TRAY_WIDE : TRAY_UP)[s.tab];
+  const image = (name: string, file: string, color: any) => engine.find(name)?.patch("UiImage", { image: `../assets/ui/${file}.png`, color });
+  tiles(s).forEach((f, i) => {
+    engine.find(`tray-p${i}`)?.patch("UiImage", { color: f.on ? HELD : PLATE });
+    engine.find(`tray-f${i}`)?.patch("UiImage", { color: f.on ? AMBER : NONE });
+    image(`tray-i${i}`, f.big ? `${f.icon}-${w}x${h}` : f.icon, f.color);
+    write(`tray-n${i}`, f.name);
   });
+  tools(s).forEach((f, i) => {
+    engine.find(`hud-tp${i}`)?.patch("UiImage", { color: f.on ? HELD : NONE });
+    engine.find(`hud-tf${i}`)?.patch("UiImage", { color: f.on ? AMBER : NONE });
+    image(`hud-ti${i}`, f.icon, f.color);
+    engine.find(`hud-tn${i}`)?.patch("UiText", { text: f.name, color: f.on ? PALE : DIM });
+  });
+  // The ring is as big as the brush.
+  const ring = engine.find("hud-ti5"), k = [18, 26, 34][s.size], tile = engine.find("hud-tp5")?.get("UiNode");
+  if (ring && tile) ring.patch("UiNode", { offset: { x: tile.offset.x + (tile.size.x - k) / 2, y: tile.offset.y + 25 - k / 2 }, size: { x: k, y: k } });
+  engine.find("hud-heat")?.patch("UiImage", { color: s.heat ? AMBER : PLATE });
+  engine.find("hud-heaticon")?.patch("UiImage", { color: s.heat ? BENCH : PALE });
+  engine.find("hud-pause")?.patch("UiImage", { color: s.paused ? AMBER : PLATE });
+  image("hud-pauseicon", s.paused ? "play" : "pause", s.paused ? BENCH : PALE);
+  write("hud-tankname", TANKS[s.shown].name);
 }
 
 /** The tool in hand, with what it pours. */
@@ -155,6 +208,7 @@ function build(self: Entity, n: number): void {
   const w = s.gw * 2, h = s.gh * 2;
   self.set("JobImages", { images: [image("matter", 0, w, h), image("warmth", TL, w, h), image("gas", TL * 2, w, h), image("walls", TL * 3, s.gw, s.gh * 2)] });
   s.shown = n;
+  write("hud-tankname", TANKS[n].name);
   s.last = null;
   place(self);
 }
@@ -173,19 +227,36 @@ export function start(self: Entity): void {
   build(self, 1);
 }
 
+/** The ready-made tanks, each with its picture. */
 function menu(self: Entity, open: boolean): void {
   const s = self.state;
   s.menu = open;
   drop("menu");
   if (!open) return;
-  const wide = engine.screen.aspect >= 1, bh = wide ? 42 : 62, gap = wide ? 6 : 8, h = TANKS.length * (bh + gap) + (wide ? 90 : 110);
-  picture("menu-back", { anchor: "Center", x: 0, y: 0, w: 440, h, layer: 10 }, "panel", DARK);
-  label("menu-title", { anchor: "Center", x: 0, y: -h / 2 + 44, w: 380, h: 40, layer: 12 }, "Tanks", 32, PALE);
+  const wide = s.aspect >= 1, cols = wide ? 6 : 3, W = s.room.W, H = s.room.H, w = 200, h = 190, gap = 9;
+  const rows = Math.ceil(TANKS.length / cols), high = rows * (h + gap) - gap, x0 = (W - cols * (w + gap) + gap) / 2, y0 = Math.max(82, (H - high) / 2 + 20);
+  engine.spawn({ UiNode: { anchor: "TopLeft", offset: { x: 0, y: 0 }, size: { x: W, y: H }, layer: 10 }, UiRect: { color: { ...BENCH, a: 0.97 } } }, "menu-back");
+  label("menu-title", spot(x0 + 4, y0 - 56, 400, 40, 12), "Pick a tank", 34, PALE, "Left");
+  picture("menu-close", spot(x0 + cols * (w + gap) - gap - 90, y0 - 66, 90, 56, 11), "bar-90", PLATE, "back");
+  label("menu-closename", spot(x0 + cols * (w + gap) - gap - 90, y0 - 51, 90, 30, 12), "Close", 22, PALE);
   TANKS.forEach((t, i) => {
-    const y = -h / 2 + (wide ? 96 : 112) + i * (bh + gap);
-    picture(`menu-b${i}`, { anchor: "Center", x: 0, y, w: 380, h: bh, layer: 11 }, "row", i === s.shown ? PALE : { r: 0.03, g: 0.044, b: 0.06, a: 1 }, `k${i + 1}`);
-    label(`menu-t${i}`, { anchor: "Center", x: 0, y: y + 1, w: 380, h: 30, layer: 12 }, t.name, 25, i === s.shown ? DARK : PALE);
+    const x = x0 + (i % cols) * (w + gap), y = y0 + Math.floor(i / cols) * (h + gap), on = i === s.shown;
+    picture(`menu-b${i}`, spot(x, y, w, h, 11), "card", on ? HELD : TRAY, `k${i + 1}`);
+    picture(`menu-p${i}`, spot(x, y, w, 150, 12), `tank-${i}`, { r: 1, g: 1, b: 1, a: 1 });
+    picture(`menu-f${i}`, spot(x, y, w, h, 13), "card-frame", on ? AMBER : NONE);
+    label(`menu-t${i}`, spot(x + 12, y + 156, w - 20, 28, 13), t.name, 21, PALE, "Left");
   });
+}
+
+/** Shows a line for a while. */
+function note(s: any, text: string): void {
+  s.say = text;
+  s.saying = 150;
+}
+
+function heat(s: any): void {
+  s.heat = !s.heat;
+  note(s, s.heat ? "Heat view: blue is cold, white is hottest." : "Heat view off.");
 }
 
 function buttons(self: Entity): void {
@@ -198,12 +269,15 @@ function buttons(self: Entity): void {
     return;
   }
   let changed = false;
-  for (let i = 0; i < BUTTONS; i++) {
+  for (let i = 0; i < HAND + 7; i++) {
     if (!engine.justPressed(`t${i + 1}`)) continue;
     const slot = i - SLOTS, hand = i - HAND;
     s.said = 0;
-    if (i < TABS.length) s.tab = i;
-    else if (i === 5) s.heat = !s.heat;
+    if (i < TABS.length) {
+      if (s.tab === i) continue;
+      s.tab = i;
+      shelf(self);
+    } else if (i === 5) heat(s);
     else if (i === 6) s.paused = !s.paused;
     else if (hand === 5) s.size = (s.size + 1) % 3;
     else if (hand === 6) s.hand = TOOLS.length - 1;
@@ -215,8 +289,7 @@ function buttons(self: Entity): void {
       s.hand = next;
     } else if (s.tab === 2 && slot === SWITCH) {
       s.loose = !s.loose;
-      s.say = s.loose ? "These solids now pour as powder." : "These solids now pour as bricks.";
-      s.saying = 150;
+      note(s, s.loose ? "These solids now pour as powder." : "These solids now pour as bricks.");
     } else if (slot < FILLED[s.tab]) {
       s.from = s.tab;
       s.slot = slot;
@@ -225,7 +298,7 @@ function buttons(self: Entity): void {
     changed = true;
   }
   if (engine.justPressed("tanks")) menu(self, true);
-  if (engine.justPressed("heat")) { s.heat = !s.heat; changed = true; }
+  if (engine.justPressed("heat")) { heat(s); changed = true; }
   if (engine.justPressed("pause")) { s.paused = !s.paused; changed = true; }
   if (engine.justPressed("size")) { s.size = (s.size + 1) % 3; changed = true; }
   if (engine.justPressed("clear")) build(self, 0);

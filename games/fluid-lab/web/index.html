@@ -4,28 +4,61 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script type="importmap">{ "imports": { "env": "./env.js" } }</script>
 <style>
-html,body{margin:0;height:100%;background:#0d1319;color:#d9e5ec;font:18px/1.4 "Inter",system-ui,sans-serif;overflow:hidden}
-canvas{display:block;width:100vw;height:calc(100dvh - 44px);outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
-#cover{position:fixed;inset:0 0 44px;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;background:#0d1319;text-align:center;transition:opacity .5s}
-#cover h1{font-size:52px;line-height:1.05;margin:0;font-weight:600}#cover p{margin:0;max-width:32em}
-#track{width:min(320px,70vw);height:12px;border-radius:6px;background:#ffffff22;overflow:hidden}#fill{height:100%;width:0;background:#ff9a3c}
-#cover.off{opacity:0;pointer-events:none}#cover.bad #track{display:none}
-#foot{height:44px;box-sizing:border-box;padding:0 12px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:14px;position:relative;z-index:2;background:#0d1319}
-button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0 4px;text-decoration:underline;cursor:pointer}
-button:focus-visible{outline:3px solid #ff9a3c;outline-offset:-3px}
-dialog{box-sizing:border-box;width:min(720px,100vw - 24px);max-height:calc(100dvh - 24px);padding:20px;border:0;border-radius:16px;background:#18212a;color:#d9e5ec;font-size:16px;overflow:auto}
-dialog::backdrop{background:#000000aa}#close{float:right;margin:-12px 0 0 12px}dialog h2{font-size:26px;line-height:1.1;margin:0 0 12px}dialog p{margin:0 0 12px}
-#papers{display:flex;flex-wrap:wrap;gap:0 16px}#paper{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.45 ui-monospace,monospace;margin:0}#paper:not(:empty){border-top:1px solid #ffffff33;padding-top:12px;margin-bottom:12px}
-#rate{font-size:13px;opacity:.75}
-@media(prefers-reduced-motion:reduce){#cover{transition:none}}
+:root{--bench:#10161c;--tray:#1b242d;--plate:#27333e;--held:#384856;--pale:#ecf2f6;--dim:#a8b8c4;--amber:#ffb054}
+html,body{margin:0;height:100%;background:var(--bench);color:var(--pale);font:16px/1.5 "Inter",system-ui,sans-serif;overflow:hidden}
+canvas{display:block;width:100vw;height:calc(100dvh - 40px);outline:none;touch-action:none;user-select:none;-webkit-user-select:none}
+/* Loading: four fluids are poured in, heaviest first, as the files arrive. */
+#cover{position:fixed;inset:0 0 40px;isolation:isolate;overflow:hidden;background:var(--bench);transition:opacity 240ms ease-in 160ms}
+#cover header{position:absolute;inset:0 0 auto;padding:max(24px,7dvh) 24px 0;display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+#cover h1{font-size:clamp(48px,14vw,104px);line-height:.95;letter-spacing:-.04em;margin:0;font-weight:700}
+#part{font-size:clamp(20px,5vw,32px);line-height:1.2;color:var(--dim);font-variant-numeric:tabular-nums}
+#say{position:absolute;margin:0;left:24px;right:24px;top:calc(max(24px,7dvh) + clamp(48px,14vw,104px)*1.9 + 16px);color:var(--dim);max-width:34em}
+#column{position:absolute;inset:auto 0 0;height:62%;transition:transform 380ms ease-in}
+.fluid{position:absolute;inset:auto 0 0;height:100%;transform:translateY(calc(100% + 24px));transition:transform 420ms ease-out}
+.fluid::before{content:"";position:absolute;left:0;bottom:calc(100% - 1px);height:20px;width:calc(100% + 400px);background:var(--wave) 0 0/400px 20px repeat-x;animation:drift 5s linear infinite}
+.fluid:nth-child(even)::before{animation-direction:reverse;animation-duration:7s}
+.fluid span{position:absolute;left:24px;right:24px;top:clamp(4px,1.6dvh,16px);display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:15px;color:#141a20}
+.fluid b{font-size:18px;font-weight:600}
+#water span{color:#f3f8fd}
+@keyframes drift{to{transform:translateX(-400px)}}
+#hg{background:#aeb8c1;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%23aeb8c1' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#honey{background:#f0a020;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%23f0a020' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#water{background:#2a7de1;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%232a7de1' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#oil{background:#a86a1c;--wave:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 28' preserveAspectRatio='none'%3E%3Cpath fill='%23a86a1c' d='M0 14C67 -4 133 -4 200 14S333 32 400 14V28H0Z'/%3E%3C/svg%3E")}
+#cover.off{opacity:0;pointer-events:none}#cover.off #column{transform:translateY(calc(100% + 24px))}
+#again{display:none;position:absolute;left:24px;bottom:24px;padding:0 24px;background:var(--amber);color:#241503;font-weight:600;border-radius:8px}
+#again:hover{background:#ffc27a}#again:active{background:#f09a35}
+#cover.bad #column,#cover.bad #part{display:none}#cover.bad #say{color:var(--pale);font-size:18px}#cover.bad #again{display:block}
+#foot{height:40px;box-sizing:border-box;padding:0 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--dim);position:relative;z-index:1;background:var(--bench)}
+button{font:inherit;color:inherit;background:none;border:0;min-height:44px;padding:0;cursor:pointer;transition:background-color 150ms ease,color 150ms ease}
+button:focus-visible,#paper:focus-visible{outline:2px solid var(--amber);outline-offset:2px;border-radius:4px}
+#about{min-height:40px;text-decoration:underline;text-underline-offset:3px}#about:hover{color:var(--pale)}
+dialog{box-sizing:border-box;width:min(680px,100vw - 24px);max-height:calc(100dvh - 24px);padding:24px;border:1px solid var(--held);border-radius:12px;background:var(--tray);color:var(--pale);overflow:auto}
+dialog::backdrop{background:#10161ce0}
+dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+dialog h2{font-size:28px;line-height:1.15;letter-spacing:-.02em;margin:0}dialog p{margin:0 0 16px;color:var(--dim);max-width:68ch}dialog strong{color:var(--pale)}
+#close,#papers button{padding:0 16px;border-radius:8px;background:var(--plate)}#close:hover,#papers button:hover{background:var(--held)}#close:active,#papers button:active{background:#465868}
+#papers{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
+#paper{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;margin:0;color:var(--dim)}#paper:not(:empty){border-top:1px solid var(--held);padding-top:16px;margin-bottom:16px}
+#rate{font-size:13px;margin:0}
+@media(prefers-reduced-motion:reduce){#cover,#column,.fluid{transition:none}.fluid::before{animation:none}}
 </style></head>
 <body>
 <canvas id="screen" tabindex="0" aria-label="The tank"></canvas>
-<div id="cover"><h1>Fluid Lab</h1><div id="track"><div id="fill"></div></div><p id="say">Filling the tank</p></div>
+<div id="cover">
+<header><h1>Fluid<br>Lab</h1><span id="part" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100">0%</span></header>
+<p id="say" role="status">Filling the tank</p>
+<div id="column" aria-hidden="true">
+<div class="fluid" id="oil"><span><b>Oil</b>Floats on water, burns when hot</span></div>
+<div class="fluid" id="water"><span><b>Water</b>Freezes at 0°, boils at 100°</span></div>
+<div class="fluid" id="honey"><span><b>Honey</b>Runs when warm, sets when cold</span></div>
+<div class="fluid" id="hg"><span><b>Mercury</b>Sinks below everything</span></div>
+</div>
+<button id="again">Try again</button>
+</div>
 <div id="foot"><span>Made with AI (Claude)</span><button id="about">Credits and licenses</button></div>
 <dialog id="credits" aria-labelledby="credits-title">
-<button id="close">Close</button>
-<h2 id="credits-title">Fluid Lab</h2>
+<header><h2 id="credits-title">Fluid Lab</h2><button id="close">Close</button></header>
 <p><strong>This game was made with AI.</strong> Claude, an AI model by Anthropic, wrote its code and text and made its pictures and sounds in December 2026, from a person's direction.</p>
 <p>It runs on the Sproutyard engine, copyright 2026 The Marionette Contributors, free to use under the MIT or the Apache 2.0 license. The game's own pictures and sounds are CC0. The text is set in Inter, under the SIL Open Font License.</p>
 <p>The engine contains other people's open source software. Their notices, and where to find the source code, are here:</p>
@@ -42,6 +75,19 @@ const $ = (id) => document.getElementById(id), canvas = $("screen");
 const say = (text, bad) => { $("say").textContent = text; if (bad) $("cover").className = "bad"; };
 const SIZES = { wasm: /*WASM*/0, pack: /*PACK*/0 };
 let got = 0;
+// Each fluid is a quarter of the download and of the column, and lifts those lighter than it.
+const pour = (share) => {
+  let under = 0;
+  ["hg", "honey", "water", "oil"].forEach((id, i) => {
+    const mine = Math.max(0, Math.min(1, share * 4 - i)) * 25;
+    under += mine;
+    $(id).style.transform = mine > 0 ? `translateY(${100 - under}%)` : `translateY(calc(${100 - under}% + 24px))`;
+  });
+  const percent = Math.floor(share * 100);
+  $("part").textContent = `${percent}%`;
+  $("part").setAttribute("aria-valuenow", percent);
+};
+$("again").addEventListener("click", () => location.reload());
 $("about").addEventListener("click", () => $("credits").showModal());
 $("close").addEventListener("click", () => $("credits").close());
 for (const b of document.querySelectorAll("[data-file]")) b.addEventListener("click", async () => {
@@ -54,13 +100,13 @@ for (const b of document.querySelectorAll("[data-file]")) b.addEventListener("cl
 });
 async function fetched(name) {
   const r = await fetch(name);
-  if (!r.ok) throw new Error(`${name} did not load (${r.status})`);
+  if (!r.ok) throw new Error(`Part of the game did not load (${name}, ${r.status}). Check the connection and try again.`);
   const parts = [], from = r.body.getReader();
   for (;;) {
     const { done, value } = await from.read();
     if (done) break;
     parts.push(value); got += value.length;
-    $("fill").style.width = `${Math.min(100, (100 * got) / (SIZES.wasm + SIZES.pack))}%`;
+    pour(Math.min(1, got / (SIZES.wasm + SIZES.pack)));
   }
   return new Blob(parts).arrayBuffer();
 }
@@ -76,7 +122,7 @@ try {
   const engine = await import("./engine_web.js");
   const [wasm, pack] = await Promise.all([fetched("engine_web_bg.wasm"), fetched("pack.json")]);
   const t1 = performance.now();
-  say("Waking the engine");
+  say("Almost there");
   await engine.default({ module_or_path: wasm });
   // The pack travels as text, so the page needs no download permission for it.
   const text = atob(JSON.parse(new TextDecoder().decode(pack))[0]), bytes = new Uint8Array(text.length);

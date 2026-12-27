@@ -52,9 +52,9 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
   let pixel = p0.w * view.viewport.w / one;                 // a screen pixel, in cells
   let outside = max(abs(at.x) - 1.0, abs(at.y) - 1.0) > 0.0;
 
-  // The bench behind the tank, and the tank's own back wall with a faint scale.
-  let sy = i.world_pos.y / p0.w + 0.5;
-  var bench = lin(mix(vec3(0.07, 0.085, 0.105), vec3(0.12, 0.145, 0.17), sy));
+  // The bench behind the tank (the colour the buttons lie on), and the tank's own back wall
+  // with a faint scale.
+  var bench = lin(vec3(0.063, 0.086, 0.110));
   var back = lin(mix(vec3(0.09, 0.13, 0.17), vec3(0.17, 0.235, 0.285), uv.x * 0.25 + (1.0 - uv.y) * 0.7));
   let ten = abs(fract(cell / 10.0 + 0.5) - 0.5) * 10.0;
   back += vec3(0.009, 0.014, 0.018) * (1.0 - smoothstep(0.0, 0.1 + pixel, min(ten.x, ten.y)));
@@ -141,7 +141,7 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
   let rim = min(edge.x * p1.z, edge.y * p1.w) / one;
   c += vec3(0.004, 0.006, 0.007) * smoothstep(0.02, 0.0, abs(at.x + 0.8 + at.y * 0.05) - 0.035) * (1.0 - p0.z);
   let shade = exp(-max(-rim, 0.0) * 0.35);
-  c = select(c, bench * (1.0 - 0.45 * shade), outside);
+  c = select(c, bench * (1.0 - 0.25 * shade), outside);
   (*s).base_color = vec4(c, 1.0);
   (*s).emissive = vec3(0.0);
   (*s).unlit = 1.0;

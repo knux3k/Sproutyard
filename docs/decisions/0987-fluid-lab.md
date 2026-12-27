@@ -40,8 +40,10 @@ simulation in a job.
 - What a kind is (weight, heat, what it becomes, colour) is one row of a table, room for 64. What
   two kinds do to each other is written out in `react`, by the one that acts. Runs of kinds
   (liquids, bricks, powders, gases) are told apart by number.
-- 28 places for buttons: tabs, the open tab's 14 things, and the tools always at hand. The rows of an
-  upright screen are the columns of a wide one.
+- A tile shows what it pours, lying in it, so colour is kept for materials and one accent for what
+  is chosen. Tiles fill the tray, so a tab with few things has big ones; each size is drawn as its
+  own picture, since a screen image has no frame that keeps its corners.
+- The page's loading screen is four fluids stacked by weight, one for each quarter of the download.
 
 ## Checked
 
