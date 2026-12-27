@@ -26,7 +26,7 @@ either of them, touch drawing, or state kept across a reload of the same scene.
 
 ## Checked
 
-- `tests/alone.test.json` and `tests/play.test.json` pin the state hashes and the outcome: one
+- `tests/alone.test.json` and `playthroughs/play.test.json` pin the state hashes and the outcome: one
   day alone wakes two of five trees, the third day of three wakes all five.
 - The page starts and runs in headless Chromium with SwiftShader WebGPU, drawing to a plain
   texture: that Chromium cannot make a presentable WebGPU canvas image and drops the device.

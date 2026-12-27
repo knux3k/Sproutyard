@@ -217,7 +217,9 @@ jobs:
           SPROUTYARD_BUDGET_SCALE: "2"
           WGPU_BACKEND: vulkan
       - name: Starter games won by playtests (decision 0640; about 3 minutes)
-        run: cargo test --release --locked -p engine-cli --test playtest -- --ignored --test-threads=1 --nocapture
+        run: |
+          cargo test --release --locked -p engine-cli --test playtest -- --ignored --test-threads=1 --nocapture
+          cargo test --release --locked -p engine-cli --test proof_scenes -- --ignored --test-threads=1 --nocapture
       - name: Performance history (decision 0645; about 3 minutes)
         run: |
           cargo build --release --locked -p engine-cli

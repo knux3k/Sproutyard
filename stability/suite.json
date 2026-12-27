@@ -2287,11 +2287,11 @@
     }
   ],
   "exempt": {
-    "games/paper-boats/scenes/level2.scene.json": "a level of Paper Boats, reached through a scene change in its modes; tests/level2.test.json plays it",
-    "games/paper-boats/scenes/level3.scene.json": "a level of Paper Boats, reached through a scene change in its modes; tests/level3.test.json plays it",
-    "games/paper-boats/scenes/level4.scene.json": "a level of Paper Boats, reached through a scene change in its modes; tests/level4.test.json plays it",
-    "games/paper-boats/scenes/level5.scene.json": "a level of Paper Boats, reached through a scene change in its modes; tests/level5.test.json plays it",
-    "games/paper-boats/scenes/level6.scene.json": "a level of Paper Boats, reached through a scene change in its modes; tests/level6.test.json plays it",
+    "games/paper-boats/scenes/level2.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level2.test.json plays it",
+    "games/paper-boats/scenes/level3.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level3.test.json plays it",
+    "games/paper-boats/scenes/level4.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level4.test.json plays it",
+    "games/paper-boats/scenes/level5.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level5.test.json plays it",
+    "games/paper-boats/scenes/level6.scene.json": "a level of Paper Boats, reached through a scene change in its modes; playthroughs/level6.test.json plays it",
     "examples/levels/crowd.scene.json": "added and removed by the scene-add-cycle mode (decision 0349); not a scene to run alone",
     "examples/levels/hud.scene.json": "the HUD the levels mode adds to each level (decision 0349); not a scene to run alone",
     "examples/levels/level2.scene.json": "the second level, reached through a scene change in the levels mode (decision 0348)",

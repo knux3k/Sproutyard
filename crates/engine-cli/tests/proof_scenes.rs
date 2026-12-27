@@ -105,17 +105,17 @@ fn recipes_rebuild_the_committed_scenes() {
     }
 }
 
-fn run_tests(game: &str) -> Value {
+fn run_tests(game: &str, path: &str) -> Value {
     let mut agent = Agent::new(games_dir().join(game), false);
     agent
-        .call("test_run", json!({}))
+        .call("test_run", json!({ "path": path }))
         .unwrap_or_else(|e| panic!("{game}: test_run failed: {e}"))
 }
 
 #[test]
 fn scenario_tests_pass_twice_with_identical_results() {
     for game in GAMES {
-        let first = run_tests(game);
+        let first = run_tests(game, "tests");
         for r in first["results"].as_array().unwrap() {
             assert_eq!(
                 r["passed"],
@@ -125,8 +125,24 @@ fn scenario_tests_pass_twice_with_identical_results() {
             );
         }
         assert_eq!(first["failed"], 0, "{game}");
-        let second = run_tests(game);
+        let second = run_tests(game, "tests");
         assert_eq!(first, second, "{game}: the second run differs from the first");
+    }
+}
+
+/// Thousands of ticks of water each: seconds in a release build, minutes in a debug one.
+#[test]
+#[ignore = "long: release builds only"]
+fn long_playthroughs_pass() {
+    for game in ["many-hands", "paper-boats"] {
+        let out = run_tests(game, "playthroughs");
+        assert!(!out["results"].as_array().unwrap().is_empty(), "{game}");
+        assert_eq!(
+            out["failed"],
+            0,
+            "{game}: {}",
+            serde_json::to_string_pretty(&out["results"]).unwrap()
+        );
     }
 }
 

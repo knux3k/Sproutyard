@@ -16,7 +16,7 @@ Dig, Bank and Seed, X stops the gardener, F runs the day faster, Enter is a pane
 | `scenes/scripts/plan.ts` | The test players' lines (keys F1 and F2). |
 | `tools/` | The ground's shape, the Blender models (`models.py`), plates and sounds, all made in code. |
 | `web/index.html`, `web/make.sh` | A page that plays the web package from any static host. |
-| `tests/play.test.json` | Two trees a day with the earlier yous: all five awake on day 3. |
+| `playthroughs/play.test.json` | Two trees a day with the earlier yous: all five awake on day 3. |
 | `tests/alone.test.json` | Every line drawn on day 1: time runs out with one to three trees awake. |
 
 Proves: terrain edited in play, the height-field fluid, touch and mouse drawing on the ground,

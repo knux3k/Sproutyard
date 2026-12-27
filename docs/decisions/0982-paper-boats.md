@@ -25,6 +25,8 @@ kinds in one field, one dissolving in another, or a meeting between two.
 
 ## Checked
 
-`tests/level1` to `level6`: the test player wins each, state hash pinned. `tests/careless3` and
-`careless4`: opening the lake and nothing else loses. The page was played by
+`level1` to `level6`: the test player wins each, state hash pinned. `careless3` and `careless4`:
+opening the lake and nothing else loses. The short ones are in `tests/`. The rest, with the long
+one of Many Hands, are in `playthroughs/`: a debug build takes minutes over them, so CI plays
+them once in its release build (`long_playthroughs_pass`, ignored elsewhere). The page was played by
 touch at phone size and by mouse at a wide one in headless Chromium.

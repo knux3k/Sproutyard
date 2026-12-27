@@ -119,6 +119,14 @@ fn zips_are_reproducible_and_list_every_file() {
     assert!(text.contains("game/a/b/c.txt") && text.contains("game/top.bin"));
 }
 
+/// The name in the `asset.json` beside an asset, empty without one.
+fn record_name(dir: &std::path::Path, asset: &str) -> String {
+    let record = dir.join(asset).with_file_name("asset.json");
+    let text = std::fs::read_to_string(record).unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_str(&text).unwrap_or_default();
+    v["name"].as_str().unwrap_or_default().to_string()
+}
+
 /// Every asset of every proof game is named in its credits by a license record (SHP-8,
 /// decision 0621), and an asset planted without one refuses the package before any build.
 #[test]
@@ -138,8 +146,13 @@ fn every_proof_game_credits_every_asset_and_a_planted_asset_fails() {
         assert!(!assets.is_empty(), "{}: has assets", g.name);
         assert_eq!(c.assets.len(), assets.len(), "{}", g.name);
         for a in assets {
+            // Generated art names its provider; art a game's own tools made names its record.
             assert!(
-                text.contains(&format!("- {a}: made with ")),
+                text.contains(&format!("- {a}: made with "))
+                    || text.contains(&format!(
+                        "- {a}: \"{}\" by Marionette Contributors",
+                        record_name(&dir, a)
+                    )),
                 "{}: {a} credited",
                 g.name
             );
