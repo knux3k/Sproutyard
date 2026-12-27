@@ -153,8 +153,7 @@ pub struct BuildInput {
     /// SPROUTYARD_SYSROOT_X86_64 / SPROUTYARD_SYSROOT_AARCH64; scripts/package-sysroots.sh makes them).
     #[serde(default)]
     pub sysroots: std::collections::BTreeMap<String, String>,
-    /// Keep every runtime file loose, with no pack and nothing prepared (the layout before
-    /// decision 0560).
+    /// Keep every runtime file loose, with no pack and nothing prepared (as before 0560).
     #[serde(default)]
     pub loose: bool,
 }
