@@ -60,7 +60,7 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   pause there sets `WindowBackground { pause }` (0970, #633).
 - Fixed: the sea no longer throws a wave when ground unloads under open fine water (0962, #642).
 
-Internal: #634, #637.
+Internal: #634, #637, #644.
 
 ## [0.9.0] - 2026-12-24
 
