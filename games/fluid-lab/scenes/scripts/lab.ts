@@ -259,6 +259,11 @@ function heat(s: any): void {
   note(s, s.heat ? "Heat view: blue is cold, white is hottest." : "Heat view off.");
 }
 
+function pause(s: any): void {
+  s.paused = !s.paused;
+  note(s, s.paused ? "Paused. You can still place, build and erase." : "Running.");
+}
+
 function buttons(self: Entity): void {
   const s = self.state;
   if (s.menu) {
@@ -278,7 +283,7 @@ function buttons(self: Entity): void {
       s.tab = i;
       shelf(self);
     } else if (i === 5) heat(s);
-    else if (i === 6) s.paused = !s.paused;
+    else if (i === 6) pause(s);
     else if (hand === 5) s.size = (s.size + 1) % 3;
     else if (hand === 6) s.hand = TOOLS.length - 1;
     else if (hand >= 0) s.hand = hand;
@@ -299,7 +304,7 @@ function buttons(self: Entity): void {
   }
   if (engine.justPressed("tanks")) menu(self, true);
   if (engine.justPressed("heat")) { heat(s); changed = true; }
-  if (engine.justPressed("pause")) { s.paused = !s.paused; changed = true; }
+  if (engine.justPressed("pause")) { pause(s); changed = true; }
   if (engine.justPressed("size")) { s.size = (s.size + 1) % 3; changed = true; }
   if (engine.justPressed("clear")) build(self, 0);
   if (changed) {
@@ -356,13 +361,13 @@ export function update(self: Entity): void {
   // The page holds `lean` down while the device cannot keep up. Then the fluid moves in steps of
   // two ticks, and is drawn on the ticks between them.
   const lean = engine.action("lean") > 0, still = s.t % 2 === 1;
-  if (!s.paused && !(lean && still)) {
+  if (s.paused || !(lean && still)) {
     const from = s.last ?? at;
-    const args = [
-      "f", "q", engine.jobs.read("grid"), lean ? 2 : 1, at.held ? t.tool : -1, t.kind, at.x, at.y, at.x - from.x, at.y - from.y, r, s.last === null,
-      at.near && inside ? at.x : -1, at.near && inside ? at.y : -1,
-    ];
-    const out = engine.jobs.run(JOB, "step", args, { chunk: SIZE })[0];
+    const brush = [at.held ? t.tool : -1, t.kind, at.x, at.y, at.x - from.x, at.y - from.y, r, s.last === null, at.near && inside ? at.x : -1, at.near && inside ? at.y : -1];
+    // Paused, the brush still works; what it leaves waits for time to go on.
+    const out = s.paused
+      ? engine.jobs.run(JOB, "place", ["f", "q", ...brush], { chunk: SIZE })[0]
+      : engine.jobs.run(JOB, "step", ["f", "q", engine.jobs.read("grid"), lean ? 2 : 1, ...brush], { chunk: SIZE })[0];
     s.last = at.held ? { x: at.x, y: at.y } : null;
     sounds(s, out % 1e8, at.held && t.tool === 0);
     if (s.t % 6 === 0) say(s, t, Math.floor(out / 1e8) % 1e6, out >= 1e15 - 1);

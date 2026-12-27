@@ -1546,10 +1546,46 @@ function explode(f: Float32Array, q: Int32Array): void {
   }
 }
 
+/** What is under (lx, ly), times 1e8: kind * 10000 + degrees + 300; plus 1e15 when the tank holds no more. */
+function seen(f: Float32Array, q: Int32Array, lx: number, ly: number): number {
+  let out = 0.0;
+  if (lx >= 0) {
+    const c = cellOf(q, lx, ly);
+    let see = q[WA + c] > 0 ? 70 + q[WA + c] : 0;
+    if (see === 0) {
+      const s = q[START + c];
+      if (s < q[START + c + 1]) see = q[KIND + q[SORT + s]];
+    }
+    out = 100000000 * (see * 10000 + Math.floor(Math.max(-299, Math.min(2000, f[TG + c]))) + 300);
+  }
+  if (q[HD] > P - 700) out += 1000000000000000;
+  return out;
+}
+
+// The brush while time stands still: what it places or takes away is there at once, and starts
+// to move and react with the next step(). Arguments and what it returns are as in step().
+export function place(
+  f: Float32Array, q: Int32Array, tool: i32, kind: i32, x: number, y: number, dx: number, dy: number, r: number,
+  first: boolean, lx: number, ly: number,
+): number {
+  if (tool >= 0) {
+    sortCells(f, q);
+    // Nothing spreads out now, so gases fill a cell too: a held finger would use up the tank.
+    for (let c = 0, cells = q[HD + 2] * q[HD + 3]; c < cells; c++) q[MASK + c] = q[START + c + 1] - q[START + c];
+    brush(f, q, tool, kind, x, y, dx, dy, r, first);
+    // What a new wall covers is gone, as in a step.
+    for (let i = 0, n = q[HD]; i < n; i++) {
+      if (blocked(q, cellOf(q, f[X + i], f[Y + i]))) q[KIND + i] = 0;
+    }
+    compact(f, q);
+    sortCells(f, q);
+  }
+  return seen(f, q, lx, ly);
+}
+
 // One tick. `tool` is -1 when nothing touches the tank; x, y, dx, dy are in cells. `pace` is 1,
 // or 2 for a step as long as two ticks, which costs little more than one: what goes by chance
-// or by the tick is then done twice. Returns what react() counted, plus what is under (lx, ly)
-// times 1e8 (kind * 10000 + degrees + 300), plus 1e15 when the tank holds no more.
+// or by the tick is then done twice. Returns what react() counted, plus what seen() says of (lx, ly).
 export function step(
   f: Float32Array, q: Int32Array, grid: Float32Array, pace: i32, tool: i32, kind: i32, x: number, y: number, dx: number, dy: number, r: number,
   first: boolean, lx: number, ly: number,
@@ -1608,17 +1644,7 @@ export function step(
   if (q[HD + 6] === 0 || pace > 1) conduct(f, grid, q);
   let out = react(f, q);
   if (pace > 1) out += react(f, q);
-  if (lx >= 0) {
-    const c = cellOf(q, lx, ly);
-    let see = q[WA + c] > 0 ? 70 + q[WA + c] : 0;
-    if (see === 0) {
-      const s = q[START + c];
-      if (s < q[START + c + 1]) see = q[KIND + q[SORT + s]];
-    }
-    out += 100000000 * (see * 10000 + Math.floor(Math.max(-299, Math.min(2000, f[TG + c]))) + 300);
-  }
-  if (q[HD] > P - 700) out += 1000000000000000;
-  return out;
+  return out + seen(f, q, lx, ly);
 }
 
 // Pictures of the tank for the shader. TL is the most picture elements (2 by 2 to a cell).

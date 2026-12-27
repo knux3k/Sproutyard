@@ -7,6 +7,7 @@ grains pile up, and in a liquid make slush. Stirring crushes bricks. No goal.
 Controls: drag with a finger or the mouse to use the tool that is lit. Heat, Cool and Stir act on
 what is there; the blocks (walls, metal, burner, chiller, fuse, fan), Tap and Drain stay in the tank. Tanks (T) lists 12 ready
 ones, Heat view (H) shows temperatures, Space pauses.
+Placing and erasing still work while paused.
 
 | File | What it is |
 | --- | --- |
@@ -18,6 +19,7 @@ ones, Heat view (H) shows temperatures, Space pauses.
 | `web/index.html`, `web/make.sh` | A page that plays the web package from any static host. |
 | `tests/volcano` | Lava runs into the sea, which boils. |
 | `tests/quench`, `tests/nitro` | Lava poured into water; nitro set off with heat. |
+| `tests/paused` | A block, a pour and the eraser while paused. |
 | `tests/foam`, `tests/foundry` | Vinegar on baking soda; a fuse lights thermite, which melts to iron. |
 | `tests/crush`, `tests/sodium` | A brick of stone stirred to powder; sodium dropped into water. |
 
