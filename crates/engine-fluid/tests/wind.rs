@@ -414,3 +414,203 @@ fn a_light_wind_under_the_calm_leaves_water_asleep_and_as_in_still_air() {
     };
     assert_eq!(field(&mut a), field(&mut b));
 }
+
+const SETTLE: &str =
+    r#","FluidWindRest":{"calm_mps":3.0,"step_mps":1.0},"FluidWindSettle":{"hold_ticks":0,"held":""}"#;
+
+/// The basin of `awake_after_rest` (64 m x 32 m, 0.3 m deep) with `FluidWindSettle`.
+fn settled(wind: f32, gust: f32, extra: &str) -> Sim {
+    let mut s = sim(&scene_with(32, 16, wind, gust, extra));
+    engine_fluid::add(&mut s.world, None, "water", Region::All, 64 * 32 * 300_000).unwrap();
+    s
+}
+
+/// Decision 0878: the water takes the new wind's tilt at once and sleeps, where without
+/// `FluidWindSettle` it took about 6,000 ticks to rest in this basin.
+#[test]
+fn a_settled_basin_takes_the_tilt_at_once_and_sleeps() {
+    let mut s = settled(8.0, 0.0, SETTLE);
+    for _ in 0..20 {
+        s.step();
+    }
+    let mut awake = 0;
+    for _ in 0..100 {
+        s.step();
+        awake += summary(&s.world, None).unwrap().awake;
+    }
+    assert_eq!(awake, 0, "the tilted water rests at once");
+    let (lo, hi) = (surface(&s, 1.0, 16.0), surface(&s, 63.0, 16.0));
+    let want = setup(8.0, 62.0, 0.3, 0.05);
+    assert!(
+        hi - lo > want * 0.8 && hi - lo < want * 1.2,
+        "setup {} mm, textbook {} mm",
+        (hi - lo) * 1000.0,
+        want * 1000.0
+    );
+    assert!(summary(&s.world, None).unwrap().conserved);
+    assert_eq!(stored(&s, "water"), 64 * 32 * 300_000);
+    // A stronger wind: the tilt follows at once again, four times as far.
+    if let Some(mut w) = s.world.get_resource_mut::<engine_core::wind::Wind>() {
+        w.strength = 16.0;
+    }
+    for _ in 0..20 {
+        s.step();
+    }
+    let after = surface(&s, 63.0, 16.0) - surface(&s, 1.0, 16.0);
+    assert!(
+        after > (hi - lo) * 3.5 && after < (hi - lo) * 4.5,
+        "{} then {after}",
+        hi - lo
+    );
+    let mut awake = 0;
+    for _ in 0..100 {
+        s.step();
+        awake += summary(&s.world, None).unwrap().awake;
+    }
+    assert_eq!(awake, 0);
+    assert!(summary(&s.world, None).unwrap().conserved);
+}
+
+/// A wave made by hand still runs across settled water, as fast as across water the wind
+/// tilted slowly: the tilt is added to what moves, never put in its place.
+#[test]
+fn a_wave_made_by_hand_still_travels_on_settled_water() {
+    let arrival = |extra: &str| {
+        let mut s = settled(8.0, 0.0, extra);
+        for _ in 0..8_000 {
+            s.step();
+        }
+        let base = surface(&s, 21.0, 16.0);
+        let drop = Region::Circle {
+            x: 7.0,
+            z: 16.0,
+            r: 3.0,
+        };
+        engine_fluid::add(&mut s.world, None, "water", drop, 4_000_000).unwrap();
+        (1..1_000u32)
+            .find(|_| {
+                s.step();
+                surface(&s, 21.0, 16.0) - base > 0.002
+            })
+            .unwrap_or(u32::MAX)
+    };
+    let (slow, settle) = (
+        arrival(r#","FluidWindRest":{"calm_mps":3.0,"step_mps":1.0}"#),
+        arrival(SETTLE),
+    );
+    assert!(settle < 1_000, "the wave never arrived on settled water");
+    let (a, b) = (f64::from(slow), f64::from(settle));
+    assert!(
+        (a - b).abs() / a < 0.1,
+        "arrives after {slow} ticks, settled {settle}"
+    );
+}
+
+/// With `hold_ticks` the held wind is read once in that many ticks, and kept with the scene.
+#[test]
+fn the_held_wind_is_read_once_every_hold_ticks_and_saved() {
+    let mut s = settled(
+        10.0,
+        0.5,
+        r#","FluidWindRest":{"calm_mps":3.0,"step_mps":1.0},"FluidWindSettle":{"hold_ticks":60,"held":""}"#,
+    );
+    for _ in 0..130 {
+        s.step();
+    }
+    let text = s.snapshot().to_text();
+    let i = text.find("\"held\": \"t").expect("the held wind is in the scene") + 10;
+    let tick: u64 = text[i..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect::<String>()
+        .parse()
+        .unwrap();
+    assert_eq!(tick % 60, 0, "read at tick {tick}");
+    assert!(tick >= 60, "read at tick {tick}");
+}
+
+#[test]
+fn settled_wind_gives_the_same_bytes_after_save_and_load_and_on_any_thread_count() {
+    let make = |threads: usize, gust: f32| {
+        let mut s = settled(12.0, gust, SETTLE);
+        s.world.insert_resource(Jobs::with_threads(threads));
+        s
+    };
+    // Gusts on one and four threads.
+    let (mut a, mut b) = (make(1, 0.5), make(4, 0.5));
+    for _ in 0..1_500 {
+        a.step();
+        b.step();
+    }
+    assert_eq!(a.state_hash(), b.state_hash());
+    // A snapshot continues as the run it copies.
+    let snap = a.save_state();
+    let mut c = make(1, 0.5);
+    c.restore(&snap).unwrap();
+    for _ in 0..1_500 {
+        a.step();
+        c.step();
+    }
+    assert_eq!(a.state_hash(), c.state_hash());
+    // Reloaded from text in a steady wind (a reload restarts the clock, so no gusts).
+    let mut d = make(1, 0.0);
+    for _ in 0..500 {
+        d.step();
+    }
+    let mut e = sim(&d.snapshot().to_text());
+    for _ in 0..500 {
+        d.step();
+        e.step();
+    }
+    assert_eq!(d.snapshot().to_text(), e.snapshot().to_text());
+}
+
+/// Release only (`cargo test --release -p engine-fluid --test wind -- --ignored`): a 2 km
+/// sea (256 x 256 cells of 8 m, 10 m deep, stepped every 4 ticks) in a gusty 10 m/s wind,
+/// with `FluidWindRest` alone and with `FluidWindSettle` (decision 0878): mean and 99th
+/// percentile tick, and the chunks awake.
+#[test]
+#[ignore]
+fn a_gusty_2_km_sea_cost() {
+    let rest = r#","FluidWindRest":{"calm_mps":3.0,"step_mps":1.0}"#;
+    for (name, extra) in [
+        ("rest", rest.to_string()),
+        (
+            "settle",
+            format!(r#"{rest},"FluidWindSettle":{{"hold_ticks":0,"held":""}}"#),
+        ),
+        (
+            "settle 120",
+            format!(r#"{rest},"FluidWindSettle":{{"hold_ticks":120,"held":""}}"#),
+        ),
+        (
+            "settle 120 bands",
+            format!(r#"{rest},"FluidWindSettle":{{"hold_ticks":120,"held":""}},"FluidBands":{{}}"#),
+        ),
+    ] {
+        let text = format!(
+            r#"{{"format":"marionette.scene","version":1,"resources":{{"Wind":{{"direction":{{"x":1.0,"y":0.0,"z":0.3}},"strength":10.0,"gustiness":0.5}}}},"entities":[
+            {{"id":1,"components":{{"FluidField":{{"types":"water.fluids.json","cells":{{"x":256,"z":256}},"cell_mm":8000,"layers":1,
+            "ground":{{"Flat":{{"height":0.0}}}},"edges":"Closed","every":4,"chunks":[]}}{extra}}}}}]}}"#
+        );
+        let mut s = sim(&text);
+        engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 10.0).unwrap();
+        for _ in 0..600 {
+            s.step();
+        }
+        let (mut times, mut awake) = (Vec::new(), 0);
+        for _ in 0..1_800 {
+            let t = std::time::Instant::now();
+            s.step();
+            times.push(t.elapsed().as_secs_f64() * 1000.0);
+            awake += summary(&s.world, None).unwrap().awake;
+        }
+        let mean = times.iter().sum::<f64>() / times.len() as f64;
+        times.sort_by(f64::total_cmp);
+        let p99 = times[times.len() * 99 / 100];
+        println!(
+            "{name}: mean {mean:.2} ms, p99 {p99:.2} ms, {:.1} of 64 chunks awake",
+            awake as f64 / 1_800.0
+        );
+    }
+}
