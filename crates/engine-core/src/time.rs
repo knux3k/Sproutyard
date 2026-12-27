@@ -316,7 +316,12 @@ pub fn info(world: &World) -> TimeInfo {
 /// Adds the time systems: the tick-start latch, the stage conditions and the paused-tick count
 /// (before the clock advances).
 pub(crate) fn add_systems(schedule: &mut Schedule) {
-    schedule.add_systems(latch.before(Stage::Input));
+    // After the `Off` update of the tick's start, as it always ran (decision 0889).
+    schedule.add_systems(
+        latch
+            .after(crate::active::OffUpdate::TickStart)
+            .before(Stage::Input),
+    );
     // One condition per stage, each read when its stage is reached; `TickPause` only changes
     // at the tick's start, so all three agree.
     schedule.configure_sets(Stage::Logic.run_if(running));

@@ -22,8 +22,14 @@ the frame thread, and F9 loaded in place.
   upload, a texture load, one module or pipeline of a game shader, one form of a stored game
   shader, one warm-up variant) asks whether the budget is spent; once it is, the rest wait.
   The caches are the cursor, so the next step starts where this one stopped. One unit always
-  goes per step. `left` counts what waits; a frame with none left and no model decoding is
+  goes per step that starts any. `left` counts what waits; a frame with none left and no model decoding is
   complete. A whole `prepare` after a step finishes what the step began.
+- The clock sees the CPU only, and an upload is mostly GPU work. A step that did work ends with
+  a fence; while the GPU has not passed it the next steps start no unit and take no streamed
+  model, and the frame is complete only once the last one has passed (`GpuFence`, given up
+  after 5 s). Without this the uploads piled up and the first drawn frame waited for them all:
+  12.8 s for 500 MB of textures on Windows' software adapter in a debug build, 528 ms on
+  lavapipe, now 26 to 35 ms there.
 - A pipeline compile cannot be cut, so during a step the next pipeline is handed to one
   worker thread (`sproutyard-pipelines`, owned by the `Renderer`, joined on drop; one job and
   one result in flight). The frame goes on with uploads and the card; a later step takes the
@@ -73,18 +79,26 @@ where lavapipe rasterises on the CPU (a light world's first frame 19 ms, its nex
 first eye frames after loading with the simulated runtime. They are to be measured on a real
 GPU.
 
+On a mid-range desktop card (window, release, 2026-12-26), with shaders already cached, the
+longest gap went from 47 to 50 ms before to 33 ms after for the heavy world, and stayed at 33 ms
+for the light one. Late pipelines went from 5 and 1 to 0. Starting the test makes a 33 ms gap by
+itself, so a change's own gap may be shorter, and "under 11.1 ms" is not shown. A first load with
+an empty shader cache took 1,724 ms before; there is no fair number after.
+
 ## Consequences
 
 - Ticks, random state, events, hashes and recordings do not change; the drift hash is the
   same. Pictures after loading are the same.
 - Still in one frame: environment maps, probes and crowds; the loading picture's paint (about
   5 ms) in the loading's first frame. A headset's last loading frame prepares without drawing
-  the eyes. Real-GPU numbers are not measured (`docs/ai/UNVERIFIED.md`).
+  the eyes. On a real GPU, a first load with an empty shader cache and
+  the headset loop are not measured (`docs/ai/UNVERIFIED.md`).
 - No `unsafe`.
 
 ## Checks
 
 `engine-render/tests/prepare_steps.rs` (a world over steps draws the picture one prepare
-draws; a prepare finishes what a step began), `scene_loading.rs`; `engine-core/tests/
+draws; a prepare finishes what a step began), `steps.rs` (nothing starts while the GPU is
+behind), `scene_loading.rs`; `engine-core/tests/
 scene_build.rs` (a read restore is the same restore); `engine-save/tests/held_load.rs` (F9
 held, a migrated save, a missing slot, no save while loading).

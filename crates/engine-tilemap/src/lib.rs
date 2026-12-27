@@ -38,7 +38,7 @@ use bevy_reflect::Reflect;
 use build::{Lookup, Placement, Size};
 use engine_core::active::Off;
 use engine_core::light2d::{Occluder2dHooks, Segment2d};
-use engine_core::module::{EventLog, PhysicsPlane, SceneDir, Stage, TileAccess, TileCell, TileResolve};
+use engine_core::module::{EventLog, PhysicsPlane, SceneDir, TileAccess, TileCell, TileResolve};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Color, QuadContext, SpriteBatch, SpriteDrawHooks, Transform, Vec2, Vec3};
 use engine_core::sprite::Parallax;
@@ -246,7 +246,7 @@ impl Module for TileMapModule {
 
     fn add_systems(&self, schedule: &mut Schedule) {
         // Logic runs after scripts and before physics: cells set this tick collide this tick.
-        schedule.add_systems(tilemap_tick.in_set(Stage::Logic));
+        schedule.add_systems(tilemap_tick.in_set(engine_core::sets::LogicSet::TileMap));
     }
 
     /// A map that cannot be built is refused when the world is built (decision 0351).

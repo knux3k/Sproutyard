@@ -24,7 +24,7 @@ pub mod host;
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::builtin::SimClock;
-use engine_core::module::{EventLog, Module, SceneDir, Stage};
+use engine_core::module::{EventLog, Module, SceneDir};
 use engine_core::{Diagnostic, Errors, Registry, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
@@ -327,7 +327,11 @@ impl Module for AskModule {
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(deliver.in_set(Stage::Input).after(engine_input::InputApplied));
+        schedule.add_systems(
+            deliver
+                .in_set(engine_core::sets::InputSet::Ask)
+                .after(engine_input::InputApplied),
+        );
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {

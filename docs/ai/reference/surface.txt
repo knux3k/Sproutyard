@@ -5042,6 +5042,8 @@ rust engine_sdk::CollisionLayers: struct
 rust engine_sdk::Contact: struct
 rust engine_sdk::Counting: struct
 rust engine_sdk::Diagnostic: struct
+rust engine_sdk::EffectsSet: enum
+rust engine_sdk::EndSet: enum
 rust engine_sdk::Engine: struct
 rust engine_sdk::EngineBuilder: struct
 rust engine_sdk::EngineEvent: struct
@@ -5089,8 +5091,11 @@ rust engine_sdk::HandPose: struct
 rust engine_sdk::HandPoseState: struct
 rust engine_sdk::HandState: struct
 rust engine_sdk::HandTarget: struct
+rust engine_sdk::InputSet: enum
 rust engine_sdk::JoinFn: type
 rust engine_sdk::Kind: enum
+rust engine_sdk::LiveEffectsSet: enum
+rust engine_sdk::LogicSet: enum
 rust engine_sdk::MigrationAction: enum
 rust engine_sdk::MigrationFile: enum
 rust engine_sdk::MigrationStep: struct
@@ -5102,6 +5107,7 @@ rust engine_sdk::OpInfo: struct
 rust engine_sdk::Part: struct
 rust engine_sdk::PartFns: struct
 rust engine_sdk::PartMigrate: struct
+rust engine_sdk::PhysicsSet: enum
 rust engine_sdk::Position: struct
 rust engine_sdk::Precipitation: struct
 rust engine_sdk::PrecipitationKind: enum
@@ -5131,6 +5137,7 @@ rust engine_sdk::Scene: struct
 rust engine_sdk::SceneDir: struct
 rust engine_sdk::SceneId: struct
 rust engine_sdk::SceneRef: struct
+rust engine_sdk::ScriptSet: enum
 rust engine_sdk::Severity: enum
 rust engine_sdk::Sim: struct
 rust engine_sdk::SimClock: struct

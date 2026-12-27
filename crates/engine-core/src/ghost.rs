@@ -21,8 +21,9 @@
 
 use crate::active::Off;
 use crate::builtin::{Position, SimClock};
-use crate::module::{EventLog, SceneDir, Stage};
+use crate::module::{EventLog, SceneDir};
 use crate::scene::SceneId;
+use crate::sets::{EffectsSet, LogicSet};
 use crate::spatial::{Quat, Transform};
 use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
@@ -253,8 +254,12 @@ impl TrackCache {
 /// Adds the systems: `play` in `Stage::Logic` after tweens, `record` in `Stage::Effects`
 /// (the finished tick).
 pub fn add_systems(schedule: &mut Schedule) {
-    schedule.add_systems(play.in_set(Stage::Logic).after(crate::tween::run));
-    schedule.add_systems(record.in_set(Stage::Effects));
+    schedule.add_systems(
+        play.in_set(LogicSet::Motion)
+            .after(crate::tween::run)
+            .before(crate::sprite::resolve_frames),
+    );
+    schedule.add_systems(record.in_set(EffectsSet::Ghosts));
 }
 
 type PlayQuery<'w, 's> = Query<

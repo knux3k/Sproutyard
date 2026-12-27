@@ -79,7 +79,7 @@ pub fn add_systems(schedule: &mut Schedule) {
             .after(Stage::Script)
             .before(Stage::Logic),
     );
-    schedule.add_systems(forget.in_set(Stage::End));
+    schedule.add_systems(forget.in_set(crate::sets::EndSet::Active));
 }
 
 /// Empties [`OffChanges`] at the end of the tick.

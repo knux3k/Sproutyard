@@ -312,7 +312,7 @@ pub fn cancel_script(world: &mut World, entity: u64, call: &str) -> bool {
 /// Adds the slow-system systems: the plan before scripts, module slices at the end of logic.
 pub(crate) fn add_systems(schedule: &mut Schedule) {
     schedule.add_systems(plan.after(Stage::Input).before(Stage::Script));
-    schedule.add_systems(run.in_set(Stage::Logic).after(crate::tween::run));
+    schedule.add_systems(run.in_set(crate::sets::LogicSet::Slow));
 }
 
 /// Units a system should have done after `elapsed + 1` ticks of its pass.

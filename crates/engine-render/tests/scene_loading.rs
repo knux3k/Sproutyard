@@ -127,7 +127,8 @@ fn folder(name: &str, heavy: usize) -> Folder {
 }
 
 /// The window loop's order for one frame: a tick unless loading, the loading step, a
-/// prepare step while loading (the world drawn under the card on its last frame), render. Returns how long the frame took.
+/// prepare step while loading (the world drawn under the card on its last frame), render.
+/// Returns how long the frame took.
 fn frame(gpu: &Gpu, off: &mut Offscreen, sim: &mut Sim, loading: &mut SceneLoading, tick: bool) -> Duration {
     let start = Instant::now();
     if tick && !loading.busy() {
@@ -171,6 +172,8 @@ fn load(gpu: &Gpu, off: &mut Offscreen, sim: &mut Sim, loading: &mut SceneLoadin
     while loading.busy() {
         longest = longest.max(frame(gpu, off, sim, loading, false));
         frames += 1;
+        // A loop waits for the display here; without it a slow GPU is asked thousands of times.
+        std::thread::sleep(Duration::from_millis(1));
         assert!(frames < 100_000, "loading never ended");
     }
     (longest, frames)
