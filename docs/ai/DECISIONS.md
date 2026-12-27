@@ -135,9 +135,9 @@ Numbers (decision 0330):
 | 0980 | The web build carries terrain and water; `games/many-hands`, a time-loop garden for a browser, proves both, with touch drawing and days replayed from recorded samples | accepted |
 | 0981 | `THIRD-PARTY.txt` also carries notices no crate folder has at its top: C code inside crates, crates published without a license text, the Rust standard library, and where MPL sources are | accepted |
 | 0982 | `games/paper-boats` proves three fluids in one field, bodies carried by them, and a meeting turned into ground, in a page | accepted |
-| 0983 | A ground edit lists the ground its vertices shape, one cell past them on each side, so water, paths and plants beside a hole read it again; state hashes of scenes with edited ground and water change | accepted |
-| 0984 | Game meshes and images take their versions from one count per process, so a renderer never mistakes the next scene's mesh for the last one's | accepted |
 | 0985 | A fluid type may `glow`: drawn opaque with a dark crust and bright cracks that move with its flow, its share packed in the alpha of the surface's vertex colours | accepted |
+| 0983 | A ground edit lists the ground its vertices shape, one cell past them on each side, so water, paths and plants beside a hole read it again; state hashes of runs that edit ground beside water or paths change | accepted |
+| 0984 | Game meshes and images take their versions from one count per process, so a renderer never mistakes the next scene's mesh for the last one's | accepted |
 | 0869 | A coarse fluid field reads streamed ground finely: `GroundAccess::coarse_heights` blends the coarse heights for readers as coarse as the step | accepted |
 | 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
 | 0920 | Places built on water planned as PHY-21 to PHY-25, NAV-11, NAV-12, ANI-19 and WLD-29 (`roadmap/water-towns.md`, numbers 0921 to 0929), later: long waves through one signed flow a face, a surge lean given by the game, hulls apart from colliders, ropes with strain, routes over platforms joined by bridges; what today's step does, measured | accepted |
