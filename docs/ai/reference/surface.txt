@@ -1684,6 +1684,7 @@ error settings.file
 error settings.game_key
 error settings.unknown_key
 error sfx.other_record
+error sim.restore_stopped
 error sprite.atlas
 error sprite.no_region
 error standin.no_driver

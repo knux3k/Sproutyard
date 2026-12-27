@@ -21,6 +21,7 @@ pub mod active;
 pub mod bodies;
 #[allow(missing_docs)]
 pub mod brand;
+pub mod build;
 pub mod builtin;
 pub mod captions;
 #[allow(missing_docs)]
@@ -167,7 +168,7 @@ pub use error::{Diagnostic, Errors, Result, Severity};
 pub use module::{EngineEvent, EventLog, Module, Modules, SceneDir, SharedPlay, SimSnapshot, Stage};
 pub use registry::{Kind, Registry};
 pub use scene::Scene;
-pub use sim::{Checkpoint, Sim, StateCapture};
+pub use sim::{BuildDone, Checkpoint, Sim, StateCapture};
 
 /// A registry with every built-in type.
 pub fn default_registry() -> Registry {
