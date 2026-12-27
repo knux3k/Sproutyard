@@ -255,7 +255,7 @@ impl Module for ScriptModule {
         r.set_check("EventListen", listen::check);
     }
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(run_scripts.in_set(Stage::Script));
+        schedule.add_systems(run_scripts.in_set(engine_core::sets::ScriptSet::Scripts));
         schedule.add_systems(
             switch::after_scripts
                 .after(engine_core::active::OffUpdate::AfterScripts)

@@ -52,7 +52,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::actions::{ActionState, PRESSED};
 use engine_core::builtin::SimClock;
-use engine_core::module::{Module, SceneDir, Stage};
+use engine_core::module::{Module, SceneDir};
 use engine_core::text_entry::{Edit, MAX_TEXT_BYTES, MAX_TYPED_PER_TICK, Typed, TypedText};
 use engine_core::{Diagnostic, Errors, Registry, Result};
 use serde::{Deserialize, Serialize};
@@ -674,9 +674,19 @@ impl Module for InputModule {
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(apply_input.in_set(Stage::Input).in_set(InputApplied));
-        schedule.add_systems(log_rumble.in_set(Stage::Input).after(InputApplied));
-        schedule.add_systems(options::apply_game_speed.in_set(Stage::Input).after(InputApplied));
+        use engine_core::sets::InputSet;
+        schedule.add_systems(apply_input.in_set(InputSet::Devices).in_set(InputApplied));
+        schedule.add_systems(
+            log_rumble
+                .in_set(InputSet::Devices)
+                .after(InputApplied)
+                .before(options::apply_game_speed),
+        );
+        schedule.add_systems(
+            options::apply_game_speed
+                .in_set(InputSet::Devices)
+                .after(InputApplied),
+        );
     }
 
     /// The action map file `InputConfig` names is read when the world is built (decision 0351).

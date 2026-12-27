@@ -58,7 +58,7 @@ unordered map, and anything that depends on thread timing.
 `seed`, and `modes`, each with `name`, `description`, `kind` `sim` or `render`, `scene`,
 `random_input`, `fast_ticks`, `long_ticks`, `tick_budget_ms`). Each mode runs with seeded
 random input and is checked for panic, hang, replay and snapshot determinism, time budget and
-memory growth: `sproutyard stability --mode <name>`, add `--long` for a soak. Give every playable scene a
+memory growth (on a noisy machine add `timing_runs`, up to 9: the run is played that often and each tick's fastest time is judged): `sproutyard stability --mode <name>`, add `--long` for a soak. Give every playable scene a
 mode. A failure writes a crash report with a `reproduce` command and the exact input: run
 that command first, it fails the same way.
 

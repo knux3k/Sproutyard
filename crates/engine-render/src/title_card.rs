@@ -175,6 +175,8 @@ fn linear(c: u8) -> f32 {
 
 /// The card's picture on the GPU, for targets of one format and size.
 pub struct CardPicture {
+    /// Kept so rows can be painted again ([`CardPicture::write_rows`]).
+    texture: wgpu::Texture,
     pipeline: wgpu::RenderPipeline,
     group: wgpu::BindGroup,
     params: wgpu::Buffer,
@@ -192,6 +194,24 @@ impl CardPicture {
         size: (u32, u32),
     ) -> Result<Self, String> {
         let img = engine_assets::card_image::paint(size.0, size.1, engine_core::brand::NAME)?;
+        Ok(Self::from_image(
+            device,
+            queue,
+            format,
+            &img,
+            engine_assets::card_image::GROUND,
+        ))
+    }
+
+    /// The picture `img` (sRGB bytes) on the GPU over a `ground` colour (sRGB bytes), for
+    /// targets of `format` the picture's size: a scene's loading card (decision 0918).
+    pub fn from_image(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        format: wgpu::TextureFormat,
+        img: &engine_assets::Image,
+        g: [u8; 3],
+    ) -> Self {
         // As the splash does: an sRGB target gets an sRGB texture and the hardware converts.
         let srgb = format.is_srgb();
         let tex_format = if srgb {
@@ -199,7 +219,6 @@ impl CardPicture {
         } else {
             wgpu::TextureFormat::Rgba8Unorm
         };
-        let g = engine_assets::card_image::GROUND;
         let ground = if srgb {
             [linear(g[0]), linear(g[1]), linear(g[2]), 1.0]
         } else {
@@ -332,13 +351,47 @@ impl CardPicture {
                 multiview_mask: None,
                 cache: None,
             });
-        Ok(Self {
+        Self {
+            texture,
             pipeline,
             group,
             params,
             ground,
             size: (img.width, img.height),
-        })
+        }
+    }
+
+    /// Uploads rows `first..first + count` of `img` (the picture this was made from, painted
+    /// again there) so only they change: a loading bar's few rows.
+    pub fn write_rows(&self, queue: &wgpu::Queue, img: &engine_assets::Image, first: u32, count: u32) {
+        let (w, h) = (img.width, img.height);
+        if (w, h) != self.size || count == 0 || first + count > h {
+            return;
+        }
+        let from = first as usize * w as usize * 4;
+        let to = (first + count) as usize * w as usize * 4;
+        let Some(bytes) = img.rgba.get(from..to) else {
+            return;
+        };
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d { x: 0, y: first, z: 0 },
+                aspect: wgpu::TextureAspect::All,
+            },
+            bytes,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(4 * w),
+                rows_per_image: Some(count),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: count,
+                depth_or_array_layers: 1,
+            },
+        );
     }
 
     /// The target size the picture was painted for.

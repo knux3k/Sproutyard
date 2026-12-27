@@ -957,7 +957,8 @@ impl Module for FluidModule {
         schedule.add_systems(
             (bodies::body_tick, fluid_tick, bodies::swim_tick, surface_tick)
                 .chain()
-                .in_set(Stage::Logic),
+                .in_set(Stage::Logic)
+                .in_set(engine_core::sets::LogicSet::Fluid),
         );
     }
 

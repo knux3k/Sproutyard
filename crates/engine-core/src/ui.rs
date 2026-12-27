@@ -201,6 +201,16 @@ pub struct WindowControl {
     pub close: bool,
 }
 
+/// Whether the game stops while its window cannot be seen (minimized, fully covered where
+/// the system says so, or zero size). By default it plays on without drawing (decision 0970);
+/// a game that wants to stop there sets `pause`. Losing focus alone never stops a game. Read
+/// by the desktop window only: it changes no tick's result, and headless runs ignore it.
+#[derive(Resource, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct WindowBackground {
+    /// No ticks while the window cannot be seen; the time away is not caught up.
+    pub pause: bool,
+}
+
 /// The game hears the window's close button (or the headset runtime ending the session)
 /// before the run ends, so it can save first (decision 0917). Without it, or with `wait_ms`
 /// 0, the window closes at once, as before. With it the window sets the directly set action

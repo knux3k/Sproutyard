@@ -38,7 +38,7 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::ground::{GroundAccess, GroundEdit, GroundRead, GroundRect, NO_GROUND, to_mm};
 use engine_core::mesh::GameMeshes;
-use engine_core::module::{EventLog, SceneDir, Stage};
+use engine_core::module::{EventLog, SceneDir};
 use engine_core::scene::SceneId;
 use engine_core::shader::{GameShaders, ShaderMaterial};
 use engine_core::spatial::{BulkDraw, BulkDrawContext, BulkDrawHooks, Color, Hidden, Transform, Vec3};
@@ -216,8 +216,8 @@ impl Module for TerrainModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // After scripts (edits made this tick) and before physics (they collide this tick).
         // Tiles load in the same pass, after world cells chose this tick's cells.
-        schedule.add_systems(terrain_tick.in_set(Stage::Logic));
-        schedule.add_systems(terrain_end.in_set(Stage::End));
+        schedule.add_systems(terrain_tick.in_set(engine_core::sets::LogicSet::Terrain));
+        schedule.add_systems(terrain_end.in_set(engine_core::sets::EndSet::Terrain));
     }
 
     fn reload_on_edit(&self) -> &'static [&'static str] {

@@ -52,6 +52,8 @@ pub const SUITE_FORMAT: &str = "marionette.stability-suite";
 pub const REPORT_FORMAT: &str = "marionette.stability-report";
 pub const DEFAULT_SUITE: &str = "stability/suite.json";
 const THREAD_PREFIX: &str = "stability-";
+/// Most measured runs a mode may ask for with `timing_runs`.
+pub const MAX_TIMING_RUNS: u32 = 9;
 
 /// Stable error codes of this module.
 pub mod errors {
@@ -78,6 +80,8 @@ pub mod failure {
     pub const SCRIPT_ERROR: &str = "script_error";
     /// Loading or an operation returned an error.
     pub const ERROR: &str = "error";
+    /// The runs of a mode with `timing_runs` ended at different state hashes.
+    pub const TIMING_RUNS_DIFFER: &str = "timing_runs_differ";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -153,6 +157,10 @@ pub struct Mode {
     pub views: Option<u32>,
     /// Seconds without a finished tick that count as a hang (default 20).
     pub hang_s: Option<f64>,
+    /// Play the measured run this many times from a fresh load (1 to 9, default 1) and judge
+    /// each tick's lowest time over the runs (decision 0900). Release timing only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timing_runs: Option<u32>,
     /// Script errors during the run are allowed (default false: any is a failure).
     #[serde(default)]
     pub allow_script_errors: bool,
@@ -220,6 +228,14 @@ pub fn load_suite(agent: &Agent, path: &str) -> Result<Suite, Errors> {
         {
             problems.push(format!(
                 "mode `{}`: rollback needs kind `sim`, every >= 1 and depth 1 to 60",
+                m.name
+            ));
+        }
+        if let Some(n) = m.timing_runs
+            && !(1..=MAX_TIMING_RUNS).contains(&n)
+        {
+            problems.push(format!(
+                "mode `{}`: timing_runs must be 1 to {MAX_TIMING_RUNS}, not {n}",
                 m.name
             ));
         }
@@ -333,6 +349,70 @@ impl Percentiles {
     }
 }
 
+// One measured run's own times after warm-up, milliseconds (not judged).
+#[derive(Serialize, JsonSchema, Clone, Debug, Default, PartialEq)]
+pub struct RunTiming {
+    pub tick_p99_ms: f64,
+    pub tick_max_ms: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_p99_ms: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_max_ms: Option<f64>,
+}
+
+/// Per tick index, the lowest time over the runs (as long as the shortest run).
+fn fastest_per_tick(runs: &[&[f64]]) -> Vec<f64> {
+    let len = runs.iter().map(|r| r.len()).min().unwrap_or(0);
+    (0..len)
+        .map(|i| runs.iter().map(|r| r[i]).fold(f64::INFINITY, f64::min))
+        .collect()
+}
+
+/// The judged tick and frame percentiles of one mode from its runs' per-tick times (`ticks[i]`
+/// and `frames[i]` of run `i`; no frames without a renderer), after the first `skip`: those
+/// of each tick's lowest time. With one run they are that run's own, and no run is listed.
+fn timing_of(
+    ticks: &[&[f64]],
+    frames: &[&[f64]],
+    skip: usize,
+) -> (Percentiles, Option<Percentiles>, Vec<RunTiming>) {
+    fn warm(v: &[f64], skip: usize) -> &[f64] {
+        &v[skip.min(v.len())..]
+    }
+    let tick = Percentiles::of(warm(&fastest_per_tick(ticks), skip));
+    let has_frames = frames.iter().any(|f| !f.is_empty());
+    let frame = has_frames.then(|| Percentiles::of(warm(&fastest_per_tick(frames), skip)));
+    let mut runs = Vec::new();
+    if ticks.len() > 1 {
+        for (i, t) in ticks.iter().enumerate() {
+            let t = Percentiles::of(warm(t, skip));
+            let f = frames
+                .get(i)
+                .filter(|_| has_frames)
+                .map(|f| Percentiles::of(warm(f, skip)));
+            runs.push(RunTiming {
+                tick_p99_ms: t.p99_ms,
+                tick_max_ms: t.max_ms,
+                frame_p99_ms: f.as_ref().map(|f| f.p99_ms),
+                frame_max_ms: f.as_ref().map(|f| f.max_ms),
+            });
+        }
+    }
+    (tick, frame, runs)
+}
+
+/// The failure message when a timing run ended at another state hash than the first: the
+/// per-tick minimum compares runs that must do the same work.
+fn timing_runs_differ(hashes: &[String]) -> Option<String> {
+    let first = hashes.first()?;
+    let (i, h) = hashes.iter().enumerate().find(|(_, h)| *h != first)?;
+    Some(format!(
+        "timing run {} of {} ended at {h}, run 1 at {first}: the runs did not do the same work",
+        i + 1,
+        hashes.len()
+    ))
+}
+
 #[derive(Serialize, JsonSchema, Clone, Debug, Default)]
 pub struct Memory {
     /// What was measured: `heap` (counted heap, decision 0069), `resident` (process RSS) or
@@ -353,7 +433,7 @@ pub struct Memory {
 #[derive(Serialize, JsonSchema, Clone, Debug)]
 pub struct Failure {
     /// One of `panic`, `hang`, `nondeterminism`, `snapshot`, `budget`, `memory`,
-    /// `script_error`, `error`.
+    /// `script_error`, `error`, `timing_runs_differ`.
     pub kind: String,
     /// Tick the failure happened at, if it belongs to one.
     pub tick: Option<u64>,
@@ -379,6 +459,7 @@ pub struct ModeResult {
     /// Ticks completed before the end or the failure.
     pub ticks_done: u64,
     pub state_hash: String,
+    // With several timing runs: of each tick's lowest time (decision 0900).
     pub tick: Percentiles,
     /// Whole frames after warm-up (the first fifth of the run is left out); `max_ms` is the
     /// worst frame after warm-up.
@@ -394,12 +475,17 @@ pub struct ModeResult {
     /// The GPU adapter of a render mode.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gpu: Option<String>,
-    /// Whether `frame_budget_ms` was checked: only on a hardware GPU, since a software
-    /// rasterizer (lavapipe, WARP) draws on the CPU and says nothing about frame time
-    /// (decision 0023). Tick budgets are checked either way.
+    /// Whether `frame_budget_ms` was checked: only on a hardware GPU (decision 0023).
+    // A software rasterizer (lavapipe, WARP) draws on the CPU and says nothing about frame
+    // time. Tick budgets are checked either way.
     pub frame_budget_checked: bool,
     pub tick_budget_ms: Option<f64>,
     pub frame_budget_ms: Option<f64>,
+    /// Per timing run, not judged.
+    // Listed when `timing_runs` is above 1 and timing is checked. The per-tick minimum
+    // hides a stall that does not repeat on the same tick (disk, thread); a run's max shows it.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub timing_runs: Vec<RunTiming>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub memory: Option<Memory>,
     pub entities_start: usize,
@@ -837,7 +923,8 @@ impl Frame<'_> {
 
 /// A first guess at how long one run of `mode` takes, in arbitrary units: ticks, times a
 /// weight per kind (a rendered tick draws a frame, an agent tick goes through the operation
-/// table). The nightly summary lists the slowest real runs so the weights can be corrected.
+/// table), times the measured runs (`timing_runs`). The nightly summary lists the slowest real
+/// runs so the weights can be corrected.
 fn run_cost(mode: &Mode, length: Length, ticks: Option<u64>) -> u64 {
     let ticks = ticks.unwrap_or(match length {
         Length::Fast => mode.fast_ticks,
@@ -848,7 +935,9 @@ fn run_cost(mode: &Mode, length: Length, ticks: Option<u64>) -> u64 {
         Kind::Agent => 5,
         Kind::Render => 30,
     };
-    ticks.saturating_mul(weight)
+    // Each further timing run plays the measured run again.
+    let runs = u64::from(mode.timing_runs.unwrap_or(1).clamp(1, MAX_TIMING_RUNS));
+    ticks.saturating_mul(weight).saturating_mul(runs)
 }
 
 /// Shard `k` of `n`: the modes are dealt out heaviest first, each to the shard with the least
@@ -1223,6 +1312,10 @@ struct Meter {
     leak: Vec<Vec<u8>>,
     /// Frames are drawn by a software rasterizer: frame times are not checked.
     software_gpu: bool,
+    /// Memory at the end of the first run, read by [`Meter::stop`] (else when finishing).
+    end: Option<Option<u64>>,
+    /// Tick and frame times of the further timing runs (`Mode::timing_runs`).
+    more: Vec<(Vec<f64>, Vec<f64>)>,
 }
 
 impl Meter {
@@ -1240,6 +1333,8 @@ impl Meter {
             peak: start.unwrap_or(0),
             leak: Vec::new(),
             software_gpu: false,
+            end: None,
+            more: Vec::new(),
         }
     }
 
@@ -1256,14 +1351,28 @@ impl Meter {
         }
     }
 
+    /// Reads the memory at the end of the first run, before further timing runs.
+    fn stop(&mut self) {
+        self.end = Some((self.probe.1)());
+    }
+
     /// Writes timing and memory into the result and checks budgets and growth.
     fn finish(self, job: &Job, out: &Mutex<ModeResult>) {
         let skip = self.warmup.min(self.ticks.len() as u64 / 2) as usize;
-        let tick = Percentiles::of(&self.ticks[skip.min(self.ticks.len())..]);
-        let frame =
-            (!self.frames.is_empty()).then(|| Percentiles::of(&self.frames[skip.min(self.frames.len())..]));
-        let end = (self.probe.1)();
+        let mut ticks: Vec<&[f64]> = vec![&self.ticks];
+        let mut frames: Vec<&[f64]> = vec![&self.frames];
+        for (t, f) in &self.more {
+            ticks.push(t);
+            frames.push(f);
+        }
+        let (tick, frame, runs) = timing_of(&ticks, &frames, skip);
+        let end = self.end.unwrap_or_else(|| (self.probe.1)());
         let mut r = out.lock().unwrap_or_else(|e| e.into_inner());
+        let of = if runs.len() > 1 {
+            format!(" (each tick's fastest of {} runs)", runs.len())
+        } else {
+            String::new()
+        };
         if job.timing_enforced {
             let s = job.budget_scale;
             if let Some(b) = job.mode.tick_budget_ms
@@ -1272,7 +1381,7 @@ impl Meter {
                 r.failures.push(Failure {
                     kind: failure::BUDGET.into(),
                     tick: None,
-                    message: format!("tick p99 {} ms is over the budget {b} ms x {s}", tick.p99_ms),
+                    message: format!("tick p99 {} ms{of} is over the budget {b} ms x {s}", tick.p99_ms),
                     backtrace: None,
                 });
             }
@@ -1282,7 +1391,7 @@ impl Meter {
                 r.failures.push(Failure {
                     kind: failure::BUDGET.into(),
                     tick: None,
-                    message: format!("frame p99 {} ms is over the budget {b} ms x {s}", f.p99_ms),
+                    message: format!("frame p99 {} ms{of} is over the budget {b} ms x {s}", f.p99_ms),
                     backtrace: None,
                 });
             }
@@ -1325,6 +1434,7 @@ impl Meter {
         r.first_frame_ms = self.frames.first().map(|f| (f * 1000.0).round() / 1000.0);
         r.tick = tick;
         r.frame = frame;
+        r.timing_runs = runs;
         drop(self.leak);
     }
 }
@@ -1357,12 +1467,42 @@ fn feed_tick(sim: &mut Sim, by_tick: &BTreeMap<u64, Vec<engine_input::InputEvent
     }
 }
 
-fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(), Errors> {
+/// Measured runs a job plays: `timing_runs` when time budgets are checked, else 1 (debug
+/// timings mean nothing, so the further runs would only cost time).
+fn timing_runs(job: &Job) -> u64 {
+    if !job.timing_enforced {
+        return 1;
+    }
+    u64::from(job.mode.timing_runs.unwrap_or(1).clamp(1, MAX_TIMING_RUNS))
+}
+
+/// One measured run of a `sim` or `render` mode.
+struct Played {
+    sim: Sim,
+    meter: Meter,
+    snapshot: Option<SimSnapshot>,
+    script_errors: ScriptErrors,
+    by_tick: BTreeMap<u64, Vec<InputEvent>>,
+    /// Kept until the memory at the end is read.
+    render: Option<engine_render::Offscreen>,
+}
+
+/// Plays the measured run from a fresh load. Run 0 (`run`) writes the input and the start
+/// count into the result before it starts (a crash report needs them) and takes the
+/// halfway snapshot; progress counts on from `run x ticks`.
+fn play(
+    job: &Job,
+    progress: &Progress,
+    gpu: Option<&engine_render::Gpu>,
+    run: u64,
+    out: &Mutex<ModeResult>,
+) -> Result<Played, Errors> {
+    let first = run == 0;
     let mut sim = load(job)?;
     let events = inputs_for(job, &sim)?;
     // A rollback mode feeds each tick's input just before the tick, as a rollback game does
     // (the queue of every future tick would be copied into every checkpoint otherwise).
-    let mut by_tick: BTreeMap<u64, Vec<engine_input::InputEvent>> = BTreeMap::new();
+    let mut by_tick: BTreeMap<u64, Vec<InputEvent>> = BTreeMap::new();
     if job.mode.rollback.is_some() {
         for e in &events {
             by_tick.entry(e.tick).or_default().push(e.clone());
@@ -1370,41 +1510,30 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
     } else if !events.is_empty() {
         engine_input::feed(&mut sim.world, &events)?;
     }
-    {
+    if first {
+        let start = entities(&mut sim);
         let mut r = out.lock().unwrap_or_else(|e| e.into_inner());
-        r.entities_start = entities(&mut sim);
-        r.input_events = Some(events.clone());
+        r.entities_start = start;
+        r.input_events = Some(events);
     }
-    // The renderer, for render modes.
+    // The renderer, for render modes: a fresh one per run, as a fresh load would make.
     let mut render = None;
-    if job.mode.kind == Kind::Render {
-        match engine_render::Gpu::headless() {
-            Ok(gpu) => {
-                let (w, h) = crate::observe::parse_size(job.mode.size.as_deref().unwrap_or("320x180"))?;
-                let dir = job.scene_path.parent().map(Path::to_path_buf).unwrap_or_default();
-                let mut off = engine_render::Offscreen::new(&gpu, w, h, 1, dir);
-                // As the window loop does: late models decode off the frame (decision 0068).
-                off.set_streaming(true);
-                render = Some((gpu, off));
-            }
-            Err(e) if !require_gpu() => {
-                out.lock().unwrap_or_else(|e| e.into_inner()).skipped = Some(format!(
-                    "no GPU adapter ({e}); set SPROUTYARD_REQUIRE_GPU=1 to make this a failure"
-                ));
-                return Ok(());
-            }
-            Err(e) => return Err(e),
-        }
+    if let Some(gpu) = gpu {
+        let (w, h) = crate::observe::parse_size(job.mode.size.as_deref().unwrap_or("320x180"))?;
+        let dir = job.scene_path.parent().map(Path::to_path_buf).unwrap_or_default();
+        let mut off = engine_render::Offscreen::new(gpu, w, h, 1, dir);
+        // As the window loop does: late models decode off the frame (decision 0068).
+        off.set_streaming(true);
+        render = Some(off);
     }
     let views = job.mode.views.unwrap_or(1);
     let mut meter = Meter::new(job.ticks);
-    if let Some((gpu, _)) = &render {
-        let info = gpu.adapter.get_info();
-        meter.software_gpu = format!("{:?}", info.device_type) == "Cpu";
-        out.lock().unwrap_or_else(|e| e.into_inner()).gpu = Some(gpu.describe());
+    if let Some(gpu) = gpu {
+        meter.software_gpu = format!("{:?}", gpu.adapter.get_info().device_type) == "Cpu";
     }
     let sample_every = (job.ticks / 50).max(1);
     let half = job.ticks / 2;
+    let offset = run * job.ticks;
     let mut snapshot = None;
     // Rollback snapshots, oldest first (one per tick, `depth` of them).
     // Checked when the suite is read; a mode built in code with other values does not roll back.
@@ -1440,7 +1569,7 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
             script_errors.read(log);
         }
         meter.ticks.push(start.elapsed().as_secs_f64() * 1000.0);
-        if let Some((gpu, off)) = render.as_mut() {
+        if let (Some(gpu), Some(off)) = (gpu, render.as_mut()) {
             let frame = engine_render::extract(&sim.world);
             if views == 2 {
                 // Both eyes of an emulated headset, 64 mm apart (decision 0025).
@@ -1450,12 +1579,47 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
             }
             meter.frames.push(start.elapsed().as_secs_f64() * 1000.0);
         }
-        if t + 1 == half && !job.mode.no_snapshot {
+        if first && t + 1 == half && !job.mode.no_snapshot {
             snapshot = Some(sim.save_state());
         }
         meter.sample(t, sample_every);
-        progress.ticks.store(t + 1, Ordering::Relaxed);
+        progress.ticks.store(offset + t + 1, Ordering::Relaxed);
     }
+    Ok(Played {
+        sim,
+        meter,
+        snapshot,
+        script_errors,
+        by_tick,
+        render,
+    })
+}
+
+fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(), Errors> {
+    let mut gpu = None;
+    if job.mode.kind == Kind::Render {
+        match engine_render::Gpu::headless() {
+            Ok(g) => {
+                out.lock().unwrap_or_else(|e| e.into_inner()).gpu = Some(g.describe());
+                gpu = Some(g);
+            }
+            Err(e) if !require_gpu() => {
+                out.lock().unwrap_or_else(|e| e.into_inner()).skipped = Some(format!(
+                    "no GPU adapter ({e}); set SPROUTYARD_REQUIRE_GPU=1 to make this a failure"
+                ));
+                return Ok(());
+            }
+            Err(e) => return Err(e),
+        }
+    }
+    let Played {
+        mut sim,
+        mut meter,
+        snapshot,
+        script_errors,
+        by_tick,
+        render,
+    } = play(job, progress, gpu.as_ref(), 0, out)?;
     let main = Pass {
         hash: sim.state_hash(),
         snapshot,
@@ -1467,14 +1631,24 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
         r.entities_end = entities(&mut sim);
         let log = sim.world.get_resource::<EventLog>();
         r.engine_events = log.map_or(0, |l| l.events.len());
+        r.late_pipelines = render.as_ref().map(|off| off.late_pipelines());
         script_errors.report(job.mode.allow_script_errors, &mut r);
     }
-    if let Some((_, off)) = &render {
-        out.lock().unwrap_or_else(|e| e.into_inner()).late_pipelines = Some(off.late_pipelines());
-    }
-    meter.finish(job, out);
+    meter.stop();
     drop(render);
     drop(sim);
+    let runs = timing_runs(job);
+    let mut hashes = vec![main.hash.clone()];
+    for run in 1..runs {
+        let mut p = play(job, progress, gpu.as_ref(), run, out)?;
+        hashes.push(p.sim.state_hash());
+        meter.more.push((p.meter.ticks, p.meter.frames));
+    }
+    if let Some(message) = timing_runs_differ(&hashes) {
+        fail(out, failure::TIMING_RUNS_DIFFER, None, message);
+    }
+    meter.finish(job, out);
+    drop(gpu);
 
     if !job.mode.no_replay {
         let mut again = if job.inject.nondeterminism {
@@ -1490,7 +1664,7 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
         }
         for t in 0..job.ticks {
             again.step();
-            progress.ticks.store(job.ticks + t + 1, Ordering::Relaxed);
+            progress.ticks.store(runs * job.ticks + t + 1, Ordering::Relaxed);
         }
         let hash = again.state_hash();
         if hash != main.hash {
@@ -1519,7 +1693,9 @@ fn work_sim(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result<(
         }
         for t in from..job.ticks {
             resumed.step();
-            progress.ticks.store(2 * job.ticks + t + 1, Ordering::Relaxed);
+            progress
+                .ticks
+                .store((runs + 1) * job.ticks + t + 1, Ordering::Relaxed);
         }
         let hash = resumed.state_hash();
         if hash != main.hash {
@@ -1677,9 +1853,20 @@ fn work_agent(job: &Job, progress: &Progress, out: &Mutex<ModeResult>) -> Result
     let mut meter = Meter::new(job.ticks);
     let hash = agent_pass(job, progress, 0, Some(&mut meter), out)?;
     out.lock().unwrap_or_else(|e| e.into_inner()).state_hash = hash.clone();
+    meter.stop();
+    let runs = timing_runs(job);
+    let mut hashes = vec![hash.clone()];
+    for run in 1..runs {
+        let mut more = Meter::new(job.ticks);
+        hashes.push(agent_pass(job, progress, run * job.ticks, Some(&mut more), out)?);
+        meter.more.push((more.ticks, more.frames));
+    }
+    if let Some(message) = timing_runs_differ(&hashes) {
+        fail(out, failure::TIMING_RUNS_DIFFER, None, message);
+    }
     meter.finish(job, out);
     if !job.mode.no_replay {
-        let again = agent_pass(job, progress, job.ticks, None, out)?;
+        let again = agent_pass(job, progress, runs * job.ticks, None, out)?;
         if again != hash {
             fail(
                 out,
@@ -1756,5 +1943,78 @@ mod tests {
         log.push(3, "script_error", None, None, Value::Null);
         seen.read(&log);
         assert_eq!(seen.count, 3);
+    }
+
+    /// 100 ticks of 1 ms with two slow ticks (90, 91) in every run and a stall in each run
+    /// at a tick of its own.
+    fn fake_run(slow: f64, stall_at: usize, stall: f64) -> Vec<f64> {
+        let mut v = vec![1.0; 100];
+        v[90] = slow;
+        v[91] = slow;
+        v[stall_at] = stall;
+        v
+    }
+
+    #[test]
+    fn the_judged_p99_is_of_each_ticks_fastest_time_and_each_run_keeps_its_own() {
+        let a = fake_run(5.0, 50, 9.0);
+        let b = fake_run(6.0, 70, 8.0);
+        assert_eq!(fastest_per_tick(&[&a, &b])[50], 1.0);
+        assert_eq!(fastest_per_tick(&[&a, &b])[90], 5.0);
+        let (tick, frame, runs) = timing_of(&[&a, &b], &[&[], &[]], 0);
+        // The slowness both runs share is judged; each run's lone stall is not.
+        assert_eq!((tick.count, tick.p99_ms, tick.max_ms), (100, 5.0, 5.0));
+        assert!(frame.is_none());
+        let own: Vec<(f64, f64)> = runs.iter().map(|r| (r.tick_p99_ms, r.tick_max_ms)).collect();
+        assert_eq!(own, [(5.0, 9.0), (6.0, 8.0)], "the stalls stay visible per run");
+        assert!(runs.iter().all(|r| r.frame_p99_ms.is_none()));
+        // Frames are taken the same way, after the same warm-up.
+        let (tick, frame, runs) = timing_of(&[&a, &b], &[&b, &a], 10);
+        assert_eq!(tick.count, 90);
+        assert_eq!(frame.map(|f| f.p99_ms), Some(5.0));
+        assert_eq!(runs[0].frame_max_ms, Some(8.0));
+    }
+
+    #[test]
+    fn one_timing_run_gives_that_runs_own_percentiles_as_before() {
+        let a = fake_run(5.0, 50, 9.0);
+        let frames: Vec<f64> = a.iter().map(|t| t + 2.0).collect();
+        let (tick, frame, runs) = timing_of(&[&a], &[&frames], 20);
+        let before = Percentiles::of(&a[20..]);
+        let before_frame = Percentiles::of(&frames[20..]);
+        assert_eq!(
+            serde_json::to_value(&tick).ok(),
+            serde_json::to_value(&before).ok()
+        );
+        assert_eq!(
+            serde_json::to_value(&frame).ok(),
+            serde_json::to_value(Some(before_frame)).ok()
+        );
+        assert!(runs.is_empty(), "one run lists no runs");
+        let (_, frame, _) = timing_of(&[&a], &[&[]], 20);
+        assert!(frame.is_none(), "no renderer, no frame times");
+    }
+
+    #[test]
+    fn timing_runs_that_end_at_different_hashes_are_a_failure() {
+        let same = vec!["aa".to_string(); 3];
+        assert_eq!(timing_runs_differ(&same), None);
+        assert_eq!(timing_runs_differ(&same[..1]), None);
+        let differ = ["aa".to_string(), "aa".to_string(), "bb".to_string()];
+        let message = timing_runs_differ(&differ).unwrap_or_default();
+        assert!(
+            message.starts_with("timing run 3 of 3 ended at bb, run 1 at aa"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn the_cost_estimate_counts_every_timing_run() {
+        let mut mode: Mode = serde_json::from_value(json!({ "name": "m", "kind": "sim",
+            "scene": "s.scene.json", "fast_ticks": 10, "long_ticks": 10 }))
+        .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(run_cost(&mode, Length::Fast, None), 10);
+        mode.timing_runs = Some(3);
+        assert_eq!(run_cost(&mode, Length::Fast, None), 30);
     }
 }

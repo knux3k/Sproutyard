@@ -1,0 +1,66 @@
+# Decisions index, 0705 to 0789
+
+Rows of [DECISIONS.md](DECISIONS.md), moved here unchanged. It says how numbers are taken.
+
+| # | Decision | Status |
+| --- | --- | --- |
+| 0705 | Command line parsed on a 16 MB thread (clap's debug frame is near 900 KB, Windows main stack 1 MB); `stack_budget` test runs the binary under a 1 MB stack | accepted |
+| 0706 | Game shaders get per-frame values (`GameShaderFrame`, 16 vec4s, group 3 binding 9, both stages) and named light functions (`main_light_direction`, `main_light_color`, `main_light_shadow`, `sky_light`, `local_light_diffuse`) so a custom lighting model never reads `LightsU` | accepted |
+| 0707 | The headset report counts frames the runtime showed late (its predicted display time skipped a period) and `--frame-list` lists each frame's interval, drawing time and display periods (bounded) | accepted |
+| 0708 | `write_replacing_later`: crash-safe replacements inline by default, on one writer thread in windowed runs (on for the run, flushed before it returns), results read once and bounded | accepted |
+| 0709 | Game shaders get 64 frame values instead of 16 (room for a list of up to 32 points); `FrameData::game_frame` is an `Option` (`None` draws as zero) | accepted |
+| 0710 | Game shaders (rigid and skinned) draw both eyes in single-pass stereo through a multiview form made on the first stereo frame that needs it; a form that fails to compile falls back to a pass per eye | accepted |
+| 0711 | Game shaders: `// @cull front` draws only back faces (inverted-hull outlines); `view.viewport` holds the target size in pixels (width, height, reciprocals) in both stages | accepted |
+| 0712 | `write_made_later` takes a function that makes a background write's bytes on the writer thread (inline when background writes are off); its error or panic fails only that write | accepted |
+| 0713 | `UiFontsReady` lists fonts the renderer loads (with their Basic Latin block and the sans fallback) while the first frame is prepared; the `UiFontDefault` font always; later loads counted as `late_fonts` | accepted |
+| 0714 | Game shaders: `// @backdrop` puts an opaque shader's draws after every other opaque draw, so a sky dome's shader runs only where nothing covers it | accepted |
+| 0715 | `Fonts::ready` bakes Latin-1 (U+0080 to U+00FF) as well as Basic Latin, so common signs and accents drawn in play load nothing | accepted |
+| 0716 | `Jobs::later` hands one piece of work to background threads of its own and returns a `Later` taken on a later tick; it runs in the background only while frames are drawn (windowed and headset runs), inline everywhere else | accepted |
+| 0717 | Made games use the menus kit: `TemplateDef.kits` is read, `game_make` writes a title scene (the entry scene) and a pause menu, two new tests, controls page tailored; starter digest moved | accepted |
+| 0718 | A character starts each move at the controller's gap from fixed ground under it (`lift_to_gap`), so one placed on a floor no longer sinks through it; hashes of scenes that placed a character on a floor moved | accepted |
+| 0719 | Fluids are an optional crate (`fluid` feature, off by default) of integer height-field columns: virtual-pipe flow, volumes in cm³, up to four density-ordered layers, a coarse world grid with fine tiles around simulated foci, ground and bodies through core hooks, state in per-chunk scene strings; packages PHY-5, PHY-7 to PHY-12, WLD-10 | accepted |
+| 0720 | The engine's name lives in `brand.toml` read by `engine_core::brand`; `tools/rename-brand.sh` renames in one pass, crates carry the neutral prefix `engine-*`, a guard test finds stray old names, saved-file format tags stay | accepted |
+| 0721 | Save capture copies by archetype (cost no longer grows with each registered type: 4 ms to 0.3 ms for a 4x factory) and the docs command builds the CLI reference on a 16 MB thread (Windows main-stack overflow); the compat and hygiene docs tests print status and stderr | accepted |
+| 0722 | Stored game shaders (`GameShaders`) are built with their stereo, skinned and coverage forms when the store or targets change (inside warm-up for those stored before the first frame), not on first draw; coverage pipeline asked for only by cut-out parts | accepted |
+| 0723 | Late pipelines are named (label, samples, formats, view mask; the first 32): `Renderer::late_pipeline_names` beside the count | accepted |
+| 0724 | `RenderReady` (images, skinned): images loaded and the plain material's deforming pipelines made with the first frame, not on first draw | accepted |
+| 0725 | Native Steam Frame controller profile (`valve/frame_controller_valve`, enabled by name when the runtime offers it); existing profiles stay as fallback | accepted |
+| 0725 | The tool and resource listings are pinned per group (`crates/engine-agent/tests/budgets/<kind>/<group>.txt`, measured size rounded up to 500, `SPROUTYARD_BLESS=1` writes them) so parallel packages stop colliding on one number; core, core lean and `resources/list` keep whole ceilings that need a decision to raise | accepted |
+| 0727 | Native Steam Frame controller profile (`valve/frame_controller_valve`, enabled by name when the runtime offers it); existing profiles stay as fallback | accepted |
+| 0728 | Windows VR packages carry `<game>.vrmanifest` so SteamVR can list and launch the game from the headset | accepted |
+| 0729 | `UiRay` makes any entity a pointer for world panels (ray along its -Z, pressed by an input action), so controller lasers need no glue code | accepted |
+| 0730 | `xr --create`: a panel of preset prompts pressed with controller lasers sends a prompt to the Studio agent bridge; the running world follows the edited scene file in place (`live_edit::follow`), reloading only when a change needs it | accepted |
+| 0731 | Cameras kit (KIT-6): one script for follow, side-scroll, top-down, orbit and first person, moved once a tick and drawn smoothly by `FrameInterpolation`; shake and cuts by message; the kits area had no spare number left | accepted |
+| 0732 | Packaged games always carry `ui3d`, so a `UiPanel` scene passes `package.smoke` | accepted |
+| 0733 | A script turn parses its own `self.state` on first use (an untouched state keeps its text, no parse or stringify); other entities' state is one shared read-only view per text | accepted |
+| 0734 | Reference images made mostly of texture and alpha-test edges (`edges-*`, `surfaces`) are compared softened, same 1% limit | accepted |
+| 0735 | Quests kit (KIT-13): quests are plain data in the log's `ScriptInit`, progress is one `report(key, n)` call or `quest` message, ordered quests ignore early progress, all state in script state so a save keeps it | accepted |
+| 0736 | Mechanisms kit (KIT-4): switches, combiners and movers talk on named level channels sent as `signal` messages to entities tagged `mech`; a mover's pose is a pure function of its saved progress so riders are carried and saves continue | accepted |
+| 0737 | Kinematic floors at rest (and the ground a rider rides) are fixed for each character move, so characters walk on child and kinematic floors as on fixed ones (Rapier's controller dropped its slide push on kinematic surfaces) | accepted |
+| 0738 | Release 0.8.0 (not 0.2.0): version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
+| 0740 | The headset fast-forward test asserts more than one tick per frame, not a count against speed 1 (runner speed decides how many fit the 4 ms share; the share is unit-tested); display-rate assertion and budgets unchanged | accepted |
+| 0745 | The first tick of a stability run may take up to 120 s before it counts as a hang (load, setup and the first frame's pipeline builds; WARP with FXC on Windows runners); later ticks keep `hang_s` | accepted |
+| 0746 | CI runs the tests in four cargo-nextest shares per system side by side (`--partition hash:k/4`, profile `ci`); the debug stability test runs its share of the modes (`SPROUTYARD_STABILITY_SHARD`); checks in their own job; Windows release stability in two; full run on `v*` tags and by hand | accepted |
+| 0749 | `recolor_asset`: free hue, saturation, value, colorize and exact-swap recoloring of a PNG, `.gltf` or `.glb` (own non-core group `recolor`), tried before generating art | accepted |
+| 0754 | A glTF position, normal or texture-coordinate accessor must be VEC3, VEC3 or VEC2; any other is refused before it is read (release builds read past the record) | accepted |
+| 0760 | The `placed-assets` reference (checker floor texture) is compared softened like `surfaces`, same 1% limit | accepted |
+| 0761 | The first-person rooms script ignores a second use of a thing that is already gone (a key taken twice in a tick no longer raises `script.no_entity`) | accepted |
+| 0764 | The `world-clouds-ground` reference (hard cloud edges seen from below) is compared softened, same 1% limit | accepted |
+| 0766 | One shared `self.state` accessor finds its entity on `this`'s prototype chain; `convert::patch` reads each key once | accepted |
+| 0767 | The script prelude is compiled to bytecode once per process and loaded by each host (one `unsafe` `Module::load`, bytes only from this process) | accepted |
+| 0768 | Bulk draw copies are measured on the job pool from 2,048 copies a frame, grouped in frame order | accepted |
+| 0769 | Cloud sync deletes a local save only when the manifest it last synced with lists the deletion (and keeps a copy); a bad save request stops no other; a value that would not load again (NaN) is refused as `save.value`; settings and rebinds asked on the answer's tick are answered | accepted |
+| 0770 | A headset run saves, keeps settings and bindings, lays mods and writes crash folders through the window's own `render::Live` | accepted |
+| 0771 | A paid call reserves its estimate in the ledger under a lock and settles afterwards, failed calls included; a started job is taken up again for a day; one run per cache entry | accepted |
+| 0772 | Agent operations refuse input fields they do not have; baking cells never replaces cell files unasked; read-only servers write only under `.sproutyard/`; `project_validate` is paged | accepted |
+| 0773 | A running game draws on without what a frame cannot draw and tells it once; texture sides over 8,192 are refused or halved; engine calls count against a script's work budget; sounds with nothing in them are refused | accepted |
+| 0774 | Material caches evict what recent frames did not draw instead of growing or emptying; a player's game, a web page and a network match keep no input recording unless asked | accepted |
+| 0775 | Reliable streams have an identity, so a player can leave, crash and come back at one address; a host drops inputs no honest client sends; frames of any size arrive; Steam sends parts as its buffer drains; the HTTP platform remembers what the server has not confirmed | accepted |
+| 0776 | Cells, far views, string tables, fluid types and the files mods are judged against come through the file layer, so a packed game is the game its folder is; `files::list`, `own_read`; the guard covers the newer crates | accepted |
+| 0777 | Crowd fields finish while obstacles move; `OnStart` sounds start in later scenes and for spawned entities; displaced fluid is saved; prefabs and cells hold declared components; the start-up sweep removes only what the engine made | accepted |
+| 0778 | Unity YAML, PSD and glTF node graphs are bounded; wrapped quoted strings read right; import `scale`/`up_axis` reach node placements; URP smoothness; importing again renews an asset whose files changed | accepted |
+| 0779 | The offline platform hands its files to one writer thread; reads see what waits, a failed write is the next call's error, `CloudFiles::flush` waits, `sync_dir` flushes the cloud before its base | accepted |
+| 0780 | rquickjs 0.15 (QuickJS 0.18); the engine runs promise jobs one at a time through one `unsafe` C call, as `drain_jobs` never ends for an endless `await` loop | accepted |
+| 0781 | An Android manifest declares every configuration change its SDK knows: one it leaves out makes Android restart the activity, which hangs the app | accepted |
+| 0782 | Release 0.9.0: version bump, dated changelog section, owner tags a green main commit and publishes the draft | accepted |
+| 0783 | GitHub's checks use one fixed Rust version, raised on purpose by one pull request; a hygiene test keeps every workflow on it | accepted |

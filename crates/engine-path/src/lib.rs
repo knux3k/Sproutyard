@@ -31,7 +31,7 @@ use curve::Curve;
 use engine_core::active::Off;
 use engine_core::builtin::{FixedStep, Position, SceneRef, SimClock};
 use engine_core::mesh::{GameMesh, GameMeshes};
-use engine_core::module::{EventLog, PathAccess, PathPoint, Stage};
+use engine_core::module::{EventLog, PathAccess, PathPoint};
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Transform, Vec2, Vec3};
 use engine_core::vmath;
@@ -173,7 +173,7 @@ impl Module for PathModule {
     fn add_systems(&self, schedule: &mut Schedule) {
         // Logic: after scripts (paths edited this tick), before physics (a platform moved
         // here carries its riders this tick, and a swept collider is current).
-        schedule.add_systems(path_tick.in_set(Stage::Logic));
+        schedule.add_systems(path_tick.in_set(engine_core::sets::LogicSet::Path));
     }
 
     fn init(&self, world: &mut World) -> Result<()> {

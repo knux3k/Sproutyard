@@ -54,15 +54,14 @@ clap, a game's own gestures) from any device: page `gestures.md`.
    `xr.no_headset` means the headset is off, asleep or not linked. Without a loader beside the
    exe, set `SPROUTYARD_OPENXR_LOADER`; SteamVR's default folder is also searched.
 2. `sproutyard xr <scene> --record vr.inputs.json`: plays until the player quits from the
-   runtime's menu. Replay the recording headless to reproduce a bug exactly.
+   runtime's menu. Replay it headless to reproduce a bug exactly.
 3. No one to wear it: the SteamVR stand-in headset (0910, `tools/steamvr-standin/README.md`;
    a PC install needs the owner's OK). `sproutyard standin <inputs.json>` (poses and `xr:`
    inputs as above, plus `standin.worn`), then SteamVR, then the game.
-4. Only a person wearing it can judge comfort, display timing and hand tracking: ask them,
-   with a short list.
-5. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
-   prompts (JSON, up to 8), pressed with the trigger lasers, goes to the Studio agent; edits
-   show live, with undo and stop. Needs an `XrRig`. Test: `--create-pick 0` and
+4. Scene changes and loads show the `LoadingCard` in the world (0918).
+5. Only a wearer can judge comfort, timing and hand tracking: ask, with a short list.
+6. `sproutyard xr <scene> --create [--prompts list.json]` (decision 0730): a panel of preset
+   prompts (JSON, up to 8) goes to the Studio agent; edits show live, with undo and stop. Needs an `XrRig`. Test: `--create-pick 0` and
    `SPROUTYARD_STUDIO_AI` set to a stand-in command.
 
 ## Shipping
