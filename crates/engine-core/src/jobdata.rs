@@ -153,21 +153,22 @@ pub struct JobImages {
 impl JobImage {
     /// The pixels as a game image, or `None` when the array is missing, too short, of another
     /// type, or the size is not allowed. The bytes are a copy: the frame owns them while the
-    /// next tick changes the array.
+    /// next tick changes the array. One block copy (`memcpy`): every machine the engine runs on
+    /// keeps numbers low byte first, as the renderer reads them.
     fn build(&self, data: &JobData) -> Option<(GameImage, ImageLayout)> {
         let pixels = self.width as usize * self.height as usize;
         let first = self.first as usize;
         let (rgba, layout) = match data.get(&self.array)? {
             JobValues::I32(v) => {
                 let cut = v.get(first..first.checked_add(pixels)?)?;
-                let bytes = cut.iter().flat_map(|p| p.to_le_bytes()).collect();
+                let bytes = bytemuck::cast_slice(cut).to_vec();
                 (bytes, ImageLayout::default())
             }
             JobValues::F32(v) => {
                 let format = ImageFormat::float(32, self.channels as usize)?;
                 let count = pixels.checked_mul(self.channels as usize)?;
                 let cut = v.get(first..first.checked_add(count)?)?;
-                let bytes = cut.iter().flat_map(|p| p.to_le_bytes()).collect();
+                let bytes = bytemuck::cast_slice(cut).to_vec();
                 (bytes, ImageLayout::data(format))
             }
             JobValues::F64(_) => return None,

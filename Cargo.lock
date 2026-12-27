@@ -1956,6 +1956,7 @@ version = "0.9.0"
 dependencies = [
  "bevy_ecs",
  "bevy_reflect",
+ "bytemuck",
  "engine-host",
  "libm",
  "serde",

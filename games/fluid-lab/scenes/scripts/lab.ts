@@ -4,9 +4,9 @@
 import { NAMES, pours, SOLIDS, TANKS, TOOLS, type Tool } from "./kit";
 
 const JOB = "jobs/fluid.job.ts";
-const SIZE = 280576; // both of the job's arrays
-const TL = 33600; // picture elements of one picture
-const IMG = 117600;
+const SIZE = 120576; // the job's own arrays
+const TL = 32000; // picture elements of one picture
+const IMG = 112000;
 const CELLS = 7900;
 const CELLS_UPRIGHT = 6200; // an upright screen is a phone, which has less to spend on a tick
 const VIEW = 10; // the camera's height in the world
@@ -145,10 +145,11 @@ function build(self: Entity, n: number): void {
 export function start(self: Entity): void {
   self.state = {
     page: 0, from: 0, slot: 0, loose: false, hand: -1, size: 1, heat: false, paused: false, menu: false, aspect: 0, gw: 80, gh: 98, room: null, tank: null, box: null, last: null,
-    down: false, on: false, quiet: 0, said: 0, say: "", saying: 0, under: 0, shown: 0, touched: false, sizzle: 0, crackle: 0, boom: 0, pour: 0, t: 0,
+    down: false, on: false, quiet: 0, said: 0, say: "", saying: 0, under: 0, shown: 0, touched: false, sizzle: 0, crackle: 0, boom: 0, pour: 0, t: 0, drawn: 0,
   };
   engine.jobs.set("f", new Float32Array(SIZE));
   engine.jobs.set("q", new Int32Array(SIZE));
+  engine.jobs.set("grid", new Float32Array(SIZE));
   engine.jobs.set("img", new Int32Array(IMG));
   for (const name of ["a", "b", "c"]) engine.jobs.set(name, new Float32Array(IMG));
   layout(self);
@@ -254,10 +255,13 @@ export function update(self: Entity): void {
   const at = finger(s), t = held(s), r = t.tool === 7 ? 1.2 : BRUSH[s.size];
   if (at.held) s.touched = true;
   const inside = at.x >= 1 && at.y >= 1 && at.x < s.gw - 1 && at.y < s.gh - 1;
-  if (!s.paused) {
+  // The page holds `lean` down while the device cannot keep up. Then the fluid moves in steps of
+  // two ticks, and is drawn on the ticks between them.
+  const lean = engine.action("lean") > 0, still = s.t % 2 === 1;
+  if (!s.paused && !(lean && still)) {
     const from = s.last ?? at;
     const args = [
-      "f", "q", at.held ? t.tool : -1, t.kind, at.x, at.y, at.x - from.x, at.y - from.y, r, s.last === null,
+      "f", "q", engine.jobs.read("grid"), lean ? 2 : 1, at.held ? t.tool : -1, t.kind, at.x, at.y, at.x - from.x, at.y - from.y, r, s.last === null,
       at.near && inside ? at.x : -1, at.near && inside ? at.y : -1,
     ];
     const out = engine.jobs.run(JOB, "step", args, { chunk: SIZE })[0];
@@ -265,7 +269,11 @@ export function update(self: Entity): void {
     sounds(s, out % 1e8, at.held && t.tool === 0);
     if (s.t % 6 === 0) say(s, t, Math.floor(out / 1e8) % 1e6, out >= 1e15 - 1);
   }
-  engine.jobs.run(JOB, "paint", ["img", engine.jobs.read("a"), engine.jobs.read("b"), engine.jobs.read("c"), engine.jobs.whole("f"), engine.jobs.whole("q"), s.paused || s.t < 9 ? 0 : s.t], { chunk: IMG });
+  if (!lean || still || s.t < 9) {
+    if (!s.paused) s.drawn++;
+    const turn = s.paused || s.t < 9 ? 0 : s.drawn;
+    engine.jobs.run(JOB, "paint", ["img", engine.jobs.read("a"), engine.jobs.read("b"), engine.jobs.read("c"), engine.jobs.whole("f"), engine.jobs.whole("q"), turn, s.heat], { chunk: IMG });
+  }
   const b = s.box;
   engine.find("tank")?.patch("ShaderMaterial", { params: [s.gw, s.gh, s.heat ? 1 : 0, VIEW, b[0], b[1], b[2], b[3], at.x, at.y, at.near && !s.menu ? r : 0, 0] });
 }

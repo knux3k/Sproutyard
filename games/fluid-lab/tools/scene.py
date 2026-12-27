@@ -29,7 +29,7 @@ op("entity_create", name="tank", components={
 op("entity_create", name="lab", components={"Script": {"path": "scripts/lab.ts"}, "JobData": {"arrays": []}})
 json.dump({"format": "marionette.ops", "version": 1, "ops": ops}, open(f"{H}/build.ops.json", "w"), indent=1)
 
-keys = {"use": "mouse:Left", "tanks": "key:KeyT", "back": "key:Escape", "heat": "key:KeyH", "pause": "key:Space", "size": "key:KeyB", "clear": "key:Backspace"}
+keys = {"use": "mouse:Left", "tanks": "key:KeyT", "back": "key:Escape", "heat": "key:KeyH", "pause": "key:Space", "size": "key:KeyB", "clear": "key:Backspace", "lean": "key:F9"}
 row = [f"Digit{i}" for i in range(1, 10)] + ["KeyQ", "KeyW", "KeyE", "KeyR", "KeyA", "KeyS", "KeyD", "KeyF", "KeyX", "KeyZ", "KeyC", "KeyV", "KeyN", "KeyM", "KeyG"]
 keys.update({f"t{i + 1}": f"key:{k}" for i, k in enumerate(row)})
 keys.update({f"k{i}": f"key:Numpad{i}" for i in range(1, 10)})

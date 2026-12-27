@@ -58,6 +58,14 @@
     }
    ]
   },
+  "lean": {
+   "bindings": [
+    {
+     "input": "key:F9",
+     "scale": 1.0
+    }
+   ]
+  },
   "t1": {
    "bindings": [
     {

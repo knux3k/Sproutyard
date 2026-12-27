@@ -110,24 +110,26 @@ try {
   document.addEventListener("visibilitychange", () => { if (!document.hidden) game.resume(); since = 0; });
   addEventListener("blur", () => { for (const name of [...held]) set(name, false); game.left(false); });
   new ResizeObserver(() => { size(); game.resize(canvas.width, canvas.height); }).observe(canvas);
-  let first = 0, n = 0, busy = 0, since = 0, last = 0, clock = 0, cost = 4, slow = 0, worst = "";
+  let first = 0, n = 0, busy = 0, since = 0, last = 0, clock = 0, cost = 4, lean = false, slow = 0, worst = "";
   const loop = (now) => {
     try {
       const a = performance.now();
-      // The engine makes up for lost time with more ticks a frame. When a tick alone fills a
-      // frame that only makes it worse, so a crowded tank runs a little slower instead.
-      clock += Math.min(Math.max(0, now - last), cost > 11 ? 17 : 50);
+      // The engine makes up for lost time with more ticks a frame. When two ticks no longer
+      // fit a frame that only makes it worse, so then a crowded tank runs slower instead.
+      clock += Math.min(Math.max(0, now - last), lean ? (cost > 17 ? 17 : 34) : cost > 13 ? 17 : 50);
       last = now;
       const ticks = game.frame(clock);
       const took = performance.now() - a;
       cost += (took / Math.max(1, ticks || 1) - cost) * 0.05;
       busy += took; n++;
+      // Behind: ask the game for longer steps, which cost about half (it reads this key).
+      if (first > 60 && lean !== (lean ? cost > 5 : cost > 11)) { lean = !lean; game.device("key:F9", lean ? 1 : 0); }
     } catch (e) { say(`The game stopped: ${e}`, true); $("cover").classList.remove("off"); return; }
     // The buttons are laid out for this screen after the first frame, so the cover waits for that.
     if (++first === 4) { since = now; n = 0; busy = 0; $("cover").classList.add("off"); canvas.focus(); }
     if (first > 4 && !since) { since = now; n = 0; busy = 0; }
     if (first > 4 && now - since > 1000) {
-      const fps = (n * 1000) / (now - since), line = `${Math.round(fps)} fps, ${(busy / n).toFixed(1)} ms work`;
+      const fps = (n * 1000) / (now - since), line = `${Math.round(fps)} fps, ${(busy / n).toFixed(1)} ms work${lean ? ", long steps" : ""}`;
       if (first > 180 && (!slow || fps < slow)) { slow = fps; worst = line; }
       // Slow with little work here means the drawing is what holds it up: draw fewer elements.
       if (fps < 45 && busy / n < 12 && sharp > 1.25 && !document.hidden) { sharp -= 0.25; size(); game.resize(canvas.width, canvas.height); }

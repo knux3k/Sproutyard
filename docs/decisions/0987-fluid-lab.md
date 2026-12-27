@@ -10,7 +10,7 @@ simulation in a job.
 
 ## Decision
 
-- `games/fluid-lab`: up to 18,000 particles that carry kind, speed and heat, and a grid that makes
+- `games/fluid-lab`: up to 16,000 particles that carry kind, speed and heat, and a grid that makes
   their speeds free of divergence (FLIP). Each face of the grid moves as easily as the matter at it
   is light, so oil floats and mercury sinks without a rule for each pair.
 - Frozen matter is the same particles, held together as rigid bodies found anew each tick, so ice
@@ -27,8 +27,15 @@ simulation in a job.
 - Speed: the pressure solve starts from the last tick's pressure and needs half the passes;
   spreading particles and conducting heat take turns; only the colour of matter is drawn every
   tick. Together about a quarter off a full tank's tick, measured in one container.
-- When one tick alone fills a frame, the page feeds the engine a slower clock, so a crowded tank
-  runs slower instead of the frames piling up ticks.
+- What is only used within a tick (the grid's work space) is a `read` array: a page copies it in
+  and never back. Copying was a sixth of a tick in a page.
+- Lean mode, for a machine that falls behind: the fluid takes one step as long as two ticks, and
+  its picture is drawn on the ticks between. The page measures what a tick costs it and holds an
+  action (`lean`) to ask for it, so a recorded run replays the same.
+- When that is not enough, the page feeds the engine a slower clock, so a crowded tank runs slower
+  instead of the frames piling up ticks.
+- A frozen body moves by the speed the solve left it, and its weight counts from the next one.
+  Weighed first, a standing block sank into the floor a little each step and leaned over.
 
 ## Checked
 
