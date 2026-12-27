@@ -123,11 +123,13 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
   c = mix(c, fire, smoothstep(0.05, 0.35, f));
 
   // Wind from the fans: thin streaks that run with it.
-  let blow = (far.gb - 0.456) * 2.0;                        // 0.456 is what still air reads as
-  let run = i.time * 3.2 * sign(blow);
-  let streak = vec2(noise_gradient2(vec2(cell.x * 0.11 - run.x, cell.y * 1.1)), noise_gradient2(vec2(cell.y * 0.11 - run.y, cell.x * 1.1)));
-  let gust = smoothstep(vec2(0.12), vec2(0.5), streak) * smoothstep(vec2(0.08), vec2(0.5), abs(blow));
-  c = mix(c, vec3(0.55, 0.85, 0.85), max(gust.x, gust.y) * mix(0.5, 0.2, body) * (1.0 - p0.z));
+  let blow = pow(far.gb, vec2(0.885)) * 2.0 - 1.0;
+  // One direction, of the 24 a fan can have, for a whole gust, or the streaks would break up.
+  let gust = length(blow);
+  let turned = round(atan2(blow.y, blow.x + 0.00001) * 3.8197186) / 3.8197186;
+  let way = vec2(cos(turned), sin(turned));
+  let streak = noise_gradient2(vec2(dot(cell, way) * 0.11 - i.time * 3.2, dot(cell, vec2(-way.y, way.x)) * 1.1));
+  c = mix(c, vec3(0.55, 0.85, 0.85), smoothstep(0.12, 0.5, streak) * smoothstep(0.08, 0.5, gust) * mix(0.5, 0.2, body) * (1.0 - p0.z));
 
   // Walls stand in front.
   let wa = smoothstep(0.42, 0.42 + 0.16 + pixel * 0.3, w.a);

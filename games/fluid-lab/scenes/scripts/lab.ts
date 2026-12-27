@@ -54,7 +54,7 @@ const GAP = 8;
 /** The tiles of the open tab. */
 function tiles(s: any): Face[] {
   if (s.tab === 4) {
-    return BLOCKS.map((t, i) => ({ name: t.name, icon: t.tool === 12 ? `fan${s.way}` : t.icon, color: col(t.color), on: s.hand === HANDS.length + i }));
+    return BLOCKS.map((t, i) => ({ name: t.name, icon: t.tool === 12 ? `fan${quarter(s.aim)}` : t.icon, color: col(t.color), on: s.hand === HANDS.length + i }));
   }
   const out: Face[] = [];
   for (let i = 0; i < FILLED[s.tab]; i++) {
@@ -183,12 +183,28 @@ function light(self: Entity): void {
   write("hud-tankname", TANKS[s.shown].name);
 }
 
+/** Which of the four pictures shows an aim: up, right, down or left. */
+function quarter(aim: number): number {
+  return Math.round(aim / 90) % 4;
+}
+
+/** A fan stays where the finger came down, and points to where it is dragged. */
+function aim(s: any, at: any): void {
+  if (!at.held) { s.fan = null; return; }
+  s.fan ??= { x: at.x, y: at.y };
+  const x = at.x - s.fan.x, y = at.y - s.fan.y;
+  if (x * x + y * y < 6) return;
+  const was = quarter(s.aim);
+  s.aim = (Math.round((Math.atan2(x, y) * 12) / Math.PI) * 15 + 360) % 360;
+  if (quarter(s.aim) !== was) s.relight = true;
+}
+
 /** The tool in hand, with what it pours. */
 function held(s: any): Tool {
   const t = pours(s.from, s.slot, s.loose);
   if (s.hand < 0) return t;
   const tool = TOOLS[s.hand];
-  return { ...tool, kind: tool.tool === 12 ? s.way : t.kind };
+  return { ...tool, kind: tool.tool === 12 ? s.aim : t.kind };
 }
 
 /** A fresh tank, shaped for the screen as it is now, with what `TANKS[n]` puts in it. */
@@ -215,7 +231,7 @@ function build(self: Entity, n: number): void {
 
 export function start(self: Entity): void {
   self.state = {
-    tab: 0, from: 0, slot: 0, way: 0, loose: false, hand: -1, size: 1, heat: false, paused: false, menu: false, aspect: 0, gw: 80, gh: 98, room: null, tank: null, box: null, last: null,
+    tab: 0, from: 0, slot: 0, aim: 0, fan: null, loose: false, hand: -1, size: 1, heat: false, paused: false, menu: false, aspect: 0, gw: 80, gh: 98, room: null, tank: null, box: null, last: null,
     down: false, on: false, quiet: 0, said: 0, say: "", saying: 0, under: 0, shown: 0, touched: false, sizzle: 0, crackle: 0, boom: 0, pour: 0, t: 0, drawn: 0,
   };
   engine.jobs.set("f", new Float32Array(SIZE));
@@ -290,7 +306,7 @@ function buttons(self: Entity): void {
     else if (s.tab === 4) {
       if (!BLOCKS[slot]) continue;
       const next = HANDS.length + slot;
-      if (BLOCKS[slot].tool === 12 && s.hand === next) s.way = (s.way + 1) % 4;
+      if (BLOCKS[slot].tool === 12 && s.hand === next) s.aim = ((quarter(s.aim) + 1) % 4) * 90;
       s.hand = next;
     } else if (s.tab === 2 && slot === SWITCH) {
       s.loose = !s.loose;
@@ -355,20 +371,23 @@ export function update(self: Entity): void {
     if (s.menu) menu(self, true);
   }
   buttons(self);
-  const at = finger(s), t = held(s), r = t.tool === 7 ? 1.2 : t.tool === 11 ? 0.8 : BRUSH[s.size];
+  const at = finger(s), fan = s.hand >= 0 && TOOLS[s.hand].tool === 12;
+  if (fan) aim(s, at);
+  else s.fan = null;
+  const t = held(s), on = s.fan ?? at, r = t.tool === 7 ? 1.2 : t.tool === 11 ? 0.8 : BRUSH[s.size];
   if (at.held) s.touched = true;
   const inside = at.x >= 1 && at.y >= 1 && at.x < s.gw - 1 && at.y < s.gh - 1;
   // The page holds `lean` down while the device cannot keep up. Then the fluid moves in steps of
   // two ticks, and is drawn on the ticks between them.
   const lean = engine.action("lean") > 0, still = s.t % 2 === 1;
   if (s.paused || !(lean && still)) {
-    const from = s.last ?? at;
-    const brush = [at.held ? t.tool : -1, t.kind, at.x, at.y, at.x - from.x, at.y - from.y, r, s.last === null, at.near && inside ? at.x : -1, at.near && inside ? at.y : -1];
+    const from = s.last ?? on;
+    const brush = [at.held ? t.tool : -1, t.kind, on.x, on.y, on.x - from.x, on.y - from.y, r, s.last === null, at.near && inside ? at.x : -1, at.near && inside ? at.y : -1];
     // Paused, the brush still works; what it leaves waits for time to go on.
     const out = s.paused
       ? engine.jobs.run(JOB, "place", ["f", "q", ...brush], { chunk: SIZE })[0]
       : engine.jobs.run(JOB, "step", ["f", "q", engine.jobs.read("grid"), lean ? 2 : 1, ...brush], { chunk: SIZE })[0];
-    s.last = at.held ? { x: at.x, y: at.y } : null;
+    s.last = at.held ? { x: on.x, y: on.y } : null;
     sounds(s, out % 1e8, at.held && t.tool === 0);
     if (s.t % 6 === 0) say(s, t, Math.floor(out / 1e8) % 1e6, out >= 1e15 - 1);
   }
@@ -378,7 +397,7 @@ export function update(self: Entity): void {
     engine.jobs.run(JOB, "paint", ["img", engine.jobs.read("a"), engine.jobs.read("b"), engine.jobs.read("c"), engine.jobs.whole("f"), engine.jobs.whole("q"), turn, s.heat], { chunk: IMG });
   }
   const b = s.box;
-  engine.find("tank")?.patch("ShaderMaterial", { params: [s.gw, s.gh, s.heat ? 1 : 0, VIEW, b[0], b[1], b[2], b[3], at.x, at.y, at.near && !s.menu ? r : 0, 0] });
+  engine.find("tank")?.patch("ShaderMaterial", { params: [s.gw, s.gh, s.heat ? 1 : 0, VIEW, b[0], b[1], b[2], b[3], on.x, on.y, at.near && !s.menu ? r : 0, 0] });
 }
 
 function say(s: any, t: any, seen: number, full: boolean): void {

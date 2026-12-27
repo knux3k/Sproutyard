@@ -19,7 +19,7 @@ Placing and erasing still work while paused.
 | `web/index.html`, `web/make.sh` | A page that plays the web package from any static host. |
 | `tests/volcano` | Lava runs into the sea, which boils. |
 | `tests/quench`, `tests/nitro` | Lava poured into water; nitro set off with heat. |
-| `tests/fan` | A fan bends a stream of lava. |
+| `tests/fan` | A fan, aimed by dragging, bends a stream of lava. |
 | `tests/paused` | A block, a pour and the eraser while paused. |
 | `tests/foam`, `tests/foundry` | Vinegar on baking soda; a fuse lights thermite, which melts to iron. |
 | `tests/crush`, `tests/sodium` | A brick of stone stirred to powder; sodium dropped into water. |

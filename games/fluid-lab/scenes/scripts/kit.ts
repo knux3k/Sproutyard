@@ -81,7 +81,7 @@ export const BLOCKS: Tool[] = [
   thing("Burner", "burner", 5, [1, 0.32, 0.03], "A block that stays hot, at 300°."),
   thing("Chiller", "chiller", 6, [0.3, 0.7, 1], "A block that stays cold, at -80°."),
   thing("Fuse", "fuse", 11, [0.95, 0.6, 0.2], "Draw a line. Fire runs along it."),
-  thing("Fan", "fan", 12, [0.2, 0.85, 0.75], "Blows things along. Tap Fan again to turn it."),
+  thing("Fan", "fan", 12, [0.2, 0.85, 0.75], "Drag as you place it to aim it."),
 ];
 export const TOOLS: Tool[] = [...HANDS, ...BLOCKS, thing("Drain", "drain", 8, PLAIN, "Whatever touches it is gone.")];
 export const TABS = ["Liquids", "Powders", "Solids", "Gases", "Blocks"];

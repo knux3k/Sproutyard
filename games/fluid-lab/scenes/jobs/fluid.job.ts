@@ -57,6 +57,7 @@ const HD = 96002; // counters: 0 particles, 1 random state, 2 width, 3 height, 4
 const TAPS = 96066; // 8 taps: kind, x, y
 const WX = 97000; // the fans' wind in the cell, thousandths, to the right ...
 const WY = 105000; // ... and up
+const AIM = 113000; // where a fan's cell points, degrees clockwise from up, and 1; 0: as its wall number says
 const ASLEEP = -2; // in BO: a grain at rest on others
 
 const WATER = 1;
@@ -346,7 +347,8 @@ function addTap(q: Int32Array, kind: i32, x: i32, y: i32): void {
 }
 
 // The brush: what a finger does this tick. Tools: 0 pour `kind`, 1 heat, 2 cool, 3 stir,
-// 4 wall, 5 burner, 6 chiller, 7 tap of `kind`, 8 drain, 9 erase, 10 metal, 11 fuse, 12 a fan
+// 4 wall, 5 burner, 6 chiller, 7 tap of `kind`, 8 drain, 9 erase, 10 metal, 11 fuse, 12 a fan aimed `kind`
+// degrees clockwise from up
 // blowing up, right, down or left (`kind` 0 to 3).
 function brush(
   f: Float32Array, q: Int32Array, tool: i32, kind: i32, x: number, y: number, dx: number, dy: number, r: number, first: boolean,
@@ -426,7 +428,8 @@ function brush(
           if (q[WA + c] !== 0) f[TG + c] = 20;
           q[WA + c] = 0;
         } else if (q[WA + c] !== NOZZLE) {
-          const w = tool === 4 ? WALL : tool === 5 ? HOT : tool === 6 ? COLD : tool === 10 ? METAL : tool === 11 ? FUSE : tool === 12 ? FAN + kind : DRAIN;
+          const w = tool === 4 ? WALL : tool === 5 ? HOT : tool === 6 ? COLD : tool === 10 ? METAL : tool === 11 ? FUSE : tool === 12 ? FAN + ((((kind + 45) / 90) | 0) % 4) : DRAIN;
+          if (tool === 12) q[AIM + c] = kind + 1;
           if (q[WA + c] !== w) {
             q[WA + c] = w;
             f[TG + c] = w === HOT ? 300 : w === COLD ? -80 : 20;
@@ -1152,12 +1155,20 @@ function wind(q: Int32Array): void {
   for (let c = 0; c < cells; c++) {
     const way = q[WA + c] - FAN;
     if (way < 0 || way > 3) continue;
-    const by = ahead(way, gw);
-    const block = way === 1 || way === 3 ? WX : WY;
-    const sign = way < 2 ? 1 : -1;
+    const turned = (q[AIM + c] > 0 ? q[AIM + c] - 1 : way * 90) * 0.017453292519943295;
+    const dx = Math.sin(turned);
+    const dy = Math.cos(turned);
+    let x = (c % gw) + 0.5;
+    let y = ((c / gw) | 0) + 0.5;
     let force = 1000.0;
-    for (let o = c + by; force > 120 && !blocked(q, o); o += by) {
-      if (Math.abs(q[block + o]) < force) q[block + o] = (sign * force) | 0;
+    while (force > 120) {
+      x += dx;
+      y += dy;
+      const o = cellOf(q, x, y);
+      if (q[WA + o] >= FAN && q[WA + o] < DRAIN) continue; // out of the fan itself
+      if (blocked(q, o)) break;
+      if (Math.abs(q[WX + o]) < Math.abs(dx * force)) q[WX + o] = (dx * force) | 0;
+      if (Math.abs(q[WY + o]) < Math.abs(dy * force)) q[WY + o] = (dy * force) | 0;
       force *= 0.975 - 0.09 * Math.min(1, (q[MASK + o] - q[GRAINS + o] * 0.7) * 0.25);
     }
   }
@@ -1166,12 +1177,15 @@ function wind(q: Int32Array): void {
 // Wind pushes what it meets, light things most, and lifts powder off its pile.
 function fans(f: Float32Array, q: Int32Array): void {
   wind(q);
-  const cells = q[HD + 2] * q[HD + 3];
+  const gw = q[HD + 2];
+  const cells = gw * q[HD + 3];
   const by = 0.013 * f[TICK] * 60;
   for (let c = 0; c < cells; c++) {
     if (q[WX + c] === 0 && q[WY + c] === 0) continue;
     const x = q[WX + c] * by;
     const y = q[WY + c] * by;
+    // Under the surface a fan stirs: any faster than this and the whirl throws itself hollow.
+    const most = q[MASK + c] > 2 && q[MASK + c + gw] > 2 ? 42.0 : 150.0;
     for (let m = q[START + c]; m < q[START + c + 1]; m++) {
       const i = q[SORT + m];
       const k = q[KIND + i];
@@ -1180,8 +1194,10 @@ function fans(f: Float32Array, q: Int32Array): void {
       // Weight counts for little (its fourth root), so that the wind still lifts sand and lava.
       const ease = 1 / Math.sqrt(Math.sqrt(Math.max(0.5, f[PROP + k * 16])));
       const lift = loose ? Math.abs(x) * rnd(q) * 1.6 : 0.0;
-      if (x !== 0) f[U + i] = Math.max(-150, Math.min(150, f[U + i] + x * ease));
-      if (y !== 0 || lift > 0) f[V + i] = Math.max(-150, Math.min(150, f[V + i] + (y + lift) * ease));
+      if (x > 0 && f[U + i] < most) f[U + i] = Math.min(most, f[U + i] + x * ease);
+      if (x < 0 && f[U + i] > -most) f[U + i] = Math.max(-most, f[U + i] + x * ease);
+      if (y + lift > 0) f[V + i] = Math.min(150, f[V + i] + (y + lift) * ease);
+      else if (y < 0 && f[V + i] > -most) f[V + i] = Math.max(-most, f[V + i] + y * ease);
     }
   }
 }
