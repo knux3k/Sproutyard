@@ -314,6 +314,69 @@ fn the_model_cache_keeps_under_its_cap() {
     assert!(off.cached_assets() >= 1);
 }
 
+/// A hidden window draws no frame (decision 0970): the change still installs and ticks go
+/// on, and the card waits for the models once frames are drawn again. No GPU needed.
+#[test]
+fn a_change_installs_and_ticks_go_on_while_nothing_is_drawn() {
+    let dir = folder("unseen", 1);
+    let mut sim = start(&dir.0);
+    let mut loading = SceneLoading::new();
+    sim.step();
+    change(&mut sim, &dir.0, "heavy.scene.json");
+    sim.step();
+    assert!(sim.held_scene_change().is_some());
+    let start = Instant::now();
+    while !loading.update_unseen(&mut sim) {
+        assert!(
+            start.elapsed() < Duration::from_secs(60),
+            "the scene never installed"
+        );
+        std::thread::yield_now();
+    }
+    assert!(sim.held_scene_change().is_none(), "ticks may run again");
+    let tick = sim.tick();
+    sim.step();
+    assert_eq!(sim.tick(), tick + 1);
+    assert!(!loading.update_unseen(&mut sim), "installed once");
+    // Seen again: the models are still owed, then a prepared frame ends the loading.
+    assert_eq!(loading.update(&mut sim, 1), LoadStep::Busy);
+    loading.prepared(0);
+    // One frame draws the world under the card, then the loading ends.
+    assert_eq!(loading.update(&mut sim, 0), LoadStep::Busy);
+    assert!(loading.draw_world());
+    assert_eq!(loading.update(&mut sim, 0), LoadStep::Done);
+}
+
+/// A save load begun while nothing is drawn, here over a scene change still waiting for its
+/// models: it is built and put in place, and ticks go on (decision 0970). No GPU needed.
+#[test]
+fn a_save_load_installs_while_nothing_is_drawn() {
+    let dir = folder("unseen-load", 0);
+    let mut sim = start(&dir.0);
+    let mut loading = SceneLoading::new();
+    sim.step();
+    let saved = sim.save_state();
+    let saved_tick = sim.tick();
+    change(&mut sim, &dir.0, "heavy.scene.json");
+    sim.step();
+    let install = |loading: &mut SceneLoading, sim: &mut Sim| {
+        let start = Instant::now();
+        while !loading.update_unseen(sim) || sim.building() {
+            assert!(start.elapsed() < Duration::from_secs(60), "never installed");
+            std::thread::yield_now();
+        }
+    };
+    install(&mut loading, &mut sim);
+    assert!(loading.uploading());
+    sim.begin_restore(std::sync::Arc::new(saved));
+    assert!(sim.building());
+    install(&mut loading, &mut sim);
+    assert!(sim.take_restore_result().unwrap().is_ok());
+    assert_eq!(sim.tick(), saved_tick);
+    sim.step();
+    assert_eq!(sim.tick(), saved_tick + 1);
+}
+
 /// A module whose every init takes `0` (a heavy bake or script compile).
 struct SlowInit(Duration);
 
