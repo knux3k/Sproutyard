@@ -13,6 +13,7 @@ use crate::module::Stage;
 use crate::registry::Registry;
 use crate::rng::SimRng;
 use crate::scene::SceneId;
+use crate::sets::{EndSet, LogicSet};
 use crate::spatial;
 use crate::ui;
 use bevy_ecs::prelude::*;
@@ -298,6 +299,7 @@ pub fn register_builtins(registry: &mut Registry) {
     registry.register_component::<ui::UiOnCanvas>();
     registry.register_component::<ui::UiView>();
     registry.register_resource::<ui::WindowControl>();
+    registry.register_resource::<ui::CloseNotice>();
     registry.register_resource::<crate::variant::BuildVariant>();
     registry.register_resource::<ui::ReportRequest>();
     registry.register_resource::<ui::ScreenUiCutoff>();
@@ -327,9 +329,13 @@ pub fn register_builtins(registry: &mut Registry) {
 
 /// Adds the built-in systems to `schedule`, in a fixed order.
 pub fn add_builtin_systems(schedule: &mut Schedule) {
-    schedule.add_systems((random_impulse, follow, integrate).chain().in_set(Stage::Logic));
+    schedule.add_systems(
+        (random_impulse, follow, integrate)
+            .chain()
+            .in_set(LogicSet::Motion),
+    );
     // Tweens write last, so an easing wins over the integration of the same tick (0352).
-    schedule.add_systems(crate::tween::run.in_set(Stage::Logic).after(integrate));
+    schedule.add_systems(crate::tween::run.in_set(LogicSet::Motion).after(integrate));
     // Screen UI transitions count every tick, paused or not (decision 0531): after scripts set
     // `shown`, before the `Off` update that follows them.
     schedule.add_systems(
@@ -355,9 +361,9 @@ pub fn add_builtin_systems(schedule: &mut Schedule) {
             .before(Stage::Effects),
     );
     // In a paused tick, children of what live entities moved (decision 0357).
-    schedule.add_systems(place.in_set(crate::time::LivePass::Effects));
+    schedule.add_systems(place.in_set(crate::sets::LiveEffectsSet::Place));
     // Time control (decision 0340): a paused tick is counted before the clock advances.
-    schedule.add_systems((crate::time::count, advance_clock).chain().in_set(Stage::End));
+    schedule.add_systems((crate::time::count, advance_clock).chain().in_set(EndSet::Clock));
     crate::time::add_systems(schedule);
     // Slow systems (decision 0355): planned before scripts, module slices at the end of logic.
     crate::slow::add_systems(schedule);

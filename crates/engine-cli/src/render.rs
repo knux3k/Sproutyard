@@ -249,25 +249,43 @@ pub(crate) struct Live {
     report_seen: u64,
     /// Answers to the game's asks of a model (decision 0665), when it opted in.
     asks: Option<engine_agent::ask_host::Asks>,
+    /// Keys and buttons pressed while a load's world is built (decision 0919), fed once it is
+    /// in place, as they would reach a world loaded in place. At most [`HELD_INPUT`].
+    #[cfg(feature = "save")]
+    held_input: Vec<(String, f32)>,
 }
+
+/// Most device changes kept while a load's world is built; later ones are dropped.
+#[cfg(feature = "save")]
+const HELD_INPUT: usize = 256;
 
 /// Saving in the window (decisions 0076 and 0370): autosave, `save_request` and
 /// `load_request` events, the slot list, F5 and F9.
 #[cfg(feature = "save")]
 struct Saves {
     host: engine_save::SaveHost,
+    /// An F9 load is being built (decision 0919): its answer says whether it failed.
+    quick_pending: bool,
 }
 
 #[cfg(feature = "save")]
 impl Saves {
     const QUICK: &str = "quick";
 
-    fn new(engine: &Engine, sim: &Sim, dir: &str) -> Result<Self, Errors> {
+    fn new(engine: &Engine, sim: &Sim, dir: &str, live: bool) -> Result<Self, Errors> {
         let registry = std::sync::Arc::new(engine_core::module::registry_with(&engine.modules()));
         // Writes stay on the writer thread: the slot actions arrive when a write finishes,
         // and the recording keeps the tick they arrived at.
+        let mut host = engine_save::SaveHost::open(dir, sim, registry, false)?;
+        if live {
+            host.allow_deletes();
+        }
+        // The window and the headset keep drawing while a load's world is built (decision
+        // 0918); they run no tick meanwhile.
+        host.hold_loads(true);
         Ok(Self {
-            host: engine_save::SaveHost::open(dir, sim, registry, false)?,
+            host,
+            quick_pending: false,
         })
     }
 
@@ -278,6 +296,11 @@ impl Saves {
     fn quick_load(&mut self, sim: &mut Sim) -> Result<(), Errors> {
         let events = self.host.load(sim, Some(Self::QUICK));
         engine_input::feed(&mut sim.world, &events)?;
+        // Read and built on the build thread (decision 0919): the answer comes later.
+        if self.host.loading() {
+            self.quick_pending = true;
+            return Ok(());
+        }
         match self.host.last_load.as_ref().and_then(|l| l.error.as_deref()) {
             Some(e) => Err(Diagnostic::error("cli.quick_load", format!("F9: {e}")).into()),
             None => Ok(()),
@@ -287,7 +310,22 @@ impl Saves {
     /// Queues requested and due saves, honours a load request and refreshes the slot list;
     /// returns the input events to queue.
     fn after_ticks(&mut self, sim: &mut Sim) -> Vec<engine_input::InputEvent> {
-        self.host.after_step(sim)
+        let events = self.host.after_step(sim);
+        if self.quick_pending && !self.host.loading() {
+            self.quick_pending = false;
+            let failed = self.host.last_load.as_ref().and_then(|l| l.error.clone()); // one short message
+            if let Some(e) = failed
+                && self.host.problems.len() < engine_save::SaveHost::PROBLEMS
+            {
+                self.host.problems.push(format!("F9: {e}"));
+            }
+        }
+        events
+    }
+
+    /// Whether a load's world is being built.
+    fn loading(&self) -> bool {
+        self.host.loading()
     }
 
     fn take_problems(&mut self) -> Vec<String> {
@@ -314,6 +352,8 @@ pub(crate) struct LiveSetup<'a> {
     pub watch: bool,
     /// Whether someone asked for the input recording.
     pub record: bool,
+    /// Fed from an input file (a recording): saves are never deleted (decision 0916).
+    pub replaying: bool,
 }
 
 impl Live {
@@ -331,8 +371,12 @@ impl Live {
             mute,
             watch,
             record,
+            replaying,
         } = setup;
         engine_input::keep_recording(&mut sim.world, record);
+        // Only a save host asks whether the run is live.
+        #[cfg(not(feature = "save"))]
+        let _ = replaying;
         #[cfg(not(feature = "save"))]
         if saves.is_some() {
             let _ = engine;
@@ -361,7 +405,7 @@ impl Live {
             rumble_at: 0,
             #[cfg(feature = "save")]
             saves: match saves {
-                Some(dir) => Some(Saves::new(engine, sim, dir)?),
+                Some(dir) => Some(Saves::new(engine, sim, dir, !replaying)?),
                 None => None,
             },
             crash,
@@ -377,6 +421,8 @@ impl Live {
                 }
                 None => None,
             },
+            #[cfg(feature = "save")]
+            held_input: Vec::new(),
         };
         if !mute {
             match engine::SoundPlayer::with_buffer(scene_dir(path), live.settings.sound_buffer()) {
@@ -523,19 +569,9 @@ fn pad_report(
     out
 }
 
-impl WindowHooks for Live {
-    fn device(&mut self, sim: &mut Sim, input: &str, value: f32) {
-        #[cfg(feature = "save")]
-        if value > 0.0
-            && let Some(saves) = self.saves.as_mut()
-        {
-            let r = match input {
-                "key:F5" => saves.quick_save(sim),
-                "key:F9" => saves.quick_load(sim),
-                _ => Ok(()),
-            };
-            self.note(r);
-        }
+impl Live {
+    /// Feeds one device change through the player's bindings at the current tick.
+    fn feed_device(&mut self, sim: &mut Sim, input: &str, value: f32) {
         let tick = sim.tick();
         let events = self.bindings.device(&mut sim.world, tick, input, value);
         let r = engine_input::feed(&mut sim.world, &events);
@@ -551,6 +587,32 @@ impl WindowHooks for Live {
             }
         }
         self.note(r);
+    }
+}
+
+impl WindowHooks for Live {
+    fn device(&mut self, sim: &mut Sim, input: &str, value: f32) {
+        #[cfg(feature = "save")]
+        if value > 0.0
+            && let Some(saves) = self.saves.as_mut()
+        {
+            let r = match input {
+                "key:F5" => saves.quick_save(sim),
+                "key:F9" => saves.quick_load(sim),
+                _ => Ok(()),
+            };
+            self.note(r);
+        }
+        // While a load's world is built the running world is about to go (decision 0919):
+        // what is pressed now reaches the loaded one, at its tick, as after a load in place.
+        #[cfg(feature = "save")]
+        if self.saves.as_ref().is_some_and(Saves::loading) {
+            if self.held_input.len() < HELD_INPUT {
+                self.held_input.push((input.to_string(), value));
+            }
+            return;
+        }
+        self.feed_device(sim, input, value);
     }
     fn action(&mut self, sim: &mut Sim, tick: u64, action: &str, value: f32) {
         let r = engine::queue_live(sim, tick, action, true, value);
@@ -615,6 +677,16 @@ impl WindowHooks for Live {
         let _ = sim;
         false
     }
+    /// A pad button pressed while the start card shows skips it (decision 0940); what the
+    /// pads read then is dropped, so the press does not reach the game.
+    #[cfg(feature = "gamepad")]
+    fn card_pressed(&mut self) -> bool {
+        self.pads.as_mut().is_some_and(|pads| {
+            pads.poll()
+                .iter()
+                .any(|(name, value)| name.starts_with("pad:") && *value >= 0.5)
+        })
+    }
     #[cfg(feature = "gamepad")]
     fn focus(&mut self, sim: &mut Sim, focused: bool) {
         if !focused && let Some(pads) = self.pads.as_mut() {
@@ -663,6 +735,13 @@ impl WindowHooks for Live {
                 }
             }
             self.note(r);
+        }
+        // Keys pressed while a load was built, now that its world is in place (decision 0919).
+        #[cfg(feature = "save")]
+        if !self.held_input.is_empty() && !self.saves.as_ref().is_some_and(Saves::loading) {
+            for (input, value) in std::mem::take(&mut self.held_input) {
+                self.feed_device(sim, &input, value);
+            }
         }
         if let Some(p) = self.player.as_mut() {
             if self.volumes_at != Some(self.settings.generation) {
@@ -723,6 +802,9 @@ pub struct WindowFlags {
     /// Windowed mode: Escape goes to the game instead of closing the window.
     #[arg(long)]
     pub keep_escape: bool,
+    /// Windowed mode: show the engine's start card first, as packaged games do.
+    #[arg(long)]
+    pub title_card: bool,
     /// Windowed mode: hide and lock the cursor while focused (mouse look).
     #[arg(long)]
     pub grab_cursor: bool,
@@ -929,6 +1011,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
             mute,
             watch: flags.watch,
             record: record.is_some(),
+            replaying: input.is_some(),
         },
         &mut sim,
     )?;
@@ -961,6 +1044,7 @@ pub fn windowed(run: WindowedRun) -> Result<Value, Errors> {
         opts.sample_count = c.msaa;
     }
     opts.escape_exits = !flags.keep_escape;
+    opts.title_card = flags.title_card;
     opts.grab_cursor = flags.grab_cursor;
     opts.run_in_background = flags.run_in_background;
     opts.max_seconds = flags.seconds;

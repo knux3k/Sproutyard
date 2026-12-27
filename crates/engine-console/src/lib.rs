@@ -23,7 +23,7 @@ use bevy_ecs::prelude::*;
 use engine_core::actions::ActionState;
 use engine_core::console::ConsoleLayers;
 use engine_core::copy::spawn_scene_entity;
-use engine_core::module::{Module, Stage};
+use engine_core::module::Module;
 use engine_core::spatial::{Color, Vec2};
 use engine_core::ui::{Anchor, UiNode};
 use engine_core::{Registry, Result};
@@ -96,7 +96,7 @@ impl Module for ConsoleModule {
         // in `Stage::Input`, which runs while the game is paused too (pausing is a command).
         schedule.add_systems(
             console_step
-                .in_set(Stage::Input)
+                .in_set(engine_core::sets::InputSet::Console)
                 .after(engine_input::InputApplied)
                 .after(UiInputSet),
         );

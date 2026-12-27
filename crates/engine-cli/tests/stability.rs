@@ -282,6 +282,88 @@ fn the_cli_writes_crash_reports_and_exits_1() {
     );
 }
 
+/// A project of its own with the drift scene and these modes in its suite.
+fn project_with(tag: &str, modes: Value) -> PathBuf {
+    let project = PathBuf::from(out_dir(tag));
+    std::fs::create_dir_all(project.join("stability")).unwrap();
+    std::fs::copy(
+        root().join("examples/drift.scene.json"),
+        project.join("drift.scene.json"),
+    )
+    .unwrap();
+    let suite = json!({ "format": "marionette.stability-suite", "version": 1, "seed": 3,
+                        "modes": modes });
+    std::fs::write(project.join("stability/suite.json"), suite.to_string()).unwrap();
+    project
+}
+
+fn op_in(project: &Path, input: Value) -> (bool, Value) {
+    let o = Command::new(env!("CARGO_BIN_EXE_sproutyard"))
+        .current_dir(project)
+        .args(["--json", "op", "stability_run"])
+        .arg(input.to_string())
+        .output()
+        .unwrap();
+    (o.status.success(), serde_json::from_slice(&o.stdout).unwrap())
+}
+
+#[test]
+fn timing_runs_play_the_measured_run_again_and_one_run_is_as_before() {
+    // Decision 0900. A budget no run can miss: nothing here depends on how fast it runs.
+    let mode = |name: &str, runs: Option<u32>| {
+        let mut m = json!({ "name": name, "kind": "sim", "scene": "drift.scene.json",
+                            "random_input": true, "fast_ticks": 40, "long_ticks": 40,
+                            "tick_budget_ms": 100000.0 });
+        if let Some(n) = runs {
+            m["timing_runs"] = json!(n);
+        }
+        m
+    };
+    let project = project_with(
+        "timing-runs",
+        json!([mode("plain", None), mode("one", Some(1)), mode("three", Some(3))]),
+    );
+    let (ok, v) = op_in(&project, json!({ "enforce_timing": true }));
+    assert!(ok, "{v}");
+    let results = v["result"]["results"].as_array().unwrap();
+    let [plain, one, three] = [&results[0], &results[1], &results[2]];
+    for r in [plain, one, three] {
+        assert_eq!(r["passed"], true, "{r}");
+        assert_eq!(r["state_hash"], plain["state_hash"]);
+        assert_eq!(r["tick"]["count"], plain["tick"]["count"]);
+    }
+    // One timing run reports exactly the fields it did before.
+    let keys = |r: &Value| r.as_object().unwrap().keys().cloned().collect::<Vec<_>>();
+    assert_eq!(keys(one), keys(plain));
+    assert!(plain.get("timing_runs").is_none());
+    let runs = three["timing_runs"].as_array().unwrap();
+    assert_eq!(runs.len(), 3, "{three}");
+    assert!(
+        runs.iter()
+            .all(|r| r["tick_p99_ms"].is_number() && r["tick_max_ms"].is_number())
+    );
+    // Without timing checks the further runs would measure nothing, so they are not played.
+    let (ok, v) = op_in(&project, json!({ "modes": ["three"], "enforce_timing": false }));
+    assert!(ok, "{v}");
+    assert!(v["result"]["results"][0].get("timing_runs").is_none());
+}
+
+#[test]
+fn timing_runs_out_of_range_are_refused() {
+    for n in [0, 10] {
+        let project = project_with(
+            &format!("timing-runs-{n}"),
+            json!([{ "name": "bad", "kind": "sim", "scene": "drift.scene.json",
+                     "fast_ticks": 10, "long_ticks": 10, "timing_runs": n }]),
+        );
+        let (ok, v) = op_in(&project, json!({}));
+        assert!(!ok);
+        assert_eq!(v["diagnostics"][0]["code"], "stability.suite");
+        let message = v["diagnostics"][0]["message"].as_str().unwrap();
+        assert!(message.contains("timing_runs must be 1 to 9"), "{message}");
+    }
+}
+
 #[test]
 fn memory_growth_is_caught() {
     let input = json!({ "modes": ["core-headless"], "ticks": 100,

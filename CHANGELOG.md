@@ -7,6 +7,38 @@ operations or the Rust API; such changes are listed under **Changed** with what 
 
 ## [Unreleased]
 
+- Added: a game with its own `Cargo.toml` plays in the headset too: packaging reads VR from its
+  features or an `XrRig` in its scenes, and warns when the binary lacks `xr` (#580).
+- Added: packaged games can keep the Escape key for themselves with `package.keep_escape`, and
+  `WindowControl.close` ends a headset session (#595).
+- Added: a game can hear that its window is closing, or its headset session is ending, through
+  `CloseNotice` and the action `window.close`, and save before it closes (#614).
+- Added: game code can delete a save slot with `engine.deleteSave(slot)` (`delete_request`); a
+  replay never deletes (#613).
+- Added: scatter `plant_many` and `occupied` plant and check many copies in one call, and `near`
+  and `plant` are much cheaper (0857, #619).
+- Added: packaged games open on a short, skippable "Made with Sproutyard" card in a window or a
+  headset (no tick runs under it; `package.title_card: false` turns it off; `run --title-card` and
+  `xr --title-card` show it in development) (0940, #607).
+- Changed: on the Valve Index the grip (`xr:<hand>/squeeze`) now reads how hard it is pressed, not
+  how far the fingers curl. On the HTC Vive and Windows Mixed Reality controllers, `primary` is
+  the trackpad press, and the Vive no longer sends `thumbstick_click`. New `xr.left.controller`
+  and `xr.right.controller` actions name the controller in each hand (#587).
+- Added: controller bindings for the HP Reverb G2, HTC Vive Cosmos and Vive Focus 3, Pico 4, and
+  Meta Touch Plus and Touch Pro, each used only when the runtime offers its extension. None has
+  been tried on a real controller yet (#587).
+- Added: Steam Frame inputs `xr:<hand>/bumper`, `xr:right/button_x`, `xr:right/button_y`,
+  `xr:left/dpad_left` and `xr:left/dpad_right`; they stay 0 on other controllers (#587).
+- Added: a headset run's report says when the game never had input focus, and times the steps of
+  its first frame (#587).
+- Fixed: water, paths and plants at the rim of a ground edit read the new ground, and a restored
+  snapshot no longer differs from the run it came from there. State hashes of runs that edit
+  ground beside water or paths change (0983, #636).
+- Fixed: after a scene change, ground and other code-built meshes and images no longer show the
+  last scene's until they are edited (0984, #636).
+
+Internal: #634, #637.
+
 ## [0.9.0] - 2026-12-24
 
 Round worlds now match flat lands (crowds, water, clouds, far views and streamed tiles), the

@@ -597,7 +597,11 @@ impl Renderer {
     /// Uploads models the background thread finished, without waiting, until the frame's
     /// upload budget is spent (decision 0412). At least one model goes per call, so a model
     /// bigger than the budget still arrives; the rest wait in the channel for later frames.
+    /// In a loading step whose GPU is behind, all of them wait (decision 0919).
     pub(super) fn receive_models(&mut self) {
+        if self.step_holds_uploads() {
+            return;
+        }
         let start = engine_host::time::Instant::now();
         loop {
             let Some(loader) = self.loader.as_mut() else {
@@ -608,6 +612,7 @@ impl Renderer {
             };
             let gpu = loaded.map(|m| self.upload_model(&m));
             self.models.insert(asset, gpu);
+            self.step_uploaded();
             if start.elapsed() >= self.upload_budget {
                 return;
             }

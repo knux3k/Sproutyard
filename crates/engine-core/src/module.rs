@@ -45,6 +45,13 @@ pub trait Module: Send + Sync + 'static {
     fn add_systems(&self, _schedule: &mut Schedule) {}
     /// Called after a scene is loaded into `world` (also after reload and restore). Build
     /// runtime state from components here. [`SceneDir`] is available.
+    ///
+    /// The promise (decision 0909): one world's inits run one at a time, in registration
+    /// order, on one thread, with that world to themselves. That thread may be neither the
+    /// one that ticks nor the one that draws (a window or headset builds the next scene's
+    /// world on a thread of its own), so leave nothing bound to a thread: no `thread_local!`
+    /// a system reads, no handle that only works on the thread that made it. On the web
+    /// everything runs on the page's thread.
     fn init(&self, _world: &mut World) -> Result<()> {
         Ok(())
     }
@@ -502,6 +509,12 @@ pub struct ScatterAccess {
     pub put: fn(&mut World, u64) -> std::result::Result<u64, String>,
     /// Plants a new row. Returns its id.
     pub plant: fn(&mut World, u64, ScatterPlant) -> std::result::Result<u64, String>,
+    /// Plants many rows of one scatter at once, updating each touched cell once.
+    pub plant_many: ScatterPlantManyFn,
+    /// For each point, whether any row stands within a radius of it across the ground:
+    /// scatter (0: every scatter with a state), points, radius. Much cheaper than `near`
+    /// when only that is asked.
+    pub occupied: ScatterOccupiedFn,
     /// Moves the rows that pass a filter to a stage, at most `limit` of them (the last
     /// argument). Returns how many moved.
     pub set_stage: fn(&mut World, u64, ScatterFilter, u32, u64) -> std::result::Result<u64, String>,
@@ -520,6 +533,15 @@ pub struct ScatterAccess {
     pub ray: ScatterRayFn,
 }
 
+/// [`ScatterAccess::plant_many`]: world, scatter, rows, spacing. The result has one entry per
+/// row, in order: its id, or `None` when `spacing` is above 0 and a row of this scatter,
+/// one planted earlier in the same call included, stands within that many metres across the
+/// ground. With no row skipped this ends with the rows, ids and copies that many `plant` calls
+/// give. A bad row is an error and nothing is planted.
+pub type ScatterPlantManyFn =
+    fn(&mut World, u64, &[ScatterPlant], f32) -> std::result::Result<Vec<Option<u64>>, String>;
+/// [`ScatterAccess::occupied`]: world, scatter, points, radius.
+pub type ScatterOccupiedFn = fn(&World, u64, &[[f32; 3]], f32) -> Vec<bool>;
 /// [`ScatterAccess::near`]: world, scatter, point, radius, limit, skip.
 pub type ScatterNearFn = fn(&World, u64, [f32; 3], f32, usize, usize) -> Vec<ScatterRowView>;
 /// [`ScatterAccess::ray`]: world, scatter, origin, direction, maximum distance.
