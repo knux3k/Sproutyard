@@ -115,3 +115,4 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Save delete (0916): `delete_request` / `engine.deleteSave` removes one slot's own files, never from a replay. | |
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
 | 2026-12-26 | A headset run that drew without input focus says so in `problems` (OpenXR gives controllers only to a focused session); `install.ps1` takes CI's driver artifact as unpacked (0910). Checked in SteamVR with the stand-in, dashboard off: both hands grab and throw, 5,400 frames, 1 late. `first_frame_ms` times the first frame's steps. |  |
+| 2026-12-25 | Cells hook idle skip (0907): near cells kept while anchors and settings are unchanged, view and frame put in only on change; `engine-cells` example `stream_ticks` times the hook. Same hashes. |  |
