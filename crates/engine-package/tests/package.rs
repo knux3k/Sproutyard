@@ -41,15 +41,12 @@ fn every_game_has_a_package_plan_without_tests_or_recipes() {
                 assert!(g.files.contains(f), "{}: named asset {f} left out", g.name);
             }
         }
-        // The games script in TypeScript and use no job TypeScript.
-        assert_eq!(
-            g.features,
-            ["gamepad", "save", "physics", "audio", "anim", "ui3d", "script"]
-                .map(String::from)
-                .to_vec(),
-            "{}",
-            g.name
-        );
+        // The games script in TypeScript; a folder of jobs adds the job compiler.
+        let mut features = vec!["gamepad", "save", "physics", "audio", "anim", "ui3d", "script"];
+        if dir.join("scenes/jobs").is_dir() {
+            features.push("jobs-ts");
+        }
+        assert_eq!(g.features, features, "{}", g.name);
     }
 }
 

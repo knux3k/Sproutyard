@@ -17,7 +17,8 @@ const NONE = { r: 0, g: 0, b: 0, a: 0 };
 const BRUSH = [1.6, 3.4, 6.5];
 const SIZES = ["Small", "Medium", "Large"];
 
-type Look = { anchor: string; x: number; y: number; w: number; h: number; layer?: number };
+type Anchor = "TopLeft" | "Top" | "TopRight" | "Left" | "Center" | "Right" | "BottomLeft" | "Bottom" | "BottomRight";
+type Look = { anchor: Anchor; x: number; y: number; w: number; h: number; layer?: number };
 const col = (c: number[]) => ({ r: c[0], g: c[1], b: c[2], a: 1 });
 
 function picture(name: string, at: Look, image: string, color: any, action?: string): void {
@@ -26,7 +27,7 @@ function picture(name: string, at: Look, image: string, color: any, action?: str
     UiImage: { image: `../assets/ui/${image}.png`, color }, ...(action ? { UiButton: { action } } : {}),
   }, name);
 }
-function label(name: string, at: Look, text: string, size: number, color: any, align = "Center", wrap = false): void {
+function label(name: string, at: Look, text: string, size: number, color: any, align: "Left" | "Center" | "Right" = "Center", wrap = false): void {
   engine.spawn({
     UiNode: { anchor: at.anchor, offset: { x: at.x, y: at.y }, size: { x: at.w, y: at.h }, layer: at.layer ?? 3 }, UiText: { text, size, color },
     UiTextStyle: { font: "builtin:sans", align, wrap, line_height: 1.15, outline: { width: 0, color: BENCH }, shadow: { color: BENCH, offset: { x: 0, y: 0 } } },
