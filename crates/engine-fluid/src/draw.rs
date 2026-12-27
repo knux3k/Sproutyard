@@ -196,6 +196,9 @@ pub(crate) struct Look<'a> {
     /// The shader tints by the depth it sees ([`FluidSurfaceEdge::depth_tint`]): the colour's
     /// alpha is the type's own (that of `fade_m` of it), not the cell's depth.
     pub type_alpha: bool,
+    /// [`Types::glow`]; above 0 the colour's alpha also carries each corner's share of it
+    /// ([`pack_glow`]).
+    pub glow: f32,
     /// Seconds per step of this grid (flows are cm3 per step).
     pub dt: f32,
 }
@@ -221,6 +224,18 @@ struct CellLook {
     flow: [f32; 2],
 }
 
+/// The alpha of a field with a glowing type (decision 0985): vertex colours are bytes, so one
+/// channel holds both. The lower half is the alpha of a type that does not glow; the upper
+/// half is an opaque one's share (above 0, up to 1) of the field's strongest glow. The surface
+/// shaders undo it.
+fn pack_glow(alpha: f32, share: f32) -> f32 {
+    if share > 0.0 {
+        0.5 + 0.5 * share.min(1.0)
+    } else {
+        0.5 * alpha
+    }
+}
+
 fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
     let owned = !g.owned.is_empty() && g.owned[cell];
     let slots = g.cell_slots(cell);
@@ -240,7 +255,11 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
         .iter()
         .enumerate()
         .filter(|(_, s)| s.kind != EMPTY && s.vol > 0)
-        .max_by_key(|(_, s)| look.consts[s.kind as usize].rank)
+        // A film too thin to draw does not hide a glowing layer under it.
+        .max_by_key(|(_, s)| {
+            let film = look.glow > 0.0 && g.depth_um(s.vol) < look.min_um;
+            (!film, look.consts[s.kind as usize].rank)
+        })
     else {
         return CellLook::default();
     };
@@ -273,6 +292,10 @@ fn cell_look(g: &Grid, cell: usize, look: &Look) -> CellLook {
     };
     let clear = (1.0 - color[3]).clamp(0.0, 1.0);
     color[3] = 1.0 - clear.powf(metres / look.fade_m.max(0.001));
+    if look.glow > 0.0 {
+        let own = look.types.list.get(top.kind as usize).map_or(0.0, |t| t.glow);
+        color[3] = pack_glow(color[3], own / look.glow);
+    }
     // Net flow through the top layer's cross-section, m/s.
     let o = g.out[cell * g.layers + si];
     let per = f64::from(1u32 << OUT_SHIFT) * 1e6 * f64::from(look.dt.max(1e-6));
@@ -806,8 +829,13 @@ pub(crate) fn tile_name(id: u64, key: (u32, u32)) -> String {
 }
 
 /// The surface shader's material for a look: roughness, waves (`round`: the shader for
-/// meshes bent onto a sphere).
-pub(crate) fn shader_of(s: &FluidSurface, round: bool, edge: Option<FluidSurfaceEdge>) -> ShaderMaterial {
+/// meshes bent onto a sphere), and the light of its brightest type (`Types::glow`).
+pub(crate) fn shader_of(
+    s: &FluidSurface,
+    round: bool,
+    edge: Option<FluidSurfaceEdge>,
+    glow: f32,
+) -> ShaderMaterial {
     let shader = match (round, edge.is_some()) {
         (false, false) => SHADER,
         (true, false) => SHADER_ROUND,
@@ -818,6 +846,10 @@ pub(crate) fn shader_of(s: &FluidSurface, round: bool, edge: Option<FluidSurface
     if let Some(e) = edge {
         let tint = if e.depth_tint { 1.0 } else { 0.0 };
         params.extend([e.fade_m.max(0.0), tint, s.fade_m.max(0.001)]);
+    }
+    if glow > 0.0 {
+        params.resize(5, 0.0);
+        params.push(glow);
     }
     ShaderMaterial {
         shader: shader.to_string(),
@@ -989,9 +1021,66 @@ pub(crate) fn level_for(dist: f32, side: f32) -> usize {
     l
 }
 
+/// Molten fluid (decision 0985), shared by both surface shaders. `r#"` text must be a literal for
+/// `concat!`, hence a macro and not a constant.
+macro_rules! molten_wgsl {
+    () => {
+        r#"
+fn molten_hash(c: vec3<f32>) -> f32 {
+    let q = fract(c * vec3<f32>(0.1031, 0.1030, 0.0973));
+    let r = q + dot(q, q.yzx + 33.33);
+    return fract((r.x + r.y) * r.z);
+}
+
+// Smooth noise, 0 to 1, one bump a metre.
+fn molten_noise(p: vec3<f32>) -> f32 {
+    let c = floor(p);
+    let f = p - c;
+    let u = f * f * (3.0 - 2.0 * f);
+    let o = vec2<f32>(0.0, 1.0);
+    let a = mix(molten_hash(c + o.xxx), molten_hash(c + o.yxx), u.x);
+    let b = mix(molten_hash(c + o.xxy), molten_hash(c + o.yxy), u.x);
+    let d = mix(molten_hash(c + o.xyx), molten_hash(c + o.yyx), u.x);
+    let e = mix(molten_hash(c + o.xyy), molten_hash(c + o.yyy), u.x);
+    return mix(mix(a, d, u.y), mix(b, e, u.y), u.z);
+}
+
+// How open the crust is at `p`: 1 in a crack, 0 on a plate. Plates of about a metre, broken
+// by finer cracks that fade before they are smaller than a pixel (`foot` metres).
+fn molten_crack(p: vec3<f32>, foot: f32) -> f32 {
+    let wide = abs(molten_noise(p * 1.7) * 2.0 - 1.0);
+    let fine = abs(molten_noise(p * 4.3 + 17.0) * 2.0 - 1.0);
+    let k = 0.7 * clamp(0.12 / max(foot, 1e-4) - 1.0, 0.0, 1.0);
+    return 1.0 - smoothstep(0.02, 0.36, wide * mix(1.0, 0.4 + fine, k));
+}
+
+// Dark crust, cracks as bright as the type's glow. The pattern is carried by the flow for
+// `span` seconds at a time, in two copies that take turns, so it never shears apart.
+fn molten(s: ptr<function, Surface>, i: SurfaceIn, drift: vec3<f32>, foot: f32) {
+    let span = 5.0;
+    let share = i.color.a * 2.0 - 1.0;
+    let hot = i.color.rgb;
+    let a = fract(i.time / span);
+    let b = fract(i.time / span + 0.5);
+    let slow = vec3<f32>(0.0, i.time * 0.06, 0.0);
+    let ca = molten_crack(i.world_pos + slow - drift * (a - 0.5) * span, foot);
+    let cb = molten_crack(i.world_pos + slow + 7.3 - drift * (b - 0.5) * span, foot);
+    let crack = mix(ca, cb, abs(a * 2.0 - 1.0));
+    let light = mix(hot, sqrt(hot), crack * crack * crack);
+    (*s).emissive = light * (game.params[1].y * share * share * share * (0.16 + 0.84 * crack));
+    // A ragged rim of dark crust, not the outline of the cells.
+    let rim = share + 0.7 * (molten_noise(i.world_pos * 5.0) - 0.5);
+    (*s).base_color = vec4<f32>(hot * 0.1, max((*s).base_color.a, smoothstep(0.1, 0.45, rim)));
+    (*s).roughness = 0.85;
+}
+"#
+    };
+}
+
 /// The surface shader: the vertex stage eases heights and turns the slope into a normal;
 /// the surface stage adds an irregular ripple set (decision 0871) moving with the flow.
-pub const SHADER_SOURCE: &str = r#"// @blend alpha
+pub const SHADER_SOURCE: &str = concat!(
+    r#"// @blend alpha
 // @double_sided
 // @no_shadows
 fn vertex(v: ptr<function, Vertex>) {
@@ -1031,7 +1120,9 @@ fn pixel_foot(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> f32 {
     let facing = abs(dot(normalize(n), to_eye / max(dist, 1e-6)));
     return dist * view.viewport.w * 1.2 / max(facing, 0.05);
 }
-
+"#,
+    molten_wgsl!(),
+    r#"
 fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     let flow = i.uv;
     let t = i.time;
@@ -1041,15 +1132,23 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     let n = normalize(i.normal + vec3<f32>(d.x * k, 0.0, d.y * k));
     (*s).normal = select(n, -n, dot(n, i.normal) < 0.0);
     (*s).base_color = i.color;
+    if (game.params[1].y > 0.0) {
+        (*s).base_color.a = min(i.color.a * 2.0, 1.0);
+    }
     (*s).roughness = game.params[0].x;
     (*s).metallic = 0.0;
+    if (game.params[1].y > 0.0 && i.color.a > 0.5) {
+        molten(s, i, vec3<f32>(flow.x, 0.0, flow.y), pixel_foot(i.world_pos, i.normal, i.eye));
+    }
 }
-"#;
+"#
+);
 
 /// The surface shader of round worlds: the normal is the surface's own (meshes are bent) and
 /// its length past `EASE_K` is how far the vertex moved, eased along it; the ripples are laid
 /// on the two world axes across the normal's largest one, as a face of the cube map would.
-pub const SHADER_ROUND_SOURCE: &str = r#"// @blend alpha
+pub const SHADER_ROUND_SOURCE: &str = concat!(
+    r#"// @blend alpha
 // @double_sided
 // @no_shadows
 fn vertex(v: ptr<function, Vertex>) {
@@ -1090,7 +1189,9 @@ fn pixel_foot(p: vec3<f32>, n: vec3<f32>, eye: vec3<f32>) -> f32 {
     let facing = abs(dot(normalize(n), to_eye / max(dist, 1e-6)));
     return dist * view.viewport.w * 1.2 / max(facing, 0.05);
 }
-
+"#,
+    molten_wgsl!(),
+    r#"
 fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     let flow = i.uv;
     let t = i.time;
@@ -1111,7 +1212,14 @@ fn surface(s: ptr<function, Surface>, i: SurfaceIn) {
     let n = normalize(i.normal + tilt * k);
     (*s).normal = select(n, -n, dot(n, i.normal) < 0.0);
     (*s).base_color = i.color;
+    if (game.params[1].y > 0.0) {
+        (*s).base_color.a = min(i.color.a * 2.0, 1.0);
+    }
     (*s).roughness = game.params[0].x;
     (*s).metallic = 0.0;
+    if (game.params[1].y > 0.0 && i.color.a > 0.5) {
+        molten(s, i, vec3<f32>(0.0), foot);
+    }
 }
-"#;
+"#
+);

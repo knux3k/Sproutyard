@@ -8,7 +8,7 @@ const TOOLS = ["Dig", "Raise", "Pour", "Ink"];
 const ACTIONS = ["tool_dig", "tool_raise", "tool_pour", "tool_ink"];
 const HINTS = [
   "Drag to dig, and lead the water where you want it.", "Drag to build up a bank and turn the water.",
-  "Hold to pour water, and float a stuck boat.", "Hold to colour the water and watch it mix.",
+  "Hold to pour water: float a stuck boat, or cool lava.", "Hold to colour the water and watch it mix.",
 ];
 const COLORS = [
   { r: 1, g: 0.3, b: 0.18, a: 1 }, { r: 1, g: 0.72, b: 0.1, a: 1 }, { r: 0.98, g: 0.95, b: 0.86, a: 1 },
@@ -17,6 +17,9 @@ const COLORS = [
 const HOME_Z = 23.6; // a boat past this line is at sea
 const v3 = (x: number, y: number, z: number) => ({ x, y, z });
 const none = { x: 0, y: 0, z: 0, w: 1 };
+
+const TIP = 2.3; // the jug's lip over the ground
+const FALL = [{ r: 0.3, g: 0.78, b: 0.95, a: 1 }, { r: 0.95, g: 0.12, b: 0.45, a: 1 }]; // water, ink
 
 /** `wait` counts down to a burnt or lost boat's return to the lake, and is -1 when it will not return; `still` is ticks since it last got anywhere. */
 type Boat = { id: number; n: number; home: number; wait: number; still: number; far: number };
@@ -78,7 +81,27 @@ export function start(self: Entity): void {
     e.setActive(false);
     return e.id;
   });
+  // The jug, what falls from it, and where that lands; out of sight until it pours.
+  const hidden = (name: string, more: any) => {
+    const e = engine.spawn({ Transform: { translation: v3(9, 9, 9), rotation: none, scale: v3(1, 1, 1) }, ...more }, name);
+    e.setActive(false);
+  };
+  hidden("jug", { Model: { asset: "../assets/models/jug.glb" }, Material: { base_color: { r: 1, g: 0.95, b: 0.85, a: 1 }, metallic: 0, roughness: 0.85 } });
+  hidden("fall", { Model: { asset: "../assets/models/fall.glb" }, Material: { base_color: FALL[0], metallic: 0, roughness: 0.15 } });
+  hidden("splash", { ParticleEmitter: { image: "builtin:circle", rate: 90, lifetime: 0.5, radius: 0.2, speed: 2.6, spread_degrees: 62, gravity: 9, start_size: 0.13, end_size: 0.04, start_color: { r: 1, g: 1, b: 1, a: 0.95 }, end_color: { r: 0.75, g: 0.95, b: 1, a: 0 }, blend: "Alpha", seed: 5 } });
+  // Embers and a warm light over each stream of lava, for as long as it runs.
+  const embers: number[][] = [];
+  for (const run of v.runs as number[][][]) for (const [x, z] of run.slice(0, 3)) {
+    const e = engine.spawn({
+      Transform: { translation: v3(x, engine.groundHeight(x, z) + 0.6, z), rotation: none, scale: v3(1, 1, 1) },
+      PointLight: { color: { r: 1, g: 0.32, b: 0.06, a: 1 }, intensity: 2.2, range: 3.2 },
+      ParticleEmitter: { image: "builtin:circle", rate: 9, lifetime: 1.6, radius: 0.55, speed: 0.7, spread_degrees: 30, gravity: -0.5, start_size: 0.1, end_size: 0.03, start_color: { r: 1, g: 0.5, b: 0.05, a: 1 }, end_color: { r: 0.9, g: 0.1, b: 0, a: 0 }, blend: "Alpha", seed: 40 + embers.length },
+    });
+    e.setActive(false);
+    embers.push([e.id, x, z]);
+  }
   self.state = {
+    jug: { x: 9, z: 9, tip: 0, on: false, falls: false }, embers,
     t: 0, level, phase: play ? "play" : "title", tool: 0, boats, falls, spray, steam: [], soggy: v.houses.map(() => 0), used: [0, 0, 0, 0], quiet: 0, down: false,
     line: 0, at: null, last: null, stirred: false, look: "", aspect: 0, bot: 0, step: 0, clock: 0, stones: 0,
   };
@@ -116,6 +139,49 @@ function press(s: any): void {
   s.at = down && s.line ? ground(x, y) : null;
 }
 
+/** A stroke's worth of water or ink, or a share of it. */
+function wet(tool: number, x: number, z: number, share: number): void {
+  engine.fluidAdd("water", x, z, 0.5, (tool === 2 ? 0.16 : 0.03) * share);
+  if (tool === 3) engine.fluidAdd("ink", x, z, 0.5, 0.012 * share);
+}
+
+/** The jug: it comes to the finger, tips, runs for as long as it is held, and follows a drag. */
+function pour(s: any, t: number): void {
+  const j = s.jug, tool = s.tool, most = s.phase === "free" ? 0 : budget(LEVELS[s.level - 1], tool);
+  const held = s.at && tool >= 2 && !(most && s.used[tool] >= most);
+  if (!held && !j.on) return;
+  if (held) {
+    if (!j.on) { j.on = true; j.x = s.at.x; j.z = s.at.z; }
+    j.x += (s.at.x - j.x) * 0.3;
+    j.z += (s.at.z - j.z) * 0.3;
+  }
+  j.tip = Math.max(0, Math.min(1, j.tip + (held ? 0.09 : -0.12)));
+  const run = held ? Math.max(0, j.tip - 0.5) * 2 : 0; // it starts thin and grows to full
+  if (run) {
+    wet(tool, j.x, j.z, run / 6); // a stroke is six ticks
+    s.used[tool] += run / 6;
+    if (t % 27 === 0) engine.playSound("../assets/sfx/pour.wav", { volume: 0.45, pitch: 0.95 + (t % 5) * 0.03 });
+  }
+  if (j.tip === 0) j.on = false;
+  const top = Math.max(engine.groundHeight(j.x, j.z), engine.fluidSurface(j.x, j.z) ?? 0), lip = top + TIP;
+  const jug = engine.find("jug"), fall = engine.find("fall"), splash = engine.find("splash");
+  if (!jug || !fall || !splash) return;
+  const a = (-0.15 + 1.2 * j.tip) / 2;
+  if (jug.active !== j.on) jug.setActive(j.on);
+  jug.patch("Transform", { translation: v3(j.x, lip, j.z), rotation: { x: Math.sin(a), y: 0, z: 0, w: Math.cos(a) } });
+  const falls = run > 0;
+  if (falls !== j.falls) {
+    j.falls = falls;
+    fall.setActive(falls);
+    splash.setActive(falls);
+    fall.patch("Material", { base_color: FALL[tool - 2] ?? FALL[0] });
+  }
+  if (!falls) return;
+  const w = (0.45 + 0.75 * run) * (tool === 2 ? 1 : 0.6), k = 0.08 * Math.sin(t * 0.9);
+  fall.patch("Transform", { translation: v3(j.x, lip, j.z), scale: v3(w * (1 + k), TIP + 0.1, w * (1 - k)) });
+  splash.patch("Transform", { translation: v3(j.x, top + 0.08, j.z) });
+}
+
 /** One stroke of a tool, if the level has any left. */
 function use(s: any, tool: number, x: number, z: number, t: number): boolean {
   const most = s.phase === "free" ? 0 : budget(LEVELS[s.level - 1], tool);
@@ -126,10 +192,7 @@ function use(s: any, tool: number, x: number, z: number, t: number): boolean {
     engine.groundEdit({ mode: "paint", x, z, radius: 0.9, amount: 90, layer: 1 });
   } else if (tool === 1) {
     if (engine.groundHeight(x, z) < 6) engine.groundEdit({ mode: "raise", x, z, radius: 0.85, amount: 85 });
-  } else {
-    engine.fluidAdd("water", x, z, 0.5, tool === 2 ? 0.16 : 0.03);
-    if (tool === 3) engine.fluidAdd("ink", x, z, 0.5, 0.012);
-  }
+  } else wet(tool, x, z, 1);
   s.used[tool]++;
   if (tool < 2 && t % 12 === 0) engine.playSound("../assets/sfx/dig.wav", { volume: 0.4, pitch: 0.85 + (t % 7) * 0.04 });
   return true;
@@ -249,6 +312,10 @@ function tend(s: any): void {
     const lava = engine.fluidVolume("lava", px, pz, 0.35);
     if (lava > 0.002 && engine.fluidVolume("water", px, pz, 0.35) > lava) cool(s, px, pz);
   }
+  for (const [id, x, z] of s.embers as number[][]) {
+    const e = engine.entity(id), on = hot(x, z);
+    if (e && e.active !== on) e.setActive(on);
+  }
   (v.houses as number[][]).forEach(([x, z], i) => {
     if (s.soggy[i] < 4) s.soggy[i] = engine.fluidDepth(x + 0.8, z) > 0.12 || engine.fluidDepth(x - 0.8, z) > 0.12 || engine.fluidDepth(x, z + 0.8) > 0.12 ? s.soggy[i] + 1 : 0;
     if (s.soggy[i] === 4) { s.soggy[i] = 5; engine.emit("house_wet", { house: i }); }
@@ -292,7 +359,7 @@ function judge(s: any, t: number): void {
     engine.playSound("../assets/sfx/won.wav", { volume: 0.7 });
     engine.game.set(`stars${s.level}`, Math.max(s.stars, engine.game.get(`stars${s.level}`) ?? 0));
   }
-  engine.emit(s.why ? "level_lost" : "level_won", { level: s.level, ticks: s.clock, home, dry, stars: s.stars, used: s.used.slice(0, 3) });
+  engine.emit(s.why ? "level_lost" : "level_won", { level: s.level, ticks: s.clock, home, dry, stars: s.stars, used: s.used.slice(0, 3).map(Math.round) });
 }
 
 export function update(self: Entity): void {
@@ -319,7 +386,8 @@ export function update(self: Entity): void {
   }
   ACTIONS.forEach((a, i) => { if (engine.justPressed(a)) { s.tool = i; s.stirred = true; } });
   if (s.phase !== "end") press(s);
-  if (s.at && t % 6 === 0) draw(s, t);
+  if (s.at && s.tool < 2 && t % 6 === 0) draw(s, t);
+  pour(s, t);
   if (s.bot) bot(s, t);
   if (s.clock === 900) s.stirred = true; // the level's own tip has been read by now
   if (t % 10 === 0) show(s);
@@ -339,11 +407,12 @@ function show(s: any): void {
   const v = LEVELS[s.level - 1], home = (s.boats as Boat[]).filter((b) => b.home).length, dry = dryCount(s);
   write("hud-boats", v.need < 5 ? `${home} at sea, need ${v.need}` : `${home} of 5 boats at sea`);
   write("hud-houses", v.dry ? `${dry} dry, need ${v.dry}` : `${dry} of ${v.houses.length} houses dry`);
-  for (let i = 0; i < 3; i++) if (budget(v, i)) write(`hud-n${i}`, `${Math.max(0, budget(v, i) - s.used[i])} left`);
-  const boats = (s.boats as Boat[]).map((b) => (b.home ? 1 : b.wait < 0 ? 2 : 0)), look = `${s.tool}${boats}${s.stirred}`;
+  for (let i = 0; i < 3; i++) if (budget(v, i)) write(`hud-n${i}`, `${Math.max(0, Math.ceil(budget(v, i) - s.used[i]))} left`);
+  const boats = (s.boats as Boat[]).map((b) => (b.home ? 1 : b.wait < 0 ? 2 : 0)), out = budget(v, s.tool) > 0 && s.used[s.tool] >= budget(v, s.tool), look = `${s.tool}${boats}${s.stirred}${out}`;
   if (look === s.look) return;
   s.look = look;
   bar(s.tool);
   boats.forEach((b, n) => { if (b) engine.find(`hud-dot${n}`)?.patch("UiImage", { color: b === 1 ? COLORS[n] : { r: 0.25, g: 0.2, b: 0.2, a: 0.75 } }); });
-  if (s.stirred) write("hud-hint", HINTS[s.tool]);
+  if (out) write("hud-hint", ["No digging left. Use another tool, or restart.", "No earth left. Use another tool, or restart.", "The jug is empty. Use another tool, or restart."][s.tool]);
+  else if (s.stirred) write("hud-hint", HINTS[s.tool]);
 }

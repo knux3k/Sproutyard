@@ -3056,7 +3056,7 @@ fn surface_field(
         };
         fd.look = Some(l.clone()); // the field keeps its own copy to compare next tick
         fd.edge = edge;
-        fd.shader = Some(draw::shader_of(l, round.is_some(), edge));
+        fd.shader = Some(draw::shader_of(l, round.is_some(), edge, rt.types.glow()));
         fd.chunks = (0..rt.grid.redraw.len())
             .map(|_| draw::Piece::default())
             .collect();
@@ -3091,6 +3091,7 @@ fn surface_field(
         min_um,
         fade_m: l.fade_m,
         type_alpha: fd.edge.is_some_and(|e| e.depth_tint),
+        glow: rt.types.glow(),
         dt: rt.dt,
     };
     // This tick's chunks, built on the job pool (each a pure function of the grid and its
@@ -3177,6 +3178,7 @@ fn surface_field(
         min_um,
         fade_m: l.fade_m,
         type_alpha: fd.edge.is_some_and(|e| e.depth_tint),
+        glow: rt.types.glow(),
         dt: rt.dt / rt.every.max(1) as f32,
     };
     let fine_m = f.cell_mm as f32 / 1000.0;

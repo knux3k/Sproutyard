@@ -47,6 +47,16 @@ for k in range(9): a = k * .7; ico(rnd.choice(ms), (.72 * math.cos(a), .72 * mat
 save("lighthouse")
 cone, band_ = mat("buoy", "ff7a3c", .6), mat("band", "fff6e6", .7)
 lathe(cone, [(0, -.1), (.26, -.08), (.28, .06), (.12, .4), (.05, .6), (0, .62)], 16); ball(band_, (0, 0, .66), .07); save("buoy")
+# The jug that pours: its lip is at the origin, its body behind it, so it tips about the lip.
+p = mat("paper", "ffffff", .85); hx = 12
+rim = [(.34 * math.sin(2 * math.pi * i / hx), .62 - .34 * math.cos(2 * math.pi * i / hx) * (1.0 if i else 1.82), 0 if i else .06) for i in range(hx)]
+low = [(.46 * math.sin(2 * math.pi * i / hx), .62 - .46 * math.cos(2 * math.pi * i / hx), -.62) for i in range(hx)]
+foot = [(.3 * math.sin(2 * math.pi * i / hx), .62 - .3 * math.cos(2 * math.pi * i / hx), -.98) for i in range(hx)]
+fold(rim + low + foot, [(r * hx + i, r * hx + (i + 1) % hx, (r + 1) * hx + (i + 1) % hx, (r + 1) * hx + i) for r in (0, 1) for i in range(hx)] + [tuple(range(2 * hx, 3 * hx))], .03)
+for a, b in (((0, .94, -.1), (0, 1.36, -.18)), ((0, 1.36, -.18), (0, 1.34, -.55)), ((0, 1.34, -.55), (0, 1.05, -.7))): cyl(p, a, b, .055, .055, 6)
+save("jug")
+# What falls from it: one metre, thinner as it falls.
+lathe(mat("fall", "ffffff", .15), [(.17, 0), (.15, -.12), (.115, -.4), (.1, -.75), (.12, -1)], 12); save("fall")
 # The table-top tray that holds the land: each level's cut hillside, and a wooden rim.
 edge = [(i * .25, 0.0) for i in range(NX)] + [(W, i * .25) for i in range(NZ)] + [(W - i * .25, L) for i in range(NX)] + [(0.0, L - i * .25) for i in range(NZ)]
 def band(v, m, fa, fb):

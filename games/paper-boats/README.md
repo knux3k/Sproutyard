@@ -19,6 +19,7 @@ Raise, Pour and Ink, R restarts, L lists the levels, Enter is a panel's first bu
 | `tools/` | The ground's images, the Blender models (`models.py`), plates and sounds, all made in code. |
 | `web/index.html`, `web/make.sh` | A page that plays the web package from any static host. |
 | `tests/level1`, `playthroughs/level<n>.test.json` | The test player (key F1) follows the level's plan and wins. |
+| `tests/pour` | A finger held on the hillside: the jug pours, and the water meets lava. |
 | `tests/careless4`, `playthroughs/careless3.test.json` | A player who only opens the lake (key F2) loses levels 3 and 4. |
 
 Proves: rigid bodies carried by a fluid that runs over ground edited in play, three kinds of

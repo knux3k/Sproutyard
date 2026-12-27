@@ -114,5 +114,6 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
 | 2026-12-27 | Many Hands (0980): a browser game with editable ground and running water; `engine-web` carries terrain and fluid. | |
 | 2026-12-27 | Paper Boats (0982): six levels of water, lava and boats. Notices no crate shows (0981). Fixed: rims of ground edits (0983), meshes kept from the last scene (0984). | |
+| 2026-12-27 | Lava that glows (0985); Paper Boats pours from a jug whose stream is seen, steadily, and says when a tool is used up. | |
 | 2026-12-26 | A headset run that drew without input focus says so in `problems` (OpenXR gives controllers only to a focused session); `install.ps1` takes CI's driver artifact as unpacked (0910). Checked in SteamVR with the stand-in, dashboard off: both hands grab and throw, 5,400 frames, 1 late. `first_frame_ms` times the first frame's steps. |  |
 | 2026-12-27 | Fixed: readers at the rim of a ground edit kept the old height (0983); meshes and images of the last scene stayed after a scene change (0984). | |

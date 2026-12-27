@@ -7,6 +7,9 @@
       "path": "buoy.glb"
     },
     {
+      "path": "fall.glb"
+    },
+    {
       "path": "house0.glb"
     },
     {
@@ -14,6 +17,9 @@
     },
     {
       "path": "house2.glb"
+    },
+    {
+      "path": "jug.glb"
     },
     {
       "path": "lighthouse.glb"
