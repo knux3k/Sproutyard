@@ -36,6 +36,29 @@ operations or the Rust API; such changes are listed under **Changed** with what 
   ground beside water or paths change (0983, #636).
 - Fixed: after a scene change, ground and other code-built meshes and images no longer show the
   last scene's until they are edited (0984, #636).
+- Changed: scenes with many game-shader materials spend less time per frame finding them, and no
+  longer allocate memory for it (#608).
+- Changed: the first frame's pipelines are built on several threads, so big scenes start sooner on
+  machines with several cores (#608).
+- Changed: world cells do less work per tick while no anchor moves (#608).
+- Changed: a scene change or a save load no longer freezes the window or the headset. The new
+  world is built on another thread, then uploaded a few milliseconds a frame behind the scene's
+  `LoadingCard`, which a headset now shows in the world. Ticks, hashes and recordings stay the
+  same (#625).
+- Changed: a module's init may run on a thread that neither ticks nor draws, so it must leave
+  nothing bound to a thread. One world's inits still run one at a time, in order (#625).
+- Fixed: loading in steps now waits for the graphics card between steps, so a big load on a slow
+  card no longer ends in one very long frame (#640).
+- Changed: engine systems run in fixed public sets in each stage (`engine_sdk` exports them), so
+  adding a game system no longer reorders the engine's and changes results. A game system with no
+  order runs after the engine's sets of its stage (#639).
+- Fixed: in a headset, a rig with a `ViewScale` no longer cuts away hands and nearby ground. Games
+  that shrank their camera's near plane to work around this must remove that workaround (#639).
+- Added: a stability mode can set `timing_runs` (up to 9) to judge each tick's fastest time over
+  several runs, so load from other programs no longer fails tick budgets (#639).
+- Changed: games keep running while their window is minimized or covered; a game that wants to
+  pause there sets `WindowBackground { pause }` (0970, #633).
+- Fixed: the sea no longer throws a wave when ground unloads under open fine water (0962, #642).
 
 Internal: #634, #637.
 
