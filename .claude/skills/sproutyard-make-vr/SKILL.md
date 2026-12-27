@@ -1,6 +1,6 @@
 ---
 name: sproutyard-make-vr
-description: VR headsets through OpenXR, hands, grab and throw, VR movement. Use when a game needs VR.
+description: OpenXR hands, eyes, movement. Use when a game needs VR.
 ---
 
 # Make a game playable in VR

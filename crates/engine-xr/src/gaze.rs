@@ -266,14 +266,14 @@ impl GazeScript {
     /// Reads the file at `path`, called `shown` in errors.
     pub fn read(path: &std::path::Path, shown: &str) -> Result<Self, Errors> {
         let fail = |e: std::io::Error| script_error(format!("cannot read the gaze script: {e}"), shown);
-        let size = std::fs::metadata(path).map_err(fail)?.len();
+        let size = engine_host::files::size(path).map_err(fail)?;
         if size > MAX_SCRIPT {
             return Err(script_error(
                 format!("the gaze script has {size} bytes, the limit is {MAX_SCRIPT}"),
                 shown,
             ));
         }
-        Self::parse(&std::fs::read_to_string(path).map_err(fail)?, shown)
+        Self::parse(&engine_host::files::read_to_string(path).map_err(fail)?, shown)
     }
 
     /// Reads a script's text, called `shown` in errors.
