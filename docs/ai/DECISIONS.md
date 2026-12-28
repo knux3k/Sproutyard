@@ -123,6 +123,7 @@ Numbers (decision 0330):
 | 0952 | A navigation save notes the obstacles, cost boxes, links and marks that changed since the last step, so a loaded world tells routes of them as the one that ran on | accepted |
 | 0953 | A crowd row can hold a pose, a clip of its bake and a facing (lying asleep, sitting): drawing only, saved with the row | accepted |
 | 0954 | A round grid finds a point's cell from a hint, not a halving search; the instructions of a flat and a round crowd's steps are counted, in place of one's share of the other's time | accepted |
+| 0955 | A game shader whose `vertex` function moves nothing says `// @still`: it stays in the depth passes (contact shade, `scene_gap`) and casts through the standard shadow pipeline; a position it writes is put back | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
 | 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
 | 0963 | A fluid step's instructions are counted; change marks only where they are read | accepted |

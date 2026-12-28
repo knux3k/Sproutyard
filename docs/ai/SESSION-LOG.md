@@ -85,6 +85,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Navigation saves note what changed since the last step (0952): an obstacle, cost box or link moved just before a save is told to routes on the loaded world's first tick too. |  |
 | 2026-12-28 | Poses of crowd rows (0953): `set_row_pose`, `engine.crowdPose`, `crowd_look`'s `clip`; what a lying clip costs far cards is measured in the record. |  |
 | 2026-12-28 | Round crowds step with 9 % fewer instructions (0954), and `scripts/crowd-step-cost.sh` counts them: the time budget that compared them with flat ones failed main on a faster runner with nothing slower. |  |
+| 2026-12-28 | `// @still` (0955): a game shader whose `vertex` moves nothing keeps its contact shade; before, any opaque shader with a `vertex` was left out of the depth pass. |  |
 | 2026-12-26 | Save delete (0916): `delete_request` / `engine.deleteSave` removes one slot's own files, never from a replay. | |
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
 | 2026-12-26 | Games keep running while minimized or covered (0970); `WindowBackground { pause }` stops them. Checked in an Xvfb window and on a simulated headset. |  |
