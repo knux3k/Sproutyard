@@ -319,6 +319,7 @@ mod tests {
             left_out: Vec::new(),
             entry: "scenes/main.scene.json".into(),
             features: vec!["xr".into()],
+            vr: true,
             variant: None,
         };
         let v: serde_json::Value = serde_json::from_str(&vr_manifest(&game, "demo.exe")).expect("valid json");

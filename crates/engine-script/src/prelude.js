@@ -347,6 +347,8 @@
       return Object.keys(d).length === 0 ? h.emit("save_request") : h.emit("save_request", JSON.stringify(d));
     },
     load: (slot) => (slot === undefined || slot === null ? h.emit("load_request") : h.emit("load_request", JSON.stringify({ slot: String(slot) }))),
+    // No slot, no request: a delete always names its slot (decision 0916).
+    deleteSave: (slot) => (slot === undefined || slot === null ? undefined : h.emit("delete_request", JSON.stringify({ slot: String(slot) }))),
     saveSlot: (slot) => h.action("save.slot." + String(slot)),
     // Debug shapes (TLS-2): write-only, drawn by `observe_screenshot` with `debug: ["script"]`.
     // Options: `color` as [r, g, b, a] (0 to 1) and `frames` (ticks to keep it, default 1).

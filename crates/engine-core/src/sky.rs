@@ -11,7 +11,6 @@
 
 use crate::active::Off;
 use crate::builtin::FixedStep;
-use crate::module::Stage;
 use crate::scene::SceneId;
 use crate::spatial::{Color, DirectionalLight, Vec3};
 use bevy_ecs::prelude::*;
@@ -224,7 +223,7 @@ pub fn advance(
 
 /// Adds [`advance`] to the schedule.
 pub fn add_systems(schedule: &mut Schedule) {
-    schedule.add_systems(advance.in_set(Stage::Logic));
+    schedule.add_systems(advance.in_set(crate::sets::LogicSet::Sky));
 }
 
 #[cfg(test)]

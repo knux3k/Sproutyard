@@ -44,7 +44,11 @@ fn a_planted_slow_script_is_named_first_on_a_scene_run() {
     assert_eq!(out["ticks"], 6, "{out}");
     let first = out["top_systems"][0]["name"].as_str().unwrap();
     assert!(first.starts_with("script:script#"), "{out}");
-    assert_eq!(out["worst_ticks"][0]["slow"][0]["name"], first, "{out}");
+    // One stall of the machine can put another system on top of a single tick (56 ms in an idle
+    // physics system on a hosted runner), so most of the worst ticks must name the script first.
+    let worst = out["worst_ticks"].as_array().unwrap();
+    let named = worst.iter().filter(|t| t["slow"][0]["name"] == first).count();
+    assert!(worst.len() == 3 && named >= 2, "{out}");
     let script = out["stages"]
         .as_array()
         .unwrap()

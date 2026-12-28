@@ -50,7 +50,7 @@ pub use decks::NavDeck;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, MoveIntent, SceneRef};
 use engine_core::module::{
-    OverlapQuery, PhysicsPlane, Pose, QueryFilter, QueryShape, RayCaster, RayFilter, ShapeCastQuery, Stage,
+    OverlapQuery, PhysicsPlane, Pose, QueryFilter, QueryShape, RayCaster, RayFilter, ShapeCastQuery,
 };
 use engine_core::scene::SceneId;
 use engine_core::spatial::{Transform, Vec3};
@@ -559,8 +559,8 @@ impl Module for NavModule {
     }
 
     fn add_systems(&self, schedule: &mut Schedule) {
-        schedule.add_systems(nav_tick.in_set(Stage::Logic));
-        schedule.add_systems(nav_bake.in_set(Stage::Effects));
+        schedule.add_systems(nav_tick.in_set(engine_core::sets::LogicSet::Nav));
+        schedule.add_systems(nav_bake.in_set(engine_core::sets::EffectsSet::Nav));
     }
 
     /// The navigation world exists only when the built world had a surface or an area (decision

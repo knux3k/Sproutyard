@@ -3284,6 +3284,16 @@ Rust type: `engine_core::post::ChromaticAberration`.
 | --- | --- | --- | --- |
 | `intensity` | number | yes | 0 (none) to 1 (strong: about 1% of the image width at the corners). |
 
+### `CloseNotice`
+
+The game hears the window's close button (or the headset runtime ending the session) before the run ends, so it can save first (decision 0917). Without it, or with `wait_ms` 0, the window closes at once, as before. With it the window sets the directly set action [`CLOSE_ACTION`] to 1, which is recorded, and waits for the game to set [`WindowControl::close`]. When `wait_ms` passes first (or the player asks to close a second time), it closes anyway. Headless runs ignore it.
+
+Rust type: `engine_core::ui::CloseNotice`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `wait_ms` | integer | yes | How long to wait for the game, in milliseconds: 0 is off; other values are held to [`CloseNotice::MIN_MS`] ..= [`CloseNotice::MAX_MS`]. |
+
 ### `CloudQuality`
 
 How the cloud layer is drawn when seen from inside or above it (REN-16, decision 0598): at full resolution (the default without this resource), or at half the width and height and stretched over the view, a quarter of the cost for a softer edge. A quality setting: presentation only, like `Clouds`.
@@ -4184,6 +4194,16 @@ Rust type: `engine_core::wind::Wind`.
 | `gustiness` | number | yes | How much the speed swells and drops, 0 (steady) to 1 (from none to twice `strength`). |
 | `strength` | number | yes | Wind speed in m/s (a breeze 5, a gale 20, a storm 30). |
 
+### `WindowBackground`
+
+Whether the game stops while its window cannot be seen (minimized, fully covered where the system says so, or zero size). By default it plays on without drawing (decision 0970); a game that wants to stop there sets `pause`. Losing focus alone never stops a game. Read by the desktop window only: it changes no tick's result, and headless runs ignore it.
+
+Rust type: `engine_core::ui::WindowBackground`.
+
+| Field | Type | Required | Description |
+| --- | --- | --- | --- |
+| `pause` | boolean | yes | No ticks while the window cannot be seen; the time away is not caught up. |
+
 ### `WindowControl`
 
 What a game asks of the window it runs in (decision 0174). The window reads it after every frame's ticks; without it the window's own options decide. Headless runs ignore it, so it never changes what a tick computes.
@@ -4192,7 +4212,7 @@ Rust type: `engine_core::ui::WindowControl`.
 
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
-| `close` | boolean | yes | Close the window after this frame (a menu's Quit). |
+| `close` | boolean | yes | Close the window after this frame (a menu's Quit); in a headset, end the session (decision 0915). |
 | `lock_cursor` | boolean | yes | Hide and lock the cursor while the window has focus (mouse look). False frees it, for example while a pause menu is open. |
 
 ### `WorldCellState`

@@ -1,6 +1,6 @@
 # 0171: Focus loss releases input, hidden windows sleep, vsync frame times snap
 
-Date: 2026-11-13. Status: accepted.
+Date: 2026-11-13. Status: accepted. Pausing by default replaced by 0970.
 
 ## Context
 

@@ -17,8 +17,12 @@ Run `cargo fmt --all`, `cargo clippy --all-targets -- -D warnings` and `cargo te
 ## Add a simulation system
 
 1. Write it in the owning crate. Follow the determinism list in ARCHITECTURE.md.
-2. Add it to a stage: built-ins in `add_builtin_systems` (`crates/engine-core/src/builtin.rs`),
-   module systems in `Module::add_systems` with `.in_set(Stage::...)`.
+2. Add it to its group's set (`crates/engine-core/src/sets.rs`, decision 0889): built-ins in
+   `add_builtin_systems` (`crates/engine-core/src/builtin.rs`), module systems in
+   `Module::add_systems` with `.in_set(LogicSet::...)` (or `InputSet`, `EffectsSet`, ...). A
+   new group is a new variant in the stage's chain, at the place it must run; an engine system
+   left only in a `Stage` counts as a game's and runs after the engine's sets. Order every
+   system inside its set, so `crates/engine-cli/tests/schedule_order.rs` keeps the order.
 3. If it keeps state outside components, implement `Module::save` and `Module::load`.
 4. Add a test that runs a scene twice with the same seed and compares `Sim::state_hash`.
 
@@ -43,7 +47,9 @@ Template: `examples/rust-module` (decision 0062).
    `engine-cli` (`default-features = false`, `features = [...]` for the parts it uses:
    `physics`, `audio`, `anim`, `xr`, `script`, `import`, `pool`, `generate`, `port`, `jobs-ts`,
    `save`, `nav`; decision 0290).
-2. Write a `Module` (unique `name`, `register`, `add_systems` in a `Stage`) and operations
+2. Write a `Module` (unique `name`, `register`, `add_systems` in a `Stage`; place a system
+   `.before`/`.after` an engine set such as `LogicSet::Terrain`, or leave it unplaced to run
+   after the engine's sets of its stage, decision 0889) and operations
    with `engine_agent::op("group_verb", "...", mutating, handler)`. Handlers get
    `&mut Agent`: `session_sim`, `load_sim`, `write_file`, `resolve`, `call`.
 3. `Engine::builder().module(M).ops(ops()).build()?`, then in `main.rs`
