@@ -252,6 +252,11 @@ impl Settle {
 /// stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or
 /// steeper water moves as without it, and the volume stays exact; water at rest may stand up to
 /// `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960.
+///
+/// A fine tile in which next to nothing flows for two seconds stands still, films left on a
+/// slope with it, until water, ground, a block or the wind changes in it or about `level_mm`
+/// of water over the tile has crossed its edge. Films under 1 mm do not count toward the level
+/// the coarse grid sees in a tile. Decision 0965.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FluidSettle {
     /// Millimetres from one coarse cell to the next; 0 turns the rule off.
@@ -1378,7 +1383,8 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                 }
                 if let Some(ff) = world.get::<fine::FluidFine>(entity).cloned() {
                     let seam = rt.detail.and(seam_of(world));
-                    match make_fine(&ff, &field, &mut rt, &dir, tick_dt, seam, &blocks) {
+                    let settle = world.get::<FluidSettle>(entity);
+                    match make_fine((&ff, settle), &field, &mut rt, &dir, tick_dt, seam, &blocks) {
                         Ok(f) => rt.fine = Some(f),
                         Err(m) => {
                             errors.push(
@@ -1600,7 +1606,7 @@ fn make_air(fa: &air::FluidAir, rt: &FieldRt) -> std::result::Result<air::Air, S
 /// The fine tiles of a field from its `FluidFine`: the ground at fine resolution, the saved
 /// tiles read in.
 fn make_fine(
-    ff: &fine::FluidFine,
+    (ff, settle): (&fine::FluidFine, Option<&FluidSettle>),
     field: &FluidField,
     rt: &mut FieldRt,
     dir: &std::path::Path,
@@ -1626,6 +1632,7 @@ fn make_fine(
     let sphere = rt.round.map(|r| r.sphere);
     let mut f = fine::Fine::new(ff, &rt.grid, rt.origin, rt.types.consts(tick_dt), ground, sphere)?;
     f.blocks.extend_from_slice(blocks);
+    f.set_calm(settle, tick_dt);
     f.decode(&ff.tiles, &mut rt.grid, &rt.consts, tick_dt, seam)?;
     Ok(f)
 }
@@ -1839,8 +1846,7 @@ fn reground_rect(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cel
             if let Some(mut tile) = f.tiles.remove(&key) {
                 f.read_tile(key, &mut tile.grid, seam);
                 tile.grid.wake_all();
-                tile.busy = true;
-                tile.touched = true;
+                tile.stir();
                 f.tiles.insert(key, tile);
             }
         }
@@ -2047,6 +2053,7 @@ fn fluid_tick(
                 .filter(|x| x.1 == id)
                 .map(|x| (x.2, x.3, x.4))
                 .collect();
+            f.set_calm(world.get::<FluidSettle>(rt.entity), tick_dt);
             f.place(&here, &mut rt.grid, &rt.consts, tick_dt, seam);
         }
         // The tiles take this tick's wind over their coarse cells (read afresh every tick, so

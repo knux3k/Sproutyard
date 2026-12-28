@@ -41,6 +41,10 @@ fn scene(nx: u32, nz: u32, ground: &str, on_field: &str, more: &[String]) -> Str
 /// A round pond 160 m wide and 2 m deep in the middle (bowl.png), with `stones` blocks that
 /// touch, `cells` coarse cells east of its middle, in a cross of five fine tiles.
 fn pond(cells: u32, stones: usize, settle: &str) -> Sim {
+    pond_with(cells, stones, settle, &[])
+}
+
+fn pond_with(cells: u32, stones: usize, settle: &str, extra: &[String]) -> Sim {
     let (x, z) = (130.0 + 4.0 * cells as f32, 130.0);
     let ground = 3.0 * (cells as f32 / 20.0).powi(2);
     let mut more = vec![format!(
@@ -57,6 +61,7 @@ fn pond(cells: u32, stones: usize, settle: &str) -> Sim {
             at(x + dx, ground + (h - 1.0) / 2.0, z + dz)
         )
     }));
+    more.extend_from_slice(extra);
     let fine = r#","FluidFine":{"ratio":16,"tile_cells":16,"radius":2.5,"keep_ticks":600,"tiles":[]}"#;
     let bowl = r#"{"Image":{"image":"bowl.png","low":0.0,"high":12.0}}"#;
     let mut s = load(&scene(64, 64, bowl, &format!("{fine}{settle}"), &more));
@@ -73,7 +78,7 @@ fn rests(s: &mut Sim, limit: u32) -> Option<u32> {
         if m.awake > 0 || m.fine_stepped > 0 {
             last = t;
         } else if t > last + 100 {
-            assert!(m.conserved && m.tiles.len() == 5);
+            assert!(m.conserved && m.tiles.len() == 5, "{m:?}");
             return Some(last);
         }
     }
@@ -162,4 +167,183 @@ fn threads_and_a_load_give_the_same_bytes() {
     a.run(900);
     b.run(900);
     assert_eq!(a.state_hash(), b.state_hash(), "after a load and 900 ticks");
+}
+
+/// `litres` poured on the shore slope `cells` coarse cells east of the pond's middle.
+fn poured(cells: u32, litres: u64, settle: &str) -> Sim {
+    let mut s = pond(cells, 0, settle);
+    s.run(100);
+    let shore = Region::Circle {
+        x: 133.0 + 4.0 * cells as f32,
+        z: 130.0,
+        r: 1.5,
+    };
+    engine_fluid::add(&mut s.world, None, "water", shore, litres * 1000).unwrap();
+    s
+}
+
+/// A shore whose tiles stand still with films on them.
+fn standing() -> Sim {
+    let mut s = poured(16, 200, SETTLE);
+    rests(&mut s, 5_000).expect("the shore rests");
+    s
+}
+
+/// Ticks of the next `ticks` in which fine cells stepped.
+fn stepped(s: &mut Sim, ticks: u32) -> u32 {
+    (0..ticks)
+        .filter(|_| {
+            s.step();
+            summary(&s.world, None).unwrap().fine_stepped > 0
+        })
+        .count() as u32
+}
+
+/// Decision 0965: water left on a slope creeps down it a cubic centimetre at a time, and each
+/// kept the tile stepping for good.
+#[test]
+fn films_on_a_shore_and_on_a_bare_slope_come_to_rest() {
+    for (cells, litres) in [(15, 200), (16, 200), (18, 200), (22, 2_000)] {
+        let mut s = poured(cells, litres, SETTLE);
+        let t = rests(&mut s, 8_000).expect("the slope and its tiles rest");
+        println!("{litres} litres {cells} cells out: at rest after {t} ticks");
+    }
+    assert_eq!(
+        rests(&mut poured(16, 200, ""), 8_000),
+        None,
+        "it needs the component"
+    );
+}
+
+#[test]
+fn a_standing_tile_wakes_for_water_and_ground_but_not_for_nothing() {
+    let shore = |r: f32| Region::Circle {
+        x: 194.0,
+        z: 130.0,
+        r,
+    };
+    let mut s = standing();
+    assert_eq!(stepped(&mut s, 200), 0);
+    engine_fluid::add(&mut s.world, None, "water", shore(0.0), 5_000).unwrap();
+    assert!(stepped(&mut s, 10) > 0, "water poured into it");
+
+    // A dam put in it and taken away again.
+    let mut s = standing();
+    let dam = engine_fluid::FluidBlock {
+        size: engine_core::spatial::Vec3 {
+            x: 0.5,
+            y: 8.0,
+            z: 6.0,
+        },
+    };
+    let id = engine_core::scene::SceneId(77);
+    let at = engine_core::spatial::Transform {
+        translation: engine_core::spatial::Vec3 {
+            x: 192.0,
+            y: 0.0,
+            z: 130.0,
+        },
+        ..Default::default()
+    };
+    let e = s.world.spawn((id, dam, at)).id();
+    assert!(stepped(&mut s, 10) > 0, "a dam");
+    rests(&mut s, 5_000).expect("it rests beside the dam");
+    s.world.despawn(e);
+    assert!(stepped(&mut s, 10) > 0, "the dam gone");
+
+    // A wave from the coarse water across the seam.
+    let mut s = standing();
+    let far = Region::Circle {
+        x: 130.0,
+        z: 130.0,
+        r: 20.0,
+    };
+    engine_fluid::fill_level(&mut s.world, None, "water", far, 2.3).unwrap();
+    let before = surface(&s, 188.0, 130.0);
+    assert!(stepped(&mut s, 900) > 300, "a wave");
+    println!(
+        "the wave moved the shore {} m",
+        surface(&s, 188.0, 130.0) - before
+    );
+    assert!(summary(&s.world, None).unwrap().conserved);
+}
+
+#[test]
+fn a_loaded_standing_tile_stands_and_wakes_the_same() {
+    // Counting calm steps, standing, and in a wind that turns later.
+    let wind = |v: f32| engine_core::wind::Wind {
+        direction: engine_core::spatial::Vec3 {
+            x: 1.0,
+            y: 0.0,
+            z: 0.0,
+        },
+        strength: v,
+        gustiness: 0.0,
+    };
+    let rest = format!(r#"{SETTLE},"FluidWindRest":{{"calm_mps":3.0,"step_mps":1.0}}"#);
+    for (ticks, air) in [(1_500, 0.0), (2_700, 0.0), (1_500, 6.0), (6_000, 6.0)] {
+        let mut a = poured(16, 200, &rest);
+        a.world.insert_resource(wind(air));
+        a.run(ticks);
+        let saved = a.save_state();
+        let mut b = load(&saved.scene);
+        b.restore(&saved).unwrap();
+        assert_eq!(a.state_hash(), b.state_hash(), "right after the load");
+        println!("{ticks} ticks, wind {air}: stepped {}", stepped(&mut a, 200));
+        b.run(200);
+        assert_eq!(a.state_hash(), b.state_hash(), "200 ticks on");
+        for s in [&mut a, &mut b] {
+            s.world.insert_resource(wind(9.0));
+        }
+        assert!(stepped(&mut a, 200) > 0, "a stronger wind");
+        b.run(200);
+        assert_eq!(a.state_hash(), b.state_hash(), "with more wind");
+    }
+}
+
+#[test]
+fn a_long_running_stream_goes_on_through_fine_tiles() {
+    // A spring in the coarse grid just above the tiles, which lie across its way to the pond.
+    let run = |rate: f32, settle: &str| {
+        let spring = format!(
+            r#"{{"id":30,"components":{{"FluidSource":{{"field":1,"kind":"water","rate":{rate},"radius":0.0}},{}}}}}"#,
+            at(218.0, 0.0, 130.0)
+        );
+        let mut s = pond_with(20, 0, settle, &[spring]);
+        let pond = Region::Rect {
+            x0: 0.0,
+            z0: 0.0,
+            x1: 200.0,
+            z1: 256.0,
+        };
+        let held = |s: &Sim| engine_fluid::volume(&s.world, None, pond, None).unwrap()[0].1;
+        let had = held(&s);
+        s.run(12_000);
+        let m = summary(&s.world, None).unwrap();
+        assert!(m.conserved, "{m:?}");
+        held(&s) - had
+    };
+    for rate in [0.001, 0.005] {
+        let (with, without) = (run(rate, SETTLE), run(rate, ""));
+        println!("{rate} m3/s: {with} cm3 through in 12,000 ticks, {without} without");
+        assert!(without > 50_000 && with as f64 > without as f64 * 0.95);
+    }
+}
+
+#[test]
+fn taking_the_component_away_and_back_wakes_the_tiles() {
+    let mut s = standing();
+    let field = s
+        .world
+        .query_filtered::<bevy_ecs::prelude::Entity, bevy_ecs::prelude::With<engine_fluid::FluidField>>()
+        .single(&s.world)
+        .unwrap();
+    let had = s
+        .world
+        .entity_mut(field)
+        .take::<engine_fluid::FluidSettle>()
+        .unwrap();
+    assert!(stepped(&mut s, 10) > 0, "without it the films creep on");
+    s.world.entity_mut(field).insert(had);
+    rests(&mut s, 5_000).expect("it rests again");
 }
