@@ -708,7 +708,7 @@ Rust type: `engine_fluid::FluidRest`.
 
 ### `FluidSettle`
 
-On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960.
+On a field's entity: water that is nearly at rest comes to rest soon. In the coarse grid a flow slower than `speed_mm_s` over a difference in level of at most `level_mm` from one cell to the next fades instead of being pulled on. Such trickles are too small to see, but round stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or steeper water moves as without it, and the volume stays exact; water at rest may stand up to `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960. A fine tile in which next to nothing flows for two seconds stands still, films left on a slope with it, until water, ground, a block or the wind changes in it or about `level_mm` of water over the tile has crossed its edge. Films under 1 mm do not count toward the level the coarse grid sees in a tile. Decision 0965.
 
 Rust type: `engine_fluid::FluidSettle`.
 
@@ -770,7 +770,7 @@ Rust type: `engine_fluid::draw::FluidSurfaceEdge`.
 
 ### `FluidSurfaceHold`
 
-Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up to `mm` apart at their shared edge; the chunk skirts hide the step.
+Holds a field's drawn surface while its water barely moves (decision 0868): a changed chunk or tile is rebuilt only once a corner stands more than `mm` millimetres from the height it was last drawn at, a cell turns wet or dry, or a corner's colour or flow moves a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so most of its rebuilds stop; it is compared with what was drawn, never with the last step, so slow drift is drawn once it adds up to `mm`. A rebuilt chunk or tile takes the heights its held neighbours are drawn at along their shared edge, so no gap opens between them (decision 0966).
 
 Rust type: `engine_fluid::draw::FluidSurfaceHold`.
 

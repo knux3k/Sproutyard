@@ -80,6 +80,11 @@ macro_rules! backend {
         const AFLOAT: f32 = 0.05;
         /// Change of the steady force on a sleeping body, as a part of its weight, that wakes it.
         const STIRRED: f32 = 0.02;
+        /// Speed (metres a second, and radians a second) above which a body under a steady
+        /// force is on its way and kept awake. The usual rules let a body slower than
+        /// `PhysicsTuning`'s sleep speed fall asleep, which would stop one that a stream drags
+        /// slowly along its bed; the solver's own creep in a heap at rest is far below this.
+        const UNDER_WAY: f32 = 0.005;
 
         /// The sum of the steady forces and torques on scene body `id` (`list` in id order).
         fn steady_on(
@@ -99,7 +104,7 @@ macro_rules! backend {
         }
 
         /// Puts a body under this step's steady force (`BodyForces::steady`, decision 0895). One
-        /// that the force carries is kept awake. One held up by something else may fall asleep,
+        /// that the force carries or moves is kept awake. One held up by something else may fall asleep,
         /// and then keeps the very force it fell asleep under until the new one is a small part
         /// of its weight away from it, so slow changes add up and wake it too.
         fn rest_under(body: &mut RigidBody, force: [f32; 3], torque: [f32; 3], gravity: [f32; 3]) {
@@ -107,7 +112,9 @@ macro_rules! backend {
             let weight = gravity.map(|g| g * body.mass() * body.gravity_scale());
             let within = |v: [f32; 3], part: f32| square(v) <= part * part * square(weight);
             let net = std::array::from_fn(|k| weight[k] + force[k]);
-            if within(net, AFLOAT) {
+            // A sleeping body has no speed, so this only ever keeps one awake.
+            let speed = square(conv::to3(body.linvel())).max(square(conv::angular_to3(body)));
+            if within(net, AFLOAT) || speed > UNDER_WAY * UNDER_WAY {
                 body.wake_up(true);
             } else if body.is_sleeping() {
                 let held = conv::forces(body).0;

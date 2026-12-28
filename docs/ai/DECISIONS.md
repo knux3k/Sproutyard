@@ -127,3 +127,6 @@ Numbers (decision 0330):
 | 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
 | 0963 | A fluid step's instructions are counted; change marks only where they are read | accepted |
 | 0964 | A game mesh gets the shape it hides others by only when an entity draws it under `OcclusionCulling`; `GameMesh::fixed_detail` keeps the renderer from simplifying it, set by fluid surfaces | accepted |
+| 0965 | Under `FluidSettle` a fine tile where next to nothing flows stands still, its state saved; films under 1 mm do not count toward its level | accepted |
+| 0966 | Drawn fluid chunks and fine tiles of a flat field share the heights of their rims, held or not; a tile hangs a skirt only where it cannot meet the coarse water | accepted |
+| 0967 | A body a stream drags along its bed stays awake however slowly it goes (over 5 mm/s); corrects 0895 | accepted |
