@@ -132,3 +132,4 @@ Numbers (decision 0330):
 | 0965 | Under `FluidSettle` a fine tile where next to nothing flows stands still, its state saved; films under 1 mm do not count toward its level | accepted |
 | 0966 | Drawn fluid chunks and fine tiles of a flat field share the heights of their rims, held or not; a tile hangs a skirt only where it cannot meet the coarse water | accepted |
 | 0967 | A body a stream drags along its bed stays awake however slowly it goes (over 5 mm/s); corrects 0895 | accepted |
+| 0993 | A crowd can draw its mid copies from a second, coarser part library (`CrowdMidParts`): a row of its own per body names the variants, and limbs the first row ends stay ended (ANI-14) | accepted |

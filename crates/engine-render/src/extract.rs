@@ -52,6 +52,8 @@ pub struct FrameData {
     pub bodies: Option<(u64, std::sync::Arc<Vec<engine_core::spatial::Body>>)>,
     /// Each body's variant per place of a part library (decision 0834), shared.
     pub body_parts: Option<std::sync::Arc<Vec<Vec<u8>>>>,
+    /// The same for the crowds' middle libraries (decision 0993), shared.
+    pub body_mid_parts: Option<std::sync::Arc<Vec<Vec<u8>>>>,
     /// World-space quads from modules (see `QuadDrawHooks`), in hook order.
     pub quads: Vec<engine_core::spatial::WorldQuads>,
     /// Sprite batches from modules (see `SpriteDrawHooks`, decision 0441), sorted by layer
@@ -1446,9 +1448,10 @@ fn build(world: &bevy_ecs::world::World, alpha: f32, blend: Option<&Blend>) -> F
         .get_resource::<engine_core::spatial::BodyTable>()
         .filter(|t| !t.is_empty())
         .map(|t| (t.version(), t.shared()));
-    frame.body_parts = world
-        .get_resource::<engine_core::spatial::BodyTable>()
-        .map(|t| t.shared_parts());
+    if let Some(table) = world.get_resource::<engine_core::spatial::BodyTable>() {
+        frame.body_parts = Some(table.shared_parts());
+        frame.body_mid_parts = Some(table.shared_mid_parts());
+    }
     if let Some(hooks) = world.get_resource::<engine_core::spatial::QuadDrawHooks>() {
         let eye = frame
             .cameras
