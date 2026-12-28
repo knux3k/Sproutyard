@@ -16,6 +16,7 @@ Placing, erasing and stirring still work while paused.
 | `scenes/scripts/kit.ts` | The tools and what each tank starts with. |
 | `scenes/shaders/tank.wgsl` | Draws the tank from the job's four images (`JobImages`). |
 | `tools/art.py`, `tools/tanks.py`, `tools/scene.py` | Tiles, icons and sounds made in code; the tank menu's pictures, cut from screenshots; the scene recipe. |
+| `tools/card.py` | The engine's start card (decision 0940) as the page's SVG: the web build does not draw it yet. |
 | `web/index.html`, `web/make.sh` | A page that plays the web package from any static host. |
 | `tests/volcano` | Lava runs into the sea, which boils. |
 | `tests/quench`, `tests/nitro` | Lava poured into water; nitro set off with heat. |
