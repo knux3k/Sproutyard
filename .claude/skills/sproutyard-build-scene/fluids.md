@@ -1,11 +1,11 @@
 # Water, lava, oil: fluid fields
 
-Fluid that flows and keeps its volume is one entity with a
+Fluid that flows, fills holes and keeps its volume is one entity with a
 `FluidField`: a grid of columns in the XZ plane. It needs the engine part `fluid` (on in
 the `sproutyard` tool; a game adds it to its engine features).
 
 - Make one with `fluid_create`: `position` (corner of cell 0, 0), `cells` [x, z],
-  `cell_mm` (start at 500; up to 4096 x 4096), `layers` (types one cell holds
+  `cell_mm` (500 to start; at most 4096 x 4096), `layers` (types one cell holds
   at once, up to 4), ground flat (`height`), from an image (`image`, `low`, `high`: red 0
   is `low` metres, 255 `high`) or from the terrain (`ground_detail` 1-8 samples a cell
   side: dug holes fill, raised ground lifts water, a pond smaller than a cell keeps its
@@ -14,7 +14,6 @@ the `sproutyard` tool; a game adds it to its engine features).
 - Types come from a `*.fluids.json` beside the scene: `{"format": 1, "types": [...]}`, each
   `name`, `density` (kg/m3; lighter floats on heavier), `viscosity` (0 to 1: flow
   lost per second), `rest_depth` (metres a film stops at), `color`, `glow` (lava: 2).
-  No file: `water`.
 - Mixing: `"dissolves_in": ["water"]` makes a type (silt) join that carrier's
   layer where they meet and flow with it, its volume still exact (two such types per
   carrier). `"meet": {"water": "lava_cools"}` reports cells where both are as event
