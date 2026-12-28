@@ -74,6 +74,7 @@ Options are comment lines anywhere in the source:
 | `// @cull front` | only back faces drawn (inverted-hull outlines; decision 0711); not with `double_sided` |
 | `// @no_shadows` | an opaque shader that casts no shadow |
 | `// @no_fog` | distance fog leaves it alone (sky domes, far backdrops that paint their own horizon; decision 0182) |
+| `// @still` | the `vertex` function moves nothing: it only works out colours, normals or uvs (decision 0955). The model then keeps its contact shade; see below the table |
 | `// @backdrop` | an opaque backdrop (sky dome, far scenery): its draws come after every other opaque draw, so its shader runs only where nothing covers it (decision 0714). Same picture, less cost |
 | `// @cut_shadows` | an opaque shader whose shadow is cut where `surface` discards or alpha falls under the material's cutoff: leaves cast leaf shapes (decision 0596). In shadow maps `Surface` starts from the tinted base colour; lighting functions see no shadow maps there |
 | `// @sorted` | a blended shader's copies are sorted back to front with the standard see-through draws, one draw per copy (decision 0596). Without it they follow those in one draw per group |
@@ -83,7 +84,13 @@ Options are comment lines anywhere in the source:
 
 | `// @include <name>` | pastes a snippet once, before your source (next section); also in post and sky shaders |
 
-A `vertex` function also runs in shadow passes, so moved vertices cast moved shadows.
+A `vertex` function also runs in shadow passes, so moved vertices cast moved shadows. An opaque
+model with one is left out of the depth passes behind `AmbientOcclusion` (contact shade),
+`scene_gap` and soft particles, since they draw the mesh unmoved: ground shaded this way loses
+the soft shade under things. When the function moves nothing, say so with `// @still`: the model
+is in those passes again and casts through the standard shadow pipeline (one pipeline fewer).
+A position a still shader writes is put back, so it cannot disagree with them; take the line
+out to move vertices. The line without a `vertex` function is an error.
 
 ## Snippet library (decision 0751)
 
