@@ -2678,6 +2678,29 @@ fn install<'js>(ctx: &Ctx<'js>, bridge: &Shared) -> rquickjs::Result<()> {
     )?;
     let b = Arc::clone(bridge);
     h.set(
+        "crowd_pose",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'_>, crowd: f64, row: f64, clip: f64, yaw: f64| -> rquickjs::Result<f64> {
+                try_world(&ctx, &b, |world, _| {
+                    let access = crowd_access(&ctx, world)?;
+                    // The prelude passes clip -1 for no pose; NaN is refused, not read as clip 0.
+                    if !clip.is_finite() {
+                        return Err(throw(&ctx, "script.bad_value: clip must be a number".into()));
+                    }
+                    let pose = (clip >= 0.0).then_some(engine_core::module::CrowdRowPose {
+                        clip: clip as u32,
+                        yaw_degrees: yaw as f32,
+                    });
+                    (access.pose)(world, crowd as u64, row as u32, pose)
+                        .map(|()| 1.0)
+                        .map_err(|m| throw(&ctx, format!("script.bad_value: {m}")))
+                })
+            },
+        )?,
+    )?;
+    let b = Arc::clone(bridge);
+    h.set(
         "body_parts",
         Function::new(
             ctx.clone(),

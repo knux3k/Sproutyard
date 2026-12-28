@@ -473,6 +473,8 @@
     bodyParts: (index, parts) => h.body_parts(Number(index), (parts ?? []).map(Number)),
     // A row's body (ANI-13): its index in the body table, 0 none.
     crowdBody: (crowd, row, body) => h.crowd_body(idOf(crowd), row, Number(body ?? 0)),
+    // A row's pose (decision 0953): { clip, yaw_degrees }; null takes it away.
+    crowdPose: (crowd, row, pose) => h.crowd_pose(idOf(crowd), row, pose ? Number(pose.clip) : -1, Number(pose?.yaw_degrees ?? 0)),
     // A body (ANI-13): a byte per shape channel (null or undefined leaves it at the bake's own
     // value) and a stance 0 to 1.
     bodySet: (index, channels, stance) => h.body_set(Number(index), (channels ?? []).map((v) => (v === null || v === undefined ? -1 : Number(v))), Number(stance ?? 0)),

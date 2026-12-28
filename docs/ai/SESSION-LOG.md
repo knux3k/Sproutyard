@@ -83,6 +83,7 @@ in [SESSION-LOG-1.md](SESSION-LOG-1.md), 2026-11-13 in [SESSION-LOG-2.md](SESSIO
 | 2026-12-26 | Pace of a crowd row (0950): `set_row_pace`, `engine.crowdPace`, times its kind's speed, saved and hashed only where it is not 1; the walk clip follows. |  |
 | 2026-12-26 | Water and bridges on walking areas (0951): `NavWater` closes or dears cells by depth bands, `NavDeck` carries the way over them, `FluidAccess::surfaces`; still water costs its reads (0.2 ms a tick), waves change nothing once settled. |  |
 | 2026-12-26 | Navigation saves note what changed since the last step (0952): an obstacle, cost box or link moved just before a save is told to routes on the loaded world's first tick too. |  |
+| 2026-12-28 | Poses of crowd rows (0953): `set_row_pose`, `engine.crowdPose`, `crowd_look`'s `clip`; what a lying clip costs far cards is measured in the record. |  |
 | 2026-12-28 | Round crowds step with 9 % fewer instructions (0954), and `scripts/crowd-step-cost.sh` counts them: the time budget that compared them with flat ones failed main on a faster runner with nothing slower. |  |
 | 2026-12-26 | Save delete (0916): `delete_request` / `engine.deleteSave` removes one slot's own files, never from a replay. | |
 | 2026-12-26 | Scatter: `plant_many` and `occupied` on `ScatterAccess`; `near` follows its radius and `plant` computes only the new copy. Results of existing calls unchanged (0857). |  |
