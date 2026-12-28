@@ -110,3 +110,4 @@ Numbers (decision 0330):
 | 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
 | 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
+| 0964 | A game mesh gets the shape it hides others by only when an entity draws it under `OcclusionCulling`; `GameMesh::fixed_detail` keeps the renderer from simplifying it, set by fluid surfaces | accepted |
