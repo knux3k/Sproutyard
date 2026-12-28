@@ -400,3 +400,31 @@ fn an_edge_fade_draws_with_the_fading_shader_and_stores_it_only_when_used() {
     assert!(src.starts_with("// @scene_depth") && src.contains("scene_gap(i.world_pos)"));
     assert!(engine_core::shader::ShaderOptions::parse(&src).is_ok_and(|o| o.scene_depth));
 }
+
+/// Decision 0894: a resting field is still drawn, and an edit while it rests is drawn.
+#[test]
+fn a_resting_field_is_still_drawn_and_an_edit_redraws_it() {
+    let mut s = pool_with(0.2, r#","FluidRest":{}"#);
+    for _ in 0..5 {
+        s.step();
+    }
+    assert!(!fluid_meshes(&s).is_empty());
+    assert!(!draws(&s, None).is_empty());
+    for _ in 0..30 {
+        s.step();
+    }
+    add(
+        &mut s.world,
+        None,
+        "water",
+        Region::Circle {
+            x: 8.0,
+            z: 8.0,
+            r: 2.0,
+        },
+        2_000_000,
+    )
+    .unwrap();
+    s.step();
+    assert!(surface_stats(&s.world).0 > 0, "the edited chunk was built again");
+}

@@ -16,6 +16,7 @@ use crate::{
 };
 use bevy_ecs::prelude::World;
 use engine_core::builtin::SceneRef;
+use engine_core::ground::GroundChanges;
 use engine_core::spatial::Vec3;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -34,6 +35,8 @@ pub(crate) struct Since {
     marked: Vec<(u64, Option<Vec<u32>>)>,
     /// Links and costs are to be placed again.
     stale: bool,
+    /// The first ground change not read yet, while one waits (decision 0897).
+    pub ground: Option<u64>,
 }
 
 /// The ids whose value now is not the one it was, with that one.
@@ -120,6 +123,7 @@ impl Since {
             links,
             marked,
             stale: nav.stale,
+            ground: GroundChanges::owed(world, nav.ground_seen),
         }
     }
 
@@ -129,6 +133,7 @@ impl Since {
             && self.links.is_none()
             && self.marked.is_empty()
             && !self.stale
+            && self.ground.is_none()
     }
 
     /// The obstacles as the last step saw them, from those there are now.

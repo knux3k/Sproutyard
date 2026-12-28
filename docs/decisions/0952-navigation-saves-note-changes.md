@@ -22,6 +22,8 @@ gap. `NavDeck` did not: a deck is compared cell by cell with the saved ground (0
   telling anyone. The next step then finds the same differences and tells them the usual way.
 - This happens in the load, not on the first step after it, so a world saved again before it ran a
   tick writes the same notes.
+- A ground change made after navigation read the ground (0897) is one of these notes. Its number
+  was eight bytes of its own at the end of the save before; no release wrote those.
 - `NavWater`'s numbers are saved with its bands (0951, not released before).
 
 Rejected: saving every stamp (saves grow with every obstacle); telling routes everything after a

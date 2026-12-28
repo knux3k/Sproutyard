@@ -513,6 +513,9 @@ pub struct NavWorld {
     stale: bool,
     /// Scripts' route queries this tick (decision 0488): the tick and the count.
     queries: (u64, u32),
+    /// The number of the next ground change to read (decision 0897); `None` until the first
+    /// read after a build, which starts where the last tick ended.
+    ground_seen: Option<u64>,
 }
 
 impl NavWorld {
@@ -631,7 +634,8 @@ impl Module for NavModule {
             .filter(|(_, s)| s.water.is_some() || !s.decks.is_empty())
             .map(|(id, s)| (*id, (s.water.as_ref().map(water::WaterRt::save), s.decks.save())))
             .collect();
-        // Then what changed since the last step (decision 0952), only when something did.
+        // Then what changed since the last step (decision 0952), only when something did; a
+        // ground change still owed (decision 0897) is part of it.
         let since = changed::Since::of(world, nav);
         let some = !since.is_empty();
         if !ground.is_empty() || !wet.is_empty() || some {
@@ -670,6 +674,7 @@ impl Module for NavModule {
             postcard::from_bytes(rest).map_err(bad)?
         };
         let mut nav = world.remove_resource::<NavWorld>().unwrap_or_default();
+        nav.ground_seen = since.ground;
         for (id, s) in saved.surfaces {
             if let Some(surf) = nav.surfaces.get_mut(&id)
                 && surf.grid.base.len() == s.base.len()
@@ -1280,7 +1285,12 @@ fn follow_ground(world: &World, nav: &mut NavWorld, scratch: &mut ground::Scratc
         return;
     };
     let mut rects = Vec::new();
-    (access.changed)(world, &mut rects);
+    // Numbered changes, so a change made after this read in the same tick is read at the next
+    // one (decision 0897); ground without numbers gives what changed since the last tick.
+    match engine_core::ground::GroundChanges::since(world, nav.ground_seen, &mut rects) {
+        Some(next) => nav.ground_seen = Some(next),
+        None => (access.changed)(world, &mut rects),
+    }
     for s in nav.surfaces.values_mut() {
         if s.pending || s.ground.is_none() {
             continue;

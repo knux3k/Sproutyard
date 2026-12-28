@@ -215,7 +215,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
       - name: Software Vulkan, ALSA headers
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev valgrind
+      - name: Instructions of a fluid step (decision 0963; under a minute after the build)
+        run: scripts/fluid-step-cost.sh
       - name: Timing budgets (decision 0021; docs/ai/PERFORMANCE.md)
         run: |
           cargo test --release --locked -p engine-cli --test engine_budgets -- --ignored --test-threads=1 --nocapture

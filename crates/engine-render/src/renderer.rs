@@ -233,8 +233,9 @@ pub struct Renderer {
     nearest_sampler: wgpu::Sampler,
     defaults: [wgpu::TextureView; 3], // white sRGB, white linear, flat normal
     models: models::ModelCache,
-    /// Version of each uploaded game mesh (`mesh:<name>` assets, decision 0180).
-    game_mesh_versions: BTreeMap<String, u64>,
+    /// Version of each uploaded game mesh (`mesh:<name>` assets, decision 0180)
+    /// and whether its copy has the shape it hides others by (decision 0964).
+    game_mesh_versions: BTreeMap<String, (u64, bool)>,
     /// This frame's game images and their GPU copies (`game:<name>`, decision 0184).
     game_images: engine_core::image::ImageMap,
     live_images: BTreeMap<String, game_image::LiveImage>,
