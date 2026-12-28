@@ -828,11 +828,10 @@ fn crowd_near_budgets() {
 /// radius 1 km, crossing where three faces meet (a cube corner), each stream walking 940 m
 /// over the faces as the flat streams cross the centre, measured from an anchor at that
 /// corner through the same world cell bands (about 2,300 rows in band 0 to the flat
-/// crowd's 2,000). Measured on 4 cloud cores: 2.8 to 3.1 ms to the flat crowd's 2.1 to 2.2
-/// (1.3x to 1.5x; a row on a sphere finds its cube-map cell and up vector each tick, NAV-5's
-/// `NavSurface`). PHY-15 asked for 10%: not met, recorded in decision 0608.
+/// crowd's 2,000). The share of the flat crowd's time is printed and not held: it went from
+/// 1.3 to 1.7 with the machine and the run. `scripts/crowd-step-cost.sh` holds both crowds'
+/// instructions instead (decision 0954).
 const CROWD_ROUND_MS: f64 = 4.0;
-const CROWD_ROUND_SHARE: f64 = 1.7;
 
 fn round_crowd_scene() -> String {
     let r = 1000.0f64;
@@ -916,10 +915,6 @@ fn crowd_round_budgets() {
         round_ms / flat_ms * 100.0
     );
     check("10,000 crowd rows on a round world", round_ms, CROWD_ROUND_MS);
-    assert!(
-        round_ms <= CROWD_ROUND_SHARE * flat_ms,
-        "round {round_ms} ms vs flat {flat_ms} ms"
-    );
     let r = call(
         &mut agent,
         "crowd_info",

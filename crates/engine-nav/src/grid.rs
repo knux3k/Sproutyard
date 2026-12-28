@@ -67,8 +67,9 @@ fn warp(x: f32) -> f32 {
 #[derive(Clone, Debug)]
 pub enum Shape {
     /// Cube sphere; `bounds` are the warped cell boundaries on a face axis, `n + 1` values from
-    /// -1 to 1.
-    Sphere { bounds: Vec<f32> },
+    /// -1 to 1. `hints` cuts -1 to 1 into even slices and names a boundary near each, where
+    /// the search for a point's cell starts (decision 0954).
+    Sphere { bounds: Vec<f32>, hints: Vec<u16> },
     /// Rectangle of `w × h` cells of `cell` metres in local XZ, centred on the origin.
     Flat {
         w: u32,
@@ -82,6 +83,19 @@ pub enum Shape {
         /// Floors per column (decision 0488); 1 is a plain heightfield.
         layers: u32,
     },
+}
+
+/// For each of some even slices of -1 to 1, how many of `bounds` lie at or under its lower
+/// edge. Two slices a cell: a cell is at most a few slices wide, so a search from the hint
+/// takes a step or two.
+fn axis_hints(bounds: &[f32]) -> Vec<u16> {
+    let slices = 2 * bounds.len();
+    (0..slices)
+        .map(|s| {
+            let edge = s as f32 * 2.0 / slices as f32 - 1.0;
+            bounds.partition_point(|b| *b <= edge).min(u16::MAX as usize) as u16
+        })
+        .collect()
 }
 
 /// A navigation grid (cube sphere or flat rectangle).
@@ -138,11 +152,12 @@ impl Grid {
             .collect();
         bounds[0] = -1.0;
         bounds[n as usize] = 1.0;
+        let hints = axis_hints(&bounds);
         let cells = 6 * (n * n) as usize;
         let mut g = Grid {
             n,
             radius,
-            shape: Shape::Sphere { bounds },
+            shape: Shape::Sphere { bounds, hints },
             centre: Vec::with_capacity(cells),
             nbr: vec![[NONE; 8]; cells],
             len_mm: vec![[0; 8]; cells],
@@ -162,7 +177,7 @@ impl Grid {
             for j in 0..n {
                 for i in 0..n {
                     let (uc, vc) = match &g.shape {
-                        Shape::Sphere { bounds } => (mid(bounds, i), mid(bounds, j)),
+                        Shape::Sphere { bounds, .. } => (mid(bounds, i), mid(bounds, j)),
                         Shape::Flat { .. } => (0.0, 0.0),
                     };
                     let d = add(nrm, add(scale(a, uc), scale(b, vc)));
@@ -533,32 +548,44 @@ impl Grid {
             let (i, j) = self.flat_ij(d);
             return self.floor_at(self.index(0, i, j), d[1]);
         }
-        let (ax, ay, az) = (d[0].abs(), d[1].abs(), d[2].abs());
-        let f = if ax >= ay && ax >= az {
-            if d[0] >= 0.0 { 0 } else { 1 }
+        // The face, and the point's part along its normal and its two axes: `FACES` written out,
+        // since every one of them is an axis and a dot product with it only picks a number.
+        let [x, y, z] = d;
+        let (ax, ay, az) = (x.abs(), y.abs(), z.abs());
+        let (f, t, a, b) = if ax >= ay && ax >= az {
+            if x >= 0.0 { (0, x, -z, y) } else { (1, -x, z, y) }
         } else if ay >= az {
-            if d[1] >= 0.0 { 2 } else { 3 }
-        } else if d[2] >= 0.0 {
-            4
+            if y >= 0.0 { (2, y, x, -z) } else { (3, -y, x, z) }
+        } else if z >= 0.0 {
+            (4, z, x, y)
         } else {
-            5
+            (5, -z, -x, y)
         };
-        let [nrm, a, b] = FACES[f as usize];
-        let t = dot(d, nrm);
         if t <= 0.0 {
             return 0; // zero vector
         }
-        let (u, v) = (dot(d, a) / t, dot(d, b) / t);
+        let (u, v) = (a / t, b / t);
         let i = self.axis(u);
         let j = self.axis(v);
         self.index(f, i, j)
     }
 
     fn axis(&self, u: f32) -> u32 {
-        let Shape::Sphere { bounds } = &self.shape else {
+        let Shape::Sphere { bounds, hints } = &self.shape else {
             return 0;
         };
-        let k = bounds.partition_point(|b| *b <= u);
+        // The number of boundaries at or under `u`, as `partition_point` finds it, walked to
+        // from the hint: the halving search was an eighth of a round crowd's step. The hint is
+        // only a start, so rounding in the slice cannot change the cell. A cast takes a number
+        // under -1 and NaN to slice 0.
+        let slice = ((u + 1.0) * (0.5 * hints.len() as f32)) as usize;
+        let mut k = hints.get(slice).or(hints.last()).map_or(0, |&h| h as usize);
+        while k > 0 && bounds[k - 1] > u {
+            k -= 1;
+        }
+        while k < bounds.len() && bounds[k] <= u {
+            k += 1;
+        }
         (k.saturating_sub(1) as u32).min(self.n - 1)
     }
 
@@ -941,6 +968,72 @@ impl Grid {
 
 #[cfg(test)]
 mod tests {
+
+    /// A round grid's cell lookup from a hint gives the cells the halving search gave: on the
+    /// cell edges, a float to each side, between them, outside a face and for no number at all.
+    #[test]
+    fn round_cells_from_a_hint_are_the_cells_by_halving() {
+        for n in [4u32, 7, 64, 128, 1000] {
+            let g = Grid::new(n, 1000.0);
+            let Shape::Sphere { bounds, .. } = &g.shape else {
+                panic!("a round grid");
+            };
+            let mut us = vec![
+                f32::NAN,
+                f32::INFINITY,
+                f32::NEG_INFINITY,
+                -0.0,
+                f32::MIN,
+                f32::MAX,
+            ];
+            for &b in bounds {
+                us.extend([b, b.next_up(), b.next_down()]);
+            }
+            for k in -3000..=3000 {
+                us.push(k as f32 / 2900.0);
+            }
+            for u in us {
+                let k = bounds.partition_point(|b| *b <= u);
+                let want = (k.saturating_sub(1) as u32).min(n - 1);
+                assert_eq!(g.axis(u), want, "{u} of {n}");
+            }
+        }
+    }
+
+    /// The faces written out in `cell_of` are those of `FACES`: every cell's centre is in it,
+    /// and points on the edges and corners between faces go where the dot products put them.
+    #[test]
+    fn a_point_finds_the_face_and_cell_of_the_table() {
+        let g = Grid::new(16, 1000.0);
+        let by_table = |d: [f32; 3]| {
+            let (ax, ay, az) = (d[0].abs(), d[1].abs(), d[2].abs());
+            let f = if ax >= ay && ax >= az {
+                usize::from(d[0] < 0.0)
+            } else if ay >= az {
+                2 + usize::from(d[1] < 0.0)
+            } else {
+                4 + usize::from(d[2] < 0.0)
+            };
+            let [nrm, a, b] = FACES[f];
+            let t = dot(d, nrm);
+            if t <= 0.0 {
+                return 0;
+            }
+            g.index(f as u32, g.axis(dot(d, a) / t), g.axis(dot(d, b) / t))
+        };
+        for (c, &d) in g.centre.iter().enumerate() {
+            assert_eq!(g.cell_of(d), c as u32);
+        }
+        let steps = [-1.0f32, -0.99, -0.5, -0.1, -0.0, 0.0, 0.1, 0.5, 0.99, 1.0];
+        for x in steps {
+            for y in steps {
+                for z in steps {
+                    let d = [x, y, z].map(|v| v * 1000.0);
+                    assert_eq!(g.cell_of(d), by_table(d), "{d:?}");
+                }
+            }
+        }
+    }
 
     /// A flat grid's cell lookup with a cast gives the cells `floor` gave, for points inside,
     /// on cell edges, just past the grid's edges, far off it and not numbers at all.
