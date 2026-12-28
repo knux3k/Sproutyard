@@ -143,7 +143,7 @@ Every operation is available as `sproutyard op <name> '<json>' --json` and as an
 | `crowd_remove` | yes | Remove crowd rows: `rows`, those that pass a filter (`goal`, `kind`, `tag`, `near`), or `all`. |
 | `crowd_goal` | yes | Send crowd rows in a session to goal index `goal`: those in `rows`, or every row that passes the filter (`from_goal`, `kind`, `tag`, `near`). |
 | `crowd_send` | yes | Send crowd rows in a session to a place of their own (NAV-8): `to_point`, or follow row `to_row` or entity `to_entity`; rows in `rows`, or those that pass the filter. `to_points`: a point per row of `rows`. |
-| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. |
+| `crowd_look` | yes | Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. `clip` with `yaw_degrees`: hold that clip, for example lying down (-1: none). |
 | `crowd_near` | no | Who stands near whom (NAV-9): for each row in `rows`, up to `max` rows of the crowd within `radius` m, nearest first; one shared lookup per crowd until the rows change. |
 | `crowd_take` | yes | Take crowd row `row` out of a session's crowd as an entity (picked up, spoken to), or `put` such an entity back as its row where it stands. |
 | `crowd_info` | no | A Crowd in numbers: rows per status, band and goal, the busiest `cells` with rows per goal, flow fields built, events; `row` gives one row. |
@@ -3927,7 +3927,7 @@ Output:
 
 ## `crowd_look`
 
-Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept.
+Rows' own looks (ANI-12, meanings in `CrowdLooks`): `second` [r, g, b, strength], `fade` 0-1, `patch` (0 none), `place`, `hide` bits; none given: plain. `body` alone: the rows' body (ANI-13, 0 none), the look kept. `clip` with `yaw_degrees`: hold that clip, for example lying down (-1: none).
 
 Mutating: yes.
 
@@ -3936,6 +3936,7 @@ Input:
 | Field | Type | Required | Description |
 | --- | --- | --- | --- |
 | `body` | integer \| null |  |  |
+| `clip` | integer \| null |  |  |
 | `crowd` | integer | yes |  |
 | `fade` | number \| null |  |  |
 | `hide` | integer \| null |  |  |
@@ -3944,6 +3945,7 @@ Input:
 | `rows` | array of integer | yes |  |
 | `second` | array \| null |  |  |
 | `session` | string | yes |  |
+| `yaw_degrees` | number \| null |  |  |
 
 Output:
 

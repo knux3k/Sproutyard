@@ -121,9 +121,13 @@ Numbers (decision 0330):
 | 0950 | A crowd row has a pace, times its kind's speed: state only where it is not 1, set by one cheap call; routes do not read it | accepted |
 | 0951 | Walking areas read water depth in bands (`NavWater`), settling so waves change nothing; `NavDeck` stands in for the ground under a bridge | accepted |
 | 0952 | A navigation save notes the obstacles, cost boxes, links and marks that changed since the last step, so a loaded world tells routes of them as the one that ran on | accepted |
+| 0953 | A crowd row can hold a pose, a clip of its bake and a facing (lying asleep, sitting): drawing only, saved with the row | accepted |
 | 0954 | A round grid finds a point's cell from a hint, not a halving search; the instructions of a flat and a round crowd's steps are counted, in place of one's share of the other's time | accepted |
 | 0955 | A game shader whose `vertex` function moves nothing says `// @still`: it stays in the depth passes (contact shade, `scene_gap`) and casts through the standard shadow pipeline; a position it writes is put back | accepted |
 | 0889 | The engine's systems run in public sets chained inside each stage (`InputSet`, `LogicSet`, `EffectsSet`, ...) in the order they ran before, so a game's system no longer reorders them; a game system that names no place runs after its stage's last engine set; `Sim::system_order` | accepted |
 | 0962 | Fine water closes into the coarse field when its ground unloads | accepted |
 | 0963 | A fluid step's instructions are counted; change marks only where they are read | accepted |
 | 0964 | A game mesh gets the shape it hides others by only when an entity draws it under `OcclusionCulling`; `GameMesh::fixed_detail` keeps the renderer from simplifying it, set by fluid surfaces | accepted |
+| 0965 | Under `FluidSettle` a fine tile where next to nothing flows stands still, its state saved; films under 1 mm do not count toward its level | accepted |
+| 0966 | Drawn fluid chunks and fine tiles of a flat field share the heights of their rims, held or not; a tile hangs a skirt only where it cannot meet the coarse water | accepted |
+| 0967 | A body a stream drags along its bed stays awake however slowly it goes (over 5 mm/s); corrects 0895 | accepted |

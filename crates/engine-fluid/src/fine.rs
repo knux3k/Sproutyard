@@ -126,9 +126,101 @@ pub(crate) struct Tile {
     pub busy: bool,
     /// Changed since its shadows were last set.
     pub touched: bool,
+    /// Under `FluidSettle` (decision 0965): steps in a row in which almost nothing moved, at
+    /// most [`CALM_STEPS`]; there the tile stands still.
+    calm: u32,
+    /// Cubic centimetres that crossed the seam over those steps and since.
+    owed: u64,
+    /// The wind's push over its coarse cells when it came to stand (empty: none).
+    push: Vec<[i64; 2]>,
     /// Between the halves of a step.
     pending: Option<Pending>,
 }
+
+impl Tile {
+    fn stands(&self) -> bool {
+        self.calm >= CALM_STEPS
+    }
+
+    /// Something changed in the tile: it steps next tick, and counts its calm steps afresh.
+    pub fn stir(&mut self) {
+        self.busy = true;
+        self.touched = true;
+        self.calm = 0;
+        self.owed = 0;
+        self.push.clear();
+    }
+
+    /// After a step: counts it when almost nothing flowed, and lets the tile stand after
+    /// enough of those. The count and the wind it stood in are saved, so a load goes on the
+    /// same.
+    fn count_calm(&mut self, calm: Calm, ratio: usize) {
+        let g = &self.grid;
+        let mut flow = 0u64;
+        for c in 0..g.cells() {
+            if !g.in_halo(c) {
+                for si in c * g.layers..(c + 1) * g.layers {
+                    flow = g.out[si].iter().fold(flow, |a, o| a.saturating_add(*o));
+                }
+            }
+        }
+        if flow > calm.flow_q24 {
+            (self.calm, self.owed) = (0, 0);
+            self.push.clear();
+        } else if !self.stands() {
+            self.calm += 1;
+            if self.stands() {
+                self.push = coarse_push(g, ratio);
+            }
+        }
+        self.busy &= !self.stands();
+    }
+
+    /// `vol` cm3 crossed the seam. Under `calm` a little does not count as something moving:
+    /// a tile that stands takes it and stands on, until as much as the limit has crossed.
+    fn crossed(&mut self, vol: u64, calm: Option<Calm>) {
+        self.touched = true;
+        self.owed = self.owed.saturating_add(vol);
+        if calm.is_none_or(|c| self.owed >= c.stir_cm3) {
+            self.stir();
+        }
+        self.busy |= !self.stands();
+    }
+}
+
+/// When a tile counts as calm under `FluidSettle` (decision 0965).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Calm {
+    /// Outflow of all faces of the tile in one step (1/16777216 cm3) that counts as nothing.
+    flow_q24: u64,
+    /// Cubic centimetres over the seam that stir the tile.
+    stir_cm3: u64,
+}
+
+impl Calm {
+    /// For a tile `side_mm` wide stepped every `dt` seconds: over the seam it takes `level_mm`
+    /// of water over the whole tile to stir it, and inside it less than that must flow in a
+    /// second. `None` when the rule is off.
+    pub fn new(level_mm: f32, side_mm: f64, dt: f32) -> Option<Calm> {
+        if level_mm.is_nan() || level_mm <= 0.0 {
+            return None;
+        }
+        let cm3 = (side_mm * side_mm * f64::from(level_mm) / 1e3).min(1e12);
+        let whole = |v: f64| libm::round(v) as u64;
+        Some(Calm {
+            flow_q24: whole(cm3 * f64::from(dt) * f64::from(1u32 << grid::OUT_SHIFT)),
+            stir_cm3: whole(cm3).max(1),
+        })
+    }
+}
+
+/// Calm steps in a row after which a tile stands still: two seconds of 60 ticks, longer than
+/// a wave in a tile stands at its turn.
+const CALM_STEPS: u32 = 120;
+
+/// Water no deeper than this (micrometres) is a film under `FluidSettle`: left on a slope, it
+/// says nothing about the level beside it.
+pub(crate) const FILM_UM: i64 = 1000;
 
 /// A field's fine tiles and how to make them.
 pub(crate) struct Fine {
@@ -162,6 +254,8 @@ pub(crate) struct Fine {
     sums: Vec<u64>,
     /// A round world's faces, `None` on a flat field.
     round: Option<FineRound>,
+    /// Tiles come to stand (`FluidSettle` on the field).
+    calm: Option<Calm>,
 }
 
 /// Fine cells of the tiles stepping in a tick below which they step on the calling thread:
@@ -322,6 +416,7 @@ impl Fine {
             blocks: Vec::new(),
             tiles: BTreeMap::new(),
             encoded: Vec::new(),
+            calm: None,
             order,
             // A face of `nz` cells is `nz / k` tiles (the check above): no tile crosses an edge.
             round: round.map(|sp| FineRound::new(sp, coarse.nz / k, t)),
@@ -601,6 +696,19 @@ impl Fine {
         out
     }
 
+    /// Takes the field's `FluidSettle` for steps of `dt` seconds. When it came, went or
+    /// changed, every tile steps again and sets its shadows by the new rule.
+    pub fn set_calm(&mut self, settle: Option<&crate::FluidSettle>, dt: f32) {
+        let side_mm = f64::from(self.cell_mm) * self.t as f64;
+        let calm = settle.and_then(|s| Calm::new(s.level_mm, side_mm, dt));
+        if calm != self.calm {
+            self.calm = calm;
+            for t in self.tiles.values_mut() {
+                t.stir();
+            }
+        }
+    }
+
     /// Opens and closes tiles for the foci `(position, radius, keep)`. A tile opens when a
     /// focus is within its radius and its ground is loaded, stays while one is within its
     /// radius plus `keep` metres (`None`: one tile side, [`FluidFocusKeep`]), and closes
@@ -662,6 +770,9 @@ impl Fine {
             idle: 0,
             busy: true,
             touched: true,
+            calm: 0,
+            owed: 0,
+            push: Vec::new(),
             pending: None,
         };
         for b in 0..self.k {
@@ -763,6 +874,12 @@ impl Fine {
         let Some(tile) = self.tiles.get(&key) else {
             return;
         };
+        // Under `FluidSettle` films say nothing about the level, and a cell that holds only
+        // films sends nothing (decision 0965).
+        let film_um = if self.calm.is_some() { FILM_UM } else { 0 };
+        if self.calm.is_some() {
+            coarse.held.resize(coarse.owned.len(), false);
+        }
         // The scratch sums are lent out while the tile and footprint are borrowed.
         let mut sums = std::mem::take(&mut self.sums);
         for b in 0..self.k {
@@ -777,8 +894,11 @@ impl Fine {
                     if g.ground[f] < crate::grid::WALL_UM
                         && g.cell_slots(f).iter().any(|s| s.kind != EMPTY && s.vol > 0)
                     {
-                        surf += i128::from(g.surface_um(f));
-                        wet += 1;
+                        let level = g.surface_um(f);
+                        if level - g.ground[f] > film_um {
+                            surf += i128::from(level);
+                            wet += 1;
+                        }
                     }
                     for &kind in &self.order {
                         sums[kind as usize] += g.amount(f, kind, &self.consts);
@@ -800,6 +920,10 @@ impl Fine {
                 };
                 if coarse.ground[c] != ground {
                     coarse.ground[c] = ground;
+                    coarse.wake_cell(c);
+                }
+                if self.calm.is_some() && coarse.held[c] != (wet == 0) {
+                    coarse.held[c] = wet == 0;
                     coarse.wake_cell(c);
                 }
             }
@@ -829,8 +953,7 @@ impl Fine {
                             .sum();
                         if want > have {
                             let left = fill(&mut tile.grid, &cells, kind, want - have, &self.consts);
-                            tile.busy = true;
-                            tile.touched = true;
+                            tile.stir();
                             if left > 0 {
                                 refused.push(Refused { kind, vol: left });
                             }
@@ -844,8 +967,7 @@ impl Fine {
                                 || self.consts[kind as usize].dissolves();
                             if room {
                                 take(&mut tile.grid, &cells, kind, have - want, &self.consts);
-                                tile.busy = true;
-                                tile.touched = true;
+                                tile.stir();
                             }
                         }
                     }
@@ -867,6 +989,9 @@ impl Fine {
             }
         }
         if wind.is_empty() {
+            for t in self.tiles.values_mut().filter(|t| !t.push.is_empty()) {
+                t.stir();
+            }
             return;
         }
         let (side, t, cell_mm) = (self.side(), self.t, self.cell_mm);
@@ -907,14 +1032,26 @@ impl Fine {
                     push[c] = p;
                 }
             }
+            let ratio = self.ratio;
             let Some(tile) = self.tiles.get_mut(&key) else {
                 continue;
             };
+            tile.grid.wind = push;
+            if tile.stands() {
+                // Compared with the wind it came to stand in, which is saved: after a load
+                // there is no last push to compare with.
+                if coarse_push(&tile.grid, ratio) == tile.push {
+                    continue;
+                }
+                tile.stir();
+            }
             for &c in &stir {
                 tile.grid.stir_cell(c);
                 tile.busy = true;
             }
-            tile.grid.wind = push;
+            if rest.is_none() && !stir.is_empty() {
+                tile.stir();
+            }
         }
     }
 
@@ -933,7 +1070,7 @@ impl Fine {
             return 0;
         }
         for &key in &run {
-            self.fill_halo(key, HaloPart::All);
+            self.fill_halo(key, HaloPart::All, &run);
         }
         // The halves of the step run on the pool, a tile per job: each sees only its own
         // grid (the halos hold the copies it needs). A few small tiles go faster on this
@@ -976,7 +1113,7 @@ impl Fine {
         // tile refuses types it has no room for, the zeros go back to their owners, and the
         // halos take the outflows once more.
         for &key in &run {
-            self.fill_halo(key, HaloPart::Out);
+            self.fill_halo(key, HaloPart::Out, &run);
         }
         if new_kind {
             for &key in &run {
@@ -988,10 +1125,10 @@ impl Fine {
                 self.return_refusals(key);
             }
             for &key in &run {
-                self.fill_halo(key, HaloPart::Out);
+                self.fill_halo(key, HaloPart::Out, &run);
             }
         }
-        let consts = &self.consts;
+        let (consts, calm, ratio) = (&self.consts, self.calm, self.ratio);
         let mut list: Vec<&mut Tile> = self
             .tiles
             .iter_mut()
@@ -1004,6 +1141,9 @@ impl Fine {
             }
             t.busy = t.grid.awake.iter().any(|a| *a);
             t.touched = true;
+            if let Some(calm) = calm {
+                t.count_calm(calm, ratio);
+            }
             // Halos hold copies only during a step: walls again, so a saved tile holds its
             // own cells alone.
             for cell in 0..t.grid.cells() {
@@ -1016,15 +1156,19 @@ impl Fine {
     }
 
     /// Fills the halo of tile `key` from its neighbours' edge cells (walls where there is
-    /// none): every array, or (`Out`) the outflows only.
-    fn fill_halo(&mut self, key: (u32, u32), part: HaloPart) {
+    /// none): every array, or (`Out`) the outflows only. `run`: the tiles stepping this tick,
+    /// in order; one that does not sends nothing, whatever it last sent (a tile can come to
+    /// stand with a film still creeping, decision 0965).
+    fn fill_halo(&mut self, key: (u32, u32), part: HaloPart, run: &[(u32, u32)]) {
         let Some(mut tile) = self.tiles.remove(&key) else {
             return;
         };
         let t = self.t;
         for d in 0..4 {
             // A side of a tile meets one tile (faces are whole tiles), so it is looked up once.
-            let other = self.nbr(key, d).and_then(|k| self.tiles.get(&k));
+            let nbr = self.nbr(key, d);
+            let other = nbr.and_then(|k| self.tiles.get(&k));
+            let sends = nbr.is_some_and(|k| run.binary_search(&k).is_ok());
             let map = self.side_map(key, d);
             for n in 0..t {
                 // Halo cell on side d, and the neighbour's interior cell it mirrors.
@@ -1046,6 +1190,7 @@ impl Fine {
                     (HaloPart::Out, turn) => {
                         let (a, c, l) = (h * tile.grid.layers, cell * o.grid.layers, tile.grid.layers);
                         match turn {
+                            _ if !sends => tile.grid.out[a..a + l].fill([0; 4]),
                             None => tile.grid.out[a..a + l].copy_from_slice(&o.grid.out[c..c + l]),
                             Some(turn) => {
                                 for s in 0..l {
@@ -1172,6 +1317,7 @@ impl Fine {
     /// no fine cell had room for.
     pub fn apply_seams(&mut self, flows: &[(usize, usize, u8, i64)]) -> Vec<Refused> {
         let mut refused = Vec::new();
+        let calm = self.calm;
         // In first, so a cell that both takes and gives never runs short.
         let ins = flows.iter().filter(|f| f.3 > 0);
         let outs = flows.iter().filter(|f| f.3 < 0);
@@ -1184,8 +1330,7 @@ impl Fine {
             let Some(tile) = self.tiles.get_mut(&key) else {
                 continue;
             };
-            tile.busy = true;
-            tile.touched = true;
+            tile.crossed(m.unsigned_abs(), calm);
             if m > 0 {
                 let left = fill(&mut tile.grid, &strip, kind, m as u64, &self.consts);
                 let left = fill(&mut tile.grid, &cells, kind, left, &self.consts);
@@ -1219,8 +1364,7 @@ impl Fine {
     /// A tile's grid to change: it steps next tick and its shadows are set again.
     pub fn grid_mut(&mut self, key: (u32, u32)) -> Option<&mut Grid> {
         self.tiles.get_mut(&key).map(|t| {
-            t.busy = true;
-            t.touched = true;
+            t.stir();
             &mut t.grid
         })
     }
@@ -1312,7 +1456,14 @@ impl Fine {
             let chunks: Vec<String> = (0..tile.grid.awake.len())
                 .filter_map(|c| codec::encode(&tile.grid, c))
                 .collect();
-            v.push(format!("{},{},{}|{}", key.0, key.1, tile.idle, chunks.join(";")));
+            let mut head = format!("{},{},{}", key.0, key.1, tile.idle);
+            if self.calm.is_some() {
+                head += &format!(",{},{},{}", u8::from(tile.busy), tile.calm, tile.owed);
+                for p in &tile.push {
+                    head += &format!(",{},{}", p[0], p[1]);
+                }
+            }
+            v.push(format!("{head}|{}", chunks.join(";")));
         }
         let changed = v != self.encoded;
         self.encoded = v;
@@ -1330,16 +1481,27 @@ impl Fine {
     ) -> std::result::Result<(), String> {
         for text in texts {
             let (head, body) = text.split_once('|').ok_or("a tile string has no `|`")?;
-            let nums: Vec<u32> = head
+            let bad = || format!("tile `{head}` is not three numbers, or those and its rest");
+            let nums: Vec<i64> = head
                 .split(',')
-                .map(|n| {
-                    n.parse::<u32>()
-                        .map_err(|_| format!("tile `{head}` is not three numbers"))
-                })
+                .map(|n| n.parse::<i64>().map_err(|_| bad()))
                 .collect::<std::result::Result<_, _>>()?;
-            let [tx, tz, idle] = nums[..] else {
-                return Err(format!("tile `{head}` is not three numbers"));
-            };
+            let (at, rest) = nums.split_at_checked(3).ok_or_else(bad)?;
+            let small = |n: i64| u32::try_from(n).map_err(|_| bad());
+            let (tx, tz, idle) = (small(at[0])?, small(at[1])?, small(at[2])?);
+            // How it stood (decision 0965); without `FluidSettle`, or saved without, it steps.
+            let (mut busy, mut calm, mut owed, mut push) = (true, 0, 0, Vec::new());
+            match rest {
+                [] => {}
+                [b, c, o, p @ ..] if p.is_empty() || p.len() == 2 * self.k * self.k => {
+                    if self.calm.is_some() {
+                        (busy, calm) = (*b != 0, small(*c)?.min(CALM_STEPS));
+                        owed = u64::try_from(*o).map_err(|_| bad())?;
+                        push = p.as_chunks::<2>().0.to_vec();
+                    }
+                }
+                _ => return Err(bad()),
+            }
             if tx as usize >= self.coarse.0 / self.k || tz as usize >= self.coarse.1 / self.k {
                 return Err(format!("tile {tx},{tz} is outside the field"));
             }
@@ -1358,8 +1520,11 @@ impl Fine {
                 Tile {
                     grid,
                     idle,
-                    busy: true,
+                    busy,
                     touched: true,
+                    calm,
+                    owed,
+                    push,
                     pending: None,
                 },
             );
@@ -1388,6 +1553,25 @@ impl Fine {
             }
         }
     }
+}
+
+/// The wind's push in a tile, one per coarse cell (equal over it, but zero where dry); empty
+/// without any.
+fn coarse_push(g: &Grid, ratio: usize) -> Vec<[i64; 2]> {
+    if g.wind.iter().all(|p| *p == [0; 2]) {
+        return Vec::new();
+    }
+    let k = (g.nx - 2) / ratio;
+    let mut v = vec![[0; 2]; k * k];
+    for z in 0..k * ratio {
+        for x in 0..k * ratio {
+            let p = g.wind[(z + 1) * g.nx + x + 1];
+            if p != [0; 2] {
+                v[(z / ratio) * k + x / ratio] = p;
+            }
+        }
+    }
+    v
 }
 
 /// The cell beyond a tile's border cell (see [`Fine::beyond`]).
