@@ -126,7 +126,15 @@ jobs:
       - name: System libraries on Linux (ALSA for audio)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libasound2-dev libudev-dev pkg-config
-      - run: cargo fmt --all -- --check
+      # `cargo fmt --all` hands every crate root to one rustfmt call, and Windows refuses a
+      # command line past 32,767 characters (os error 206). Twenty packages a call fit
+      # (decision 0260, update "formatting in parts").
+      - name: Format check, twenty packages a call
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | "-p", .name' | tr -d '\r' \
+            | xargs -n 40 sh -c 'cargo fmt "$@" -- --check' fmt
       - if: ${{ !cancelled() }}
         run: cargo clippy --locked --all-targets -- -D warnings
       - name: Docs of the supported Rust surface, warnings as errors (decision 0698)
@@ -207,7 +215,9 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.101.0
       - uses: Swatinem/rust-cache@v2
       - name: Software Vulkan, ALSA headers
-        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev
+        run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers libasound2-dev libudev-dev valgrind
+      - name: Instructions of a fluid step (decision 0963; under a minute after the build)
+        run: scripts/fluid-step-cost.sh
       - name: Timing budgets (decision 0021; docs/ai/PERFORMANCE.md)
         run: |
           cargo test --release --locked -p engine-cli --test engine_budgets -- --ignored --test-threads=1 --nocapture

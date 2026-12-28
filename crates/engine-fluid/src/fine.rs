@@ -88,6 +88,16 @@ pub struct FluidFocus {
     pub radius: f32,
 }
 
+/// On a [`FluidFocus`]'s entity: how far past its radius it keeps tiles open, in metres.
+/// Without it a focus keeps every tile within its radius plus one tile side, so tiles that
+/// opened beside it (for another focus that passed) stay while it stays. With `m` 0 it keeps
+/// only the tiles it opens itself; the others close after the field's `keep_ticks`.
+#[derive(Component, Reflect, Debug, Clone, Copy, PartialEq, Default)]
+pub struct FluidFocusKeep {
+    /// Metres past the focus's radius (negative counts as 0).
+    pub m: f32,
+}
+
 /// The world's ground seam, when a field's ground comes from it (PHY-10): the world to read
 /// and the ground module's functions (a table of function pointers, copied).
 pub(crate) type Seam<'a> = Option<(&'a World, engine_core::ground::GroundAccess)>;
@@ -492,6 +502,45 @@ impl Fine {
         }
     }
 
+    /// Whether some ground under tile `key` is there but not loaded: the ground module answers
+    /// no height for the tile's own cells and one for the field's coarse cells, which it gives
+    /// whatever is loaded (decision 0652). Ground that is nowhere (past the terrain's edge) is
+    /// a wall for both and does not count. The tile's corners are asked first: a focus resting
+    /// over unloaded ground asks every tick.
+    pub fn unloaded(&self, key: (u32, u32), seam: Seam) -> bool {
+        let (GroundSrc::Seam, Some((world, access))) = (&self.ground, seam) else {
+            return false;
+        };
+        let cell = i64::from(self.cell_mm);
+        let reader = cell * self.ratio as i64;
+        let (x_mm, z_mm) = (
+            self.corner.0 + i64::from(key.0) * self.t as i64 * cell,
+            self.corner.1 + i64::from(key.1) * self.t as i64 * cell,
+        );
+        let gone = |i: usize, j: usize, n: usize| {
+            let read = engine_core::ground::GroundRead {
+                x_mm: x_mm + i as i64 * cell,
+                z_mm: z_mm + j as i64 * cell,
+                cell_mm: cell,
+                columns: n,
+                rows: n,
+            };
+            let none = engine_core::ground::NO_GROUND;
+            let mut own = vec![none; read.len()];
+            if (access.heights)(world, &read, &mut own) == read.len() {
+                return false;
+            }
+            let mut any = vec![none; read.len()];
+            (access.coarse_heights)(world, &read, reader, &mut any);
+            own.iter().zip(&any).any(|(a, b)| *a == none && *b != none)
+        };
+        let last = self.t - 1;
+        [(0, 0), (last, 0), (0, last), (last, last)]
+            .iter()
+            .any(|&(i, j)| gone(i, j, 1))
+            || gone(0, 0, self.t)
+    }
+
     /// Tiles within `r` metres of focus `p` (a world position), clipped to the field. On a
     /// round world, per face that faces `p`: the tiles near its point on that face, so
     /// tiles open on both sides of an edge.
@@ -552,12 +601,13 @@ impl Fine {
         out
     }
 
-    /// Opens and closes tiles for the foci `(x, z, radius)`. A tile opens when a focus is
-    /// within its radius, stays while one is within radius plus a tile, and closes
+    /// Opens and closes tiles for the foci `(position, radius, keep)`. A tile opens when a
+    /// focus is within its radius and its ground is loaded, stays while one is within its
+    /// radius plus `keep` metres (`None`: one tile side, [`FluidFocusKeep`]), and closes
     /// `keep_ticks` after the last one left. Returns whether any opened or closed.
     pub fn place(
         &mut self,
-        foci: &[([f32; 3], f32)],
+        foci: &[([f32; 3], f32, Option<f32>)],
         coarse: &mut Grid,
         cc: &[Consts],
         dt: f32,
@@ -566,10 +616,10 @@ impl Fine {
         let side = self.k as f32 * self.coarse.2;
         let mut open: Vec<(u32, u32)> = Vec::new();
         let mut keep: Vec<(u32, u32)> = Vec::new();
-        for &(p, r) in foci {
+        for &(p, r, extra) in foci {
             let r = if r > 0.0 { r } else { self.radius };
             open.extend(self.tiles_near(p, r));
-            keep.extend(self.tiles_near(p, r + side));
+            keep.extend(self.tiles_near(p, r + extra.map_or(side, |m| m.max(0.0))));
         }
         open.sort_unstable();
         open.dedup();
@@ -595,7 +645,8 @@ impl Fine {
             }
         }
         for key in open {
-            if !self.tiles.contains_key(&key) {
+            // Not over ground that is not loaded: its cells would all be walls.
+            if !self.tiles.contains_key(&key) && !self.unloaded(key, seam) {
                 self.open(key, coarse, dt, seam);
                 changed = true;
             }
@@ -631,7 +682,7 @@ impl Fine {
 
     /// Closes tile `key` if every coarse cell under it can hold its types; the shadows
     /// already hold the tile's sums. Returns whether it closed.
-    fn close(&mut self, key: (u32, u32), coarse: &mut Grid, cc: &[Consts]) -> bool {
+    pub fn close(&mut self, key: (u32, u32), coarse: &mut Grid, cc: &[Consts]) -> bool {
         let Some(tile) = self.tiles.get(&key) else {
             return false;
         };
@@ -670,6 +721,7 @@ impl Fine {
         if coarse.owned.is_empty() {
             coarse.owned = vec![false; coarse.cells()];
         }
+        coarse.seam_still_um = crate::grid::still_um(self.cell_mm);
         for b in 0..self.k {
             for a in 0..self.k {
                 let c = self.coarse_cell(key, a, b);
@@ -721,7 +773,10 @@ impl Fine {
                 for f in self.footprint(a, b) {
                     let g = &tile.grid;
                     low = low.min(g.ground[f]);
-                    if g.cell_slots(f).iter().any(|s| s.kind != EMPTY && s.vol > 0) {
+                    // Water held where the ground went (`Grid::outflow`) has no surface.
+                    if g.ground[f] < crate::grid::WALL_UM
+                        && g.cell_slots(f).iter().any(|s| s.kind != EMPTY && s.vol > 0)
+                    {
                         surf += i128::from(g.surface_um(f));
                         wet += 1;
                     }
@@ -1224,6 +1279,12 @@ impl Fine {
             .then(|| (key, self.at(gx % self.t, gz % self.t)))
     }
 
+    /// How far off level fine water at rest may stand from one coarse cell to the next,
+    /// micrometres: its own threshold on each of the fine faces between them.
+    pub fn slack_um(&self) -> i64 {
+        crate::grid::still_um(self.cell_mm) * self.ratio as i64
+    }
+
     /// Fine cells per coarse cell.
     pub fn per_coarse(&self) -> u64 {
         (self.ratio * self.ratio) as u64
@@ -1233,7 +1294,7 @@ impl Fine {
     pub fn cell_at(&self, x: f32, z: f32) -> Option<(&Grid, usize)> {
         let (nx, nz, _, o) = self.coarse;
         let lf = self.cell_mm as f32 / 1000.0;
-        let (fx, fz) = (((x - o[0]) / lf).floor(), ((z - o[1]) / lf).floor());
+        let (fx, fz) = ((x - o[0]) / lf, (z - o[1]) / lf);
         if fx < 0.0 || fz < 0.0 || fx as usize >= nx * self.ratio || fz as usize >= nz * self.ratio {
             return None;
         }

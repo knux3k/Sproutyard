@@ -116,6 +116,16 @@ pub mod d3 {
         pub fn add_torque(b: &mut RigidBody, t: [f32; 3]) {
             b.add_torque(vector(t), true);
         }
+        /// Sets the force and torque a body is under without waking it.
+        pub fn set_forces(b: &mut RigidBody, f: [f32; 3], t: [f32; 3]) {
+            b.reset_forces(false);
+            b.reset_torques(false);
+            b.add_force(vector(f), false);
+            b.add_torque(vector(t), false);
+        }
+        pub fn forces(b: &RigidBody) -> ([f32; 3], [f32; 3]) {
+            (to3(b.user_force()), to3(b.user_torque()))
+        }
         pub fn torque_impulse(b: &mut RigidBody, t: [f32; 3]) {
             if t != [0.0; 3] {
                 b.apply_torque_impulse(vector(t), true);
@@ -538,6 +548,16 @@ pub mod d2 {
         /// Adds a torque about z to the body's accumulated forces.
         pub fn add_torque(b: &mut RigidBody, t: [f32; 3]) {
             b.add_torque(t[2], true);
+        }
+        /// Sets the force and torque a body is under without waking it.
+        pub fn set_forces(b: &mut RigidBody, f: [f32; 3], t: [f32; 3]) {
+            b.reset_forces(false);
+            b.reset_torques(false);
+            b.add_force(vector(f), false);
+            b.add_torque(t[2], false);
+        }
+        pub fn forces(b: &RigidBody) -> ([f32; 3], [f32; 3]) {
+            (to3(b.user_force()), [0.0, 0.0, b.user_torque()])
         }
         pub fn torque_impulse(b: &mut RigidBody, t: [f32; 3]) {
             if t[2] != 0.0 {

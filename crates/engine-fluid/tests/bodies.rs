@@ -317,3 +317,117 @@ fn with_no_water_the_module_leaves_bodies_as_physics_alone_does() {
     assert_eq!(pos(&mut with, 2), pos(&mut without, 2));
     assert_eq!(with.snapshot().to_text(), without.snapshot().to_text());
 }
+
+/// A fixed box: `half` sides about (`x`, `y`, `z`).
+fn fixed(id: u64, at_m: [f32; 3], half: [f32; 3]) -> String {
+    format!(
+        r#"{{"id":{id},"components":{{{},"RigidBody":{{"kind":"Fixed","linear_damping":0.0,"angular_damping":0.0,"gravity_scale":1.0,"lock_rotations":false}},
+        "Collider":{{"shape":{{"Cuboid":{{"half_extents":{{"x":{},"y":{},"z":{}}}}}}},"friction":0.5,"restitution":0.0,"density":1.0,"sensor":false}}}}}}"#,
+        at(at_m[0], at_m[1], at_m[2]),
+        half[0],
+        half[1],
+        half[2]
+    )
+}
+
+fn awake_bodies(s: &Sim) -> u32 {
+    engine_physics::observe(&s.world, 0).expect("physics").0.awake
+}
+
+/// Eight stones dropped in a heap in a walled corner of a pool 1.5 m deep.
+fn heap() -> Sim {
+    let mut all = vec![
+        field(1, 24, 24, 250, ""),
+        fixed(90, [3.0, -0.5, 3.0], [20.0, 0.5, 20.0]),
+        fixed(91, [1.5, 1.0, 3.0], [0.5, 2.0, 3.0]),
+        fixed(92, [4.5, 1.0, 3.0], [0.5, 2.0, 3.0]),
+        fixed(93, [3.0, 1.0, 1.5], [3.0, 2.0, 0.5]),
+        fixed(94, [3.0, 1.0, 4.5], [3.0, 2.0, 0.5]),
+    ];
+    all.extend((0..8u64).map(|i| {
+        let x = 2.74 + (i * 7 % 5) as f32 * 0.13;
+        let z = 2.73 + (i * 11 % 7) as f32 * 0.09;
+        crate_at(2 + i, x, 0.4 + 0.55 * i as f32, z, 0.25, 2600.0, "")
+    }));
+    let mut s = load(&scene(&all));
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 1.5).unwrap();
+    s
+}
+
+/// The lift of the water once woke every body in it each tick: a heap of sunk stones never
+/// slept, crept by a hair for ever and kept the water awake (decision 0895).
+#[test]
+fn a_heap_of_sunk_stones_sleeps_and_so_does_the_water() {
+    let mut s = heap();
+    s.run(600);
+    assert_eq!(awake_bodies(&s), 0, "the stones sleep");
+    let at: Vec<_> = (2..10).map(|id| pos(&mut s, id)).collect();
+    s.run(5400);
+    assert_eq!(at, (2..10).map(|id| pos(&mut s, id)).collect::<Vec<_>>());
+    assert_eq!(engine_fluid::summary(&s.world, None).unwrap().awake, 0);
+}
+
+/// Saved or checkpointed while the stones fall, settle and sleep, a run goes on the same.
+#[test]
+fn a_sinking_heap_saved_at_any_time_goes_on_the_same() {
+    let mut s = heap();
+    let mut saves = Vec::new();
+    for _ in 0..7 {
+        s.run(43);
+        saves.push((s.save_state(), s.checkpoint()));
+    }
+    s.run(120);
+    assert_eq!(awake_bodies(&s), 0);
+    let (end, last) = (s.snapshot().to_text(), s.tick());
+    for (saved, checkpoint) in &saves {
+        let mut c = load(&saved.scene);
+        c.restore(saved).unwrap();
+        let from = c.tick();
+        c.run(last - from);
+        assert!(c.snapshot().to_text() == end, "saved at tick {from}");
+        s.rewind(checkpoint).unwrap();
+        s.run(last - from);
+        assert!(s.snapshot().to_text() == end, "rewound to tick {from}");
+    }
+}
+
+/// A sleeping body wakes when the water it lies in rises enough to carry it, slowly or not,
+/// and when water that held it up is gone.
+#[test]
+fn a_body_asleep_in_water_wakes_when_the_water_changes() {
+    let floor = fixed(90, [3.0, -0.5, 3.0], [20.0, 0.5, 20.0]);
+    let level = |s: &mut Sim, y: f32| {
+        engine_fluid::fill_level(&mut s.world, None, "water", Region::All, y).unwrap();
+    };
+    // Aground in 0.3 m of water: it would float in 0.7 m.
+    let mut s = load(&scene(&[
+        field(1, 24, 24, 250, ""),
+        floor.clone(),
+        crate_at(2, 3.0, 0.5, 3.0, 0.5, 700.0, ""),
+    ]));
+    level(&mut s, 0.3);
+    s.run(300);
+    assert_eq!(awake_bodies(&s), 0, "aground and asleep");
+    for i in 1..=90 {
+        level(&mut s, 0.3 + 0.01 * i as f32);
+        s.run(10);
+    }
+    s.run(300);
+    let bottom = pos(&mut s, 2)[1] - 0.5;
+    assert!(bottom > 0.4, "it floats again: {bottom}");
+    // Held against a ceiling by its lift, then the water is taken away.
+    let mut s = load(&scene(&[
+        field(1, 24, 24, 250, ""),
+        floor,
+        fixed(91, [3.0, 1.7, 3.0], [1.0, 0.2, 1.0]),
+        crate_at(2, 3.0, 1.0, 3.0, 0.5, 300.0, ""),
+    ]));
+    level(&mut s, 2.5);
+    s.run(300);
+    assert_eq!(awake_bodies(&s), 0, "asleep against the ceiling");
+    assert!(pos(&mut s, 2)[1] > 0.9);
+    engine_fluid::remove(&mut s.world, None, None, Region::All, None).unwrap();
+    s.run(300);
+    let y = pos(&mut s, 2)[1];
+    assert!(y < 0.55, "it fell: {y}");
+}
