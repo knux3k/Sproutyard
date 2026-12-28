@@ -72,6 +72,48 @@
 //! # Ok::<(), Box<dyn std::error::Error>>(())
 //! ```
 //!
+//! # Where a game's system runs
+//!
+//! Inside each [`Stage`] the engine's systems run in named sets, chained in a fixed order
+//! ([`InputSet`], [`ScriptSet`], [`LogicSet`], [`PhysicsSet`], [`EffectsSet`], [`EndSet`], and
+//! [`LiveEffectsSet`] for a paused tick; decision 0889), so a game's systems never reorder the
+//! engine's. A game system that names no place runs after the last engine set of its stage:
+//! in `Stage::Logic` after the crowds and sprite animation, before physics. To run elsewhere,
+//! order it against a set: `dig.in_set(Stage::Logic).before(LogicSet::Terrain)` digs before
+//! the ground is rebuilt this tick. A system ordered only against other systems of the game
+//! goes after the engine's sets together with them; one ordered against an engine set (or
+//! linked to one that is) is placed by those orders alone. A function added as two systems
+//! keeps no default place: give each one an order. `Sim::system_order` lists the run order.
+//!
+//! ```
+//! use bevy_ecs::prelude::*;
+//! use engine_sdk::{Engine, LogicSet, Module, Stage};
+//!
+//! struct Dig;
+//! fn dig() {}
+//! fn tally() {}
+//!
+//! impl Module for Dig {
+//!     fn name(&self) -> &'static str {
+//!         "dig"
+//!     }
+//!     fn add_systems(&self, schedule: &mut Schedule) {
+//!         schedule.add_systems(dig.in_set(Stage::Logic).before(LogicSet::Terrain));
+//!         schedule.add_systems(tally.in_set(Stage::Logic)); // after the engine's logic
+//!     }
+//! }
+//!
+//! let engine = Engine::builder().module(Dig).build()?;
+//! let scene = r#"{"format": "marionette.scene", "version": 1, "entities": []}"#;
+//! let mut sim = engine.load_text(scene, None, 1, std::path::Path::new("."))?;
+//! sim.run(1);
+//! let order = sim.system_order();
+//! let logic: Vec<&String> = order.iter().filter(|n| n.contains(":logic#")).collect();
+//! // `tally` is the last system of the stage, `dig` the first the game added.
+//! assert!(logic.last().is_some_and(|n| n.starts_with("dig:logic#2")));
+//! # Ok::<(), Box<dyn std::error::Error>>(())
+//! ```
+//!
 //! # An operation
 //!
 //! The input and output types derive `serde` and `schemars` traits; their doc comments become
@@ -199,6 +241,13 @@ supported! {
     // The module system and the registry.
     "trait" engine_core::Module => Module;
     "enum" engine_core::Stage => Stage;
+    "enum" engine_core::InputSet => InputSet;
+    "enum" engine_core::ScriptSet => ScriptSet;
+    "enum" engine_core::LogicSet => LogicSet;
+    "enum" engine_core::PhysicsSet => PhysicsSet;
+    "enum" engine_core::EffectsSet => EffectsSet;
+    "enum" engine_core::EndSet => EndSet;
+    "enum" engine_core::LiveEffectsSet => LiveEffectsSet;
     "struct" engine_core::Registry => Registry;
     "enum" engine_core::Kind => Kind;
     // The simulation.
@@ -285,6 +334,8 @@ supported! {
     "enum" engine_core::ground::GroundEditMode => GroundEditMode;
     "struct" engine_core::ground::GroundRead => GroundRead;
     "struct" engine_core::ground::GroundRect => GroundRect;
+    "struct" engine_core::ground::GroundChanges => GroundChanges;
+    "struct" engine_core::ground::GroundLog => GroundLog;
     "const" engine_core::ground::NO_GROUND => NO_GROUND;
     "struct" engine_core::ground::GroundStoreAccess => GroundStoreAccess;
     "struct" engine_core::ground::StoreEdit => StoreEdit;
@@ -342,6 +393,7 @@ supported! {
     "struct" #[cfg(feature = "fluid")] engine_fluid::FluidLedgerType => FluidLedgerType;
     "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFine => FluidFine;
     "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFocus => FluidFocus;
+    "struct" #[cfg(feature = "fluid")] engine_fluid::fine::FluidFocusKeep => FluidFocusKeep;
     "struct" #[cfg(feature = "fluid")] engine_fluid::air::FluidAir => FluidAir;
     "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidVolume => FluidVolume;
     "struct" #[cfg(feature = "fluid")] engine_fluid::bodies::FluidSwim => FluidSwim;

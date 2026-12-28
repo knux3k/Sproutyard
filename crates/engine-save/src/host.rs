@@ -1,5 +1,5 @@
 //! What a runner does with saves between ticks (decision 0370): autosave and `save_request`
-//! (decision 0076), `load_request`, and the slot list.
+//! (decision 0076), `load_request`, `delete_request` (decision 0916), and the slot list.
 //!
 //! - **Asking** is simulation: a script emits `save_request` or `load_request` with an
 //!   optional `slot` (`engine.save`, `engine.load`). A load request without a slot loads the
@@ -7,6 +7,13 @@
 //! - **The host** ([`SaveHost`]: the window with `--saves`, `scene_run` and `test_run` with
 //!   `saves`) acts after the tick that asked: the saves first, then the load, which waits for
 //!   the writer so it reads what was just saved.
+//! - **Deleting** a slot (`delete_request` with a `slot`, `engine.deleteSave`) removes that
+//!   slot's file, backup and parts and nothing else: the name must pass [`check_slot`], so it
+//!   names a file in the save folder and never a path. A request with no slot deletes
+//!   nothing. Only a host told it is live play ([`SaveHost::allow_deletes`]) deletes: a run
+//!   fed a recording refuses, so a replay never removes a player's saves. Deletes run after
+//!   the tick's saves are written and before its load; the answer is `save.slot.<slot>`
+//!   going to 0, and the events `save_deleted` and `save_delete_failed`.
 //! - **The answer is recorded input**: the direct action [`LOAD_ACTION`] for one tick
 //!   ([`answer`] values), so a replay sees it without any save folder. The events
 //!   `save_loaded` and `save_load_failed` (with the stable code) are for agents and tests.
@@ -43,6 +50,15 @@ pub const LOAD_ACTION: &str = "save.load";
 pub const COUNT_ACTION: &str = "save.slots";
 /// Prefix of the direct action per slot: `save.slot.<slot>`.
 pub const SLOT_ACTION: &str = "save.slot.";
+/// Event kind that asks to delete a slot (decision 0916).
+pub const DELETE_REQUEST: &str = "delete_request";
+/// Event recorded when a delete request was carried out (`existed`: whether any file was there).
+pub const DELETED_EVENT: &str = "save_deleted";
+/// Event recorded when a delete request was refused or failed (nothing was removed, or for
+/// an I/O failure, possibly part of the slot's files).
+pub const DELETE_FAILED_EVENT: &str = "save_delete_failed";
+/// The code of a delete refused because the run is not live play (it is fed a recording).
+pub const DELETE_NOT_LIVE: &str = "save.not_live";
 
 /// Values of [`LOAD_ACTION`]: stable, never reused for another meaning.
 pub mod answer {
@@ -130,11 +146,30 @@ pub struct SaveHost {
     sync: bool,
     /// The slot actions as last fed, so only changes are fed.
     fed: BTreeMap<String, f32>,
+    /// Off unless the runner says this is live play: a replay must not delete real saves.
+    deletes: bool,
+    /// Delete requests of the last tick, in order (`None`: a request without a slot).
+    to_delete: Vec<Option<String>>,
+    pub deleted: u64,
     pub written: u64,
     pub last_write: Option<WriteResult>,
     pub last_load: Option<LoadAnswer>,
     /// Write and request problems (at most [`SaveHost::PROBLEMS`]).
     pub problems: Vec<String>,
+    /// Requested loads build their world on the simulation's build thread (decision 0918).
+    hold_loads: bool,
+    /// The load whose world is being built: answered when it is in place.
+    holding: Option<HeldLoad>,
+}
+
+/// What the answer of a load being built needs (decision 0918).
+struct HeldLoad {
+    slot: String,
+    /// The tick that asked.
+    asked: u64,
+    /// What the read on the build thread found (decision 0919): filled there before the world
+    /// is built, read here once it is in place.
+    loaded: Arc<std::sync::Mutex<Option<Loaded>>>,
 }
 
 impl SaveHost {
@@ -165,15 +200,41 @@ impl SaveHost {
             events_seen: sim.events().end(),
             sync,
             fed: BTreeMap::new(),
+            deletes: false,
+            to_delete: Vec::new(),
+            deleted: 0,
             written: 0,
             last_write: None,
             last_load: None,
             problems: Vec::new(),
+            hold_loads: false,
+            holding: None,
         })
+    }
+
+    /// Lets a loop that keeps drawing build a requested load's world off its thread
+    /// (decisions 0918 and 0919): [`SaveHost::after_step`] and [`SaveHost::load`] (F9) start
+    /// the build ([`Sim::begin_restore_read`]: the slot is read, migrated and built on the
+    /// build thread) and answer on a later `after_step`, once the world is in place. The loop
+    /// runs no tick while [`Sim::building`]; the answer is the same input at the same tick as
+    /// a load in place. Off by default (headless runs and agents load in place).
+    pub fn hold_loads(&mut self, on: bool) {
+        self.hold_loads = on;
+    }
+
+    /// Whether a load's world is being built.
+    pub fn loading(&self) -> bool {
+        self.holding.is_some()
     }
 
     pub fn store(&self) -> &SaveStore {
         self.writer.store()
+    }
+
+    /// Lets `delete_request` remove files. Call it only for live play: never for a run fed
+    /// a recording or an input file, so a replay cannot delete a player's saves.
+    pub fn allow_deletes(&mut self) {
+        self.deletes = true;
     }
 
     fn problem(&mut self, m: String) {
@@ -250,37 +311,115 @@ impl SaveHost {
     /// last load request, collects finished writes and refreshes the slot list when anything
     /// changed. Returns the input events to queue (slot actions and the load answer).
     pub fn after_step(&mut self, sim: &mut Sim) -> Vec<InputEvent> {
+        // A load being built: nothing else until it is answered (no tick ran meanwhile).
+        if self.holding.is_some() {
+            return self.finish_held_load(sim);
+        }
         let mut events = Vec::new();
         // A scene change drops the unregistered resources: lay them over again.
         if !sim.world.contains_resource::<SaveLabels>() {
             events.extend(self.attach(sim));
         }
-        let load = self.load_requested(sim);
+        let load = self.read_requests(sim);
         if let Err(e) = self.auto.after_step(sim, &self.writer) {
             self.problem(e.to_string());
         }
         if self.sync {
             self.writer.flush();
         }
+        let deletes = std::mem::take(&mut self.to_delete);
+        let mut changed = false;
+        if !deletes.is_empty() {
+            // A write still queued for the slot would make it again after the delete.
+            self.writer.flush();
+            self.collect();
+            for slot in &deletes {
+                self.delete(sim, slot.as_deref());
+            }
+            changed = true;
+        }
         if let Some(slot) = load {
-            events.extend(self.load(sim, slot.as_deref()));
+            if self.hold_loads {
+                events.extend(self.begin_load(sim, slot.as_deref()));
+            } else {
+                events.extend(self.load(sim, slot.as_deref()));
+            }
             return events;
         }
-        if self.collect() > 0 {
+        if self.collect() > 0 || changed {
             events.extend(self.refresh(sim));
         }
         events
     }
 
-    /// The last `load_request` since the previous call: `Some(None)` for "newest".
-    fn load_requested(&mut self, sim: &Sim) -> Option<Option<String>> {
+    /// Most delete requests honoured per tick; later ones that tick are refused, so a
+    /// script that loops cannot stall a frame on file removals.
+    pub const DELETES_PER_TICK: usize = 16;
+
+    /// Carries out one delete request and records its event.
+    fn delete(&mut self, sim: &mut Sim, slot: Option<&str>) {
+        let refused = |code: &'static str, message: String| -> Errors {
+            engine_core::Diagnostic::error(code, message).into()
+        };
+        let result = match slot {
+            None => Err(refused(
+                codes::BAD_SLOT,
+                "a delete request needs a slot; nothing was deleted".into(),
+            )),
+            Some(_) if !self.deletes => Err(refused(
+                DELETE_NOT_LIVE,
+                "this run is not live play (a recording or input file): saves are not deleted".into(),
+            )),
+            // `SaveStore::delete` checks the name first (decision 0916): only
+            // `<slot>.msave`, its backup and its parts folder in the save folder are removed.
+            Some(s) => self.writer.store().delete(s),
+        };
+        let name = slot.unwrap_or_default();
+        match result {
+            Ok(existed) => {
+                self.deleted += 1;
+                push_event(
+                    sim,
+                    DELETED_EVENT,
+                    serde_json::json!({ "slot": name, "existed": existed }),
+                );
+            }
+            Err(e) => {
+                let code = e.0.first().map_or(codes::IO, |d| d.code).to_string();
+                let error = e.to_string();
+                self.problem(format!("delete {name}: {error}"));
+                push_event(
+                    sim,
+                    DELETE_FAILED_EVENT,
+                    serde_json::json!({ "slot": name, "code": code, "error": error }),
+                );
+            }
+        }
+    }
+
+    /// The last `load_request` since the previous call: `Some(None)` for "newest". Delete
+    /// requests found on the way go to `to_delete`, at most [`SaveHost::DELETES_PER_TICK`].
+    fn read_requests(&mut self, sim: &Sim) -> Option<Option<String>> {
         let mut found = None;
+        let mut over = 0usize;
         for e in sim.events().since(self.events_seen) {
             if e.kind == LOAD_REQUEST {
                 found = Some(e.detail["slot"].as_str().map(str::to_string));
+            } else if e.kind == DELETE_REQUEST {
+                if self.to_delete.len() < Self::DELETES_PER_TICK {
+                    self.to_delete.push(e.detail["slot"].as_str().map(str::to_string));
+                } else {
+                    over += 1;
+                }
             }
         }
         self.events_seen = sim.events().end();
+        if over > 0 {
+            self.problem(format!(
+                "{over} delete requests refused: at most {} a tick",
+                Self::DELETES_PER_TICK
+            ));
+        }
         found
     }
 
@@ -303,6 +442,12 @@ impl SaveHost {
 
     /// Saves `slot` now (F5 quick save): queued like a requested save.
     pub fn save(&mut self, sim: &mut Sim, slot: &str, label: &str) -> Result<(), Errors> {
+        // The world being replaced is not the one the player sees once the load is in place.
+        if self.holding.is_some() {
+            return Err(engine_core::Diagnostic::error(codes::IO, "a load is being built")
+                .fix("save once the load is in place")
+                .into());
+        }
         let info = SaveInfo {
             label: label.to_string(),
             meta: serde_json::Value::Null,
@@ -316,8 +461,90 @@ impl SaveHost {
 
     /// Loads `slot` (`None`: the newest that would load) into `sim`, records the event and
     /// returns the input events to queue: the answer for one tick and the slot actions. A
-    /// failed load leaves `sim` as it was.
+    /// failed load leaves `sim` as it was. With [`SaveHost::hold_loads`] the world is read and
+    /// built on the build thread and the answer comes from a later [`SaveHost::after_step`]
+    /// (nothing now unless the slot cannot be asked for at all).
     pub fn load(&mut self, sim: &mut Sim, slot: Option<&str>) -> Vec<InputEvent> {
+        if self.hold_loads {
+            return self.begin_load(sim, slot);
+        }
+        let (slot_name, asked, read) = self.read_slot(sim, slot);
+        let result = read.and_then(|(snap, loaded)| sim.restore(&snap).map(|()| loaded));
+        self.answer(sim, slot_name, asked, result)
+    }
+
+    /// [`SaveHost::load`] with the slot read, migrated and its world built on the build
+    /// thread (decisions 0918 and 0919): a slot that cannot be asked for (no slot would load,
+    /// a bad name) is answered now; else the build starts and the answer comes from a later
+    /// [`SaveHost::after_step`], also when the file cannot be read.
+    fn begin_load(&mut self, sim: &mut Sim, slot: Option<&str>) -> Vec<InputEvent> {
+        let (slot_name, asked, picked) = self.pick_slot(sim, slot);
+        if let Err(e) = picked {
+            return self.answer(sim, slot_name, asked, Err(e));
+        }
+        let plan = crate::RestoreFor::of(sim);
+        let store = self.writer.store().clone(); // a folder path, or a handle to a memory folder
+        let name = slot_name.clone(); // the build thread's copy of a short name
+        let loaded = Arc::new(std::sync::Mutex::new(None));
+        let found = Arc::clone(&loaded); // the build thread's half
+        sim.begin_restore_read(Box::new(move || {
+            let (snap, l) = plan.read(&store, &name)?;
+            *found.lock().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(l);
+            Ok(snap)
+        }));
+        self.holding = Some(HeldLoad {
+            slot: slot_name,
+            asked,
+            loaded,
+        });
+        Vec::new()
+    }
+
+    /// The answer of the load being built once its world is in place (whoever committed it);
+    /// nothing while it is still built.
+    fn finish_held_load(&mut self, sim: &mut Sim) -> Vec<InputEvent> {
+        sim.poll_build();
+        if sim.building() {
+            return Vec::new();
+        }
+        let Some(held) = self.holding.take() else {
+            return Vec::new();
+        };
+        let loaded = held
+            .loaded
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take();
+        let result = match (sim.take_restore_result(), loaded) {
+            (Some(Ok(())), Some(loaded)) => Ok(loaded),
+            (Some(Err(e)), _) => Err(e),
+            // Stopped before it was in place: the world is unchanged.
+            (None | Some(Ok(())), _) => Err(engine_core::Diagnostic::error(
+                codes::IO,
+                "the load was stopped before it finished",
+            )
+            .fix("ask again")
+            .into()),
+        };
+        self.answer(sim, held.slot, held.asked, result)
+    }
+
+    /// The slot a load asks for (`None`: the newest that would load), the tick that asked,
+    /// and the slot's snapshot read and migrated for `sim`, which is unchanged.
+    fn read_slot(
+        &mut self,
+        sim: &mut Sim,
+        slot: Option<&str>,
+    ) -> (String, u64, Result<(engine_core::SimSnapshot, Loaded), Errors>) {
+        let (name, asked, picked) = self.pick_slot(sim, slot);
+        let read = picked.and_then(|()| crate::read_for_load(sim, self.writer.store(), &name));
+        (name, asked, read)
+    }
+
+    /// The slot a load asks for (`None`: the newest that would load) and the tick that asked,
+    /// with every write on disk first and fresh headers; an error when no slot is named that
+    /// could be read.
+    fn pick_slot(&mut self, sim: &mut Sim, slot: Option<&str>) -> (String, u64, Result<(), Errors>) {
         self.writer.flush();
         self.collect();
         // Fresh headers, so "newest" sees a save written this tick.
@@ -327,15 +554,25 @@ impl SaveHost {
             None => newest(sim.world.get_resource::<SaveSlots>()),
         };
         let asked = sim.tick();
-        let result = match &chosen {
-            Some(s) => check_slot(s).and_then(|()| crate::load(sim, self.writer.store(), s)),
+        let picked = match &chosen {
+            Some(s) => check_slot(s),
             None => Err(
                 engine_core::Diagnostic::error(codes::NOT_FOUND, "no slot would load")
                     .fix("save first; `save.slots` is 0 while no slot would load")
                     .into(),
             ),
         };
-        let slot_name = chosen.unwrap_or_default();
+        (chosen.unwrap_or_default(), asked, picked)
+    }
+
+    /// Records a load's event and returns its answer for one tick and the slot actions.
+    fn answer(
+        &mut self,
+        sim: &mut Sim,
+        slot_name: String,
+        asked: u64,
+        result: Result<Loaded, Errors>,
+    ) -> Vec<InputEvent> {
         let at = sim.tick();
         let answer = match result {
             Ok(loaded) => {
@@ -390,6 +627,7 @@ impl SaveHost {
         self.collect();
         serde_json::json!({
             "written": self.written,
+            "deleted": self.deleted,
             "last": self.last_write,
             "load": self.last_load,
             "problems": self.problems,

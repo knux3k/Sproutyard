@@ -2085,6 +2085,177 @@ fn a_copy_look_agrees_at_near_mid_and_far() {
     }
 }
 
+// ---- Crowd copies lying down (decision 0953) ----
+
+/// Writes `assets/{name}.glb`: the knight without its weapons and shields, and one clip more,
+/// `Lying`: its idle, laid on its back with the head toward -Z, `along` metres of it past the
+/// copy's position. Bakes it standing, walking and, with `along`, lying (clips 0, 1 and 2);
+/// returns what the bake says of its cards.
+fn lying_knight(dir: &Path, name: &str, along: Option<f32>) -> Value {
+    let glb = std::fs::read(repo().join("examples/assets/knight.glb")).unwrap();
+    let word = |at: usize| u32::from_le_bytes(glb[at..at + 4].try_into().unwrap()) as usize;
+    let json_len = word(12);
+    let mut doc: Value = serde_json::from_slice(&glb[20..20 + json_len]).unwrap();
+    let mut bin = glb[28 + json_len..28 + json_len + word(20 + json_len)].to_vec();
+    // One key per value: held for the whole clip.
+    let (s, c) = (-std::f32::consts::FRAC_PI_4).sin_cos();
+    let mut held = |values: &[f32], kind: &str| {
+        let at = bin.len();
+        bin.extend(values.iter().flat_map(|v| v.to_le_bytes()));
+        let views = doc["bufferViews"].as_array_mut().unwrap();
+        views.push(json!({ "buffer": 0, "byteOffset": at, "byteLength": 4 * values.len() }));
+        let view = views.len() - 1;
+        let accessors = doc["accessors"].as_array_mut().unwrap();
+        let mut a = json!({ "bufferView": view, "componentType": 5126, "count": 1, "type": kind });
+        if kind == "SCALAR" {
+            a["min"] = json!(values);
+            a["max"] = json!(values);
+        }
+        accessors.push(a);
+        accessors.len() - 1
+    };
+    let time = held(&[0.0], "SCALAR");
+    let turn = held(&[s, 0.0, 0.0, c], "VEC4");
+    let place = held(&[0.0, 0.3, along.unwrap_or(0.0)], "VEC3");
+    let nodes = doc["nodes"].as_array_mut().unwrap();
+    for n in nodes.iter_mut() {
+        let of = n["name"].as_str().unwrap_or_default();
+        if of.contains("Sword") || of.contains("Shield") {
+            n.as_object_mut().unwrap().remove("mesh");
+        }
+    }
+    let root = nodes.iter().position(|n| n["name"] == "root").unwrap();
+    let clips = doc["animations"].as_array_mut().unwrap();
+    let mut lying = clips.iter().find(|a| a["name"] == "Idle").unwrap().clone();
+    lying["name"] = json!("Lying");
+    let samplers = lying["samplers"].as_array_mut().unwrap();
+    let first = samplers.len();
+    for output in [turn, place] {
+        samplers.push(json!({ "input": time, "output": output }));
+    }
+    let channels = lying["channels"].as_array_mut().unwrap();
+    channels.retain(|c| c["target"]["node"] != root);
+    for (k, path) in ["rotation", "translation"].iter().enumerate() {
+        channels.push(json!({ "sampler": first + k, "target": { "node": root, "path": path } }));
+    }
+    clips.push(lying);
+    doc["buffers"][0]["byteLength"] = json!(bin.len());
+    let mut text = serde_json::to_vec(&doc).unwrap();
+    while !text.len().is_multiple_of(4) {
+        text.push(b' ');
+    }
+    let mut out = Vec::new();
+    let put = |v: usize| (v as u32).to_le_bytes();
+    out.extend(b"glTF");
+    out.extend(put(2));
+    out.extend(put(28 + text.len() + bin.len()));
+    out.extend(put(text.len()));
+    out.extend(b"JSON");
+    out.extend(&text);
+    out.extend(put(bin.len()));
+    out.extend(b"BIN\0");
+    out.extend(&bin);
+    std::fs::write(dir.join(format!("assets/{name}.glb")), out).unwrap();
+    let mut clips = vec!["Idle", "Walking_A"];
+    if along.is_some() {
+        clips.push("Lying");
+    }
+    let mut a = Agent::new(dir.to_path_buf(), false);
+    let r = call(
+        &mut a,
+        "anim_bake_crowd",
+        json!({ "asset": format!("assets/{name}.glb"),
+            "clips": clips }),
+    );
+    r["cards"].clone()
+}
+
+/// Rewrites a crowd scene to draw from the bake `middle` of [`lying_knight`], its copies
+/// standing and walking, or with `lying` two of three in the lying clip (the only copy too).
+fn lay_down(path: &Path, lying: bool) -> PathBuf {
+    let mut scene: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let draw = &mut scene["entities"][2]["components"]["CrowdDraw"];
+    draw["bake"] = json!("assets/middle.crowd");
+    for (i, c) in draw["copies"].as_array_mut().unwrap().iter_mut().enumerate() {
+        c["clip"] = json!(if lying && i % 3 != 2 { 2 } else { i % 2 });
+    }
+    let stem = path.file_name().unwrap().to_string_lossy().into_owned();
+    let out = path.with_file_name(format!("{lying}-{stem}"));
+    std::fs::write(&out, serde_json::to_string(&scene).unwrap()).unwrap();
+    out
+}
+
+/// Where the pixels that differ from the sky lie: width and height of their box.
+fn extent(img: &[u8], (w, h): (u32, u32)) -> (u32, u32) {
+    let sky = &img[..4];
+    let (mut lo, mut hi) = ([u32::MAX; 2], [0; 2]);
+    for y in 0..h {
+        for x in 0..w {
+            let at = ((y * w + x) * 4) as usize;
+            if img[at..at + 3].iter().zip(sky).any(|(a, b)| a.abs_diff(*b) > 24) {
+                lo = [lo[0].min(x), lo[1].min(y)];
+                hi = [hi[0].max(x + 1), hi[1].max(y + 1)];
+            }
+        }
+    }
+    (hi[0].saturating_sub(lo[0]), hi[1].saturating_sub(lo[1]))
+}
+
+/// A copy in a lying clip lies at every level, and a far crowd of which two in three lie draws
+/// as cards that look like its far meshes. The clip makes every card of the bake wider: laid
+/// with its middle on the copy's position, as the skill says, the cards stay sharper than laid
+/// from the feet.
+#[test]
+fn lying_copies_draw_near_mid_and_as_far_cards() {
+    let Some(gpu) = gpu() else { return };
+    let dir = crowd_project("lying");
+    let cards = lying_knight(&dir, "middle", Some(1.0));
+    let from_feet = lying_knight(&dir, "feet", Some(0.0));
+    let without = lying_knight(&dir, "upright", None);
+    println!("cards {cards}\nlaid from the feet {from_feet}\nwithout the clip {without}");
+    let [tall, feet_tall, before] = [&cards, &from_feet, &without].map(|c| c["cell"][1].as_u64().unwrap());
+    assert!(tall == before && feet_tall < tall, "{tall} {feet_tall} {before}");
+    let size = (160, 160);
+    for (name, distance) in [("near", 6.0), ("mid", 16.0), ("far", 60.0)] {
+        let path = crowd_shot_scene(&dir, distance, (8.0, 25.0), false);
+        let (up, _) = render(&gpu, &lay_down(&path, false), 10, size);
+        let (down, _) = render(&gpu, &lay_down(&path, true), 10, size);
+        let (stands, lies) = (extent(&up, size), extent(&down, size));
+        println!("{name}: standing {stands:?}, lying {lies:?}");
+        assert!(
+            stands.1 > stands.0 && lies.1 * 3 < stands.1 * 2,
+            "{name}: {stands:?} {lies:?}"
+        );
+    }
+    let size = (320, 180);
+    let eye = [0.0, 30.0, -12.0];
+    let (cards, stats) = render(
+        &gpu,
+        &lay_down(&far_crowd_scene_from(&dir, false, eye), true),
+        10,
+        size,
+    );
+    let (meshes, _) = render(
+        &gpu,
+        &lay_down(&far_crowd_scene_from(&dir, true, eye), true),
+        10,
+        size,
+    );
+    assert_eq!((stats.instances, stats.draw_calls), (168, 1), "{stats:?}");
+    let d = diff(&cards, &meshes, REFERENCE_THRESHOLD);
+    // Held as the standing crowd from the same hill is
+    // (`far_crowd_cards_seen_from_above_look_like_the_far_meshes`).
+    println!("cards against far meshes: {d:?}");
+    assert!(d.over_threshold < 0.18 && d.mean < 7.5, "{d:?}");
+    let reference = repo().join("examples/reference/knight-crowd-lying.png");
+    if std::env::var("SPROUTYARD_UPDATE_REFERENCES").as_deref() == Ok("1") {
+        std::fs::write(&reference, encode_png(size.0, size.1, &cards)).unwrap();
+    }
+    let expected = decode_png(&std::fs::read(&reference).unwrap()).unwrap();
+    let d = diff(&cards, &expected.rgba, REFERENCE_THRESHOLD);
+    assert!(within_reference_tolerance(&d), "knight-crowd-lying.png: {d:?}");
+}
+
 /// The knight baked with shape channels (package ANI-13, decision 0831), at `assets/body.crowd`.
 fn body_bake(dir: &Path) -> Value {
     let mut a = Agent::new(dir.to_path_buf(), false);

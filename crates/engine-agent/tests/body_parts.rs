@@ -58,7 +58,8 @@ impl Tube {
 }
 
 /// Writes `name.gltf` and `name.bin`: joints root, mid (1 up) and top (1 more), one skinned
-/// mesh node per `(node name, tube)` and, when `clip`, a one-second bend of `mid`.
+/// mesh node per `(node name, tube)` and, when `clip`, a one-second bend of `mid` and a clip that
+/// lies down.
 fn write_gltf(dir: &Path, name: &str, meshes: &[(&str, Tube)], clip: bool) {
     write_painted(dir, name, meshes, clip, &[]);
 }
@@ -194,8 +195,18 @@ fn write_painted(dir: &Path, name: &str, meshes: &[(&str, Tube)], clip: bool, ma
             json!({ "componentType": 5126, "count": 2, "type": "VEC4" }),
             None,
         );
+        // The whole creature on its side, head toward +X.
+        let q = std::f32::consts::FRAC_1_SQRT_2;
+        let down = push(
+            &mut bin,
+            f32s(&[0.0, 0.0, -q, q, 0.0, 0.0, -q, q]),
+            json!({ "componentType": 5126, "count": 2, "type": "VEC4" }),
+            None,
+        );
         doc["animations"] = json!([{ "name": "bend", "samplers": [{ "input": t, "output": r }],
-            "channels": [{ "sampler": 0, "target": { "node": 1, "path": "rotation" } }] }]);
+            "channels": [{ "sampler": 0, "target": { "node": 1, "path": "rotation" } }] },
+            { "name": "lying", "samplers": [{ "input": t, "output": down }],
+            "channels": [{ "sampler": 0, "target": { "node": 0, "path": "rotation" } }] }]);
     }
     if !materials.is_empty() {
         doc["materials"] = json!(materials.iter().take(meshes.len()).collect::<Vec<_>>());
@@ -547,6 +558,21 @@ fn every_body(bytes: &'static [u8]) -> impl Fn(&mut bevy_ecs::world::World) {
     }
 }
 
+/// Every copy in clip 1 (lying), with the parts of `bytes` when there are any.
+fn lie_down(bytes: &'static [u8]) -> impl Fn(&mut bevy_ecs::world::World) {
+    move |w| {
+        if !bytes.is_empty() {
+            every_body(bytes)(w);
+        }
+        let mut q = w.query::<&mut engine_core::spatial::CrowdDraw>();
+        for mut draw in q.iter_mut(w) {
+            for c in &mut draw.copies {
+                c.clip = 1;
+            }
+        }
+    }
+}
+
 #[test]
 fn a_cut_limb_and_a_worn_part_draw_as_whole_models_do() {
     let Some(gpu) = gpu() else { return };
@@ -626,6 +652,15 @@ fn a_cut_limb_and_a_worn_part_draw_as_whole_models_do() {
             }
         }
         assert!(d.over_threshold < 0.002, "{model}: {d:?}");
+        // The same in a clip that lies down (decision 0953).
+        let (flat, _) = render_parts(&gpu, &scene_of(&dir, false, model), lie_down(&[]));
+        let (laid, laid_stats) = render_parts(&gpu, &parts_scene(&dir, true), lie_down(bytes));
+        let d = engine_render::compare::diff(&flat, &laid, engine_render::compare::REFERENCE_THRESHOLD);
+        println!("{model}, lying: parts against the whole model: {d:?}");
+        assert!(d.over_threshold < 0.002, "{model}, lying: {d:?}");
+        assert_eq!(laid_stats.draw_calls, got_stats.draw_calls, "{model}, lying");
+        let moved = engine_render::compare::diff(&got, &laid, engine_render::compare::REFERENCE_THRESHOLD);
+        assert!(moved.over_threshold > 0.05, "{model} lies down: {moved:?}");
         assert_eq!(got_stats.instances, instances, "{model}: {got_stats:?}");
         assert!(
             got_stats.draw_calls <= want_stats.draw_calls,

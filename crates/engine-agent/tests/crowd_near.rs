@@ -97,7 +97,11 @@ export function update(self: Entity): void {
   if (engine.tick !== 5) return;
   const a = engine.crowdLook(100, 0, { second: { r: 1, g: 0, b: 0, a: 1 }, fade: 0.5, patch: 1, hide: 3 });
   const b = engine.crowdLook(100, 1, {});
-  engine.log(`look ${a} ${b}`);
+  const c = engine.crowdPose(100, 5, { clip: 4, yaw_degrees: 90 });
+  const d = engine.crowdPose(100, 6, { clip: 4 }) + engine.crowdPose(100, 6, null);
+  let refused = 0;
+  try { engine.crowdPose(100, 5, { clip: NaN }); } catch { refused = 1; }
+  engine.log(`look ${a} ${b} pose ${c} ${d} ${refused}`);
 }
 "#;
 
@@ -132,7 +136,7 @@ fn rows_get_looks_from_a_script_and_the_operation() {
     let logs = agent
         .call("observe_events", json!({ "session": id, "kind": "script_log" }))
         .unwrap();
-    assert!(logs.to_string().contains("look 1 1"), "{logs}");
+    assert!(logs.to_string().contains("look 1 1 pose 1 2 1"), "{logs}");
     let out = agent
         .call(
             "crowd_look",
@@ -144,6 +148,8 @@ fn rows_get_looks_from_a_script_and_the_operation() {
         json!({ "session": id, "crowd": 100, "rows": [2], "patch": 300 }),
         json!({ "session": id, "crowd": 100, "rows": [19] }),
         json!({ "session": id, "crowd": 7, "rows": [0] }),
+        json!({ "session": id, "crowd": 100, "rows": [2], "yaw_degrees": 90.0 }),
+        json!({ "session": id, "crowd": 100, "rows": [2], "clip": -1, "yaw_degrees": 90.0 }),
     ] {
         assert!(agent.call("crowd_look", bad.clone()).is_err(), "{bad}");
     }

@@ -2177,6 +2177,7 @@ dependencies = [
  "ash",
  "bevy_ecs",
  "engine-core",
+ "engine-host",
  "engine-input",
  "engine-render",
  "engine-xr",

@@ -210,6 +210,7 @@ impl Renderer {
                 .retain(|key, _| !key.paths.iter().any(|p| is_camera_image(p)));
         }
         // Textures first, once per path; a failure is reported once per entity and path.
+        let left = self.step_left();
         let mut reported: BTreeSet<(u64, Slot)> = BTreeSet::new();
         for draw in &frame.meshes {
             let Some(look) = draw.surface.and_then(|s| frame.surfaces.get(s as usize)) else {
@@ -234,6 +235,11 @@ impl Renderer {
                     );
                 }
             }
+        }
+        // A loading frame's step left textures for later (decision 0919): no group yet, or
+        // one would bind a stand-in for good.
+        if self.step_left() > left {
+            return errors;
         }
         // Then one bind group per model, material, override and look.
         let mut wanted: BTreeSet<(&str, bool, u32)> = BTreeSet::new();
@@ -278,6 +284,10 @@ impl Renderer {
         if let Some((loaded, used)) = self.surfaces.textures.get_mut(&key) {
             *used = now;
             return told(loaded);
+        }
+        // Loaded in a later step of a loading frame (decision 0919).
+        if self.step_spent() {
+            return Ok(());
         }
         let camera = is_camera_image(path).then(|| match self.live_views.get(path) {
             Some(view) => view.clone(),

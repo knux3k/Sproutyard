@@ -230,6 +230,12 @@ pub(crate) fn tick(world: &mut World, frame: &CellFrame, q: &mut crate::TickQuer
                 .filter(|(id, ..)| mine(id))
                 .copied()
                 .collect(),
+            steady: pushes
+                .steady
+                .iter()
+                .filter(|(id, ..)| mine(id))
+                .copied()
+                .collect(),
             impulses: pushes
                 .impulses
                 .iter()

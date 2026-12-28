@@ -76,18 +76,6 @@ impl Checkpoint {
     }
 }
 
-/// Why a world is built again in place.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Reload {
-    /// The new world is an edit of the old one, so entities whose off state differs get their
-    /// `onEnable` / `onDisable` (decision 0342).
-    Edit,
-    /// Another scene replaces the running one (decision 0176): each module may carry what
-    /// belongs to the play session, not the scene, into the new world
-    /// ([`crate::Module::carry_over`], decision 0348).
-    Change,
-}
-
 /// A running simulation: the ECS world, the systems of every module and the tick loop.
 /// Load one with `Engine::load_file` or `Engine::load_text` (`engine-sdk`), then call
 /// [`Sim::step`] or [`Sim::run`]. Same scene, seed and input give the same
@@ -96,7 +84,8 @@ pub struct Sim {
     /// The ECS world. Read it with queries; change it from systems, not from outside a tick.
     pub world: World,
     schedule: Schedule,
-    pub(crate) registry: Registry,
+    /// Shared with a world build on another thread (decision 0909); never changed once built.
+    pub(crate) registry: Arc<Registry>,
     pub(crate) modules: Modules,
     scene_dir: PathBuf,
     /// The folder the first scene was loaded from: snapshots name their scene folder relative
@@ -117,6 +106,36 @@ pub struct Sim {
     /// The change the last step left for [`Sim::finish_scene_change`]: the path as asked and
     /// the file it resolves to.
     held: Option<(String, PathBuf)>,
+    /// A world built on another thread (decision 0909): what it is for and its thread.
+    building: Option<Pending>,
+    /// The result of the last restore built on another thread, until its starter takes it
+    /// ([`Sim::take_restore_result`]), whoever committed it.
+    restored: Option<Result<()>>,
+}
+
+/// What a world build under way will become when it is committed.
+enum PendingKind {
+    /// The held scene change: the path as asked and the file.
+    Change { path: String, file: PathBuf },
+    /// A restore into `dir` (the snapshot's scene folder).
+    Restore { snap: Arc<SimSnapshot>, dir: PathBuf },
+    /// A restore of a snapshot the build thread reads first (decision 0919).
+    ReadRestore,
+}
+
+struct Pending {
+    kind: PendingKind,
+    thread: crate::build::BuildThread,
+}
+
+/// What [`Sim::poll_build`] committed.
+#[derive(Debug)]
+pub enum BuildDone {
+    /// The held scene change is done (or failed, which its `scene_change_failed` event says),
+    /// with the rest of the tick that asked.
+    SceneChange,
+    /// A restore ended: `Ok` when the snapshot's world now runs, else the world is unchanged.
+    Restore(Result<()>),
 }
 
 impl Sim {
@@ -125,7 +144,7 @@ impl Sim {
         let mut sim = Self {
             world: World::new(),
             schedule: Schedule::default(),
-            registry,
+            registry: Arc::new(registry),
             modules: Arc::new(Vec::new()),
             scene_dir: PathBuf::new(),
             start_dir: PathBuf::new(),
@@ -136,6 +155,8 @@ impl Sim {
             profile: None,
             hold_changes: false,
             held: None,
+            building: None,
+            restored: None,
         };
         (sim.world, sim.load_warnings) = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
         sim.rebuild_schedule();
@@ -161,7 +182,7 @@ impl Sim {
         let mut sim = Self {
             world: World::new(),
             schedule: Schedule::default(),
-            registry,
+            registry: Arc::new(registry),
             modules,
             // Two copies of one short path: the running folder moves with scene changes.
             start_dir: scene_dir.clone(),
@@ -173,6 +194,8 @@ impl Sim {
             profile: None,
             hold_changes: false,
             held: None,
+            building: None,
+            restored: None,
         };
         (sim.world, sim.load_warnings) = sim.new_world(text, file, SimRng::new(seed), SimClock::default())?;
         sim.rebuild_schedule();
@@ -208,38 +231,17 @@ impl Sim {
         clock: SimClock,
         load: impl FnOnce(&mut World) -> Result<()>,
     ) -> Result<World> {
-        let mut world = World::new();
-        self.registry.init_world(&mut world);
-        // Script hosts read the declarations from here (decision 0365). Not registered, so not
-        // part of scene text or the state hash; absent when the game declares none.
-        if !self.registry.game().is_empty() {
-            world.insert_resource(self.registry.game().clone());
+        world_from(&self.parts(), file, rng, clock, load)
+    }
+
+    /// What a world build reads from this simulation, borrowed (no build runs elsewhere).
+    fn parts(&self) -> BuildParts<'_> {
+        BuildParts {
+            registry: &self.registry,
+            modules: &self.modules,
+            dir: &self.scene_dir,
+            cancel: None,
         }
-        load(&mut world)?;
-        crate::hierarchy::place_loaded(&mut world).map_err(|e| match file {
-            Some(f) => e.with_file(f),
-            None => e,
-        })?;
-        // Before modules build their state, so off entities get no body, sound or turn.
-        crate::active::refresh_loaded(&mut world);
-        world.insert_resource(rng);
-        world.insert_resource(clock);
-        world.insert_resource(SceneDir(self.scene_dir.clone()));
-        world.insert_resource(EventLog::default());
-        // Prefab files the scene may spawn (decision 0346), read before modules start.
-        crate::prefab::load_set(&mut world, &self.registry).map_err(|e| match file {
-            Some(f) => e.with_file(f),
-            None => e,
-        })?;
-        // `JobDraw` is core data; its drawing hook is present in every world.
-        crate::spatial::BulkDrawHooks::add(&mut world, crate::jobdata::draw_job_data);
-        for m in self.modules.iter() {
-            m.init(&mut world).map_err(|e| match file {
-                Some(f) => e.with_file(f),
-                None => e,
-            })?;
-        }
-        Ok(world)
     }
 
     /// Builds the schedule again and numbers its systems for the profiler.
@@ -258,9 +260,11 @@ impl Sim {
         }
     }
 
-    /// The schedule: stages in order, built-in systems, then each module's systems. Every
-    /// system gets one more run condition, the profiler's mark (decision 0633): it answers
-    /// `true` and, while profiling is off, does nothing else.
+    /// The schedule: stages in order with the engine's sets chained inside them (decision 0889),
+    /// built-in systems, then each module's systems, then the game's systems that name no place
+    /// put after the engine's sets of their stage. Every system gets one more run condition,
+    /// the profiler's mark (decision 0633): it answers `true` and, while profiling is off,
+    /// does nothing else.
     #[allow(clippy::type_complexity)] // four plain parts, used once by `rebuild_schedule`
     fn new_schedule(&self) -> (Schedule, Vec<SystemKey>, Vec<&'static str>, Arc<ProfileMarks>) {
         let mut schedule = Schedule::default();
@@ -276,6 +280,7 @@ impl Sim {
             )
                 .chain(),
         );
+        crate::sets::order_engine_sets(&mut schedule);
         add_builtin_systems(&mut schedule);
         let mut keys: Vec<SystemKey> = Vec::new();
         let mut owners: Vec<&'static str> = Vec::new();
@@ -293,6 +298,7 @@ impl Sim {
             m.add_systems(&mut schedule);
             claim(&schedule, m.name());
         }
+        crate::sets::place_free_systems(&mut schedule);
         // One stamp per system plus one for the Sim's own work after the schedule.
         let marks = Arc::new(ProfileMarks::new(keys.len() + 1));
         let systems = &mut schedule.graph_mut().systems;
@@ -309,38 +315,24 @@ impl Sim {
     /// RNG state and the event log, so a live session can be edited and keep running
     /// deterministically. On error the current world is left unchanged.
     pub fn reload(&mut self, text: &str) -> Result<()> {
-        self.reload_with(Reload::Edit, |world, registry| {
-            scene::load(text, None, registry, world)
-        })
+        self.reload_with(|world, registry| scene::load(text, None, registry, world))
     }
 
     /// [`Sim::reload`] from a scene already in memory: the same world as reloading its text,
     /// without writing and reading that text. Problems carry no line numbers.
     pub fn reload_scene(&mut self, scene: &scene::Scene) -> Result<()> {
-        self.reload_with(Reload::Edit, |world, registry| {
-            scene::instantiate(scene::validate(scene, registry, None)?, world)
-        })
+        self.reload_with(|world, registry| scene::instantiate(scene::validate(scene, registry, None)?, world))
     }
 
-    /// Builds a new world with `load`, keeping tick, RNG and event log. What else carries
-    /// over depends on `how` (see [`Reload`]).
-    fn reload_with(
-        &mut self,
-        how: Reload,
-        load: impl FnOnce(&mut World, &Registry) -> Result<()>,
-    ) -> Result<()> {
+    /// Builds a new world with `load`, keeping tick, RNG and event log. The new world is an
+    /// edit of the old one, so entities whose off state differs get their `onEnable` /
+    /// `onDisable` (decision 0342). A scene change goes through [`Sim::commit_change`].
+    fn reload_with(&mut self, load: impl FnOnce(&mut World, &Registry) -> Result<()>) -> Result<()> {
         let rng = *self.world.resource::<SimRng>();
         let clock = *self.world.resource::<SimClock>();
-        let before = (how == Reload::Edit).then(|| crate::active::off_states(&mut self.world));
+        let before = crate::active::off_states(&mut self.world);
         let mut world = self.world_from(None, rng, clock, |world| load(world, &self.registry))?;
-        if let Some(before) = &before {
-            crate::active::record_reload(&mut world, before);
-        }
-        if how == Reload::Change {
-            for m in self.modules.iter() {
-                m.carry_over(&mut self.world, &mut world);
-            }
-        }
+        crate::active::record_reload(&mut world, &before);
         world.insert_resource(self.world.resource::<EventLog>().clone());
         self.world = world;
         // Systems cache state per world, so a new world needs a fresh schedule.
@@ -368,44 +360,36 @@ impl Sim {
     /// same results as continuing from the moment the snapshot was taken.
     /// The scene folder is the one the snapshot names (decision 0888), else the start folder.
     pub fn restore(&mut self, snap: &SimSnapshot) -> Result<()> {
-        let dir = match snap.modules.get(SCENE_FOLDER) {
-            Some(rel) => {
-                engine_host::files::normalize(&self.start_dir.join(String::from_utf8_lossy(rel).as_ref()))
-            }
-            // Kept apart from the running folder, which a failed restore puts back.
-            None => self.start_dir.clone(),
+        // A build under way is finished first, so the restore lands on the world it made.
+        self.finish_build();
+        let dir = self.snapshot_dir(snap);
+        let parts = BuildParts {
+            dir: &dir,
+            ..self.parts()
         };
-        let old_dir = std::mem::replace(&mut self.scene_dir, dir);
-        let world = self.restored_world(snap);
-        match world {
-            Ok(world) => self.world = world,
-            Err(e) => {
-                self.scene_dir = old_dir;
-                return Err(e);
-            }
-        }
-        self.rebuild_schedule();
+        let world = snapshot_world(&parts, snap)?;
+        self.commit_restore(world, snap.tick, dir);
         Ok(())
     }
 
-    /// The world of a snapshot, built in the current scene folder, with the events of the
-    /// ticks left behind gone (decision 0367).
-    fn restored_world(&self, snap: &SimSnapshot) -> Result<World> {
-        let (mut world, _) = self.new_world(
-            &snap.scene,
-            None,
-            SimRng::new(snap.rng),
-            SimClock { tick: snap.tick },
-        )?;
-        for m in self.modules.iter() {
-            if let Some(bytes) = snap.modules.get(m.name()) {
-                m.load(&mut world, bytes)?;
-            }
-        }
-        let mut log = self.world.resource::<EventLog>().clone();
-        log.rewind(snap.tick);
+    /// The scene folder a snapshot names (decision 0888), else the start folder.
+    fn snapshot_dir(&self, snap: &SimSnapshot) -> PathBuf {
+        snapshot_dir(&self.start_dir, snap)
+    }
+
+    /// Puts a snapshot's built world in place: the events of the ticks left behind go
+    /// (decision 0367), the folder is the snapshot's, the schedule is new.
+    fn commit_restore(&mut self, mut world: World, tick: u64, dir: PathBuf) {
+        let mut log = self
+            .world
+            .get_resource_mut::<EventLog>()
+            .map(|mut l| std::mem::take(&mut *l))
+            .unwrap_or_default();
+        log.rewind(tick);
         world.insert_resource(log);
-        Ok(world)
+        self.world = world;
+        self.scene_dir = dir;
+        self.rebuild_schedule();
     }
 
     /// Adds the scene folder to snapshot bytes when it is not the start folder (decision
@@ -524,10 +508,31 @@ impl Sim {
         &self.modules
     }
 
+    /// Marks the world as one of several machines that must stay identical (lockstep
+    /// shared play, decision 0890) and runs every module's [`crate::Module::check_shared`],
+    /// collecting all their problems. Call it before the first shared tick and again after
+    /// a restore; the lockstep frames of `engine-net` call it on their first frame.
+    pub fn begin_shared(&mut self) -> Result<()> {
+        self.world.insert_resource(crate::module::SharedPlay);
+        let mut problems = Vec::new();
+        for m in self.modules.iter() {
+            if let Err(e) = m.check_shared(&mut self.world) {
+                problems.extend(e.0);
+            }
+        }
+        if problems.is_empty() {
+            Ok(())
+        } else {
+            Err(Errors(problems))
+        }
+    }
+
     /// Runs one fixed tick: every system of every module in stage order.
     pub fn step(&mut self) {
-        // A change a host left waiting is finished first (reading its file here), so a caller
-        // that never finishes it still gets every tick in the same order.
+        // A world being built elsewhere is waited for and put in place first (decision 0909),
+        // and a change a host left waiting is finished (reading its file here), so a caller
+        // that never finishes them still gets every tick in the same order.
+        self.finish_build();
         if self.held.is_some() {
             self.finish_scene_change(None);
         }
@@ -583,7 +588,8 @@ impl Sim {
 
     /// Finishes the tick that left a held change: loads the scene from `text` (the file's
     /// contents, or the reason it could not be read), or reads the file itself when `text` is
-    /// `None`; then the rest of that tick. Does nothing when no change is held.
+    /// `None`; then the rest of that tick. Does nothing when no change is held. Builds the new
+    /// world on this thread; [`Sim::begin_scene_change`] builds it on another.
     pub fn finish_scene_change(&mut self, text: Option<std::result::Result<String, String>>) {
         let Some((path, file)) = self.held.take() else {
             return;
@@ -591,6 +597,189 @@ impl Sim {
         let text = text.unwrap_or_else(|| read_scene(&file));
         self.change_scene(path, &file, text);
         self.after_change();
+    }
+
+    /// Starts building the held change's world on a thread of its own (decision 0909) from
+    /// `text` (the file's contents or why it could not be read; `None` reads it on that
+    /// thread).
+    /// Returns false when no change is held. Until [`Sim::poll_build`] commits it, run no tick
+    /// ([`Sim::step`] would wait for it) and change nothing a module's `carry_over` reads
+    /// except by queueing input. Every tick computes what it would have computed without it.
+    pub fn begin_scene_change(&mut self, text: Option<std::result::Result<String, String>>) -> bool {
+        let Some((path, file)) = self.held.take() else {
+            return false;
+        };
+        // A restore still under way goes first, so this change starts from its world.
+        self.finish_build();
+        // The new scene's folder is the base for its relative paths while it loads (decision
+        // 0176); the running one is untouched until the commit. One short path, owned by the
+        // build (a file with no folder keeps the running one).
+        let dir = file
+            .parent()
+            .map_or_else(|| self.scene_dir.clone(), Path::to_path_buf);
+        let source = match text {
+            Some(text) => crate::build::Source::Text(text),
+            // Read on the build thread; one short path for it, one for the commit.
+            None => crate::build::Source::File(file.clone()),
+        };
+        let build = self.scene_build(dir, source);
+        self.building = Some(Pending {
+            kind: PendingKind::Change { path, file },
+            thread: crate::build::BuildThread::start(build),
+        });
+        true
+    }
+
+    /// Starts building a snapshot's world on a thread of its own (decision 0909): what
+    /// [`Sim::restore`] does, with its result from [`Sim::poll_build`] as
+    /// [`BuildDone::Restore`]. Run no tick until then.
+    pub fn begin_restore(&mut self, snap: Arc<SimSnapshot>) {
+        self.finish_build();
+        let dir = self.snapshot_dir(&snap);
+        // Two owners of one snapshot (the build reads it, and a step that has to finish the
+        // restore itself still has it) and of its folder (one short path each).
+        let build = self.scene_build(dir.clone(), crate::build::Source::Snapshot(Arc::clone(&snap)));
+        self.building = Some(Pending {
+            kind: PendingKind::Restore { snap, dir },
+            thread: crate::build::BuildThread::start(build),
+        });
+    }
+
+    /// [`Sim::begin_restore`] for a snapshot not read yet (decision 0919): `read` runs on the
+    /// build thread first (a save host reads and migrates its file there), then the world is
+    /// built as for [`Sim::begin_restore`]. A failed read is the restore's result
+    /// ([`Sim::take_restore_result`]) and leaves the world as it is. Run no tick until
+    /// [`Sim::poll_build`] has committed it.
+    pub fn begin_restore_read(&mut self, read: crate::build::ReadSnapshot) {
+        self.finish_build();
+        // One short path for the build: the snapshot's folder is found from it there.
+        let start = self.start_dir.clone(); // a folder path, for the build thread
+        let build = self.scene_build(start.clone(), crate::build::Source::Read { read, start }); // the same path twice
+        self.building = Some(Pending {
+            kind: PendingKind::ReadRestore,
+            thread: crate::build::BuildThread::start(build),
+        });
+    }
+
+    /// The owned parts of a build into `dir` with this world's tick and random state.
+    fn scene_build(&self, dir: PathBuf, source: crate::build::Source) -> crate::build::SceneBuild {
+        crate::build::SceneBuild {
+            registry: Arc::clone(&self.registry), // shared, read-only
+            modules: Arc::clone(&self.modules),   // shared, read-only
+            dir,
+            rng: *self.world.resource::<SimRng>(),
+            clock: *self.world.resource::<SimClock>(),
+            source,
+            cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        }
+    }
+
+    /// The result of the last restore begun with [`Sim::begin_restore`] once it was committed
+    /// (by [`Sim::poll_build`], [`Sim::finish_build`] or a step), taken once.
+    pub fn take_restore_result(&mut self) -> Option<Result<()>> {
+        self.restored.take()
+    }
+
+    /// Whether a world is being built on another thread (run no tick).
+    pub fn building(&self) -> bool {
+        self.building.is_some()
+    }
+
+    /// Commits a world build once it has ended (decision 0909); `None` while it runs or when
+    /// none was started. Never waits. A panic in an init panics again here.
+    pub fn poll_build(&mut self) -> Option<BuildDone> {
+        if !self.building.as_ref().is_some_and(|p| p.thread.is_done()) {
+            return None;
+        }
+        self.finish_build()
+    }
+
+    /// Waits for a world build under way and commits it; `None` when there is none.
+    pub fn finish_build(&mut self) -> Option<BuildDone> {
+        let pending = self.building.take()?;
+        let outcome = pending.thread.join();
+        Some(self.commit_build(pending.kind, outcome))
+    }
+
+    /// Stops a world build under way (a closing window), waits for the init it is in and
+    /// drops what it made. A scene change is held again, so a later step still makes it; a
+    /// restore is dropped and the world stays as it is.
+    pub fn drop_build(&mut self) {
+        let Some(pending) = self.building.take() else {
+            return;
+        };
+        pending.thread.cancel();
+        if let PendingKind::Change { path, file } = pending.kind {
+            self.held = Some((path, file));
+        }
+    }
+
+    fn commit_build(&mut self, kind: PendingKind, outcome: crate::build::Outcome) -> BuildDone {
+        use crate::build::Outcome;
+        match kind {
+            PendingKind::Change { path, file } => {
+                let dir = file.parent().map(Path::to_path_buf);
+                let result = match outcome {
+                    Outcome::Built(world) | Outcome::Restored { world, .. } => Ok(*world),
+                    Outcome::ReadFailed(e) => Err(e),
+                    Outcome::Failed(e) => Err(e.to_string()),
+                    // Not asked for here; build it on this thread instead.
+                    Outcome::Cancelled => {
+                        self.held = Some((path, file));
+                        self.finish_scene_change(None);
+                        return BuildDone::SceneChange;
+                    }
+                };
+                self.commit_change(path, dir, result);
+                self.after_change();
+                BuildDone::SceneChange
+            }
+            PendingKind::Restore { snap, dir } => {
+                let result = match outcome {
+                    Outcome::Built(world) => {
+                        self.commit_restore(*world, snap.tick, dir);
+                        Ok(())
+                    }
+                    Outcome::Restored { world, tick, dir } => {
+                        self.commit_restore(*world, tick, dir);
+                        Ok(())
+                    }
+                    Outcome::Failed(e) => Err(e),
+                    Outcome::ReadFailed(_) | Outcome::Cancelled => {
+                        let parts = BuildParts {
+                            dir: &dir,
+                            ..self.parts()
+                        };
+                        let world = snapshot_world(&parts, &snap);
+                        world.map(|w| self.commit_restore(w, snap.tick, dir))
+                    }
+                };
+                // A copy for the starter, who may not be the one that committed (a rare
+                // failure's few diagnostics).
+                self.restored = Some(result.clone());
+                BuildDone::Restore(result)
+            }
+            PendingKind::ReadRestore => {
+                let result = match outcome {
+                    Outcome::Restored { world, tick, dir } => {
+                        self.commit_restore(*world, tick, dir);
+                        Ok(())
+                    }
+                    Outcome::Failed(e) => Err(e),
+                    // Nothing was read that could be built here: the world stays.
+                    Outcome::Built(_) | Outcome::ReadFailed(_) | Outcome::Cancelled => Err(Errors::from(
+                        crate::Diagnostic::error(
+                            "sim.restore_stopped",
+                            "the restore was stopped before it finished",
+                        )
+                        .fix("ask again"),
+                    )),
+                };
+                // A copy for the starter, as above.
+                self.restored = Some(result.clone());
+                BuildDone::Restore(result)
+            }
+        }
     }
 
     /// Turns profiling on (decision 0633), starting a new profile with `settings`. Changes no
@@ -663,25 +852,52 @@ impl Sim {
     /// The old world's [`GameState`](crate::compose::GameState) and this tick's add requests
     /// go into the new world (decision 0348); a failed change puts them back.
     fn change_scene(&mut self, path: String, file: &Path, text: std::result::Result<String, String>) {
-        // The new scene's folder is the base for its relative paths while it loads (its
-        // prefab files are read then); the old one comes back if the load fails.
-        let old_dir = self.scene_dir.clone();
-        if let Some(dir) = file.parent() {
-            self.scene_dir = dir.to_path_buf();
-        }
-        // Taken out (not copied) so a failed change can put them back unchanged.
-        let carried = crate::compose::take_carried(&mut self.world);
-        let loaded = text.and_then(|text| {
-            self.reload_with(Reload::Change, |world, registry| {
-                scene::load(&text, None, registry, world)
+        let dir = file.parent().map(Path::to_path_buf);
+        let built = text.and_then(|text| {
+            let parts = BuildParts {
+                dir: dir.as_deref().unwrap_or(&self.scene_dir),
+                ..self.parts()
+            };
+            let (rng, clock) = (
+                *self.world.resource::<SimRng>(),
+                *self.world.resource::<SimClock>(),
+            );
+            world_from(&parts, None, rng, clock, |world| {
+                scene::load(&text, None, &self.registry, world)
             })
             .map_err(|e| e.to_string())
         });
-        match loaded {
-            Ok(()) => crate::compose::carry_into(&mut self.world, carried),
+        self.commit_change(path, dir, built);
+    }
+
+    /// Puts a changed-to scene's world in place (or records why it failed): the old world's
+    /// [`GameState`](crate::compose::GameState) and this tick's add requests go into the new
+    /// world (decision 0348), each module carries over what belongs to the play session, and
+    /// tick, RNG and event log are kept. The new folder is the base for relative paths.
+    fn commit_change(
+        &mut self,
+        path: String,
+        dir: Option<PathBuf>,
+        built: std::result::Result<World, String>,
+    ) {
+        // Taken out (not copied) so a failed change can put them back unchanged.
+        let carried = crate::compose::take_carried(&mut self.world);
+        match built {
+            Ok(mut world) => {
+                for m in self.modules.iter() {
+                    m.carry_over(&mut self.world, &mut world);
+                }
+                world.insert_resource(self.world.resource::<EventLog>().clone());
+                self.world = world;
+                if let Some(dir) = dir {
+                    self.scene_dir = dir;
+                }
+                // Systems cache state per world, so a new world needs a fresh schedule.
+                self.rebuild_schedule();
+                crate::compose::carry_into(&mut self.world, carried);
+            }
             Err(error) => {
                 crate::compose::put_back(&mut self.world, carried);
-                self.scene_dir = old_dir;
                 let tick = self.tick();
                 self.world.resource_mut::<EventLog>().push(
                     tick,
@@ -774,6 +990,18 @@ impl Sim {
         self.hash_text(&text, false)
     }
 
+    /// The schedule's systems in the order they run, named as the profiler names them
+    /// (`owner:stage#n`, then bevy's name when bevy keeps names). Empty before the first tick
+    /// builds the schedule.
+    pub fn system_order(&self) -> Vec<String> {
+        let mut table = system_names(&self.schedule, &self.system_keys, &self.system_owners);
+        table
+            .order
+            .iter()
+            .filter_map(|&i| table.names.get_mut(i as usize).map(std::mem::take))
+            .collect()
+    }
+
     /// `(state_hash, content_hash)` from one snapshot: the scene text is the costly part, so
     /// an answer that reports both builds it once.
     pub fn hashes(&mut self) -> (String, String) {
@@ -816,6 +1044,93 @@ fn finish_state_hash(mut h: Sha256, tick: Option<u64>, rng: u64) -> String {
     }
     h.update(format!("rng={rng}\n").as_bytes());
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// What a world build reads: the registry, the modules, the new world's scene folder and,
+/// off the ticking thread, the flag that stops it between inits (decision 0909).
+pub(crate) struct BuildParts<'a> {
+    pub registry: &'a Registry,
+    pub modules: &'a Modules,
+    pub dir: &'a Path,
+    pub cancel: Option<&'a std::sync::atomic::AtomicBool>,
+}
+
+/// A new world: the registry's types, the scene `load` puts in, hierarchy, off states, the
+/// tick and random state, the scene folder, an empty event log, the prefab files, then every
+/// module's init in registration order. A set `cancel` flag stops before the next init (the
+/// caller drops the half-built world).
+pub(crate) fn world_from(
+    parts: &BuildParts<'_>,
+    file: Option<&str>,
+    rng: SimRng,
+    clock: SimClock,
+    load: impl FnOnce(&mut World) -> Result<()>,
+) -> Result<World> {
+    let registry = parts.registry;
+    let mut world = World::new();
+    registry.init_world(&mut world);
+    // Script hosts read the declarations from here (decision 0365). Not registered, so not
+    // part of scene text or the state hash; absent when the game declares none.
+    if !registry.game().is_empty() {
+        world.insert_resource(registry.game().clone());
+    }
+    load(&mut world)?;
+    crate::hierarchy::place_loaded(&mut world).map_err(|e| match file {
+        Some(f) => e.with_file(f),
+        None => e,
+    })?;
+    // Before modules build their state, so off entities get no body, sound or turn.
+    crate::active::refresh_loaded(&mut world);
+    world.insert_resource(rng);
+    world.insert_resource(clock);
+    world.insert_resource(SceneDir(parts.dir.to_path_buf()));
+    world.insert_resource(EventLog::default());
+    // Prefab files the scene may spawn (decision 0346), read before modules start.
+    crate::prefab::load_set(&mut world, registry).map_err(|e| match file {
+        Some(f) => e.with_file(f),
+        None => e,
+    })?;
+    // `JobDraw` is core data; its drawing hook is present in every world.
+    crate::spatial::BulkDrawHooks::add(&mut world, crate::jobdata::draw_job_data);
+    for m in parts.modules.iter() {
+        if parts
+            .cancel
+            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+        {
+            break;
+        }
+        m.init(&mut world).map_err(|e| match file {
+            Some(f) => e.with_file(f),
+            None => e,
+        })?;
+    }
+    Ok(world)
+}
+
+/// The world of a snapshot before its event log: the scene, every init, then each module's
+/// saved bytes (decision 0909: all of it may run off the ticking thread).
+/// The scene folder `snap` names (decision 0888) against the start folder `start`, else
+/// `start` itself.
+pub(crate) fn snapshot_dir(start: &Path, snap: &SimSnapshot) -> PathBuf {
+    match snap.modules.get(SCENE_FOLDER) {
+        Some(rel) => engine_host::files::normalize(&start.join(String::from_utf8_lossy(rel).as_ref())),
+        // Kept apart from the running folder, which a failed restore leaves in place.
+        None => start.to_path_buf(),
+    }
+}
+
+pub(crate) fn snapshot_world(parts: &BuildParts<'_>, snap: &SimSnapshot) -> Result<World> {
+    let rng = SimRng::new(snap.rng);
+    let clock = SimClock { tick: snap.tick };
+    let mut world = world_from(parts, None, rng, clock, |world| {
+        scene::load_warning(&snap.scene, None, parts.registry, world).map(|_| ())
+    })?;
+    for m in parts.modules.iter() {
+        if let Some(bytes) = snap.modules.get(m.name()) {
+            m.load(&mut world, bytes)?;
+        }
+    }
+    Ok(world)
 }
 
 /// Names, stages and run order of `keys` in a built schedule (decision 0633). A system is

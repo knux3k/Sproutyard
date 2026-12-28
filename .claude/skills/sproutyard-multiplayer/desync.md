@@ -31,6 +31,17 @@ Bring the files together, then:
 - `replayed_same` false for a peer: re-running its own frames gave a different state, so the
   difference on that peer is not reproducible (time, threads, memory addresses).
 
+## World cells and ground in shared play
+
+Every machine loads the cells, and the ground tiles under them, round every `StreamAnchor`
+(decision 0890), so a dig over a tile that is not loaded is refused the same everywhere.
+1. Anchor only simulated entities every machine moves the same way: a player's body, or a
+   focus entity a player's actions move. Never a camera: the first frame refuses one
+   (`cells.local_anchor`); a game on one machine may keep it.
+2. Treat a refused far dig (`terrain.tile_unloaded`) as a normal outcome, such as "too far".
+3. Keep a player's reach inside the anchor's radius; after a jump, digs are refused until
+   the tiles load (`lead` ticks, two tiles a tick).
+
 ## In a game's own loop
 
 `engine_net::DesyncRecorder::new(desync::DEFAULT_KEEP)`: `start` where the session starts,
