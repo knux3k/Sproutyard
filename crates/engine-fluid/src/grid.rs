@@ -142,6 +142,9 @@ pub struct Grid {
     /// Per cell (or empty: none): owned by a fine tile. Faces between two owned cells do not
     /// flow here; the tile moves that fluid at its own resolution.
     pub owned: Vec<bool>,
+    /// Per cell under a fine tile: only films lie there, so it sends nothing over the seam
+    /// (decision 0965). Empty without `FluidSettle`; worked out from the tile, not saved.
+    pub held: Vec<bool>,
     /// Micrometres of depth per cm3, as a 32-bit fraction (cell area dependent).
     um_q32: u64,
     /// Flow gained per step per (micrometre of depth x micrometre of head difference), in
@@ -370,6 +373,7 @@ impl Grid {
             always_awake: false,
             halo: false,
             owned: Vec::new(),
+            held: Vec::new(),
             um_q32,
             k_q40: (libm::round(k) as i64).max(1),
             still_um: still_um(cell_mm),
@@ -1727,6 +1731,11 @@ impl Grid {
             let mut o = outs[si];
             let (tiled, settles) = (EXTRA && !self.owned.is_empty(), EXTRA && self.settle.head_um > 0);
             let mine = tiled && self.owned[cell];
+            // Only films lie in the tile here (`Grid::held`).
+            if mine && settles && self.held.get(cell) == Some(&true) {
+                outs[si] = [0; 4];
+                continue;
+            }
             for d in 0..4 {
                 let there = match nbs[d].map(|(n, _)| n) {
                     Some(n) if mine && self.owned[n] => {

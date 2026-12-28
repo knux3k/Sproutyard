@@ -28,6 +28,7 @@ use bevy_ecs::prelude::*;
 use bevy_reflect::Reflect;
 use engine_core::mesh::GameMesh;
 use engine_core::shader::ShaderMaterial;
+use engine_jobs::Jobs;
 use std::collections::BTreeMap;
 
 /// Detail levels of a coarse chunk: a vertex on every 1, 2 and 4 cell corners.
@@ -75,8 +76,9 @@ impl Default for FluidSurface {
 /// a step (1/64 of the colour, 0.1 m/s). Drawing only: the step, saves and hashes do not see
 /// it. Without it every change is rebuilt. A gusty sea moves a millimetre or so a step, so
 /// most of its rebuilds stop; it is compared with what was drawn, never with the last step,
-/// so slow drift is drawn once it adds up to `mm`. Two neighbouring chunks may then meet up
-/// to `mm` apart at their shared edge; the chunk skirts hide the step.
+/// so slow drift is drawn once it adds up to `mm`. A rebuilt chunk or tile
+/// takes the heights its held neighbours are drawn at along their shared edge, so no gap opens
+/// between them (decision 0966).
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FluidSurfaceHold {
     /// The most a drawn corner may stand from the water's height, in millimetres.
@@ -209,6 +211,41 @@ pub(crate) struct Patch<'a> {
     pub w: usize,
     pub d: usize,
     pub lim: [usize; 4],
+    /// For a fine tile: the grids of the open tiles round it, in the order of [`AROUND`].
+    /// Corners on the rim average their edge cells too, so two tiles meet at the same bits.
+    pub next: [Option<&'a Grid>; 8],
+}
+
+/// The steps in X and Z to the eight pieces round a chunk or tile.
+pub(crate) const AROUND: [(i64, i64); 8] = [
+    (-1, -1),
+    (0, -1),
+    (1, -1),
+    (-1, 0),
+    (1, 0),
+    (-1, 1),
+    (0, 1),
+    (1, 1),
+];
+
+/// The corners a piece of `size` cells (X, Z) shares with the one `step` away from it, which
+/// has `there` cells: indices into both height lists.
+fn shared(
+    size: (usize, usize),
+    there: (usize, usize),
+    step: (i64, i64),
+) -> impl Iterator<Item = (usize, usize)> {
+    // Along one axis: this side's corners from..=to, and the other's corner for the first.
+    let axis = |n: usize, m: usize, s: i64| match s {
+        -1 => (0, 0, m),
+        1 => (n, n, 0),
+        _ => (0, n, 0),
+    };
+    let (x0, x1, ox) = axis(size.0, there.0, step.0);
+    let (z0, z1, oz) = axis(size.1, there.1, step.1);
+    (z0..=z1).flat_map(move |z| {
+        (x0..=x1).map(move |x| (z * (size.0 + 1) + x, (oz + z - z0) * (there.0 + 1) + ox + x - x0))
+    })
 }
 
 /// One cell as drawn.
@@ -299,6 +336,8 @@ pub(crate) struct Corners {
     pub height: Vec<f32>,
     color: Vec<[f32; 4]>,
     flow: Vec<[f32; 2]>,
+    /// Per corner: touches a drawn cell (the others hold a height to fade out to).
+    wet: Vec<bool>,
     /// Per cell of the patch: has triangles (wet and not under a tile).
     drawn: Vec<bool>,
     /// The drawn cells lie in columns `[0]..=[1]`, rows `[2]..=[3]` of the patch.
@@ -315,10 +354,17 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
     let g = p.g;
     let [x_lo, x_hi, z_lo, z_hi] = p.lim.map(|v| v as i64);
     // The grid cell at strip column `x`, row `z`, if it is one the patch may average.
-    let cell_at = |x: i64, z: i64| -> Option<usize> {
+    let cell_at = |x: i64, z: i64| -> Option<(&Grid, usize)> {
         let (in_x, in_z) = (x >= x_lo && x < x_hi, z >= z_lo && z < z_hi);
         if in_x && in_z {
-            return Some(z as usize * g.nx + x as usize);
+            return Some((g, z as usize * g.nx + x as usize));
+        }
+        // One step out of a tile: the open tile there, of the same size.
+        let out = |v: i64, lo: i64, hi: i64| i64::from(v >= hi) - i64::from(v < lo);
+        let (sx, sz) = (out(x, x_lo, x_hi), out(z, z_lo, z_hi));
+        if let Some(n) = AROUND.iter().position(|a| *a == (sx, sz)).and_then(|k| p.next[k]) {
+            let (x, z) = (x - sx * (x_hi - x_lo), z - sz * (z_hi - z_lo));
+            return Some((n, z as usize * n.nx + x as usize));
         }
         let r = g.round.as_ref()?;
         if !in_x && !in_z {
@@ -330,7 +376,7 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
         } else {
             (x, z.clamp(z_lo, z_hi - 1), if z < z_lo { 3 } else { 2 })
         };
-        Some(r.step(cx as usize, cz as usize, d, g.nx).0)
+        Some((g, r.step(cx as usize, cz as usize, d, g.nx).0))
     };
     // Cells of the patch plus a ring (others stay dry), with their grid index.
     let (cw, cd) = (p.w + 2, p.d + 2);
@@ -343,10 +389,10 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
         let z = p.z0 as i64 + j as i64 - 1;
         for i in 0..cw {
             let x = p.x0 as i64 + i as i64 - 1;
-            let Some(cell) = cell_at(x, z) else {
+            let Some((from, cell)) = cell_at(x, z) else {
                 continue;
             };
-            let c = cell_look(g, cell, look);
+            let c = cell_look(from, cell, look);
             let inside = i >= 1 && i <= p.w && j >= 1 && j <= p.d;
             any |= inside && c.wet && !c.owned;
             if c.wet && !c.owned {
@@ -371,6 +417,7 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
         height: vec![0.0; nw * nd],
         color: vec![[0.0; 4]; nw * nd],
         flow: vec![[0.0; 2]; nw * nd],
+        wet: Vec::new(),
         drawn: vec![false; p.w * p.d],
         drawn_box: [usize::MAX, 0, usize::MAX, 0],
     };
@@ -492,7 +539,285 @@ pub(crate) fn corners(p: &Patch, look: &Look) -> Option<Corners> {
             }
         }
     }
+    out.wet = is_wet;
     Some(out)
+}
+
+impl Corners {
+    fn size(&self) -> (usize, usize) {
+        (self.w, self.d)
+    }
+
+    /// True when a corner shared with the piece `step` away stands more than `m` metres from
+    /// where that piece was last drawn (`there` cells, corner heights `old`): both must be
+    /// drawn anew, or a gap opens between them.
+    pub fn parts_from(&self, old: &[f32], there: (usize, usize), step: (i64, i64), m: f32) -> bool {
+        old.len() == (there.0 + 1) * (there.1 + 1)
+            && shared(self.size(), there, step)
+                .any(|(k, q)| self.wet[k] && (self.height[k] - old[q]).abs() > m)
+    }
+
+    /// Takes the heights that piece was last drawn at along the shared rim.
+    pub fn meet(&mut self, old: &[f32], there: (usize, usize), step: (i64, i64)) {
+        if old.len() != (there.0 + 1) * (there.1 + 1) {
+            return;
+        }
+        for (k, q) in shared(self.size(), there, step) {
+            if self.wet[k] {
+                self.height[k] = old[q];
+            }
+        }
+    }
+
+    /// Puts a fine tile's rim on the edge of the coarse water beside it (`rim`, as
+    /// [`coarse_rim`] gives it) and eases the difference out over the first cells inward. Only
+    /// corners inside the tile ease: those on a rim shared with a tile stay the same in both.
+    /// Returns which sides are still off somewhere and need a skirt: with a skirt on every
+    /// side, its dark walls showed through the water as squares.
+    pub fn join(&mut self, rim: &[f32]) -> [bool; 4] {
+        let t = self.w;
+        if rim.len() != 4 * (t + 1) || self.d != t {
+            return [true; 4];
+        }
+        let mut parted = [false; 4];
+        // Corner `i` along side `s`, `m` cells in.
+        let at = |s: usize, i: usize, m: usize| match s {
+            0 => m * (t + 1) + i,
+            1 => (t - m) * (t + 1) + i,
+            2 => i * (t + 1) + m,
+            _ => i * (t + 1) + t - m,
+        };
+        let band = RIM_CELLS.min(t / 2);
+        let mut off = vec![0.0f32; rim.len()];
+        for (n, o) in off.iter_mut().enumerate() {
+            let k = at(n / (t + 1), n % (t + 1), 0);
+            let d = rim[n] - self.height[k];
+            // Not a number where no coarse water is drawn.
+            if !self.wet[k] {
+                continue;
+            }
+            if d.abs() <= RIM_REACH_M {
+                *o = d;
+            } else if !d.is_nan() {
+                parted[n / (t + 1)] = true;
+            }
+        }
+        for (n, o) in off.iter().enumerate().filter(|(_, o)| **o != 0.0) {
+            let (s, i) = (n / (t + 1), n % (t + 1));
+            let end = i.min(t - i);
+            for m in 1..band.min(t) {
+                let k = at(s, i, m);
+                if end > 0 && self.wet[k] {
+                    let along = (end as f32 / band as f32).min(1.0);
+                    self.height[k] += o * along * (1.0 - m as f32 / band as f32);
+                }
+            }
+            self.height[at(s, i, 0)] = rim[n];
+        }
+        parted
+    }
+}
+
+/// Fine cells over which a tile's surface eases from the coarse water's edge to its own.
+const RIM_CELLS: usize = 4;
+
+/// Metres a tile's rim moves at most to meet the coarse water: past that one of them is a film
+/// high on a slope, and the tile's skirt hides the step.
+const RIM_REACH_M: f32 = 0.1;
+
+/// The heights the coarse chunks are drawn at along the four sides (-Z, +Z, -X, +X) of the
+/// tile over coarse cells `x0..x0 + k`, `z0..z0 + k`: `k * ratio + 1` a side, straight from
+/// coarse corner to corner as the full-detail mesh has them. NaN beside no drawn coarse cell.
+/// The tile's own corners count for both their sides, and so for every tile that has them.
+pub(crate) fn coarse_rim(
+    g: &Grid,
+    pieces: &[Piece],
+    (x0, z0): (usize, usize),
+    k: usize,
+    ratio: usize,
+) -> Vec<f32> {
+    let n = k * ratio + 1;
+    let mut rim = vec![f32::NAN; 4 * n];
+    let ncx = g.chunks_x();
+    // The drawn height of corner (x, z), from the chunk that draws cell (cx, cz) beside it.
+    let height = |cell: (Option<usize>, Option<usize>), x: usize, z: usize| -> Option<f32> {
+        let (cx, cz) = (cell.0.filter(|v| *v < g.nx)?, cell.1.filter(|v| *v < g.nz)?);
+        let (bx, bz) = (cx / CHUNK * CHUNK, cz / CHUNK * CHUNK);
+        let p = pieces.get(cz / CHUNK * ncx + cx / CHUNK).filter(|p| p.live)?;
+        let w = CHUNK.min(g.nx - bx);
+        p.drawn
+            .get((cz - bz) * w + cx - bx)
+            .filter(|d| **d)
+            .and_then(|_| p.heights.get((z - bz) * (w + 1) + x - bx).copied())
+    };
+    let sides = [
+        (z0.checked_sub(1), z0),
+        (Some(z0 + k), z0 + k),
+        (x0.checked_sub(1), x0),
+        (Some(x0 + k), x0 + k),
+    ];
+    for (s, &(out, edge)) in sides.iter().enumerate() {
+        for a in 0..k {
+            let end = |b: usize| {
+                if s < 2 {
+                    height((Some(x0 + a), out), x0 + b, edge)
+                } else {
+                    height((out, Some(z0 + a)), edge, z0 + b)
+                }
+            };
+            if let (Some(h0), Some(h1)) = (end(a), end(a + 1)) {
+                let run = &mut rim[s * n + a * ratio..=s * n + (a + 1) * ratio];
+                for (i, h) in run.iter_mut().enumerate() {
+                    *h = h0 + (h1 - h0) * (i as f32 / ratio as f32);
+                }
+                run[ratio] = h1;
+            }
+        }
+    }
+    for (sz, (oz, z)) in sides[..2].iter().enumerate() {
+        for (sx, (ox, x)) in sides[2..].iter().enumerate() {
+            let own = |lo: usize, s: usize| Some(if s == 0 { lo } else { lo + k - 1 });
+            let h = height((*ox, *oz), *x, *z)
+                .or_else(|| height((own(x0, sx), *oz), *x, *z))
+                .or_else(|| height((*ox, own(z0, sz)), *x, *z));
+            if let Some(h) = h {
+                rim[sz * n + sx * (n - 1)] = h;
+                rim[(2 + sx) * n + sz * (n - 1)] = h;
+            }
+        }
+    }
+    rim
+}
+
+/// True when two rims hold the same bits (NaN marks an open stretch).
+pub(crate) fn same_rim(a: &[f32], b: &[f32]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).all(|(a, b)| a.to_bits() == b.to_bits())
+}
+
+/// Changed chunks of a flat field, worked out for this tick.
+pub(crate) struct FlatChunks {
+    /// Each chunk taken from the queue or pulled in beside one, and its build.
+    pub built: Vec<(usize, ChunkBuild)>,
+    /// Per chunk built, which of its cells are drawn.
+    pub drawn: Vec<(usize, Vec<bool>)>,
+    /// Drawn with a rim that no longer matches the water: to be built again.
+    pub again: Vec<usize>,
+    /// How many were pulled in.
+    pub pulled: usize,
+}
+
+/// Builds the chunks `take` of a flat field. Chunks share the corners of their rims: one that
+/// is built takes the heights its unbuilt neighbours stand at, as long as those are within the
+/// hold (`hold` metres, `None`: exactly). A neighbour that stands further off is built too.
+pub(crate) fn flat_chunks(
+    g: &Grid,
+    take: &[usize],
+    look: &Look,
+    pieces: &[Piece],
+    cell_m: f32,
+    hold: Option<f32>,
+    jobs: &Jobs,
+) -> FlatChunks {
+    let (ncx, ncz) = (g.chunks_x(), g.nz.div_ceil(CHUNK));
+    let size = |c: usize| {
+        let p = chunk_patch(g, c);
+        (p.w, p.d)
+    };
+    let around = |c: usize| {
+        AROUND.iter().filter_map(move |&(dx, dz)| {
+            let x = (c % ncx).checked_add_signed(dx as isize).filter(|x| *x < ncx)?;
+            let z = (c / ncx).checked_add_signed(dz as isize).filter(|z| *z < ncz)?;
+            Some((z * ncx + x, (dx, dz)))
+        })
+    };
+    let work = |c: usize| corners(&chunk_patch(g, c), look);
+    // `None`: held. The corners are owned here until their meshes are made.
+    let first: Vec<Option<Option<Corners>>> = jobs.map_chunks_heavy(take.len(), 1, |r| {
+        let c = take[r.start];
+        let cs = work(c);
+        let held = cs
+            .as_ref()
+            .zip(hold)
+            .is_some_and(|(cs, m)| near(&pieces[c].heights, &cs.height, m) && same_look(cs, &pieces[c].key));
+        (!held).then_some(cs)
+    });
+    let mut fresh: BTreeMap<usize, Option<Corners>> = BTreeMap::new();
+    let mut built = Vec::with_capacity(take.len());
+    for (&c, cs) in take.iter().zip(first) {
+        match cs {
+            Some(cs) => drop(fresh.insert(c, cs)),
+            None => built.push((c, ChunkBuild::Held)),
+        }
+    }
+    let m = hold.unwrap_or(0.0);
+    let parted = |fresh: &BTreeMap<usize, Option<Corners>>, c: usize| -> Vec<usize> {
+        let Some(Some(cs)) = fresh.get(&c) else {
+            return Vec::new();
+        };
+        around(c)
+            .filter(|(n, step)| {
+                pieces[*n].live
+                    && !fresh.contains_key(n)
+                    && cs.parts_from(&pieces[*n].heights, size(*n), *step, m)
+            })
+            .map(|(n, _)| n)
+            .collect()
+    };
+    let mut pull: Vec<usize> = fresh.keys().flat_map(|&c| parted(&fresh, c)).collect();
+    pull.sort_unstable();
+    pull.dedup();
+    let more = jobs.map_chunks_heavy(pull.len(), 1, |r| work(pull[r.start]));
+    built.retain(|(c, _)| pull.binary_search(c).is_err());
+    fresh.extend(pull.iter().copied().zip(more));
+    // Only a pulled chunk can still stand off from a neighbour that is not built: it keeps to
+    // it, and is built again on a later tick, that neighbour with it.
+    let again: Vec<usize> = pull
+        .iter()
+        .copied()
+        .filter(|&c| !parted(&fresh, c).is_empty())
+        .collect();
+    let keep: Vec<usize> = fresh.keys().copied().collect();
+    for &c in &keep {
+        for (n, step) in around(c) {
+            if pieces[n].live
+                && !fresh.contains_key(&n)
+                && let Some(Some(cs)) = fresh.get_mut(&c)
+            {
+                cs.meet(&pieces[n].heights, size(n), step);
+            }
+        }
+    }
+    let fresh: Vec<(usize, Option<Corners>)> = fresh.into_iter().collect();
+    let meshes = jobs.map_chunks_heavy(fresh.len(), 1, |r| {
+        let (c, cs) = &fresh[r.start];
+        let cs = cs.as_ref()?;
+        let old = pieces[*c].heights.as_slice();
+        let prev = (old.len() == cs.height.len()).then_some(old);
+        let levels: Vec<Option<GameMesh>> = (0..LEVELS)
+            .map(|level| mesh(cs, level, cell_m, prev, [0.0; 4], None))
+            .collect();
+        let key = if hold.is_some() { look_key(cs) } else { Vec::new() };
+        Some((prev.is_some_and(|h| h != cs.height.as_slice()), levels, key))
+    });
+    let mut drawn = Vec::with_capacity(fresh.len());
+    for ((c, cs), made) in fresh.into_iter().zip(meshes) {
+        built.push((
+            c,
+            match cs.zip(made) {
+                Some((cs, (eased, levels, key))) => {
+                    drawn.push((c, cs.drawn));
+                    ChunkBuild::Built((cs.height, eased, levels, [0.0; 3], Vec::new()), key)
+                }
+                None => ChunkBuild::Dry,
+            },
+        ));
+    }
+    FlatChunks {
+        built,
+        drawn,
+        again,
+        pulled: pull.len(),
+    }
 }
 
 /// The mesh of corners `c` at `level` (vertex every `2^level` cells), positions in metres
@@ -773,6 +1098,15 @@ pub(crate) struct Piece {
     pub queued: bool,
     /// Full-detail corner heights of the last mesh.
     pub heights: Vec<f32>,
+    /// A coarse chunk of a flat field with fine tiles: which cells the last mesh draws.
+    pub drawn: Vec<bool>,
+    /// A fine tile of a flat field: the [`coarse_rim`] its last mesh was joined to.
+    pub rim: Vec<f32>,
+    /// A fine tile: which of its sides do not meet the coarse water beside them
+    /// ([`Corners::join`]).
+    pub parted: [bool; 4],
+    /// A fine tile: which of its sides (-Z, +Z, -X, +X) had an open tile beside them then.
+    pub sides: [bool; 4],
     /// With a [`FluidSurfaceHold`], the last mesh's [`look_key`]; empty without one.
     pub key: Vec<u64>,
     /// On a round world, where the mesh is placed: metres from the field's origin (the
@@ -793,6 +1127,9 @@ pub(crate) struct FieldDraw {
     pub chunks: Vec<Piece>,
     pub queue: std::collections::VecDeque<usize>,
     pub tiles: BTreeMap<(u32, u32), Piece>,
+    /// Chunks the last tick built past `chunks_per_tick`, to meet a neighbour: taken off the
+    /// next tick's.
+    pub over: usize,
     /// Counts the field's draw ticks (`surface_tick` calls).
     pub frame: u64,
     /// Coarse chunk meshes and tile meshes built last tick, and vertices in them.
@@ -842,6 +1179,7 @@ pub(crate) fn chunk_patch(g: &Grid, c: usize) -> Patch<'_> {
         w: CHUNK.min(g.nx - x0),
         d: CHUNK.min(g.nz - z0),
         lim: [0, g.nx, 0, g.nz],
+        next: [None; 8],
     }
 }
 
@@ -869,6 +1207,7 @@ pub(crate) fn round_patches(
                 w: stop - x,
                 d: whole.d,
                 lim: [face * n, (face + 1) * n, 0, g.nz],
+                next: [None; 8],
             },
             OnSphere {
                 sphere,

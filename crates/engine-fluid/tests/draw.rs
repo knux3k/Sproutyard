@@ -428,3 +428,122 @@ fn a_resting_field_is_still_drawn_and_an_edit_redraws_it() {
     s.step();
     assert!(surface_stats(&s.world).0 > 0, "the edited chunk was built again");
 }
+
+/// A pool of 128 x 128 cells of 1 m, 1 m deep, with a cross of fine tiles of 4 m in its middle.
+fn tiled_pool(per_tick: u32, extra: &str) -> Sim {
+    let text = r#"{"format":"marionette.scene","version":1,"resources":{},"entities":[
+        {"id":1,"components":{"FluidField":{"types":"","cells":{"x":128,"z":128},"cell_mm":1000,"layers":1,
+        "ground":{"Flat":{"height":0.0}},"edges":"Closed","every":4,"chunks":[]},
+        "FluidFine":{"ratio":4,"tile_cells":16,"radius":3.0,"keep_ticks":600,"tiles":[]},
+        "FluidSurface":{"roughness":0.1,"waves":0.3,"fade_m":1.0,"min_depth_mm":2,"chunks_per_tick":N}EXTRA}},
+        {"id":2,"components":{"FluidFocus":{"field":1,"radius":3.0},"Transform":{"translation":{"x":62.0,"y":0.0,"z":62.0},
+        "rotation":{"x":0.0,"y":0.0,"z":0.0,"w":1.0},"scale":{"x":1.0,"y":1.0,"z":1.0}}}}]}"#
+        .replace("EXTRA", extra)
+        .replace(":N}", &format!(":{per_tick}}}"));
+    let mut s = Sim::with_modules(&text, Some("test.scene.json"), 1, modules(), examples()).unwrap();
+    engine_fluid::fill_level(&mut s.world, None, "water", Region::All, 1.0).unwrap();
+    s
+}
+
+/// The heights the drawn triangles of mesh `name` have at their corners, by position in
+/// quarter metres; `ox`, `oz` is where the mesh lies. Skirts hang below and do not count.
+fn corners_of(s: &Sim, name: &str, (ox, oz): (f32, f32)) -> std::collections::BTreeMap<(i32, i32), f32> {
+    let mut at = std::collections::BTreeMap::new();
+    if let Some(m) = s.world.resource::<GameMeshes>().get(name) {
+        for &i in &m.indices {
+            let p = m.positions[i as usize];
+            let k = (
+                ((p[0] + ox) * 4.0).round() as i32,
+                ((p[2] + oz) * 4.0).round() as i32,
+            );
+            let y = at.entry(k).or_insert(p[1]);
+            *y = f32::max(*y, p[1]);
+        }
+    }
+    at
+}
+
+/// The widest gaps in metres where two chunks, two tiles, and a tile and a chunk meet.
+fn gaps(s: &Sim) -> [f32; 3] {
+    let chunks: Vec<_> = (0..16)
+        .map(|c| {
+            corners_of(
+                s,
+                &format!("fluid/1/c{c}/0"),
+                ((c % 4) as f32 * 32.0, (c / 4) as f32 * 32.0),
+            )
+        })
+        .collect();
+    let tiles: Vec<_> = fluid_meshes(s)
+        .iter()
+        .filter_map(|n| n.strip_prefix("fluid/1/t")?.split_once('_'))
+        .map(|(x, z)| {
+            let at = (x.parse::<f32>().unwrap() * 4.0, z.parse::<f32>().unwrap() * 4.0);
+            corners_of(s, &format!("fluid/1/t{x}_{z}"), at)
+        })
+        .collect();
+    let widest = |set: &[std::collections::BTreeMap<(i32, i32), f32>]| {
+        let mut span: std::collections::BTreeMap<(i32, i32), (f32, f32)> = Default::default();
+        for (k, y) in set.iter().flatten() {
+            let v = span.entry(*k).or_insert((*y, *y));
+            *v = (v.0.min(*y), v.1.max(*y));
+        }
+        span.values().fold(0.0f32, |w, v| w.max(v.1 - v.0))
+    };
+    let mut mixed = 0.0f32;
+    for c in &chunks {
+        for (&(x, z), y) in tiles.iter().flatten() {
+            // On the coarse edge between two corners of the chunk, a metre apart.
+            let (fx, fz) = (x.rem_euclid(4), z.rem_euclid(4));
+            let (a, b, f) = match (fx, fz) {
+                (_, 0) => ((x - fx, z), (x - fx + 4, z), fx),
+                (0, _) => ((x, z - fz), (x, z - fz + 4), fz),
+                _ => continue,
+            };
+            let f = f as f32 / 4.0;
+            let (Some(a), Some(b)) = (c.get(&a), if f > 0.0 { c.get(&b) } else { c.get(&a) }) else {
+                continue;
+            };
+            mixed = mixed.max((a + (b - a) * f - y).abs());
+        }
+    }
+    [widest(&chunks), widest(&tiles), mixed]
+}
+
+/// Decision 0966: chunks and tiles share the heights of their rims, held or not, also while
+/// chunks wait their turn.
+#[test]
+fn chunks_and_tiles_meet_without_a_gap_while_water_moves() {
+    let hold = r#","FluidSurfaceHold":{"mm":2.0}"#;
+    for (per_tick, extra) in [(32, ""), (32, hold), (2, ""), (2, hold), (1, hold)] {
+        let mut s = tiled_pool(per_tick, extra);
+        let mut worst = [0.0f32; 3];
+        let mut built = 0;
+        for tick in 0..400 {
+            // Poured in turn into the tiles and beside a corner where four chunks meet.
+            if tick % 20 == 0 && tick < 300 {
+                let at = if tick % 40 == 0 { 62.0 } else { 34.0 };
+                let spot = Region::Circle { x: at, z: at, r: 1.5 };
+                add(&mut s.world, None, "water", spot, 300_000).unwrap();
+            }
+            s.step();
+            built += surface_stats(&s.world).0;
+            if tick % 3 != 0 {
+                continue;
+            }
+            for (w, g) in worst.iter_mut().zip(gaps(&s)) {
+                *w = w.max(g);
+            }
+        }
+        // Where the rims meet no skirt hangs: its dark wall showed through the water.
+        let meshes = s.world.resource::<GameMeshes>();
+        let low = fluid_meshes(&s)
+            .iter()
+            .filter_map(|n| meshes.get(n))
+            .flat_map(|m| m.positions.iter().map(|p| p[1]))
+            .fold(f32::MAX, f32::min);
+        assert!(low > 0.9, "a wall hangs down to {low} m");
+        println!("{per_tick} a tick{extra}: widest gaps {worst:?} m, {built} meshes");
+        assert!(worst.iter().all(|w| *w < 1e-5), "{worst:?}");
+    }
+}

@@ -252,6 +252,11 @@ impl Settle {
 /// stones, digs and fine tiles they went on for minutes and kept the water stepping. Faster or
 /// steeper water moves as without it, and the volume stays exact; water at rest may stand up to
 /// `level_mm` a cell off level (more beside fine tiles, by their own threshold). Decision 0960.
+///
+/// A fine tile in which next to nothing flows for two seconds stands still, films left on a
+/// slope with it, until water, ground, a block or the wind changes in it or about `level_mm`
+/// of water over the tile has crossed its edge. Films under 1 mm do not count toward the level
+/// the coarse grid sees in a tile. Decision 0965.
 #[derive(Component, Reflect, Debug, Clone, Copy, PartialEq)]
 pub struct FluidSettle {
     /// Millimetres from one coarse cell to the next; 0 turns the rule off.
@@ -1379,7 +1384,8 @@ fn build(world: &mut World) -> Vec<Diagnostic> {
                 }
                 if let Some(ff) = world.get::<fine::FluidFine>(entity).cloned() {
                     let seam = rt.detail.and(seam_of(world));
-                    match make_fine(&ff, &field, &mut rt, &dir, tick_dt, seam, &blocks) {
+                    let settle = world.get::<FluidSettle>(entity);
+                    match make_fine((&ff, settle), &field, &mut rt, &dir, tick_dt, seam, &blocks) {
                         Ok(f) => rt.fine = Some(f),
                         Err(m) => {
                             errors.push(
@@ -1601,7 +1607,7 @@ fn make_air(fa: &air::FluidAir, rt: &FieldRt) -> std::result::Result<air::Air, S
 /// The fine tiles of a field from its `FluidFine`: the ground at fine resolution, the saved
 /// tiles read in.
 fn make_fine(
-    ff: &fine::FluidFine,
+    (ff, settle): (&fine::FluidFine, Option<&FluidSettle>),
     field: &FluidField,
     rt: &mut FieldRt,
     dir: &std::path::Path,
@@ -1627,6 +1633,7 @@ fn make_fine(
     let sphere = rt.round.map(|r| r.sphere);
     let mut f = fine::Fine::new(ff, &rt.grid, rt.origin, rt.types.consts(tick_dt), ground, sphere)?;
     f.blocks.extend_from_slice(blocks);
+    f.set_calm(settle, tick_dt);
     f.decode(&ff.tiles, &mut rt.grid, &rt.consts, tick_dt, seam)?;
     Ok(f)
 }
@@ -1840,8 +1847,7 @@ fn reground_rect(rt: &mut FieldRt, seam: fine::Seam, blocks: &[fine::Block], cel
             if let Some(mut tile) = f.tiles.remove(&key) {
                 f.read_tile(key, &mut tile.grid, seam);
                 tile.grid.wake_all();
-                tile.busy = true;
-                tile.touched = true;
+                tile.stir();
                 f.tiles.insert(key, tile);
             }
         }
@@ -2048,6 +2054,7 @@ fn fluid_tick(
                 .filter(|x| x.1 == id)
                 .map(|x| (x.2, x.3, x.4))
                 .collect();
+            f.set_calm(world.get::<FluidSettle>(rt.entity), tick_dt);
             f.place(&here, &mut rt.grid, &rt.consts, tick_dt, seam);
         }
         // The tiles take this tick's wind over their coarse cells (read afresh every tick, so
@@ -3450,42 +3457,36 @@ fn surface_field(
     // This tick's chunks, built on the job pool (each a pure function of the grid and its
     // last heights), then stored in queue order.
     let mut take: Vec<usize> = Vec::new();
-    while take.len() < l.chunks_per_tick.max(1) as usize {
+    let most = (l.chunks_per_tick as usize).saturating_sub(fd.over).max(1);
+    while take.len() < most {
         let Some(c) = fd.queue.pop_front() else {
             break;
         };
-        take.push(c);
+        // One pulled in by a neighbour since it was queued is done.
+        if std::mem::take(&mut fd.chunks[c].queued) {
+            take.push(c);
+        }
     }
     let grid = &rt.grid;
     let pieces = &fd.chunks;
-    let built: Vec<draw::ChunkBuild> = jobs.map_chunks_heavy(take.len(), 1, |r| {
-        let c = take[r.start];
-        let old = &pieces[c].heights;
-        if let Some(sphere) = round {
-            return draw::round_chunk(grid, c, sphere, &look_c, &pieces[c], cell_m, hold);
-        }
-        let Some(cs) = draw::corners(&draw::chunk_patch(grid, c), &look_c) else {
-            return draw::ChunkBuild::Dry;
-        };
-        if let Some(m) = hold
-            && draw::near(old, &cs.height, m)
-            && draw::same_look(&cs, &pieces[c].key)
-        {
-            return draw::ChunkBuild::Held;
-        }
-        let key = if hold.is_some() {
-            draw::look_key(&cs)
-        } else {
-            Vec::new()
-        };
-        let prev = (old.len() == cs.height.len()).then_some(old.as_slice());
-        let eased = prev.is_some_and(|h| h != cs.height.as_slice());
-        let meshes = (0..draw::LEVELS)
-            .map(|level| draw::mesh(&cs, level, cell_m, prev, [0.0; 4], None))
-            .collect();
-        draw::ChunkBuild::Built((cs.height, eased, meshes, [0.0; 3], Vec::new()), key)
-    });
-    for (c, b) in take.into_iter().zip(built) {
+    let (mut again, mut drawn) = (Vec::new(), Vec::new());
+    fd.over = 0;
+    let built: Vec<(usize, draw::ChunkBuild)> = if let Some(sphere) = round {
+        let made = jobs.map_chunks_heavy(take.len(), 1, |r| {
+            let c = take[r.start];
+            draw::round_chunk(grid, c, sphere, &look_c, &pieces[c], cell_m, hold)
+        });
+        take.into_iter().zip(made).collect()
+    } else {
+        let made = draw::flat_chunks(grid, &take, &look_c, pieces, cell_m, hold, jobs);
+        fd.over = made.pulled;
+        again = made.again;
+        drawn = made.drawn;
+        made.built
+    };
+    // The coarse water beside the tiles is drawn elsewhere than last tick, or no longer.
+    let shore = built.iter().any(|(_, b)| !matches!(b, draw::ChunkBuild::Held));
+    for (c, b) in built {
         let p = &mut fd.chunks[c];
         p.queued = false;
         let ((heights, eased, meshes, at, bends), key) = match b {
@@ -3522,6 +3523,17 @@ fn surface_field(
             p.bends = bends;
         }
     }
+    if rt.fine.is_some() {
+        for (c, d) in drawn {
+            fd.chunks[c].drawn = d;
+        }
+    }
+    for c in again {
+        if !fd.chunks[c].queued {
+            fd.chunks[c].queued = true;
+            fd.queue.push_back(c);
+        }
+    }
     let Some(f) = rt.fine.as_mut() else {
         return;
     };
@@ -3535,6 +3547,7 @@ fn surface_field(
     };
     let fine_m = f.cell_mm as f32 / 1000.0;
     // Tiles closed since last tick.
+    let had = fd.tiles.len();
     fd.tiles.retain(|k, p| {
         let open = f.tiles.contains_key(k);
         if !open && p.live {
@@ -3546,11 +3559,55 @@ fn surface_field(
     // Fine cells along a face side (round worlds: a face is whole tiles).
     let n_fine = (rt.grid.nz as u64 * u64::from(rt.grid.cell_mm) / u64::from(f.cell_mm.max(1))) as usize;
     let open: Vec<(u32, u32)> = f.tiles.keys().copied().collect();
+    // The open tile `step` away, on the same face of a round world.
+    let beside = |k: (u32, u32), (dx, dz): (i64, i64)| -> Option<(u32, u32)> {
+        let n = (
+            u32::try_from(i64::from(k.0) + dx).ok()?,
+            u32::try_from(i64::from(k.1) + dz).ok()?,
+        );
+        let face = |x: u32| x as usize * t / n_fine.max(1);
+        let same = round.is_none() || face(n.0) == face(k.0);
+        (same && open.binary_search(&n).is_ok()).then_some(n)
+    };
+    const SIDES: [(i64, i64); 4] = [(0, -1), (0, 1), (-1, 0), (1, 0)];
+    // Tiles to look at: those whose water changed, all of them when the coarse water beside
+    // them may be drawn elsewhere, and below any tile that must meet a neighbour.
+    let mut look_at: Vec<((u32, u32), bool)> = Vec::new();
+    let moved = fd.tiles.len() != had || open.len() != had || shore && round.is_none();
     for (k, tile) in f.tiles.iter_mut() {
-        let p = fd.tiles.entry(*k).or_default();
         let changed = tile.grid.redraw.iter().any(|r| *r);
         tile.grid.redraw.fill(false);
-        if !changed {
+        fd.tiles.entry(*k).or_default();
+        if changed || moved {
+            look_at.push((*k, !changed));
+        }
+    }
+    // The corners of the tiles built this tick; `None`: nothing of it is drawn.
+    let mut fresh: BTreeMap<(u32, u32), Option<draw::Corners>> = BTreeMap::new();
+    let mut n = 0;
+    let first = look_at.len();
+    while let Some(&(k, rim_only)) = look_at.get(n) {
+        n += 1;
+        let (Some(tile), Some(p)) = (f.tiles.get(&k), fd.tiles.get(&k)) else {
+            continue;
+        };
+        if fresh.contains_key(&k) {
+            continue;
+        }
+        let rim = if round.is_none() {
+            draw::coarse_rim(
+                &rt.grid,
+                &fd.chunks,
+                (k.0 as usize * f.k, k.1 as usize * f.k),
+                f.k,
+                f.ratio,
+            )
+        } else {
+            Vec::new()
+        };
+        let sides = SIDES.map(|s| beside(k, s).is_some());
+        let same_edge = sides == p.sides && draw::same_rim(&rim, &p.rim);
+        if rim_only && same_edge {
             continue;
         }
         let patch = draw::Patch {
@@ -3560,34 +3617,66 @@ fn surface_field(
             w: t,
             d: t,
             lim: [1, t + 1, 1, t + 1],
+            next: draw::AROUND.map(|s| beside(k, s).and_then(|n| f.tiles.get(&n)).map(|t| &t.grid)),
         };
-        let mut kept = false;
-        let built = draw::corners(&patch, &look_f).and_then(|cs| {
-            // Skirts only toward coarse cells: two tiles meet at one height.
-            let neighbour = |dx: i64, dz: i64| {
-                let n = (i64::from(k.0) + dx, i64::from(k.1) + dz);
-                n.0 >= 0 && n.1 >= 0 && open.binary_search(&(n.0 as u32, n.1 as u32)).is_ok()
-            };
-            let mut skirt = [(0, -1), (0, 1), (-1, 0), (1, 0)]
-                .map(|(dx, dz)| if neighbour(dx, dz) { 0.0 } else { cell_m * 0.5 });
-            // A held tile also rebuilds when a neighbour tile opens or closes (its skirts).
-            let skirt_key = skirt.map(|v| u64::from(v.to_bits()));
+        let mut parted = [true; 4];
+        let mut cs = draw::corners(&patch, &look_f);
+        if let Some(cs) = cs.as_mut() {
+            parted = cs.join(&rim);
+            // A held tile also rebuilds when the coarse water beside it is drawn elsewhere or
+            // a tile beside it opens or closes (its skirts), and when a neighbour needs it to (`n` past the first ones).
             if let Some(m) = hold
+                && n <= first
                 && draw::near(&p.heights, &cs.height, m)
-                && p.key.len() >= 4
-                && p.key[p.key.len() - 4..] == skirt_key
-                && draw::same_look(&cs, &p.key[..p.key.len() - 4])
+                && same_edge
+                && parted == p.parted
+                && draw::same_look(cs, &p.key)
             {
-                kept = true;
-                return None;
+                continue;
             }
-            let key = match hold {
-                Some(_) => {
-                    let mut key = draw::look_key(&cs);
-                    key.extend(skirt_key);
-                    key
+            for step in draw::AROUND {
+                if let Some(o) = beside(k, step)
+                    && !fresh.contains_key(&o)
+                    && let Some(old) = fd.tiles.get(&o).filter(|o| o.live)
+                    && cs.parts_from(&old.heights, (t, t), step, hold.unwrap_or(0.0))
+                {
+                    look_at.push((o, false));
                 }
-                None => Vec::new(),
+            }
+        }
+        if let Some(p) = fd.tiles.get_mut(&k) {
+            (p.rim, p.sides, p.parted) = (rim, sides, parted);
+        }
+        fresh.insert(k, cs);
+    }
+    // What is left stands within the hold: a tile that is built meets it where it is drawn.
+    let built: Vec<(u32, u32)> = fresh.keys().copied().collect();
+    for &k in &built {
+        for step in draw::AROUND {
+            if let Some(o) = beside(k, step)
+                && !fresh.contains_key(&o)
+                && let Some(old) = fd.tiles.get(&o).filter(|o| o.live)
+                && let Some(Some(cs)) = fresh.get_mut(&k)
+            {
+                cs.meet(&old.heights, (t, t), step);
+            }
+        }
+    }
+    for (k, cs) in &mut fresh {
+        let p = fd.tiles.entry(*k).or_default();
+        let made = cs.take().and_then(|cs| {
+            // Skirts only toward coarse cells the rim does not meet: two tiles meet at one height.
+            let mut skirt = [0, 1, 2, 3].map(|s| {
+                if !p.sides[s] && p.parted[s] {
+                    cell_m * 0.5
+                } else {
+                    0.0
+                }
+            });
+            let key = if hold.is_some() {
+                draw::look_key(&cs)
+            } else {
+                Vec::new()
             };
             let prev = (p.heights.len() == cs.height.len()).then_some(p.heights.as_slice());
             p.eased_at = prev.is_some_and(|h| h != cs.height.as_slice()).then_some(frame);
@@ -3627,11 +3716,8 @@ fn surface_field(
             p.key = key;
             Some(m)
         });
-        if kept {
-            continue;
-        }
         fd.built += 1;
-        match built {
+        match made {
             Some(m) => {
                 fd.vertices += m.positions.len();
                 p.live = true;
