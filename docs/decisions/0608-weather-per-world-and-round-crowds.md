@@ -45,7 +45,8 @@ at a face, and a planet and its moon cannot each have weather. Crowds (NAV-5) wa
   rows in band 0 to the flat crowd's 2,000: 2.8 to 3.1 ms to 2.1 to 2.2 (1.3 to 1.5 times).
   Each row finds its cube-map cell (two searches over the cell bounds) and its up vector
   every tick in NAV-5's `NavSurface`; that is the next thing to make cheaper, held at 1.7
-  times and 4 ms until then.
+  times and 4 ms until then. Update: decision 0954 made it cheaper and holds a count of
+  instructions in place of the 1.7 times.
 
 ## Focuses
 
