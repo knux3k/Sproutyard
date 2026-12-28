@@ -46,7 +46,9 @@ use bevy_reflect::Reflect;
 use engine_core::active::Off;
 use engine_core::builtin::{DEFAULT_DT, FixedStep, SceneRef, SimClock};
 use engine_core::cells::CellAccess;
-use engine_core::module::{BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowView, CrowdTarget};
+use engine_core::module::{
+    BeforeExtract, CrowdAccess, CrowdFilter, CrowdRowLook, CrowdRowPose, CrowdRowView, CrowdTarget,
+};
 use engine_core::scene::SceneId;
 use engine_core::slow::{SlowRegistry, SlowSystem};
 use engine_core::spatial::{BulkDrawContext, CrowdCopies, CrowdCopy, CrowdDrawHooks, Quat, Transform, Vec3};
@@ -333,6 +335,15 @@ struct CrowdRt {
     /// the `BodyTable`. Presentation and runtime, like the table: a game sets them again after
     /// a load.
     bodies: BTreeMap<u32, u32>,
+    /// Rows that hold a pose (decision 0953), by row. Presentation, saved like the looks.
+    poses: BTreeMap<u32, RowPose>,
+}
+
+/// A row's pose as the crowd keeps it: `CrowdRowPose`, 8 bytes a row that has one.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
+pub struct RowPose {
+    pub clip: u32,
+    pub yaw_degrees: f32,
 }
 
 /// A row's look as the crowd keeps it: each value in 8 bits, as the renderer's instance holds
@@ -368,6 +379,12 @@ impl RowLook {
 #[derive(Serialize, Deserialize, Default)]
 struct SavedLooks {
     crowds: BTreeMap<u64, BTreeMap<u32, RowLook>>,
+}
+
+/// Row poses in a module save (after the graph parts), only when a crowd has one.
+#[derive(Serialize, Deserialize, Default)]
+struct SavedPoses {
+    crowds: BTreeMap<u64, BTreeMap<u32, RowPose>>,
 }
 
 /// A far group: rows of one crowd, with one goal, in one cell.
@@ -478,6 +495,7 @@ impl Module for CrowdModule {
             near: access_near,
             look: access_look,
             body: set_row_body,
+            pose: set_row_pose,
             add_many: add_rows_at,
             send_many: send_rows_each,
             pace: set_row_pace,
@@ -605,18 +623,31 @@ impl Module for CrowdModule {
             .into_iter()
             .filter_map(|(id, g)| Some((id, g.part?)))
             .collect();
-        if !own.crowds.is_empty()
-            || !own.graphs.is_empty()
-            || !own.again.is_empty()
-            || !looks.crowds.is_empty()
-        {
+        // Last the rows' poses. Each block is read by its place, so the ones before a block
+        // that has something are written even when empty.
+        let poses = SavedPoses {
+            crowds: cw
+                .crowds
+                .iter()
+                .filter(|(_, c)| !c.poses.is_empty())
+                // A copy: a snapshot keeps its own poses while the world runs on.
+                .map(|(id, c)| (*id, c.poses.clone()))
+                .collect(),
+        };
+        let has_poses = !poses.crowds.is_empty();
+        let has_parts = !parts.is_empty() || has_poses;
+        let has_looks = !looks.crowds.is_empty() || has_parts;
+        if !own.crowds.is_empty() || !own.graphs.is_empty() || !own.again.is_empty() || has_looks {
             bytes.extend(postcard::to_allocvec(&own).ok()?);
         }
-        if !looks.crowds.is_empty() || !parts.is_empty() {
+        if has_looks {
             bytes.extend(postcard::to_allocvec(&looks).ok()?);
         }
-        if !parts.is_empty() {
+        if has_parts {
             bytes.extend(postcard::to_allocvec(&parts).ok()?);
+        }
+        if has_poses {
+            bytes.extend(postcard::to_allocvec(&poses).ok()?);
         }
         Some(bytes)
     }
@@ -639,8 +670,13 @@ impl Module for CrowdModule {
         } else {
             postcard::take_from_bytes(rest).map_err(bad)?
         };
-        let mut parts: BTreeMap<u64, graph::GraphPart> = if rest.is_empty() {
-            BTreeMap::new()
+        let (mut parts, rest): (BTreeMap<u64, graph::GraphPart>, &[u8]) = if rest.is_empty() {
+            (BTreeMap::new(), rest)
+        } else {
+            postcard::take_from_bytes(rest).map_err(bad)?
+        };
+        let poses: SavedPoses = if rest.is_empty() {
+            SavedPoses::default()
         } else {
             postcard::from_bytes(rest).map_err(bad)?
         };
@@ -678,10 +714,16 @@ impl Module for CrowdModule {
         }
         for c in cw.crowds.values_mut() {
             c.looks.clear();
+            c.poses.clear();
         }
         for (id, l) in looks.crowds {
             if let Some(c) = cw.crowds.get_mut(&id) {
                 c.looks = l;
+            }
+        }
+        for (id, p) in poses.crowds {
+            if let Some(c) = cw.crowds.get_mut(&id) {
+                c.poses = p;
             }
         }
         cw.far = saved.far;
@@ -1644,6 +1686,7 @@ fn drop_lost_members(world: &mut World, cw: &mut CrowdWorld) {
                 rt.own.clear(i as u32);
                 rt.looks.remove(&(i as u32));
                 rt.bodies.remove(&(i as u32));
+                rt.poses.remove(&(i as u32));
             }
         }
     }
@@ -2316,6 +2359,7 @@ pub fn remove_rows(
                 rt.own.clear(i as u32);
                 rt.looks.remove(&(i as u32));
                 rt.bodies.remove(&(i as u32));
+                rt.poses.remove(&(i as u32));
                 n += 1;
             }
         }
@@ -2528,6 +2572,55 @@ pub fn set_row_body(world: &mut World, crowd: u64, row: u32, body: u32) -> std::
 pub fn row_body(world: &World, crowd: u64, row: u32) -> Option<u32> {
     let cw = world.get_resource::<CrowdWorld>()?;
     cw.crowds.get(&crowd)?.bodies.get(&row).copied()
+}
+
+/// Draws row `row` in a pose (decision 0953): one clip of its draw entity's bake and a facing,
+/// such as lying asleep, whether the row stands or walks; `None` takes it away. Drawing reads it
+/// each frame; the simulation never does, so other rows still step round it as round anyone.
+pub fn set_row_pose(
+    world: &mut World,
+    crowd: u64,
+    row: u32,
+    pose: Option<CrowdRowPose>,
+) -> std::result::Result<(), String> {
+    if pose.is_some_and(|p| !p.yaw_degrees.is_finite()) {
+        return Err("yaw_degrees must be a finite number".into());
+    }
+    let mut cw = world
+        .get_resource_mut::<CrowdWorld>()
+        .ok_or("the scene has no crowd")?;
+    let rt = cw
+        .crowds
+        .get_mut(&crowd)
+        .ok_or(format!("entity {crowd} has no Crowd"))?;
+    if rt
+        .rows
+        .get(row as usize)
+        .is_none_or(|r| r.status == RowStatus::Free)
+    {
+        return Err(format!("crowd {crowd} has no row {row}"));
+    }
+    match pose {
+        Some(p) => {
+            rt.poses.insert(
+                row,
+                RowPose {
+                    clip: p.clip,
+                    yaw_degrees: p.yaw_degrees,
+                },
+            );
+        }
+        None => {
+            rt.poses.remove(&row);
+        }
+    }
+    Ok(())
+}
+
+/// Row `row`'s pose, if it holds one.
+pub fn row_pose(world: &World, crowd: u64, row: u32) -> Option<RowPose> {
+    let cw = world.get_resource::<CrowdWorld>()?;
+    cw.crowds.get(&crowd)?.poses.get(&row).copied()
 }
 
 /// Row `row`'s look, if it has one of its own.
@@ -3018,19 +3111,22 @@ fn draw(world: &World, _ctx: &BulkDrawContext, out: &mut Vec<CrowdCopies>) {
             let walking = speed > 0.1;
             let look = rt.looks.get(&(i as u32));
             let body = rt.bodies.get(&(i as u32)).copied().unwrap_or(0);
+            // A posed row shows its clip at the clip's own speed, whatever its feet do.
+            let (clip, yaw_degrees, rate) = match rt.poses.get(&(i as u32)) {
+                Some(p) => (p.clip, p.yaw_degrees, 1.0),
+                None if walking && k.speed > 0.0 => (k.walk_clip, yaw.to_degrees(), speed / k.speed),
+                None if walking => (k.walk_clip, yaw.to_degrees(), 1.0),
+                None => (k.idle_clip, 0.0, 1.0),
+            };
             let unit = |v: u8| f32::from(v) / 255.0;
             by_draw.entry(draw).or_default().push(CrowdCopy {
                 position: Vec3::new(p[0], p[1], p[2]),
                 up,
-                yaw_degrees: if walking { yaw.to_degrees() } else { 0.0 },
-                clip: if walking { k.walk_clip } else { k.idle_clip },
+                yaw_degrees,
+                clip,
                 // Rows out of step: the golden ratio spreads phases evenly.
                 phase: (i as f32 * 0.618_034).fract(),
-                speed: if walking && k.speed > 0.0 {
-                    speed / k.speed
-                } else {
-                    1.0
-                },
+                speed: rate,
                 second: look.map_or(engine_core::spatial::NO_SECOND_COLOR, |l| {
                     let [r, g, b, a] = l.second.map(unit);
                     engine_core::spatial::Color { r, g, b, a }

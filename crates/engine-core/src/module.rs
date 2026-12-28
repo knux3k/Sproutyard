@@ -469,6 +469,9 @@ pub struct CrowdAccess {
     /// A row's body (package ANI-13, decision 0832): crowd, row, index in the `BodyTable` (0
     /// none).
     pub body: fn(&mut World, u64, u32, u32) -> std::result::Result<(), String>,
+    /// A row's pose (decision 0953): crowd, row, the clip it is drawn in and its facing; `None`
+    /// takes it away.
+    pub pose: fn(&mut World, u64, u32, Option<CrowdRowPose>) -> std::result::Result<(), String>,
     /// Adds one row at each point (decision 0827): crowd, points, goal, kind, tag. Returns the
     /// rows in the points' order; all or nothing.
     pub add_many: CrowdAddManyFn,
@@ -665,6 +668,16 @@ impl Default for CrowdRowLook {
             hide: 0,
         }
     }
+}
+
+/// How a crowd row is drawn while it holds a pose (decision 0953), such as lying asleep: one
+/// clip of its draw entity's bake, whatever the row does, facing one way.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct CrowdRowPose {
+    /// Clip, by its index in the bake (`anim_bake_crowd` lists them in order).
+    pub clip: u32,
+    /// Turn about the row's up in degrees, as `CrowdCopy::yaw_degrees`.
+    pub yaw_degrees: f32,
 }
 
 /// A crowd row as games see it.

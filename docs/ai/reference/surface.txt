@@ -2265,6 +2265,7 @@ op crowd_info out.row: any
 op crowd_info out.tick: integer
 op crowd_info: read-only
 op crowd_look in.body?: integer | null
+op crowd_look in.clip?: integer | null
 op crowd_look in.crowd: integer
 op crowd_look in.fade?: number | null
 op crowd_look in.hide?: integer | null
@@ -2273,6 +2274,7 @@ op crowd_look in.place?: integer | null
 op crowd_look in.rows: array of integer
 op crowd_look in.second?: array | null
 op crowd_look in.session: string
+op crowd_look in.yaw_degrees?: number | null
 op crowd_look out.rows: integer
 op crowd_look: mutating
 op crowd_near in.crowd: integer
@@ -5372,6 +5374,7 @@ script engine.crowdGoalRow: crowdGoalRow(crowd: Entity | number, row: number, go
 script engine.crowdLook: crowdLook(crowd: Entity | number, row: number, look: { second?: { r: number; g: number; b: number; a: number }; fade?: number; patch?: number; place?: number; hide?: number }): number
 script engine.crowdNear: crowdNear(crowd: Entity | number, rows: number[], radius: number, max: number): number[][]
 script engine.crowdPace: crowdPace(crowd: Entity | number, row: number, pace: number): number
+script engine.crowdPose: crowdPose(crowd: Entity | number, row: number, pose: { clip: number; yaw_degrees?: number } | null): number
 script engine.crowdPut: crowdPut(entity: Entity | number): number
 script engine.crowdRemove: crowdRemove(crowd: Entity | number, row: number): number
 script engine.crowdRow: crowdRow(crowd: Entity | number, row: number): CrowdRow | null
