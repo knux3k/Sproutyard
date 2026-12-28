@@ -508,8 +508,9 @@ function sortCells(f: Float32Array, q: Int32Array): void {
   }
 }
 
-// Pushes particles closer than half a cell apart. Gases push gases, matter pushes matter.
-function pushApart(f: Float32Array, q: Int32Array): void {
+// Pushes particles closer than half a cell apart, within `reach` of (ox, oy). Gases push gases,
+// matter pushes matter.
+function pushApart(f: Float32Array, q: Int32Array, ox: number, oy: number, reach: number): void {
   const gw = q[HD + 2];
   const n = q[HD];
   for (let i = 0; i < n; i++) {
@@ -517,6 +518,7 @@ function pushApart(f: Float32Array, q: Int32Array): void {
     if (ki === FIRE || ki === SMOKE) continue; // these scatter by themselves
     let x: number = f[X + i];
     let y: number = f[Y + i];
+    if (Math.abs(x - ox) > reach || Math.abs(y - oy) > reach) continue;
     const x0 = x;
     const y0 = y;
     const cx = x | 0;
@@ -1601,6 +1603,42 @@ function seen(f: Float32Array, q: Int32Array, lx: number, ly: number): number {
   return out;
 }
 
+// Stirring while time stands still. Nothing flows, so the finger moves matter itself: along with
+// it in the middle and back around both sides, which leaves everywhere as full as it was.
+function churn(f: Float32Array, q: Int32Array, x: number, y: number, dx: number, dy: number, r: number): void {
+  const far = Math.sqrt(dx * dx + dy * dy);
+  if (far < 0.05) return;
+  const reach = (r + 2) * 1.5;
+  const steps = Math.min(120, Math.ceil(far)) | 0;
+  const sx = dx / steps;
+  const sy = dy / steps;
+  for (let s = 1; s <= steps; s++) {
+    const cx = x - dx + sx * s;
+    const cy = y - dy + sy * s;
+    for (let i = 0, n = q[HD]; i < n; i++) {
+      const ex = f[X + i] - cx;
+      const ey = f[Y + i] - cy;
+      const near = 1 - (ex * ex + ey * ey) / (reach * reach);
+      if (near <= 0) continue;
+      const k = q[KIND + i];
+      if (k >= ICE && k < SNOW) {
+        // Bricks stay whole until they are crushed.
+        if (rnd(q) >= near * near * 0.2) continue;
+        q[KIND + i] = k + CRUSH;
+      }
+      q[BO + i] = -1;
+      const back = ((sx * ey - sy * ex) * -4 * near) / (reach * reach);
+      const u = sx * near * near + back * ey;
+      const v = sy * near * near - back * ex;
+      move(f, q, i, u + (rnd(q) - 0.5) * near * 0.3, v + (rnd(q) - 0.5) * near * 0.3);
+    }
+    if ((s & 1) === 0 || s === steps) {
+      sortCells(f, q);
+      pushApart(f, q, cx, cy, reach + 1);
+    }
+  }
+}
+
 // The brush while time stands still: what it places or takes away is there at once, and starts
 // to move and react with the next step(). Arguments and what it returns are as in step().
 export function place(
@@ -1611,7 +1649,8 @@ export function place(
     sortCells(f, q);
     // Nothing spreads out now, so gases fill a cell too: a held finger would use up the tank.
     for (let c = 0, cells = q[HD + 2] * q[HD + 3]; c < cells; c++) q[MASK + c] = q[START + c + 1] - q[START + c];
-    brush(f, q, tool, kind, x, y, dx, dy, r, first);
+    if (tool === 3) churn(f, q, x, y, dx, dy, r);
+    else brush(f, q, tool, kind, x, y, dx, dy, r, first);
     // What a new wall covers is gone, as in a step.
     for (let i = 0, n = q[HD]; i < n; i++) {
       if (blocked(q, cellOf(q, f[X + i], f[Y + i]))) q[KIND + i] = 0;
@@ -1672,7 +1711,7 @@ export function step(
   // Keeping the particles spread and passing heat on take turns, for half of the cost.
   q[HD + 6] = 1 - q[HD + 6];
   if (q[HD + 6] === 1 || pace > 1) {
-    pushApart(f, q);
+    pushApart(f, q, 0, 0, 1000);
     sortCells(f, q);
   }
   fans(f, q);

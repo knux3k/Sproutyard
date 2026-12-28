@@ -278,7 +278,7 @@ function heat(s: any): void {
 
 function pause(s: any): void {
   s.paused = !s.paused;
-  note(s, s.paused ? "Paused. You can still place, build and erase." : "Running.");
+  note(s, s.paused ? "Paused. You can still place, stir and erase." : "Running.");
 }
 
 function buttons(self: Entity): void {
